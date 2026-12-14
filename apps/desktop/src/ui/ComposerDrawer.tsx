@@ -42,7 +42,7 @@ const MENTION_TINT: Record<MentionState, string> = {
 };
 
 // The drawer's row, shared by all four kinds: one line, the mark first, what it is last.
-const DRAWER_ROW = "flex w-full items-center gap-2 rounded-menu-item px-2 py-1.5 text-left";
+const DRAWER_ROW = "flex w-full items-center gap-2 rounded-menu-item px-3 py-1.5 text-left";
 
 export function ComposerDrawer({
   drawerRef,
@@ -140,7 +140,7 @@ export function ComposerDrawer({
             </span>
             {/* What answers it: the app itself, not the harness. */}
             {(entry.command.action !== "execute" || entry.command.report) && (
-              <span className="ml-auto shrink-0 rounded-xs bg-fill px-1.5 text-caption text-fg-muted">
+              <span className="ml-auto shrink-0 rounded-xs bg-fill px-1.5 py-0.5 text-caption text-fg-muted">
                 {entry.command.action === "skill" ? "Skill" : "App"}
               </span>
             )}
@@ -148,11 +148,14 @@ export function ComposerDrawer({
         );
       case "file": {
         const cut = entry.path.lastIndexOf("/") + 1;
+        const dir = entry.path.slice(0, cut);
         return (
           <button key={`f:${entry.path}`} {...row} onClick={() => reference(entry.path)}>
             <FileText size={16} className="shrink-0 text-fg-muted" />
-            <span className={DRAWER_NAME}>{entry.path.slice(cut)}</span>
-            <span className="min-w-0 flex-1 truncate text-fg-muted text-sub">{entry.path.slice(0, cut)}</span>
+            <span className={dir ? DRAWER_NAME : "min-w-0 flex-1 truncate font-medium text-fg text-sub"}>
+              {entry.path.slice(cut)}
+            </span>
+            {dir && <span className="min-w-0 flex-1 truncate text-fg-muted text-sub">{dir}</span>}
           </button>
         );
       }
@@ -160,14 +163,18 @@ export function ComposerDrawer({
         const keyword = SCOPES.find((candidate) => candidate.scope === entry.scope)!;
         return (
           <button key={`k:${keyword.word}`} {...row} onClick={() => accept(entry, false)}>
-            {/* No mark: this row is not something to point at, it says where to look. */}
-            <span className="w-4 shrink-0" />
+            <span
+              aria-hidden="true"
+              className="flex w-4 shrink-0 items-center justify-center font-mono font-semibold text-accent text-caption"
+            >
+              @
+            </span>
             <span className={DRAWER_NAME}>
               <Marked text={keyword.label} query={drawerQuery} />
             </span>
             <span className="min-w-0 flex-1 truncate text-fg-muted text-sub">{keyword.hint}</span>
             {i === selected && (
-              <span className="ml-auto shrink-0 rounded-xs bg-fill px-1.5 font-mono text-caption text-fg-muted">
+              <span className="ml-auto shrink-0 rounded-xs bg-fill px-1.5 py-0.5 font-mono text-caption text-fg-muted">
                 @{keyword.word}
               </span>
             )}
@@ -192,7 +199,7 @@ export function ComposerDrawer({
             {/* The token the row writes, on the row under the keys only, so what the message will
                 say is no surprise without every row carrying it. */}
             {i === selected && (
-              <span className="ml-auto max-w-[220px] shrink-0 truncate rounded-xs bg-fill px-1.5 font-mono text-caption text-fg-muted">
+              <span className="ml-auto max-w-[220px] shrink-0 truncate rounded-xs bg-fill px-1.5 py-0.5 font-mono text-caption text-fg-muted">
                 @{entry.agent.token}
               </span>
             )}
@@ -210,6 +217,7 @@ export function ComposerDrawer({
         );
       case "thread": {
         const thread = entry.thread;
+        const hasProject = !!(thread.project && !thread.home);
         return (
           <button key={`t:${thread.id}`} {...row} onClick={() => accept(entry, false)}>
             <HarnessIcon
@@ -218,15 +226,17 @@ export function ComposerDrawer({
               size={16}
               className="shrink-0"
             />
-            <span className={DRAWER_NAME}>
+            <span
+              className={hasProject ? DRAWER_NAME : "min-w-0 flex-1 truncate font-medium text-fg text-sub"}
+            >
               <Marked text={thread.title} query={drawerQuery} />
             </span>
-            {thread.project && !thread.home && (
+            {hasProject && (
               <span className="min-w-0 flex-1 truncate text-caption text-fg-muted">{thread.project}</span>
             )}
             <span className="ml-auto flex shrink-0 items-center gap-2">
               {thread.delegate && (
-                <span className="rounded-xs bg-fill px-1.5 text-caption text-fg-muted">Delegate</span>
+                <span className="rounded-xs bg-fill px-1.5 py-0.5 text-caption text-fg-muted">Delegate</span>
               )}
               {MENTION_WORD[thread.state] && (
                 <span className={cx("font-medium text-caption", MENTION_TINT[thread.state])}>
@@ -246,12 +256,12 @@ export function ComposerDrawer({
   return (
     <div
       ref={drawerRef}
-      className="rc-composer-drawer rc-drawer-in absolute inset-x-6 bottom-[calc(100%-1rem)] z-0 flex max-h-64 flex-col overflow-y-auto px-2 pt-2 pb-6"
+      className="rc-composer-drawer rc-drawer-in absolute inset-x-4 bottom-[calc(100%-1rem)] z-0 flex max-h-64 flex-col gap-0.5 overflow-y-auto px-2 pt-2 pb-6"
       role="listbox"
       aria-label={drawerLabel}
     >
       {/* Nothing at all to offer: the drawer says so where the field is about to be typed in. */}
-      {!anyRows && <p className="px-5 pt-4 pb-7 text-fg-muted text-sub">{emptyText}</p>}
+      {!anyRows && <p className="px-3 pt-3 pb-7 text-fg-muted text-sub">{emptyText}</p>}
       {drawerRows.map((item) => {
         if (item.kind === "heading") {
           // A section's name: the rows under it are the drawer's options, never this line.
@@ -259,7 +269,7 @@ export function ComposerDrawer({
             <div
               key={`g:${item.label}`}
               role="presentation"
-              className="px-2 pt-1.5 pb-0.5 font-medium text-caption text-fg-muted"
+              className="px-3 pt-2 pb-1 font-medium text-caption text-fg-muted first:pt-1 not-first:mt-1 not-first:border-t not-first:border-border/50"
             >
               {item.label}
             </div>
@@ -271,9 +281,11 @@ export function ComposerDrawer({
             <div
               key={`h:${item.harness}`}
               role="presentation"
-              className="flex items-center gap-1.5 px-2 pt-1 pb-0.5 text-caption text-fg-muted"
+              className="flex items-center gap-2 px-3 pt-1.5 pb-0.5 text-caption text-fg-muted"
             >
-              <HarnessIcon id={item.harness} name={item.name} size={12} />
+              <span className="flex w-4 shrink-0 items-center justify-center">
+                <HarnessIcon id={item.harness} name={item.name} size={12} />
+              </span>
               <span className="truncate">{item.name}</span>
               {/* The login and what its plan has left, once for the group's rows. */}
               {(item.account || item.plan) && (

@@ -332,6 +332,7 @@ export {
   without,
 } from "./threadNotices";
 export {
+  cancelPendingSetup,
   closeThread,
   createSession,
   createThread,

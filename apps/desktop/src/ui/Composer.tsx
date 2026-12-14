@@ -71,6 +71,7 @@ import { useMachineReconnecting } from "../state/machines";
 import { type MentionNode, type MentionSection, mentionNodes, rankMachines } from "../state/mentionDrawer";
 import { noteRecentFile, recentFiles, recentFirst } from "../state/recentFiles";
 import { scheduledSummary, scheduleRefusalText } from "../state/schedule";
+import { setupInProgress } from "../state/setup";
 import { composerKey } from "../state/setupDrafts";
 import { useStops } from "../state/stopTrace";
 import {
@@ -208,7 +209,8 @@ export const Composer = memo(function Composer({
   const [stopArmedAt, setStopArmedAt] = useState<number | null>(null);
   const stopTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const running = isRunning(thread);
+  const starting = useApp((s) => !thread && setupInProgress(s.pendingSetup));
+  const running = isRunning(thread) || starting;
   const disarmStop = useCallback(() => {
     clearTimeout(stopTimer.current);
     setStopArmedAt(null);
@@ -586,7 +588,8 @@ export const Composer = memo(function Composer({
     const sending = steer ? steerOrSubmit(text, sentExtras) : submit(text, sentExtras);
     void sending.then((sent) => {
       // A thread that could not start keeps the message for another try.
-      if (!sent && !useApp.getState().drafts[key]) {
+      const current = useApp.getState();
+      if (!sent && !current.drafts[key] && !hasExtras(current.extras[key] ?? emptyExtras)) {
         // Set the draft directly: the pastes were never moved, and putting the text back must not
         // move them now (the extras are restored with it).
         setDraft(key, text);
@@ -1232,14 +1235,19 @@ export const Composer = memo(function Composer({
               {thread && <ThreadPermissionChip threadId={thread.id} compact={compact} />}
               {!offline && <DictationButton dictation={dictation} />}
               <ComposerPrimaryActions
-                action={primaryAction({ editingQueued: !!queuedEdit, running, stopping, canSend })}
+                action={primaryAction({
+                  editingQueued: !!queuedEdit,
+                  running,
+                  stopping,
+                  canSend: starting ? false : canSend,
+                })}
                 sendLabel={sendTip(declines)}
                 sendDisabled={!canSend || offline || status !== "ready" || (!thread && !projectCwd)}
                 saveLabel={queueEditAction}
                 saveDisabled={offline || !isLoaded(thread) || (queueEditMissing && !canSend)}
                 savesAsNew={queueEditMissing}
                 stopping={stopping}
-                stopBlocked={cancelReason}
+                stopBlocked={starting ? null : cancelReason}
                 confirmingStop={stopArmedAt !== null}
                 onSend={() => send(false)}
                 onStop={() => {

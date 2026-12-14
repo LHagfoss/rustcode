@@ -105,7 +105,7 @@ import {
   threadName,
   wakeOnWrite,
 } from "./threadNotices";
-import { closeThread, selectThread } from "./threadOpen";
+import { cancelPendingSetup, closeThread, selectThread } from "./threadOpen";
 import { sessionById } from "./threadStatus";
 import { userTypedPrompt } from "./topLevel";
 import { readableTurnError } from "./turnError";
@@ -623,7 +623,11 @@ function settleQueuedDelivery(
 export type TurnOutcome = "completed" | "cancelled" | "failed" | "skipped";
 
 export async function cancel(id = useApp.getState().selectedId): Promise<void> {
-  if (!id) return;
+  if (!id) {
+    cancelPendingSetup();
+    return;
+  }
+  if (cancelPendingSetup(id)) return;
   const thread = useApp.getState().threads[id];
   // One Stop at a time: a press while one is in flight for this turn is noted on it, not sent
   // again (issue 4086). "Stopping…" shows from here until the turn ends or the Stop fails.

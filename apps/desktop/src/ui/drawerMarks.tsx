@@ -4,7 +4,7 @@
 import { Fragment } from "react";
 import { matchSpans } from "../lib/folderList";
 
-export const DRAWER_NAME = "min-w-[96px] max-w-[45%] shrink-0 truncate font-medium text-fg text-sub";
+export const DRAWER_NAME = "min-w-0 max-w-[60%] shrink-0 truncate font-medium text-fg text-sub";
 
 /** `text` with the letters the query matched marked, as the folder picker marks a folder's name. */
 export function Marked({ text, query }: { text: string; query: string }) {
@@ -12,7 +12,7 @@ export function Marked({ text, query }: { text: string; query: string }) {
     <>
       {matchSpans(text, query).map((span, i) =>
         span.hit ? (
-          <mark key={i} className="rounded-xs bg-fill-strong text-fg">
+          <mark key={i} className="rounded-xs bg-accent/15 text-fg">
             {span.text}
           </mark>
         ) : (

@@ -19,6 +19,7 @@ import {
 import { parseWorktree, type Worktree } from "../acp/v2";
 import { afterPaint } from "../lib/frame";
 import { dismissOverlays } from "../lib/overlays";
+import { shellCall } from "../lib/shell";
 import { titleFrom } from "../lib/title";
 import { setPermissionMode } from "./approvals";
 import { scheduleAutoCompact } from "./autoCompactRun";
@@ -70,6 +71,7 @@ import {
   store,
   threadIsRemote,
   toast,
+  tombstoneThread,
   updateThread,
   useApp,
   viewingThread,
@@ -108,6 +110,14 @@ function finishedSetup(s: AppState, id: string | undefined) {
 export const loading = new Set<string>();
 /** The shared `session/load` for each thread; callers must not prompt before its replay finishes. */
 export const opening = new Map<string, Promise<string | null>>();
+/** Pending setups the user stopped before `session/new` finished. */
+const cancelledSetups = new Set<string>();
+
+class SetupCancelledError extends Error {
+  constructor() {
+    super("Thread setup cancelled");
+  }
+}
 
 /** The shortest gap between two window-focus list refreshes, see below. */
 const FOCUS_LIST_GAP_MS = 5_000;
@@ -116,6 +126,7 @@ let lastFocusListAt = 0;
 /** Forgets the last list read on focus, for the store's reset between tests. */
 export function resetFocusList(): void {
   lastFocusListAt = 0;
+  cancelledSetups.clear();
 }
 
 /**
@@ -717,6 +728,26 @@ export async function createSession(options: NewSession): Promise<string> {
   }
 }
 
+async function discardCancelledSession(conn: AcpConnection, id: string, raw: string): Promise<void> {
+  try {
+    await conn.request(Method.sessionClose, { sessionId: raw }, 10_000);
+  } catch {
+    // Best effort: the session may already be closed or the engine may not support close.
+  }
+  if (!threadIsRemote(id)) {
+    try {
+      await shellCall("thread_trash", { id });
+    } catch {
+      // Best effort cleanup for a thread stopped before its first turn started.
+    }
+  }
+  try {
+    await conn.request(Method.threadDelete, { sessionId: raw }, 10_000);
+  } catch {
+    // Best effort: older engines may not implement threadDelete.
+  }
+}
+
 async function makeSession(options: NewSession, made: (id: string) => void): Promise<string> {
   const host = options.host ?? LOCAL_HOST;
   // A thread on another computer is made there, over that computer's own connection: its
@@ -755,6 +786,12 @@ async function makeSession(options: NewSession, made: (id: string) => void): Pro
   if (!raw) throw new Error("The server did not return a thread id.");
   const id = threadKey(host, raw);
   made(id);
+  if (options.pendingId && cancelledSetups.has(options.pendingId)) {
+    cancelledSetups.delete(options.pendingId);
+    tombstoneThread(id);
+    void discardCancelledSession(conn, id, raw);
+    throw new SetupCancelledError();
+  }
   const worktree: Worktree | undefined = parseWorktree(
     ((result._meta as JsonObject | undefined)?.rustcode as JsonObject | undefined)?.worktree,
   );
@@ -839,6 +876,17 @@ async function makeSession(options: NewSession, made: (id: string) => void): Pro
       return { threads, sessions: st.sessions.filter((x) => x.id !== id) };
     });
     throw error;
+  }
+  if (options.pendingId && cancelledSetups.has(options.pendingId)) {
+    cancelledSetups.delete(options.pendingId);
+    keptUnlistedThreads.delete(id);
+    tombstoneThread(id);
+    set((st) => {
+      const { [id]: _gone, ...threads } = st.threads;
+      return { threads, sessions: st.sessions.filter((x) => x.id !== id) };
+    });
+    void discardCancelledSession(conn, id, raw);
+    throw new SetupCancelledError();
   }
   // The composer needs this login's windows during the first turn as well as after it ends.
   if (options.select) void refreshPlanUsage(id);
@@ -991,6 +1039,10 @@ export async function createThread(
   // pending screen's message would be drawn for the first time by the thread's own transcript, and
   // its entry (`rc-send-in`) would never get a frame to play in.
   await afterPaint();
+  if (cancelledSetups.has(setup.id)) {
+    cancelledSetups.delete(setup.id);
+    return null;
+  }
   return await startSetup(setup, s);
 }
 
@@ -1013,6 +1065,10 @@ function newWorktreeFor(
  * the setup keeps the message, its attachments and the reason, for a retry.
  */
 async function startSetup(setup: PendingSetup, s = get()): Promise<string | null> {
+  if (cancelledSetups.has(setup.id)) {
+    cancelledSetups.delete(setup.id);
+    return null;
+  }
   const host = setup.host ?? LOCAL_HOST;
   // The harness choice belongs to the machine the setup runs on, which may not be the one the
   // composer shows now (the user moved **Run on** after sending). A project's own default harness
@@ -1044,6 +1100,10 @@ async function startSetup(setup: PendingSetup, s = get()): Promise<string | null
       title: setup.title,
     });
   } catch (error) {
+    if (error instanceof SetupCancelledError || cancelledSetups.has(setup.id)) {
+      cancelledSetups.delete(setup.id);
+      return null;
+    }
     const text = errorText(error);
     set((st) => {
       if (st.pendingSetup?.id === setup.id) return { pendingSetup: setupFailed(st.pendingSetup, text) };
@@ -1106,9 +1166,36 @@ export function dismissPendingSetup(id?: string) {
   const pending = s.pendingSetup;
   set({ pendingSetup: dismissSetup() });
   if (!pending?.failure) return;
+  restorePendingDraft(pending);
+}
+
+function restorePendingDraft(pending: PendingSetup) {
   if (pending.text.trim()) setDraft("new", pending.text);
   const extras = pending.extras;
   if (extras) setExtras("new", () => ({ ...extras, attachments: [...extras.attachments] }));
   set((st) => movedDraft(st, pending.id, NEW_DRAFT));
   saveDrafts();
+}
+
+/**
+ * Stops a thread that is still starting (`session/new` / worktree setup): clears its pending screen
+ * immediately, restores the message and attachments to the composer, and discards the session if
+ * `session/new` finishes later so it never appears or runs a turn.
+ */
+export function cancelPendingSetup(id?: string): boolean {
+  const s = get();
+  if (id && s.pendingSetup?.id !== id) {
+    const background = s.backgroundSetups[id];
+    if (!background || background.failure) return false;
+    cancelledSetups.add(background.id);
+    set({ ...finishedSetup(s, id), ...movedDraft(s, id, NEW_DRAFT) });
+    saveDrafts();
+    return true;
+  }
+  const pending = s.pendingSetup;
+  if (!pending || pending.failure) return false;
+  cancelledSetups.add(pending.id);
+  set({ pendingSetup: dismissSetup() });
+  restorePendingDraft(pending);
+  return true;
 }

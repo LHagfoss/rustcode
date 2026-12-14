@@ -229,7 +229,7 @@ export const UserRow = memo(function UserRow({
         className={cx(
           // A card a step off the pane, not a fill that moves with the text colour. Messages sent
           // one after another soften the corners they share, so they read as one run.
-          "relative max-w-full selectable rounded-block bg-message p-3 leading-chat",
+          "relative max-w-full selectable rounded-block bg-message px-4 py-3 leading-chat",
           // A message after this one continues the run: the bottom-right corner joins it.
           after && "rounded-br-md",
           before && "rounded-tr-md",

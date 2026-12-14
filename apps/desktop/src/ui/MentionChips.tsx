@@ -15,8 +15,8 @@ export const INLINE_PAD = "px-[0.4em] py-[0.15em]";
  * and it sits on the text's baseline rather than the icon's bottom edge.
  */
 const CHIP = cx(
-  "rounded-chip px-[0.45em] py-[0.1em] leading-[1.3]",
-  "mx-[0.05em] inline-flex max-w-full items-baseline gap-[0.3em] bg-fill-strong align-baseline text-fg",
+  "rounded-chip px-[0.4em] py-[0.12em] font-medium leading-[1.35]",
+  "inline-flex max-w-full items-center gap-[0.25em] bg-fill-strong align-[-0.16em] text-fg ring-1 ring-inset ring-border/60",
 );
 
 /** A thread a message points at, as the composer writes it: `#[Title](rustcode://thread/<id>)`. */
@@ -65,7 +65,7 @@ function ThreadChip({ id, label }: { id: string; label?: string }) {
           event.preventDefault();
           selectThread(id);
         }}
-        className={cx(mentionStyle, "hover:bg-accent/20")}
+        className={cx(mentionStyle, "hover:bg-accent/15 hover:ring-accent/30")}
       >
         <span className={mentionPrefix}>#</span>
         {title}
@@ -90,7 +90,7 @@ function UseChip({ mention }: { mention: MentionLink }) {
   return (
     <Tooltip label={tip}>
       <span className={CHIP}>
-        <HarnessIcon id={mention.harness} size={12} className="shrink-0 self-center" />
+        <HarnessIcon id={mention.harness} size={12} className="shrink-0" />
         <span className="truncate">{mention.token}</span>
       </span>
     </Tooltip>

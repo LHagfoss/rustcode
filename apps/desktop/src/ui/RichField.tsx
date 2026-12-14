@@ -181,7 +181,12 @@ function decorate(view: EditorView, mentions: readonly Mention[] | undefined): D
       tokens.push({
         from: offset,
         to: offset + length,
-        className: part.mention ? mentionStyle : part.url ? "rc-md-token rc-md-url" : "rc-md-token",
+        className:
+          part.mention || part.ref !== undefined
+            ? mentionStyle
+            : part.url
+              ? "rc-md-token rc-md-url"
+              : "rc-md-token",
       });
     offset += length;
   }
@@ -454,8 +459,8 @@ const theme = EditorView.theme({
     borderTop: "1px solid var(--color-border-strong)",
   },
   ".rc-md-token": {
-    padding: "0.1em 0.25em",
-    borderRadius: "0.3em",
+    padding: "0.12em 0.4em",
+    borderRadius: "var(--radius-chip)",
     background: "var(--color-fill-strong)",
     boxDecorationBreak: "clone",
     WebkitBoxDecorationBreak: "clone",
