@@ -80,6 +80,7 @@ export {
   discardCustomHarness,
   effortMemory,
   enableCustomHarness,
+  ensureCodexFastMode,
   ensureHarnessModels,
   fetchHarnessModels,
   forgetAskedModels,

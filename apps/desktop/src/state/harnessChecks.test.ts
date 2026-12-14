@@ -8,6 +8,8 @@ import {
   connect,
   discardCustomHarness,
   enableCustomHarness,
+  ensureCodexFastMode,
+  ensureHarnessModels,
   refreshHarnesses,
   removeHarnessAccount,
   resetForTests,
@@ -76,6 +78,32 @@ class SpyTransport extends MockTransport {
 beforeEach(() => {
   resetForTests();
   useHarnessChecks.setState({ byHarness: {}, all: null });
+});
+
+test("draft Effort refreshes legacy Codex models once and keeps Fast model-specific", async () => {
+  const transport = new SpyTransport({ delayMs: 0 });
+  await connect(transport);
+  await until(() => useApp.getState().engine.phase === "ready" && !!find("codex"));
+  await ensureHarnessModels("codex");
+  const stale = () => {
+    const snapshot = useApp.getState().harnesses!;
+    useApp.setState({
+      harnesses: {
+        ...snapshot,
+        harnesses: snapshot.harnesses.map((h) =>
+          h.id === "codex" ? { ...h, models: h.models.map((m) => ({ ...m, fast: false })) } : h,
+        ),
+      },
+    });
+  };
+  stale();
+  await ensureCodexFastMode();
+  expect(find("codex")?.models.map((m) => !!m.fast)).toEqual([true, false]);
+  stale();
+  await ensureCodexFastMode();
+  expect(
+    transport.requests.filter((r) => r.method === "_rustcode/harnesses/models" && r.params.refresh),
+  ).toHaveLength(1);
 });
 
 describe("Check", () => {

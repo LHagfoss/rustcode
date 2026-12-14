@@ -339,6 +339,26 @@ async function refreshMachineModels(host: string): Promise<number> {
   return failed;
 }
 
+const checkedFast = new WeakSet<NonNullable<ReturnType<typeof connectionFor>>>();
+
+export async function ensureCodexFastMode(host = LOCAL_HOST): Promise<void> {
+  const conn = connectionFor(host);
+  const codex = harnessesOn(get(), host)?.harnesses.find((h) => h.id === "codex");
+  if (!conn || !codex?.enabled || checkedFast.has(conn) || codex.models.some((m) => m.fast)) return;
+  if (!codex.models.length) return ensureHarnessModels("codex", host);
+  checkedFast.add(conn);
+  try {
+    await conn.request(Method.harnessModels, { harness: "codex", refresh: true }, 60_000);
+    if (connectionFor(host) !== conn) return;
+    const snapshot = host
+      ? await loadMachineHarnesses(host, { report: false, refresh: true })
+      : await refreshHarnesses();
+    if (!snapshot) checkedFast.delete(conn);
+  } catch {
+    checkedFast.delete(conn);
+  }
+}
+
 /** Model listings in flight (ensureHarnessModels), one per harness. */
 const modelsAsked = new Map<string, Promise<void>>();
 
