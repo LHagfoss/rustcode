@@ -336,6 +336,26 @@ impl SessionStore {
         self.save_session_title(session_id, &title);
     }
 
+    /// Raw history for handoff or restore. Only an absent file means a new thread.
+    pub fn read_session_history(&self, id: &str) -> std::io::Result<Vec<ChatMessage>> {
+        use std::io::{Error, ErrorKind};
+        if !valid_session_id(id) {
+            return Err(Error::new(ErrorKind::InvalidInput, "invalid session id"));
+        }
+        let path = self.history_path_for_id(id);
+        match path.symlink_metadata() {
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            result => {
+                result?;
+            }
+        }
+        let path = self
+            .session_read_path(&path)
+            .ok_or_else(|| Error::new(ErrorKind::PermissionDenied, "unavailable transcript"))?;
+        serde_json::from_str(&read_transcript(&path)?)
+            .map_err(|error| Error::new(ErrorKind::InvalidData, error))
+    }
+
     pub fn load_session_history_direct(&self, session_id: &str) -> Vec<ChatMessage> {
         self.load_session_file(&self.history_path_for_id(session_id))
     }

@@ -589,8 +589,7 @@ pub(crate) async fn load_session(
     let base = peer.clients().load_mark(&session_id);
     // Validate before replay: a failed read must not create an empty writable
     // thread whose next prompt overwrites the transcript.
-    let _ = handoff_history(&session_id)?;
-    let history = crate::sessions::load_session_history_direct(&session_id);
+    let history = rustcode_core::rebuild_from_compaction_boundary(handoff_history(&session_id)?);
     let title = record.title.clone();
     let info = peer.info();
     let usage = record
@@ -775,17 +774,8 @@ pub(super) fn handoff_history(
     session_id: &str,
 ) -> Result<Vec<rustcode_core::ChatMessage>, agent_client_protocol::Error> {
     crate::sessions::flush_history();
-    let directory = crate::sessions::get_active_session_dir(session_id)
-        .ok_or_else(|| failure("session storage is unavailable".into()))?;
-    let path = crate::sessions::session_meta_by_id(session_id)
-        .map(|meta| meta.path)
-        .unwrap_or_else(|| directory.join("history.json"));
-    match std::fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes)
-            .map_err(|error| failure(format!("cannot read thread history: {error}"))),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(error) => Err(failure(format!("cannot read thread history: {error}"))),
-    }
+    crate::sessions::read_session_history(session_id)
+        .map_err(|error| failure(format!("cannot read thread history: {error}")))
 }
 
 /// Why a thread cannot change harness or account now: its turn is running.

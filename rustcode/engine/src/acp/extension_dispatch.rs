@@ -97,7 +97,7 @@ pub(super) async fn dispatch_request(
             }
         }
         "_rustcode/session/replay" => {
-            session_replay::dispatch(&connection, parse_params(params)?, responder)
+            session_replay::dispatch(client_id, &connection, parse_params(params)?, responder)
         }
         "_rustcode/session/export" => {
             let server = server.clone();

@@ -364,6 +364,7 @@ fn session_reads_reject_history_symlinks_outside_the_store_before_opening() {
 
     assert!(store.load_session_meta(&linked_history).is_none());
     assert!(store.load_session_file(&linked_history).is_empty());
+    assert!(store.read_session_history("linked").is_err());
 }
 
 #[test]
@@ -1195,5 +1196,30 @@ fn legacy_workspace_paths_remain_under_the_legacy_directory() {
             .join("subagents")
             .join("agent-7"),
         legacy.join("subagents/agent-7")
+    );
+}
+
+#[test]
+fn checked_restore_reads_one_transcript_without_listing_and_rejects_bad_data() {
+    use crate::history_io::read_metrics;
+    let root = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(root.path());
+    let id = "checked-restore";
+    let path = store.ensure_session(id).join("history.json");
+    assert!(store.read_session_history(id).unwrap().is_empty());
+    assert!(store.read_session_history("../escape").is_err());
+    let history = [message("user", "interrupted")];
+    std::fs::write(&path, serde_json::to_vec(&history).unwrap()).unwrap();
+    read_metrics::reset();
+    assert_eq!(
+        store.read_session_history(id).unwrap()[0].content,
+        "interrupted"
+    );
+    let profile = read_metrics::snapshot();
+    assert_eq!((profile.transcript_reads, profile.directory_scans), (1, 0));
+    std::fs::write(&path, "broken").unwrap();
+    assert_eq!(
+        store.read_session_history(id).unwrap_err().kind(),
+        std::io::ErrorKind::InvalidData
     );
 }
