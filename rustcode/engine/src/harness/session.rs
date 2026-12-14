@@ -127,6 +127,7 @@ pub(crate) struct StartOptions {
     pub account: Option<super::config::HarnessAccount>,
     pub model: Option<String>,
     pub effort: Option<String>,
+    pub fast: Option<bool>,
     pub log_session: Option<String>,
     /// What the client that opened this thread can render.
     pub client_display: super::ClientDisplay,
@@ -568,6 +569,7 @@ impl ExternalSession {
             account,
             model: record.model.clone(),
             effort: record.effort.clone(),
+            fast: record.fast,
             log_session: self.persist.then(|| self.id.clone()),
             client_display,
             orchestrator,
@@ -605,6 +607,7 @@ impl ExternalSession {
                 .unwrap_or_default(),
             record.model.as_deref(),
             record.effort.as_deref(),
+            record.fast.unwrap_or_default(),
         )
     }
 
@@ -614,6 +617,9 @@ impl ExternalSession {
         value: serde_json::Value,
     ) -> Result<Vec<SessionConfigOption>, String> {
         let adapter = self.ensure_started().await?;
+        let fast = value
+            .as_bool()
+            .filter(|_| id == "fast" && matches!(adapter.as_ref(), Adapter::Codex(_)));
         let options = adapter
             .set_config(id, value)
             .await
@@ -640,6 +646,7 @@ impl ExternalSession {
         self.save_record(|record| {
             record.model = model;
             record.effort = effort;
+            record.fast = fast.or(record.fast);
         });
         if let Some(divider) = divider {
             self.save_history();

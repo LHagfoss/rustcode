@@ -416,7 +416,11 @@ impl CodexAdapter {
             let mut state = lock(&state);
             state.codex_thread_id = Some(thread_id.clone());
             state.models = models;
-            state.service_tier = str_field(&thread, "serviceTier").map(str::to_owned);
+            state.service_tier = match options.fast {
+                Some(true) => Some("priority".to_owned()),
+                Some(false) => Some("default".to_owned()),
+                None => str_field(&thread, "serviceTier").map(str::to_owned),
+            };
             state.model = options
                 .model
                 .clone()
@@ -729,6 +733,11 @@ fn current_model(state: &State) -> Option<&CodexModel> {
     }
 }
 
+pub(crate) fn fast_option(enabled: bool) -> SessionConfigOption {
+    SessionConfigOption::boolean("fast", "Fast mode", enabled)
+        .description("Faster responses; uses your plan’s usage faster")
+}
+
 fn config_options(state: &State) -> Vec<SessionConfigOption> {
     let current = state
         .model
@@ -775,14 +784,9 @@ fn config_options(state: &State) -> Vec<SessionConfigOption> {
         );
     }
     if current_model(state).is_some_and(|model| model.fast_tier.is_some()) {
-        options.push(
-            SessionConfigOption::boolean(
-                "fast",
-                "Fast mode",
-                state.service_tier.as_deref().is_some_and(is_fast_tier),
-            )
-            .description("Faster responses; uses your plan’s usage faster"),
-        );
+        options.push(fast_option(
+            state.service_tier.as_deref().is_some_and(is_fast_tier),
+        ));
     }
     options
 }

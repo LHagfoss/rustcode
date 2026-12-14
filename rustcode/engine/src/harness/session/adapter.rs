@@ -378,6 +378,7 @@ pub(crate) fn offline_config_options(
     models: &[HarnessModel],
     model: Option<&str>,
     effort: Option<&str>,
+    fast: bool,
 ) -> Vec<SessionConfigOption> {
     use agent_client_protocol::schema::v1::{
         SessionConfigOptionCategory, SessionConfigSelectOption,
@@ -402,7 +403,8 @@ pub(crate) fn offline_config_options(
         SessionConfigOption::select("model", "Model", current.clone(), choices)
             .category(SessionConfigOptionCategory::Model),
     ];
-    if let Some(listed) = models.iter().find(|model| model.id == current)
+    let listed = models.iter().find(|model| model.id == current);
+    if let Some(listed) = listed
         && !listed.efforts.is_empty()
     {
         let chosen = effort
@@ -419,6 +421,9 @@ pub(crate) fn offline_config_options(
             SessionConfigOption::select("effort", "Effort", chosen, choices)
                 .category(SessionConfigOptionCategory::ThoughtLevel),
         );
+    }
+    if model.is_some() && listed.is_some_and(|model| model.fast) {
+        options.push(codex::fast_option(fast));
     }
     options
 }

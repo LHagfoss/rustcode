@@ -41,6 +41,8 @@ pub(crate) struct CachedHarness {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct CacheFile {
     #[serde(default)]
+    fast_tiers_known: bool,
+    #[serde(default)]
     harnesses: BTreeMap<String, CachedHarness>,
 }
 
@@ -49,10 +51,17 @@ fn path_in(dir: &Path) -> PathBuf {
 }
 
 fn read_in(dir: &Path) -> CacheFile {
-    std::fs::read_to_string(path_in(dir))
+    let mut file: CacheFile = std::fs::read_to_string(path_in(dir))
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if !file.fast_tiers_known {
+        if let Some(codex) = file.harnesses.get_mut("codex") {
+            codex.models.clear();
+        }
+        file.fast_tiers_known = true;
+    }
+    file
 }
 
 /// The cached entry of `id` in `dir`.
@@ -179,6 +188,23 @@ mod tests {
         assert_eq!(learned.effort, Some(true));
         assert_eq!(from_learned(&learned), Some(codex));
         assert_eq!(from_learned(&Learned::default()), None);
+    }
+
+    #[test]
+    fn legacy_codex_models_need_one_listing_even_when_fresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = CachedHarness {
+            fetched_at: now(),
+            models: vec![model("gpt-6-luna")],
+            probed: true,
+            ..Default::default()
+        };
+        let legacy = serde_json::json!({"harnesses":{"codex":entry,"other":entry}});
+        std::fs::write(path_in(dir.path()), legacy.to_string()).unwrap();
+        assert!(load_in(dir.path(), "codex").unwrap().models.is_empty());
+        assert_eq!(load_in(dir.path(), "other").unwrap(), entry);
+        save_in(dir.path(), "codex", entry.clone());
+        assert_eq!(load_in(dir.path(), "codex").unwrap(), entry);
     }
 
     #[test]

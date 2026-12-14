@@ -370,12 +370,56 @@ async fn fast_mode_changes_the_codex_turn_service_tier() {
             .unwrap();
         let options = serde_json::to_value(options).unwrap();
         assert_eq!(options[2]["id"], "fast");
+        let record = thread.session.record();
+        assert_eq!(record.fast, Some(enabled));
+        let adapter = thread.session.ensure_started().await.unwrap();
+        let Adapter::Codex(codex) = adapter.as_ref() else {
+            unreachable!()
+        };
+        let models = codex.models();
+        let unsupported = crate::harness::session::offline_config_options(
+            &models,
+            Some("gpt-6.1-sol"),
+            None,
+            enabled,
+        );
+        assert_eq!(unsupported.len(), 2);
+        let offline = crate::harness::session::offline_config_options(
+            &models,
+            record.model.as_deref(),
+            record.effort.as_deref(),
+            enabled,
+        );
+        assert_eq!(serde_json::to_value(offline).unwrap()[2], options[2]);
         thread.session.prompt(text("hi")).await.unwrap();
         let (_, params) = requests(&mut seen)
             .into_iter()
             .find(|(method, _)| method == "turn/start")
             .unwrap();
         assert_eq!(params["serviceTier"], tier);
+    }
+}
+
+#[tokio::test]
+async fn resumed_turn_uses_the_saved_fast_choice_only_on_supported_models() {
+    for (model, fast, expected) in [
+        ("gpt-6-luna", true, "priority"),
+        ("gpt-6-luna", false, "default"),
+        ("gpt-6.1-sol", true, "default"),
+    ] {
+        let options = StartOptions {
+            model: Some(model.into()),
+            fast: Some(fast),
+            resume: Some("thr_1".into()),
+            ..Default::default()
+        };
+        let (thread, mut seen) = start(Script::Reply, None, options).await;
+        thread.session.prompt(text("hi")).await.unwrap();
+        let (_, params) = requests(&mut seen)
+            .into_iter()
+            .find(|(method, _)| method == "turn/start")
+            .unwrap();
+        assert_eq!(params["serviceTier"], expected);
     }
 }
 

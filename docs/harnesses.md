@@ -205,7 +205,11 @@ per harness its models, `fetched_at` (Unix seconds), the harness `version`
 it came from, and the learned `effort`, `resume` and `images` capabilities. A
 restarted engine reads it, so the snapshot, the capabilities and the
 `session/load` answer of a restored thread (its `model` and `effort`
-options, before the harness starts again) are complete. A cached list older
+options, before the harness starts again) are complete. Codex models also
+carry Fast mode support. The engine requests a new listing for older Codex
+caches that lack this information. Restored threads show the saved Fast
+mode choice on supported models and apply it when Codex resumes.
+A cached list older
 than 24 hours, from another harness version, or learned at a thread start
 (which sees the model it runs alone) is answered at once and listed again in
 the background. A failed listing is not cached: the next request tries again
