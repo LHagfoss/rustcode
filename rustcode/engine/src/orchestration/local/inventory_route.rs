@@ -35,7 +35,7 @@ pub(crate) fn invalid() -> CallAnswer {
 pub(crate) fn no_route() -> CallAnswer {
     failure(
         "NO_ROUTE",
-        "No hub route for this machine. Connect MCP to the hub and ask the owner to pair the target with it and join the hub.",
+        "No hub route for this machine. Connect MCP to the hub (`rc machines hub on` and `rc remote start`), pair the target with the hub, and run `rc machines hub join <hub> --access read-only` (or pick the hub in Settings › Machines › Hub) on the target.",
     )
 }
 
@@ -145,6 +145,16 @@ pub(crate) async fn route(
             ));
         }
         page["machine_id"] = json!(id);
+        if let Some(scope) = page.get_mut("scope").and_then(Value::as_object_mut) {
+            scope.insert("machine_id".to_owned(), json!(id));
+        }
+        if let Some(rows) = page.get_mut("sessions").and_then(Value::as_array_mut) {
+            for row in rows {
+                if let Some(object) = row.as_object_mut() {
+                    object.insert("machine_id".to_owned(), json!(id));
+                }
+            }
+        }
         answer.content = page.to_string();
     } else if serde_json::from_str::<Value>(&answer.content).is_err() {
         return Some(failure("REMOTE_ERROR", &answer.content));

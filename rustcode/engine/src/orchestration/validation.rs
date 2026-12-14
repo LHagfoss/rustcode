@@ -187,9 +187,11 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
                 "execution",
                 &crate::threads::inventory::Execution::VALUES,
             )?;
+            optional_name(args, "project")?;
             optional_flag(args, "include_children")?;
             optional_flag(args, "include_worktrees")?;
-            optional_flag(args, "include_unassigned")
+            optional_flag(args, "include_unassigned")?;
+            optional_flag(args, "include_snoozed")
         }
         LIST_WORKTREES => optional_flag(args, "all_projects"),
         THREAD_TODOS => {

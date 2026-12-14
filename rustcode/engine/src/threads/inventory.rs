@@ -86,6 +86,10 @@ pub(crate) struct Entry {
     pub project: String,
     pub lifecycle: Lifecycle,
     pub execution: Execution,
+    /// Whether the thread is currently snoozed (`snoozed_until > now`).
+    pub snoozed: bool,
+    /// RFC 3339 wake time when snoozed.
+    pub snoozed_until: Option<String>,
     /// The thread that started this one.
     pub child: bool,
     pub worktree: bool,
@@ -121,6 +125,7 @@ pub(crate) struct Filter {
     pub children: bool,
     pub worktrees: bool,
     pub unassigned: bool,
+    pub snoozed: bool,
 }
 
 impl Filter {
@@ -132,6 +137,7 @@ impl Filter {
         children: bool,
         worktrees: bool,
         unassigned: bool,
+        snoozed: bool,
     ) -> Self {
         Self {
             words,
@@ -140,6 +146,7 @@ impl Filter {
             children,
             worktrees,
             unassigned,
+            snoozed,
         }
     }
 
@@ -169,6 +176,9 @@ impl Filter {
         if !self.unassigned && entry.project_state() == ProjectState::Unassigned {
             return false;
         }
+        if !self.snoozed && entry.snoozed {
+            return false;
+        }
         true
     }
 }
@@ -184,6 +194,7 @@ pub(crate) struct Counts {
     pub settled: usize,
     pub running: usize,
     pub needs_input: usize,
+    pub snoozed: usize,
     pub children: usize,
     pub worktrees: usize,
     pub unassigned: usize,
@@ -208,6 +219,9 @@ impl Counts {
             if entry.execution == Execution::NeedsInput {
                 counts.needs_input += 1;
             }
+            if entry.snoozed {
+                counts.snoozed += 1;
+            }
             if entry.child {
                 counts.children += 1;
             }
@@ -230,6 +244,7 @@ impl Counts {
             "settled": self.settled,
             "running": self.running,
             "needs_input": self.needs_input,
+            "snoozed": self.snoozed,
             "children": self.children,
             "worktrees": self.worktrees,
             "unassigned": self.unassigned,
@@ -399,6 +414,8 @@ mod tests {
             project: "/p".to_owned(),
             lifecycle: Lifecycle::Active,
             execution: Execution::Idle,
+            snoozed: false,
+            snoozed_until: None,
             child: false,
             worktree: false,
             harness: "rustcode".to_owned(),
@@ -407,7 +424,7 @@ mod tests {
     }
 
     fn all() -> Filter {
-        Filter::named(Vec::new(), None, None, true, true, true)
+        Filter::named(Vec::new(), None, None, true, true, true, true)
     }
 
     #[test]
@@ -467,8 +484,24 @@ mod tests {
         settled_running.lifecycle = Lifecycle::Settled;
         settled_running.execution = Execution::Running;
         let scope = vec![settled_running];
-        let settled = Filter::named(Vec::new(), Some(Lifecycle::Settled), None, true, true, true);
-        let running = Filter::named(Vec::new(), None, Some(Execution::Running), true, true, true);
+        let settled = Filter::named(
+            Vec::new(),
+            Some(Lifecycle::Settled),
+            None,
+            true,
+            true,
+            true,
+            true,
+        );
+        let running = Filter::named(
+            Vec::new(),
+            None,
+            Some(Execution::Running),
+            true,
+            true,
+            true,
+            true,
+        );
         assert_eq!(Counts::of(&scope, &settled).matching, 1);
         assert_eq!(Counts::of(&scope, &running).matching, 1);
         let counts = Counts::of(&scope, &all());
@@ -483,19 +516,43 @@ mod tests {
         let mut worktree = entry("worktree", "2026-11-03T00:00:00+00:00");
         worktree.worktree = true;
         worktree.title = "Fix the parser".to_owned();
-        let scope = vec![entry("plain", "2026-11-01T00:00:00+00:00"), child, worktree];
+        let mut snoozed = entry("snoozed", "2026-11-04T00:00:00+00:00");
+        snoozed.snoozed = true;
+        snoozed.snoozed_until = Some("2026-12-30T09:00:00+00:00".to_owned());
+        let scope = vec![
+            entry("plain", "2026-11-01T00:00:00+00:00"),
+            child,
+            worktree,
+            snoozed,
+        ];
         let counts = Counts::of(&scope, &all());
-        assert_eq!(counts.total, 3);
-        assert_eq!(counts.matching, 3);
+        assert_eq!(counts.total, 4);
+        assert_eq!(counts.matching, 4);
         assert_eq!(
-            (counts.children, counts.worktrees, counts.unassigned),
-            (1, 1, 1)
+            (
+                counts.children,
+                counts.worktrees,
+                counts.unassigned,
+                counts.snoozed
+            ),
+            (1, 1, 1, 1)
         );
-        let no_children = Filter::named(Vec::new(), None, None, false, true, true);
-        assert_eq!(Counts::of(&scope, &no_children).matching, 2);
-        let words = Filter::named(vec!["parser".to_owned()], None, None, true, true, true);
+        let no_children = Filter::named(Vec::new(), None, None, false, true, true, true);
+        assert_eq!(Counts::of(&scope, &no_children).matching, 3);
+        let no_snoozed = Filter::named(Vec::new(), None, None, true, true, true, false);
+        let without_snoozed = Counts::of(&scope, &no_snoozed);
+        assert_eq!((without_snoozed.matching, without_snoozed.snoozed), (3, 0));
+        let words = Filter::named(
+            vec!["parser".to_owned()],
+            None,
+            None,
+            true,
+            true,
+            true,
+            true,
+        );
         let narrowed = Counts::of(&scope, &words);
-        assert_eq!((narrowed.total, narrowed.matching), (3, 1));
+        assert_eq!((narrowed.total, narrowed.matching), (4, 1));
     }
 
     #[test]

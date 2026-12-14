@@ -1563,6 +1563,7 @@ async fn the_web_apps_socket_relays_acp_until_signed_out() {
 
 struct InventoryRunner {
     hub: Option<(PathBuf, Arc<crate::remote_gateway::hub_link::Members>)>,
+    parity: bool,
 }
 
 impl outside::Runner for InventoryRunner {
@@ -1578,10 +1579,15 @@ impl outside::Runner for InventoryRunner {
         Box::pin(async move {
             let Some((dir, members)) = &self.hub else {
                 assert!(args.get("machine").is_none());
-                assert_eq!(args["all_projects"], true);
+                assert!(args["all_projects"] == true || args["project"].is_string());
+                let page = if self.parity {
+                    local::thread_reads::parity_fixture_page(args)
+                } else {
+                    local::thread_reads::fixture_page(args)
+                };
                 return CallAnswer {
                     success: true,
-                    content: local::thread_reads::fixture_page(args).to_string(),
+                    content: page.to_string(),
                 };
             };
             if tool == "list_machines" {
@@ -1642,6 +1648,7 @@ async fn hosted_inventory_requires_a_route_and_pages_only_the_authorized_member(
         None,
         Arc::new(InventoryRunner {
             hub: Some((dir.into(), members.clone())),
+            parity: false,
         }),
     )
     .await;
@@ -1699,8 +1706,13 @@ async fn hosted_inventory_requires_a_route_and_pages_only_the_authorized_member(
     }
     .save(mac.path())
     .unwrap();
-    let task =
-        members.inventory_fixture(mac.path().into(), Arc::new(InventoryRunner { hub: None }));
+    let task = members.inventory_fixture(
+        mac.path().into(),
+        Arc::new(InventoryRunner {
+            hub: None,
+            parity: false,
+        }),
+    );
     let first = body(
         call(
             "list_sessions",
@@ -1737,4 +1749,167 @@ async fn hosted_inventory_requires_a_route_and_pages_only_the_authorized_member(
     task.abort();
     let _ = task.await;
     refused("mac-id", "MACHINE_OFFLINE").await;
+}
+
+#[tokio::test]
+async fn hosted_inventory_exposes_scope_filters_snoozed_and_recovery_steps() {
+    use crate::remote_gateway::hub_link::{HubConfig, Members, Membership, Scope};
+    let hub = tempfile::tempdir().unwrap();
+    let mac = tempfile::tempdir().unwrap();
+    let dir = hub.path();
+    let mut fleet: crate::fleet::Fleet = serde_json::from_value(json!({
+        "entries": [{
+            "hostId": "mac-id",
+            "name": "Mac",
+            "via": "peer",
+            "capacity": {"at": chrono::Utc::now(), "runningTurns": 0}
+        }]
+    }))
+    .unwrap();
+    fleet.save(dir).unwrap();
+    let members = Arc::new(Members::new(dir));
+    let f = Fixture::with_runner(
+        dir,
+        None,
+        None,
+        Arc::new(InventoryRunner {
+            hub: Some((dir.into(), members.clone())),
+            parity: true,
+        }),
+    )
+    .await;
+    let token = f.token().await;
+    let tools = f.rpc(&token, 1, "tools/list", json!({})).await;
+    let list_threads_schema = tools.2["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "list_threads")
+        .unwrap();
+    for field in [
+        "project",
+        "include_children",
+        "include_worktrees",
+        "include_unassigned",
+        "include_snoozed",
+    ] {
+        assert!(
+            list_threads_schema["inputSchema"]["properties"][field].is_object(),
+            "missing schema property {field}"
+        );
+    }
+    let call = async |name: &str, args: Value| {
+        f.rpc(
+            &token,
+            43,
+            "tools/call",
+            json!({"name": name, "arguments": args}),
+        )
+        .await
+        .2["result"]
+            .clone()
+    };
+    let no_route = call(
+        "list_threads",
+        json!({"machine": "mac-id", "all_projects": true}),
+    )
+    .await;
+    assert_eq!(no_route["isError"], true);
+    assert_eq!(no_route["structuredContent"]["error"]["code"], "NO_ROUTE");
+    assert!(
+        no_route["structuredContent"]["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("rc machines hub join")
+    );
+    assert!(!no_route.to_string().contains("Active running"));
+
+    HubConfig {
+        hub: true,
+        ..Default::default()
+    }
+    .save(dir)
+    .unwrap();
+    HubConfig {
+        member: Some(Membership {
+            machine: "vps".into(),
+            name: "VPS".into(),
+            access: Scope::ReadOnly,
+            ask: false,
+        }),
+        ..Default::default()
+    }
+    .save(mac.path())
+    .unwrap();
+    let task = members.inventory_fixture(
+        mac.path().into(),
+        Arc::new(InventoryRunner {
+            hub: None,
+            parity: true,
+        }),
+    );
+    let parse = |result: Value| {
+        assert_eq!(result["isError"], false, "{result}");
+        serde_json::from_str::<Value>(result["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    let all = parse(
+        call(
+            "list_threads",
+            json!({"machine": "mac-id", "all_projects": true}),
+        )
+        .await,
+    );
+    assert_eq!(all["machine_id"], "mac-id");
+    assert_eq!(all["scope"]["machine_id"], "mac-id");
+    assert_eq!(all["scope"]["projects"], "all");
+    assert_eq!(all["counts"]["total"], 5);
+    assert_eq!(all["counts"]["snoozed"], 1);
+    assert_eq!(all["counts"]["children"], 1);
+    assert_eq!(all["counts"]["worktrees"], 1);
+    assert_eq!(all["counts"]["unassigned"], 1);
+    for row in all["threads"].as_array().unwrap() {
+        assert_eq!(row["machine_id"], "mac-id");
+    }
+    let snoozed_row = all["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["thread_id"] == "snoozed-1")
+        .unwrap();
+    assert_eq!(snoozed_row["snoozed"], true);
+    assert!(snoozed_row["snoozed_until"].is_string());
+
+    let narrowed = parse(
+        call(
+            "list_threads",
+            json!({
+                "machine": "mac-id",
+                "project": "/mac/app",
+                "include_children": false,
+                "include_snoozed": false
+            }),
+        )
+        .await,
+    );
+    assert_eq!(narrowed["scope"]["projects"], "/mac/app");
+    assert_eq!(narrowed["scope"]["include_children"], false);
+    assert_eq!(narrowed["scope"]["include_snoozed"], false);
+    assert_eq!(narrowed["total"], 1);
+    assert_eq!(narrowed["counts"]["snoozed"], 0);
+    assert_eq!(narrowed["counts"]["children"], 0);
+    assert_eq!(narrowed["threads"][0]["thread_id"], "active-run");
+
+    HubConfig::default().save(mac.path()).unwrap();
+    let revoked = call(
+        "list_threads",
+        json!({"machine": "mac-id", "all_projects": true}),
+    )
+    .await;
+    assert_eq!(revoked["isError"], true);
+    assert_eq!(
+        revoked["structuredContent"]["error"]["code"],
+        "PERMISSION_DENIED"
+    );
+    task.abort();
+    let _ = task.await;
 }

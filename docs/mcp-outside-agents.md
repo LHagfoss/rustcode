@@ -144,11 +144,42 @@ still checks permission on each read. Local `query_data` cannot fill a gap.
 
 Hosted MCP failures include `structuredContent.error.code` and recovery
 guidance in `message`. For `INVALID_MACHINE` or `AMBIGUOUS_MACHINE`, copy the
-exact selector. For `NO_ROUTE`, connect MCP to the hub and have the target
-pair with and join it. For `MACHINE_OFFLINE`, wake the member and reconnect
-its link. For `HUB_UNAVAILABLE`, check the gateway on the hub and start it
-with `rc remote start`. For `PERMISSION_DENIED`, have the owner review membership and
-cross-project access on the member.
+exact selector. For `NO_ROUTE`, connect MCP to the hub (`rc machines hub on`
+and `rc remote start`), pair the target with the hub, and run
+`rc machines hub join <hub> --access read-only` (or pick the hub in
+Settings › Machines › Hub) on the target. For `MACHINE_OFFLINE`, wake the
+member and reconnect its link. For `HUB_UNAVAILABLE`, check the gateway on
+the hub and start it with `rc remote start`. For `PERMISSION_DENIED`, have
+the owner review membership and cross-project access on the member.
+
+### Comparing desktop sidebar counts with hosted MCP
+
+A desktop window renders threads from the computer it runs on and any paired
+machines shown in its sidebar (`shownMachines` / per-thread visibility), while
+hosted `list_threads` queries one machine at a time (`scope.machine_id`,
+defaulting to the server hosting MCP) across all projects unless `project` is
+set. When comparing counts on the same machine and project, account for five
+intentional sidebar rules:
+
+- **Lifecycle vs execution**: the Working shelf (or top-of-Threads) counts
+  execution (`running`, `needs_input`, or waiting on delegates), whereas
+  `counts.active` and `counts.review` count stored lifecycle regardless of
+  whether a turn is running.
+- **Idle auto-settling**: the desktop sidebar moves untouched `active` threads
+  older than the idle-settle window (default 3 days) into the Settled shelf
+  visually without rewriting their stored lifecycle on disk; hosted MCP still
+  reports them as `active`.
+- **Snoozed threads**: snoozed threads sit in the desktop Snoozed shelf while
+  keeping `lifecycle: "active"`. `list_threads` reports `counts.snoozed`,
+  marks snoozed rows with `snoozed: true` and `snoozed_until`, and accepts
+  `include_snoozed: false`.
+- **Nested delegates and hidden items**: the sidebar nests delegated child
+  threads under their parent and hides threads or folders excluded by local
+  visibility preferences; `list_threads` includes them by default and exposes
+  `include_children`, `include_worktrees`, `include_unassigned`, and `project`
+  so callers can match scopes explicitly.
+- **Caller exclusion**: an in-thread `list_threads` call omits the calling
+  thread itself, whereas `query_data` SQL reads every row in the local store.
 
 ## Not in this release
 

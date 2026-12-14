@@ -44,6 +44,9 @@ export interface InventoryEntry {
   project: string;
   lifecycle: Lifecycle;
   execution: Execution;
+  snoozed: boolean;
+  /** RFC 3339 wake time when snoozed. */
+  snoozedUntil?: string;
   child: boolean;
   worktree: boolean;
   harness: string;
@@ -51,7 +54,8 @@ export interface InventoryEntry {
   updatedAt: string;
 }
 
-export function entryOf(t: RuleThread, project: string): InventoryEntry {
+export function entryOf(t: RuleThread, project: string, now = Date.now()): InventoryEntry {
+  const snoozed = t.snoozedUntil !== undefined && t.snoozedUntil > now;
   return {
     thread: t,
     id: t.id,
@@ -59,6 +63,8 @@ export function entryOf(t: RuleThread, project: string): InventoryEntry {
     project,
     lifecycle: lifecycleOf(t.status),
     execution: executionOf(t),
+    snoozed,
+    ...(snoozed ? { snoozedUntil: ISO(t.snoozedUntil) } : {}),
     child: !!t.parent,
     worktree: !!t.worktree,
     harness: t.harness ?? "rustcode",
@@ -73,6 +79,7 @@ export interface InventoryFilter {
   children: boolean;
   worktrees: boolean;
   unassigned: boolean;
+  snoozed: boolean;
 }
 
 export function matches(filter: InventoryFilter, entry: InventoryEntry): boolean {
@@ -83,6 +90,7 @@ export function matches(filter: InventoryFilter, entry: InventoryEntry): boolean
   if (!filter.children && entry.child) return false;
   if (!filter.worktrees && entry.worktree) return false;
   if (!filter.unassigned && !entry.project) return false;
+  if (!filter.snoozed && entry.snoozed) return false;
   return true;
 }
 
@@ -94,6 +102,7 @@ export interface Counts {
   settled: number;
   running: number;
   needs_input: number;
+  snoozed: number;
   children: number;
   worktrees: number;
   unassigned: number;
@@ -108,6 +117,7 @@ export function countsOf(scope: InventoryEntry[], filter: InventoryFilter): Coun
     settled: 0,
     running: 0,
     needs_input: 0,
+    snoozed: 0,
     children: 0,
     worktrees: 0,
     unassigned: 0,
@@ -117,6 +127,7 @@ export function countsOf(scope: InventoryEntry[], filter: InventoryFilter): Coun
     counts[entry.lifecycle] += 1;
     if (entry.execution === "running") counts.running += 1;
     if (entry.execution === "needs_input") counts.needs_input += 1;
+    if (entry.snoozed) counts.snoozed += 1;
     if (entry.child) counts.children += 1;
     if (entry.worktree) counts.worktrees += 1;
     if (!entry.project) counts.unassigned += 1;
