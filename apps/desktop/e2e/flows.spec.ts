@@ -85,6 +85,6 @@ test("switches a thread's model", async ({ page }) => {
   await expect(model).toContainText("GPT 6 Astra");
 
   await model.click();
-  await page.getByRole("option", { name: "GPT 6 Luna" }).click();
+  await page.getByRole("option", { name: "GPT 6 Luna" }).first().click();
   await expect(model).toContainText("GPT 6 Luna");
 });
