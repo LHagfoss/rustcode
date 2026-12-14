@@ -1084,6 +1084,7 @@ export function Sidebar() {
               navActive={s.id === currentId}
               compact={compact}
               variant={rowVariant({ nested: false, inProject: false, ...place, compact })}
+              oneMachine={spread.oneMachine}
             />
           ) : (
             rowFor(s, { ...place, parent: hasRowsUnder(s.id) })

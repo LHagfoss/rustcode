@@ -2060,6 +2060,8 @@ describe("a message sent from the new-thread screen", () => {
     const pending = useApp.getState().pendingSetup;
     expect(pending?.text).toBe("rename the greeting");
     expect(pending?.title).toBe("rename the greeting");
+    expect(pending?.harness).toBeTruthy();
+    expect(pending?.model).toBeTruthy();
     expect(useApp.getState().selectedId).toBeNull();
     expect(useApp.getState().sessions.length).toBe(before);
 
