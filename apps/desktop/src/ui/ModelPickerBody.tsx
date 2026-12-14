@@ -217,6 +217,91 @@ function EffortSlider({
   );
 }
 
+function AccountRows({
+  accounts,
+  accountsDisabled,
+  onPickAccount,
+}: {
+  accounts: AccountChip[];
+  accountsDisabled: boolean;
+  onPickAccount: (id: string | null) => void;
+}) {
+  const choosable = accounts.length > 1;
+  return (
+    <>
+      <div className={cx(menuLabel, "flex items-baseline gap-1.5")}>
+        <span>Account</span>
+        {accountsDisabled && choosable && (
+          <span className="ms-auto min-w-0 truncate">Stop the turn to switch</span>
+        )}
+      </div>
+      {accounts.map((chip) => {
+        const pressable = choosable && chipPressable(chip, accountsDisabled);
+        const row = (
+          <>
+            <UserRound size={12} strokeWidth={1.75} className="shrink-0 text-fg-muted" />
+            <span title={chip.name} className="min-w-0 flex-1 truncate">
+              {chip.name}
+            </span>
+            {chip.signedOut ? (
+              <span className="shrink-0 text-caption text-fg-faint">Signed out</span>
+            ) : (
+              chip.left != null && (
+                <span
+                  className={cx(
+                    "shrink-0 text-caption tabular",
+                    chip.left < 20 ? "text-warning" : "text-fg-faint",
+                  )}
+                >
+                  {chip.left}% left
+                </span>
+              )
+            )}
+            {choosable && (
+              <Check
+                size={13}
+                strokeWidth={2.5}
+                className={cx("shrink-0 text-accent", !chip.selected && "invisible")}
+              />
+            )}
+          </>
+        );
+        if (!choosable)
+          return (
+            <div
+              key={chip.id ?? chip.name}
+              data-menu-static
+              className="flex min-h-7 items-center gap-2 rounded-xs px-2 py-1 text-body"
+            >
+              {row}
+            </div>
+          );
+        return (
+          <CardMenuItem
+            key={chip.id ?? chip.name}
+            role="menuitemradio"
+            aria-checked={chip.selected}
+            aria-label={chip.signedOut ? `${chip.name} (not signed in)` : undefined}
+            disabled={!pressable}
+            onSelect={() => {
+              if (chip.id !== undefined) onPickAccount(chip.id);
+            }}
+            style={{ borderRadius: "var(--radius-xs)" }}
+            className={cx(
+              "disabled:cursor-default",
+              !pressable && !chip.selected && "opacity-40",
+              chip.signedOut && "text-fg-faint",
+              chip.gone && "italic",
+            )}
+          >
+            {row}
+          </CardMenuItem>
+        );
+      })}
+    </>
+  );
+}
+
 export function EffortPickerBody({
   model,
   levels,
@@ -247,7 +332,6 @@ export function EffortPickerBody({
   onPickAccount: (id: string | null) => void;
 }) {
   const showLevels = !effortReason && levels.length > 0;
-  const choosable = accounts.length > 1;
   const empty = !showLevels && !effortReason && !fast && accounts.length === 0;
   return (
     <div
@@ -307,75 +391,11 @@ export function EffortPickerBody({
       {accounts.length > 0 && (
         <>
           {(showLevels || effortReason || fast) && <div className={menuSeparator} />}
-          <div className={cx(menuLabel, "flex items-baseline gap-1.5")}>
-            <span>Account</span>
-            {accountsDisabled && choosable && (
-              <span className="ms-auto min-w-0 truncate">Stop the turn to switch</span>
-            )}
-          </div>
-          {accounts.map((chip) => {
-            const pressable = choosable && chipPressable(chip, accountsDisabled);
-            const row = (
-              <>
-                <UserRound size={12} strokeWidth={1.75} className="shrink-0 text-fg-muted" />
-                <span title={chip.name} className="min-w-0 flex-1 truncate">
-                  {chip.name}
-                </span>
-                {chip.signedOut ? (
-                  <span className="shrink-0 text-caption text-fg-faint">Signed out</span>
-                ) : (
-                  chip.left != null && (
-                    <span
-                      className={cx(
-                        "shrink-0 text-caption tabular",
-                        chip.left < 20 ? "text-warning" : "text-fg-faint",
-                      )}
-                    >
-                      {chip.left}% left
-                    </span>
-                  )
-                )}
-                {choosable && (
-                  <Check
-                    size={13}
-                    strokeWidth={2.5}
-                    className={cx("shrink-0 text-accent", !chip.selected && "invisible")}
-                  />
-                )}
-              </>
-            );
-            if (!choosable)
-              return (
-                <div
-                  key={chip.id ?? chip.name}
-                  data-menu-static
-                  className="flex min-h-7 items-center gap-2 rounded-xs px-2 py-1 text-body"
-                >
-                  {row}
-                </div>
-              );
-            return (
-              <CardMenuItem
-                key={chip.id ?? chip.name}
-                role="menuitemradio"
-                aria-checked={chip.selected}
-                aria-label={chip.signedOut ? `${chip.name} (not signed in)` : undefined}
-                disabled={!pressable}
-                onSelect={() => {
-                  if (chip.id !== undefined) onPickAccount(chip.id);
-                }}
-                style={{ borderRadius: "var(--radius-xs)" }}
-                className={cx(
-                  "disabled:cursor-default",
-                  !pressable && !chip.selected && "opacity-40",
-                  chip.signedOut && "text-fg-faint",
-                  chip.gone && "italic",
-                )}
-              >
-                {row}
-              </CardMenuItem>
-            );
-          })}
+          <AccountRows
+            accounts={accounts}
+            accountsDisabled={accountsDisabled}
+            onPickAccount={onPickAccount}
+          />
         </>
       )}
       {empty && (
@@ -403,6 +423,9 @@ function ModelPanel({
   maxHeight = CARD_MAX,
   onRefresh,
   refreshing = false,
+  accounts = [],
+  accountsDisabled = false,
+  onPickAccount,
   onAddHarness,
 }: {
   groups: ModelGroup[];
@@ -412,6 +435,9 @@ function ModelPanel({
   maxHeight?: string;
   onRefresh?: () => void;
   refreshing?: boolean;
+  accounts?: AccountChip[];
+  accountsDisabled?: boolean;
+  onPickAccount?: (id: string | null) => void;
   onAddHarness?: () => void;
 }) {
   const [filter, setFilter] = useState("");
@@ -627,6 +653,15 @@ function ModelPanel({
             </div>
           ))}
       </div>
+      {accounts.length > 1 && onPickAccount && (
+        <div className="rule-t [--rc-rule-inset:0.5rem] shrink-0 p-1">
+          <AccountRows
+            accounts={accounts}
+            accountsDisabled={accountsDisabled}
+            onPickAccount={onPickAccount}
+          />
+        </div>
+      )}
       {onAddHarness && (
         <div className="rule-t [--rc-rule-inset:0.5rem] shrink-0 p-1">
           <button
@@ -672,6 +707,9 @@ export function ModelPickerBody({
   refreshModels,
   refreshing,
   modelReason,
+  accounts,
+  accountsDisabled,
+  onPickAccount,
   onAddHarness,
 }: {
   cardMax: string;
@@ -683,6 +721,9 @@ export function ModelPickerBody({
   refreshModels?: () => void;
   refreshing: boolean;
   modelReason?: string;
+  accounts?: AccountChip[];
+  accountsDisabled?: boolean;
+  onPickAccount?: (id: string | null) => void;
   onAddHarness?: () => void;
 }) {
   return (
@@ -699,6 +740,9 @@ export function ModelPickerBody({
         maxHeight={cardMax}
         onRefresh={refreshModels}
         refreshing={refreshing}
+        accounts={accounts}
+        accountsDisabled={accountsDisabled}
+        onPickAccount={onPickAccount}
         onAddHarness={onAddHarness}
       />
       {modelReason && (
