@@ -1848,7 +1848,7 @@ fn browser_read_schema() -> Value {
 }
 pub const BROWSER_READ: Tool = Tool {
     name: "browser_read",
-    description: "Read the isolated browser page and fresh element refs. Use wait_for to await visible text for up to 10 seconds instead of repeated reads. Requires approval.",
+    description: "Read the isolated browser page and fresh element refs. Use wait_for to await visible text for up to 10 seconds instead of repeated reads. Set network to true for sampled same-origin HTTP status counts. Requires approval.",
     arguments: r#"{"wait_for":"Saved"}"#,
     handler: browser_unavailable,
     requires_confirmation: true,

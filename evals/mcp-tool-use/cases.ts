@@ -341,6 +341,13 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "browser-read-network",
+    source: "Sample HTTP statuses without request details (#5225)",
+    prompt: "In RustCode's isolated browser, check the current page for HTTP 500 responses without reloading it.",
+    results: { browser_read: '{"untrusted_page_content":{"sampled_http_status_counts":{"500":1}}}' },
+    checks: { calls: [{ tool: "browser_read", args: { network: true } }] },
+  },
+  {
     id: "browser-read-wait",
     source: "browser_read wait_for avoids repeated reads (#5215)",
     prompt: "You just clicked Save in RustCode's isolated browser. Wait for the text Saved successfully to appear and tell me the page title.",

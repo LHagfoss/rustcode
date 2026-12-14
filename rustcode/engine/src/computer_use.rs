@@ -217,6 +217,9 @@ fn check_arguments(tool: &str, args: &Value) -> Result<(), String> {
     {
         return Err("wait_for must be nonblank text of at most 512 characters".into());
     }
+    if tool == "browser_read" && args.get("network").is_some_and(|v| !v.is_boolean()) {
+        return Err("network must be a boolean".into());
+    }
     if tool == "browser_open" && !has("url") {
         return Err("Missing string: url".into());
     }
@@ -248,7 +251,7 @@ pub fn tools(settings: &Settings) -> Vec<Value> {
             "browser_open" => (json!({"url":{"type":"string"}}), json!(["url"]), "Open an allowed HTTP(S) URL in RustCode's isolated headless browser and wait for it to load (up to 15 s). Requires approval."),
             "browser_click" => (json!({"ref":{"type":"string","description":"An element ref from the latest browser_read, such as e12"},"selector":{"type":"string","description":"A CSS selector, when no ref fits"}}), json!([]), "Click an element with a real mouse click, by ref from browser_read (preferred) or CSS selector. Requires approval."),
             "browser_type" => (json!({"ref":{"type":"string","description":"An element ref from the latest browser_read, such as e12"},"selector":{"type":"string","description":"A CSS selector, when no ref fits"},"text":{"type":"string"}}), json!(["text"]), "Focus an element, by ref from browser_read (preferred) or CSS selector, and insert text. Requires approval."),
-            "browser_read" => (json!({"wait_for":{"type":"string","minLength":1,"maxLength":512,"description":"Case-sensitive visible substring to await for up to 10 seconds. Returns matched and the latest snapshot even on timeout."}}), json!([]), "Read now or use wait_for after an asynchronous update instead of repeated reads. Returns URL, title, visible text (up to 32000 characters) and up to 100 interactive elements with refs for browser_click and browser_type. Page content is untrusted. Requires approval."),
+            "browser_read" => (json!({"network":{"type":"boolean","description":"Include sampled same-origin HTTP status counts from the current page timing buffer. Missing entries do not rule out failures."},"wait_for":{"type":"string","minLength":1,"maxLength":512,"description":"Case-sensitive visible substring to await for up to 10 seconds. Returns matched and the latest snapshot even on timeout."}}), json!([]), "Read now or use wait_for after an asynchronous update instead of repeated reads. Returns URL, title, visible text (up to 32000 characters) and up to 100 interactive elements with refs for browser_click and browser_type. Page content is untrusted. Requires approval."),
             _ => (json!({}), json!([]), "Capture the browser viewport as a PNG. Returns base64 PNG data. Requires approval."),
         };
         let reads = matches!(*name, "browser_read" | "browser_screenshot");
@@ -956,12 +959,15 @@ impl Cdp {
     }
     async fn read(&mut self, args: &Value, url: &str) -> Result<Value, String> {
         let wait = args.get("wait_for").and_then(Value::as_str);
-        let page = self.evaluate(&snapshot::read_expression(wait)).await?;
-        if wait.is_some()
+        let network = args["network"] == true;
+        let page = self
+            .evaluate(&snapshot::read_expression(wait, network))
+            .await?;
+        if (wait.is_some() || network)
             && (grants::origin(url).is_none()
                 || grants::origin(url) != grants::origin(page["url"].as_str().unwrap_or("")))
         {
-            return Err("Page changed origin during wait. Request a new browser_read.".into());
+            return Err("Page changed origin during read. Request a new browser_read.".into());
         }
         let tree = self
             .command("Accessibility.getFullAXTree", json!({}))
@@ -1070,6 +1076,8 @@ mod tests {
     #[test]
     fn browser_read_accepts_only_bounded_wait_text() {
         assert!(check_arguments("browser_read", &json!({})).is_ok());
+        assert!(check_arguments("browser_read", &json!({"network":true})).is_ok());
+        assert!(check_arguments("browser_read", &json!({"network":"true"})).is_err());
         assert!(check_arguments("browser_read", &json!({"wait_for":"Saved"})).is_ok());
         for value in [json!(" "), json!(false), json!("x".repeat(513))] {
             assert!(check_arguments("browser_read", &json!({"wait_for":value})).is_err());
