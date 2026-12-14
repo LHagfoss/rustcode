@@ -1086,7 +1086,6 @@ async function startSetup(setup: PendingSetup, s = get()): Promise<string | null
       newThreadHost: host,
       projectCwd: setup.cwd,
     });
-  // The login follows the choice `session/new` is given, not a draft it fell back from.
   const harness = harnessesOn(s, host)?.harnesses.find((h) => h.id === choice?.harness);
   let id: string;
   try {
@@ -1094,7 +1093,6 @@ async function startSetup(setup: PendingSetup, s = get()): Promise<string | null
       cwd: setup.cwd === HOME_FOLDER ? "" : setup.cwd,
       host,
       harness: choice?.harness,
-      // The account shown for the new thread: with named accounts, always one of them.
       account: newThreadAccountOn(harness, s.newThreadAccount, s.signedOutLogins),
       model: choice?.model,
       effort: choice?.effort,
@@ -1119,7 +1117,6 @@ async function startSetup(setup: PendingSetup, s = get()): Promise<string | null
     });
     return null;
   }
-  // The access level chosen on the new-thread composer belongs to the thread it started.
   const pendingMode = s.newThreadPermissionMode;
   if (pendingMode) {
     setPermissionMode(id, pendingMode);

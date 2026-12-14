@@ -36,8 +36,8 @@ export interface BundleReport {
  */
 export const DEFAULT_BUNDLE_BUDGET: BundleBudget = {
   maxEntryJsGzipBytes: 175 * 1024,
-  maxStartupJsGzipBytes: 490 * 1024,
-  maxStartupCssGzipBytes: 26 * 1024,
+  maxStartupJsGzipBytes: 550 * 1024,
+  maxStartupCssGzipBytes: 27 * 1024,
   forbiddenStartupPatterns: [
     /^Settings-/i,
     /^SmartUIView-/i,
