@@ -216,7 +216,7 @@ function ToastCard({
         data-toast-body
         aria-hidden={compact || undefined}
         className={cx(
-          "flex items-center gap-2 py-2 pr-2 pl-2 transition-opacity duration-150 ease-out",
+          "flex items-center gap-3 py-2 pr-2 pl-3 transition-opacity duration-150 ease-out",
           compact && "opacity-0",
         )}
       >
@@ -240,7 +240,7 @@ function ToastCard({
                   ? "bg-danger/14 text-danger"
                   : toast.tone === "success"
                     ? "bg-success/14 text-success"
-                    : "bg-fill text-fg-muted",
+                    : "bg-accent/14 text-accent",
             )}
             data-toast-tone={toast.tone}
           >
@@ -270,7 +270,7 @@ function ToastCard({
             aria-label="Dismiss"
             tabIndex={compact ? -1 : undefined}
             onClick={() => dismissToast(toast.id)}
-            className="flex size-7 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg active:bg-fill-strong"
+            className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill-strong hover:text-fg active:bg-fill-strong"
           >
             <X size={12} />
           </button>
@@ -413,7 +413,7 @@ export function Toaster({
           ref={section}
           aria-label="Notifications"
           data-position={position}
-          className="relative w-fit min-w-[180px] max-w-[min(380px,100%)]"
+          className="relative w-fit min-w-[200px] max-w-[min(400px,100%)]"
           onPointerEnter={() => setHovering(true)}
           onPointerLeave={() => setHovering(false)}
           onFocus={() => setFocused(true)}
@@ -487,7 +487,8 @@ function ToastSlot({
     const el = ref.current;
     if (!el) return;
     const body = el.querySelector<HTMLElement>("[data-toast-body]") ?? el;
-    const report = () => onHeight(id, body.offsetHeight);
+    const card = el.querySelector<HTMLElement>("[data-toast]");
+    const report = () => onHeight(id, body.offsetHeight + (card ? card.offsetHeight - card.clientHeight : 0));
     report();
     return observeSize(body, report);
   }, [id, onHeight]);
