@@ -751,8 +751,8 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
   }
 
   const cardMax = modelReason ? `calc(${CARD_MAX} - ${NOTE_PX}px)` : CARD_MAX;
-  const hasTraits = (!effortReason && efforts.length > 0) || Boolean(effortReason) || fastAvailable;
-  const effortTriggerLabel = traits ?? (effortReason ? "Effort" : null);
+  const effortTriggerLabel = traits;
+  const hasTraits = effortTriggerLabel !== null;
   const iconId = harness?.id ?? "rustcode";
   return (
     <MotionRoot>

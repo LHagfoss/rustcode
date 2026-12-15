@@ -87,6 +87,7 @@ pub(crate) struct Fake {
     /// and OpenCode do.
     echo: bool,
     prompt_steering: bool,
+    legacy_models: bool,
 }
 
 impl Fake {
@@ -96,6 +97,7 @@ impl Fake {
             system_prompt: true,
             echo,
             prompt_steering: false,
+            legacy_models: false,
         }
     }
 }
@@ -106,8 +108,53 @@ impl Default for Fake {
             system_prompt: true,
             echo: false,
             prompt_steering: false,
+            legacy_models: false,
         }
     }
+}
+
+fn legacy_options(model: &str, effort: &str) -> Value {
+    let grok_effort = if model == "grok-4.7" { effort } else { "high" };
+    json!({
+        "sessionId": "child-1",
+        "models": {
+            "currentModelId": model,
+            "availableModels": [
+                {
+                    "modelId": "grok-4.7",
+                    "name": "Grok 4.7",
+                    "_meta": {
+                        "supportsReasoningEffort": true,
+                        "reasoningEffort": grok_effort,
+                        "reasoningEfforts": [
+                            {"id": "xhigh", "value": "xhigh", "label": "Extra High"},
+                            {"id": "high", "value": "high", "label": "High", "default": true},
+                            {"id": "medium", "value": "medium", "label": "Medium"},
+                            {"id": "low", "value": "low", "label": "Low"}
+                        ]
+                    }
+                },
+                {
+                    "modelId": "grok-4.5",
+                    "name": "Grok 4.5",
+                    "_meta": {"supportsReasoningEffort": false}
+                }
+            ]
+        },
+        "configOptions": [
+            {
+                "id": "model",
+                "name": "Model",
+                "category": "model",
+                "type": "select",
+                "currentValue": model,
+                "options": [
+                    {"value": "grok-4.7", "name": "Grok 4.7"},
+                    {"value": "grok-4.5", "name": "Grok 4.5"}
+                ]
+            }
+        ]
+    })
 }
 
 /// A fake ACP agent. Every request and notification it gets is reported on
@@ -123,6 +170,8 @@ async fn fake_agent(
     // The model the session runs: a real agent reports the thought levels of
     // that model, so an effort change answers with its list, not another's.
     let mut model = "sonnet".to_owned();
+    let mut legacy_model = "grok-4.7".to_owned();
+    let mut legacy_effort = "high".to_owned();
     while let Some(message) = incoming.recv().await {
         let (id, method, params) = match message {
             Incoming::Request { id, method, params } => (Some(id), method, params),
@@ -164,10 +213,12 @@ async fn fake_agent(
                 Ok(json!({"outcome": if cancelled.is_empty() { "promptRequired" } else { "injected" }})),
             ),
             "session/new" => {
-                peer.respond(
-                    id,
-                    Ok(json!({"sessionId": "child-1", "configOptions": options("medium")})),
-                );
+                let payload = if fake.legacy_models {
+                    legacy_options(&legacy_model, &legacy_effort)
+                } else {
+                    json!({"sessionId": "child-1", "configOptions": options("medium")})
+                };
+                peer.respond(id, Ok(payload));
                 // Like Pi, a startup banner outside any turn. It must not reach the thread.
                 peer.notify(
                     "session/update",
@@ -190,8 +241,31 @@ async fn fake_agent(
                 );
                 peer.respond(id, Ok(json!({"configOptions": options("medium")})));
             }
+            "session/set_model" => {
+                if fake.legacy_models {
+                    if let Some(next) = params["modelId"].as_str() {
+                        legacy_model = next.to_owned();
+                    }
+                    if let Some(effort) = params["_meta"]["reasoningEffort"].as_str() {
+                        legacy_effort = effort.to_owned();
+                    }
+                    peer.respond(id, Ok(json!({})));
+                } else {
+                    peer.respond(id, Err(RpcError::method_not_found("session/set_model")));
+                }
+            }
             "session/set_config_option" => {
                 let value = params["value"].as_str().unwrap_or("low");
+                if fake.legacy_models {
+                    if params["configId"] == "model" {
+                        legacy_model = value.to_owned();
+                        if legacy_model == "grok-4.5" {
+                            legacy_effort = "high".to_owned();
+                        }
+                    }
+                    peer.respond(id, Ok(legacy_options(&legacy_model, &legacy_effort)));
+                    continue;
+                }
                 // Another model, as a real agent answers: its own efforts, and
                 // the level it starts on.
                 let answer = if params["configId"] == "model" {
@@ -871,6 +945,77 @@ async fn resuming_loads_the_session_without_replaying_it_twice() {
     assert!(crate::harness::learned_for("fake-acp").resume == Some(true));
 }
 
+#[tokio::test]
+async fn model_metadata_exposes_and_sets_effort() {
+    let (thread, mut seen) = start_named(
+        "grok-legacy-acp",
+        Fake {
+            legacy_models: true,
+            ..Default::default()
+        },
+        None,
+        StartOptions {
+            effort: Some("low".into()),
+            ..StartOptions::default()
+        },
+    )
+    .await;
+    let options = serde_json::to_value(thread.session.config_options().await).unwrap();
+    let ids = options
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|option| option["id"].as_str().unwrap().to_owned())
+        .collect::<Vec<_>>();
+    assert_eq!(ids, ["model", "effort"]);
+    let effort = options
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|option| option["id"] == "effort")
+        .unwrap();
+    assert_eq!(effort["currentValue"], "low");
+    let choices = effort["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|choice| choice["value"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(choices, ["low", "medium", "high", "xhigh"]);
+    let set = requests(&mut seen)
+        .into_iter()
+        .find(|(method, params)| {
+            method == "session/set_model" && params["_meta"]["reasoningEffort"] == "low"
+        })
+        .expect("the start effort went through session/set_model metadata");
+    assert_eq!(set.1["modelId"], "grok-4.7");
+    let learned = crate::harness::learned_for("grok-legacy-acp");
+    assert_eq!(learned.effort, Some(true));
+    let models = learned.models.unwrap();
+    let grok = models.iter().find(|model| model.id == "grok-4.7").unwrap();
+    assert_eq!(grok.efforts, levels(&["low", "medium", "high", "xhigh"]));
+    assert_eq!(grok.default_effort.as_deref(), Some("high"));
+    assert!(!grok.efforts_unknown);
+    let small = models.iter().find(|model| model.id == "grok-4.5").unwrap();
+    assert!(small.efforts.is_empty());
+    assert!(!small.efforts_unknown);
+    let options = thread
+        .session
+        .set_config("effort", json!("xhigh"))
+        .await
+        .unwrap();
+    let effort = serde_json::to_value(&options)
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|option| option["id"] == "effort")
+        .unwrap()
+        .clone();
+    assert_eq!(effort["currentValue"], "xhigh");
+    assert_eq!(thread.session.record().effort.as_deref(), Some("xhigh"));
+}
+
 #[test]
 fn legacy_model_state_becomes_a_model_option() {
     let option = legacy_model_option(Some(&json!({
@@ -1292,6 +1437,7 @@ async fn an_agent_without_a_system_prompt_gets_the_setup_block_on_its_first_prom
         system_prompt: false,
         echo: false,
         prompt_steering: false,
+        legacy_models: false,
     };
     let (thread, mut seen) = start_with(fake, Some("allow"), StartOptions::default()).await;
     assert_eq!(
@@ -1337,6 +1483,7 @@ async fn a_loaded_session_gets_no_setup_block() {
         system_prompt: false,
         echo: false,
         prompt_steering: false,
+        legacy_models: false,
     };
     let (thread, mut seen) = start_with(
         fake,
@@ -1434,6 +1581,7 @@ async fn the_agents_echo_of_the_setup_block_is_not_a_user_message() {
         system_prompt: false,
         echo: true,
         prompt_steering: false,
+        legacy_models: false,
     };
     let (mut thread, mut seen) = start_with(fake, Some("allow"), StartOptions::default()).await;
     assert_eq!(
@@ -1477,6 +1625,7 @@ async fn a_resumed_session_without_a_system_prompt_gets_the_current_skills_note(
         system_prompt: false,
         echo: false,
         prompt_steering: false,
+        legacy_models: false,
     };
     let (thread, mut seen) = start_with(
         fake,
@@ -1513,6 +1662,7 @@ async fn a_resumed_session_without_a_system_prompt_gets_the_current_skills_note(
             system_prompt: false,
             echo: false,
             prompt_steering: false,
+            legacy_models: false,
         },
         Some("allow"),
         StartOptions {
