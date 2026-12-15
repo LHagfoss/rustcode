@@ -713,7 +713,7 @@ pub(super) fn picker_row_line(
 pub(super) fn render_scrollable_picker_list(
     f: &mut Frame,
     area: ratatui::layout::Rect,
-    lines: Vec<Line<'static>>,
+    lines: Vec<Line<'_>>,
     selected_idx: usize,
 ) {
     let scroll_y = picker_list_window(selected_idx, lines.len(), area.height as usize);
