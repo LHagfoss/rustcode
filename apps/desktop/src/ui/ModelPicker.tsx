@@ -30,7 +30,7 @@ import {
   selectOption,
   unavailableReason,
 } from "../state/harness";
-import { accountSignedOut, newThreadAccountOn } from "../state/logins";
+import { accountDisplayName, accountSignedOut, newThreadAccountOn } from "../state/logins";
 import {
   type CachedPlan,
   effortMemory,
@@ -192,16 +192,7 @@ export function accountLeft(
   return window ? leftPercent(window) : null;
 }
 
-export function accountDisplayName(name: string): string {
-  const trimmed = name.trim();
-  if (!trimmed || trimmed.includes("@")) return trimmed;
-  if (!/[-_]/.test(trimmed) && /[A-Z]/.test(trimmed)) return trimmed;
-  return trimmed
-    .split(/[-_\s]+/)
-    .filter(Boolean)
-    .map((part) => (/[A-Z]/.test(part) ? part : part.charAt(0).toUpperCase() + part.slice(1)))
-    .join(" ");
-}
+export { accountDisplayName };
 
 /** A harness's logins, only when there is a choice to make between them. */
 export function shownAccounts(chips: AccountChip[]): AccountChip[] {

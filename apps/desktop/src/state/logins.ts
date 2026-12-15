@@ -147,6 +147,18 @@ export function accountNameOf(
   return harness?.accounts?.find((account) => account.id === id)?.name ?? id;
 }
 
+/** Formats slug-style account names (`test-test-1`, `codex_paral_2`) as title case (`Test Test 1`). */
+export function accountDisplayName(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.includes("@")) return trimmed;
+  if (!/[-_]/.test(trimmed) && /[A-Z]/.test(trimmed)) return trimmed;
+  return trimmed
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => (/[A-Z]/.test(part) ? part : part.charAt(0).toUpperCase() + part.slice(1)))
+    .join(" ");
+}
+
 /** A login as an approval card names it: both its display name and its id. */
 export function accountLabelOf(
   harness: Harness | undefined,
