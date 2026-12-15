@@ -1,3 +1,11 @@
+## [v1.71.8](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.8) - 2026-12-15
+
+### Features
+- Add, discover, edit, and remove custom OpenAI-compatible models for RustCode, Pi, and OpenCode from the model picker or Settings, with expanded Local and Cloud provider presets. (#5267, #5268)
+- Support Grok Build reasoning effort and harness mark, hide the Effort pill on unsupported harnesses, and route explicit delegate requests to visible child RustCode threads. (#5266, #5282)
+- Refine Settings and Usage with a smaller usage badge, 5-hour and weekly limits in Thread info, thick projected-pace usage bars, readable account names, narrow-window alignment, and staying open when background threads settle. (#5264, #5265, #5270, #5272, #5280)
+- Drag threads onto projects in the sidebar to move them across machines, drop the separate Needs you row, restore the Working spinner and clear stale Working states on completion, and polish clickable opaque toasts. (#5269, #5274, #5276, #5277, #5286, #5287)
+- Make transcript handoffs and info notices compact single-line dividers, clamp zoomed lightbox panning, keep the jump-to-latest chip static, and refine the model picker and effort pill animations. (#5271, #5273, #5275, #5278, #5285)
 ## [v1.71.7](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.7) - 2026-12-15
 
 ### Features
