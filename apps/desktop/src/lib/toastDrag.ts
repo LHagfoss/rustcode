@@ -5,7 +5,7 @@ export const TOAST_FLICK_SPEED = 0.5;
 /** ...but only once it has gone this far, so a fast twitch is not a dismissal. */
 export const TOAST_FLICK_PX = 12;
 /** Less travel than this, end to end, is a click on the card rather than a drag. */
-export const TOAST_CLICK_PX = 4;
+export const TOAST_CLICK_PX = 10;
 export const TOAST_DRAG_MS = 200;
 /** The farthest a left pull can carry the card: it resists more the farther it goes. */
 export const TOAST_PULL_MAX = 120;

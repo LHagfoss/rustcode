@@ -15,7 +15,7 @@ pub const TRUST_ACCOUNTS: &str =
     "Settings › Delegation › “Let delegates use my named accounts without asking”";
 
 /// Where every pending approval is answered.
-pub const NEEDS_YOU: &str = "“Needs you” at the top of the RustCode sidebar";
+pub const NEEDS_YOU: &str = "the RustCode app's thread chat or its Needs you inbox (Dashboard, ⌘K › Needs you, or the Needs you inbox shortcut)";
 
 /// Remembered "Allow for This Thread" answers, to review or revoke.
 pub const REMEMBERED: &str = "Settings › Permissions › Remembered approvals";

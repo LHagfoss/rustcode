@@ -28,14 +28,14 @@ test("opens Loops with the Orbit hero, paused group, and priority groups", async
 });
 
 test("answers a question from Needs you", async ({ page }) => {
-  await sidebar(page).getByRole("button", { name: "Needs you 3" }).click();
+  await page.keyboard.press("Meta+Shift+I");
   const main = page.locator("main");
   await expect(main.getByText("Which tone should the pricing blurbs use?")).toBeVisible();
   const answer = main.getByRole("button", { name: /Plain and short/ });
 
   await answer.click();
   await expect(answer).toHaveCount(0);
-  await expect(sidebar(page).getByRole("button", { name: "Needs you 2" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: /^Needs you 2/ })).toBeVisible();
 });
 
 test("declines one of two pending approvals", async ({ page }) => {

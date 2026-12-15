@@ -412,17 +412,14 @@ Part of [docs/desktop.md](../desktop.md).
   *Start scheduler* (`_rustcode/loops/start_daemon`). The words, states and
   review list are `state/loops.ts`; the mock serves five jobs
   (`acp/mockLoops.ts`).
-- **Sidebar.** A *Needs you* row above the list opens the inbox
-  (`ui/Inbox.tsx`, `state/inbox.ts`) and is drawn only while something waits
-  on the user: an approval, a question, a failed turn, or a delegate asking.
-  A thread merely marked for review does not count, and the row's count is the
-  inbox's own list. A question answers in place: the selected question row
-  opens its whole card under it (every answer with what it means, a multiple
-  choice's ticks, the user's own words and files, the same draft as the
+- **Sidebar.** The inbox (`ui/Inbox.tsx`, `state/inbox.ts`) opens from the
+  Dashboard's *Needs you* widget, ⌘K and ⌘⇧I, and lists what waits on the user:
+  an approval, a question, a failed turn, or a delegate asking. A thread merely
+  marked for review does not count. A question answers in place: the selected
+  question row opens its whole card under it (every answer with what it means, a
+  multiple choice's ticks, the user's own words and files, the same draft as the
   thread's card), and 1–7 pick the answers the card numbers, Open and Dismiss
-  after them. With nothing waiting there is no row at all, so no empty
-  heading stands over the thread rows, and the inbox stays reachable from ⌘⇧I
-  and the palette. One list, top to bottom: Pinned, then one **Threads** list,
+  after them. One list, top to bottom: Pinned, then one **Threads** list,
   then Snoozed and Settled as shelves at the foot. **Threads** leads with the
   threads whose turn runs and the threads still waiting on work they handed
   out, the thread you last sent work to first, then the threads waiting on an
@@ -454,8 +451,8 @@ Part of [docs/desktop.md](../desktop.md).
   comes back when its snooze ends, or when you write in it, with the state it
   reached then and one notification at most (`snoozed` in the store;
   `state/store.ts` `wakeSnoozed`, `state/sidebarRows.ts` `placeThread`).
-  Needs you counts distinct threads in the active filter; its inbox opens all
-  projects. Approval and question rows keep their sort position. Thread rows are
+  The inbox counts distinct threads across every project. Approval and question
+  rows keep their sort position. Thread rows are
   title first, with the state or age on the right (`docs/design.md` › Sidebar rows).
   The second line shows the harness and model, project or branch, and when relevant the
   machine, delegates and pull request. Grouping by project moves the project into the header.
@@ -569,12 +566,13 @@ Part of [docs/desktop.md](../desktop.md).
   after 2.5 s, errors after 5 s; the
   pointer or focus on the stack, a drag, and a backgrounded window pause
   every clock. Hover and focus resume with what was left. A click on the
-  card, a drag past 48px sideways or 24px down, Escape, or the close button
-  dismisses, and a drag never
-  selects text. A toast may carry one action. The same text again restarts
-  the shown toast, and an `id` replaces one in place (the engine's). Use
-  them for copying, errors not tied to a message, and engine events, not
-  for what the screen already shows.
+  card opens a linked thread or dismisses it, Escape or a drag past 48px
+  sideways or a flick dismisses, and a drag never selects text. A toast may
+  carry one action. The same text again restarts the shown toast, and an `id`
+  replaces one in place (the engine's). A thread's finish, limit, approval or
+  question toast puts its title over the status or question and opens the
+  thread when clicked. Use them for copying, errors not tied to a message, and
+  engine events, not for what the screen already shows.
 - **Notifications** (`state/notify.ts` decides, `src-tauri/src/notify.rs`
   shows). A thread that needs the user (an approval, a question), hits a
   usage limit, fails or finishes its turn gets one system notification: the

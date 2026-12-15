@@ -3,7 +3,7 @@
 
 import { expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
-import { byProjectName, filteredNeedsCount, hostOf, projectDrop, sidebarProjects } from "./sidebarGroups";
+import { byProjectName, hostOf, projectDrop, sidebarProjects } from "./sidebarGroups";
 import { LOCAL_HOST } from "./threadKeys";
 
 const LINUX = "gw-7c1d9e4f2a8b6d30";
@@ -45,13 +45,6 @@ test("folders are A to Z by name, not by which thread changed last", () => {
   const app = thread("a", "/Users/you/code/app");
   const names = byProjectName(sidebarProjects([site, local, app])).map((g) => g.label);
   expect(names).toEqual(["app", "notes", "Site"]);
-});
-
-test("needs-you count includes only filtered threads and counts each once", () => {
-  const items = [{ threadId: local.id }, { threadId: local.id }, { threadId: linux.id }];
-  expect(filteredNeedsCount(items, new Set([local.id]))).toBe(1);
-  expect(filteredNeedsCount(items, new Set([local.id, linux.id]))).toBe(2);
-  expect(filteredNeedsCount(items, new Set())).toBe(0);
 });
 
 test("a thread dropped on another project's group moves to that project's folder on its own computer", () => {

@@ -54,13 +54,10 @@ export function setView(view: AppState["view"]) {
   if (view.kind === "inbox") dismissAttentionToasts();
 }
 
-/** The toasts that point at a thread needing the user; the inbox lists them all. */
-const ATTENTION_TOASTS = ["A thread needs approval", "A thread has a question"];
-
 /** Dismiss every attention toast already on screen, leaving the rest alone. */
 export function dismissAttentionToasts() {
   for (const toast of get().toasts) {
-    if (!toast.persist && ATTENTION_TOASTS.includes(toast.text)) dismissToast(toast.id);
+    if (toast.attention && !toast.persist) dismissToast(toast.id);
   }
 }
 

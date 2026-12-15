@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /^Needs you/ }).click();
+  await page.keyboard.press("Meta+Shift+I");
   await expect(inbox(page).getByRole("heading", { name: /^Needs you/, level: 1 })).toBeVisible();
 });
 
@@ -56,5 +56,5 @@ test("dismisses everything that waits", async ({ page }) => {
   await inbox(page).getByRole("button", { name: "Dismiss all" }).click();
 
   await expect(waiting(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Needs you/ })).toHaveCount(0);
+  await expect(inbox(page).getByText("Nothing needs you")).toBeVisible();
 });

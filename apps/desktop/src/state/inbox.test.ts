@@ -7,7 +7,6 @@ import {
   groupInbox,
   type InboxItem,
   readOnlyApprovals,
-  showsNeedsYou,
 } from "./inbox";
 import type { Link } from "./orchestration";
 
@@ -188,32 +187,31 @@ describe("the needs-you inbox", () => {
       links: [] as Link[],
     };
     expect(deriveInbox(read, NOW).map((item) => item.threadId)).toEqual(["two", "one", "one"]);
-    // Both threads sleep: nothing of theirs is a row, and the sidebar's count goes with them.
+    // Both threads sleep: nothing of theirs is a row.
     const asleep = deriveInbox({ ...read, snoozed: { one: NOW + 100, two: NOW + 100 } }, NOW);
     expect(asleep).toEqual([]);
-    expect(showsNeedsYou(asleep)).toBe(false);
     // One wakes and keeps its request: its own row is back, the other's still waits.
     const partly = deriveInbox({ ...read, snoozed: { two: NOW + 100 } }, NOW);
     expect(partly.every((item) => item.threadId === "one")).toBe(true);
   });
 });
 
-describe("the sidebar's Needs you row", () => {
+describe("what the inbox holds", () => {
   const read = (overrides: Partial<Parameters<typeof deriveInbox>[0]> = {}) =>
     deriveInbox({ sessions, threads: {}, failed: {}, links: [], ...overrides }, NOW);
 
-  test("is not drawn when nothing waits, so the thread rows start the list", () => {
-    expect(showsNeedsYou(read())).toBe(false);
+  test("is empty when nothing waits", () => {
+    expect(read()).toEqual([]);
   });
 
   test("a thread marked for review is not something that waits on you", () => {
     // Review is a mark the user sets to come back to; it asks nothing of them.
     const review = [{ ...session("three", "Read this later"), status: "review" as const }];
-    expect(showsNeedsYou(read({ sessions: review }))).toBe(false);
-    expect(showsNeedsYou(read({ sessions: [...sessions, ...review] }))).toBe(false);
+    expect(read({ sessions: review })).toEqual([]);
+    expect(read({ sessions: [...sessions, ...review] })).toEqual([]);
   });
 
-  test("is drawn for what the inbox holds, and its count is the rows", () => {
+  test("holds an approval, a question, a failed turn and a delegate", () => {
     const approval = read({ threads: { one: { permissions: [request("one", 1, NOW)] } } });
     const question = read({
       threads: {
@@ -228,10 +226,7 @@ describe("the sidebar's Needs you row", () => {
     });
     const failed = read({ failed: { one: NOW } });
     const delegate = read({ links: [link()] });
-    for (const items of [approval, question, failed, delegate]) {
-      expect(showsNeedsYou(items)).toBe(true);
-      expect(items).toHaveLength(1);
-    }
+    for (const items of [approval, question, failed, delegate]) expect(items).toHaveLength(1);
   });
 });
 
