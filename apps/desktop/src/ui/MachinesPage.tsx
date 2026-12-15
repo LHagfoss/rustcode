@@ -59,6 +59,7 @@ import {
 } from "../state/machines";
 import {
   remoteUpdateLine,
+  updateAction,
   updateMachine,
   updateMachines,
   updateRunning,
@@ -434,6 +435,7 @@ export function MachineRow({
   const name = machineName(machine);
   const update = useMachineUpdates((s) => s.byMachine[machine.id]?.update);
   const updating = updateRunning(update);
+  const { action, spinning } = updateAction(update);
   const status = updatingStatus(update, machine.state) ?? machineStatus(machine, now);
   const recovery = updating ? null : machineRecovery(machine);
   const devices = useApp((s) => s.remote?.devices);
@@ -490,8 +492,8 @@ export function MachineRow({
       >
         {((outdated && connected) || updating) && (
           <Action disabled={updating} onClick={() => void updateMachine(machine)}>
-            {updating ? <Spinner /> : null}
-            {updating ? "Updating…" : update?.phase === "failed" ? "Retry update" : "Update"}
+            {spinning ? <Spinner /> : null}
+            {action}
           </Action>
         )}
         {connecting && (

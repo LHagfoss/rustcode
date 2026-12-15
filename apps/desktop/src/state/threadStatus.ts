@@ -279,8 +279,8 @@ export async function setThreadsStatus(ids: string[], status: "review" | "done" 
  * screen, so a settle there stays on that view.
  */
 export function leaveSettledThreads(ids: string[]): void {
-  const { view, selectedId } = get();
-  if (view.kind === "chat" && selectedId && ids.includes(selectedId)) startNewThread();
+  const { view, selectedId, settings } = get();
+  if (!settings && view.kind === "chat" && selectedId && ids.includes(selectedId)) startNewThread();
 }
 
 /**

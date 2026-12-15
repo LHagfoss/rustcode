@@ -52,7 +52,13 @@ import {
   useLocalIdentity,
   useMachines,
 } from "../state/machines";
-import { remoteUpdateLine, updateMachine, updateRunning, useMachineUpdates } from "../state/machineUpdate";
+import {
+  remoteUpdateLine,
+  updateAction,
+  updateMachine,
+  updateRunning,
+  useMachineUpdates,
+} from "../state/machineUpdate";
 import { revokeRemoteDevice, setDeviceAccess } from "../state/remoteAccess";
 import { pendingFor, revokeEverywhereAsk, usePendingRevocations } from "../state/revokeEverywhere";
 import { follows, setFollowsThisComputer, useSettingsFollow } from "../state/settingsFollow";
@@ -168,6 +174,7 @@ function MachineSettings({ machine }: { machine: Machine }) {
   const addOpen = useMachines((state) => state.addOpen);
   const update = useMachineUpdates((state) => state.byMachine[machine.id]?.update);
   const updating = updateRunning(update);
+  const { action, spinning } = updateAction(update);
   const outdated = machineOutdated(machine.version, local);
   const status = deviceStatus(machine);
   const name = machineName(machine);
@@ -206,8 +213,8 @@ function MachineSettings({ machine }: { machine: Machine }) {
           <>
             {(outdated || updating) && (
               <Action prominent={!updating} disabled={updating} onClick={() => void updateMachine(machine)}>
-                {updating ? <Spinner /> : null}
-                {updating ? "Updating…" : update?.phase === "failed" ? "Retry update" : "Update"}
+                {spinning ? <Spinner /> : null}
+                {action}
               </Action>
             )}
             <IconAction label="Reconnect" onClick={() => reconnectMachine(machine)}>
@@ -219,8 +226,8 @@ function MachineSettings({ machine }: { machine: Machine }) {
           </>
         ) : updating ? (
           <Action disabled>
-            <Spinner />
-            Updating…
+            {spinning && <Spinner />}
+            {action}
           </Action>
         ) : machine.state === "needsPairing" ? (
           <Action

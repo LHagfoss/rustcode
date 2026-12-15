@@ -50,6 +50,7 @@ import {
   loadTotalLimit,
   MAX_PANELS,
   moveThread,
+  openMachineSettings,
   ownPlanUsageDue,
   PLAN_CACHE_POLL_MS,
   parsePanels,
@@ -2190,6 +2191,19 @@ describe("engine controller with the mock engine", () => {
     const s = useApp.getState();
     expect(s.selectedId).toBeNull();
     expect(s.projectCwd).toBe(a!.cwd);
+  });
+
+  test("a thread settling behind machine settings keeps the machine open", async () => {
+    await connect(new MockTransport({ delayMs: 0 }));
+    await until(() => useApp.getState().engine.phase === "ready" && useApp.getState().sessions.length > 0);
+    const id = useApp.getState().sessions[0]!.id;
+    selectThread(id);
+    await until(() => isLoaded(useApp.getState().threads[id]));
+    openMachineSettings("vps");
+    await setThreadStatus(id, "done");
+    leaveSettledThreads([id]);
+    expect(useApp.getState()).toMatchObject({ settings: "machines", settingsMachine: "vps", selectedId: id });
+    expect(statusOf(useApp.getState(), id)).toBe("done");
   });
 
   test("an engine self-settle closes only the thread on screen", async () => {

@@ -4,6 +4,7 @@ import {
   type MachineUpdateEntry,
   parseRemoteUpdate,
   remoteUpdateLine,
+  updateAction,
   updateLanded,
   updateRunning,
   wakeForUpdate,
@@ -60,15 +61,26 @@ describe("updating a paired machine", () => {
     expect(updateLanded(entry({ phase: "failed", error: "x" }), "1.47.0")).toBe(false);
   });
 
+  test("distinguishes a deferred restart from an active restart", () => {
+    expect(updateAction({ phase: "restarting", runningTurns: 2 })).toEqual({
+      action: "Waiting",
+      spinning: false,
+    });
+    expect(updateAction({ phase: "restarting", runningTurns: 0 })).toEqual({
+      action: "Restarting…",
+      spinning: true,
+    });
+  });
+
   test("says where it stands", () => {
     expect(remoteUpdateLine({ phase: "installing", target: "1.47.0" }, "VPS")).toBe(
       "Installing 1.47.0 on VPS…",
     );
     expect(remoteUpdateLine({ phase: "restarting", target: "1.47.0", runningTurns: 2 }, "VPS")).toBe(
-      "Installed 1.47.0. Restarts when its 2 running turns finish",
+      "Installed 1.47.0. Restarts automatically after 2 turns finish",
     );
     expect(remoteUpdateLine({ phase: "restarting", target: "1.47.0", runningTurns: 1 }, "VPS")).toBe(
-      "Installed 1.47.0. Restarts when its running turn finishes",
+      "Installed 1.47.0. Restarts automatically after 1 turn finishes",
     );
     expect(remoteUpdateLine({ phase: "restarting", target: "1.47.0", runningTurns: 0 }, "VPS")).toBe(
       "Installed 1.47.0. Restarting…",

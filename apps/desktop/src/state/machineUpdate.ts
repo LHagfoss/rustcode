@@ -124,6 +124,26 @@ export function wakeForUpdate(update: RemoteUpdate, state: Machine["state"] | un
   );
 }
 
+export function updateAction(update: RemoteUpdate | undefined) {
+  switch (update?.phase) {
+    case "asking":
+    case "checking":
+      return { action: "Checking…", spinning: true };
+    case "installing":
+      return { action: "Installing…", spinning: true };
+    case "restarting":
+      return update.runningTurns
+        ? { action: "Waiting", spinning: false }
+        : { action: "Restarting…", spinning: true };
+    case "app":
+      return { action: "Queued", spinning: false };
+    case "failed":
+      return { action: "Retry update", spinning: false };
+    default:
+      return { action: "Update", spinning: false };
+  }
+}
+
 /** What the row says about the update. */
 export function remoteUpdateLine(update: RemoteUpdate, name: string): string {
   switch (update.phase) {
@@ -139,7 +159,7 @@ export function remoteUpdateLine(update: RemoteUpdate, name: string): string {
       const installed = update.target ? `Installed ${update.target}` : "Installed";
       const running = update.runningTurns ?? 0;
       return running > 0
-        ? `${installed}. Restarts when ${running === 1 ? "its running turn finishes" : `its ${running} running turns finish`}`
+        ? `${installed}. Restarts automatically after ${running === 1 ? "1 turn finishes" : `${running} turns finish`}`
         : `${installed}. Restarting…`;
     }
     case "app":
@@ -270,7 +290,10 @@ export async function pollMachineUpdates(now = Date.now()): Promise<void> {
       try {
         const update = await ask(id, { action: "status" });
         // A status from the machine's earlier run, or a restarted one that forgot: keep the row.
-        if (update && update.phase !== "upToDate") setUpdate(id, update);
+        if (useMachineUpdates.getState().byMachine[id] !== entry) return;
+        if (update?.phase === "restarting" && update.runningTurns) {
+          put(id, { ...entry, update, startedAt: now });
+        } else if (update && update.phase !== "upToDate") setUpdate(id, update);
         else if (update?.phase === "upToDate" && entry.update.phase === "checking") setUpdate(id, update);
       } catch {
         // Restarting, or a machine on the old version that only took `rc --update`: the version says.
