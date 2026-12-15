@@ -1,3 +1,11 @@
+## [v1.71.7](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.7) - 2026-12-15
+
+### Features
+- Show all named Codex accounts in Usage limits, keep reopened and idle-settled threads visible in the sidebar, and make project folders reliably collapsible. (#5245, #5255, #5263, #5230)
+- Unify first-run and everyday harness setup, move the account picker to its own composer button, and add Don't show again for new-thread prompt suggestions. (#5252, #5238, #5246)
+- Fix Codex async questions and free-text answers, and persist turn timing for external harness sessions. (#5242, #5248)
+- Polish chat readability, composer layout, model and effort pickers, Thread info, settings, and sidebar interactions. (#5243, #5247, #5249, #5250, #5251, #5253, #5256, #5260, #5262)
+- Unify TUI modal picker rendering and settings input, and skip transcript reads when refreshing thread search. (#5259, #5258)
 ## [v1.71.6](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.6) - 2026-12-14
 
 ### Features
