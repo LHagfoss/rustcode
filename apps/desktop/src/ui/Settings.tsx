@@ -891,14 +891,14 @@ function SearchPreview() {
               {page.label}
               {match.subpage && match.subpage !== match.title && ` › ${match.subpage}`}
             </p>
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-surface p-5 shadow-1">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-surface p-5">
               <h1 className="min-w-0 font-semibold text-title text-fg">{match.title}</h1>
               <Action onClick={() => chooseResult(match)}>Open setting</Action>
             </div>
             {related.length > 0 && (
               <>
                 <h2 className="mt-8 mb-2 px-4 font-semibold text-body">Also in {page.label}</h2>
-                <div className="rule-rows overflow-hidden rounded-xl bg-surface shadow-1">
+                <div className="rule-rows overflow-hidden rounded-xl bg-surface">
                   {related.map((entry) => (
                     <button
                       key={entry.title}

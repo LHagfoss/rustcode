@@ -230,7 +230,7 @@ export function ScopedValue({
         <span className={shared ? "sr-only" : "max-w-[28ch] text-right text-caption text-fg-muted"}>
           {project.readOnly}
         </span>
-        <div inert aria-disabled className="pointer-events-none opacity-60">
+        <div inert aria-disabled className="pointer-events-none max-w-full opacity-60">
           {children}
         </div>
       </div>

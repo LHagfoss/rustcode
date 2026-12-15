@@ -40,7 +40,7 @@ export function DelegatePresetsGroup() {
       title="Delegate presets"
       action={
         editing === undefined ? (
-          <Action quiet size="sm" onClick={() => setEditing(null)}>
+          <Action size="sm" onClick={() => setEditing(null)}>
             New preset
           </Action>
         ) : undefined

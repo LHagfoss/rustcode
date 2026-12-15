@@ -2005,8 +2005,8 @@
   pointer-events: auto;
 }
 .rc-settings-content {
-  --rc-separator: color-mix(in srgb, var(--rc-text) 10%, transparent);
-  --color-fg-muted: color-mix(in srgb, var(--rc-text-muted) 82%, var(--rc-text));
+  --rc-separator: color-mix(in srgb, var(--rc-text) 12%, transparent);
+  --color-fg-muted: color-mix(in srgb, var(--rc-text-muted) 72%, var(--rc-text));
   --color-fg-faint: var(--rc-text-muted);
 }
 

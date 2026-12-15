@@ -8,8 +8,12 @@ export function RestartToApply({ plural, onRestart }: { plural?: boolean; onRest
   const anyRunning = useApp((s) => Object.values(s.threads).some((t) => isRunning(t)));
   return (
     <Row
-      title="Restart the server to apply"
-      subtitle={`The server reads ${plural ? "these" : "this setting"} when it starts.`}
+      title={plural ? "Changes pending" : "Change pending"}
+      subtitle={
+        anyRunning
+          ? "Wait for running threads to finish before restarting the server."
+          : "Restart the server to apply saved changes."
+      }
     >
       <Action
         disabled={anyRunning}

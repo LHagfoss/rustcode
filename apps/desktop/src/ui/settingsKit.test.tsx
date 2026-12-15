@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Group, Row } from "./settingsKit";
+import { Group, Row, Slider } from "./settingsKit";
 
 const render = (enabled: boolean) =>
   renderToStaticMarkup(
@@ -59,4 +59,17 @@ describe("stacked row badge and reset", () => {
     expect(html).not.toContain("top-2 right-2");
     expect(html).toContain("pr-32");
   });
+});
+
+test("slider values use the same units on screen and for assistive technology", () => {
+  for (const [unit, value, text] of [
+    ["minutes", 1, "1 minute"],
+    ["workers", 2, "2 workers"],
+    ["%", 1, "1%"],
+    ["k tokens", 1, "1k tokens"],
+  ] as const) {
+    const html = renderToStaticMarkup(<Slider label="Limit" value={value} min={0} max={10} unit={unit} />);
+    expect(html).toContain(`aria-valuetext="${text}"`);
+    expect(html).toContain(`>${text}</span>`);
+  }
 });

@@ -95,7 +95,7 @@ export function LiveBackgroundGroup() {
       // reaches, its angle): this puts all of it back, where each row's reset puts back its own.
       action={
         on && !sameLiveBackdrop(cfg, d) ? (
-          <Action quiet onClick={() => setLiveBackdrop(d)}>
+          <Action size="sm" onClick={() => setLiveBackdrop(d)}>
             Reset
           </Action>
         ) : undefined
