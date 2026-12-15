@@ -242,3 +242,79 @@ test("formats Markdown as it is typed and keeps the draft's source", async ({ pa
   await field.getByRole("checkbox").first().click();
   await expect.poll(() => draftOf(field)).toBe("# Plan for **today**\n- [x] first\n- [ ] second");
 });
+
+function pasteText(page: Page, text: string) {
+  return page.evaluate((text) => {
+    const editor = document.activeElement;
+    if (!editor) throw new Error("No focused field to paste into");
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", text);
+    editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  }, text);
+}
+
+function pasteScreenshot(page: Page, name: string) {
+  return page.evaluate(async (name) => {
+    const editor = document.activeElement;
+    if (!editor) throw new Error("No focused field to paste into");
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 32;
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((value) => resolve(value!), "image/png"));
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([blob], name, { type: "image/png" }));
+    editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  }, name);
+}
+
+const LONG_PASTE = Array.from({ length: 40 }, (_, i) => `pasted line ${i}`).join("\n");
+
+test("sends a long paste from its chip on Enter", async ({ page }) => {
+  const field = composer(page);
+  await field.click();
+  await pasteText(page, LONG_PASTE);
+  const chip = page.getByRole("button", { name: /^Remove Pasted text/ });
+  await expect(chip).toBeVisible();
+  await expect.poll(() => draftOf(field)).toBe("");
+
+  await field.press("Enter");
+  await expect(chip).toHaveCount(0);
+  await expect.poll(() => draftOf(field)).toBe("");
+  await expect(page.locator("main")).toContainText("pasted line 39");
+});
+
+test("sends a pasted image on Enter", async ({ page }) => {
+  const field = composer(page);
+  await field.click();
+  await pasteScreenshot(page, "pasted-shot.png");
+  const remove = page.getByRole("button", { name: /^Remove pasted-shot\.png/ });
+  await expect(remove).toBeVisible();
+
+  await field.press("Enter");
+  await expect(remove).toHaveCount(0);
+  await expect(page.locator("main").getByRole("img", { name: "pasted-shot.png" })).toBeVisible();
+});
+
+test("a held Enter after a paste adds no line beneath the chip", async ({ page }) => {
+  const field = composer(page);
+  await field.click();
+  await pasteText(page, LONG_PASTE);
+  const chip = page.getByRole("button", { name: /^Remove Pasted text/ });
+  await expect(chip).toBeVisible();
+
+  await field.evaluate((el) => {
+    for (let i = 0; i < 3; i++) {
+      el.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          code: "Enter",
+          keyCode: 13,
+          bubbles: true,
+          cancelable: true,
+          repeat: true,
+        }),
+      );
+    }
+  });
+  await expect.poll(() => draftOf(field)).toBe("");
+  await expect(chip).toBeVisible();
+});
