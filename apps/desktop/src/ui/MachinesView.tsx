@@ -30,7 +30,13 @@ import {
   useMachines,
 } from "../state/machines";
 import { MACHINE_METRICS, sortMachines, useMachinesDisplay } from "../state/machinesDisplay";
-import { updateMachine, updateMachines, updateRunning, useMachineUpdates } from "../state/machineUpdate";
+import {
+  updateAction,
+  updateMachine,
+  updateMachines,
+  updateRunning,
+  useMachineUpdates,
+} from "../state/machineUpdate";
 import { useMachineHarness } from "../state/settingsScope";
 import { openMachineSettings, openSettings, startNewThread, useApp } from "../state/store";
 import { isLoaded } from "../state/thread";
@@ -278,6 +284,7 @@ export function PeerLine({
 }) {
   const update = useMachineUpdates((s) => s.byMachine[machine.id]?.update);
   const updating = updateRunning(update);
+  const { action, spinning } = updateAction(update);
   const status = updatingStatus(update, machine.state) ?? machineStatus(machine, now);
   const online = machine.state === "connected";
   const outdated = machineOutdated(machine.version, local);
@@ -306,7 +313,7 @@ export function PeerLine({
       status={
         <>
           <Chip tone={status.tone}>{status.label}</Chip>
-          {outdated && <Chip tone="warn">Outdated</Chip>}
+          {outdated && !updating && <Chip tone="warn">Outdated</Chip>}
           {!online && listed && (
             <span className="truncate text-caption text-fg-muted @min-[56rem]:hidden">
               {machine.lastConnectedAt
@@ -320,8 +327,8 @@ export function PeerLine({
         <>
           {(outdated || updating) && online && (
             <Action size="sm" disabled={updating} onClick={() => void updateMachine(machine)}>
-              {updating ? <Spinner size={10} /> : null}
-              {updating ? "Updating…" : update?.phase === "failed" ? "Retry" : "Update"}
+              {spinning ? <Spinner size={10} /> : null}
+              {action}
             </Action>
           )}
           {recovery === "pair" ? (
