@@ -433,14 +433,6 @@ export function UsagePage() {
   ]
     .filter(Boolean)
     .join(", ");
-  const hasPace = groups.some(({ harness, plans }) =>
-    plans.some(
-      (entry) =>
-        entry.plan.status === "ok" &&
-        visiblePlanWindows(harness, entry.plan.windows).some((w) => planPace(w) !== undefined),
-    ),
-  );
-
   const includesLocal = effectiveScope === "all" || effectiveScope === LOCAL_HOST;
   const refreshTooltip = displayed.readAt
     ? `Refresh · ${Date.now() - displayed.readAt < 60_000 ? "Read just now" : `Read ${relativeAge(displayed.readAt)}`}`
@@ -493,14 +485,6 @@ export function UsagePage() {
             ]}
             onChange={setScope}
           />
-        )}
-        {hasPace && (
-          <Tooltip label="The mark shows how much would be left at an even pace.">
-            <span className="inline-flex items-center gap-1.5 text-caption text-fg-muted">
-              <span aria-hidden className="h-3.5 w-1 rounded-full bg-fg" />
-              Even pace
-            </span>
-          </Tooltip>
         )}
       </SettingsTitleMeta>
       {all.length > 0 && (
@@ -757,17 +741,7 @@ function LimitRow({
   const pace = planPace(w);
   const reset = resetLabel(w);
   const forecast = pace && paceLabel(pace);
-  const detail = [
-    account,
-    context,
-    label,
-    `${left}% left`,
-    reset,
-    forecast,
-    pace && "The mark shows how much would be left at an even pace.",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const detail = [account, context, label, `${left}% left`, reset, forecast].filter(Boolean).join(" · ");
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
@@ -818,7 +792,7 @@ function LimitRow({
           aria-valuemax={100}
           aria-valuetext={detail}
           tabIndex={context || pace ? 0 : undefined}
-          className="relative h-4 rounded-full bg-fill-strong"
+          className="relative h-10 rounded-full bg-fill-strong"
         >
           {pace ? (
             <>
@@ -864,15 +838,6 @@ function LimitRow({
               clipPath: `inset(0 0 0 ${left}%)`,
             }}
           />
-          {pace && (
-            <span
-              aria-hidden
-              className="absolute inset-y-0 w-1 -translate-x-1/2 rounded-full bg-fg"
-              style={{
-                left: `${pace.evenLeft}%`,
-              }}
-            />
-          )}
         </div>
       </Tooltip>
     </div>
@@ -891,7 +856,7 @@ function PlansSkeleton() {
               className="grid items-center gap-6 rounded-xl bg-surface p-4 @min-[34rem]:grid-cols-[11rem_minmax(0,1fr)]"
             >
               <Skeleton className="h-14 w-24" />
-              <Skeleton className="h-8 rounded-full" />
+              <Skeleton className="h-10 rounded-full" />
             </div>
           ))}
         </div>
