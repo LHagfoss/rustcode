@@ -333,7 +333,7 @@ fn model_meta_efforts(meta: &Value) -> Option<(Vec<String>, Option<String>)> {
         return Some((Vec::new(), None));
     }
     let entries = meta.get("reasoningEfforts")?.as_array()?;
-    let mut efforts = Vec::new();
+    let mut efforts: Vec<String> = Vec::new();
     let mut advertised_default = None;
     for entry in entries {
         let Some(value) = entry

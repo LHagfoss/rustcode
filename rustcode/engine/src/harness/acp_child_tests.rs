@@ -947,7 +947,7 @@ async fn resuming_loads_the_session_without_replaying_it_twice() {
 
 #[tokio::test]
 async fn model_metadata_exposes_and_sets_effort() {
-    let (mut thread, mut seen) = start_named(
+    let (thread, mut seen) = start_named(
         "grok-legacy-acp",
         Fake {
             legacy_models: true,
@@ -1437,6 +1437,7 @@ async fn an_agent_without_a_system_prompt_gets_the_setup_block_on_its_first_prom
         system_prompt: false,
         echo: false,
         prompt_steering: false,
+        legacy_models: false,
     };
     let (thread, mut seen) = start_with(fake, Some("allow"), StartOptions::default()).await;
     assert_eq!(
@@ -1482,6 +1483,7 @@ async fn a_loaded_session_gets_no_setup_block() {
         system_prompt: false,
         echo: false,
         prompt_steering: false,
+        legacy_models: false,
     };
     let (thread, mut seen) = start_with(
         fake,
@@ -1579,6 +1581,7 @@ async fn the_agents_echo_of_the_setup_block_is_not_a_user_message() {
         system_prompt: false,
         echo: true,
         prompt_steering: false,
+        legacy_models: false,
     };
     let (mut thread, mut seen) = start_with(fake, Some("allow"), StartOptions::default()).await;
     assert_eq!(
@@ -1622,6 +1625,7 @@ async fn a_resumed_session_without_a_system_prompt_gets_the_current_skills_note(
         system_prompt: false,
         echo: false,
         prompt_steering: false,
+        legacy_models: false,
     };
     let (thread, mut seen) = start_with(
         fake,
@@ -1658,6 +1662,7 @@ async fn a_resumed_session_without_a_system_prompt_gets_the_current_skills_note(
             system_prompt: false,
             echo: false,
             prompt_steering: false,
+            legacy_models: false,
         },
         Some("allow"),
         StartOptions {
