@@ -1,9 +1,9 @@
 // Up to three toasts, newest in front (state/toasts.ts keeps the queue), on the composer's surface in
 // the position Settings › Appearance › Toast position picks (top center by default). A dot says the
-// tone; the × keeps its place, so hovering never rewraps the text. At rest the cards behind the front one take its height and
+// tone. At rest the cards behind the front one take its height and
 // hide their text, so only their edges peek past it. Info and success leave after 2.5 s, errors
 // after 5 s. The pointer or focus on the stack, a drag, or the window in the background stops the
-// clock. A click opens a linked thread. ×, Escape, or an elastic left pull past 48px (or a flick) dismisses; at 160px the
+// clock. A click opens a linked thread. Escape or an elastic left pull past 48px (or a flick) dismisses; at 160px the
 // pull tears the card off before the release. A drag never selects text anywhere.
 
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -21,7 +21,7 @@ import {
 import { dismissToast, expireToasts, setToastsPaused, type Toast, useApp } from "../state/store";
 import { toastFromTop, toastPlacement, useToastPosition } from "../state/toastPosition";
 import { nextExpiry, TOAST_EXIT_MS } from "../state/toasts";
-import { Check, CircleAlert, Info, X } from "./icons";
+import { Check, CircleAlert, Info } from "./icons";
 import { cx, Pill, Spinner } from "./primitives";
 
 /** How far the cards behind the front one peek past its edge, and how much smaller each is. */
@@ -216,7 +216,8 @@ function ToastCard({
         data-toast-body
         aria-hidden={compact || undefined}
         className={cx(
-          "flex items-center gap-3 py-2 pr-2 pl-3 transition-opacity duration-150 ease-out",
+          "flex items-center gap-3 py-2 pl-2 transition-opacity duration-150 ease-out",
+          toast.action && !toast.action.openOnClick ? "pr-2" : "pr-4",
           compact && "opacity-0",
         )}
       >
@@ -229,11 +230,10 @@ function ToastCard({
             onClick={activateCard}
           />
         )}
-        <div className={cx("flex min-w-0 flex-1 gap-2", toast.detail ? "items-start" : "items-center")}>
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <span
             className={cx(
-              "flex size-6 shrink-0 items-center justify-center rounded-full",
-              toast.detail && "mt-0.5",
+              "rc-dot-in flex size-8 shrink-0 items-center justify-center rounded-full transition-transform duration-150",
               spinning
                 ? "bg-fill text-fg-muted"
                 : error
@@ -245,13 +245,13 @@ function ToastCard({
             data-toast-tone={toast.tone}
           >
             {spinning ? (
-              <Spinner size={12} />
+              <Spinner size={14} />
             ) : error ? (
-              <CircleAlert size={14} />
+              <CircleAlert size={16} />
             ) : toast.tone === "success" ? (
-              <Check size={13} className={cx(settled && "rc-dot-in")} />
+              <Check size={16} className={cx(settled && "rc-dot-in")} />
             ) : (
-              <Info size={14} />
+              <Info size={16} />
             )}
           </span>
           {toast.detail ? (
@@ -263,18 +263,7 @@ function ToastCard({
             <p className="line-clamp-3 min-w-0 flex-1 font-medium text-fg leading-snug">{toast.text}</p>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {toast.action && !toast.action.openOnClick && <ToastActionButton toast={toast} compact={compact} />}
-          <button
-            type="button"
-            aria-label="Dismiss"
-            tabIndex={compact ? -1 : undefined}
-            onClick={() => dismissToast(toast.id)}
-            className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill-strong hover:text-fg active:bg-fill-strong"
-          >
-            <X size={12} />
-          </button>
-        </div>
+        {toast.action && !toast.action.openOnClick && <ToastActionButton toast={toast} compact={compact} />}
       </div>
       {toast.persist && toast.progress !== undefined && (
         <span className="absolute inset-x-0 bottom-0 h-0.5 bg-fill" aria-hidden>
@@ -293,7 +282,7 @@ function ToastActionButton({ toast, compact }: { toast: Toast; compact: boolean 
   if (!action) return null;
   return (
     <Pill
-      size="sm"
+      prominent
       tabIndex={compact ? -1 : undefined}
       onClick={() => {
         action.run();
@@ -413,7 +402,7 @@ export function Toaster({
           ref={section}
           aria-label="Notifications"
           data-position={position}
-          className="relative w-fit min-w-[200px] max-w-[min(400px,100%)]"
+          className="relative w-fit min-w-48 max-w-96"
           onPointerEnter={() => setHovering(true)}
           onPointerLeave={() => setHovering(false)}
           onFocus={() => setFocused(true)}
