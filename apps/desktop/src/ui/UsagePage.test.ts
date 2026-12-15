@@ -123,6 +123,34 @@ test("formats slug account names into readable titles in ProviderLimits", () => 
   expect(html).not.toContain("codex-personal-1");
 });
 
+test("draws projected-usage overlay bars when pace forecast is available", () => {
+  const now = Date.now();
+  const plans: MergedUsagePlan[] = [
+    {
+      key: "local:codex",
+      winnerHost: "",
+      winnerMachine: "This computer",
+      sources: [],
+      plan: {
+        id: "codex",
+        harness: "codex",
+        name: "Codex Personal 1",
+        via: "Codex CLI",
+        status: "ok",
+        windows: [
+          { label: "5-hour", minutes: 300, usedPercent: 25, resetsAt: now + 150 * 60_000 },
+          { label: "Weekly", minutes: 10_080, usedPercent: 75, resetsAt: now + 5_040 * 60_000 },
+        ],
+      },
+    },
+  ];
+  const html = renderToStaticMarkup(
+    createElement(ProviderLimits, { harness: "codex", plans, showProvenance: false }),
+  );
+  expect(html.match(/data-pace-spend/g)).toHaveLength(2);
+  expect(html.match(/data-pace-end/g)).toHaveLength(1);
+});
+
 import { resetMessage } from "./UsageReset";
 
 test("only confirmed redemption reports success", () => {
