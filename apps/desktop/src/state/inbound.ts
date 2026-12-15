@@ -30,7 +30,7 @@ import {
   wakeTick,
 } from "./host";
 import { lostTurnStatus } from "./lostTurns";
-import { notifyThread } from "./notify";
+import { bodyFor, type NotifyEvent, notifyThread } from "./notify";
 import { autoAnswer } from "./permissions";
 import { startQueuedPrompt } from "./promptRun";
 import { createdPull, deliverPullWatch, PULL_WATCH } from "./pullWatch";
@@ -51,9 +51,9 @@ import {
 } from "./thread";
 import { threadDeleted } from "./threadActions";
 import { isRemoteThread, LOCAL_HOST, splitThreadKey } from "./threadKeys";
-import { connectionForThread, machineOfThread } from "./threadMachines";
+import { connectionForThread } from "./threadMachines";
 import { announceFinished, applySnooze, notifyTitle } from "./threadNotices";
-import { openThread, receiveActivity } from "./threadOpen";
+import { openThread, receiveActivity, selectThread } from "./threadOpen";
 import { clearSettledNotifications, clearStatusMark, leaveSettledThreads } from "./threadStatus";
 import { toast } from "./toastActions";
 import { harnessOf } from "./viewActions";
@@ -239,25 +239,23 @@ export async function handleInbound(
         // user snoozed says nothing either: the request waits there until the snooze ends, and the
         // inbox and the badge leave it out until then (state/inbox.ts, state/notify.ts).
         const asleep = request.sessionId in get().snoozed;
+        const event: NotifyEvent = {
+          threadId: request.sessionId,
+          kind: request.question ? "question" : "approval",
+          key: String(request.rpcId),
+          title: notifyTitle(request.sessionId),
+          detail: request.question?.text,
+        };
         if (!asleep && request.sessionId !== get().selectedId && get().view.kind !== "inbox") {
           // On another computer, the notice says which one: two machines may run a thread each.
-          const machine = machineOfThread(request.sessionId);
-          toast(
-            `${request.question ? "A thread has a question" : "A thread needs approval"}${machine ? ` on ${machine}` : ""}`,
-            "info",
-          );
+          toast(event.title, "info", {
+            detail: bodyFor(event),
+            attention: true,
+            action: { label: "Open", openOnClick: true, run: () => selectThread(request.sessionId) },
+          });
         }
         // The system says the same, so a thread waiting behind another window is not forgotten.
-        notifyThread(
-          {
-            threadId: request.sessionId,
-            kind: request.question ? "question" : "approval",
-            key: String(request.rpcId),
-            title: notifyTitle(request.sessionId),
-            detail: request.question?.text,
-          },
-          get(),
-        );
+        notifyThread(event, get());
         // A child that now waits on the user: its parent hears about it once.
         wakeTick();
         return;

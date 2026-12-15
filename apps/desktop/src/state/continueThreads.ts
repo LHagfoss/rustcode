@@ -49,7 +49,7 @@ import {
 } from "./store";
 import { isRunning, RESUME_MARK } from "./thread";
 import { threadName } from "./threadNotices";
-import { openThread } from "./threadOpen";
+import { openThread, selectThread } from "./threadOpen";
 import { isPrimaryWindow } from "./windowRole";
 
 // Read through `useApp` at call time: store.ts imports this module, so `useApp` is not defined yet
@@ -334,7 +334,13 @@ export async function continueInternetThreads(now = Date.now()): Promise<void> {
       }
       if (internetGaveUp(wait, now)) {
         dropInternetWait(id);
-        toast(`“${threadName(id)}” stopped waiting for the internet. Send it a message when you are back.`);
+        toast(
+          `“${threadName(id)}” stopped waiting for the internet. Send it a message when you are back.`,
+          "info",
+          {
+            action: { label: "Open", openOnClick: true, run: () => selectThread(id) },
+          },
+        );
         continue;
       }
       const since = upSince.get(id) ?? now;

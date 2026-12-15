@@ -1,7 +1,7 @@
 // The needs-you inbox: every thread's approvals, questions, failed turns and
 // delegates in one list, newest first, each answerable where it stands. It is a
-// view of the shell (`view.kind === "inbox"`), reached from the sidebar row, the
-// command palette and its shortcut (lib/keys.ts). Answered rows fold into the
+// view of the shell (`view.kind === "inbox"`), reached from the Dashboard
+// widget, the command palette and its shortcut (lib/keys.ts). Answered rows fold into the
 // faded "Decided" section instead of vanishing, so a click has a visible result.
 //
 // The derivation is pure (state/inbox.ts); this file draws it and owns the keys:

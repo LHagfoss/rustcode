@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { PermissionRequest, SessionSummary } from "../acp/types";
-import { type DecidedItem, deriveInbox, foldDecided, type InboxItem, showsNeedsYou } from "./inbox";
+import { type DecidedItem, deriveInbox, foldDecided, type InboxItem } from "./inbox";
 import { DISMISSALS_MAX, dismissRows, isDismissed, restoreRows } from "./inboxDismissed";
 import type { Link } from "./orchestration";
 import { dismissInbox, useApp } from "./store";
@@ -64,13 +64,12 @@ function read(
 }
 
 describe("dismissing a row", () => {
-  test("takes the row out of the list, the sidebar count with it", () => {
+  test("takes the row out of the list", () => {
     const [row] = read({});
     expect(row).toBeDefined();
     const rows = dismissRows({}, [row!], NOW + 1_000);
     expect(rows).toEqual({ [row!.key]: NOW + 1_000 });
     expect(read(rows)).toEqual([]);
-    expect(showsNeedsYou(read(rows))).toBe(false);
   });
 
   test("keeps the thread's next ask: another request is a row of its own", () => {

@@ -119,7 +119,6 @@ import { Fold } from "./Fold";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
 import { GlideHighlight } from "./GlideHighlight";
 import { AlarmClock, CircleCheck, CircleDashed, FolderPlus, PanelLeft } from "./icons";
-import { NeedsYouRow } from "./NeedsYouRow";
 import { ProjectHeader } from "./ProjectHeader";
 import { ClusterButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { countOpenPulls } from "./projectPullCount";
@@ -430,7 +429,6 @@ export function Sidebar() {
   const searched = search.results;
   const spread = useMemo(() => listSpread(filtered), [filtered]);
   const filteredIds = useMemo(() => filtered.map((s) => s.id), [filtered]);
-  const filteredIdsSet = useMemo(() => new Set(filteredIds), [filteredIds]);
   const waitingMap = useWaitingMap(filteredIds);
 
   const links = useApp((s) => s.links.links);
@@ -1237,7 +1235,6 @@ export function Sidebar() {
           >
             <div className="relative shrink-0">
               <GlideHighlight bloom radius={SIDEBAR_ROW_RADIUS} />
-              <NeedsYouRow threadIds={filteredIdsSet} />
               {toolbarOn && <SidebarToolbar />}
             </div>
             {toolbarOn && (

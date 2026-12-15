@@ -15,7 +15,7 @@ import {
   readQueueBook,
   withQueue,
 } from "./queues";
-import { type AppState, openThread, resumeQueue, toast, updateThread, useApp } from "./store";
+import { type AppState, openThread, resumeQueue, selectThread, toast, updateThread, useApp } from "./store";
 import { isLoaded, isLoading, isRunning, type QueuedPrompt, type ThreadState } from "./thread";
 
 // Keeping each thread's queue across restarts. Split out of host.ts, which re-exports it.
@@ -198,6 +198,7 @@ function queuesChanged(state: AppState): void {
           toast(
             "A queued message lost its attachments in the restart, so its queue is held: check it, then Resume.",
             "error",
+            { action: { label: "Open", openOnClick: true, run: () => selectThread(id) } },
           );
         }
         if (!held) drain.push(id);

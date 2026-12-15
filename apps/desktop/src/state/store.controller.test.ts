@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, setSystemTime, test } from "bun:test";
-import type { JsonObject } from "../acp/jsonrpc";
+import type { AcpConnection, JsonObject } from "../acp/jsonrpc";
 import { MockTransport } from "../acp/mock";
-import { Method } from "../acp/types";
+import { Method, QUESTION_META_VERSION } from "../acp/types";
 import { V2Method } from "../acp/v2";
 import { type ComposeExtras, emptyExtras } from "./compose";
 import { sessionsListed } from "./engine";
@@ -1270,12 +1270,47 @@ describe("engine controller with the mock engine", () => {
   test("opening the inbox dismisses the attention toasts it lists", async () => {
     await connect(new MockTransport({ delayMs: 0 }));
     await until(() => useApp.getState().engine.phase === "ready");
-    toast("A thread needs approval", "info");
+    toast("Fix the tests", "info", { detail: "Needs your approval", attention: true });
     toast("Copied", "info");
     setView({ kind: "inbox" });
-    expect(useApp.getState().toasts.find((t) => t.text === "A thread needs approval")?.leaving).toBe(true);
+    expect(useApp.getState().toasts.find((t) => t.text === "Fix the tests")?.leaving).toBe(true);
     expect(useApp.getState().toasts.some((t) => t.text === "Copied")).toBe(true);
-    await until(() => !useApp.getState().toasts.some((t) => t.text === "A thread needs approval"));
+    await until(() => !useApp.getState().toasts.some((t) => t.text === "Fix the tests"));
+  });
+
+  test("a thread's question raises a toast that opens the thread", async () => {
+    const thread = { ...emptyThread("a", "/code/app", "Fix the tests"), load: { phase: "loaded" as const } };
+    useApp.setState({
+      defaultPermissionMode: "ask",
+      selectedId: "other",
+      view: { kind: "chat" },
+      sessions: [{ id: "a", cwd: "/code/app", title: "Fix the tests" }],
+      threads: { a: thread },
+    });
+    const conn = { respond: () => {}, respondError: () => {} } as unknown as AcpConnection;
+    await handleInbound(
+      {
+        type: "request",
+        id: 7,
+        method: Method.requestPermission,
+        params: {
+          sessionId: "a",
+          toolCall: { toolCallId: "call-1", title: "Which runner?", rawInput: { question: "Which runner?" } },
+          options: [{ optionId: "bun", name: "bun test", kind: "allow_once" }],
+          _meta: { rustcode: { kind: "question", version: QUESTION_META_VERSION } },
+        },
+      },
+      conn,
+    );
+    const shown = useApp.getState().toasts.find((t) => t.attention);
+    expect(shown).toMatchObject({
+      text: "Fix the tests",
+      detail: "Which runner?",
+      action: { label: "Open", openOnClick: true },
+    });
+    shown?.action?.run();
+    expect(useApp.getState().selectedId).toBe("a");
+    expect(useApp.getState().view.kind).toBe("chat");
   });
 
   test("a new thread streams a turn, asks for approval and finishes", async () => {

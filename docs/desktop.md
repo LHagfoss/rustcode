@@ -95,7 +95,7 @@ threads from** (and **Show its threads in the sidebar** on the machine's Setting
 page) lists a whole machine, and **Show hidden on this computer** (also in ⌘K)
 draws everything so you can pick. Hiding only leaves a thread out of the sidebar,
 Board, Recent threads and the phone layout's All machines list: ⌘K and agents
-still find it, and **Needs you** still counts it. A project folder's right-click
+still find it, and the Needs you inbox and Dock badge still count it. A project folder's right-click
 menu hides the folder here. Settling is the way to take a thread out of every list. A thread on a connected paired machine also has
 **Delete on ‹machine›**, which removes it there for good after a confirmation. New thread and ⌘N reuse the last thread or project’s folder and machine; ⌘⇧N starts here in the configured default folder; the draft's Run on selector picks another machine (each with its status and address, and *Add machine…* at the end), and Settings › Machines keeps the
 pairing, Reconnect and each machine's own page. A machine that is away while
@@ -105,7 +105,7 @@ back without anyone pressing anything. Every client that lists threads
 hears of one another makes there (`_rustcode/threads/created`), a just-made
 thread stays listed until that machine's own list names it, and one trashed in
 any app leaves the others' lists (`_rustcode/threads/deleted`).
-Needs you counts
+The Needs you inbox counts
 threads across every machine. A delegate that runs on another machine than its
 parent is nested under the parent as usual and also keeps a row in its own
 machine's list, saying `from <thread> on <machine>`; the hint opens the parent

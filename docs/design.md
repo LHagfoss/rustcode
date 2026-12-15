@@ -830,11 +830,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   waiting on work they handed out, the one the user last sent work to first,
   then the threads that have an approval or a question open, longest wait
   first, and then the rest, the one that last came back to the user first with
-  unseen completions and failures above it. What asks you is not called "Needs
-  you" in the list: the row above the list carries that name because it counts
-  items — an approval, a question, a failed turn, a delegate — and opens the
-  page that lists them, while a thread in Threads says "Needs you" in its own
-  chip, and a failure never moves a thread. A section sorts from marks the app
+  unseen completions and failures above it. A thread that waits says "Needs you"
+  in its own chip, and a failure never moves a thread; the inbox that lists every
+  approval, question, failed turn and delegate opens from the Dashboard, ⌘K and
+  ⌘⇧I, not from the sidebar. A section sorts from marks the app
   already keeps, so it never reorders as turns stream, and a row the user
   dragged keeps its place. Turning Working at the top off (⌘K,
   `rustcode.sidebar.workingSection`) gives back the layout before it: Pinned
@@ -847,9 +846,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   machine share the one list; a thread from another machine carries its glyph
   and name in muted text on its meta line, and a thread from this computer
   names this computer only when the filtered rows span several machines
-  (docs/desktop.md › Several machines). The Needs you badge counts distinct
-  threads in the active filter; opening it still opens the full inbox. Under the Needs you row
-  sits the sidebar's toolbar (`ui/SidebarToolbar.tsx`), on by default and
+  (docs/desktop.md › Several machines). At the top of the list sits the
+  sidebar's toolbar (`ui/SidebarToolbar.tsx`), on by default and
   turned off in Settings › Appearance or ⌘K: a search field that shows
   the threads it finds in the list's place (title, project, branch, then what
   was said; ↓ moves into them, ⏎ opens the first, Esc clears), the **Sort** and **Filter** menus

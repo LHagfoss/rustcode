@@ -22,6 +22,8 @@ export interface Toast {
   tone: ToastTone;
   /** One button at the right (Restart, Undo, Open…). */
   action?: ToastAction;
+  /** Points at a thread that waits for the user; opening the inbox clears it. */
+  attention?: boolean;
   /** Stays until dismissed (a slow engine start, a progress bar). */
   persist: boolean;
   /** 0–1 draws a progress bar along the foot. */
@@ -42,6 +44,7 @@ export interface ToastInput {
   detail?: string;
   tone: ToastTone;
   action?: ToastAction;
+  attention?: boolean;
   persist?: boolean;
   progress?: number;
 }
@@ -90,6 +93,7 @@ export function enqueue(
     detail: input.detail,
     tone: input.tone,
     action: input.action,
+    attention: input.attention,
     persist: input.persist ?? false,
     progress: input.progress,
     at: now,

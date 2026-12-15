@@ -93,8 +93,3 @@ export function byProjectName(groups: ProjectGroup[]): ProjectGroup[] {
       (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
   );
 }
-
-/** Count threads in the active filter once, even when they have several inbox items. */
-export function filteredNeedsCount(items: readonly { threadId: string }[], ids: ReadonlySet<string>): number {
-  return new Set(items.filter((item) => ids.has(item.threadId)).map((item) => item.threadId)).size;
-}

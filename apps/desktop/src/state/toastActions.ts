@@ -40,6 +40,7 @@ export function toast(
     id?: string;
     detail?: string;
     action?: Toast["action"];
+    attention?: boolean;
     persist?: boolean;
     progress?: number;
   } = {},
@@ -61,6 +62,7 @@ export function toast(
         detail,
         tone,
         action: options.action,
+        attention: options.attention,
         persist: options.persist ?? false,
         progress: options.progress,
       },

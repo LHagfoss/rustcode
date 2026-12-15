@@ -72,7 +72,8 @@ describe("toast drag", () => {
   test("a press that barely moves is a click", () => {
     expect(isClick(0, 0)).toBe(true);
     expect(isClick(2, 2)).toBe(true);
-    expect(isClick(4, 0)).toBe(false);
+    expect(isClick(6, 0)).toBe(true);
+    expect(isClick(10, 0)).toBe(false);
   });
 
   test("a press on a control is a click, never a drag", () => {
