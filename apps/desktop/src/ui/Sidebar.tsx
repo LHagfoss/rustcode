@@ -195,6 +195,62 @@ const NO_MARKS: Record<string, ThreadStatus> = {};
 /** Nothing picked: one set, so clearing an empty selection never re-renders the list. */
 const NO_PICKS: ReadonlySet<string> = new Set();
 
+/** Where one thread lands in the sidebar, and whether the user or engine marked it Settled. */
+export interface SidebarThreadPlacement {
+  section: SectionId;
+  markedSettled: boolean;
+}
+
+export interface SidebarPlacementInput {
+  session: Pick<SessionSummary, "id" | "status" | "updatedAt">;
+  marks: Readonly<Record<string, ThreadStatus>>;
+  settledKids: ReadonlySet<string>;
+  pinned: boolean;
+  snoozed: boolean;
+  needs: boolean;
+  working: boolean;
+  waiting: boolean;
+  fresh: boolean;
+  layout: SidebarLayout;
+  isIdle: ReturnType<typeof sidebarIdle>;
+  now: number;
+  settleMs: number;
+}
+
+/** The section one thread goes to, and whether it reached Settled by a mark rather than by idleness. */
+export function placeSidebarThread(input: SidebarPlacementInput): SidebarThreadPlacement {
+  const { session } = input;
+  const listed = session.status === "done" || session.status === "review" ? session.status : "idle";
+  const status = input.marks[session.id] ?? listed;
+  const markedSettled = status === "done" || (input.settledKids.has(session.id) && !input.snoozed);
+  const section = placeThread({
+    pinned: input.pinned,
+    settled: markedSettled,
+    aged: status !== "review" && input.isIdle(session, input.now, input.settleMs),
+    snoozed: input.snoozed,
+    needs: input.needs,
+    working: input.working,
+    waiting: input.waiting,
+    fresh: input.fresh,
+    layout: input.layout,
+  });
+  return { section, markedSettled };
+}
+
+/** The shelves' fold state: a stored choice wins; with none, Settled opens only while Threads has no
+ * rows and idleness moved threads there. */
+export function sidebarShelfOpen(
+  stored: { working: boolean | undefined; snoozed: boolean | undefined; settled: boolean | undefined },
+  hasIdleSettled: boolean,
+  activeThreads: number,
+): Record<ShelfId, boolean> {
+  return {
+    working: shelfOpen("working", stored.working),
+    snoozed: shelfOpen("snoozed", stored.snoozed),
+    settled: shelfOpen("settled", stored.settled, activeThreads === 0 && hasIdleSettled),
+  };
+}
+
 export function Sidebar() {
   const mac = appPlatform() === "mac";
   const listedSessions = useApp((s) => s.sessions);
@@ -315,8 +371,8 @@ export function Sidebar() {
     const kept = cleanFolds(folded);
     if (kept.length !== folded.length) setFolded(kept);
   }, [folded, setFolded]);
-  // Each shelf's open state is its own, kept per section: `undefined` until the user chooses, so
-  // it takes the shelf's default (Working open, Snoozed and Settled shut).
+  // Each shelf's open state is its own: `undefined` until chosen, so it takes the shelf's default
+  // (Working open, Snoozed shut, Settled shut unless idleness emptied Threads).
   const [workingStored, setWorkingStored] = usePref<boolean | undefined>(shelfKey("working"), undefined);
   const [snoozedStored, setSnoozedStored] = usePref<boolean | undefined>(shelfKey("snoozed"), undefined);
   const [settledStored, setSettledStored] = usePref<boolean | undefined>(shelfKey("settled"), undefined);
@@ -511,8 +567,9 @@ export function Sidebar() {
     pullForBranch(cachedPulls(session.worktree?.repo || session.cwd), session.worktree?.branch);
 
   const isIdle = useMemo(() => sidebarIdle(threadSeenAt(), selectedId), [selectedId]);
-  const { sections, seenOrder } = useMemo(() => {
+  const { sections, seenOrder, hasIdleSettled, activeThreads } = useMemo(() => {
     const seenOrder: SidebarOrder = {};
+    let hasIdleSettled = false;
     const flagged = new Set(flags.split(" "));
     const isFresh = (id: string) => !!finished[id];
     // A thread that waits on work it handed out is drawn with the ones that run, so it is not lost
@@ -538,23 +595,23 @@ export function Sidebar() {
       // A delegated thread has no row of its own, unless the filter left the open one with no row
       // to hang under (`orphanOpen`).
       if (parentOf.has(s.id) && s.id !== orphanOpen) continue;
-      const listed = s.status === "done" || s.status === "review" ? s.status : "idle";
-      // Settled: threads settled (by the user, or the engine for a merged branch), and
-      // threads untouched for three days unless they wait for review.
-      const status = marks[s.id] ?? listed;
-      placed[
-        placeThread({
-          pinned: pinnedSet.has(s.id),
-          settled: status === "done" || (settledKids.has(s.id) && !snoozed[s.id]),
-          aged: status !== "review" && isIdle(s, now, settleMs),
-          snoozed: !!snoozed[s.id],
-          needs: flagged.has(`${s.id}:n`),
-          working: flagged.has(`${s.id}:w`),
-          waiting: works(s.id),
-          fresh: isFresh(s.id),
-          layout: layoutMode,
-        })
-      ].push(s);
+      const { section, markedSettled } = placeSidebarThread({
+        session: s,
+        marks,
+        settledKids,
+        pinned: pinnedSet.has(s.id),
+        snoozed: !!snoozed[s.id],
+        needs: flagged.has(`${s.id}:n`),
+        working: flagged.has(`${s.id}:w`),
+        waiting: works(s.id),
+        fresh: isFresh(s.id),
+        layout: layoutMode,
+        isIdle,
+        now,
+        settleMs,
+      });
+      if (section === "settled" && !markedSettled) hasIdleSettled = true;
+      placed[section].push(s);
     }
     const { threads: active } = placed;
     // What a slot in the list reads of one thread when the user has not arranged it: the marks the
@@ -621,7 +678,12 @@ export function Sidebar() {
         })),
       );
     }
-    return { sections: all.filter((g) => g.id === "threads" || g.items.length), seenOrder };
+    return {
+      sections: all.filter((g) => g.id === "threads" || g.items.length),
+      seenOrder,
+      hasIdleSettled,
+      activeThreads: active.length,
+    };
   }, [
     filtered,
     flags,
@@ -654,11 +716,11 @@ export function Sidebar() {
   const firstShelf = sections.find((g) => isShelf(g.id, layoutMode))?.id;
   // Every shelf folds on its own header, and the choice is kept per shelf. The sections above them
   // are the list itself and never fold; a project's folder folds with `folded`.
-  const shelfIsOpen: Record<ShelfId, boolean> = {
-    working: shelfOpen("working", workingStored),
-    snoozed: shelfOpen("snoozed", snoozedStored),
-    settled: shelfOpen("settled", settledStored),
-  };
+  const shelfIsOpen: Record<ShelfId, boolean> = sidebarShelfOpen(
+    { working: workingStored, snoozed: snoozedStored, settled: settledStored },
+    hasIdleSettled,
+    activeThreads,
+  );
   // Only a shelf and a project's folder fold. A section header never does,
   // whatever `folded` holds, so an id an older release stored can never shut a list with no control
   // to open it.
@@ -670,7 +732,8 @@ export function Sidebar() {
   const toggle = (id: string) => {
     if (id === "working") setWorkingStored((prev) => !shelfOpen("working", prev));
     else if (id === "snoozed") setSnoozedStored((prev) => !shelfOpen("snoozed", prev));
-    else if (id === "settled") setSettledStored((prev) => !shelfOpen("settled", prev));
+    else if (id === "settled")
+      setSettledStored((prev) => !shelfOpen("settled", prev, activeThreads === 0 && hasIdleSettled));
     else
       setFolded((prev) => {
         const current = Array.isArray(prev) ? prev : NO_FOLDS;

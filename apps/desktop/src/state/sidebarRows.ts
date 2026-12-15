@@ -326,9 +326,15 @@ export function shelfKey(id: ShelfId): string {
   return `rustcode.sidebar.${id}Open`;
 }
 
-/** Whether a shelf is open: the user's choice, or the shelf's default while there is none. */
-export function shelfOpen(id: ShelfId, stored: boolean | undefined): boolean {
-  return stored ?? SHELF_DEFAULT_OPEN[id];
+/**
+ * Whether a shelf is open: the user's choice, or the shelf's default while there is none. With no
+ * stored choice, Settled opens only when `idleSettled` says idleness moved threads into it and
+ * left Threads empty, so it does not stay folded over the whole list it never let the user settle.
+ */
+export function shelfOpen(id: ShelfId, stored: boolean | undefined, idleSettled = false): boolean {
+  if (stored !== undefined) return stored;
+  if (id === "settled" && idleSettled) return true;
+  return SHELF_DEFAULT_OPEN[id];
 }
 
 /**

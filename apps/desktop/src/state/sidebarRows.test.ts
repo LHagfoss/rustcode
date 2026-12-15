@@ -322,6 +322,14 @@ describe("the shelves' fold state", () => {
     expect(shelfOpen("working", false)).toBe(false);
   });
 
+  test("Settled opens by idleness only while no stored choice exists", () => {
+    expect(shelfOpen("settled", undefined, true)).toBe(true);
+    expect(shelfOpen("settled", undefined, false)).toBe(false);
+    expect(shelfOpen("settled", true, false)).toBe(true);
+    expect(shelfOpen("settled", false, true)).toBe(false);
+    expect(shelfOpen("snoozed", undefined, true)).toBe(false);
+  });
+
   test("an open shelf lists its first rows, and the open thread's row when it is past them", () => {
     const items = ROWS.map((id) => ({ id }));
     const ids = (options: Parameters<typeof shelfRows>[1]) => shelfRows(items, options).map((x) => x.id);

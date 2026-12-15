@@ -443,9 +443,11 @@ Part of [docs/desktop.md](../desktop.md).
   Settled holds the threads marked Settled and threads untouched for three
   days unless they wait for review. Viewing a thread on this computer restarts
   its idle timer without changing its message time or an explicit settlement.
-  The shelf is folded by default, showing 10 at
-  first then *Show 25 more*; a folded shelf still draws the open thread's row. A thread that works, waits or needs you stays in
-  the list and says so in its row, unless it is Snoozed: a sleeping thread
+  The shelf starts folded for threads the user settled, showing 10 at first
+  then *Show 25 more*, but opens by itself while Threads has no rows and
+  idleness moved threads there (`shelfOpen`), until the user folds it; a folded
+  shelf still draws the open thread's row. A thread that works, waits or needs
+  you stays in the list and says so in its row, unless it is Snoozed: a sleeping thread
   keeps its place in the Snoozed shelf while its turn runs, while it waits on an
   approval or a question, and after it finishes, and none of that marks it
   unread, counts in *Needs you*, badges the Dock or notifies the system. It
