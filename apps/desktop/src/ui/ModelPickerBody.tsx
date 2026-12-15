@@ -13,7 +13,7 @@ import { modelIconHarness } from "../lib/modelNames";
 import { matchModels } from "../lib/modelSearch";
 import { CardMenuItem, menuKeys } from "./cardPopover";
 import { HarnessIcon } from "./HarnessIcon";
-import { Check, Lock, Plus, RefreshCw, UserRound, Zap } from "./icons";
+import { Check, Lock, Plus, RefreshCw, Settings2, UserRound, Zap } from "./icons";
 import {
   type AccountChip,
   CARD_MAX,
@@ -545,16 +545,25 @@ function ModelPanel({
             </button>
           </Tooltip>
         )}
+        {onAddHarness && (
+          <Tooltip label="Manage harnesses">
+            <button
+              type="button"
+              aria-label="Manage harnesses"
+              onClick={onAddHarness}
+              className="flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+            >
+              <Settings2 size={14} />
+            </button>
+          </Tooltip>
+        )}
       </div>
       <div
         ref={scroller}
         id="model-list"
         role="listbox"
         aria-label="Models"
-        className={cx(
-          "scroll-stable min-h-0 min-w-0 flex-1 overscroll-contain px-2 py-1",
-          !onAddHarness && "pb-2",
-        )}
+        className="scroll-stable min-h-0 min-w-0 flex-1 overscroll-contain px-2 py-1 pb-2"
       >
         {rows.map((item, i) => {
           const name = modelDisplayName(item.model);
@@ -650,18 +659,6 @@ function ModelPanel({
             </div>
           ))}
       </div>
-      {onAddHarness && (
-        <div className="rule-t [--rc-rule-inset:0.5rem] shrink-0 px-2 pt-1.5 pb-2">
-          <button
-            type="button"
-            onClick={onAddHarness}
-            className="flex min-h-7 w-full items-center gap-2 rounded-menu-item px-2 py-1 text-left text-callout text-fg-muted hover:bg-fill hover:text-fg focus-visible:bg-fill focus-visible:text-fg"
-          >
-            <Plus size={13} className="shrink-0" />
-            <span>Manage harnesses</span>
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -712,7 +709,7 @@ export function ModelPickerBody({
 }) {
   return (
     <div
-      style={{ maxHeight: cardMax, width: "min(296px, calc(100vw - 32px))" }}
+      style={{ maxHeight: cardMax, width: "min(280px, calc(100vw - 32px))" }}
       className="flex min-h-0 max-w-full flex-col overflow-hidden"
     >
       <ModelPanel
