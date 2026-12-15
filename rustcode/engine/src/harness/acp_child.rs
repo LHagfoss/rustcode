@@ -255,18 +255,46 @@ fn their_id(options: &[SessionConfigOption], id: &str) -> Option<String> {
 }
 
 fn mapped_options(state: &State) -> Vec<SessionConfigOption> {
-    if state.options.is_empty() {
-        return legacy_model_option(state.legacy_models.as_ref())
+    let mut options = if state.options.is_empty() {
+        legacy_model_option(state.legacy_models.as_ref())
             .into_iter()
-            .collect();
+            .collect::<Vec<_>>()
+    } else {
+        (0..state.options.len())
+            .map(|index| {
+                let mut option = state.options[index].clone();
+                option.id = our_id(&state.options, index).into();
+                option
+            })
+            .collect::<Vec<_>>()
+    };
+    if !options.iter().any(|option| option.id.0.as_ref() == "model")
+        && let Some(model) = legacy_model_option(state.legacy_models.as_ref())
+    {
+        options.insert(0, model);
     }
-    (0..state.options.len())
-        .map(|index| {
-            let mut option = state.options[index].clone();
-            option.id = our_id(&state.options, index).into();
-            option
-        })
-        .collect()
+    if !options
+        .iter()
+        .any(|option| option.id.0.as_ref() == "effort")
+    {
+        let current_model = options
+            .iter()
+            .find(|option| option.id.0.as_ref() == "model")
+            .map(select_values)
+            .map(|(current, _)| current)
+            .filter(|current| !current.is_empty());
+        if let Some(effort) =
+            legacy_effort_option(state.legacy_models.as_ref(), current_model.as_deref())
+        {
+            let at = options
+                .iter()
+                .position(|option| option.id.0.as_ref() == "model")
+                .map(|index| index + 1)
+                .unwrap_or(options.len());
+            options.insert(at, effort);
+        }
+    }
+    options
 }
 
 /// A `model` select built from the unstable `models` state some agents
@@ -297,6 +325,145 @@ fn legacy_model_option(models: Option<&Value>) -> Option<SessionConfigOption> {
         SessionConfigOption::select("model", "Model", current, choices)
             .category(SessionConfigOptionCategory::Model),
     )
+}
+
+/// The per-model efforts Grok advertises in the unstable `models` state's `_meta`.
+fn model_meta_efforts(meta: &Value) -> Option<(Vec<String>, Option<String>)> {
+    if meta.get("supportsReasoningEffort") == Some(&Value::Bool(false)) {
+        return Some((Vec::new(), None));
+    }
+    let entries = meta.get("reasoningEfforts")?.as_array()?;
+    let mut efforts = Vec::new();
+    let mut advertised_default = None;
+    for entry in entries {
+        let Some(value) = entry
+            .get("value")
+            .and_then(Value::as_str)
+            .or_else(|| entry.get("id").and_then(Value::as_str))
+            .filter(|value| !value.is_empty())
+        else {
+            continue;
+        };
+        if !efforts.iter().any(|existing| existing.as_str() == value) {
+            efforts.push(value.to_owned());
+        }
+        if entry
+            .get("default")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+            || entry
+                .get("isDefault")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        {
+            advertised_default = Some(value.to_owned());
+        }
+    }
+    let current = meta
+        .get("reasoningEffort")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .or(advertised_default)
+        .or_else(|| efforts.first().cloned());
+    Some((efforts, current))
+}
+
+fn legacy_effort_option(
+    models: Option<&Value>,
+    current_model: Option<&str>,
+) -> Option<SessionConfigOption> {
+    let models = models?;
+    let current_model = current_model.map(str::to_owned).or_else(|| {
+        models
+            .get("currentModelId")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    })?;
+    let meta = models
+        .get("availableModels")?
+        .as_array()?
+        .iter()
+        .find(|model| model.get("modelId").and_then(Value::as_str) == Some(current_model.as_str()))?
+        .get("_meta")?;
+    let (efforts, current) = model_meta_efforts(meta)?;
+    if efforts.is_empty() {
+        return None;
+    }
+    let current = current
+        .filter(|current| efforts.iter().any(|effort| effort == current))
+        .unwrap_or_else(|| efforts[0].clone());
+    let choices = efforts
+        .into_iter()
+        .map(|effort| {
+            agent_client_protocol::schema::v1::SessionConfigSelectOption::new(
+                effort.clone(),
+                effort,
+            )
+        })
+        .collect::<Vec<_>>();
+    Some(
+        SessionConfigOption::select("effort", "Effort", current, choices)
+            .category(SessionConfigOptionCategory::ThoughtLevel),
+    )
+}
+
+fn fill_legacy_efforts(models: &mut [HarnessModel], legacy: Option<&Value>) {
+    let Some(available) = legacy
+        .and_then(|models| models.get("availableModels"))
+        .and_then(Value::as_array)
+    else {
+        return;
+    };
+    for entry in models {
+        let Some(meta) = available
+            .iter()
+            .find(|model| model.get("modelId").and_then(Value::as_str) == Some(entry.id.as_str()))
+            .and_then(|model| model.get("_meta"))
+        else {
+            continue;
+        };
+        let Some((efforts, default_effort)) = model_meta_efforts(meta) else {
+            continue;
+        };
+        entry.efforts = super::order_efforts(efforts);
+        entry.default_effort = default_effort;
+        entry.efforts_unknown = false;
+    }
+}
+
+fn legacy_set_current(models: &mut Value, model: Option<&str>, effort: Option<&str>) {
+    if let Some(model) = model {
+        models["currentModelId"] = json!(model);
+    }
+    let Some(effort) = effort else {
+        return;
+    };
+    let current = model.map(str::to_owned).or_else(|| {
+        models
+            .get("currentModelId")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    });
+    let Some(current) = current else {
+        return;
+    };
+    let Some(available) = models
+        .get_mut("availableModels")
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    for entry in available {
+        if entry.get("modelId").and_then(Value::as_str) != Some(current.as_str()) {
+            continue;
+        }
+        if let Some(meta) = entry.get_mut("_meta").and_then(Value::as_object_mut) {
+            meta.insert("reasoningEffort".to_owned(), json!(effort));
+        } else {
+            entry["_meta"] = json!({"reasoningEffort": effort});
+        }
+    }
 }
 
 fn select_values(option: &SessionConfigOption) -> (String, Vec<(String, String)>) {
@@ -1041,11 +1208,22 @@ impl AcpAdapter {
         id: &str,
         value: Value,
     ) -> Result<Vec<SessionConfigOption>, String> {
-        let (theirs, legacy) = {
+        let (theirs, has_legacy, current_model, has_effort_option) = {
             let state = lock(&self.state);
+            let options = mapped_options(&state);
+            let current_model = options
+                .iter()
+                .find(|option| option.id.0.as_ref() == "model")
+                .map(select_values)
+                .map(|(current, _)| current)
+                .filter(|current| !current.is_empty());
             (
                 their_id(&state.options, id),
-                state.options.is_empty() && state.legacy_models.is_some(),
+                state.legacy_models.is_some(),
+                current_model,
+                options
+                    .iter()
+                    .any(|option| option.id.0.as_ref() == "effort"),
             )
         };
         // The levels this model really takes: a level it does not offer (it
@@ -1075,23 +1253,68 @@ impl AcpAdapter {
                 .await
                 .map_err(|error| error.describe())?;
             let options = parse_options(answer.get("configOptions"));
+            let mut state = lock(&self.state);
             if !options.is_empty() {
-                lock(&self.state).options = options;
+                state.options = options;
             }
+            if let Some(models) = state.legacy_models.as_mut() {
+                legacy_set_current(
+                    models,
+                    if id == "model" { value.as_str() } else { None },
+                    if id == "effort" { value.as_str() } else { None },
+                );
+            }
+            drop(state);
             return Ok(self.config_options());
         }
-        if legacy && id == "model" {
+        if has_legacy && id == "model" {
             let model = value.as_str().unwrap_or_default().to_owned();
-            self.peer
+            let answer = self
+                .peer
                 .request(
                     "session/set_model",
                     json!({"sessionId": self.native_id, "modelId": model}),
                 )
                 .await
                 .map_err(|error| error.describe())?;
-            if let Some(models) = lock(&self.state).legacy_models.as_mut() {
-                models["currentModelId"] = json!(model);
+            let options = parse_options(answer.get("configOptions"));
+            let mut state = lock(&self.state);
+            if !options.is_empty() {
+                state.options = options;
             }
+            if let Some(models) = state.legacy_models.as_mut() {
+                legacy_set_current(models, Some(&model), None);
+            }
+            drop(state);
+            return Ok(self.config_options());
+        }
+        if has_legacy && id == "effort" && has_effort_option {
+            let effort = value
+                .as_str()
+                .ok_or_else(|| "effort must be a string".to_owned())?
+                .to_owned();
+            let model = current_model.ok_or_else(|| "unknown config option 'effort'".to_owned())?;
+            let answer = self
+                .peer
+                .request(
+                    "session/set_model",
+                    json!({
+                        "sessionId": self.native_id,
+                        "modelId": model,
+                        "_meta": {"reasoningEffort": effort},
+                    }),
+                )
+                .await
+                .map_err(|error| error.describe())?;
+            let options = parse_options(answer.get("configOptions"));
+            let mut state = lock(&self.state);
+            if !options.is_empty() {
+                state.options = options;
+            }
+            if let Some(models) = state.legacy_models.as_mut() {
+                legacy_set_current(models, Some(&model), Some(&effort));
+            }
+            drop(state);
             return Ok(self.config_options());
         }
         Err(format!("unknown config option '{id}'"))
@@ -1179,6 +1402,8 @@ impl AcpAdapter {
                 fast: false,
             })
             .collect::<Vec<_>>();
+        let legacy = lock(&self.state).legacy_models.clone();
+        fill_legacy_efforts(&mut models, legacy.as_ref());
         match self.effort_levels() {
             Some((model, efforts, default_effort)) => {
                 Self::mark_efforts(&mut models, &model, efforts, default_effort);
@@ -1246,6 +1471,8 @@ impl AcpAdapter {
                 entry.efforts_unknown = false;
             }
         }
+        let legacy = lock(&self.state).legacy_models.clone();
+        fill_legacy_efforts(&mut models, legacy.as_ref());
         if let Some((model, efforts, default_effort)) = self.effort_levels() {
             Self::mark_efforts(&mut models, &model, efforts, default_effort);
         }

@@ -8,7 +8,7 @@
 // - OpenCode: `packages/identity/mark.svg` of https://github.com/anomalyco/opencode
 //   (MIT), its two greys as currentColor at full and 35%, cropped to the mark.
 // - RustCode: the app's own icon.
-// - Cursor: the 2D cube from https://cursor.com/brand, in currentColor.
+// - Cursor: the 2D cube from https://cursor.com/brand; Grok Build: xAI mark from Cloudroom (Apache-2.0), in currentColor.
 // - Pi: https://pi.dev/logo-auto.svg
 // - Perch: the Perch AI terminal mark from https://www.perchai.app/
 // - Antigravity: the full-color icon from https://antigravity.google/press.
@@ -32,6 +32,12 @@ const GEMINI =
 const CURSOR =
   "M457.43,125.94L244.42,2.96c-6.84-3.95-15.28-3.95-22.12,0L9.3,125.94c-5.75,3.32-9.3,9.46-9.3,16.11v247.99c0,6.65,3.55,12.79,9.3,16.11l213.01,122.98c6.84,3.95,15.28,3.95,22.12,0l213.01-122.98c5.75-3.32,9.3-9.46,9.3-16.11v-247.99c0-6.65-3.55-12.79-9.3-16.11h-.01ZM444.05,151.99l-205.63,356.16c-1.39,2.4-5.06,1.42-5.06-1.36v-233.21c0-4.66-2.49-8.97-6.53-11.31L24.87,145.67c-2.4-1.39-1.42-5.06,1.36-5.06h411.26c5.84,0,9.49,6.33,6.57,11.39h-.01Z";
 
+const GROK_ONE =
+  "M13.2371 21.0407L24.3186 12.8506C24.8619 12.4491 25.6384 12.6057 25.8973 13.2294C27.2597 16.5185 26.651 20.4712 23.9403 23.1851C21.2297 25.8989 17.4581 26.4941 14.0108 25.1386L10.2449 26.8843C15.6463 30.5806 22.2053 29.6665 26.304 25.5601C29.5551 22.3051 30.562 17.8683 29.6205 13.8673L29.629 13.8758C28.2637 7.99809 29.9647 5.64871 33.449 0.844576C33.5314 0.730667 33.6139 0.616757 33.6964 0.5L29.1113 5.09055V5.07631L13.2343 21.0436";
+
+const GROK_TWO =
+  "M10.9503 23.0313C7.07343 19.3235 7.74185 13.5853 11.0498 10.2763C13.4959 7.82722 17.5036 6.82767 21.0021 8.2971L24.7595 6.55998C24.0826 6.07017 23.215 5.54334 22.2195 5.17313C17.7198 3.31926 12.3326 4.24192 8.67479 7.90126C5.15635 11.4239 4.0499 16.8403 5.94992 21.4622C7.36924 24.9165 5.04257 27.3598 2.69884 29.826C1.86829 30.7002 1.0349 31.5745 0.36364 32.5L10.9474 23.0341";
+
 const HARNESS_IMAGES = new Map([
   ["rustcode", "/icon.png"],
   ["pi", "/harnesses/pi.svg"],
@@ -50,12 +56,13 @@ export function harnessMeterColor(id: string, name: string) {
 function markOf(
   id: string,
   name?: string,
-): "openai" | "claude" | "gemini" | "opencode" | "cursor" | undefined {
+): "openai" | "claude" | "gemini" | "opencode" | "cursor" | "grok" | undefined {
   if (id === "cursor") return "cursor";
   const key = `${id} ${name ?? ""}`.toLowerCase();
   if (key.includes("claude")) return "claude";
   if (key.includes("gemini")) return "gemini";
   if (key.includes("opencode")) return "opencode";
+  if (key.includes("grok")) return "grok";
   if (key.includes("codex") || key.includes("openai")) return "openai";
   return undefined;
 }
@@ -134,7 +141,13 @@ export function HarnessIcon({
     return (
       <svg
         viewBox={
-          mark === "opencode" ? "96 96 320 320" : mark === "cursor" ? "0 0 466.73 532.09" : "0 0 24 24"
+          mark === "opencode"
+            ? "96 96 320 320"
+            : mark === "cursor"
+              ? "0 0 466.73 532.09"
+              : mark === "grok"
+                ? "0.36 0.5 33.33 32"
+                : "0 0 24 24"
         }
         width={size}
         height={size}
@@ -143,6 +156,12 @@ export function HarnessIcon({
         fill="currentColor"
       >
         {mark === "cursor" && <path d={CURSOR} fillRule="evenodd" />}
+        {mark === "grok" && (
+          <>
+            <path d={GROK_ONE} />
+            <path d={GROK_TWO} />
+          </>
+        )}
         {mark === "openai" && <path d={OPENAI} fillRule="evenodd" />}
         {mark === "claude" && <path d={CLAUDE} fill={mono ? "currentColor" : claudeOrange} />}
         {mark === "gemini" && <GeminiMark mono={mono} />}

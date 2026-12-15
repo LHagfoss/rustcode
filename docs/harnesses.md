@@ -192,6 +192,12 @@ entry's `model`, or one already learned), then the catalog in order, at most
 efforts it really takes, ordered from no thinking to the most (`default`
 first), with `default_effort` the level the harness puts it on.
 
+An ACP agent can also advertise each model's efforts in its unstable `models`
+state (`availableModels[]._meta.reasoningEfforts`, as Grok Build does); the
+engine exposes those as the `effort` option and sends a changed level through
+`session/set_model`'s `_meta.reasoningEffort` when the session has no
+`thought_level` config option.
+
 Every other model keeps `"efforts_unknown": true` and lists the union of the
 levels known for the harness, with `default_effort` the level the harness runs
 with: never another model's list as if it were its own. A level picked from
