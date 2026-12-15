@@ -86,15 +86,18 @@ export interface MachineMoveDestination {
   suggestedCwd?: string;
   /** Short human label shown in the picker row (project name or `"Home folder"`). */
   displayFolder: string;
+  /** The folder the caller picked for the move, sent as `cwd` so it beats any remembered folder. */
+  cwd?: string;
   /** True when the thread previously ran on `toHost` and will return to its remembered folder. */
   returning: boolean;
 }
 
 /**
  * Predicts where a thread will land on `toHost`:
- * 1. Its remembered folder on `toHost` (when moving back).
- * 2. The matching checkout on `toHost` (exact path, then git remote, then folder name).
- * 3. `toHost`'s home folder.
+ * 1. The folder the caller picked (`toCwd`, a sidebar drop).
+ * 2. Its remembered folder on `toHost` (when moving back).
+ * 3. The matching checkout on `toHost` (exact path, then git remote, then folder name).
+ * 4. `toHost`'s home folder.
  */
 export function planMachineMoveDestination(args: {
   sessionId: string;
@@ -104,8 +107,17 @@ export function planMachineMoveDestination(args: {
   sessions: readonly SessionSummary[];
   localProjects?: readonly { path: string }[];
   rememberedCwd?: string;
+  toCwd?: string;
 }): MachineMoveDestination {
   const { sessionId, fromHost, fromCwd, toHost, sessions, localProjects = [] } = args;
+  if (args.toCwd) {
+    return {
+      suggestedCwd: args.toCwd,
+      cwd: args.toCwd,
+      displayFolder: projectName(args.toCwd),
+      returning: false,
+    };
+  }
   const remembered = args.rememberedCwd ?? rememberedMachineOrigin(sessionId, toHost);
   if (remembered) {
     return {
@@ -280,10 +292,14 @@ export function stillShownAfterMove(
 
 /**
  * Move an idle thread from its current machine to `toHost` (`LOCAL_HOST` for this computer,
- * or a paired machine's id). Returns the thread's new key (`threadKey(toHost, sessionId)`)
- * on success, or `null` if refused or failed.
+ * or a paired machine's id), into `cwd` when the caller picked the folder. Returns the thread's
+ * new key (`threadKey(toHost, sessionId)`) on success, or `null` if refused or failed.
  */
-export async function moveThreadToMachine(id: string, toHost: string): Promise<string | null> {
+export async function moveThreadToMachine(
+  id: string,
+  toHost: string,
+  options: { cwd?: string } = {},
+): Promise<string | null> {
   const { host: fromHost, id: sessionId } = splitThreadKey(id);
   if (fromHost === toHost) return null;
   if (useMovingMachineStore.getState().moving[id]) return null;
@@ -333,6 +349,7 @@ export async function moveThreadToMachine(id: string, toHost: string): Promise<s
       toHost,
       sessions: get().sessions,
       localProjects: registeredProjects(),
+      ...(options.cwd ? { toCwd: options.cwd } : {}),
     });
 
     const currentModel = thread?.configOptions.find((o) => o.id === "model")?.current ?? summary?.model;
@@ -398,6 +415,7 @@ export async function moveThreadToMachine(id: string, toHost: string): Promise<s
         ...(done
           ? {
               ...(dest.suggestedCwd ? { suggestedCwd: dest.suggestedCwd } : {}),
+              ...(dest.cwd ? { cwd: dest.cwd } : {}),
               harness: harnessPlan.harness,
               ...(harnessPlan.account ? { account: harnessPlan.account } : {}),
               ...(harnessPlan.model ? { model: harnessPlan.model } : {}),

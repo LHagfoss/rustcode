@@ -131,6 +131,24 @@ describe("planMachineMoveDestination", () => {
       returning: false,
     });
   });
+
+  test("takes the folder the caller picked over the destination's remembered one", () => {
+    rememberMachineOrigin("t-local", "gw-vps", "/home/lucas/notes");
+    const dest = planMachineMoveDestination({
+      sessionId: "t-local",
+      fromHost: "",
+      fromCwd: "/Users/lucas/code/rustcode",
+      toHost: "gw-vps",
+      sessions,
+      toCwd: "/home/lucas/repos/rc-checkout",
+    });
+    expect(dest).toEqual({
+      suggestedCwd: "/home/lucas/repos/rc-checkout",
+      cwd: "/home/lucas/repos/rc-checkout",
+      displayFolder: "rc-checkout",
+      returning: false,
+    });
+  });
 });
 
 describe("resolveTargetHarness", () => {
@@ -560,6 +578,20 @@ describe("moveThreadToMachine end-to-end", () => {
     expect(receivedChunks.length).toBe(2);
     expect(receivedChunks.join("")).toBe(exportedPayload);
     expect(removed).toBe(true);
+  });
+
+  test("moves a thread into the folder the caller picked, even one the destination remembers differently", async () => {
+    const localSession = useApp.getState().sessions.find((s) => !s.host)!;
+    const origId = localSession.id;
+
+    const onStudio = await moveThreadToMachine(origId, STUDIO_ID, { cwd: "/Users/lars/code/notes-app" });
+    expect(useApp.getState().sessions.find((s) => s.id === onStudio)?.cwd).toBe("/Users/lars/code/notes-app");
+    expect(rememberedMachineOrigin(origId, STUDIO_ID)).toBe("/Users/lars/code/notes-app");
+
+    expect(await moveThreadToMachine(onStudio!, "")).toBe(origId);
+    const again = await moveThreadToMachine(origId, STUDIO_ID, { cwd: "/Users/lars/code/site" });
+    expect(again).toBe(onStudio);
+    expect(useApp.getState().sessions.find((s) => s.id === again)?.cwd).toBe("/Users/lars/code/site");
   });
 
   test("changing folder after moving a thread to a paired machine updates the sidebar and survives machine list syncs", async () => {

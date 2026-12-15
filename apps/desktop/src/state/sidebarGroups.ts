@@ -3,6 +3,7 @@
 
 import type { SessionSummary } from "../acp/types";
 import { projectName } from "../acp/types";
+import { projectsOn } from "./projects";
 import { LOCAL_HOST } from "./threadKeys";
 
 /** One project's rows. */
@@ -35,30 +36,50 @@ export function sidebarProjects(items: readonly SessionSummary[]): ProjectGroup[
   return [...projects.values()];
 }
 
-/** What dropping a thread on a project's group does: move it there, nothing, or why it cannot. */
+/** What dropping a thread on a project's group does: move it there, on its machine or another, or nothing. */
 export type ProjectDrop =
   | { kind: "move"; path: string }
-  | { kind: "none" }
-  | { kind: "blocked"; reason: string };
+  | { kind: "moveMachine"; host: string; path: string }
+  | { kind: "none" };
 
 const folderOf = (s: Pick<SessionSummary, "cwd" | "worktree">) =>
   (s.worktree?.repo || s.cwd || "").replace(/\/+$/, "");
 
 /**
- * A thread dropped on a project's group moves to that project's folder on the thread's own
- * machine: a group shares a name across computers, and a thread cannot change machine by a drop.
+ * A thread dropped on a project's group moves into that project's folder. A group is one folder
+ * name shared across computers: the thread stays on its own machine when that machine has the
+ * project, else it goes to a computer that has one — a machine with a row in the group first, then
+ * this computer, then any machine whose thread list names the project (`projectsOn`). A thread
+ * already in the project's folder does nothing, and a group of threads with no folder does too.
  */
 export function projectDrop(
   group: Pick<ProjectGroup, "items">,
   thread: Pick<SessionSummary, "host" | "cwd" | "worktree">,
+  sessions: readonly SessionSummary[] = [],
 ): ProjectDrop {
   const host = hostOf(thread);
-  const there = group.items.map((s) => (hostOf(s) === host ? folderOf(s) : "")).find(Boolean);
-  if (!there) {
-    if (!group.items.some((s) => folderOf(s))) return { kind: "none" };
-    return { kind: "blocked", reason: "That project has no folder on this thread's computer." };
+  const named = group.items.map(folderOf).find(Boolean);
+  if (!named) return { kind: "none" };
+  const name = projectName(named);
+  const foldersOn = (at: string): string[] => {
+    const rows = group.items
+      .filter((s) => hostOf(s) === at)
+      .map(folderOf)
+      .filter(Boolean);
+    if (rows.length) return rows;
+    return projectsOn(sessions, at)
+      .filter((project) => project.name === name)
+      .map((project) => project.path);
+  };
+  const here = foldersOn(host)[0];
+  if (here) return here === folderOf(thread) ? { kind: "none" } : { kind: "move", path: here };
+  const seen = new Set(group.items.map(hostOf));
+  const candidates = [...seen, LOCAL_HOST, ...sessions.map(hostOf)].filter((at) => at !== host);
+  for (const at of new Set(candidates)) {
+    const path = foldersOn(at)[0];
+    if (path) return { kind: "moveMachine", host: at, path };
   }
-  return there === folderOf(thread) ? { kind: "none" } : { kind: "move", path: there };
+  return { kind: "none" };
 }
 
 /**

@@ -63,9 +63,36 @@ test("a thread dropped on another project's group moves to that project's folder
     path: "/Users/lars/code/notes",
   });
   expect(projectDrop(notes, { ...local, cwd: "/Users/you/code/notes/" })).toEqual({ kind: "none" });
-  expect(projectDrop(rustcode, localSite)).toEqual({
-    kind: "blocked",
-    reason: "That project has no folder on this thread's computer.",
+  expect(projectDrop(rustcode, localSite, [local, studio, linux])).toEqual({
+    kind: "moveMachine",
+    host: LINUX,
+    path: "/home/lars/code/rustcode",
   });
   expect(projectDrop({ items: [thread("bare", "")] }, localSite)).toEqual({ kind: "none" });
+});
+
+test("a project its machine has no folder for moves the thread to a computer that has one", () => {
+  const notes = sidebarProjects([local])[0]!;
+  const studioNote = thread("mock-studio-9", "/Users/lars/code/notes", STUDIO);
+  expect(
+    projectDrop(notes, thread("mock-linux-2", "/home/lars/code/site", LINUX), [local, studioNote]),
+  ).toEqual({
+    kind: "moveMachine",
+    host: LOCAL_HOST,
+    path: "/Users/you/code/notes",
+  });
+  expect(
+    projectDrop(notes, thread("mock-studio-2", "/Users/lars/code/site", STUDIO), [local, studioNote]),
+  ).toEqual({ kind: "move", path: "/Users/lars/code/notes" });
+});
+
+test("a machine a group shows a row on comes before this computer", () => {
+  const shared = sidebarProjects([local, studio])[0]!;
+  expect(
+    projectDrop(shared, thread("mock-linux-2", "/home/lars/code/site", LINUX), [local, studio, linux]),
+  ).toEqual({ kind: "moveMachine", host: LOCAL_HOST, path: "/Users/you/code/notes" });
+  const studioFirst = sidebarProjects([studio, local])[0]!;
+  expect(
+    projectDrop(studioFirst, thread("mock-linux-2", "/home/lars/code/site", LINUX), [local, studio, linux]),
+  ).toEqual({ kind: "moveMachine", host: STUDIO, path: "/Users/lars/code/notes" });
 });
