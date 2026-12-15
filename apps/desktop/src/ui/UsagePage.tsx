@@ -442,7 +442,7 @@ export function UsagePage() {
   return (
     <>
       <SettingsHeaderActions>
-        <Action size="sm" quiet onClick={() => openSettingAt("statistics", "Totals")}>
+        <Action size="sm" onClick={() => openSettingAt("statistics", "Totals")}>
           Tokens &amp; cost
         </Action>
         {all.length > 0 &&
@@ -584,7 +584,7 @@ export function ProviderLimits({
         <HarnessIcon id={harness} name={name} size={16} />
         {heading}
       </h3>
-      <div className="divide-y divide-separator overflow-hidden rounded-xl bg-surface shadow-1">
+      <div className="divide-y divide-separator overflow-hidden rounded-xl bg-surface">
         {visiblePlans.map((entry) => {
           const p = entry.plan;
           const displayName = accountDisplayName(p.name);

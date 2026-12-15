@@ -159,7 +159,7 @@ export function GeneralPage() {
                       ? () => void resume.set(SETTINGS_DEFAULTS.resumeAfterRestart)
                       : undefined
                   }
-                  subtitle="Resume interrupted turns after restart."
+                  subtitle="Resume turns interrupted when RustCode closed."
                 >
                   <ScopedValue mixed={resume.mixed} breakdown={resume.breakdown} project={resume.project}>
                     <Switch
@@ -176,7 +176,7 @@ export function GeneralPage() {
                       ? () => void afterLimit.set(SETTINGS_DEFAULTS.continueAfterLimit)
                       : undefined
                   }
-                  subtitle="Retry after limits, overloads, or disconnects."
+                  subtitle="Retry automatically after a usage limit, server overload, or lost connection."
                 >
                   <ScopedValue
                     mixed={afterLimit.mixed}
@@ -197,7 +197,7 @@ export function GeneralPage() {
                       ? () => void mergeWhenGreen.set(false)
                       : undefined
                   }
-                  subtitle="Squash-merge on green, then settle."
+                  subtitle="Squash and merge the pull request, then settle its thread."
                 >
                   <ScopedValue
                     mixed={mergeWhenGreen.mixed}
@@ -225,7 +225,7 @@ export function GeneralPage() {
                       ? () => void autoCompactMode.set(SETTINGS_DEFAULTS.autoCompact.mode)
                       : undefined
                   }
-                  subtitle="Compact context after a turn while cache is warm."
+                  subtitle="Summarize earlier messages after a turn when the thread reaches the token limit you set."
                 >
                   <ScopedValue
                     mixed={autoCompactMode.mixed}

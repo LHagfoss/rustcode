@@ -3,9 +3,9 @@
 // controls a row holds, and engine data loaded once the engine is ready.
 //
 // A page is a column of sections. A section is its name in `fg`, then one
-// card: `rounded-xl` on a step of the page's own fill (`bg-surface`) with a hairline edge, its rows
+// card: `rounded-xl` on a step of the page's own fill (`bg-surface`), its rows
 // divided by a hairline. A row is a title, a description, an optional
-// status line and a control at the right; its own container query stacks the
+// status line and a control at the right; the layout wraps the
 // control under the text when the window is narrow, whatever the nav takes. A
 // row whose value differs from its default shows a reset button before the
 // control, on hover or keyboard focus.
@@ -220,7 +220,7 @@ export function Group({
         <fieldset
           disabled={disabled}
           className={cx(
-            "rule-rows m-0 min-w-0 overflow-hidden rounded-xl bg-surface p-0 shadow-1",
+            "rule-rows m-0 min-w-0 overflow-hidden rounded-xl bg-surface p-0",
             disabled && "opacity-60",
           )}
         >
@@ -489,7 +489,7 @@ export function Row({
       {subtitle && (
         <div className="max-w-[70ch] pt-0.5 text-callout text-fg-muted leading-normal">{subtitle}</div>
       )}
-      {status && <div className="pt-1 text-caption text-fg-muted">{status}</div>}
+      {status && <div className="pt-1 text-sub text-fg-muted">{status}</div>}
     </>
   );
   return (
@@ -505,23 +505,16 @@ export function Row({
       )}
       <div
         className={cx(
-          "flex min-h-12 flex-col gap-3",
-          !stacked && "@min-[32rem]:flex-row @min-[32rem]:items-center @min-[32rem]:gap-6",
+          "flex min-h-12 gap-y-2",
+          stacked ? "flex-col" : "flex-wrap items-center gap-x-6",
           rowInset,
         )}
       >
         <div
           className={cx(
-            "min-w-0 flex-1",
-            badge && stacked
-              ? reset
-                ? "pr-32"
-                : "pr-24"
-              : reset
-                ? stacked
-                  ? "pr-7"
-                  : "@max-[32rem]:pr-7"
-                : undefined,
+            "min-w-0",
+            !stacked && "flex-[1_1_13rem]",
+            badge && stacked ? (reset ? "pr-32" : "pr-24") : reset && stacked && "pr-7",
           )}
         >
           {toggle ? (
@@ -547,11 +540,7 @@ export function Row({
               <ResetButton
                 title={title}
                 onClick={reset}
-                className={
-                  stacked
-                    ? "absolute top-2 right-2"
-                    : "@max-[32rem]:absolute @max-[32rem]:top-2 @max-[32rem]:right-2"
-                }
+                className={stacked ? "absolute top-2 right-2" : undefined}
               />
             )}
             {children}
@@ -795,10 +784,10 @@ export function Slider({
   };
   const shown = onCommit ? draft : value;
   const compactUnit = unit === "%" || unit === "°" || unit === "px" || unit.startsWith("k ");
-  const valueText = compactUnit ? `${shown}${unit}` : `${shown} ${unit}`;
+  const suffix = shown === 1 && unit.endsWith("s") && !compactUnit ? unit.slice(0, -1) : unit;
+  const valueText = compactUnit ? `${shown}${unit}` : `${shown} ${suffix}`;
   return (
-    <div className="flex items-center gap-2 text-sub text-fg-muted tabular">
-      <span>{min}</span>
+    <div className="grid w-72 max-w-full grid-cols-[minmax(0,1fr)_6rem] items-center gap-x-3 tabular">
       <input
         type="range"
         aria-label={label}
@@ -833,18 +822,14 @@ export function Slider({
           dragging.current = false;
           commit(Number(e.currentTarget.value));
         }}
-        className="rc-range h-5 w-32 cursor-pointer"
+        className="rc-range h-8 w-full min-w-0 cursor-pointer"
         style={{ "--rc-range-progress": `${((shown - min) / (max - min)) * 100}%` } as React.CSSProperties}
       />
-      <span>{max}</span>
-      <span
-        className={cx(
-          "whitespace-nowrap text-right font-medium text-callout text-fg",
-          compactUnit && !unit.includes(" ") ? "min-w-12" : "min-w-20",
-        )}
-      >
-        {valueText}
-      </span>
+      <span className="text-right font-medium text-callout text-fg">{valueText}</span>
+      <div aria-hidden className="flex justify-between px-0.5 text-sub text-fg-muted">
+        <span>{min}</span>
+        <span>{max}</span>
+      </div>
     </div>
   );
 }

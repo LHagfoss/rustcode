@@ -72,7 +72,7 @@ export function OrchestrationPage() {
                   ? () => void orchestration.set(SETTINGS_DEFAULTS.orchestration)
                   : undefined
               }
-              subtitle="Full access runs unasked; otherwise you approve each."
+              subtitle="You approve each request unless the thread has Full access."
             >
               <ScopedValue
                 mixed={orchestration.mixed}
@@ -200,7 +200,7 @@ function OrchestrationDetailsGroup() {
               ? () => void trustAccounts.set(SETTINGS_DEFAULTS.trustDelegateAccounts)
               : undefined
           }
-          subtitle="Named logins across your machines, approved once per thread unless this is on."
+          subtitle="Turn this off to approve account use once per thread. This applies across your machines."
         >
           <ScopedValue
             mixed={trustAccounts.mixed}
@@ -238,7 +238,7 @@ function OrchestrationDetailsGroup() {
         <Row
           title="Use rc CLI instead of MCP in threads"
           reset={cliOnly.mixed || cliOnlyValue ? () => void cliOnly.set(false) : undefined}
-          subtitle="Skip the rustcode MCP server and its tool schemas in new threads; the rc bridge stays."
+          subtitle="New threads use the rc command line to access RustCode tools."
         >
           <ScopedValue mixed={cliOnly.mixed} breakdown={cliOnly.breakdown} project={cliOnly.project}>
             <Switch
@@ -254,7 +254,7 @@ function OrchestrationDetailsGroup() {
         disabled={!orchestrationValue}
         footer={
           orchestrationValue
-            ? "Only live delegates take a slot. A follow-up to a thread this one already runs takes none."
+            ? "Only running delegates count. Sending a follow-up to a running delegate uses no extra slot."
             : "These limits have no effect while “Threads can start and message other threads” is off."
         }
       >
@@ -265,7 +265,7 @@ function OrchestrationDetailsGroup() {
               ? () => void totalLimitSetting.set(SETTINGS_DEFAULTS.totalLimit)
               : undefined
           }
-          subtitle="Running at once, whichever thread started them."
+          subtitle="Maximum number of delegates running at the same time."
           status={
             running === 0
               ? "No delegates running now"
@@ -296,7 +296,7 @@ function OrchestrationDetailsGroup() {
               ? () => void threadLimitSetting.set(SETTINGS_DEFAULTS.threadLimit)
               : undefined
           }
-          subtitle="The total above can make this lower."
+          subtitle="Each thread also shares the overall limit above."
           status={
             threadLimit > totalLimit
               ? `${threadLimit} set, ${possible} possible while the total is ${totalLimit}`
@@ -321,13 +321,13 @@ function OrchestrationDetailsGroup() {
           </ScopedValue>
         </Row>
         <Row
-          title="Merge delegate wakes within"
+          title="Group delegate updates"
           reset={
             wakeBatchSetting.mixed || wakeBatch !== WAKE_BATCH_DEFAULT_S
               ? () => void wakeBatchSetting.set(WAKE_BATCH_DEFAULT_S)
               : undefined
           }
-          subtitle="Delegates that finish or stall in this window wake the thread once, not per delegate."
+          subtitle="When several delegates finish or stall within this interval, the parent thread resumes once."
         >
           <ScopedValue
             mixed={wakeBatchSetting.mixed}
@@ -335,7 +335,7 @@ function OrchestrationDetailsGroup() {
             project={wakeBatchSetting.project}
           >
             <Slider
-              label="Merge delegate wakes within"
+              label="Group delegate updates"
               value={wakeBatch}
               min={0}
               max={WAKE_BATCH_MAX_S}

@@ -185,7 +185,7 @@ export const SERVER_SETTINGS: readonly ServerSettingSpec[] = [
   { key: "delegate-presets", label: "Delegate presets", type: "list", default: [] },
   { key: "limit-fallback", label: "Switch a delegate at a limit", type: "boolean", default: false },
   { key: "limit-fallback-map", label: "Limit fallback models", type: "list", default: [] },
-  { key: "wake-batch-seconds", label: "Merge delegate wakes within", type: "number", default: 60 },
+  { key: "wake-batch-seconds", label: "Group delegate updates", type: "number", default: 60 },
   { key: "workflow-concurrency", label: "Workflow workers at once", type: "number", default: 3 },
   { key: "workflow-call-budget", label: "Workflow agent calls per run", type: "number", default: 40 },
   { key: "workflow-timeout-minutes", label: "Workflow run time limit", type: "number", default: 60 },

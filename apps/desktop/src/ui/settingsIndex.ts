@@ -271,8 +271,9 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   },
   {
     section: "orchestration",
-    title: "Merge delegate wakes within",
-    keywords: "delegation orchestration wake batch window finished stalled orchestrator turn cost seconds",
+    title: "Group delegate updates",
+    keywords:
+      "delegation orchestration merge delegate wakes within wake batch window finished stalled orchestrator turn cost seconds",
     subpage: "Permissions & limits",
   },
   {
