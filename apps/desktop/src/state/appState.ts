@@ -124,6 +124,7 @@ export interface NewThreadChoice {
  * names the subscription; a thread's `_rustcode/usage/limits` only has numbers.
  */
 export interface CachedPlan extends PlanUsage {
+  usageKey?: string;
   /** The subscription as Settings › Usage names it ("Claude"), when it was read there. */
   name?: string;
   /** The harness it belongs to, and the account when it is not the default login. */

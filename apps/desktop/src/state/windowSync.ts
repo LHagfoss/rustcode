@@ -89,7 +89,12 @@ function parseIntClamped(raw: string | null, fallback: number, min: number, max:
  */
 export function applyStorageChange(key: string | null, newValue: string | null): boolean {
   if (!key) return false;
-  if (key.startsWith("rustcode.sidebar.") || key.startsWith(MACHINES_PREF_PREFIX)) {
+  if (
+    key.startsWith("rustcode.usage.") ||
+    key.startsWith("rustcode.toasts.") ||
+    key.startsWith("rustcode.sidebar.") ||
+    key.startsWith(MACHINES_PREF_PREFIX)
+  ) {
     notifySidebarPrefs();
     return true;
   }

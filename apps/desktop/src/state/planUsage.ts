@@ -31,6 +31,7 @@ import {
   useApp,
 } from "./store";
 import { isRemoteThread, splitThreadKey } from "./threadKeys";
+import { usageAccountKey } from "./usageLayout";
 
 // Read through `useApp` at call time: store.ts imports this module, so `useApp` is not defined yet
 // while this one loads.
@@ -91,9 +92,13 @@ const HIDDEN_ANTIGRAVITY_GROUP = /^claude and gpt models\b/i;
 
 /** Filters out Antigravity's Claude and GPT model quota rows when Gemini rows are present. */
 export function visiblePlanWindows(harness: string, windows: readonly UsageWindow[]): UsageWindow[] {
-  if (harness !== "antigravity") return [...windows];
-  const kept = windows.filter((window) => !HIDDEN_ANTIGRAVITY_GROUP.test(window.label ?? ""));
-  return kept.length ? kept : [...windows];
+  const kept =
+    harness === "antigravity"
+      ? windows.filter((window) => !HIDDEN_ANTIGRAVITY_GROUP.test(window.label ?? ""))
+      : windows;
+  return [...(kept.length ? kept : windows)].sort(
+    (a, b) => (a.minutes ?? Infinity) - (b.minutes ?? Infinity),
+  );
 }
 
 /** The plan with every passed reset folded in; undefined when it has no windows. */
@@ -118,7 +123,7 @@ export function mergePlans(
     const known = next[harness];
     if (known && (known.fetchedAt ?? 0) >= (plan.fetchedAt ?? 0)) continue;
     if (next === cache) next = { ...cache };
-    next[harness] = plan;
+    next[harness] = known?.usageKey && !plan.usageKey ? { ...known, ...plan } : plan;
   }
   return next;
 }
@@ -131,6 +136,7 @@ export function plansToCache(plans: UsagePlan[], fetchedAt = Date.now()): Record
     const harness = p.harness ?? planHarness(p.id);
     out[planKey(p)] = {
       source: harness,
+      usageKey: usageAccountKey(p),
       windows: p.windows.map((w) => ({
         usedPercent: w.usedPercent,
         minutes: w.minutes,

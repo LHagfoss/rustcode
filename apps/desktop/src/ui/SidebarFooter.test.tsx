@@ -118,7 +118,7 @@ test("update button shows available, installing, waiting, and failed states", ()
   expect(failed?.label).toBe("Retry update to 1.65.0");
 });
 
-test("sidebar usage resolves active thread model and puts active plan first", () => {
+test("sidebar usage resolves active plan name and puts active plan first", () => {
   const now = 1_700_000_000_000;
   const summary = resolveSidebarUsage(
     {
@@ -173,7 +173,7 @@ test("sidebar usage resolves active thread model and puts active plan first", ()
     now,
   );
   expect(summary.harness).toBe("codex");
-  expect(summary.label).toBe("GPT 5.4");
+  expect(summary.label).toBe("Codex");
   expect(summary.left).toBe(24);
   expect(summary.entries.map((entry) => entry.key)).toEqual(["codex", "claude-code"]);
   expect(summary.entries[0]?.windows[0]?.label).toBe("5-hour");
@@ -224,4 +224,25 @@ test("sidebar usage falls back to the most recently updated thread when none is 
   expect(summary.harness).toBe("claude-code");
   expect(summary.left).toBe(60);
   expect(summary.entries[0]?.active).toBe(true);
+});
+
+test("hidden accounts stay out of the badge and hover even with fresh thread usage", () => {
+  const plan = { source: "codex", usageKey: "codex:abc", windows: [{ minutes: 300, usedPercent: 16 }] };
+  const state = {
+    selectedId: "a",
+    sessions: [{ id: "a", harness: "codex" }],
+    threads: {},
+    planUsage: { a: plan },
+    planCache: { codex: plan },
+    harnesses: null,
+    newThread: null,
+    newThreadAccount: null,
+    signedOutLogins: {},
+  } as unknown as Parameters<typeof resolveSidebarUsage>[0];
+  const summary = resolveSidebarUsage(state, Date.now(), ["codex:abc"]);
+  expect(summary.entries).toEqual([]);
+  expect(summary.left).toBeUndefined();
+  expect(resolveSidebarUsage(state, Date.now(), [], [{ harness: "codex", hidden: true }]).entries).toEqual(
+    [],
+  );
 });

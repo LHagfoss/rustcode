@@ -44,6 +44,10 @@ afterEach(() => {
 });
 
 describe("windowSync", () => {
+  test("notifies preference subscribers about usage and toast changes", () => {
+    for (const key of ["rustcode.usage.hiddenAccounts", "rustcode.usage.layout", "rustcode.toasts.position"])
+      expect(applyStorageChange(key, null)).toBe(true);
+  });
   test("syncs shared settings from storage events without disturbing window-local view", () => {
     useApp.setState({
       selectedId: "thread-a",

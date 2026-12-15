@@ -1,12 +1,17 @@
 import { Tooltip } from "radix-ui";
 import { useMemo } from "react";
 import { leftPercent, resetLabel, shownWindow, type UsageWindow, windowTitle } from "../acp/rustcode";
-import { modelName } from "../acp/types";
 import { useHoverTip } from "../lib/hover";
-import { catalogModelTitle } from "../lib/modelNames";
-import { currentChoice } from "../state/harness";
 import { planNow, visiblePlanWindows } from "../state/planUsage";
+import { usePref } from "../state/sidebarPrefs";
 import { type AppState, harnessOf, openSettings, planKeyFor, useApp, useShortcutHint } from "../state/store";
+import { isRemoteThread } from "../state/threadKeys";
+import {
+  normalizeHiddenAccounts,
+  USAGE_HIDDEN_ACCOUNTS,
+  USAGE_LAYOUT,
+  usageLayout,
+} from "../state/usageLayout";
 import { HarnessIcon, harnessMeterColor } from "./HarnessIcon";
 import { Gauge } from "./icons";
 import { composeTipTrigger, cx, Pill, surfaceCollisionPadding, TipAnchor, tipSurface } from "./primitives";
@@ -41,10 +46,6 @@ type SidebarUsageState = Pick<
   | "signedOutLogins"
 >;
 
-function sortWindows(windows: readonly UsageWindow[]): UsageWindow[] {
-  return [...windows].sort((a, b) => (a.minutes ?? Infinity) - (b.minutes ?? Infinity));
-}
-
 function harnessTitle(harness: string, harnesses: AppState["harnesses"]): string {
   const found = harnesses?.harnesses.find((item) => item.id === harness);
   if (found?.name) return found.name;
@@ -70,27 +71,33 @@ function meterColor(harness: string, name: string, left: number): string {
   return left < 5 ? "var(--rc-danger)" : left < 20 ? "var(--rc-warning)" : harnessMeterColor(harness, name);
 }
 
-/** Projects the active or most recently used thread's harness/model and all cached plan limits for the sidebar footer. */
-export function resolveSidebarUsage(state: SidebarUsageState, now = Date.now()): SidebarUsageSummary {
+/** Projects the active or most recently used thread's harness and visible plan limits for the sidebar footer. */
+export function resolveSidebarUsage(
+  state: SidebarUsageState,
+  now = Date.now(),
+  hiddenAccounts: readonly string[] = [],
+  layout?: unknown,
+): SidebarUsageSummary {
   const threadId = state.selectedId ?? lastUsedThreadId(state.sessions);
   const activeHarness = harnessOf(state, threadId);
-  const activeKey = planKeyFor(state, threadId);
-  const activeSession = threadId ? state.sessions.find((session) => session.id === threadId) : undefined;
-  const activeThread = threadId ? state.threads[threadId] : undefined;
-  const rawModel = currentChoice(activeThread, activeSession).model;
-  const harnessEntry = activeHarness
-    ? state.harnesses?.harnesses.find((item) => item.id === activeHarness)
-    : undefined;
-  const activeModel = rawModel
-    ? (catalogModelTitle(rawModel, harnessEntry) ?? modelName(rawModel))
-    : undefined;
-
+  const remote = !!threadId && isRemoteThread(threadId);
+  const activeKey = remote ? undefined : planKeyFor(state, threadId);
+  const hiddenHarnesses = new Set(
+    usageLayout(layout, [])
+      .filter((item) => item.hidden)
+      .map((item) => item.harness),
+  );
+  const hidden = (key: string | undefined, harness: string) => {
+    const usageKey = key && state.planCache[key]?.usageKey;
+    return hiddenHarnesses.has(harness) || (!!usageKey && hiddenAccounts.includes(usageKey));
+  };
   const entries: SidebarUsageEntry[] = [];
   for (const [key, cached] of Object.entries(state.planCache)) {
     const folded = planNow(cached, now);
     if (!folded?.windows.length) continue;
     const harness = cached.harness ?? cached.source;
-    const windows = sortWindows(visiblePlanWindows(harness, folded.windows));
+    if (hidden(key, harness)) continue;
+    const windows = visiblePlanWindows(harness, folded.windows);
     entries.push({
       key,
       harness,
@@ -102,12 +109,10 @@ export function resolveSidebarUsage(state: SidebarUsageState, now = Date.now()):
   }
 
   const own = threadId ? planNow(state.planUsage[threadId], now) : undefined;
-  if (own?.windows.length) {
-    const harness = activeHarness ?? own.source;
-    const windows = sortWindows(visiblePlanWindows(harness, own.windows));
-    const existing = entries.find(
-      (entry) => entry.key === activeKey || (!activeKey && entry.harness === harness),
-    );
+  if (own?.windows.length && !hidden(activeKey, activeHarness ?? own.source)) {
+    const harness = activeHarness && activeHarness !== "rustcode" ? activeHarness : own.source;
+    const windows = visiblePlanWindows(harness, own.windows);
+    const existing = entries.find((entry) => entry.key === activeKey);
     if (existing) {
       existing.windows = windows;
       existing.active = true;
@@ -115,27 +120,23 @@ export function resolveSidebarUsage(state: SidebarUsageState, now = Date.now()):
       entries.unshift({
         key: activeKey ?? `thread:${threadId}`,
         harness,
-        name: activeModel ?? harnessTitle(harness, state.harnesses),
+        name: remote
+          ? `${harnessTitle(harness, state.harnesses)} · Remote`
+          : harnessTitle(harness, state.harnesses),
         windows,
         active: true,
       });
     }
   }
 
-  if (!entries.some((entry) => entry.active) && activeHarness) {
-    const byHarness = entries.find((entry) => entry.harness === activeHarness);
-    if (byHarness) byHarness.active = true;
-  }
-
   entries.sort((a, b) => Number(b.active) - Number(a.active));
-  const primary = entries.find((entry) => entry.active) ?? entries[0];
+  const primary = entries.find((entry) => entry.active);
   const primaryWindow = primary
     ? shownWindow({ source: primary.harness, windows: primary.windows })
     : undefined;
   const label =
-    activeModel ??
     primary?.name ??
-    (activeHarness && activeHarness !== "rustcode"
+    (activeHarness && !hidden(activeKey, activeHarness) && activeHarness !== "rustcode"
       ? harnessTitle(activeHarness, state.harnesses)
       : undefined);
 
@@ -150,7 +151,7 @@ export function resolveSidebarUsage(state: SidebarUsageState, now = Date.now()):
 
 /**
  * Right-aligned usage pill in the sidebar footer: shows the active or last-used
- * model/harness with its current window remaining, and reveals all cached plan
+ * harness with its current window remaining, and reveals visible plan
  * limits on hover.
  */
 export function SidebarUsageButton() {
@@ -166,20 +167,29 @@ export function SidebarUsageButton() {
   const usageKey = useShortcutHint("usage");
   const tip = useHoverTip("card");
 
+  const [accounts] = usePref<unknown>(USAGE_HIDDEN_ACCOUNTS, null);
+  const [layout] = usePref<unknown>(USAGE_LAYOUT, null);
   const summary = useMemo(
     () =>
-      resolveSidebarUsage({
-        selectedId,
-        sessions,
-        threads,
-        planUsage,
-        planCache,
-        harnesses,
-        newThread,
-        newThreadAccount,
-        signedOutLogins,
-      }),
+      resolveSidebarUsage(
+        {
+          selectedId,
+          sessions,
+          threads,
+          planUsage,
+          planCache,
+          harnesses,
+          newThread,
+          newThreadAccount,
+          signedOutLogins,
+        },
+        Date.now(),
+        normalizeHiddenAccounts(accounts),
+        layout,
+      ),
     [
+      accounts,
+      layout,
       selectedId,
       sessions,
       threads,
@@ -213,14 +223,14 @@ export function SidebarUsageButton() {
       size="md"
       aria-label="Usage"
       onClick={() => openSettings("usage")}
-      className="relative h-8 min-w-0 max-w-[144px] gap-1.5 overflow-hidden px-3 text-caption"
+      className="relative h-8 min-w-0 gap-1.5 overflow-hidden px-3 text-caption"
     >
       {summary.harness ? (
         <HarnessIcon id={summary.harness} name={summary.label} size={14} className="shrink-0" />
       ) : (
         <Gauge size={14} className="shrink-0" />
       )}
-      {summary.label && <span className="min-w-0 truncate font-medium text-fg">{summary.label}</span>}
+
       {summary.left !== undefined && (
         <span className={cx("shrink-0 font-semibold tabular", leftTint(summary.left))}>{summary.left}%</span>
       )}
@@ -245,6 +255,7 @@ export function SidebarUsageButton() {
           </Tooltip.Trigger>
           <Tooltip.Portal>
             <Tooltip.Content
+              {...tip.contentProps}
               side="top"
               align="end"
               sideOffset={8}
@@ -253,16 +264,16 @@ export function SidebarUsageButton() {
               aria-label="Plan limits"
               className={cx(
                 tipSurface,
-                "pointer-events-none z-40 flex max-h-[420px] w-[276px] flex-col gap-3 overflow-hidden p-3",
+                "pointer-events-auto z-40 flex max-h-[min(420px,var(--radix-tooltip-content-available-height))] w-[288px] flex-col gap-3 overflow-hidden p-3",
                 tip.tookOver && "animate-none!",
               )}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-callout text-fg">Plan limits</span>
+                <span className="font-medium text-callout text-fg">Plan limits · remaining</span>
                 {usageKey && <span className="text-caption text-fg-muted">{usageKey}</span>}
               </div>
               {summary.entries.length > 0 ? (
-                <div className="flex flex-col gap-3">
+                <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain">
                   {summary.entries.map((entry) => (
                     <div key={entry.key} className="flex flex-col gap-1.5">
                       <div className="flex min-w-0 items-center gap-1.5">

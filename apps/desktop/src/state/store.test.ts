@@ -2429,6 +2429,7 @@ describe("plan usage cache", () => {
     // The window keeps the name the provider gave it, so `list_harnesses` can
     // report it to an agent (state/harnessUsage.ts).
     expect(cache["claude-code"]).toEqual({
+      usageKey: "claude-code:claude",
       source: "claude-code",
       windows: [{ label: "5-hour", usedPercent: 18, minutes: 300, resetsAt: 1_000_000 }],
       fetchedAt: 5000,
@@ -2462,6 +2463,8 @@ describe("plan usage cache", () => {
       }),
     );
     expect(Object.keys(cache).sort()).toEqual(["claude-code", "claude-code#paral-2"]);
+    const refreshed = mergePlans(cache, { "claude-code#paral-2": plan(40, Date.now() + 1000) });
+    expect(refreshed["claude-code#paral-2"]?.usageKey).toBe("claude-code:claude:paral-2");
     expect(cache["claude-code#paral-2"]?.account).toEqual("paral-2");
     expect(cache["claude-code"]?.windows[0]?.usedPercent).toBe(18);
     expect(harnessPlanKey("claude-code", "paral-2")).toBe("claude-code#paral-2");
