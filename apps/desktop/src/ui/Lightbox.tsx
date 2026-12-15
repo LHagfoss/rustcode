@@ -116,6 +116,33 @@ interface View {
 }
 const FITTED: View = { zoom: 1, x: 0, y: 0 };
 
+export interface PanBounds {
+  stageWidth: number;
+  stageHeight: number;
+  imageWidth: number;
+  imageHeight: number;
+}
+
+const clampAxis = (value: number, limit: number) => {
+  if (limit <= 0) return 0;
+  return Math.min(limit, Math.max(-limit, value)) || 0;
+};
+
+/**
+ * Clamps pan offsets so a zoomed picture cannot be dragged past the stage's edges.
+ * Axes where the scaled picture still fits inside the stage stay centred.
+ */
+export function clampPan(view: View, bounds: PanBounds): View {
+  if (view.zoom <= MIN_ZOOM) return FITTED;
+  const maxX = Math.max(0, (bounds.imageWidth * view.zoom - bounds.stageWidth) / 2);
+  const maxY = Math.max(0, (bounds.imageHeight * view.zoom - bounds.stageHeight) / 2);
+  return {
+    zoom: view.zoom,
+    x: clampAxis(view.x, maxX),
+    y: clampAxis(view.y, maxY),
+  };
+}
+
 /** The easing a discrete action (a button, a key, a double-click) gets; gestures get none. */
 const EASE = "transform 120ms var(--ease-snappy, ease-out)";
 /** How often a running gesture may push the toolbar's percentage into state. */
@@ -178,31 +205,67 @@ export function Lightbox() {
     if (!frame.current) frame.current = requestAnimationFrame(paint);
   }, [paint]);
 
+  const stageContentRect = useCallback(() => {
+    const el = stage.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const left = parseFloat(style.paddingLeft) || 0;
+    const right = parseFloat(style.paddingRight) || 0;
+    const top = parseFloat(style.paddingTop) || 0;
+    const bottom = parseFloat(style.paddingBottom) || 0;
+    return {
+      left: rect.left + left,
+      top: rect.top + top,
+      width: Math.max(0, el.clientWidth - left - right),
+      height: Math.max(0, el.clientHeight - top - bottom),
+    };
+  }, []);
+
+  const clampView = useCallback(
+    (next: View): View => {
+      if (next.zoom <= MIN_ZOOM) return FITTED;
+      const content = stageContentRect();
+      const el = picture.current;
+      if (!content || !el) return next;
+      return clampPan(next, {
+        stageWidth: content.width,
+        stageHeight: content.height,
+        imageWidth: el.offsetWidth,
+        imageHeight: el.offsetHeight,
+      });
+    },
+    [stageContentRect],
+  );
+
   const commit = useCallback(
     (next: View, options?: { eased?: boolean; live?: boolean }) => {
-      view.current = next;
+      const clamped = clampView(next);
+      view.current = clamped;
       eased.current = options?.eased ?? false;
       schedule();
       if (!options?.live) {
-        setZoomLevel(next.zoom);
+        setZoomLevel(clamped.zoom);
         return;
       }
       // Mid-gesture: catch the toolbar up on a throttle, then exactly once idle.
       const now = performance.now();
       if (now - zoomSyncedAt.current >= ZOOM_SYNC_MS) {
         zoomSyncedAt.current = now;
-        setZoomLevel(next.zoom);
+        setZoomLevel(clamped.zoom);
       }
       if (zoomIdle.current) clearTimeout(zoomIdle.current);
       zoomIdle.current = setTimeout(() => setZoomLevel(view.current.zoom), ZOOM_IDLE_MS);
     },
-    [schedule],
+    [clampView, schedule],
   );
 
   const centre = useCallback(() => {
-    const r = stage.current?.getBoundingClientRect();
-    return r ? { cx: r.left + r.width / 2, cy: r.top + r.height / 2 } : { cx: 0, cy: 0 };
-  }, []);
+    const content = stageContentRect();
+    return content
+      ? { cx: content.left + content.width / 2, cy: content.top + content.height / 2 }
+      : { cx: 0, cy: 0 };
+  }, [stageContentRect]);
 
   const zoomBy = useCallback(
     (factor: number) => commit(zoomAt(view.current, view.current.zoom * factor, 0, 0), { eased: true }),
@@ -278,6 +341,20 @@ export function Lightbox() {
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, [open, centre, commit]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onResize = () => {
+      if (view.current.zoom <= MIN_ZOOM) return;
+      const clamped = clampView(view.current);
+      if (clamped.x === view.current.x && clamped.y === view.current.y) return;
+      view.current = clamped;
+      eased.current = false;
+      schedule();
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [open, clampView, schedule]);
 
   const endDrag = useCallback(() => {
     if (!dragging.current) return;

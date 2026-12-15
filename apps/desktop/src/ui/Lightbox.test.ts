@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { collectPictures, picturesAttr, zoomAt } from "./Lightbox";
+import { clampPan, collectPictures, picturesAttr, zoomAt } from "./Lightbox";
 import { galleryLayout } from "./MessageGallery";
 
 describe("lightbox zoom", () => {
@@ -11,6 +11,41 @@ describe("lightbox zoom", () => {
   test("clamps and recentres at 1×", () => {
     expect(zoomAt({ zoom: 2, x: -100, y: -50 }, 0.5, 0, 0)).toEqual({ zoom: 1, x: 0, y: 0 });
     expect(zoomAt({ zoom: 4, x: 0, y: 0 }, 100, 0, 0).zoom).toBe(8);
+  });
+});
+
+describe("lightbox pan bounds", () => {
+  const bounds = { stageWidth: 1000, stageHeight: 800, imageWidth: 1000, imageHeight: 600 };
+
+  test("clamps pan to the scaled picture edges", () => {
+    expect(clampPan({ zoom: 2, x: 900, y: -500 }, bounds)).toEqual({ zoom: 2, x: 500, y: -200 });
+    expect(clampPan({ zoom: 2, x: -900, y: 500 }, bounds)).toEqual({ zoom: 2, x: -500, y: 200 });
+    expect(clampPan({ zoom: 2, x: 120, y: -80 }, bounds)).toEqual({ zoom: 2, x: 120, y: -80 });
+  });
+
+  test("keeps axes centred when the scaled picture still fits inside the stage", () => {
+    expect(
+      clampPan(
+        { zoom: 2, x: 300, y: -150 },
+        { stageWidth: 1000, stageHeight: 800, imageWidth: 1000, imageHeight: 200 },
+      ),
+    ).toEqual({ zoom: 2, x: 300, y: 0 });
+    expect(
+      clampPan(
+        { zoom: 2, x: -50, y: 50 },
+        { stageWidth: 1000, stageHeight: 800, imageWidth: 200, imageHeight: 200 },
+      ),
+    ).toEqual({ zoom: 2, x: 0, y: 0 });
+  });
+
+  test("recentres at 1× and avoids negative zero", () => {
+    expect(clampPan({ zoom: 1, x: 100, y: -100 }, bounds)).toEqual({ zoom: 1, x: 0, y: 0 });
+    const clamped = clampPan(
+      { zoom: 2, x: -10, y: -10 },
+      { stageWidth: 1000, stageHeight: 800, imageWidth: 200, imageHeight: 200 },
+    );
+    expect(Object.is(clamped.x, 0)).toBe(true);
+    expect(Object.is(clamped.y, 0)).toBe(true);
   });
 });
 
