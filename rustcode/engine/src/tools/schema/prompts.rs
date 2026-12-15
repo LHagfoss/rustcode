@@ -140,7 +140,8 @@ pub(crate) fn harness_instructions(
          database. Tokens and reported cost are `thread_usage` (or `rc usage`, `--group-by day` \
          across time, `--limits` for live plan windows and forecasts), and what the \
          harnesses recorded of turns and tool calls is `query_data` (or `rc data query \"<sql>\"`); \
-         its description lists the tables.</runtime_info>\n\n{HARNESS_TODO_HINT}{TODO_HABITS}\n\n{}{}{}{}{}",
+         its description lists the tables.</runtime_info>\n\n{}\n\n{HARNESS_TODO_HINT}{TODO_HABITS}\n\n{}{}{}{}{}",
+        include_str!("delegation.md").trim(),
         taught_visualization_hint(visualization_level, smart_ui),
         harness_smart_ui_hint(smart_ui),
         skills.unwrap_or_default(),

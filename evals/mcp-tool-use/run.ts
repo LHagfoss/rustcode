@@ -94,6 +94,9 @@ export function systemPrompt(manifest: Manifest, testCase: Case, agentsMd: strin
     "You are a coding agent working in the user's project at /home/user/app (the GitHub repository acme/app), on the main branch. Use the tools to act; keep answers short.",
   ];
   if (testCase.harnessNote) parts.push(testCase.harnessNote);
+  if (testCase.nativeSubagent) {
+    parts.push(readFileSync(join(ROOT, "rustcode/engine/src/tools/schema/delegation.md"), "utf8").trim());
+  }
   if (testCase.smartUi) {
     parts.push(readFileSync(join(ROOT, "rustcode/engine/src/skills_builtin/smart-ui.md"), "utf8"));
   }
@@ -223,6 +226,13 @@ async function main() {
     const caseManifest = testCase.askUser ? questionManifest : manifest;
     const system = systemPrompt(caseManifest, testCase, agentsMd);
     const tools = anthropicTools(caseManifest);
+    if (testCase.nativeSubagent) {
+      tools.push({
+        name: "spawn_agent",
+        description: "Spawn a native subagent for parallel work. Supports gpt-6.3-astra with low effort.",
+        input_schema: { type: "object", properties: { message: { type: "string" } } },
+      });
+    }
     const runs = Array.from({ length: options.samples }, (_, index) =>
       sample(options, testCase, system, tools).then((result) => ({
         case: testCase.id,

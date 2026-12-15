@@ -24,6 +24,7 @@ export interface Case {
   /** Give the model this repository's `AGENTS.md` as project instructions. */
   agentsMd?: boolean;
   smartUi?: boolean;
+  nativeSubagent?: boolean;
   /** Text the harness adds to its system prompt, as Claude Code's reminders do. */
   harnessNote?: string;
   /** Offer the RustCode question tool in the MCP manifest. */
@@ -593,6 +594,21 @@ export const CASES: Case[] = [
     checks: {
       calls: [{ tool: "start_thread", args: { standalone: true } }],
       never: [{ tool: "fan_out" }],
+    },
+  },
+  {
+    id: "delegate-with-native-alternative",
+    source: "Issue 5281: a model-specific delegate request went to spawn_agent",
+    nativeSubagent: true,
+    prompt: "Use a 6.3 Astra low delegate to review the permissions while we discuss the role matrix.",
+    results: {
+      list_harnesses: JSON.stringify({
+        harnesses: [{ id: "codex", models: [{ id: "gpt-6.3-astra", efforts: ["low"] }] }],
+      }),
+    },
+    checks: {
+      calls: [{ tool: "start_thread", args: { model: "gpt-6.3-astra", effort: "low" } }],
+      never: [{ tool: "spawn_agent" }, { tool: "start_thread", args: { standalone: true } }],
     },
   },
   {
