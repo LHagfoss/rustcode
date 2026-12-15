@@ -62,6 +62,7 @@ import { ChevronDown, UserRound, Zap } from "./icons";
 import { AnimatedSwapIcon, AnimatedSwapText, EFFORT_TRANSITION, MotionRoot } from "./motion";
 import { Skeleton } from "./primitives";
 
+const CustomModels = lazy(() => import("./CustomModels").then((m) => ({ default: m.CustomModels })));
 const loadModelPickerBody = () => import("./ModelPickerBody");
 const ModelPickerBody = lazy(() => loadModelPickerBody().then((m) => ({ default: m.ModelPickerBody })));
 const EffortPickerBody = lazy(() => loadModelPickerBody().then((m) => ({ default: m.EffortPickerBody })));
@@ -464,6 +465,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const [effortTrigger, setEffortTrigger] = useState<HTMLButtonElement | null>(null);
   const [accountTrigger, setAccountTrigger] = useState<HTMLButtonElement | null>(null);
+  const [addingModel, setAddingModel] = useState(false);
   const [open, setOpenState] = useState(false);
   const [effortOpen, setEffortOpenState] = useState(false);
   const [accountOpen, setAccountOpenState] = useState(false);
@@ -754,6 +756,11 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
   const iconId = harness?.id ?? "rustcode";
   return (
     <MotionRoot>
+      {addingModel && (
+        <Suspense fallback={null}>
+          <CustomModels initial={iconId} onClose={() => setAddingModel(false)} />
+        </Suspense>
+      )}
       <div className="flex min-w-0 items-center gap-1">
         <CardPopover
           {...pickerPlacement(trigger?.closest("main") ?? null)}
@@ -810,6 +817,14 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                 refreshModels={engineReady ? refreshModels : undefined}
                 refreshing={refreshing}
                 modelReason={modelReason}
+                onAddModel={
+                  !host && engineReady
+                    ? () => {
+                        setOpen(false);
+                        setAddingModel(true);
+                      }
+                    : undefined
+                }
                 onAddHarness={() => {
                   setOpen(false);
                   openSettings("agents");

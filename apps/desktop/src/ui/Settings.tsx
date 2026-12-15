@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { create } from "zustand";
 import { appPlatform } from "../lib/platform";
 import { ComputerUseGroup } from "./ComputerUseGroup";
+import { CustomModels } from "./CustomModels";
 import { DesktopControlGroup } from "./DesktopControlGroup";
 import { ProjectGenerators } from "./ProjectGenerators";
 import { ProjectMemory } from "./ProjectMemory";
@@ -426,6 +427,7 @@ function AgentsPage() {
   const { scope, targets, writes } = useScope();
   const scoped = useScopedDefaultHarness();
   const snapshot = scoped.snapshot;
+  const [customModels, setCustomModels] = useState(false);
   const thisMachine = scope.mode === "this";
   const chosenProject = useProjectScope((state) => state.project);
   const [saved, setSaved] = useState(false);
@@ -573,6 +575,17 @@ function AgentsPage() {
             )}
           </Group>
         </div>
+        {thisMachine && !snapshot.unsupported && (
+          <Group
+            title="Custom models"
+            action={<Action onClick={() => setCustomModels(true)}>Add model</Action>}
+          >
+            <p className="px-4 py-3 text-callout text-fg-muted">
+              Add or manage models from Ollama, LM Studio or an OpenAI-compatible URL.
+            </p>
+            {customModels && <CustomModels onClose={() => setCustomModels(false)} />}
+          </Group>
+        )}
         {!snapshot.unsupported && (
           <Group
             title="New threads start on"

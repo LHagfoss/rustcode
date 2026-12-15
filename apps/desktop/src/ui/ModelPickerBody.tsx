@@ -409,6 +409,7 @@ function ModelPanel({
   maxHeight = CARD_MAX,
   onRefresh,
   refreshing = false,
+  onAddModel,
   onAddHarness,
 }: {
   groups: ModelGroup[];
@@ -418,6 +419,7 @@ function ModelPanel({
   maxHeight?: string;
   onRefresh?: () => void;
   refreshing?: boolean;
+  onAddModel?: () => void;
   onAddHarness?: () => void;
 }) {
   const [filter, setFilter] = useState("");
@@ -517,6 +519,18 @@ function ModelPanel({
           activeDescendant={rows[active] ? `model-row-${active}` : undefined}
           className="flex-1"
         />
+        {onAddModel && (
+          <Tooltip label="Add model">
+            <button
+              type="button"
+              aria-label="Add model"
+              onClick={onAddModel}
+              className="flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+            >
+              <Plus size={14} />
+            </button>
+          </Tooltip>
+        )}
         {onRefresh && (
           <Tooltip label={refreshing ? "Refreshing models…" : "Refresh models"}>
             <button
@@ -681,6 +695,7 @@ export function ModelPickerBody({
   refreshModels,
   refreshing,
   modelReason,
+  onAddModel,
   onAddHarness,
 }: {
   cardMax: string;
@@ -692,6 +707,7 @@ export function ModelPickerBody({
   refreshModels?: () => void;
   refreshing: boolean;
   modelReason?: string;
+  onAddModel?: () => void;
   onAddHarness?: () => void;
 }) {
   return (
@@ -708,6 +724,7 @@ export function ModelPickerBody({
         maxHeight={cardMax}
         onRefresh={refreshModels}
         refreshing={refreshing}
+        onAddModel={onAddModel}
         onAddHarness={onAddHarness}
       />
       {modelReason && (

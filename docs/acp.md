@@ -157,6 +157,14 @@ contract is in [harnesses.md](harnesses.md); the requests are:
 - `_rustcode/harnesses/models` (`{"harness", "refresh"?}`): `{"models": [...]}`,
   starting the harness briefly when its models are not known yet, or always
   with `refresh`.
+- `_rustcode/harnesses/customModels` is local to the desktop engine. Pass
+  `harness` (`rustcode`, `pi` or `opencode`) and `action`. Each entry has
+  `url`, `model` and `key` strings. The key is an environment variable
+  name or an empty string. `list` returns `{entries}`. `discover` reads
+  `entry.url` and `entry.key` and returns `{models}` with model IDs.
+  `save` takes `entry` and optionally the original `previous` entry for an
+  edit. `remove` takes `previous`. Both mutations return `{}` and reject
+  stale entries. Refresh the harness model listing after a change.
 - `_rustcode/harnesses/set` (`{"id", "enabled"?, "command"?, "env"?, "name"?,
   "kind"?}`): turn a harness on or off, override its command, or add a
   custom ACP harness.
