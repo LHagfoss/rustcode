@@ -82,6 +82,7 @@ export const Method = {
   /** The repository's newest issues and pull requests, for `#` completion. */
   pullReferences: "_rustcode/pulls/references",
   harnesses: "_rustcode/harnesses",
+  customModels: "_rustcode/harnesses/customModels",
   harnessModels: "_rustcode/harnesses/models",
   harnessSet: "_rustcode/harnesses/set",
   harnessRemove: "_rustcode/harnesses/remove",

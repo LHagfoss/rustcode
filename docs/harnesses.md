@@ -199,6 +199,24 @@ that union is clamped to the closest one the model really takes when it is
 sent, and a thread that starts or switches to the model learns its own levels,
 so a model the user picks is exact from then on.
 
+**Custom models.** On this computer, open the desktop model picker and
+press **+**, or choose **Settings → Harnesses → Custom models → Add model**.
+Select RustCode, Pi or OpenCode. Choose Ollama, LM Studio or Custom URL.
+Enter the OpenAI-compatible base URL including any path such as `/v1`.
+For authenticated servers, export a variable ending in `_API_KEY` and
+enter its name. Use HTTPS for authenticated remote endpoints.
+**Find models** requests `GET /models` under that base URL. You can also
+type the ID directly. Save, then select the model from the picker.
+Open the same form and choose **Edit** beside a saved model to change or
+remove it. A model ID can appear once per harness in this form.
+
+RustCode writes a `custom/<model>` profile in its user config. Pi uses
+`models.json` in its agent directory and OpenCode uses the global
+`opencode.json`. Both get a separate provider per model. The form leaves
+OpenCode JSONC and custom config locations to manual editing. Existing
+external threads may need a new session to see updated configuration.
+Codex, Claude Code, Gemini CLI and custom harnesses keep their own setup.
+
 **Model cache.** Every listing (this request, or a thread starting the
 harness) is kept in memory and in `~/.config/rustcode/harness-models.json`:
 per harness its models, `fetched_at` (Unix seconds), the harness `version`

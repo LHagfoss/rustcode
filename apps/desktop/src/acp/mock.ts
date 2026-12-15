@@ -93,6 +93,7 @@ export class MockEngine {
   /** This computer's own chosen name and when it was chosen (`machine.json`). */
   private ownName: { name: string; at: string } | null = null;
   private threads: MockThread[];
+  private customModels = new Map<string, JsonObject[]>();
   private harnesses: HarnessSnapshot;
   private running = new Map<string, { cancelled: boolean; steers: string[] }>();
   private nextRpcId = 1000;
@@ -1142,6 +1143,27 @@ export class MockEngine {
       }
       case "_rustcode/harnesses":
         return this.snapshot();
+      case "_rustcode/harnesses/customModels": {
+        const id = str(params.harness) ?? "";
+        const entries = this.customModels.get(id) ?? [];
+        if (params.action === "list") return { entries };
+        if (params.action === "discover") return { models: ["qwen3:8b", "gemma3:12b", "deepseek-r1:14b"] };
+        const previous = obj(params.previous)?.model;
+        const next = entries.filter((e) => e.model !== previous);
+        const entry = obj(params.entry);
+        if (entry) {
+          if (next.some((e) => e.model === entry.model)) throw new Error("This model ID already exists.");
+          next.push(entry);
+        }
+        this.customModels.set(id, next);
+        const h = this.harnesses.harnesses.find((x) => x.id === id);
+        if (h)
+          h.models = [
+            ...h.models.filter((m) => m.id !== `custom/${previous}`),
+            ...(entry ? [{ id: `custom/${entry.model}`, name: `custom/${entry.model}`, efforts: [] }] : []),
+          ];
+        return {};
+      }
       case "_rustcode/harnesses/models": {
         const id = str(params.harness) ?? "";
         const h = this.harnesses.harnesses.find((x) => x.id === id);
@@ -1152,7 +1174,11 @@ export class MockEngine {
         // A hand-added command named "broken" starts but never answers ACP.
         if (!h.known && h.command[0] === "broken")
           throw new Error(`${h.name} did not answer the ACP handshake (initialize timed out after 30 s).`);
-        h.models = h.builtin ? h.models : (HARNESS_MODELS[id] ?? (h.known ? [] : MOCK_CUSTOM_MODELS));
+        if (!h.builtin)
+          h.models = [
+            ...(HARNESS_MODELS[id] ?? (h.known ? [] : MOCK_CUSTOM_MODELS)),
+            ...h.models.filter((m) => m.id.startsWith("custom/")),
+          ];
         if (h.auth === "unknown") h.auth = "ok";
         return { models: h.models as unknown as Json };
       }

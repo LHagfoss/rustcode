@@ -399,6 +399,11 @@ fn every_dispatched_method_matches_its_request_type() {
         "method mismatch for harnesses::HarnessesRequest"
     );
     assert!(
+        <custom_models::Request as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/harnesses/customModels"
+        )
+    );
+    assert!(
         <harnesses::HarnessModelsRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
             "_rustcode/harnesses/models"
         ),

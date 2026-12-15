@@ -1001,9 +1001,11 @@ pub(super) async fn dispatch_request(
                 Ok(())
             })
         }
+        "_rustcode/harnesses/customModels" => {
+            custom_models::dispatch(params, responder, connection)
+        }
         "_rustcode/harnesses/models" => {
             let request: harnesses::HarnessModelsRequest = parse_params(params)?;
-
             connection.spawn(async move {
                 match harnesses::models(request).await {
                     Ok(value) => responder.respond(value)?,

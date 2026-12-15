@@ -10,6 +10,7 @@ mod config;
 mod config_files;
 mod connections;
 mod cursor;
+mod custom_models;
 pub(crate) mod data;
 mod desktop_call;
 mod director;
