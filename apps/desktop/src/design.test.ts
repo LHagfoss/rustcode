@@ -561,15 +561,16 @@ describe("design system", () => {
     expect(composer).toContain("rc-composer relative z-10");
   });
 
-  test("floating thread info hides completely at rest behind its edge-peek handle", () => {
+  test("floating thread info stays visible at rest beside the chat", () => {
     const css = readFileSync(join(SRC, "index.css"), "utf8");
     const start = css.indexOf(".rc-floating-info {");
     expect(start).toBeGreaterThanOrEqual(0);
     const resting = css.slice(start, css.indexOf("}", start));
-    expect(resting).toContain("visibility: hidden;");
-    expect(resting).toContain("opacity: 0;");
-    expect(resting).toContain("pointer-events: none;");
-    expect(css).toContain(".rc-floating-info-wrap:hover > .rc-floating-info");
+    expect(resting).not.toContain("visibility: hidden");
+    expect(resting).not.toContain("opacity: 0");
+    expect(resting).not.toContain("pointer-events: none");
+    expect(css).not.toContain(".rc-floating-info-handle");
+    expect(css).toContain(".rc-chat-column[data-info-beside]");
   });
 
   test("index.css's built-in themes match lib/themes.ts", () => {

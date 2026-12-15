@@ -1436,11 +1436,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   thread: each thread keeps the view it was last showing, and opening a thread
   restores exactly that (`state/store.ts` `panelByThread`, next to the width it
   keeps in `ui/RightPanel.tsx`). A thread never seen opens on Overview in a wide window and closed in a narrow one.
-  In a wide window Thread info floats as a compact card at the chat's right edge and never covers
+  In a wide window Thread info always shows as a compact card at the chat's right edge and never covers
   the transcript by default: with a chat column of 1056px or more (`INFO_BESIDE_MIN`) the lane moves left
-  just enough to clear it (`--rc-info-room`), and below that the card stays folded into the header's
-  toggle. Pressing the toggle there opens it over the chat until it is closed, the thread changes or
-  the column loses its room again. A view the thread cannot show when it comes
+  just enough to clear it (`--rc-info-room`), and below that the card folds into the header's toggle
+  until there is room again. The header toggle or the card's expand button docks the full panel, and
+  the panel's float button or the toggle returns it to the compact card. A view the thread cannot show when it comes
   back (Pull requests in a project without them, the Thread tab with nothing
   peeked) opens nothing rather than a view the user did not pick. ⌘⇧B toggles
   it, opening the thread's own view when it has one, else its overview
