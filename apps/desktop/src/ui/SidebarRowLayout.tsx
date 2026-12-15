@@ -116,6 +116,7 @@ function RowStatusIcon({ status }: { status: RowStatus }) {
     <Icon
       size={14}
       className={cx("shrink-0", STATUS_TINT[status.kind], status.kind === "back" && "rc-wake-ring")}
+      style={status.kind === "working" ? { animation: "rc-spin 2.4s linear infinite" } : undefined}
     />
   );
 }
