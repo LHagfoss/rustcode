@@ -4,7 +4,6 @@ import { ChartColumn, CircleDot, GitPullRequest, X } from "./icons";
 import { SettingsGear, useSettingsControl } from "./MainHeader";
 import { Tooltip } from "./primitives";
 import { SidebarUpdateButton } from "./SidebarUpdateButton";
-import { SidebarUsageButton } from "./SidebarUsageButton";
 
 const BUTTON = "flex h-8 items-center rounded-md text-fg-muted hover:bg-fill-subtle hover:text-fg";
 
@@ -40,7 +39,7 @@ function FooterButton({
 /**
  * The sidebar's foot, T3 Code's: Settings, Pull requests, Issues and Statistics as icons
  * on the left (the first of them an X that closes Settings while it is open), and the
- * usage pill and circular update button on the right.
+ * circular update button on the right.
  */
 export function SidebarFooter() {
   const settings = useSettingsControl();
@@ -74,7 +73,6 @@ export function SidebarFooter() {
         <ChartColumn size={16} />
       </FooterButton>
       <div className="ml-auto flex min-w-0 items-center gap-1">
-        <SidebarUsageButton />
         <SidebarUpdateButton />
       </div>
     </div>
