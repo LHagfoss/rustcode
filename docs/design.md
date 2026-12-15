@@ -787,9 +787,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Pickers, long command names and destructive actions stay as ordinary rows.
   **Popover:** `popoverSurface` (`elevated p-3`).
 - **Dialog:** `elevated rounded-xl p-5` over a `bg-bg/60` scrim.
-- **Toast:** `.rc-toast` (`surface-2` strong glass, `shadow-2`, `rounded-xl` 20px corners),
-  content-hugging between 180px and 380px, `p-2 text-callout`: a 24px circular tone badge
-  (info `bg-fill text-fg-muted`, success `bg-success/14 text-success`, error
+- **Toast:** `.rc-toast` (opaque `--rc-toast-bg` — lifted above `surface-3` in dark, `surface-2` in light — with a 1px border, elevation shadow, and `rounded-xl` 20px corners),
+  content-hugging between 200px and 400px, `py-2 pl-3 pr-2 text-callout`: a 24px circular tone badge
+  (info `bg-accent/14 text-accent`, success `bg-success/14 text-success`, error
   `bg-danger/14 text-danger`, a spinner while it has progress), the text in `text-fg` (up to 3
   lines), at most one action as a small `Pill`, and
   a close button that is always there, so hovering never rewraps the text. The card is as tall as its text. Progress is a 2px accent bar along its foot.
