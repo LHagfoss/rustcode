@@ -1713,10 +1713,14 @@
   border: 1px solid color-mix(in srgb, var(--rc-text) 16%, transparent);
   border-radius: var(--rc-radius-xl);
   overflow: hidden;
-  box-shadow:
-    0 10px 28px -4px var(--rc-shadow-color),
-    0 2px 6px var(--rc-shadow-soft);
-  transition: background-color 160ms ease-out;
+  box-shadow: 0 10px 28px -4px var(--rc-shadow-color);
+  transition: border-color 160ms ease-out;
+}
+.rc-toast:hover {
+  border-color: color-mix(in srgb, var(--rc-text) 28%, transparent);
+}
+.rc-toast:hover [data-toast-tone] {
+  scale: 1.06;
 }
 .rc-toast-card {
   border-radius: var(--rc-radius-xl);
