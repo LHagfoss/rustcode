@@ -387,6 +387,7 @@ fn legacy_effort_option(
         .find(|model| model.get("modelId").and_then(Value::as_str) == Some(current_model.as_str()))?
         .get("_meta")?;
     let (efforts, current) = model_meta_efforts(meta)?;
+    let efforts = super::order_efforts(efforts);
     if efforts.is_empty() {
         return None;
     }
