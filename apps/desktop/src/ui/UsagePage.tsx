@@ -433,7 +433,6 @@ export function UsagePage() {
   ]
     .filter(Boolean)
     .join(", ");
-
   const includesLocal = effectiveScope === "all" || effectiveScope === LOCAL_HOST;
   const refreshTooltip = displayed.readAt
     ? `Refresh · ${Date.now() - displayed.readAt < 60_000 ? "Read just now" : `Read ${relativeAge(displayed.readAt)}`}`
@@ -742,17 +741,7 @@ function LimitRow({
   const pace = planPace(w);
   const reset = resetLabel(w);
   const forecast = pace && paceLabel(pace);
-  const detail = [
-    account,
-    context,
-    label,
-    `${left}% left`,
-    reset,
-    forecast,
-    pace && "The mark shows how much would be left at an even pace.",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const detail = [account, context, label, `${left}% left`, reset, forecast].filter(Boolean).join(" · ");
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
@@ -769,7 +758,15 @@ function LimitRow({
           {reset ?? "Reset time unavailable"}
         </span>
         <div className="ml-auto flex items-baseline gap-1">
-          <span className="text-callout font-semibold tabular">{left}%</span>
+          <span
+            className={
+              left < 20
+                ? "text-callout font-semibold text-warning tabular"
+                : "text-callout font-semibold tabular"
+            }
+          >
+            {left}%
+          </span>
           <span className="inline-flex items-center gap-1.5 text-caption text-fg-muted">
             left
             {pace && (
@@ -795,7 +792,7 @@ function LimitRow({
           aria-valuemax={100}
           aria-valuetext={detail}
           tabIndex={context || pace ? 0 : undefined}
-          className="relative h-3 rounded-full bg-fill"
+          className="relative h-5 rounded-xs bg-fill-strong"
         >
           {pace ? (
             <>
@@ -804,8 +801,8 @@ function LimitRow({
                 data-pace-spend
                 className={
                   pace.kind === "runsOut"
-                    ? "absolute inset-y-0 left-0 rounded-full bg-warning/45"
-                    : "absolute inset-y-0 left-0 rounded-full opacity-35"
+                    ? "absolute inset-y-0 left-0 rounded-xs bg-warning/45"
+                    : "absolute inset-y-0 left-0 rounded-xs opacity-35"
                 }
                 style={
                   pace.kind === "runsOut"
@@ -817,7 +814,7 @@ function LimitRow({
                 <span
                   aria-hidden
                   data-pace-end
-                  className="absolute inset-y-0 left-0 rounded-full opacity-90"
+                  className="absolute inset-y-0 left-0 rounded-xs opacity-90"
                   style={{
                     backgroundColor: color,
                     width: `max(3px, ${Math.min(left, Math.max(0, 100 - pace.percent))}%)`,
@@ -828,28 +825,19 @@ function LimitRow({
           ) : (
             <span
               aria-hidden
-              className="absolute inset-y-0 left-0 rounded-full opacity-85"
+              className="absolute inset-y-0 left-0 rounded-xs opacity-85"
               style={{ backgroundColor: color, width: `${left}%` }}
             />
           )}
           <span
             aria-hidden
-            className="absolute inset-0 rounded-full opacity-15"
+            className="absolute inset-0 rounded-xs opacity-15"
             style={{
               backgroundImage: "radial-gradient(circle, currentColor 0.8px, transparent 1px)",
               backgroundSize: "5px 5px",
               clipPath: `inset(0 0 0 ${left}%)`,
             }}
           />
-          {pace && (
-            <span
-              aria-hidden
-              className="absolute inset-y-0 w-0.5 -translate-x-1/2 rounded-full bg-fg"
-              style={{
-                left: `${pace.evenLeft}%`,
-              }}
-            />
-          )}
         </div>
       </Tooltip>
     </div>
@@ -868,7 +856,7 @@ function PlansSkeleton() {
               className="grid items-center gap-6 rounded-xl bg-surface p-4 @min-[34rem]:grid-cols-[11rem_minmax(0,1fr)]"
             >
               <Skeleton className="h-14 w-24" />
-              <Skeleton className="h-8 rounded-full" />
+              <Skeleton className="h-5 rounded-xs" />
             </div>
           ))}
         </div>
