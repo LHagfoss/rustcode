@@ -2,6 +2,7 @@ import { Tooltip } from "radix-ui";
 import { useMemo } from "react";
 import { leftPercent, resetLabel, shownWindow, type UsageWindow, windowTitle } from "../acp/rustcode";
 import { useHoverTip } from "../lib/hover";
+import { accountDisplayName } from "../state/logins";
 import { planNow, visiblePlanWindows } from "../state/planUsage";
 import { usePref } from "../state/sidebarPrefs";
 import { type AppState, harnessOf, openSettings, planKeyFor, useApp, useShortcutHint } from "../state/store";
@@ -101,7 +102,7 @@ export function resolveSidebarUsage(
     entries.push({
       key,
       harness,
-      name: cached.name ?? harnessTitle(harness, state.harnesses),
+      name: cached.name ? accountDisplayName(cached.name) : harnessTitle(harness, state.harnesses),
       plan: cached.plan,
       windows,
       active: key === activeKey,

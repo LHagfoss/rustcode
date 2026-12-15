@@ -1,6 +1,6 @@
 import { moveUsageItem, type UsageItem } from "../state/usageLayout";
 import { HarnessIcon } from "./HarnessIcon";
-import { ChevronDown, ChevronUp } from "./icons";
+import { ChevronDown, ChevronUp, Plus } from "./icons";
 import { Action, fieldClass, IconAction } from "./settingsKit";
 
 export interface UsageAccountControl {
@@ -18,6 +18,7 @@ export function UsageControls({
   save,
   onToggleAccount,
   onRestoreDefaults,
+  onAddAccount,
 }: {
   items: UsageItem[];
   names: Map<string, string>;
@@ -25,6 +26,7 @@ export function UsageControls({
   save: (items: UsageItem[]) => void;
   onToggleAccount: (accountKey: string) => void;
   onRestoreDefaults: () => void;
+  onAddAccount?: () => void;
 }) {
   const rows = items.filter((item) => names.has(item.harness));
   function update(id: string, patch: Partial<Pick<UsageItem, "label" | "hidden">>) {
@@ -34,9 +36,17 @@ export function UsageControls({
     <div className="mb-6 rounded-xl bg-surface px-4">
       <div className="flex flex-wrap items-center justify-between gap-2 py-3">
         <p className="text-callout text-fg-muted">Only affects Usage. Accounts and totals stay unchanged.</p>
-        <Action size="sm" onClick={onRestoreDefaults}>
-          Restore defaults
-        </Action>
+        <div className="flex items-center gap-1.5">
+          {onAddAccount && (
+            <Action size="sm" quiet onClick={onAddAccount}>
+              <Plus size={12} />
+              Add account
+            </Action>
+          )}
+          <Action size="sm" onClick={onRestoreDefaults}>
+            Restore defaults
+          </Action>
+        </div>
       </div>
       {rows.map(({ harness, label, hidden }, i) => {
         const name = names.get(harness) ?? harness;

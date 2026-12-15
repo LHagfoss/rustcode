@@ -91,12 +91,36 @@ test("show matching limits independently for each login", () => {
   expect(
     [...html.matchAll(/aria-label="([^"]+ left)" aria-valuenow="(\d+)"/g)].map((m) => m.slice(1)),
   ).toEqual([
-    ["work 5-hour left", "98"],
-    ["work Weekly left", "66"],
-    ["personal 5-hour left", "27"],
-    ["personal Weekly left", "53"],
+    ["Work 5-hour left", "98"],
+    ["Work Weekly left", "66"],
+    ["Personal 5-hour left", "27"],
+    ["Personal Weekly left", "53"],
   ]);
   expect(html.match(/\d+%<\/span>/g)).toEqual(["98%</span>", "66%</span>", "27%</span>", "53%</span>"]);
+});
+
+test("formats slug account names into readable titles in ProviderLimits", () => {
+  const plans: MergedUsagePlan[] = ["test-test-1", "codex-personal-1"].map((name) => ({
+    key: `local:${name}`,
+    winnerHost: "",
+    winnerMachine: "This computer",
+    sources: [],
+    plan: {
+      id: `codex:${name}`,
+      harness: "codex",
+      name,
+      via: "Codex CLI",
+      status: "ok",
+      windows: [{ label: "5-hour", minutes: 300, usedPercent: 25 }],
+    },
+  }));
+  const html = renderToStaticMarkup(
+    createElement(ProviderLimits, { harness: "codex", plans, showProvenance: false }),
+  );
+  expect(html).toContain(">Test Test 1<");
+  expect(html).toContain(">Codex Personal 1<");
+  expect(html).not.toContain("test-test-1");
+  expect(html).not.toContain("codex-personal-1");
 });
 
 import { resetMessage } from "./UsageReset";

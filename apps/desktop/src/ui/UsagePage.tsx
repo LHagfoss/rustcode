@@ -32,7 +32,7 @@ import {
   planProvenance,
   sharedPlans,
 } from "../state/fleetUsage";
-import { usageRows } from "../state/logins";
+import { accountDisplayName, usageRows } from "../state/logins";
 import {
   beginPageRead,
   cachedPage,
@@ -78,11 +78,11 @@ import {
 } from "../state/usagePage";
 import { Fold } from "./Fold";
 import { HarnessIcon, harnessMeterColor } from "./HarnessIcon";
-import { ArrowUpRight, EyeOff, Gauge, Plus, RefreshCw } from "./icons";
+import { ArrowUpRight, EyeOff, Gauge, RefreshCw } from "./icons";
+import { SlidersHorizontal } from "./iconsExtra";
 import { Skeleton, Spinner, Tooltip } from "./primitives";
 import {
   Action,
-  Chip,
   Group,
   IconAction,
   Row,
@@ -129,7 +129,6 @@ export function UsagePage() {
   const [editing, setEditing] = useState(false);
   const [raw, save] = usePref<unknown>(USAGE_LAYOUT, null);
   const [rawHiddenAccounts, saveHiddenAccounts] = usePref<unknown>(USAGE_HIDDEN_ACCOUNTS, []);
-  const [provider, setProvider] = useState("");
   const [scope, setScope] = useState<MachineScope>("all");
   const [answer, setAnswer] = useState<PageAnswer<UsageAnswer> | null>(
     () => cachedPage<UsageAnswer>(USAGE_PLANS_KEY) ?? null,
@@ -417,7 +416,7 @@ export function UsagePage() {
       return {
         key,
         harness,
-        name: entry.plan.name,
+        name: accountDisplayName(entry.plan.name),
         detail,
         hidden: hiddenAccountSet.has(key),
       };
@@ -428,8 +427,6 @@ export function UsagePage() {
   const groups = visibleUsageGroups(all, items)
     .map((group) => ({ ...group, plans: filterVisiblePlans(group.plans, hiddenAccountSet) }))
     .filter((group) => group.plans.length > 0);
-  const selected = groups.find((group) => group.harness === provider);
-  const visible = selected ? [selected] : groups;
   const hiddenSummary = [
     hiddenHarnessCount ? `${hiddenHarnessCount} ${hiddenHarnessCount === 1 ? "harness" : "harnesses"}` : null,
     hiddenAccountCount ? `${hiddenAccountCount} ${hiddenAccountCount === 1 ? "account" : "accounts"}` : null,
@@ -438,14 +435,42 @@ export function UsagePage() {
     .join(", ");
 
   const includesLocal = effectiveScope === "all" || effectiveScope === LOCAL_HOST;
+  const refreshTooltip = displayed.readAt
+    ? `Refresh · ${Date.now() - displayed.readAt < 60_000 ? "Read just now" : `Read ${relativeAge(displayed.readAt)}`}`
+    : "Refresh";
 
   return (
     <>
       <SettingsHeaderActions>
-        <Action size="sm" onClick={() => openSettingAt("statistics", "Totals")}>
+        <Action size="sm" quiet onClick={() => openSettingAt("statistics", "Totals")}>
           Tokens &amp; cost
         </Action>
-        <IconAction label="Refresh" onClick={refreshAll} disabled={busy} aria-busy={busy}>
+        {all.length > 0 &&
+          (editing ? (
+            <Action size="sm" onClick={() => setEditing(false)}>
+              Done
+            </Action>
+          ) : (
+            <IconAction
+              label="Customize"
+              tooltip={hiddenSummary ? `Customize (${hiddenSummary} hidden)` : "Customize"}
+              aria-expanded={editing}
+              className="relative"
+              onClick={() => setEditing(true)}
+            >
+              <SlidersHorizontal size={14} />
+              {hiddenSummary && (
+                <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" />
+              )}
+            </IconAction>
+          ))}
+        <IconAction
+          label="Refresh"
+          tooltip={refreshTooltip}
+          onClick={refreshAll}
+          disabled={busy}
+          aria-busy={busy}
+        >
           {busy ? <Spinner size={14} /> : <RefreshCw size={14} />}
         </IconAction>
       </SettingsHeaderActions>
@@ -462,61 +487,26 @@ export function UsagePage() {
             onChange={setScope}
           />
         )}
-        {groups.length > 1 && (
-          <Select
-            label="Providers"
-            value={selected?.harness ?? ""}
-            options={[
-              { value: "", label: "All providers" },
-              ...groups.map(({ harness, label }) => ({
-                value: harness,
-                label: label ?? names.get(harness) ?? harness,
-              })),
-            ]}
-            onChange={setProvider}
-          />
-        )}
       </SettingsTitleMeta>
       {all.length > 0 && (
-        <>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-body font-semibold">
-              Plan limits
-              {hiddenSummary && (
-                <span className="ml-2 text-caption font-normal text-fg-muted">{hiddenSummary} hidden</span>
-              )}
-            </h2>
-            <div className="flex items-center gap-1.5">
-              <Action size="sm" quiet onClick={() => openSettings("agents")}>
-                <Plus size={12} />
-                Add account
-              </Action>
-              <Action size="sm" aria-expanded={editing} onClick={() => setEditing(!editing)}>
-                {editing ? "Done" : "Customize"}
-              </Action>
-            </div>
-          </div>
-          <Fold open={editing}>
-            <UsageControls
-              items={items}
-              names={names}
-              accounts={accountControls}
-              save={(next) => {
-                if (next.some((item) => item.hidden && item.harness === provider)) setProvider("");
-                save(next);
-              }}
-              onToggleAccount={toggleAccount}
-              onRestoreDefaults={() => {
-                save([]);
-                saveHiddenAccounts([]);
-              }}
-            />
-          </Fold>
-        </>
+        <Fold open={editing}>
+          <UsageControls
+            items={items}
+            names={names}
+            accounts={accountControls}
+            save={save}
+            onToggleAccount={toggleAccount}
+            onAddAccount={() => openSettings("agents")}
+            onRestoreDefaults={() => {
+              save([]);
+              saveHiddenAccounts([]);
+            }}
+          />
+        </Fold>
       )}
       {groups.length > 0 ? (
-        <div className="mb-6 flex flex-col gap-8">
-          {visible.map(({ harness, plans, label }) => (
+        <div className="mb-6 flex flex-col gap-6">
+          {groups.map(({ harness, plans, label }) => (
             <ProviderLimits
               key={harness}
               label={label}
@@ -558,17 +548,9 @@ export function UsagePage() {
           />
         </Group>
       )}
-      <div className="flex items-center gap-2 text-caption text-fg-muted">
-        <span className="flex-1">
-          {includesLocal && view.note ? (
-            <span className="text-warning">Could not refresh: {view.note}</span>
-          ) : displayed.readAt ? (
-            `${Date.now() - displayed.readAt < 60_000 ? "Read just now" : `Read ${relativeAge(displayed.readAt)}`} · this page refreshes every ${
-              PLAN_CACHE_POLL_MS / 60_000
-            } minutes.`
-          ) : null}
-        </span>
-      </div>
+      {includesLocal && view.note && (
+        <p className="text-caption text-warning">Could not refresh: {view.note}</p>
+      )}
     </>
   );
 }
@@ -591,133 +573,153 @@ export function ProviderLimits({
   onHideAccount?: (accountKey: string) => void;
 }) {
   const name = plans[0]?.plan.via ?? harness;
+  const heading = label || name;
   const color = harnessMeterColor(harness, name);
+  const visiblePlans = plans.filter((entry) => entry.plan.status !== "notAsked");
+  if (!visiblePlans.length) return null;
 
   return (
-    <section aria-label={label || name} className="flex flex-col gap-2">
-      <h3 className="flex items-center gap-2 px-1 text-body font-semibold wrap-anywhere">
-        <HarnessIcon id={harness} name={name} size={18} />
-        {label || name}
+    <section aria-label={heading} className="flex flex-col gap-2">
+      <h3 className="flex items-center gap-2 px-1 text-callout font-semibold text-fg wrap-anywhere">
+        <HarnessIcon id={harness} name={name} size={16} />
+        {heading}
       </h3>
-      {plans.map((entry) => {
-        const p = entry.plan;
-        const accountKey = usageAccountKey(p);
-        const where = entry.winnerHost === LOCAL_HOST ? "on this computer" : `on ${entry.winnerMachine}`;
-        const provenance = showProvenance ? planProvenance(entry) : null;
-        if (p.status === "notAsked") return null;
-        if (p.status !== "ok" || !p.windows.length)
-          return (
-            <div className="w-full" key={entry.key}>
-              <Group
-                title={p.name !== name ? p.name : undefined}
-                action={
-                  provenance || onHideAccount ? (
-                    <div className="flex items-center gap-1.5">
-                      {provenance && (
-                        <Tooltip label={provenance.detail}>
-                          <span>
-                            <Chip>{provenance.label}</Chip>
-                          </span>
+      <div className="divide-y divide-separator overflow-hidden rounded-xl bg-surface shadow-1">
+        {visiblePlans.map((entry) => {
+          const p = entry.plan;
+          const displayName = accountDisplayName(p.name);
+          const accountKey = usageAccountKey(p);
+          const where = entry.winnerHost === LOCAL_HOST ? "on this computer" : `on ${entry.winnerMachine}`;
+          const provenance = showProvenance ? planProvenance(entry) : null;
+          const remoteProvenance =
+            provenance && (entry.winnerHost !== LOCAL_HOST || provenance.label.startsWith("via "))
+              ? provenance
+              : null;
+          const showAccountName =
+            visiblePlans.length > 1 || (displayName !== heading && displayName !== "Model quotas");
+
+          if (p.status !== "ok" || !p.windows.length) {
+            const title =
+              p.status === "signedOut"
+                ? `Not signed in to ${p.via ?? displayName}`
+                : p.status === "notInstalled"
+                  ? `${p.via ?? displayName} not found`
+                  : p.status === "ok"
+                    ? "No usage limits reported"
+                    : failureText(p).title;
+            const subtitle =
+              p.error ??
+              failureText(p).subtitle ??
+              (p.status === "signedOut"
+                ? `Sign in with ${p.via ?? displayName} ${where} to see this plan here.`
+                : p.status === "notInstalled"
+                  ? `Install ${p.via ?? displayName} ${where} and sign in to see this plan here.`
+                  : `Select Refresh to check again ${where}.`);
+            return (
+              <div key={entry.key} className="group/account flex items-start justify-between gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  {showAccountName && (
+                    <div className="mb-1 flex flex-wrap items-center gap-2">
+                      <h4 className="text-callout font-medium text-fg wrap-anywhere">{displayName}</h4>
+                      {remoteProvenance && (
+                        <Tooltip label={remoteProvenance.detail}>
+                          <span className="text-caption text-fg-faint">{remoteProvenance.label}</span>
                         </Tooltip>
                       )}
-                      {onHideAccount && (
-                        <IconAction
-                          quiet
-                          label={`Hide ${p.name} from Usage`}
-                          onClick={() => onHideAccount(accountKey)}
-                        >
-                          <EyeOff size={16} />
-                        </IconAction>
-                      )}
                     </div>
-                  ) : undefined
-                }
-              >
-                <Row
-                  title={
-                    p.status === "signedOut"
-                      ? `Not signed in to ${p.via ?? p.name}`
-                      : p.status === "notInstalled"
-                        ? `${p.via ?? p.name} not found`
-                        : p.status === "ok"
-                          ? "No usage limits reported"
-                          : failureText(p).title
-                  }
-                  subtitle={
-                    p.error ??
-                    failureText(p).subtitle ??
-                    (p.status === "signedOut"
-                      ? `Sign in with ${p.via ?? p.name} ${where} to see this plan here.`
-                      : p.status === "notInstalled"
-                        ? `Install ${p.via ?? p.name} ${where} and sign in to see this plan here.`
-                        : `Select Refresh to check again ${where}.`)
-                  }
-                />
-              </Group>
-            </div>
-          );
-        const windows = visiblePlanWindows(harness, p.windows);
-        return (
-          <article key={entry.key} className="@container flex flex-col rounded-xl bg-surface px-4 shadow-1">
-            <header className="flex flex-wrap items-center gap-2 pt-3 pb-2">
-              {p.name !== (label || name) && (
-                <h4 className="text-callout font-medium wrap-anywhere">{p.name}</h4>
-              )}
-              {p.plan && <Chip>{p.plan}</Chip>}
-              {provenance && (
-                <Tooltip label={provenance.detail}>
-                  <span>
-                    <Chip>{provenance.label}</Chip>
-                  </span>
-                </Tooltip>
-              )}
-              {refresh &&
-                entry.winnerHost === LOCAL_HOST &&
-                p.asOf === undefined &&
-                p.fingerprint &&
-                (p.id === "codex" ||
-                  p.id.startsWith("codex:") ||
-                  p.id === "claude" ||
-                  p.id.startsWith("claude:")) && (
-                  <UsageReset
-                    key={p.fingerprint}
-                    id={p.id}
-                    fingerprint={p.fingerprint}
-                    name={p.name}
-                    readAt={readAt}
-                    refresh={refresh}
-                  />
-                )}
-              <div className="ml-auto flex items-center gap-2">
-                {p.asOf !== undefined && (
-                  <details className="text-caption text-fg-muted">
-                    <summary className="cursor-pointer">Last known usage · {relativeAge(p.asOf)}</summary>
-                    Run a Claude Code thread with this login {where} to refresh usage.
-                  </details>
-                )}
+                  )}
+                  <p className="text-callout text-fg">{title}</p>
+                  <p className="mt-0.5 text-caption text-fg-muted">{subtitle}</p>
+                </div>
                 {onHideAccount && (
                   <IconAction
                     quiet
-                    label={`Hide ${p.name} from Usage`}
+                    label={`Hide ${displayName} from Usage`}
+                    className="opacity-0 transition-opacity group-hover/account:opacity-100 focus-visible:opacity-100"
                     onClick={() => onHideAccount(accountKey)}
                   >
-                    <EyeOff size={16} />
+                    <EyeOff size={14} />
                   </IconAction>
                 )}
               </div>
-            </header>
-            {windows.map((w, index) => (
-              <LimitRow
-                key={index}
-                account={p.name}
-                context={[p.plan, provenance?.detail].filter(Boolean).join(" · ")}
-                w={w}
-                color={color}
-              />
-            ))}
-          </article>
-        );
-      })}
+            );
+          }
+
+          const windows = visiblePlanWindows(harness, p.windows);
+          const showReset =
+            !!refresh &&
+            entry.winnerHost === LOCAL_HOST &&
+            p.asOf === undefined &&
+            !!p.fingerprint &&
+            (p.id === "codex" ||
+              p.id.startsWith("codex:") ||
+              p.id === "claude" ||
+              p.id.startsWith("claude:"));
+          const hasHeader =
+            showAccountName || !!p.plan || !!remoteProvenance || showReset || p.asOf !== undefined;
+
+          return (
+            <article key={entry.key} className="@container group/account px-4 py-3">
+              {hasHeader && (
+                <header className="mb-3 flex flex-wrap items-center gap-2">
+                  {showAccountName && (
+                    <h4 className="text-callout font-medium text-fg wrap-anywhere">{displayName}</h4>
+                  )}
+                  {p.plan && (
+                    <span className="rounded bg-fill-subtle px-1.5 py-0.5 text-caption font-medium text-fg-muted">
+                      {p.plan}
+                    </span>
+                  )}
+                  {remoteProvenance && (
+                    <Tooltip label={remoteProvenance.detail}>
+                      <span className="text-caption text-fg-faint">{remoteProvenance.label}</span>
+                    </Tooltip>
+                  )}
+                  {showReset && p.fingerprint && refresh && (
+                    <UsageReset
+                      key={p.fingerprint}
+                      id={p.id}
+                      fingerprint={p.fingerprint}
+                      name={displayName}
+                      readAt={readAt}
+                      refresh={refresh}
+                    />
+                  )}
+                  <div className="ml-auto flex items-center gap-1.5">
+                    {p.asOf !== undefined && (
+                      <Tooltip label={`Run a Claude Code thread with this login ${where} to refresh usage.`}>
+                        <span className="text-caption text-fg-faint">Last known · {relativeAge(p.asOf)}</span>
+                      </Tooltip>
+                    )}
+                    {onHideAccount && (
+                      <IconAction
+                        quiet
+                        label={`Hide ${displayName} from Usage`}
+                        className="opacity-0 transition-opacity group-hover/account:opacity-100 focus-visible:opacity-100"
+                        onClick={() => onHideAccount(accountKey)}
+                      >
+                        <EyeOff size={14} />
+                      </IconAction>
+                    )}
+                  </div>
+                </header>
+              )}
+              <div className="flex flex-col gap-3">
+                {windows.map((w, index) => (
+                  <LimitRow
+                    key={index}
+                    account={displayName}
+                    context={[p.plan, provenance?.detail].filter(Boolean).join(" · ")}
+                    w={w}
+                    color={color}
+                    standalone={!hasHeader}
+                  />
+                ))}
+              </div>
+            </article>
+          );
+        })}
+      </div>
     </section>
   );
 }
@@ -727,11 +729,13 @@ function LimitRow({
   context,
   w,
   color,
+  standalone,
 }: {
   account: string;
   context: string;
   w: UsageWindow;
   color: string;
+  standalone?: boolean;
 }) {
   const label = w.label || windowTitle(w);
   const left = leftPercent(w);
@@ -750,23 +754,31 @@ function LimitRow({
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="flex flex-col gap-2 border-t border-separator py-3">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-callout font-medium wrap-anywhere">{label}</span>
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+        <span
+          className={
+            standalone
+              ? "text-callout font-medium text-fg wrap-anywhere"
+              : "text-callout text-fg wrap-anywhere"
+          }
+        >
+          {label}
+        </span>
         <span className="text-caption text-fg-muted first-letter:uppercase">
           {reset ?? "Reset time unavailable"}
         </span>
         <div className="ml-auto flex items-baseline gap-1">
-          <span className="text-body font-semibold tabular">{left}%</span>
-          <span className="inline-flex items-center gap-2 text-callout text-fg-muted">
+          <span className="text-callout font-semibold tabular">{left}%</span>
+          <span className="inline-flex items-center gap-1.5 text-caption text-fg-muted">
             left
             {pace && (
               <Tooltip label={paceLabel(pace)}>
                 <span>
                   {pace.kind === "runsOut" ? (
-                    <ArrowUpRight size={14} className="text-warning" />
+                    <ArrowUpRight size={13} className="text-warning" />
                   ) : (
-                    <Gauge size={14} />
+                    <Gauge size={13} className="text-fg-faint" />
                   )}
                 </span>
               </Tooltip>
@@ -783,7 +795,7 @@ function LimitRow({
           aria-valuemax={100}
           aria-valuetext={detail}
           tabIndex={context || pace ? 0 : undefined}
-          className="relative h-3 rounded-full bg-fill"
+          className="relative h-2 rounded-full bg-fill"
         >
           <span
             aria-hidden
