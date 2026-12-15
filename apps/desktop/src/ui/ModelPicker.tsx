@@ -439,6 +439,17 @@ export function pickerModels(
   };
 }
 
+function PickerChevron({ className }: { className: string }) {
+  return (
+    <span
+      aria-hidden
+      className={`${className} inline-flex w-0 shrink-0 items-center justify-center overflow-hidden text-fg-muted opacity-0 transition-all duration-150 ease-out group-hover:ml-0 group-hover:w-3 group-hover:opacity-100 group-focus-visible:ml-0 group-focus-visible:w-3 group-focus-visible:opacity-100 group-data-[state=open]:ml-0 group-data-[state=open]:w-3 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100`}
+    >
+      <ChevronDown size={12} />
+    </span>
+  );
+}
+
 export function ModelPicker({ thread }: { thread?: ThreadState }) {
   // The computer this picker speaks for: an open thread's own machine, or for a new thread the one
   // **Run on** names. Its harnesses, models and logins are that machine's, read over its connection
@@ -792,12 +803,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                 className="min-w-0 max-w-full"
                 textClassName="truncate"
               />
-              <span
-                aria-hidden
-                className="-ml-1.5 inline-flex w-0 shrink-0 items-center justify-center overflow-hidden text-fg-muted opacity-0 transition-all duration-150 ease-out group-hover:ml-0 group-hover:w-3 group-hover:opacity-100 group-data-[state=open]:ml-0 group-data-[state=open]:w-3 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100"
-              >
-                <ChevronDown size={12} />
-              </span>
+              <PickerChevron className="-ml-1.5" />
             </button>
           }
         >
@@ -855,12 +861,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                   transition={EFFORT_TRANSITION}
                   textClassName="whitespace-nowrap"
                 />
-                <span
-                  aria-hidden
-                  className="inline-flex w-3 shrink-0 items-center justify-center opacity-70 transition-transform duration-150 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100"
-                >
-                  <ChevronDown size={12} />
-                </span>
+                <PickerChevron className="-ml-1" />
               </button>
             }
           >
