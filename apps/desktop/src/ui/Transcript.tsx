@@ -1286,10 +1286,11 @@ function TranscriptInner({
                         // The same quiet line its turn leaves once it runs: the delegates, their
                         // harnesses and time, the whole message in the title. Never a bubble that
                         // reads as the user's own.
-                        <WakeRow text={row.queueWake.text} flat />
+                        <WakeRow text={row.queueWake.text} flat cwd={thread.cwd} />
                       ) : row.queueNotice ? (
                         <NoticeRow
                           flat
+                          cwd={thread.cwd}
                           item={{ kind: "notice", id: row.key, text: row.queueNotice.line, tone: "info" }}
                         />
                       ) : row.recap ? (
@@ -1305,12 +1306,16 @@ function TranscriptInner({
                           awaitingApproval={row.working.awaitingApproval}
                         />
                       ) : item?.kind === "user" && item.text === RESUME_TEXT ? (
-                        <div className="flex items-center gap-2 text-caption text-fg-faint">
-                          <span className="h-px flex-1 bg-border" />
-                          <RotateCw size={12} />
-                          Continued after a restart
-                          {(row.repeats ?? 1) > 1 && <span className="tabular">×{row.repeats}</span>}
-                          <span className="h-px flex-1 bg-border" />
+                        <div className="flex min-w-0 items-center gap-3 py-1 text-caption text-fg-faint">
+                          <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
+                          <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+                            <RotateCw size={12} className="shrink-0" />
+                            <span className="truncate">Continued after a restart</span>
+                            {(row.repeats ?? 1) > 1 && (
+                              <span className="shrink-0 tabular">×{row.repeats}</span>
+                            )}
+                          </span>
+                          <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
                         </div>
                       ) : item?.kind === "user" ? (
                         <UserRow
@@ -1343,7 +1348,7 @@ function TranscriptInner({
                       ) : item?.kind === "tool" ? (
                         <ToolRow item={item} cwd={thread.cwd} threadId={thread.id} />
                       ) : item?.kind === "notice" ? (
-                        <NoticeRow item={item} />
+                        <NoticeRow item={item} cwd={thread.cwd} />
                       ) : item?.kind === "status" ? (
                         <StatusReplyRow rows={item.rows} />
                       ) : item?.kind === "handoff" ? (

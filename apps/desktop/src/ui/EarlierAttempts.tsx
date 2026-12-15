@@ -150,7 +150,7 @@ function AttemptItem({
   const page = htmlRenderOf(item);
   if (page !== undefined) return <HtmlRenderRow source={page} threadId={threadId} />;
   if (item.kind === "tool") return <ToolRow item={item} cwd={cwd} threadId={threadId} />;
-  if (item.kind === "notice") return <NoticeRow item={item} />;
+  if (item.kind === "notice") return <NoticeRow item={item} cwd={cwd} />;
   if (item.kind === "handoff") return <HandoffRow item={item} />;
   if (item.kind === "switch") return <SwitchRow item={item} />;
   if (item.kind === "question") return <QuestionRow item={item} />;
