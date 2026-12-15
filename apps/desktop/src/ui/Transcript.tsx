@@ -64,7 +64,6 @@ import {
   type ThreadState,
   type TranscriptItem,
   type TurnCompletion,
-  workingLabel,
 } from "../state/thread";
 import {
   cachedFoldedRows,
@@ -73,7 +72,7 @@ import {
   transcriptBaseModel,
 } from "../state/transcriptModel";
 import type { UpdateRun } from "../state/updateRuns";
-import { useWaiting, type Waiting, waitingLabel } from "../state/waiting";
+import { useWaiting, type Waiting } from "../state/waiting";
 import { StartedThreadsRow, SubagentGroupRow, SubagentRow } from "./AgentViews";
 import { ApprovalRow, ChildRequestCard } from "./AttentionCards";
 import { BranchRow } from "./Branches";
@@ -969,35 +968,6 @@ function TranscriptInner({
 
   const railCurrent = showLatest ? Math.min(readTurn, turns.length - 1) : turns.length - 1;
 
-  // What waits at the end while the reader is scrolled up, after the pill's `·`: an approval it
-  // needs, what the turn does now, or the agents that finished since. Nothing new is asked of the
-  // store, only what the work already said.
-  const waits = useMemo(() => {
-    if (!showLatest) return undefined;
-    const approvals = thread.permissions.filter((p) => !p.question).length;
-    if (approvals) return approvals === 1 ? "Approval" : `${approvals} approvals`;
-    if (running) return workingLabel(visible);
-    if (wait) return waitingLabel(wait);
-    // The last turn's subagents, once they have all stopped: what the reader scrolled away from.
-    let agents = 0;
-    let finished = 0;
-    let ended = false;
-    for (let i = visible.length - 1; i >= 0; i--) {
-      const item = visible[i]!;
-      if (item.kind === "user") break;
-      if (item.kind === "turnEnd") {
-        ended = true;
-        continue;
-      }
-      const agent = item.kind === "tool" && !item.parent ? subagentOf(item) : undefined;
-      if (!agent) continue;
-      agents++;
-      if (item.kind === "tool" && item.status !== "pending" && item.status !== "in_progress") finished++;
-    }
-    if (!ended || !agents || finished !== agents) return undefined;
-    return `${agents} ${agents === 1 ? "agent" : "agents"} finished`;
-  }, [thread.permissions, running, showLatest, visible, wait]);
-
   const onWheel = (e: React.WheelEvent) => {
     cancelJump();
     // Scrolling up during a stream unpins at once, before the next chunk pulls the view down.
@@ -1443,14 +1413,6 @@ function TranscriptInner({
       >
         <ArrowDown size={13} />
         Latest
-        {waits && (
-          <>
-            <span aria-hidden className="text-fg-faint">
-              ·
-            </span>
-            <span className="min-w-0 truncate font-normal text-fg-muted">{waits}</span>
-          </>
-        )}
       </button>
     </div>
   );
