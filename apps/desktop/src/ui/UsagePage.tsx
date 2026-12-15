@@ -795,13 +795,43 @@ function LimitRow({
           aria-valuemax={100}
           aria-valuetext={detail}
           tabIndex={context || pace ? 0 : undefined}
-          className="relative h-2 rounded-full bg-fill"
+          className="relative h-3 rounded-full bg-fill"
         >
-          <span
-            aria-hidden
-            className="absolute inset-y-0 left-0 rounded-full opacity-80"
-            style={{ backgroundColor: color, width: `${left}%` }}
-          />
+          {pace ? (
+            <>
+              <span
+                aria-hidden
+                data-pace-spend
+                className={
+                  pace.kind === "runsOut"
+                    ? "absolute inset-y-0 left-0 rounded-full bg-warning/45"
+                    : "absolute inset-y-0 left-0 rounded-full opacity-35"
+                }
+                style={
+                  pace.kind === "runsOut"
+                    ? { width: `${left}%` }
+                    : { backgroundColor: color, width: `${left}%` }
+                }
+              />
+              {pace.kind === "atReset" && (
+                <span
+                  aria-hidden
+                  data-pace-end
+                  className="absolute inset-y-0 left-0 rounded-full opacity-90"
+                  style={{
+                    backgroundColor: color,
+                    width: `max(3px, ${Math.min(left, Math.max(0, 100 - pace.percent))}%)`,
+                  }}
+                />
+              )}
+            </>
+          ) : (
+            <span
+              aria-hidden
+              className="absolute inset-y-0 left-0 rounded-full opacity-85"
+              style={{ backgroundColor: color, width: `${left}%` }}
+            />
+          )}
           <span
             aria-hidden
             className="absolute inset-0 rounded-full opacity-15"
