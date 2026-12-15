@@ -85,7 +85,9 @@ export function guardListedStatus() {
     const current = state.statusMarks[id] ?? sessionById(state, id)?.status;
     const previous = before.statusMarks[id] ?? sessionById(before, id)?.status;
     const changed = previous !== current && (previous === "done" || current === "done");
-    if (changed || pending.has(id) || localStatusWrites.has(id) || remoteStatusPending.has(id))
+    const ended =
+      engineBusy(previous) && current !== undefined && !engineBusy(current) && engineBusy(row.status);
+    if (ended || changed || pending.has(id) || localStatusWrites.has(id) || remoteStatusPending.has(id))
       return { ...row, status: current };
     return row;
   };
