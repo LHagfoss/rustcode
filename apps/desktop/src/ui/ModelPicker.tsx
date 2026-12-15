@@ -786,7 +786,12 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                   </span>
                 )}
               </span>
-              <AnimatedSwapText value={label} className="min-w-0 max-w-full" textClassName="truncate" />
+              <AnimatedSwapText
+                value={label}
+                transition={EFFORT_TRANSITION}
+                className="min-w-0 max-w-full"
+                textClassName="truncate"
+              />
               <span
                 aria-hidden
                 className="-ml-1.5 inline-flex w-0 shrink-0 items-center justify-center overflow-hidden text-fg-muted opacity-0 transition-all duration-150 ease-out group-hover:ml-0 group-hover:w-3 group-hover:opacity-100 group-data-[state=open]:ml-0 group-data-[state=open]:w-3 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100"
@@ -842,7 +847,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                 aria-label="Effort"
                 onPointerEnter={() => void loadModelPickerBody()}
                 onFocus={() => void loadModelPickerBody()}
-                className="group flex h-8 shrink-0 items-center gap-1 rounded-full pr-2 pl-1.5 font-medium text-callout text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
+                className="group flex h-8 shrink-0 items-center gap-1 rounded-full pr-2.5 pl-2.5 font-medium text-callout text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
               >
                 <AnimatedSwapText
                   value={effortTriggerLabel}

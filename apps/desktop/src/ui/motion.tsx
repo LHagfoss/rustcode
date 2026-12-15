@@ -149,7 +149,7 @@ export function AnimatedIconSwap({
 const SWAP_EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 const SWAP_TRANSITION: Transition = { duration: 0.18, ease: SWAP_EASE };
 
-export const EFFORT_TRANSITION: Transition = { duration: 0.26, ease: [0.25, 0.8, 0.35, 1] };
+export const EFFORT_TRANSITION: Transition = { duration: 0.3, ease: [0.22, 1, 0.36, 1] };
 
 export function AnimatedSwapText({
   value,
@@ -175,7 +175,7 @@ export function AnimatedSwapText({
           variants={{
             enter: (dir: number) => ({
               opacity: 0,
-              transform: reduce ? "translateY(0px)" : `translateY(${dir * 5}px)`,
+              transform: reduce ? "translateY(0px)" : `translateY(${dir * 6}px)`,
             }),
             center: {
               opacity: 1,
@@ -183,7 +183,7 @@ export function AnimatedSwapText({
             },
             exit: (dir: number) => ({
               opacity: 0,
-              transform: reduce ? "translateY(0px)" : `translateY(${-dir * 5}px)`,
+              transform: reduce ? "translateY(0px)" : `translateY(${-dir * 6}px)`,
             }),
           }}
           initial="enter"
