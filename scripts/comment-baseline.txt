@@ -1096,7 +1096,7 @@
 12 rustcode/tui/src/runtime/composer.rs
 2 rustcode/tui/src/runtime/events.rs
 60 rustcode/tui/src/runtime/input.rs
-46 rustcode/tui/src/runtime/input/keyboard.rs
+43 rustcode/tui/src/runtime/input/keyboard.rs
 26 rustcode/tui/src/runtime/input/tests.rs
 6 rustcode/tui/src/runtime/mod.rs
 28 rustcode/tui/src/runtime/orchestration.rs
@@ -1117,13 +1117,11 @@
 14 rustcode/tui/src/ui/keymap.rs
 36 rustcode/tui/src/ui/markdown.rs
 14 rustcode/tui/src/ui/modals.rs
-20 rustcode/tui/src/ui/modals/advanced_settings.rs
 2 rustcode/tui/src/ui/modals/confirmation.rs
-29 rustcode/tui/src/ui/modals/context.rs
-53 rustcode/tui/src/ui/modals/navigation.rs
+25 rustcode/tui/src/ui/modals/context.rs
+15 rustcode/tui/src/ui/modals/navigation.rs
 20 rustcode/tui/src/ui/modals/panel.rs
 4 rustcode/tui/src/ui/modals/question.rs
-10 rustcode/tui/src/ui/modals/settings.rs
 2 rustcode/tui/src/ui/modals/tasks.rs
 36 rustcode/tui/src/ui/modals/tests.rs
 69 rustcode/tui/src/ui/render.rs

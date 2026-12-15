@@ -336,191 +336,106 @@ pub(super) async fn handle_key(
     }
 
     {
-        let s = app_state.lock().await;
-        if s.settings_picker == Some(rustcode::controller::SettingsPicker::ScrollSpeed) {
-            drop(s);
-            let mut s = app_state.lock().await;
-            if let Some(lines) = scroll_speed_picker_key(&mut s, key.code) {
-                s.config.scroll_lines = Some(lines);
-                rustcode::controller::save_config(&s.config);
-                s.close_modal_status();
-                s.set_transient_notice(rustcode::controller::scroll_speed_notice(lines));
-            }
-            *needs_redraw = true;
-            return Ok(InputFlow::ContinueIteration);
-        }
-
-        if s.settings_picker == Some(rustcode::controller::SettingsPicker::Verbosity) {
-            drop(s);
-            match key.code {
-                KeyCode::Up => {
-                    let mut s = app_state.lock().await;
-                    s.modal_picker_index = s.modal_picker_index.saturating_sub(1);
-                }
-                KeyCode::Down => {
-                    let mut s = app_state.lock().await;
-                    s.modal_picker_index = s
-                        .modal_picker_index
-                        .saturating_add(1)
-                        .min(Verbosity::ALL.len() - 1);
-                }
-                KeyCode::Enter => {
-                    let mut s = app_state.lock().await;
-                    let new_verbosity = Verbosity::ALL
-                        .get(s.modal_picker_index)
-                        .cloned()
-                        .unwrap_or_default();
-                    s.verbosity = new_verbosity.clone();
-                    s.config.verbosity = new_verbosity;
+        use rustcode::controller::SettingsPicker;
+        let mut s = app_state.lock().await;
+        if let Some(picker) = s.settings_picker {
+            if picker == SettingsPicker::ScrollSpeed {
+                if let Some(lines) = scroll_speed_picker_key(&mut s, key.code) {
+                    s.config.scroll_lines = Some(lines);
                     rustcode::controller::save_config(&s.config);
                     s.close_modal_status();
+                    s.set_transient_notice(rustcode::controller::scroll_speed_notice(lines));
                 }
-                KeyCode::Esc => {
-                    let mut s = app_state.lock().await;
-                    s.close_modal_status();
-                }
-                _ => {}
+                *needs_redraw = true;
+                return Ok(InputFlow::ContinueIteration);
             }
-            return Ok(InputFlow::ContinueIteration);
-        }
-
-        if s.settings_picker == Some(rustcode::controller::SettingsPicker::Thinking) {
-            drop(s);
             match key.code {
                 KeyCode::Up => {
-                    let mut s = app_state.lock().await;
                     s.modal_picker_index = s.modal_picker_index.saturating_sub(1);
                 }
                 KeyCode::Down => {
-                    let mut s = app_state.lock().await;
-                    s.modal_picker_index = s.modal_picker_index.saturating_add(1).min(2); // 0 on, 1 off, 2 default
-                }
-                KeyCode::Enter => {
-                    let mut s = app_state.lock().await;
-                    let value = match s.modal_picker_index {
-                        0 => Some(true),
-                        1 => Some(false),
-                        _ => None,
+                    let last = match picker {
+                        SettingsPicker::Verbosity => Verbosity::ALL.len() - 1,
+                        SettingsPicker::Thinking | SettingsPicker::Protocol => 2,
+                        SettingsPicker::Effort => {
+                            rustcode::controller::effort_choices(s.active_model_profile().as_ref())
+                                .len()
+                                .saturating_sub(1)
+                        }
+                        SettingsPicker::Yolo => 1,
+                        SettingsPicker::ScrollSpeed => unreachable!(),
                     };
-                    if let Some(profile) = s.active_model_profile_mut() {
-                        profile.enable_thinking = value;
-                    }
-                    rustcode::controller::save_config(&s.config);
-                    s.close_modal_status();
-                }
-                KeyCode::Esc => {
-                    let mut s = app_state.lock().await;
-                    s.close_modal_status();
-                }
-                _ => {}
-            }
-            return Ok(InputFlow::ContinueIteration);
-        }
-
-        if s.settings_picker == Some(rustcode::controller::SettingsPicker::Effort) {
-            drop(s);
-            match key.code {
-                KeyCode::Up => {
-                    let mut s = app_state.lock().await;
-                    s.modal_picker_index = s.modal_picker_index.saturating_sub(1);
-                }
-                KeyCode::Down => {
-                    let mut s = app_state.lock().await;
-                    let last =
-                        rustcode::controller::effort_choices(s.active_model_profile().as_ref())
-                            .len()
-                            .saturating_sub(1);
                     s.modal_picker_index = s.modal_picker_index.saturating_add(1).min(last);
                 }
                 KeyCode::Enter => {
-                    let mut s = app_state.lock().await;
-                    let choices =
-                        rustcode::controller::effort_choices(s.active_model_profile().as_ref());
-                    let value = choices.get(s.modal_picker_index).cloned().flatten();
-                    s.set_active_reasoning_effort(value);
-                    s.close_modal_status();
-                }
-                KeyCode::Esc => {
-                    let mut s = app_state.lock().await;
-                    s.close_modal_status();
-                }
-                _ => {}
-            }
-            return Ok(InputFlow::ContinueIteration);
-        }
-
-        if s.settings_picker == Some(rustcode::controller::SettingsPicker::Protocol) {
-            drop(s);
-            match key.code {
-                KeyCode::Up => {
-                    let mut s = app_state.lock().await;
-                    s.modal_picker_index = s.modal_picker_index.saturating_sub(1);
-                }
-                KeyCode::Down => {
-                    let mut s = app_state.lock().await;
-                    s.modal_picker_index = s.modal_picker_index.saturating_add(1).min(2); // 0 json, 1 native, 2 apinative
-                }
-                KeyCode::Enter => {
-                    let mut s = app_state.lock().await;
-                    let (protocol, label) = match s.modal_picker_index {
-                        0 => (rustcode::config::ToolProtocol::Json, "JSON (```tool)"),
-                        1 => (
-                            rustcode::config::ToolProtocol::Native,
-                            "Native ([TOOL_CALLS])",
-                        ),
-                        _ => (
-                            rustcode::config::ToolProtocol::ApiNative,
-                            "ApiNative (schema in request `tools`, structured `tool_calls` back)",
-                        ),
-                    };
-                    let url = s.api_base_url.clone();
-                    let scoped = s
-                        .config
-                        .models
-                        .iter_mut()
-                        .find(|profile| profile.url == url);
-                    if let Some(profile) = scoped {
-                        profile.tool_protocol = Some(protocol);
-                    } else {
-                        s.config.tool_protocol = protocol;
+                    match picker {
+                        SettingsPicker::Verbosity => {
+                            let new_verbosity = Verbosity::ALL
+                                .get(s.modal_picker_index)
+                                .cloned()
+                                .unwrap_or_default();
+                            s.verbosity = new_verbosity.clone();
+                            s.config.verbosity = new_verbosity;
+                            rustcode::controller::save_config(&s.config);
+                        }
+                        SettingsPicker::Thinking => {
+                            let value = match s.modal_picker_index {
+                                0 => Some(true),
+                                1 => Some(false),
+                                _ => None,
+                            };
+                            if let Some(profile) = s.active_model_profile_mut() {
+                                profile.enable_thinking = value;
+                            }
+                            rustcode::controller::save_config(&s.config);
+                        }
+                        SettingsPicker::Effort => {
+                            let choices = rustcode::controller::effort_choices(
+                                s.active_model_profile().as_ref(),
+                            );
+                            let value = choices.get(s.modal_picker_index).cloned().flatten();
+                            s.set_active_reasoning_effort(value);
+                        }
+                        SettingsPicker::Protocol => {
+                            let (protocol, label) = match s.modal_picker_index {
+                                0 => (rustcode::config::ToolProtocol::Json, "JSON (```tool)"),
+                                1 => (
+                                    rustcode::config::ToolProtocol::Native,
+                                    "Native ([TOOL_CALLS])",
+                                ),
+                                _ => (
+                                    rustcode::config::ToolProtocol::ApiNative,
+                                    "ApiNative (schema in request `tools`, structured `tool_calls` back)",
+                                ),
+                            };
+                            let url = s.api_base_url.clone();
+                            if let Some(profile) = s
+                                .config
+                                .models
+                                .iter_mut()
+                                .find(|profile| profile.url == url)
+                            {
+                                profile.tool_protocol = Some(protocol);
+                            } else {
+                                s.config.tool_protocol = protocol;
+                            }
+                            rustcode::controller::save_config(&s.config);
+                            let active_model = s.model_name.clone();
+                            s.set_transient_notice(format!(
+                                "Switched tool protocol to {label} for model '{active_model}'."
+                            ));
+                        }
+                        SettingsPicker::Yolo => {
+                            let enable = s.modal_picker_index == 0;
+                            s.set_auto_confirm(enable);
+                            let status = if enable { "enabled" } else { "disabled" };
+                            s.set_transient_notice(format!("YOLO mode {status}"));
+                        }
+                        SettingsPicker::ScrollSpeed => unreachable!(),
                     }
-                    rustcode::controller::save_config(&s.config);
-                    let active_model = s.model_name.clone();
-                    s.set_transient_notice(format!(
-                        "Switched tool protocol to {label} for model '{active_model}'."
-                    ));
                     s.close_modal_status();
                 }
                 KeyCode::Esc => {
-                    let mut s = app_state.lock().await;
-                    s.close_modal_status();
-                }
-                _ => {}
-            }
-            return Ok(InputFlow::ContinueIteration);
-        }
-
-        if s.settings_picker == Some(rustcode::controller::SettingsPicker::Yolo) {
-            drop(s);
-            match key.code {
-                KeyCode::Up => {
-                    let mut s = app_state.lock().await;
-                    s.modal_picker_index = s.modal_picker_index.saturating_sub(1);
-                }
-                KeyCode::Down => {
-                    let mut s = app_state.lock().await;
-                    s.modal_picker_index = s.modal_picker_index.saturating_add(1).min(1); // 0 on, 1 off
-                }
-                KeyCode::Enter => {
-                    let mut s = app_state.lock().await;
-                    let enable = s.modal_picker_index == 0;
-                    s.set_auto_confirm(enable);
-                    let status = if enable { "enabled" } else { "disabled" };
-                    s.set_transient_notice(format!("YOLO mode {status}"));
-                    s.close_modal_status();
-                }
-                KeyCode::Esc => {
-                    let mut s = app_state.lock().await;
                     s.close_modal_status();
                 }
                 _ => {}
@@ -592,44 +507,14 @@ pub(super) async fn handle_key(
         }
         return Ok(InputFlow::ContinueIteration);
     }
-    if s.show_context_modal {
-        match key.code {
-            KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('Q') => {
-                s.show_context_modal = false;
-            }
-            _ => {}
-        }
-        drop(s);
-        return Ok(InputFlow::ContinueIteration);
-    }
-
-    if s.show_status_modal {
+    if s.show_context_modal || s.show_status_modal || s.show_stats_modal || s.show_session_modal {
         if matches!(
             key.code,
             KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('Q')
         ) {
+            s.show_context_modal = false;
             s.show_status_modal = false;
-        }
-        drop(s);
-        return Ok(InputFlow::ContinueIteration);
-    }
-
-    if s.show_stats_modal {
-        if matches!(
-            key.code,
-            KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('Q')
-        ) {
             s.show_stats_modal = false;
-        }
-        drop(s);
-        return Ok(InputFlow::ContinueIteration);
-    }
-
-    if s.show_session_modal {
-        if matches!(
-            key.code,
-            KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('Q')
-        ) {
             s.show_session_modal = false;
         }
         drop(s);
