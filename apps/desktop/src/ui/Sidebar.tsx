@@ -87,6 +87,7 @@ import {
 } from "../state/sidebarRows";
 import {
   moveThread,
+  moveThreadToMachine,
   selectThread,
   setPinned,
   setSectionOrder,
@@ -806,9 +807,9 @@ export function Sidebar() {
       const group = sections.flatMap((section) => section.projects ?? []).find((p) => p.key === key);
       const thread = byId.get(id);
       if (!group || !thread) return;
-      const move = projectDrop(group, thread);
+      const move = projectDrop(group, thread, sessions);
       if (move.kind === "move") void moveThread(id, move.path);
-      else if (move.kind === "blocked") toast(move.reason);
+      else if (move.kind === "moveMachine") void moveThreadToMachine(id, move.host, { cwd: move.path });
     },
   });
   const projectIds = sections.flatMap((section) => section.projects?.map((p) => p.key) ?? []);

@@ -482,7 +482,10 @@ Part of [docs/desktop.md](../desktop.md).
   screen, and a status set by an agent or the engine never moves it. The
   filter button by the search groups Threads by project (off by default; each
   project folds and has New thread on hover; a worktree thread sits under
-  its repository), keeps to the current project, and opens the Board. Working
+  its repository), keeps to the current project, and opens the Board. Dragging
+  a thread onto another project's folder moves it into that folder on the
+  thread's own machine, or on a computer that has the folder when its machine
+  has none (the thread moves there with it). Working
   stays above the folders when it has a shelf of its own, and a folded
   folder's dot says what it hides.
   Search matches titles and folders at once, and from three characters
