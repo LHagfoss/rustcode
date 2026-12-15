@@ -49,6 +49,13 @@ export function reconcileRunState(listed: readonly SessionSummary[]): void {
   }
 }
 
+export function clearAdoptedRun(id: string, running: AppState["engineRunning"]) {
+  if (driftReads.missed[id]) delete driftReads.missed[id];
+  if (!running[id]) return running;
+  const { [id]: _ended, ...rest } = running;
+  return rest;
+}
+
 /** Whether something runs, or is in doubt, so the list is worth reading often. */
 function runStateActive(): boolean {
   const s = get();

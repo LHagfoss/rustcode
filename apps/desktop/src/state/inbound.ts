@@ -36,6 +36,8 @@ import { startQueuedPrompt } from "./promptRun";
 import { createdPull, deliverPullWatch, PULL_WATCH } from "./pullWatch";
 import { nextQueued } from "./queue";
 import { turnPhaseEnded } from "./rejoinedTurns";
+import { engineBusy } from "./runState";
+import { clearAdoptedRun } from "./runStatePoll";
 import { threadCreated } from "./sessionSync";
 import { connection, updateThread, useApp } from "./store";
 import { onThemesChanged } from "./themeActions";
@@ -316,7 +318,10 @@ function onSessionUpdate(params: JsonObject) {
     if (isRemoteThread(sessionId) && (status === "running" || status === "needs_input"))
       void openThread(sessionId);
     if (status === "done") clearSettledNotifications([sessionId]);
-    set((s) => ({ sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, status } : x)) }));
+    set((s) => ({
+      sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, status } : x)),
+      engineRunning: engineBusy(status) ? s.engineRunning : clearAdoptedRun(sessionId, s.engineRunning),
+    }));
     clearStatusMark(sessionId);
     if (status === "done" && metadata?.selfSettled === true) leaveSettledThreads([sessionId]);
     // A lost turn on this thread is settled now if the machine says it stopped running there.
