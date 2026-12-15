@@ -433,6 +433,13 @@ export function UsagePage() {
   ]
     .filter(Boolean)
     .join(", ");
+  const hasPace = groups.some(({ harness, plans }) =>
+    plans.some(
+      (entry) =>
+        entry.plan.status === "ok" &&
+        visiblePlanWindows(harness, entry.plan.windows).some((w) => planPace(w) !== undefined),
+    ),
+  );
 
   const includesLocal = effectiveScope === "all" || effectiveScope === LOCAL_HOST;
   const refreshTooltip = displayed.readAt
@@ -486,6 +493,14 @@ export function UsagePage() {
             ]}
             onChange={setScope}
           />
+        )}
+        {hasPace && (
+          <Tooltip label="The mark shows how much would be left at an even pace.">
+            <span className="inline-flex items-center gap-1.5 text-caption text-fg-muted">
+              <span aria-hidden className="h-3.5 w-1 rounded-full bg-fg" />
+              Even pace
+            </span>
+          </Tooltip>
         )}
       </SettingsTitleMeta>
       {all.length > 0 && (
@@ -769,7 +784,15 @@ function LimitRow({
           {reset ?? "Reset time unavailable"}
         </span>
         <div className="ml-auto flex items-baseline gap-1">
-          <span className="text-callout font-semibold tabular">{left}%</span>
+          <span
+            className={
+              left < 20
+                ? "text-callout font-semibold text-warning tabular"
+                : "text-callout font-semibold tabular"
+            }
+          >
+            {left}%
+          </span>
           <span className="inline-flex items-center gap-1.5 text-caption text-fg-muted">
             left
             {pace && (
@@ -795,7 +818,7 @@ function LimitRow({
           aria-valuemax={100}
           aria-valuetext={detail}
           tabIndex={context || pace ? 0 : undefined}
-          className="relative h-3 rounded-full bg-fill"
+          className="relative h-4 rounded-full bg-fill-strong"
         >
           {pace ? (
             <>
@@ -844,7 +867,7 @@ function LimitRow({
           {pace && (
             <span
               aria-hidden
-              className="absolute inset-y-0 w-0.5 -translate-x-1/2 rounded-full bg-fg"
+              className="absolute inset-y-0 w-1 -translate-x-1/2 rounded-full bg-fg"
               style={{
                 left: `${pace.evenLeft}%`,
               }}
