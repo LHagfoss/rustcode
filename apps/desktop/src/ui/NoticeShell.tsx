@@ -17,16 +17,15 @@ export function NoticeShell({
       {...triggerProps}
       role="group"
       aria-label={label}
-      className={cx("flex justify-center", flat ? "py-0" : "py-1")}
+      className={cx("flex min-w-0 items-center gap-3 text-caption text-fg-muted", flat ? "py-0" : "py-1")}
     >
+      <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
       <span
-        className={cx(
-          "flex min-w-0 max-w-full flex-wrap items-baseline gap-x-2 gap-y-0 rounded-xl bg-fill-subtle px-3 py-1 text-callout leading-5 text-fg-muted [&>svg]:self-start [&>svg]:mt-1",
-          strong && "text-fg",
-        )}
+        className={cx("flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap", strong && "text-fg")}
       >
         {children}
       </span>
+      <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { Fragment, memo, type ReactNode, useEffect, useMemo, useRef, useState } 
 import { effortLabel, type HarnessDenial, modelName } from "../acp/types";
 import { type AnsiLine, ansiClass } from "../lib/ansi";
 import { displayCommand } from "../lib/command";
-import { openPath } from "../lib/native";
+import { openExternal, openPath } from "../lib/native";
 import { observeSize } from "../lib/resize";
 import { type ArgRow, type ToolBody, toolBody } from "../lib/toolBody";
 import { turnFlavor } from "../lib/workingMotion";
@@ -14,6 +14,7 @@ import { messageCollapses, splitImageMarkers, splitSlashCommand } from "../state
 import { foldLabel, inferToolKind, type ToolGroup, type TurnFold } from "../state/fold";
 import { stateOf } from "../state/host";
 import { mentionLinks } from "../state/mentionLinks";
+import { resolveGitHubRefUrl, splitGitHubRefs, summarizeNotice } from "../state/noticeSummary";
 import { LINK_LABEL, parseDelivered } from "../state/orchestration";
 import { harnessDenialText } from "../state/permissions";
 import { type PullRequestEvent, pullRequestEvent } from "../state/pullRequestEvent";
@@ -51,6 +52,7 @@ import {
   sessionIdOf,
 } from "../state/toolNames";
 import { formatToolRow } from "../state/toolRowFormat";
+import { showPanel } from "../state/viewActions";
 import { type Waiting, waitingLabel, waitingNext, waitingTitle } from "../state/waiting";
 import { harnessId, wakeNotice } from "../state/wakeNotice";
 import { CompletionCard, CompletionChip, CompletionFiles } from "./CompletionCard";
@@ -912,34 +914,38 @@ export function SwitchRow({ item }: { item: Item<"switch"> }) {
   const models = modelFrom !== modelTo && modelTo;
   const efforts = effortFrom !== effortTo && effortTo;
   return (
-    <div className="flex items-center gap-3 py-1 text-caption text-fg-muted" role="separator">
-      <span className="h-px flex-1 bg-border" />
-      <span className="flex items-center gap-1.5">
+    <div className="flex min-w-0 items-center gap-3 py-1 text-caption text-fg-muted" role="separator">
+      <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
+      <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
         {models && (
           <>
             {modelFrom && (
               <>
-                {modelName(modelFrom)}
-                <ArrowRight size={12} className="text-fg-faint" />
+                <span className="min-w-0 truncate">{modelName(modelFrom)}</span>
+                <ArrowRight size={12} className="shrink-0 text-fg-faint" />
               </>
             )}
-            <span className="text-fg">{modelName(modelTo)}</span>
+            <span className="min-w-0 truncate text-fg">{modelName(modelTo)}</span>
           </>
         )}
-        {models && efforts && <span className="text-fg-faint">·</span>}
+        {models && efforts && (
+          <span aria-hidden className="shrink-0 text-fg-faint">
+            ·
+          </span>
+        )}
         {efforts && (
           <>
             {effortFrom && (
               <>
-                {effortLabel(effortFrom)}
-                <ArrowRight size={12} className="text-fg-faint" />
+                <span className="shrink-0">{effortLabel(effortFrom)}</span>
+                <ArrowRight size={12} className="shrink-0 text-fg-faint" />
               </>
             )}
-            <span className="text-fg">{effortLabel(effortTo)}</span>
+            <span className="shrink-0 text-fg">{effortLabel(effortTo)}</span>
           </>
         )}
       </span>
-      <span className="h-px flex-1 bg-border" />
+      <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
     </div>
   );
 }
@@ -988,13 +994,15 @@ function WakeTip({ notice }: { notice: NonNullable<ReturnType<typeof wakeNotice>
   );
 }
 
-export function WakeRow({ text, flat }: { text: string; flat?: boolean }) {
+export function WakeRow({ text, flat, cwd }: { text: string; flat?: boolean; cwd?: string }) {
   const notice = useMemo(() => wakeNotice(text), [text]);
   if (!notice) {
     const line = wakeLine(text);
     return (
       <NoticeRow
         flat={flat}
+        cwd={cwd}
+        sourceText={text}
         event={pullRequestEvent(line)}
         item={{ kind: "notice", id: "wake", text: line, tone: "info" }}
       />
@@ -1061,6 +1069,8 @@ export function NoticeRow({
   action,
   flat,
   event,
+  cwd,
+  sourceText,
 }: {
   item: Item<"notice">;
   action?: ReactNode;
@@ -1068,33 +1078,71 @@ export function NoticeRow({
   flat?: boolean;
   /** What a pull request did, so a merge and a failure do not look alike. */
   event?: PullRequestEvent;
+  cwd?: string;
+  sourceText?: string;
 }) {
+  const activeCwd = useApp((s) => (s.selectedId ? s.threads[s.selectedId]?.cwd : undefined));
+  const effectiveCwd = cwd ?? activeCwd;
   // Something that happened to the thread (it compacted), not a problem: a divider, like a switch.
   // Said many times in a row it is still one line, with the count on its end.
   const times = (item.count ?? 1) > 1 && (
     <span className="shrink-0 tabular text-fg-faint">×{item.count}</span>
   );
-  if (item.tone === "info")
+  if (item.tone === "info") {
+    const resolvedEvent = event ?? pullRequestEvent(item.text);
+    const summary = summarizeNotice(item.text);
+    const defaultKind = /^(?:Pull request|PR)\s+#\d+/i.test(item.text) ? "pull" : "issue";
+    const segments = splitGitHubRefs(summary, defaultKind);
     return (
-      <NoticeShell flat={flat} strong={event === "failed"}>
-        <span className="flex min-w-0 flex-auto items-baseline gap-2">
-          <span className="flex h-5 shrink-0 items-center self-start">
-            {item.progress ? <Spinner size={12} /> : <NoticeIcon event={event} />}
+      <NoticeShell flat={flat} strong={resolvedEvent === "failed"}>
+        <Tooltip label={item.text}>
+          <span className="flex min-w-0 max-w-[48ch] items-center gap-1.5">
+            {item.progress ? <Spinner size={12} /> : <NoticeIcon event={resolvedEvent} />}
+            <span className="min-w-0 truncate">
+              {segments.map((seg, i) =>
+                seg.kind === "text" ? (
+                  <Fragment key={i}>{seg.text}</Fragment>
+                ) : (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => {
+                      const url = resolveGitHubRefUrl(
+                        effectiveCwd,
+                        seg.refKind,
+                        seg.number,
+                        sourceText ?? item.text,
+                      );
+                      if (url) openExternal(url);
+                      else showPanel(seg.refKind === "issue" ? "issues" : "pulls");
+                    }}
+                    className="rounded-xs font-medium text-fg underline-offset-2 hover:text-accent hover:underline"
+                  >
+                    {seg.label}
+                  </button>
+                ),
+              )}
+            </span>
+            {times}
           </span>
-          <span className="min-w-0 [overflow-wrap:anywhere]">{item.text}</span>
-          {times}
-        </span>
+        </Tooltip>
         {item.setting === "auto-compact" && (
-          <button
-            type="button"
-            onClick={() => openSettings("general")}
-            className="shrink-0 rounded-sm text-fg-faint underline-offset-2 hover:text-fg hover:underline"
-          >
-            Auto-compact setting
-          </button>
+          <>
+            <span aria-hidden className="shrink-0 text-fg-faint">
+              ·
+            </span>
+            <button
+              type="button"
+              onClick={() => openSettings("general")}
+              className="shrink-0 rounded-sm text-fg-faint underline-offset-2 hover:text-fg hover:underline"
+            >
+              Auto-compact
+            </button>
+          </>
         )}
       </NoticeShell>
     );
+  }
   return (
     <Callout tone="warning" action={action}>
       {item.text} {times}

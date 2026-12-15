@@ -7,32 +7,46 @@ import { HarnessIcon } from "./HarnessIcon";
 import { ArrowRight } from "./iconsExtra";
 import { Tooltip } from "./primitives";
 
-type HandoffItem = Extract<TranscriptItem, { kind: "handoff" }>;
+export type HandoffItem = Extract<TranscriptItem, { kind: "handoff" }>;
 
-function Side({
-  machine,
-  harness,
-  name,
-  account,
-  current,
-}: {
-  machine?: string;
-  harness?: string;
-  name?: string;
-  account?: string;
-  current?: boolean;
-}) {
+function Dot() {
   return (
-    <span className={`inline-flex min-w-0 items-center gap-1 ${current ? "text-fg" : ""}`}>
-      {machine && <span>{machine}</span>}
-      {harness && (
-        <>
-          <HarnessIcon id={harness} size={12} />
-          <span>{account ? `${name} (${account})` : name}</span>
-        </>
-      )}
+    <span aria-hidden className="text-fg-faint">
+      ·
     </span>
   );
+}
+
+function HarnessBadge({ id, name, current }: { id: string; name: string; current?: boolean }) {
+  return (
+    <span className={`inline-flex min-w-0 items-center gap-1 ${current ? "text-fg" : ""}`}>
+      <HarnessIcon id={id} size={12} />
+      <span className="truncate">{name}</span>
+    </span>
+  );
+}
+
+/** Builds the hover tooltip with full account and transfer details omitted from the compact row. */
+export function handoffTooltip(item: HandoffItem, harnessName: (id: string) => string): string {
+  const detail = item.resumedNative
+    ? "Resumed the native session on this machine"
+    : "Context carries over with your next message";
+  const sameHarness = item.from === item.to;
+  const accountChanged = item.fromAccount !== item.toAccount;
+  const side = (id: string, account?: string) => {
+    const name = harnessName(id);
+    return account ? `${name} (${account})` : name;
+  };
+
+  if (!sameHarness && (item.fromAccount || item.toAccount)) {
+    return `${side(item.from, item.fromAccount)} → ${side(item.to, item.toAccount)} · ${detail}`;
+  }
+  if (sameHarness && accountChanged) {
+    const from = item.fromAccount ?? "Default";
+    const to = item.toAccount ?? "Default";
+    return `${harnessName(item.from)} (${from} → ${to}) · ${detail}`;
+  }
+  return detail;
 }
 
 export function HandoffRow({ item }: { item: HandoffItem }) {
@@ -41,48 +55,60 @@ export function HandoffRow({ item }: { item: HandoffItem }) {
   const movedMachine = !!(item.fromMachine && item.toMachine);
   const sameHarness = item.from === item.to;
   const accountChanged = item.fromAccount !== item.toAccount;
-  const showHarness = !movedMachine || !sameHarness || accountChanged;
-  const fromAccount = accountChanged ? (item.fromAccount ?? "Default account") : item.fromAccount;
-  const toAccount = accountChanged ? (item.toAccount ?? "Default account") : item.toAccount;
   const onlyAccountsSwitched = !movedMachine && sameHarness && !accountChanged;
+  const showHarnessTransition = !sameHarness;
+  const showAccountTransition = sameHarness && accountChanged;
 
   return (
-    <div className="flex justify-center py-1 text-caption text-fg-muted">
-      <div className="flex max-w-full flex-wrap items-center justify-center gap-x-1.5 rounded-full bg-fill-subtle px-3 py-1 text-center [overflow-wrap:anywhere]">
-        {onlyAccountsSwitched ? (
-          <>
-            <Side harness={item.from} name={harnessName(item.from)} account={item.fromAccount} />
-            <span>switched accounts</span>
-          </>
-        ) : (
-          <>
-            <Side
-              machine={item.fromMachine}
-              harness={showHarness ? item.from : undefined}
-              name={harnessName(item.from)}
-              account={fromAccount}
-            />
-            <ArrowRight size={12} className="text-fg-faint" />
-            <Side
-              machine={item.toMachine}
-              harness={showHarness ? item.to : undefined}
-              name={harnessName(item.to)}
-              account={toAccount}
-              current
-            />
-          </>
-        )}
-        {item.model && <span>· {modelName(item.model)}</span>}
-        <Tooltip
-          label={
-            item.resumedNative
-              ? "Resumed the native session on this machine"
-              : "The conversation so far carries over with your next message"
-          }
-        >
-          <span>· {item.resumedNative ? "resumed session" : "context handed over"}</span>
-        </Tooltip>
-      </div>
+    <div className="flex min-w-0 items-center gap-3 py-1 text-caption text-fg-muted" role="separator">
+      <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
+      <Tooltip label={handoffTooltip(item, harnessName)}>
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap">
+          {movedMachine && (
+            <>
+              <span className="min-w-0 truncate">{item.fromMachine}</span>
+              <ArrowRight size={12} className="shrink-0 text-fg-faint" />
+              <span className="min-w-0 truncate text-fg">{item.toMachine}</span>
+            </>
+          )}
+          {movedMachine && (showHarnessTransition || showAccountTransition) && <Dot />}
+          {onlyAccountsSwitched && (
+            <>
+              <HarnessBadge id={item.from} name={harnessName(item.from)} />
+              <span className="shrink-0">switched accounts</span>
+            </>
+          )}
+          {showHarnessTransition && (
+            <>
+              <HarnessBadge id={item.from} name={harnessName(item.from)} />
+              <ArrowRight size={12} className="shrink-0 text-fg-faint" />
+              <HarnessBadge id={item.to} name={harnessName(item.to)} current />
+            </>
+          )}
+          {showAccountTransition && (
+            <>
+              <HarnessBadge id={item.from} name={harnessName(item.from)} />
+              <Dot />
+              <span className="min-w-0 truncate">{item.fromAccount ?? "Default"}</span>
+              <ArrowRight size={12} className="shrink-0 text-fg-faint" />
+              <span className="min-w-0 truncate text-fg">{item.toAccount ?? "Default"}</span>
+            </>
+          )}
+          {item.model && (
+            <>
+              <Dot />
+              <span className="min-w-0 truncate">{modelName(item.model)}</span>
+            </>
+          )}
+          {item.resumedNative && (
+            <>
+              <Dot />
+              <span className="shrink-0 text-fg-faint">resumed</span>
+            </>
+          )}
+        </span>
+      </Tooltip>
+      <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
     </div>
   );
 }
