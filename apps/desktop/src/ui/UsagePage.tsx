@@ -406,7 +406,7 @@ export function UsagePage() {
   const hiddenAccounts = normalizeHiddenAccounts(rawHiddenAccounts);
   const hiddenAccountSet = new Set(hiddenAccounts);
   const toggleAccount = (accountKey: string) =>
-    saveHiddenAccounts(toggleHiddenAccount(hiddenAccounts, accountKey));
+    saveHiddenAccounts((raw: unknown) => toggleHiddenAccount(normalizeHiddenAccounts(raw), accountKey));
   const accountControls = all.flatMap(({ harness, plans }) =>
     plans.map((entry) => {
       const key = usageAccountKey(entry.plan);

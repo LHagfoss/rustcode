@@ -116,8 +116,8 @@ test("antigravity hides Claude and GPT model quota rows when Gemini rows exist",
     { label: "Claude and GPT models · 5-hour", minutes: 300, usedPercent: 0 },
   ];
   expect(visiblePlanWindows("antigravity", windows).map((w) => w.label)).toEqual([
-    "Gemini Models · Weekly",
     "Gemini Models · 5-hour",
+    "Gemini Models · Weekly",
   ]);
   expect(visiblePlanWindows("codex", windows)).toHaveLength(4);
 

@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { leftPercent, windowTitle } from "../../acp/rustcode";
+import { leftPercent, resetLabel, windowTitle } from "../../acp/rustcode";
 import { openPath } from "../../lib/native";
 import { appPlatform, fileManagerName } from "../../lib/platform";
 import { useMachines } from "../../state/machines";
@@ -57,7 +57,7 @@ function CompactRow({
   wrap?: (body: ReactElement) => ReactNode;
 }) {
   const inner =
-    "flex min-h-7 min-w-0 flex-1 items-center justify-end gap-1.5 rounded-md px-1.5 text-right font-medium text-callout text-fg";
+    "flex min-h-7 ml-auto min-w-0 items-center justify-end gap-1.5 rounded-md px-1.5 text-right font-medium text-callout text-fg";
   const body =
     onClick || wrap ? (
       <button type="button" onClick={onClick} className={cx(inner, "hover:bg-fill")}>
@@ -151,14 +151,18 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
       info.files.length > 0 ||
       (info.pullsOn && pulls.rows.length > 0) ||
       info.turns.length > 0);
-  const primaryWindow = plan?.windows[0];
-  const primaryLeft = primaryWindow ? leftPercent(primaryWindow) : undefined;
+  const limits = (plan?.windows ?? []).map((w) => ({
+    title: w.minutes ? windowTitle(w) : (w.label ?? windowTitle(w)),
+    left: leftPercent(w),
+    reset: resetLabel(w),
+    label: w.label,
+  }));
   const subtitle = [info.statusLabel, info.model ?? info.harnessName].filter(Boolean).join(" · ");
 
   return (
     <div
       style={{ top: HEADER_HEIGHT + 8 }}
-      className="rc-floating-info-wrap pointer-events-none absolute right-0 z-20 flex max-h-[calc(100%-64px)] transition-transform duration-150 ease-out [.rc-chat-column:has([aria-label='Find_in_thread'])_&]:translate-y-11"
+      className="rc-floating-info-wrap pointer-events-none absolute right-0 z-20 flex max-h-[calc(100%-72px)] max-w-full [.rc-chat-column:has([aria-label='Find_in_thread'])_&]:mt-11 [.rc-chat-column:has([aria-label='Find_in_thread'])_&]:max-h-[calc(100%-116px)]"
     >
       <span aria-hidden data-floating-thread-info-handle className="rc-floating-info-handle" />
       <aside
@@ -171,7 +175,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
           e.stopPropagation();
           if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         }}
-        className="rc-floating-info glass-filter relative mr-3 flex min-h-0 w-[244px] flex-col gap-1.5 overflow-y-auto rounded-menu p-2 outline-none"
+        className="rc-floating-info glass-filter relative mx-3 flex min-h-0 min-w-0 w-[244px] flex-col gap-1.5 overflow-y-auto rounded-menu p-2 outline-none"
       >
         <div className="flex items-center justify-between gap-2 border-border border-b px-2 pt-0.5 pb-1.5">
           <span className="flex min-w-0 items-center gap-1.5 font-medium text-caption text-fg-muted">
@@ -283,7 +287,24 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
         )}
 
         <div className="border-border border-t pt-1.5">
-          <Tooltip label="Open full usage and limits" side="left">
+          <Tooltip
+            label={
+              <span className="flex flex-col gap-1">
+                {ctx && (
+                  <span>
+                    Context · {ctx.used.toLocaleString()} of {ctx.size.toLocaleString()} tokens
+                  </span>
+                )}
+                {limits.map(({ title, label, left, reset }, i) => (
+                  <span key={label ?? title + i}>
+                    {label || title} · {left}% left{reset && ` · ${reset}`}
+                  </span>
+                ))}
+                <span className="text-fg-muted">Open full usage and limits</span>
+              </span>
+            }
+            side="left"
+          >
             <button
               type="button"
               onClick={dockDetails}
@@ -296,17 +317,15 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
                   {percent(ctx?.fraction ?? 0)}
                 </span>
               </div>
-              {primaryWindow && primaryLeft !== undefined && (
-                <div className="flex items-center gap-2">
-                  <span className="w-14 shrink-0 truncate text-caption text-fg-muted">
-                    {primaryWindow.label ?? windowTitle(primaryWindow)}
-                  </span>
-                  <Meter fraction={Math.max(0, Math.min(1, 1 - primaryLeft / 100))} className="flex-1" />
+              {limits.map(({ title, label, left }, i) => (
+                <div key={label ?? title + i} className="flex items-center gap-2">
+                  <span className="w-14 shrink-0 truncate text-caption text-fg-muted">{title}</span>
+                  <Meter fraction={left / 100} remaining className="flex-1" />
                   <span className="w-9 shrink-0 text-right font-medium text-caption text-fg tabular">
-                    {Math.round(primaryLeft)}%
+                    {left}%
                   </span>
                 </div>
-              )}
+              ))}
             </button>
           </Tooltip>
         </div>

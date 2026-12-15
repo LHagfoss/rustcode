@@ -1652,7 +1652,7 @@
   z-index: 1;
   visibility: hidden;
   pointer-events: none;
-  translate: calc(100% + 12px) 0;
+  translate: 0 -4px;
   opacity: 0;
   transition:
     translate 220ms var(--ease-snappy),
@@ -1666,7 +1666,7 @@
 @media (hover: hover) and (pointer: fine) {
   .rc-floating-info-handle {
     position: absolute;
-    inset: 0 0 0 auto;
+    inset: 0 8px 0 auto;
     z-index: 0;
     pointer-events: auto;
     display: grid;

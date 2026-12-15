@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { visiblePlanWindows } from "../../state/planUsage";
 import { formatCost } from "../../state/pricing";
 import { onlyCachedPlan, planKeyFor, refreshPlanUsage, shownPlan, useApp } from "../../state/store";
 import { formatDuration, formatTokens } from "../../state/thread";
@@ -20,7 +21,8 @@ export function usePlan(threadId: string) {
   useEffect(() => {
     void refreshPlanUsage(threadId);
   }, [threadId]);
-  return shownPlan(own, cached).plan;
+  const plan = shownPlan(own, cached).plan;
+  return plan && { ...plan, windows: visiblePlanWindows(plan.source, plan.windows) };
 }
 
 export function costOf(info: ThreadInfo) {
@@ -43,12 +45,23 @@ function tintFor(fraction: number) {
 }
 
 /** A thin horizontal meter on the panel's fill. */
-export function Meter({ fraction, className }: { fraction: number; className?: string }) {
+export function Meter({
+  fraction,
+  remaining,
+  className,
+}: {
+  fraction: number;
+  remaining?: boolean;
+  className?: string;
+}) {
   return (
     <div className={cx("h-1.5 overflow-hidden rounded-full bg-fill", className)}>
       <div
         className="h-full rounded-full"
-        style={{ width: `${Math.max(2, fraction * 100)}%`, background: tintFor(fraction) }}
+        style={{
+          width: `${remaining ? fraction * 100 : Math.max(2, fraction * 100)}%`,
+          background: tintFor(remaining ? 1 - fraction : fraction),
+        }}
       />
     </div>
   );
