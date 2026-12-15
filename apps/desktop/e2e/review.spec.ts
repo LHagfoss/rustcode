@@ -18,21 +18,12 @@ function floatingInfo(page: Page) {
   return page.getByRole("complementary", { name: "Thread info" });
 }
 
-function floatingInfoHandle(page: Page) {
-  return page.locator("[data-floating-thread-info-handle]");
-}
-
-async function revealFloatingInfo(page: Page) {
-  await floatingInfoHandle(page).hover();
-  await expect(floatingInfo(page)).toBeVisible();
-}
-
 function panel(page: Page) {
   return page.getByRole("complementary", { name: "Side panel" });
 }
 
 test("shows the worktree's branch and folder for a thread", async ({ page }) => {
-  await revealFloatingInfo(page);
+  await expect(floatingInfo(page)).toBeVisible();
   await expect(floatingInfo(page)).toContainText("feat/login-form");
   await floatingInfo(page)
     .getByRole("button", { name: /^(rustcode|feat-login-form)$/ })
@@ -40,19 +31,14 @@ test("shows the worktree's branch and folder for a thread", async ({ page }) => 
   await expect(page.getByRole("menu", { name: /^Project: / })).toBeVisible();
 });
 
-test("peeks Thread info at the right edge without shifting the chat, and docks from the header toggle", async ({
-  page,
-}) => {
+test("shows compact Thread info beside the chat and docks from the header toggle", async ({ page }) => {
   const toggle = chat(page).getByRole("button", { name: "Thread info", exact: true });
   await page.setViewportSize({ width: 1512, height: 945 });
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
 
   const mainBox = await chat(page).boundingBox();
   expect(mainBox).not.toBeNull();
-  await expect(floatingInfo(page)).toBeHidden();
-  await expect(floatingInfoHandle(page)).toBeVisible();
-
-  await revealFloatingInfo(page);
+  await expect(floatingInfo(page)).toBeVisible();
   await expect
     .poll(async () => {
       const box = await floatingInfo(page).boundingBox();
@@ -64,12 +50,10 @@ test("peeks Thread info at the right edge without shifting the chat, and docks f
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(panel(page)).toBeVisible();
   await expect(floatingInfo(page)).toHaveCount(0);
-  await expect(floatingInfoHandle(page)).toHaveCount(0);
 
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
-  await expect(floatingInfo(page)).toBeHidden();
-  await expect(floatingInfoHandle(page)).toBeVisible();
+  await expect(floatingInfo(page)).toBeVisible();
 });
 
 test("reviews a pending request in full from the approval row alone", async ({ page }) => {
@@ -90,7 +74,7 @@ test("reviews a pending request in full from the approval row alone", async ({ p
 });
 
 test("lists the thread's changed files in the Changes tab", async ({ page }) => {
-  await revealFloatingInfo(page);
+  await expect(floatingInfo(page)).toBeVisible();
   await floatingInfo(page)
     .getByRole("button", { name: /^Changes/ })
     .click();
@@ -100,7 +84,7 @@ test("lists the thread's changed files in the Changes tab", async ({ page }) => 
 });
 
 test("starts with a folded file diff and opens it on demand", async ({ page }) => {
-  await revealFloatingInfo(page);
+  await expect(floatingInfo(page)).toBeVisible();
   await floatingInfo(page)
     .getByRole("button", { name: /^Changes/ })
     .click();
@@ -119,7 +103,7 @@ test("starts with a folded file diff and opens it on demand", async ({ page }) =
 });
 
 test("stages one changed file", async ({ page }) => {
-  await revealFloatingInfo(page);
+  await expect(floatingInfo(page)).toBeVisible();
   await floatingInfo(page)
     .getByRole("button", { name: /^Changes/ })
     .click();
@@ -142,7 +126,7 @@ test("declines a destructive command and moves to the next approval", async ({ p
 });
 
 test("offers a paired remote machine when moving a thread", async ({ page }) => {
-  await revealFloatingInfo(page);
+  await expect(floatingInfo(page)).toBeVisible();
   await floatingInfo(page).getByRole("button", { name: "This Mac" }).click();
 
   const menu = page.getByRole("menu", { name: "Move this thread to" }).first();
