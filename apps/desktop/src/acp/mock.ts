@@ -187,6 +187,7 @@ export class MockEngine {
   /** MCP servers the mock restarted through `_rustcode/capabilities/mcp/restart`. */
   private mcpRestarted = new Set<string>();
   private mcpAdded = new MockAddedMcp();
+  private mcpKeys = new Map<string, { envKeys: string[]; headerKeys: string[] }>();
   /**
    * The timed approvals `_rustcode/permissions` lists: one seeded hour so the
    * details panel has "Allowed for 42m · Revoke" to show, and whatever the user
@@ -218,7 +219,7 @@ export class MockEngine {
   /** The MCP rows `_rustcode/capabilities` lists; `fagbrev` starts failed until it is restarted. */
   private mcpServers(): JsonObject[] {
     const up = this.mcpRestarted.has("fagbrev");
-    return [
+    const rows: JsonObject[] = [
       {
         name: "github",
         transport: "http",
@@ -228,6 +229,8 @@ export class MockEngine {
         connection: "connected",
         tools: 41,
         error: null,
+        envKeys: [],
+        headerKeys: ["Authorization"],
       },
       {
         name: "sqlite",
@@ -238,6 +241,8 @@ export class MockEngine {
         connection: "disabled",
         tools: 0,
         error: null,
+        envKeys: [],
+        headerKeys: [],
       },
       up
         ? {
@@ -249,6 +254,8 @@ export class MockEngine {
             connection: "connected",
             tools: 3,
             error: null,
+            envKeys: ["FAGBREV_API_KEY"],
+            headerKeys: [],
           }
         : {
             name: "fagbrev",
@@ -259,9 +266,34 @@ export class MockEngine {
             connection: "failed",
             tools: 0,
             error: "MCP server 'fagbrev' failed to start: spawn npx ENOENT",
+            envKeys: ["FAGBREV_API_KEY"],
+            headerKeys: [],
           },
       ...this.mcpAdded.servers,
     ];
+    return rows.map((row) => {
+      const keys = this.mcpKeys.get(str(row.name) ?? "");
+      return keys ? { ...row, ...keys } : row;
+    });
+  }
+
+  private updateMcpKeys(params: JsonObject) {
+    const name = str(params.name) ?? "";
+    const server = this.mcpServers().find((row) => str(row.name) === name);
+    if (!server)
+      throw Object.assign(new Error(`MCP server '${name}' is not in the user config`), {
+        code: -32602,
+      });
+    const http = str(server.transport) === "http";
+    const existing = (http ? arr(server.headerKeys) : arr(server.envKeys)).map(String);
+    const lines = (http ? arr(params.headers) : arr(params.env)).map(String);
+    const keep = new Set((http ? arr(params.retain_headers) : arr(params.retain_env)).map(String));
+    const names = lines.map((line) => line.split(http ? ":" : "=")[0]!.trim()).filter(Boolean);
+    const next = [...new Set([...names, ...existing.filter((key) => keep.has(key))])];
+    this.mcpKeys.set(name, {
+      envKeys: http ? arr(server.envKeys).map(String) : next,
+      headerKeys: http ? next : arr(server.headerKeys).map(String),
+    });
   }
 
   /** `_rustcode/environment/sync` (`rustcode/engine/src/fleet.rs`): merge a report, answer with ours. */
@@ -1358,6 +1390,10 @@ export class MockEngine {
       case "_rustcode/capabilities/mcp/add":
       case "_rustcode/capabilities/mcp/remove":
         this.mcpAdded.apply(method, params);
+        this.mcpKeys.delete(str(params.name) ?? "");
+        return this.handle("_rustcode/capabilities", {});
+      case "_rustcode/capabilities/mcp/update":
+        this.updateMcpKeys(params);
         return this.handle("_rustcode/capabilities", {});
       case "_rustcode/capabilities/mcp/restart": {
         const name = str(params.name) ?? "";

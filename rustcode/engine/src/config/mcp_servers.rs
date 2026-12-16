@@ -211,6 +211,77 @@ pub(crate) fn remove_mcp_server_in(dir: &Path, name: &str) -> Result<McpServerCo
     })
 }
 
+/// What to change on a saved server's env and headers. `None` leaves that map
+/// untouched; a map is replaced by the new values plus the retained saved ones.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct McpSecretChange {
+    pub env: Option<Vec<String>>,
+    pub retain_env: Option<Vec<String>>,
+    pub headers: Option<Vec<String>>,
+    pub retain_headers: Option<Vec<String>>,
+}
+
+/// Replace the env or headers of the named user-config server, keeping the
+/// saved values named in `retain_*` and dropping keys in neither list.
+pub(crate) fn update_mcp_server_in(
+    dir: &Path,
+    name: &str,
+    change: McpSecretChange,
+) -> Result<McpServerConfig, String> {
+    edit_mcp_servers(dir, |servers| {
+        let server = servers
+            .iter_mut()
+            .find(|entry| entry.name == name)
+            .ok_or_else(|| {
+                format!(
+                    "MCP server '{name}' is not in the user config (a server only a project config file declares is changed in that file)"
+                )
+            })?;
+        if change.env.is_some() || change.retain_env.is_some() {
+            if server.is_remote() {
+                return Err("--env only applies to stdio servers; use --header".to_owned());
+            }
+            server.env = merge_secrets(
+                &server.env,
+                change.env.as_deref(),
+                change.retain_env.as_deref(),
+                parse_mcp_env,
+            )?;
+        }
+        if change.headers.is_some() || change.retain_headers.is_some() {
+            if !server.is_remote() {
+                return Err("--header only applies to remote (http) servers".to_owned());
+            }
+            server.headers = merge_secrets(
+                &server.headers,
+                change.headers.as_deref(),
+                change.retain_headers.as_deref(),
+                parse_mcp_header,
+            )?;
+        }
+        Ok(server.clone())
+    })
+}
+
+fn merge_secrets(
+    existing: &std::collections::HashMap<String, String>,
+    new: Option<&[String]>,
+    retain: Option<&[String]>,
+    parse: fn(&str) -> Result<(String, String), String>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    let mut merged: std::collections::HashMap<String, String> = new
+        .unwrap_or_default()
+        .iter()
+        .map(|raw| parse(raw))
+        .collect::<Result<_, _>>()?;
+    for key in retain.unwrap_or_default() {
+        if let Some(value) = existing.get(key) {
+            merged.entry(key.clone()).or_insert_with(|| value.clone());
+        }
+    }
+    Ok(merged)
+}
+
 /// Turn the named user-config server on or off and return its entry. A
 /// server that only a project file declares cannot be toggled here: the user
 /// config is the one place a toggle is stored.
