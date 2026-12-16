@@ -10,6 +10,9 @@ pub(super) async fn dispatch_request(
 ) -> Result<(), agent_client_protocol::Error> {
     let (method, params) = message.into_parts();
     match method.as_str() {
+        "_rustcode/paired/thread_inventory" => {
+            paired_inventory::dispatch(params, responder, connection)
+        }
         "_rustcode/threads/delete" => {
             let server = server.clone();
             let request: ThreadDeleteRequest = parse_params(params)?;

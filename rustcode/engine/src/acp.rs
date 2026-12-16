@@ -31,6 +31,9 @@ mod mcp_app;
 mod memory;
 mod mirror;
 pub(crate) mod outside;
+mod paired_inventory;
+#[cfg(test)]
+mod paired_inventory_tests;
 mod permissions;
 mod ports;
 mod presence;

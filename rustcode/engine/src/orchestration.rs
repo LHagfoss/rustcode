@@ -33,6 +33,9 @@ mod direct_inventory;
 mod direct_projects;
 #[cfg(test)]
 mod direct_projects_tests;
+mod direct_threads;
+#[cfg(test)]
+mod direct_threads_tests;
 mod hub_receipts;
 pub mod local;
 pub(crate) mod local_compact;
