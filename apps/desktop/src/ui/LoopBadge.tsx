@@ -7,7 +7,6 @@ import { refreshLoopThreads, useLoopThreads } from "../state/loops";
 import { selfName, useLocalIdentity, useMachines } from "../state/machines";
 import { useApp } from "../state/store";
 import { Repeat } from "./icons";
-import { LinkBadge } from "./Links";
 import { Tooltip } from "./primitives";
 
 /** How often the sidebar rereads the loops for its badges; the Loops page updates them on its own. */
@@ -38,14 +37,4 @@ export function useLoopBadges(ready: boolean): void {
     const timer = setInterval(() => void refreshLoopThreads(resolve, remoteHosts), REFRESH_MS);
     return () => clearInterval(timer);
   }, [ready, connectedKey, machines, localName]);
-}
-
-/** A sidebar row's badges before its title: working for another thread, and run by a loop. */
-export function RowBadges({ threadId, nested }: { threadId: string; nested?: boolean }) {
-  return (
-    <>
-      {!nested && <LinkBadge threadId={threadId} />}
-      <LoopBadge threadId={threadId} />
-    </>
-  );
 }

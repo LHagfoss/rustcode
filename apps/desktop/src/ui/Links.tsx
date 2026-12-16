@@ -279,23 +279,3 @@ export function GrantDialog() {
     </Dialog.Root>
   );
 }
-
-/**
- * A sidebar badge: this thread works for another (↳). It goes in front of the row's cluster of
- * delegate marks, so both of the row's lines end on the same edge.
- *
- * The count of threads it messaged that still run is gone from the row: the threads it started are
- * the marks beside this, and a messaged thread it waits on is what makes the row's chip say
- * `Waiting` (`state/waiting.ts` counts those links too). Two counts on one row said the same thing
- * twice, and neither was readable at 10px.
- */
-export function LinkBadge({ threadId }: { threadId: string }) {
-  const book = useApp((s) => s.links);
-  const { drivenBy } = linksOf(book, threadId);
-  if (!drivenBy) return null;
-  return (
-    <Tooltip label={`Working for “${drivenBy.orchestratorTitle}”`}>
-      <CornerDownRight size={12} className="shrink-0 text-accent" aria-label="Working for another thread" />
-    </Tooltip>
-  );
-}
