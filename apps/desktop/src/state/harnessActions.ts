@@ -628,12 +628,10 @@ export async function switchThreadAccount(id: string, account: string | null): P
       sessions: s.sessions.map((x) => (x.id === id ? { ...x, account: next?.account } : x)),
     }));
     const harnessName = harnessesOn(get(), host)?.harnesses.find((h) => h.id === harness)?.name ?? harness;
-    toast(
-      named
-        ? `This thread now runs on ${named.name}. The conversation so far moves over as a summary with your next message.`
-        : `This thread now runs on ${harnessName}'s own sign-in, with the conversation so far as a summary.`,
-      "success",
-    );
+    const accountName = named?.name ?? `${harnessName}'s own sign-in`;
+    toast(`Switched to ${accountName}`, "success", {
+      detail: "Your next message includes a chat summary.",
+    });
     void refreshPlanUsage(id);
     if (harness === CLAUDE_CODE) markClaudePlansStarted();
     // The account switched to may never have been read: its meter numbers come now.

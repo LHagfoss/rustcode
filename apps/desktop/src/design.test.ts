@@ -396,7 +396,7 @@ describe("design system", () => {
     );
     expect(css).toContain(".rc-composer-card,\n.rc-composer {\n  border-radius: var(--rc-composer-radius);");
     const toastBlock = block(css.indexOf(".rc-toast {"));
-    expect(toastBlock).toContain("background: var(--rc-toast-bg);");
+    expect(toastBlock).toContain("background: var(--rc-surface-2);");
     expect(toastBlock).toContain("border: 1px solid");
     expect(toastBlock).not.toContain("glass-filter");
     // A `backdrop-filter` under an element that fades or slides samples an empty group, so the blur

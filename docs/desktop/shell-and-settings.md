@@ -564,8 +564,8 @@ Part of [docs/desktop.md](../desktop.md).
   `onEngineStatus`). The mock takes `?boot=<ms>` (a slow start) and
   `?crash=<ms>` (a crash after the first start) to show these.
 - **Toasts** (`src/ui/Toaster.tsx`, queue in `state/toasts.ts`, `toast()`
-  in `state/store.ts`): up to three, newest in front, in the window's
-  bottom-right corner, frosted like the composer. Info and success leave
+  in `state/store.ts`): up to three, newest in front, at the selected
+  position on an opaque popover surface. Info and success leave
   after 2.5 s, errors after 5 s; the
   pointer or focus on the stack, a drag, and a backgrounded window pause
   every clock. Hover and focus resume with what was left. A click on the

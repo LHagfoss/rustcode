@@ -787,10 +787,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Pickers, long command names and destructive actions stay as ordinary rows.
   **Popover:** `popoverSurface` (`elevated p-3`).
 - **Dialog:** `elevated rounded-xl p-5` over a `bg-bg/60` scrim.
-- **Toast:** `.rc-toast` (opaque `--rc-toast-bg` — lifted above `surface-3` in dark, `surface-2` in light — with a 1px border, elevation shadow, and `rounded-xl` 20px corners),
-  content-hugging between 200px and 400px, `py-2 pl-2 pr-4 text-callout` (`pr-2` with an action): a vertically centered 32px circular tone badge
-  (info `bg-accent/14 text-accent`, success `bg-success/14 text-success`, error
-  `bg-danger/14 text-danger`, a spinner while it has progress) that pops in on entry and nudges on hover, the text in `text-fg` (up to 3
+- **Toast:** `.rc-toast` (opaque `surface-2` with a 1px theme border, elevation shadow, and `rounded-xl` 20px corners),
+  content-hugging between `min-w-48` and `max-w-96`, `py-3 px-4 text-callout` (`pr-2` with an action). A 16px icon
+  aligned with the first line (info `text-accent`, success `text-success`, error
+  `text-danger`, a spinner while it has progress) pops in on entry and nudges on hover. The card includes text in `text-fg` (up to 3
   lines), and at most one action as a prominent `Pill` (no close `×` button: click, swipe, or Escape dismisses). The card is as tall as its text. Progress is a 2px accent bar along its foot.
   A card that names something — a thread's finish, failure, limit or a wait — puts the name on
   one line in `text-fg` and what became of it on the next in `text-fg-muted` (`detail`, one line

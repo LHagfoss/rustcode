@@ -268,7 +268,6 @@
   --rc-shadow-soft: color-mix(in srgb, var(--rc-shadow-color) 50%, transparent);
   --rc-shadow-1: 0 1px 1px var(--rc-shadow-soft), 0 0 0 1px var(--rc-separator);
   --rc-shadow-2: 0 8px 24px var(--rc-shadow-soft), 0 0 0 1px var(--rc-border);
-  --rc-toast-bg: color-mix(in srgb, var(--rc-text) 7%, var(--rc-surface-3));
   --rc-radius-xs: 6px;
   --rc-radius-sm: 10px;
   --rc-radius-md: 12px;
@@ -291,14 +290,12 @@
 :root[data-theme="light"] {
   --rc-knob-shadow:
     0 1px 2px var(--rc-shadow-soft), 0 0 0 1px color-mix(in srgb, var(--rc-text) 20%, transparent);
-  --rc-toast-bg: var(--rc-surface-2);
 }
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     --rc-knob-shadow:
       0 1px 2px var(--rc-shadow-soft), 0 0 0 1px color-mix(in srgb, var(--rc-text) 20%, transparent);
-    --rc-toast-bg: var(--rc-surface-2);
   }
 }
 
@@ -1662,15 +1659,15 @@
   transition: background-color 160ms ease-out;
 }
 .rc-toast {
-  background: var(--rc-toast-bg);
-  border: 1px solid color-mix(in srgb, var(--rc-text) 16%, transparent);
+  background: var(--rc-surface-2);
+  border: 1px solid var(--rc-border);
   border-radius: var(--rc-radius-xl);
   overflow: hidden;
   box-shadow: 0 10px 28px -4px var(--rc-shadow-color);
   transition: border-color 160ms ease-out;
 }
 .rc-toast:hover {
-  border-color: color-mix(in srgb, var(--rc-text) 28%, transparent);
+  border-color: var(--rc-border-strong);
 }
 .rc-toast:hover [data-toast-tone] {
   scale: 1.06;
