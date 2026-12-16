@@ -1543,10 +1543,12 @@ async fn dispatch_request(
                 .filter(|v| crate::message_origin::from_meta(v).is_some());
             if let Some(external) = harnesses::get(&server.external, &session_id).await {
                 if let Some(delivery) = delivery.as_mut() {
-                    delivery.claim()?;
-                    if let Ok(Some(update)) =
-                        crate::harness::follow_up::finish_delivery(&session_id, delivery.id())
-                    {
+                    if let Some(update) = delivery.claim(|update| {
+                        if let Some(mirror) = server.remote.mirror(&session_id) {
+                            mirror.observe(&update);
+                        }
+                        let _ = server.clients.session(&session_id).update(update);
+                    })? {
                         if let Some(mirror) = server.remote.mirror(&session_id) {
                             mirror.observe(&update);
                         }
@@ -1631,6 +1633,7 @@ async fn dispatch_request(
                 server.remote.note_prompt_applied(&session_id);
                 let remote = server.remote.clone();
                 let turn_session = session_id.clone();
+                let turn_clients = server.clients.session(&session_id);
                 // The other clients that have the thread show the
                 // prompt too; the one that sent it already does.
                 echo_prompt(
@@ -1643,11 +1646,28 @@ async fn dispatch_request(
                 // it runs on if the client goes, and only its answer
                 // is lost.
                 spawn_turn(async move {
-                    let result = external.prompt(request.prompt).await;
-                    remote.note_turn_returned(&turn_session);
+                    let result = if delivery
+                        .as_ref()
+                        .is_some_and(queued_prompt::Delivery::is_follow_up)
+                    {
+                        external.prompt_follow_up(request.prompt).await
+                    } else {
+                        external.prompt(request.prompt).await
+                    };
                     if let Some(delivery) = delivery {
-                        delivery.finish();
+                        let update = if result.is_err() {
+                            delivery.finish_failed()
+                        } else {
+                            delivery.finish()
+                        };
+                        if let Some(update) = update {
+                            if let Some(mirror) = remote.mirror(&turn_session) {
+                                mirror.observe(&update);
+                            }
+                            let _ = turn_clients.update(update);
+                        }
                     }
+                    remote.note_turn_returned(&turn_session);
                     match result {
                         Ok(stop_reason) => {
                             respond_typed(responder, PromptResponse::new(stop_reason))?
@@ -1702,7 +1722,12 @@ async fn dispatch_request(
                 .map_err(|message| agent_client_protocol::Error::invalid_params().data(message))?
                 .text;
             if let Some(delivery) = delivery.as_mut() {
-                delivery.claim()?;
+                let _ = delivery.claim(|update| {
+                    if let Some(mirror) = server.remote.mirror(&session_id) {
+                        mirror.observe(&update);
+                    }
+                    let _ = server.clients.session(&session_id).update(update);
+                })?;
             }
             apply_prompt_metadata(&server, &request, &session_id);
             echo_prompt(
@@ -1720,7 +1745,7 @@ async fn dispatch_request(
                 let report = async move {
                     let result = agent.report(&session_id, &text, &session_clients).await;
                     if let Some(delivery) = delivery {
-                        delivery.finish();
+                        let _ = delivery.finish();
                     }
                     match result {
                         Ok(stop_reason) => {
@@ -1776,7 +1801,7 @@ async fn dispatch_request(
                 // client, which sends them next.
                 let unused = agent.end_steers(&session_id).await;
                 if let Some(delivery) = delivery {
-                    delivery.finish();
+                    let _ = delivery.finish();
                 }
                 match result {
                     Ok(stop_reason) => {

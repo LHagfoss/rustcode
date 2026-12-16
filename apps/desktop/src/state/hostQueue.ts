@@ -176,7 +176,7 @@ function queuesChanged(state: AppState): void {
       // First sight of it since it loaded: what it kept is put back beside anything queued meanwhile.
       restoredQueues.add(id);
       const currentQueue = thread.queueDispatch ? [thread.queueDispatch, ...thread.queue] : thread.queue;
-      const rows = restorable(id, currentQueue, thread.followUpResolvedDeliveryId);
+      const rows = restorable(id, currentQueue, thread.followUpResolvedDeliveryIds);
       const dispatch = [...thread.queue, ...rows].find((row) => row.dispatchPending);
       if (rows.length || dispatch) {
         // A row whose pictures were too big to keep came back as its text alone: the queue waits
@@ -206,9 +206,9 @@ function queuesChanged(state: AppState): void {
         current = useApp.getState().threads[id] ?? thread;
       }
       if (
-        thread.followUpResolvedDeliveryId &&
+        thread.followUpResolvedDeliveryIds?.length &&
         pendingRows(loaded, id).some(
-          (row) => row.follow_up_delivery && row.id === thread.followUpResolvedDeliveryId,
+          (row) => row.follow_up_delivery && thread.followUpResolvedDeliveryIds?.includes(row.id),
         )
       ) {
         const kept = current.queueDispatch ? [current.queueDispatch, ...current.queue] : current.queue;
@@ -250,7 +250,11 @@ function drainQueue(id: string): void {
  * twice, a wake whose links another waiting row already reports is the copy that was lost, and a
  * wake whose children the parent has heard about is nothing to run (`wakeStillOwed`).
  */
-function restorable(id: string, queue: readonly QueuedPrompt[], resolvedFollowUp?: string): QueuedPrompt[] {
+function restorable(
+  id: string,
+  queue: readonly QueuedPrompt[],
+  resolvedFollowUps: readonly string[] = [],
+): QueuedPrompt[] {
   const saved = queueBook;
   if (!saved) return [];
   const here = new Set(queue.map((item) => item.id));
@@ -259,7 +263,7 @@ function restorable(id: string, queue: readonly QueuedPrompt[], resolvedFollowUp
   const out: QueuedPrompt[] = [];
   for (const item of queueOf(pendingRows(saved, id))) {
     if (here.has(item.id)) continue;
-    if (item.followUpDelivery && item.id === resolvedFollowUp) continue;
+    if (item.followUpDelivery && resolvedFollowUps.includes(item.id)) continue;
     const links = item.wakeLinks ?? [];
     if (item.wake) {
       if (links.length && links.every((link) => carried.has(link))) continue;

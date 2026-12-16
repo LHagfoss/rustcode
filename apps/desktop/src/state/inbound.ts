@@ -243,7 +243,8 @@ export async function handleInbound(
         const known = get().threads[request.sessionId];
         if (
           known?.completedQuestionCalls?.includes(request.toolCallId) ||
-          (!!request.followUpDeliveryId && request.followUpDeliveryId === known?.followUpResolvedDeliveryId)
+          (!!request.followUpDeliveryId &&
+            known?.followUpResolvedDeliveryIds?.includes(request.followUpDeliveryId))
         ) {
           conn?.respond(message.id, permissionCancelled);
           return;

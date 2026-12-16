@@ -36,7 +36,13 @@ import {
   updateThread,
   useApp,
 } from "./store";
-import { type FollowUpAnswer, type FollowUpQuestion, questionItem, settledWait } from "./thread";
+import {
+  type FollowUpAnswer,
+  type FollowUpQuestion,
+  questionItem,
+  settledWait,
+  type ThreadState,
+} from "./thread";
 import { LOCAL_HOST, splitThreadKey } from "./threadKeys";
 
 // Read through `useApp` at call time: store.ts imports this module, so `useApp` is not defined yet
@@ -167,17 +173,50 @@ function followUpPrompt(batch: FollowUpQuestion[]): { text: string; attachments:
   return { text, attachments };
 }
 
-function sendFollowUpBatch(sessionId: string) {
+function removeFollowUpBatches(thread: ThreadState, ids: readonly string[]): Partial<ThreadState> {
+  const backlog = (thread.followUpBacklog ?? []).filter((entry) => !ids.includes(entry.deliveryId));
+  if (!thread.followUpDeliveryId || !ids.includes(thread.followUpDeliveryId)) {
+    return { followUpBacklog: backlog };
+  }
+  const [next, ...remaining] = backlog;
+  return {
+    followUpBacklog: remaining,
+    followUpDeliveryId: next?.deliveryId,
+    followUpBatch: next?.batch,
+    followUpQuestion: next?.batch.find((entry) => !entry.answer)?.request,
+  };
+}
+
+function putFollowUpBatch(
+  thread: ThreadState,
+  batch: FollowUpQuestion[],
+  deliveryId?: string,
+): Partial<ThreadState> {
+  if (deliveryId && thread.followUpQuestion && thread.followUpDeliveryId !== deliveryId) {
+    const backlog = [...(thread.followUpBacklog ?? [])];
+    const index = backlog.findIndex((entry) => entry.deliveryId === deliveryId);
+    if (index < 0) backlog.push({ deliveryId, batch });
+    else backlog[index] = { deliveryId, batch };
+    return { followUpBacklog: backlog };
+  }
+  return {
+    followUpBatch: batch,
+    followUpDeliveryId: deliveryId,
+    followUpQuestion: batch.find((entry) => !entry.answer)?.request,
+  };
+}
+
+function sendFollowUpBatch(sessionId: string, incoming?: FollowUpQuestion[], incomingDeliveryId?: string) {
   const thread = get().threads[sessionId];
-  const batch = thread?.followUpBatch;
+  const batch = incoming ?? thread?.followUpBatch;
   if (!batch?.length || batch.some((entry) => !entry.answer)) return;
   const { text, attachments } = followUpPrompt(batch);
-  const deliveryId = thread?.followUpDeliveryId;
+  const deliveryId = incoming ? incomingDeliveryId : thread?.followUpDeliveryId;
   updateThread(sessionId, (t) => ({
     ...t,
-    followUpQuestion: undefined,
-    followUpBatch: undefined,
-    followUpDeliveryId: undefined,
+    ...(deliveryId
+      ? removeFollowUpBatches(t, [deliveryId])
+      : { followUpQuestion: undefined, followUpBatch: undefined, followUpDeliveryId: undefined }),
     queue:
       deliveryId && !t.queue.some((item) => item.id === deliveryId) && t.queueDispatch?.id !== deliveryId
         ? [...t.queue, { id: deliveryId, text, extras: { links: [], attachments }, followUpDelivery: true }]
@@ -198,7 +237,8 @@ export function receiveFollowUpQuestions(
     !thread ||
     !incoming.length ||
     (revision !== undefined
-      ? revision <= (thread.followUpRevision ?? -1)
+      ? revision <=
+        (deliveryId ? (thread.followUpRevisions?.[deliveryId] ?? -1) : (thread.followUpRevision ?? -1))
       : incoming.every((entry) => thread.completedQuestionCalls?.includes(entry.request.toolCallId)))
   )
     return;
@@ -211,27 +251,58 @@ export function receiveFollowUpQuestions(
     answer: revision === undefined ? (entry.answer ?? cache[entry.request.toolCallId]) : entry.answer,
   }));
   const dismissed = batch.some((entry) => entry.answer?.dismissed);
+  const answered = !dismissed && batch.every((entry) => entry.answer);
   updateThread(sessionId, (t) => ({
     ...t,
     permissions: t.permissions.filter((request) => !ids.includes(request.toolCallId)),
     completedQuestionCalls: [...new Set([...(t.completedQuestionCalls ?? []), ...ids])],
-    followUpBatch: dismissed ? undefined : batch,
-    followUpDeliveryId: dismissed ? undefined : deliveryId,
     followUpRevision: revision ?? t.followUpRevision,
-    followUpQuestion: dismissed ? undefined : batch.find((entry) => !entry.answer)?.request,
+    ...(revision !== undefined && deliveryId
+      ? { followUpRevisions: { ...t.followUpRevisions, [deliveryId]: revision } }
+      : {}),
+    ...(answered || dismissed
+      ? deliveryId
+        ? removeFollowUpBatches(t, [deliveryId])
+        : {}
+      : putFollowUpBatch(t, batch, deliveryId)),
   }));
   const conn = connectionForThread(sessionId);
   for (const request of pending) conn?.respond(request.rpcId, permissionCancelled);
   if (pending.length && !get().threads[sessionId]?.permissions.length) linkWaitEnded(sessionId);
-  if (!dismissed && batch.every((entry) => entry.answer)) sendFollowUpBatch(sessionId);
+  if (answered) sendFollowUpBatch(sessionId, batch, deliveryId);
 }
 
 export function receiveFollowUpUpdate(sessionId: string, metadata: JsonObject): boolean {
   const revision = typeof metadata.followUpRevision === "number" ? metadata.followUpRevision : undefined;
   const deliveryId = str(metadata.followUpDeliveryId);
+  const replaced = Array.isArray(metadata.followUpReplaces)
+    ? metadata.followUpReplaces.flatMap((value) => (typeof value === "string" ? [value] : []))
+    : [];
+  if (replaced.length) {
+    const pending =
+      get().threads[sessionId]?.permissions.filter(
+        (request) => !!request.followUpDeliveryId && replaced.includes(request.followUpDeliveryId),
+      ) ?? [];
+    updateThread(sessionId, (t) => ({
+      ...t,
+      followUpResolvedDeliveryIds: [...new Set([...(t.followUpResolvedDeliveryIds ?? []), ...replaced])],
+      permissions: t.permissions.filter((request) => !pending.includes(request)),
+      queue: t.queue.filter((item) => !item.followUpDelivery || !replaced.includes(item.id)),
+      ...(t.followUpReceiptHold && replaced.includes(t.followUpReceiptHold)
+        ? { queueHeld: undefined, followUpReceiptHold: undefined }
+        : {}),
+      ...removeFollowUpBatches(t, replaced),
+    }));
+    const conn = connectionForThread(sessionId);
+    for (const request of pending) {
+      dropQuestionDraft(request);
+      conn?.respond(request.rpcId, permissionCancelled);
+    }
+    if (pending.length && !get().threads[sessionId]?.permissions.length) linkWaitEnded(sessionId);
+  }
   if (Array.isArray(metadata.followUpActiveAnswers) && revision !== undefined && deliveryId) {
     const thread = get().threads[sessionId];
-    if (!thread || revision <= (thread.followUpRevision ?? -1)) return true;
+    if (!thread || revision <= (thread.followUpRevisions?.[deliveryId] ?? -1)) return true;
     const answered = new Map(
       metadata.followUpActiveAnswers.flatMap((value) => {
         const entry = obj(value);
@@ -246,6 +317,7 @@ export function receiveFollowUpUpdate(sessionId: string, metadata: JsonObject): 
     updateThread(sessionId, (t) => ({
       ...t,
       followUpRevision: revision,
+      followUpRevisions: { ...t.followUpRevisions, [deliveryId]: revision },
       permissions: t.permissions.filter((request) => !pending.includes(request)),
       completedQuestionCalls: [...new Set([...(t.completedQuestionCalls ?? []), ...answered.keys()])],
       items: [
@@ -263,12 +335,14 @@ export function receiveFollowUpUpdate(sessionId: string, metadata: JsonObject): 
   }
   if (metadata.followUpResolved === true && revision !== undefined && deliveryId) {
     const thread = get().threads[sessionId];
-    if (!thread || revision <= (thread.followUpRevision ?? -1)) return true;
+    if (!thread || revision <= (thread.followUpRevisions?.[deliveryId] ?? -1)) return true;
     const pending = thread.permissions.filter((request) => request.followUpDeliveryId === deliveryId);
     updateThread(sessionId, (t) => ({
       ...t,
       followUpRevision: revision,
+      followUpRevisions: { ...t.followUpRevisions, [deliveryId]: revision },
       followUpResolvedDeliveryId: deliveryId,
+      followUpResolvedDeliveryIds: [...new Set([...(t.followUpResolvedDeliveryIds ?? []), deliveryId])],
       queue: t.queue.filter((item) => item.id !== deliveryId || !item.followUpDelivery),
       queueHeld: t.followUpReceiptHold === deliveryId ? undefined : t.queueHeld,
       followUpReceiptHold: t.followUpReceiptHold === deliveryId ? undefined : t.followUpReceiptHold,
@@ -276,9 +350,7 @@ export function receiveFollowUpUpdate(sessionId: string, metadata: JsonObject): 
       completedQuestionCalls: [
         ...new Set([...(t.completedQuestionCalls ?? []), ...pending.map((p) => p.toolCallId)]),
       ],
-      ...(t.followUpDeliveryId === deliveryId || t.followUpQuestion?.followUpDeliveryId === deliveryId
-        ? { followUpQuestion: undefined, followUpBatch: undefined, followUpDeliveryId: undefined }
-        : {}),
+      ...removeFollowUpBatches(t, [deliveryId]),
     }));
     const conn = connectionForThread(sessionId);
     for (const request of pending) {

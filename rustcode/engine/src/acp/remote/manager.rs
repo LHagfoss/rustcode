@@ -389,6 +389,13 @@ impl RemoteManager {
         if let Some(mirror) = self.mirror(session_id) {
             mirror.note_turn_returned();
         }
+        if let Some(share) = self.get(session_id)
+            && let ShareTarget::Harness(harness) = &share.target
+        {
+            if !harness.start_stored_follow_up() {
+                harness.start_queued();
+            }
+        }
     }
 
     /// Whether any thread is shared. Used to know whether switching remote

@@ -107,14 +107,22 @@ and the usual permission `response`. The reply reports `accepted`, `replayed`
 or `conflict` and may include a newer update. The first accepted answer wins;
 a repeated identical answer is idempotent. `followUpActiveAnswers` reports
 answers accepted while the turn is still running, and `followUpResolved`
-reports a finished or dismissed batch. Clients ignore older revisions.
+reports a claimed, finished or dismissed batch. Revisions belong to a delivery
+ID, so clients track them separately when several batches remain open.
 
 The engine retains these questions and answers in the thread's storage and
 replays their current state on load. A completed batch uses its delivery ID as
 a queued-prompt receipt so clients cannot each start a separate follow-up.
 If the engine exits while a question is active, reopening the thread recovers
 the unanswered portion as a follow-up; an ownership lock prevents a load from
-recovering a question whose original turn is still alive.
+recovering a question whose original turn is still alive. If a steer or queued
+follow-up was interrupted after delivery began, its receipt is unconfirmed: a
+recovery question shows the saved answers and asks before sending them again.
+When an interrupted delivery is retried, a new delivery ID is issued and
+`followUpReplaces` lists the old IDs; clients clear their obsolete queued copies.
+Sending a normal prompt dismisses unanswered follow-ups, but keeps interrupted
+answers until the user decides what to do. An automatic follow-up leaves other
+batches intact.
 
 A harness without a question tool of its own gets `ask_user_question` from the
 `rustcode` MCP server (`docs/orchestrator.md`). The engine sends each of its

@@ -403,7 +403,7 @@ pub(super) async fn ask_async_user(
             let stored = session_id
                 .as_deref()
                 .and_then(|id| crate::harness::follow_up::Store::for_session(id).ok())
-                .and_then(|store| store.load().ok().flatten())
+                .and_then(|store| store.delivery(&batch.delivery_id).ok().flatten())
                 .is_some_and(|record| record.delivery_id == batch.delivery_id);
             if stored {
                 meta.insert("followUpDeliveryId".to_owned(), json!(batch.delivery_id));
@@ -476,7 +476,8 @@ pub(super) async fn ask_async_user(
             }
         }
         let stored = store
-            .and_then(|store| store.load().ok().flatten())
+            .as_ref()
+            .and_then(|store| store.delivery(&batch.delivery_id).ok().flatten())
             .filter(|record| record.delivery_id == batch.delivery_id);
         let reply = match stored {
             Some(record) if record.phase == crate::harness::follow_up::Phase::Dismissed => {
@@ -545,6 +546,23 @@ pub(super) async fn ask_async_user(
     };
     if !still_active {
         return;
+    }
+    if let Some(session_id) = lock(&state).question_store_session.clone()
+        && let Ok(store) = crate::harness::follow_up::Store::for_session(&session_id)
+    {
+        match store.delivery(&batch.delivery_id) {
+            Ok(Some(_)) => {
+                if let Err(error) = store.mark_steering(&batch.delivery_id, &batch.item_id) {
+                    crate::dbg_log!("could not record Codex question delivery: {error}");
+                    return;
+                }
+            }
+            Ok(None) => {}
+            Err(error) => {
+                crate::dbg_log!("could not read Codex question delivery: {error}");
+                return;
+            }
+        }
     }
     let text = format_async_answers(&answers);
     match peer

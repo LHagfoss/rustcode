@@ -966,8 +966,8 @@ impl HarnessMirror {
         let awaiting_approval = !state.approvals.is_empty();
         let follow_up = crate::harness::follow_up::Store::for_session(&self.session_id)
             .ok()
-            .and_then(|store| store.load().ok().flatten())
-            .and_then(|record| remote_follow_up(&record));
+            .and_then(|store| store.recovered().ok())
+            .and_then(|records| records.iter().find_map(remote_follow_up));
         let awaiting_question = follow_up.is_some() || !state.questions.is_empty();
         let mut snapshot = RemoteSnapshot {
             commands: Vec::new(),
@@ -1171,11 +1171,14 @@ impl HarnessMirror {
 }
 
 fn remote_follow_up(record: &crate::harness::follow_up::Record) -> Option<RemoteQuestion> {
-    if record.phase != crate::harness::follow_up::Phase::FollowUp {
+    if !matches!(
+        record.phase,
+        crate::harness::follow_up::Phase::FollowUp | crate::harness::follow_up::Phase::Unconfirmed
+    ) {
         return None;
     }
-    let (index, question) = record
-        .questions
+    let questions = record.visible_questions();
+    let (index, question) = questions
         .iter()
         .enumerate()
         .find(|(_, question)| question.answer.is_none())?;
@@ -1217,7 +1220,7 @@ fn remote_follow_up(record: &crate::harness::follow_up::Record) -> Option<Remote
             .and_then(Value::as_bool)
             .unwrap_or(false),
         position: (index + 1).try_into().unwrap_or(u32::MAX),
-        chain_length: record.questions.len().try_into().unwrap_or(u32::MAX),
+        chain_length: questions.len().try_into().unwrap_or(u32::MAX),
     })
 }
 
@@ -1426,6 +1429,10 @@ mod tests {
             delivery_id: "delivery".into(),
             phase: Phase::FollowUp,
             questions: vec![entry(0, "database", Some("Yes")), entry(1, "tests", None)],
+            attempted_items: Vec::new(),
+            recovery_decision: None,
+            previous_delivery_ids: Vec::new(),
+            answer_fingerprints: std::collections::HashMap::new(),
         };
         let shown = remote_follow_up(&record).unwrap();
         assert_eq!(shown.question_id, "harness-question-question:m:1");
@@ -1433,6 +1440,10 @@ mod tests {
         assert_eq!((shown.position, shown.chain_length), (2, 2));
         assert_eq!(shown.options[0].label, "Yes");
         assert_eq!(shown.options[0].description.as_deref(), Some("Run it"));
+        record.phase = Phase::Unconfirmed;
+        let recovery = remote_follow_up(&record).unwrap();
+        assert!(recovery.text.contains("database [database]: Yes"));
+        assert_eq!(recovery.options[0].label, "Continue with saved answers");
         record.phase = Phase::Dismissed;
         assert!(remote_follow_up(&record).is_none());
     }

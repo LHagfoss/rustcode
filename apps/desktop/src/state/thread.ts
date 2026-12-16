@@ -430,9 +430,12 @@ export interface ThreadState {
   completedQuestionCalls?: string[];
   followUpBatch?: FollowUpQuestion[];
   followUpDeliveryId?: string;
+  followUpBacklog?: { deliveryId: string; batch: FollowUpQuestion[] }[];
   followUpRevision?: number;
+  followUpRevisions?: Record<string, number>;
   followUpReceiptHold?: string;
   followUpResolvedDeliveryId?: string;
+  followUpResolvedDeliveryIds?: string[];
   questionAnswers?: Record<string, FollowUpAnswer>;
   queue: QueuedPrompt[];
   queueDispatch?: QueuedPrompt;
@@ -928,7 +931,7 @@ function startTurn(state: ThreadState, kind: TurnKind, now: number, usage: TurnU
     // A turn starts the queue: what a stopped turn held is running again.
     queueHeld: undefined,
     followUpReceiptHold: undefined,
-    ...(kind === "rejoined"
+    ...(kind === "rejoined" || state.followUpDeliveryId
       ? {}
       : {
           followUpQuestion: undefined,
@@ -1122,10 +1125,10 @@ export function finishTurn(
       : outcome === "cancelled" || !quiet
         ? settleCompaction({ ...state, items }, null).items
         : items;
-  const followUpQuestion =
-    outcome === "completed" && !quiet
-      ? (state.followUpQuestion ?? state.permissions.find((p) => p.question && p.asyncFollowUp))
-      : undefined;
+  const keepFollowUp = !!state.followUpDeliveryId || (outcome === "completed" && !quiet);
+  const followUpQuestion = keepFollowUp
+    ? (state.followUpQuestion ?? state.permissions.find((p) => p.question && p.asyncFollowUp))
+    : undefined;
   const permissions =
     outcome === "completed" && state.waiting
       ? state.permissions.filter((request) => !request.asyncFollowUp)
@@ -1140,8 +1143,8 @@ export function finishTurn(
     pendingTurn: undefined,
     permissions,
     followUpQuestion,
-    followUpBatch: outcome === "completed" && !quiet ? state.followUpBatch : undefined,
-    followUpDeliveryId: outcome === "completed" && !quiet ? state.followUpDeliveryId : undefined,
+    followUpBatch: keepFollowUp ? state.followUpBatch : undefined,
+    followUpDeliveryId: keepFollowUp ? state.followUpDeliveryId : undefined,
     questionAnswers: undefined,
     error,
     errorDetail: undefined,

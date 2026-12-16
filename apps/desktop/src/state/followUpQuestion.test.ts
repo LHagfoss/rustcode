@@ -98,7 +98,13 @@ class RecordingTransport extends MockTransport {
     });
   }
 
-  batch(sessionId: string, answers: (string | null)[] = [null, null], revision?: number): void {
+  batch(
+    sessionId: string,
+    answers: (string | null)[] = [null, null],
+    revision?: number,
+    deliveryId = this.batchId,
+    replaces: string[] = [],
+  ): void {
     const prompts = [
       { id: "database", text: "Database?", options: ["Postgres", "SQLite"] },
       { id: "tests", text: "Tests?", options: ["Yes", "No"] },
@@ -108,7 +114,7 @@ class RecordingTransport extends MockTransport {
       answer: answers[index],
       request: {
         toolCall: {
-          toolCallId: `question:m_batch:${index}`,
+          toolCallId: `question:${deliveryId === this.batchId ? "m_batch" : deliveryId}:${index}`,
           title: prompt.text,
           rawInput: {
             question: prompt.text,
@@ -147,8 +153,53 @@ class RecordingTransport extends MockTransport {
               rustcode: {
                 followUpQuestion: entries[0]!.request,
                 followUpQuestions: entries,
-                followUpDeliveryId: this.batchId,
+                followUpDeliveryId: deliveryId,
+                ...(replaces.length ? { followUpReplaces: replaces } : {}),
                 ...(revision === undefined ? {} : { followUpRevision: revision }),
+              },
+            },
+          },
+        },
+      }),
+    });
+  }
+
+  recovery(sessionId: string, revision: number): void {
+    const request = {
+      toolCall: {
+        toolCallId: `question:recover:${this.batchId}`,
+        title: "Answer delivery interrupted",
+        rawInput: {
+          header: "Answer delivery interrupted",
+          question:
+            "The answer may have reached the previous turn. Check the conversation before sending it again.\n\nDatabase? [database]: SQLite\n\nContinue with these saved answers?",
+          options: ["Continue with saved answers"],
+          descriptions: [""],
+          multiple: false,
+        },
+      },
+      options: [
+        { optionId: "question_option_0", name: "Continue with saved answers", kind: "allow_once" },
+        { optionId: "question_cancel", name: "Cancel", kind: "reject_once" },
+      ],
+      _meta: { rustcode: { kind: "question", version: 2, answerKinds: ["options"] } },
+    };
+    this.emit?.({
+      type: "line",
+      line: JSON.stringify({
+        jsonrpc: "2.0",
+        method: Method.sessionUpdate,
+        params: {
+          sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "" },
+            _meta: {
+              rustcode: {
+                followUpQuestion: request,
+                followUpQuestions: [{ id: "recovery", request, answer: null }],
+                followUpDeliveryId: this.batchId,
+                followUpRevision: revision,
               },
             },
           },
@@ -625,6 +676,110 @@ test("another batch's resolution does not close the current question", async () 
   await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 2);
   expect(useApp.getState().threads[id]?.followUpQuestion?.question?.text).toBe("Database?");
   expect(useApp.getState().threads[id]?.followUpDeliveryId).toBe(transport.batchId);
+});
+
+test("unanswered batches remain in order across updates and another client's resolution", async () => {
+  const transport = new RecordingTransport();
+  const id = await readyThread(transport);
+  transport.batch(id, [null, null], 1);
+  transport.batch(id, [null, null], 1, "later-delivery");
+  await stateReached(() => useApp.getState().threads[id]?.followUpBacklog?.length === 1);
+  expect(useApp.getState().threads[id]?.followUpDeliveryId).toBe(transport.batchId);
+  transport.batch(id, ["SQLite", null], 2, "later-delivery");
+  await stateReached(() => useApp.getState().threads[id]?.followUpRevisions?.["later-delivery"] === 2);
+  expect(useApp.getState().threads[id]?.followUpDeliveryId).toBe(transport.batchId);
+  transport.resolveBatch(id, 2, "dismissed", transport.batchId);
+  await stateReached(() => useApp.getState().threads[id]?.followUpDeliveryId === "later-delivery");
+  const thread = useApp.getState().threads[id]!;
+  expect(thread.followUpQuestion?.question?.text).toBe("Tests?");
+  expect(thread.followUpBatch?.[0]?.answer?.text).toBe("SQLite");
+  expect(thread.followUpBacklog).toEqual([]);
+});
+
+test("a stored follow-up survives another turn starting and being cancelled", () => {
+  const id = "stored-follow-up";
+  const request = { ...sampleQuestion(id), followUpDeliveryId: "saved-delivery" };
+  const idle = {
+    ...finishLoad(emptyThread(id, "/")),
+    followUpQuestion: request,
+    followUpBatch: [{ id: "q1", request }],
+    followUpDeliveryId: "saved-delivery",
+  };
+  const running = beginTurn(idle, "another message");
+  expect(running.followUpQuestion).toEqual(request);
+  const cancelled = finishTurn(running, "cancelled");
+  expect(cancelled.followUpQuestion).toEqual(request);
+  expect(cancelled.followUpBatch).toEqual(idle.followUpBatch);
+});
+
+test("an earlier answered batch does not replace a later unanswered question", async () => {
+  const transport = new RecordingTransport();
+  const id = await readyThread(transport);
+  transport.batch(id, [null, null], 4);
+  await stateReached(() => useApp.getState().threads[id]?.followUpQuestion !== undefined);
+
+  transport.batch(id, ["SQLite", "Yes"], 2, "earlier-delivery");
+  await stateReached(
+    () => !!useApp.getState().threads[id]?.queue.some((entry) => entry.id === "earlier-delivery"),
+  );
+  expect(useApp.getState().threads[id]?.followUpDeliveryId).toBe(transport.batchId);
+  expect(useApp.getState().threads[id]?.followUpQuestion?.question?.text).toBe("Database?");
+  transport.resolveBatch(id, 3, "finished", "earlier-delivery");
+  await stateReached(
+    () => !!useApp.getState().threads[id]?.followUpResolvedDeliveryIds?.includes("earlier-delivery"),
+  );
+  expect(useApp.getState().threads[id]?.followUpQuestion?.question?.text).toBe("Database?");
+  expect(useApp.getState().threads[id]?.queue.some((entry) => entry.id === "earlier-delivery")).toBe(false);
+});
+
+test("an interrupted answer waits for an explicit decision before sending again", async () => {
+  const transport = new RecordingTransport();
+  const id = await readyThread(transport);
+  transport.recovery(id, 1);
+  await stateReached(() => useApp.getState().threads[id]?.followUpQuestion !== undefined);
+  const request = useApp.getState().threads[id]!.followUpQuestion!;
+  expect(request.question?.text).toContain("Database? [database]: SQLite");
+  expect(transport.sent.filter((message) => message.method === Method.sessionPrompt)).toHaveLength(0);
+
+  answerPermission(request, request.options[0]!);
+  await stateReached(() => transport.sent.some((message) => message.method === Method.followUpAnswer));
+  expect(transport.sent.filter((message) => message.method === Method.sessionPrompt)).toHaveLength(0);
+  transport.resolveAnswer(0, { result: "accepted" });
+  transport.batch(id, ["SQLite", "Yes"], 2);
+  await stateReached(() => transport.sent.some((message) => message.method === Method.sessionPrompt));
+  expect(transport.sent.filter((message) => message.method === Method.sessionPrompt)).toHaveLength(1);
+});
+
+test("retrying an interrupted claimed delivery uses its replacement identity", async () => {
+  const transport = new RecordingTransport();
+  const id = await readyThread(transport);
+  transport.recovery(id, 1);
+  await stateReached(() => useApp.getState().threads[id]?.followUpQuestion !== undefined);
+  const request = useApp.getState().threads[id]!.followUpQuestion!;
+  answerPermission(request, request.options[0]!);
+  await stateReached(() => transport.sent.some((message) => message.method === Method.followUpAnswer));
+  transport.resolveAnswer(0, { result: "accepted" });
+  transport.batch(id, ["SQLite", "Yes"], 2, "replacement-delivery", [transport.batchId]);
+  await stateReached(() => transport.sent.some((message) => message.method === Method.sessionPrompt));
+  expect(useApp.getState().threads[id]?.followUpResolvedDeliveryIds).toContain(transport.batchId);
+  expect(useApp.getState().threads[id]?.followUpQuestion).toBeUndefined();
+  expect(transport.sent.filter((message) => message.method === Method.sessionPrompt)).toHaveLength(1);
+});
+
+test("later resolutions do not revive an older resolved question", async () => {
+  const transport = new RecordingTransport();
+  const id = await readyThread(transport);
+  transport.resolveBatch(id, 1, "dismissed", "earlier-delivery");
+  transport.resolveBatch(id, 1, "dismissed");
+  await stateReached(() => (useApp.getState().threads[id]?.followUpResolvedDeliveryIds?.length ?? 0) === 2);
+  const late = Promise.withResolvers<void>();
+  transport.onResponse = (message) => {
+    if (message.id === 501) late.resolve();
+  };
+  transport.lateQuestion(id, "earlier-delivery");
+  await late.promise;
+  expect(transport.sent.find((message) => message.id === 501)?.result).toEqual(permissionCancelled);
+  expect(useApp.getState().threads[id]?.permissions).toEqual([]);
 });
 
 test("another client resolving before the receipt reply does not hold the next message", async () => {
