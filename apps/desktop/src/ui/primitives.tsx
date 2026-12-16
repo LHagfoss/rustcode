@@ -590,6 +590,14 @@ export const noTextHelpers = {
 export const inputClass =
   "h-8 rounded-md bg-fill-subtle px-3 text-callout text-fg placeholder:text-fg-faint hover:bg-fill focus:bg-fill";
 
+/**
+ * The in-place edit of a thread's title (the sidebar row and the chat header): the title's own
+ * weight, a field fill, and the selection tint in place of the page's white selection, so the
+ * whole selected title stays readable while it is typed over.
+ */
+export const titleFieldClass =
+  "rounded-md bg-fill font-medium text-body text-fg caret-accent outline-none selection:bg-selection selection:text-fg keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-focus/40";
+
 export type { SelectOption } from "./Select";
 
 export function Kbd({ children, inverted }: { children: ReactNode; inverted?: boolean }) {

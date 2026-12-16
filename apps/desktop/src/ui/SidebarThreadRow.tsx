@@ -54,6 +54,7 @@ import {
   menuSeparator,
   noTextHelpers,
   Tooltip,
+  titleFieldClass,
 } from "./primitives";
 import {
   Elapsed,
@@ -396,7 +397,7 @@ export const ThreadRow = memo(function ThreadRow({
         }}
         aria-label="Thread title"
         {...noTextHelpers}
-        className="h-6 w-full rounded-md bg-surface-2 px-1.5 text-body shadow-1"
+        className={cx("h-6 w-full px-1.5", titleFieldClass)}
       />
     </div>
   );
@@ -579,13 +580,13 @@ export const ThreadRow = memo(function ThreadRow({
                   project={project}
                   dim={dim && !lit}
                   model={modelLabel}
-                  marks={marks}
+                  marks={renaming ? null : marks}
                   title={
                     <span dir="auto" className={cx(titleTint, renaming && "invisible")}>
                       {session.title || "New thread"}
                     </span>
                   }
-                  status={rowState}
+                  status={renaming ? null : rowState}
                   actionRoom={rowActionRoom({ pinned, canSnooze })}
                   acting={showActions}
                   meta={meta}

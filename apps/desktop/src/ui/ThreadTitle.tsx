@@ -4,7 +4,7 @@ import { useApp } from "../state/store";
 import type { ThreadState } from "../state/thread";
 import { renameThread } from "../state/threadActions";
 import { ChevronDown } from "./icons";
-import { MenuContent } from "./primitives";
+import { cx, MenuContent, titleFieldClass } from "./primitives";
 import { ThreadMenuItems } from "./SidebarThreadMenu";
 
 /**
@@ -45,7 +45,7 @@ export function ThreadTitle({ thread, title }: { thread?: ThreadState; title: st
           if (e.key === "Enter") commit();
           if (e.key === "Escape") setRenaming(false);
         }}
-        className="h-7 min-w-0 max-w-[480px] flex-1 rounded-sm bg-fill px-2 font-medium text-body text-fg outline-none"
+        className={cx("h-7 min-w-0 max-w-[480px] flex-1 px-2", titleFieldClass)}
       />
     );
   }

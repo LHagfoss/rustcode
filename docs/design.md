@@ -897,7 +897,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   A row that works, waits, only has a call to approve, or has been read recedes (`rowRecedes`):
   its title at weight 400 and 80%, back to full on hover. A
   question, a failure, an unseen finish, the open row and a picked one read at weight 500.
-  Renaming edits the title in place at the row's height. Dragging a row slides the rows it passes
+  Renaming edits the title in place at the row's height, its status and marks hidden under the
+  field (`titleFieldClass`), with the selected title in the `selection` tint rather than the
+  page's white selection. Dragging a row slides the rows it passes
   aside, and near the list's top or bottom edge the list scrolls (`ui/sidebarDrag.tsx`).
 - **Delegated threads:** a thread an agent started has no row of its own while
   its parent exists, and it is nested from its first frame: the parent
