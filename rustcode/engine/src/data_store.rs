@@ -51,6 +51,7 @@ mod activity;
 mod estimates;
 mod outcomes;
 pub mod pricing;
+pub(crate) mod quota;
 mod telemetry;
 pub(crate) mod turn_stats;
 pub mod usage_norm;

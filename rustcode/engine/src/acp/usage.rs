@@ -485,6 +485,10 @@ async fn plans_forcing_antigravity(
     };
     let (mut plans, antigravity) = tokio::join!(subscription_plans(&request), antigravity);
     plans.extend(antigravity);
+    let observations = plans.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        crate::data_store::quota::record(&observations);
+    });
     serde_json::json!({ "plans": plans })
 }
 
