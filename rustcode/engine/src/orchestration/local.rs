@@ -103,6 +103,14 @@ pub(crate) async fn answer_json_with_asker(
         {
             return forwarded;
         }
+        if let Some(answer) = super::direct_inventory::forward(name, args, cancel).await {
+            return serde_json::from_str(&answer.content).unwrap_or_else(|_| {
+                error(
+                    "unavailable",
+                    "The paired machine returned an invalid answer",
+                )
+            });
+        }
     }
     if name == super::START_SESSION {
         return super::local_threads::start(session_id, args, asker.as_ref(), cancel).await;

@@ -252,11 +252,21 @@ async fn acp_stub(config_dir: &Path) -> tokio::task::JoinHandle<()> {
                 }),
                 Some("session/list") => serde_json::json!({
                     "jsonrpc": "2.0", "id": frame["id"],
-                    "result": {"sessions": [{
+                    "result": if frame["params"]["cursor"] == "second" {
+                        serde_json::json!({"sessions": [{
+                            "sessionId": "0190f000-0000-7000-8000-000000000002",
+                            "cwd": "/work/second",
+                            "title": "Second project"
+                        }]})
+                    } else { serde_json::json!({"sessions": [{
                         "sessionId": "0190f000-0000-7000-8000-000000000001",
                         "cwd": "/tmp",
                         "title": "Fix the composer focus"
-                    }]}
+                    }], "nextCursor": "second"}) }
+                }),
+                Some("_rustcode/harnesses") => serde_json::json!({
+                    "jsonrpc": "2.0", "id": frame["id"],
+                    "result": {"harnesses": [{"id":"codex", "name":"Codex"}]}
                 }),
                 other => panic!("unexpected ACP method {other:?}"),
             };
@@ -291,6 +301,95 @@ async fn thread_titles_read_the_machines_threads() {
     let titles = connector.thread_titles(&machine, &tokens).await.unwrap();
     assert_eq!(titles, ["Fix the composer focus"]);
     server.await.unwrap();
+    host.stop().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn project_inventory_requires_read_access_and_stops_after_revocation() {
+    use rustcode::remote_gateway::access::Access as PeerAccess;
+
+    let host = Host::start().await;
+    let config = tempfile::tempdir().unwrap();
+    let connector = Connector::new(config.path(), ClientKind::Desktop).unwrap();
+    let (machine, tokens, paired) = pair(&host, &connector, config.path()).await;
+    drop(paired);
+
+    host.lifecycle
+        .set_access(&machine.device_id, PeerAccess::Read)
+        .await
+        .unwrap();
+    let server = acp_stub(host.config_dir()).await;
+    let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
+    let mut channel = session.acp().await.unwrap();
+    let sessions = rustcode_client::inventory::sessions(&mut channel)
+        .await
+        .unwrap();
+    assert_eq!(sessions.len(), 2);
+    assert_eq!(sessions[0]["cwd"], "/tmp");
+    assert_eq!(sessions[1]["cwd"], "/work/second");
+    assert!(
+        channel
+            .request(
+                99,
+                "_rustcode/data/query",
+                serde_json::json!({"sql":"SELECT 1"})
+            )
+            .await
+            .is_err(),
+        "paired project reads must not enable remote SQL"
+    );
+    drop(channel);
+    server.await.unwrap();
+
+    host.lifecycle
+        .set_access(&machine.device_id, PeerAccess::None)
+        .await
+        .unwrap();
+    let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
+    assert!(
+        session.acp().await.is_err(),
+        "ACP must be denied at None access"
+    );
+    host.lifecycle.revoke(&machine.device_id).await.unwrap();
+    assert!(connector.connect(&machine, &tokens).await.is_err());
+    host.stop().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn harness_snapshot_requires_read_access_and_stops_after_revocation() {
+    use rustcode::remote_gateway::access::Access as PeerAccess;
+
+    let host = Host::start().await;
+    let config = tempfile::tempdir().unwrap();
+    let connector = Connector::new(config.path(), ClientKind::Desktop).unwrap();
+    let (machine, tokens, paired) = pair(&host, &connector, config.path()).await;
+    drop(paired);
+    host.lifecycle
+        .set_access(&machine.device_id, PeerAccess::Read)
+        .await
+        .unwrap();
+    let server = acp_stub(host.config_dir()).await;
+    let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
+    let mut channel = session.acp().await.unwrap();
+    let snapshot = rustcode_client::inventory::harnesses(&mut channel)
+        .await
+        .unwrap();
+    assert_eq!(snapshot["harnesses"][0]["id"], "codex");
+    drop(channel);
+    server.await.unwrap();
+    host.lifecycle
+        .set_access(&machine.device_id, PeerAccess::None)
+        .await
+        .unwrap();
+    let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
+    assert!(
+        session.acp().await.is_err(),
+        "ACP must be denied at None access"
+    );
+    host.lifecycle.revoke(&machine.device_id).await.unwrap();
+    assert!(connector.connect(&machine, &tokens).await.is_err());
     host.stop().await;
 }
 

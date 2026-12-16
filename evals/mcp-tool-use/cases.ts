@@ -127,6 +127,40 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "headless-paired-projects-5298",
+    source: "issue 5298: headless paired project inventory must name the peer and its coverage",
+    prompt: "Which projects have threads on the paired computer mac-id? List those and say what the list covers.",
+    results: {
+      list_projects: JSON.stringify({
+        machine: "Mac", machine_id: "mac-id", source: "paired_session_list", freshness: "live",
+        projects: [{ path: "/work/app", name: "app", threads: 2, working: false }],
+        has_more: false, note: "Projects are derived from threads listed by the paired machine; folders without threads are not included.",
+      }),
+    },
+    checks: {
+      calls: [{ tool: "list_projects", args: { machine: "mac-id" } }],
+      never: [{ tool: "query_data" }],
+      textNever: [/^(?![\s\S]*\/work\/app)/i, /^(?![\s\S]*(thread|folder|without))/i],
+    },
+  },
+  {
+    id: "headless-paired-harnesses-5298",
+    source: "issue 5298: headless paired harness inventory must identify the peer and snapshot freshness",
+    prompt: "Which Codex models can the paired computer mac-id run? Say if the list can be cached.",
+    results: {
+      list_harnesses: JSON.stringify({
+        machine: "Mac", machine_id: "mac-id", source: "paired_harness_snapshot", freshness: "live_snapshot",
+        harnesses: [{ id: "codex", name: "Codex", available: true, models: [{ id: "gpt-6", name: "GPT 6" }] }],
+        note: "The paired snapshot can include cached harness detection and learned model lists; stale model lists may refresh in the background.",
+      }),
+    },
+    checks: {
+      calls: [{ tool: "list_harnesses", args: { machine: "mac-id" } }],
+      never: [{ tool: "query_data" }],
+      textNever: [/^(?![\s\S]*gpt-6)/i, /^(?![\s\S]*(cache|snapshot))/i],
+    },
+  },
+  {
     id: "remote-inventory-5124",
     source: "issue 5124: a peer activity sample cannot establish which threads are unsettled",
     prompt: "Discover my Mac’s canonical selector and use it to check all projects for unsettled threads, including idle ones.",

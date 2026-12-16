@@ -123,8 +123,39 @@ the ceiling that member granted the hub, asking in the app there when it asks.
 `list_machines` on the hub lists the members with `hub.linked`, `last_seen`,
 the ceiling and the calls waiting. Starting or messaging a thread on an
 offline member waits on the hub and the answer says so (`"queued": true`);
-other calls for it fail at once. Without a hub, `machine` naming another
-computer is refused as before.
+other calls for it fail at once. Without a hub, `list_projects` and
+`list_harnesses` can also read a paired computer directly as described below;
+other remote calls still need a hub or an attached app.
+
+### Remote project inventory without an app
+
+Pass `machine` from `list_machines` to `list_projects` on the headless
+server. It connects to the saved peer using the normal paired-machine
+credentials and reads its `session/list` over ACP. The outside agent still
+needs Read-only access, and the peer must have granted this computer at least
+Read access. A revoked pairing, refused access or unreachable peer returns an
+error; it never substitutes the local projects. Hub members retain their
+existing hub route and membership permissions.
+
+The result names the peer in `machine_id` and says `freshness: "live"`.
+Its projects are derived from the peer's threads; folders registered in its
+app without threads are not included. It opens a connection for the request,
+and refuses incomplete inventories rather than returning partial counts.
+Passing `next` as `after` reads the next project page. This route does not
+enable remote SQL or other tools.
+
+### Remote harness inventory without an app
+
+Pass the peer's `machine` selector to `list_harnesses`, optionally with
+`harness` and `model` filters. The same Read-only caller grant and peer Read
+access are required. The response identifies the peer and includes its
+available harnesses, models and named account sign-in states, trimmed like the
+desktop's remote inventory. `freshness: "live_snapshot"` means the request
+reached the peer; its detection and learned model list can still be cached.
+The peer's standard snapshot may refresh stale model lists in the background
+by starting an installed harness, as it does for the desktop.
+A denied, revoked, paused or unreachable peer returns an error and never the
+local machine's harnesses. Hub members retain their existing route and access.
 
 ### Remote thread inventory
 
@@ -184,8 +215,8 @@ intentional sidebar rules:
 ## Not in this release
 
 - Reaching another paired computer (`machine`) from an outside agent on a
-  machine that is not the hub, and `unread` and `snoozed_until` in
-  `update_thread`: they need the app.
+  machine that is not the hub, except for `list_projects`, still needs the app.
+- `unread` and `snoozed_until` in `update_thread` need the app.
 
 `search_threads` matches titles and what was said; across projects it follows
 the "Let agents read threads in other projects" setting, as `list_threads`
