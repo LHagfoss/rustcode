@@ -774,7 +774,7 @@ for an agent in a thread, forwarded through the app like `list_sessions`:
 
 | Tool | Args | Answer |
 | --- | --- | --- |
-| `thread_usage` | `{ since?, group_by?, project?, sections? }` — `group_by` is `harness` (default), `model`, `day`, `day_model`, `project`, `thread`, `account` or `machine`; `since` is `YYYY-MM-DD` or `YYYY-MM`; `project` is an absolute path; `sections` names `timing`, `failures`, `delivery` and/or `tokens` (below) | `{ group_by, since, project, scope, rows, totals, truncated, note }`, each row with input, output, cached and cache-write tokens, `cost_usd` (reported only), `best_cost_usd` and its parts (above), `uncached_input_tokens`, `turns_without_best_cost`, `turns`, `turns_without_tokens`, `turns_without_any_tokens`, `turns_without_input_tokens`, `turns_without_output_tokens`, `turns_without_cached_tokens`, `turns_without_cache_write_tokens`, and `turns_without_cost`; a group that reported nothing keeps `NULL`, never a `0`, and a thread row also carries its `model` and `model_harness` (only when every turn ran the same harness and model, else `NULL`), `parent_id` and `parent_title` |
+| `thread_usage` | `{ since?, group_by?, project?, sections? }` — `group_by` is `harness` (default), `model`, `day`, `day_model`, `model_effort`, `project`, `thread`, `account` or `machine`; `since` is `YYYY-MM-DD` or `YYYY-MM`; `project` is an absolute path; `sections` names `timing`, `failures`, `delivery` and/or `tokens` (below) | `{ group_by, since, project, scope, rows, totals, truncated, note }`, each row with input, output, cached and cache-write tokens, `cost_usd` (reported only), `best_cost_usd` and its parts (above), `uncached_input_tokens`, `turns_without_best_cost`, `turns`, `turns_without_tokens`, `turns_without_any_tokens`, `turns_without_input_tokens`, `turns_without_output_tokens`, `turns_without_cached_tokens`, `turns_without_cache_write_tokens`, and `turns_without_cost`; a group that reported nothing keeps `NULL`, never a `0`, and a thread row also carries its `model` and `model_harness` (only when every turn ran the same harness and model, else `NULL`), `parent_id` and `parent_title` |
 | `query_data` | `{ sql, limit? }`, one read-only statement, at most 1000 rows | `{ columns, rows, truncated }` through the guards above; its description lists the tables and their key columns, including `thread_links`, `provider_requests`, `harness_rpc_messages` and `operational_events`, so an agent needs no extra call |
 | `read_activity` | `{ session_id, after?, limit?, order? }` — `limit` 1..200 (default 50); `order` is `oldest` (default) or `newest`; pass `next` as `after` with the same order | `{ session_id, items, next, has_more, last_provider_error }`, one merged time-ordered list: `{ source: "event", at, type, fields }`, `{ source: "provider_request", at, provider, model, status_code, latency_ms, error_kind, input_tokens, output_tokens, cached_tokens, attempt }` and `{ source: "rpc_message", at, direction, kind, method, latency_ms, byte_size }`. Items are ordered by `(at, source, row id)`; `next` encodes the last one, so pages join with no gap and no repeat. Payload columns (`request_payload_json`, `response_summary_json`, `payload_json`) are never selected |
 
@@ -794,7 +794,8 @@ an average over both means nothing.
   idle time. `cumulative_ms` adds every turn's wall time; `elapsed_union_ms`
   is the span the turns really cover, with `elapsed_turns` saying how many
   spans that came from, so turns that ran at the same time count once there
-  and twice in the sum. `outliers` keeps the slowest turns as traces.
+  and twice in the sum. `outliers` keeps the slowest turns as traces. When
+  grouping by model, `model_name` holds its name; `model` holds timing.
 - **`failures`** splits tool calls by class — `ok`, `nonzero_exit` (the
   command exited non-zero, which a caller often expects), `timeout` (exit 124
   or 137), `rejected` (a person or the command policy refused it), `cancelled`
@@ -828,6 +829,8 @@ an average over both means nothing.
   not price a model, or `unpriced_no_counters` when the counters are missing),
   and `billed_usd` is `"unknown"` because the store records no charge.
   `pricing` says where the rates came from and when they were read.
+
+`group_by: "model_effort"` groups turns by harness, resolved model and recorded effort; an empty effort means it was not recorded. Pull requests cannot be attributed to one turn's effort, so delivery is not grouped this way.
 
 `group_by: "account"` and `group_by: "machine"` answer where the tokens were
 spent rather than who ran them: a turn's own `account` and `machine`, with an

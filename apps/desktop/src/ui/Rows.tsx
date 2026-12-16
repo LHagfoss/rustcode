@@ -58,6 +58,9 @@ import { harnessId, wakeNotice } from "../state/wakeNotice";
 import { CompletionCard, CompletionChip, CompletionFiles } from "./CompletionCard";
 import { DiffView } from "./DiffView";
 import { Fold } from "./Fold";
+
+export { HandoffRow } from "./HandoffRow";
+
 import { HarnessIcon } from "./HarnessIcon";
 import {
   ChevronDown,
@@ -909,48 +912,51 @@ function HarnessDenialLine({ denial }: { denial: HarnessDenial }) {
 }
 
 /** Where the thread's model or effort changed: a quiet divider, `gpt-6-luna → gpt-6 · Low → High`. */
-export function SwitchRow({ item }: { item: Item<"switch"> }) {
+export function SwitchRow({ item, compact }: { item: Item<"switch">; compact?: boolean }) {
   const { modelFrom, modelTo, effortFrom, effortTo } = item.change;
   const models = modelFrom !== modelTo && modelTo;
   const efforts = effortFrom !== effortTo && effortTo;
+  const body = (
+    <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+      {compact && <SlidersHorizontal size={12} className="shrink-0 text-fg-faint" aria-hidden />}
+      {models && (
+        <>
+          {modelFrom && (
+            <>
+              <span className="min-w-0 truncate">{modelName(modelFrom)}</span>
+              <ArrowRight size={12} className="shrink-0 text-fg-faint" />
+            </>
+          )}
+          <span className="min-w-0 truncate text-fg">{modelName(modelTo)}</span>
+        </>
+      )}
+      {models && efforts && (
+        <span aria-hidden className="shrink-0 text-fg-faint">
+          ·
+        </span>
+      )}
+      {efforts && (
+        <>
+          {effortFrom && (
+            <>
+              <span className="shrink-0">{effortLabel(effortFrom)}</span>
+              <ArrowRight size={12} className="shrink-0 text-fg-faint" />
+            </>
+          )}
+          <span className="shrink-0 text-fg">{effortLabel(effortTo)}</span>
+        </>
+      )}
+    </span>
+  );
+  if (compact) return body;
   return (
     <div className="flex min-w-0 items-center gap-3 py-1 text-caption text-fg-muted" role="separator">
       <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
-      <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-        {models && (
-          <>
-            {modelFrom && (
-              <>
-                <span className="min-w-0 truncate">{modelName(modelFrom)}</span>
-                <ArrowRight size={12} className="shrink-0 text-fg-faint" />
-              </>
-            )}
-            <span className="min-w-0 truncate text-fg">{modelName(modelTo)}</span>
-          </>
-        )}
-        {models && efforts && (
-          <span aria-hidden className="shrink-0 text-fg-faint">
-            ·
-          </span>
-        )}
-        {efforts && (
-          <>
-            {effortFrom && (
-              <>
-                <span className="shrink-0">{effortLabel(effortFrom)}</span>
-                <ArrowRight size={12} className="shrink-0 text-fg-faint" />
-              </>
-            )}
-            <span className="shrink-0 text-fg">{effortLabel(effortTo)}</span>
-          </>
-        )}
-      </span>
+      {body}
       <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
     </div>
   );
 }
-
-export { HandoffRow } from "./HandoffRow";
 
 /**
  * A turn the app woke the thread for: a delegate finished (or a few did), which
@@ -1071,6 +1077,7 @@ export function NoticeRow({
   event,
   cwd,
   sourceText,
+  compact,
 }: {
   item: Item<"notice">;
   action?: ReactNode;
@@ -1080,6 +1087,7 @@ export function NoticeRow({
   event?: PullRequestEvent;
   cwd?: string;
   sourceText?: string;
+  compact?: boolean;
 }) {
   const activeCwd = useApp((s) => (s.selectedId ? s.threads[s.selectedId]?.cwd : undefined));
   const effectiveCwd = cwd ?? activeCwd;
@@ -1093,8 +1101,8 @@ export function NoticeRow({
     const summary = summarizeNotice(item.text);
     const defaultKind = /^(?:Pull request|PR)\s+#\d+/i.test(item.text) ? "pull" : "issue";
     const segments = splitGitHubRefs(summary, defaultKind);
-    return (
-      <NoticeShell flat={flat} strong={resolvedEvent === "failed"}>
+    const content = (
+      <>
         <Tooltip label={item.text}>
           <span className="flex min-w-0 max-w-[48ch] items-center gap-1.5">
             {item.progress ? <Spinner size={12} /> : <NoticeIcon event={resolvedEvent} />}
@@ -1140,6 +1148,12 @@ export function NoticeRow({
             </button>
           </>
         )}
+      </>
+    );
+    if (compact) return <span className="flex min-w-0 items-center gap-1.5">{content}</span>;
+    return (
+      <NoticeShell flat={flat} strong={resolvedEvent === "failed"}>
+        {content}
       </NoticeShell>
     );
   }

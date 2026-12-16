@@ -692,6 +692,13 @@ export async function switchThreadHarness(
     if (harness === CLAUDE_CODE) markClaudePlansStarted();
     if (harness === "rustcode") await reloadThread(id);
     const opened = get().threads[id];
+    if (opened && (choice.model || choice.effort)) {
+      const current = (option: string) => opened.configOptions.find((o) => o.id === option)?.current ?? null;
+      const model = current("model") ?? choice.model ?? null;
+      const effort = current("effort") ?? choice.effort ?? null;
+      noteChoice(harness, { model, effort }, host);
+      rememberModelEffort(harness, model, effort);
+    }
     if (opened && lacksModels(opened)) void ensureHarnessModels(harness, host);
     void refreshPlanUsage(id);
     void refreshPlanCache();

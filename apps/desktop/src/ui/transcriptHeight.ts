@@ -31,6 +31,7 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
   if (row.resume) return 30;
   if (row.branch) return 24;
   if (row.queueWake || row.queueNotice || isWakeRow(row)) return 28;
+  if (row.statusGroup) return 28;
   if (row.working) return 35;
   const item = row.item;
   if (!item) return 24;
