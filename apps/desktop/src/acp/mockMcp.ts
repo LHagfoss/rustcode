@@ -58,6 +58,8 @@ export class MockAddedMcp {
       connection: "connected",
       tools: 4,
       error: null,
+      envKeys: arr(params.env).map((line) => String(line).split("=")[0] ?? ""),
+      headerKeys: arr(params.headers).map((line) => String(line).split(":")[0] ?? ""),
     };
     this.servers = [
       ...this.servers.filter((entry) => str(entry.name) !== name),

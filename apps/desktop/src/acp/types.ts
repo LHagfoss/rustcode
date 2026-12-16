@@ -97,6 +97,7 @@ export const Method = {
   capabilities: "_rustcode/capabilities",
   capabilitiesSet: "_rustcode/capabilities/set",
   mcpAdd: "_rustcode/capabilities/mcp/add",
+  mcpUpdate: "_rustcode/capabilities/mcp/update",
   mcpRemove: "_rustcode/capabilities/mcp/remove",
   mcpRestart: "_rustcode/capabilities/mcp/restart",
   mcpLogout: "_rustcode/capabilities/mcp/logout",

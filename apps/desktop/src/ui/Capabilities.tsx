@@ -13,6 +13,14 @@ import { Method } from "../acp/types";
 import { createSkill, openPath, revealPath } from "../lib/native";
 import { opError, opRunning, useOp } from "../lib/op";
 import { hasShell } from "../lib/shell";
+import {
+  buildMcpSecretChange,
+  isHeaderMcp,
+  type McpSecretRow,
+  mcpSecretRows,
+  mcpSecretKeys as savedMcpKeys,
+  validateMcpSecretRows,
+} from "../state/mcpSecrets";
 import { failureSummary, mcpCopy, runOnMachines, secretTargetReason } from "../state/settingsRegistry";
 import { machineRequest, useLoadScopeSettings, useScope } from "../state/settingsScope";
 import { askConfirm, errorText, toast, useApp } from "../state/store";
@@ -25,7 +33,7 @@ import {
   type Skill,
 } from "./capabilitiesData";
 import { Fold } from "./Fold";
-import { Copy, Ellipsis, FolderOpen, Pencil, RefreshCw, Search, X } from "./icons";
+import { Copy, Ellipsis, FolderOpen, Pencil, Plus, RefreshCw, Search, X } from "./icons";
 import { cardInset, cx, MenuContent, menuItem, noTextHelpers, Spinner, Switch, Tooltip } from "./primitives";
 import { SettingsScopePill } from "./SettingsScope";
 import {
@@ -465,6 +473,7 @@ function McpRow({
   const [retrying, setRetrying] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [copying, setCopying] = useState(false);
+  const [editing, setEditing] = useState(false);
   const retry = async () => {
     setRetrying(true);
     try {
@@ -656,25 +665,121 @@ function McpRow({
               {log?.length ? log.join("\n") : "No lines from this MCP server in the RustCode server's log."}
             </pre>
           </div>
-          {s.scope === "user" && (
-            <Action
-              danger
-              className="self-start"
-              onClick={() =>
-                askConfirm({
-                  title: `Remove ${s.name}?`,
-                  message: "It stops now and is taken out of your config.",
-                  action: "Remove",
-                  destructive: true,
-                  run: () => void run(Method.mcpRemove, { name: s.name }, 15_000),
-                })
-              }
-            >
-              Remove
-            </Action>
+          {editing && <EditMcpSecrets server={s} run={run} onDone={() => setEditing(false)} />}
+          {s.scope === "user" && !editing && (
+            <div className="flex items-center gap-2">
+              <Action size="sm" onClick={() => setEditing(true)}>
+                Edit {isHeaderMcp(s) ? "headers" : "environment"}
+              </Action>
+              <Action
+                danger
+                size="sm"
+                onClick={() =>
+                  askConfirm({
+                    title: `Remove ${s.name}?`,
+                    message: "It stops now and is taken out of your config.",
+                    action: "Remove",
+                    destructive: true,
+                    run: () => void run(Method.mcpRemove, { name: s.name }, 15_000),
+                  })
+                }
+              >
+                Remove
+              </Action>
+            </div>
           )}
         </div>
       </Fold>
+    </div>
+  );
+}
+
+function EditMcpSecrets({
+  server: s,
+  run,
+  onDone,
+}: {
+  server: McpServer;
+  run: (method: string, params: JsonObject, timeout?: number) => Promise<boolean>;
+  onDone: () => void;
+}) {
+  const http = isHeaderMcp(s);
+  const saved = savedMcpKeys(s);
+  const [rows, setRows] = useState<McpSecretRow[]>(() => mcpSecretRows(s));
+  const [submitted, setSubmitted] = useState(false);
+  const [saving, runSave] = useOp<boolean>();
+  const busy = opRunning(saving);
+  const errors = validateMcpSecretRows(s, rows);
+  const shown = submitted ? errors : rows.map(() => undefined);
+  const dirty = JSON.stringify(rows) !== JSON.stringify(mcpSecretRows(s));
+  const noun = http ? "header" : "variable";
+  const patch = (next: McpSecretRow[]) => {
+    setSubmitted(false);
+    setRows(next);
+  };
+  const save = async () => {
+    setSubmitted(true);
+    if (errors.some(Boolean) || !dirty || busy) return;
+    const done = await runSave(() =>
+      run(Method.mcpUpdate, { name: s.name, ...buildMcpSecretChange(s, rows) }),
+    );
+    if (done.status === "done" && done.value) onDone();
+  };
+  return (
+    <div className="flex flex-col gap-2 rounded-lg bg-surface p-3">
+      <p className="m-0 text-caption text-fg-muted">
+        {http ? "Header" : "Environment"} values stay on this machine and are never shown. Leave a saved value
+        blank to keep it; remove a row to clear it.
+      </p>
+      {rows.map((row, i) => (
+        <div key={i} className="flex flex-col gap-1">
+          <div className="flex items-center gap-1.5">
+            <input
+              value={row.name}
+              onChange={(e) => patch(rows.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)))}
+              placeholder={http ? "Header" : "NAME"}
+              aria-label={`${http ? "Header" : "Variable"} ${i + 1} name`}
+              {...noTextHelpers}
+              className={cx(fieldClass, "w-40 font-mono")}
+            />
+            {!http && <span className="text-fg-faint">=</span>}
+            <input
+              type="password"
+              value={row.value}
+              onChange={(e) => patch(rows.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)))}
+              placeholder={saved.includes(row.name.trim()) ? "Saved value (unchanged)" : "value"}
+              aria-label={`${http ? "Header" : "Variable"} ${i + 1} value`}
+              {...noTextHelpers}
+              className={cx(fieldClass, "min-w-0 flex-1 font-mono")}
+            />
+            <button
+              type="button"
+              aria-label={`Remove ${noun} ${i + 1}`}
+              onClick={() => patch(rows.filter((_, j) => j !== i))}
+              className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-danger"
+            >
+              <X size={12} />
+            </button>
+          </div>
+          {shown[i] && <span className="text-caption text-warning">{shown[i]}</span>}
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => patch([...rows, { name: "", value: "" }])}
+        className="flex items-center gap-1 self-start text-caption text-accent hover:underline"
+      >
+        <Plus size={12} />
+        Add {noun}
+      </button>
+      <div className="flex items-center gap-2">
+        <Action prominent disabled={!dirty || busy} aria-busy={busy} onClick={() => void save()}>
+          {busy ? "Saving…" : "Save"}
+        </Action>
+        <Action quiet onClick={onDone}>
+          Cancel
+        </Action>
+      </div>
     </div>
   );
 }

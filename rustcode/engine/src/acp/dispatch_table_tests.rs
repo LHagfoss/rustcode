@@ -441,6 +441,7 @@ fn every_dispatched_method_matches_its_request_type() {
     assert!(<capabilities::CapabilitiesRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/capabilities"), "method mismatch for capabilities::CapabilitiesRequest");
     assert!(<capabilities::SetCapabilityRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/capabilities/set"), "method mismatch for capabilities::SetCapabilityRequest");
     assert!(<capabilities::AddMcpServerRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/capabilities/mcp/add"), "method mismatch for capabilities::AddMcpServerRequest");
+    assert!(<capabilities::UpdateMcpServerRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/capabilities/mcp/update"), "method mismatch for capabilities::UpdateMcpServerRequest");
     assert!(<capabilities::RemoveMcpServerRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/capabilities/mcp/remove"), "method mismatch for capabilities::RemoveMcpServerRequest");
     assert!(<capabilities::RestartMcpServerRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/capabilities/mcp/restart"), "method mismatch for capabilities::RestartMcpServerRequest");
     assert!(<capabilities::LogoutMcpServerRequest as agent_client_protocol::JsonRpcMessage>::matches_method("_rustcode/capabilities/mcp/logout"), "method mismatch for capabilities::LogoutMcpServerRequest");

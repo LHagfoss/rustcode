@@ -2449,6 +2449,118 @@ fn mcp_toggle_rejects_a_server_the_user_config_does_not_declare() {
 }
 
 #[test]
+fn mcp_update_replaces_and_retains_env_values() {
+    let dir = TempDir::new().unwrap();
+    let mut server = remote_mcp_server("daily", "one");
+    server.url = None;
+    server.command = "npx".to_owned();
+    server.headers.clear();
+    server.env = [
+        ("API_KEY".to_owned(), "saved".to_owned()),
+        ("OLD".to_owned(), "drop".to_owned()),
+    ]
+    .into();
+    mcp_servers::add_mcp_server_in(dir.path(), server, false).unwrap();
+
+    let updated = mcp_servers::update_mcp_server_in(
+        dir.path(),
+        "daily",
+        mcp_servers::McpSecretChange {
+            env: Some(vec!["API_KEY=fresh".into(), "NEW=value".into()]),
+            retain_env: Some(vec!["OLD".into()]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        updated.env,
+        [
+            ("API_KEY".to_owned(), "fresh".to_owned()),
+            ("NEW".to_owned(), "value".to_owned()),
+            ("OLD".to_owned(), "drop".to_owned()),
+        ]
+        .into()
+    );
+    let (_, _, config) = load_config_from(dir.path());
+    let stored = config
+        .mcp_servers
+        .iter()
+        .find(|entry| entry.name == "daily")
+        .unwrap();
+    assert_eq!(stored.env, updated.env);
+    assert_eq!(stored.command, "npx");
+}
+
+#[test]
+fn mcp_update_retains_a_saved_header_without_echoing_it() {
+    let dir = TempDir::new().unwrap();
+    let server = remote_mcp_server("paral-x", "one");
+    mcp_servers::add_mcp_server_in(dir.path(), server, false).unwrap();
+
+    let updated = mcp_servers::update_mcp_server_in(
+        dir.path(),
+        "paral-x",
+        mcp_servers::McpSecretChange {
+            headers: Some(vec!["X-Team: core".into()]),
+            retain_headers: Some(vec!["Authorization".into()]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        updated.headers,
+        [
+            ("Authorization".to_owned(), "Bearer one".to_owned()),
+            ("X-Team".to_owned(), "core".to_owned()),
+        ]
+        .into()
+    );
+}
+
+#[test]
+fn mcp_update_rejects_missing_servers_and_wrong_transports() {
+    let dir = TempDir::new().unwrap();
+    let error = mcp_servers::update_mcp_server_in(
+        dir.path(),
+        "project-only",
+        mcp_servers::McpSecretChange {
+            env: Some(vec!["KEY=value".into()]),
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert!(error.contains("project config"), "{error}");
+
+    let mut stdio = remote_mcp_server("local", "one");
+    stdio.url = None;
+    stdio.command = "npx".to_owned();
+    stdio.headers.clear();
+    mcp_servers::add_mcp_server_in(dir.path(), stdio, false).unwrap();
+    let error = mcp_servers::update_mcp_server_in(
+        dir.path(),
+        "local",
+        mcp_servers::McpSecretChange {
+            headers: Some(vec!["X-Team: core".into()]),
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert!(error.contains("remote"), "{error}");
+
+    mcp_servers::add_mcp_server_in(dir.path(), remote_mcp_server("remote", "one"), false).unwrap();
+    let error = mcp_servers::update_mcp_server_in(
+        dir.path(),
+        "remote",
+        mcp_servers::McpSecretChange {
+            env: Some(vec!["KEY=value".into()]),
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert!(error.contains("stdio"), "{error}");
+}
+
+#[test]
 fn skill_toggles_round_trip_through_the_user_config() {
     let dir = TempDir::new().unwrap();
     assert_eq!(

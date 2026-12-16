@@ -729,7 +729,7 @@
 2 rustcode/engine/src/acp/cursor.rs
 10 rustcode/engine/src/acp/data.rs
 8 rustcode/engine/src/acp/edit_diff.rs
-43 rustcode/engine/src/acp/extension_dispatch.rs
+39 rustcode/engine/src/acp/extension_dispatch.rs
 9 rustcode/engine/src/acp/extensions.rs
 41 rustcode/engine/src/acp/harnesses.rs
 9 rustcode/engine/src/acp/hosted.rs
