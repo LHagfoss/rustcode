@@ -445,7 +445,10 @@ same place:
   flag in the user config and starts or stops it right away. A server that only
   a project config file declares is shown but has to be changed in that file.
   Header and environment values are never shown; credentials in a URL and
-  secret-looking arguments (`--token`, `API_KEY=…`) are masked.
+  secret-looking arguments (`--token`, `API_KEY=…`) are masked. Settings ›
+  MCP Servers can edit a user server's environment (stdio) or headers (http)
+  on the machine that owns it: saved values stay on that machine, blank fields
+  keep them, and saving reconnects the server.
 
 Every enabled server is also handed to the external harnesses, so one list
 covers a thread on any of them: an ACP harness (Claude Code, Gemini CLI,

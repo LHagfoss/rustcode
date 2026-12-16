@@ -1138,79 +1138,16 @@ pub(super) async fn dispatch_request(
                 Ok(())
             })
         }
-        "_rustcode/capabilities" => {
-            let _request: capabilities::CapabilitiesRequest = parse_params(params)?;
-
-            responder.respond(capabilities::snapshot_value()?)
-        }
-        "_rustcode/capabilities/set" => {
-            let request: capabilities::SetCapabilityRequest = parse_params(params)?;
-
-            // Starting an MCP server can take seconds; keep the dispatch
-            // loop free while it does.
-            connection.spawn(async move {
-                match capabilities::set_capability(request).await {
-                    Ok(snapshot) => responder.respond(snapshot)?,
-                    Err(error) => responder.respond_with_error(error)?,
-                }
-                Ok(())
-            })
-        }
-        "_rustcode/capabilities/mcp/add" => {
-            let request: capabilities::AddMcpServerRequest = parse_params(params)?;
-
-            connection.spawn(async move {
-                match capabilities::add_mcp_server(request).await {
-                    Ok(snapshot) => responder.respond(snapshot)?,
-                    Err(error) => responder.respond_with_error(error)?,
-                }
-                Ok(())
-            })
-        }
-        "_rustcode/capabilities/mcp/remove" => {
-            let request: capabilities::RemoveMcpServerRequest = parse_params(params)?;
-
-            connection.spawn(async move {
-                match capabilities::remove_mcp_server(request).await {
-                    Ok(snapshot) => responder.respond(snapshot)?,
-                    Err(error) => responder.respond_with_error(error)?,
-                }
-                Ok(())
-            })
-        }
-        "_rustcode/capabilities/mcp/restart" => {
-            let request: capabilities::RestartMcpServerRequest = parse_params(params)?;
-
-            // Connecting a server again can take the same seconds a start
-            // does; keep the dispatch loop free while it does.
-            connection.spawn(async move {
-                match capabilities::restart_mcp_server(request).await {
-                    Ok(snapshot) => responder.respond(snapshot)?,
-                    Err(error) => responder.respond_with_error(error)?,
-                }
-                Ok(())
-            })
-        }
-        "_rustcode/capabilities/mcp/logout" => {
-            let request: capabilities::LogoutMcpServerRequest = parse_params(params)?;
-
-            connection.spawn(async move {
-                match capabilities::logout_mcp_server(request).await {
-                    Ok(snapshot) => responder.respond(snapshot)?,
-                    Err(error) => responder.respond_with_error(error)?,
-                }
-                Ok(())
-            })
-        }
-        "_rustcode/skills/add" => {
-            let request: capabilities::AddSkillRequest = parse_params(params)?;
-
-            responder.respond(capabilities::add_skill(request)?)
-        }
-        "_rustcode/skills/get" => {
-            let request: capabilities::GetSkillRequest = parse_params(params)?;
-
-            responder.respond(capabilities::get_skill(request)?)
+        "_rustcode/capabilities"
+        | "_rustcode/capabilities/set"
+        | "_rustcode/capabilities/mcp/add"
+        | "_rustcode/capabilities/mcp/update"
+        | "_rustcode/capabilities/mcp/remove"
+        | "_rustcode/capabilities/mcp/restart"
+        | "_rustcode/capabilities/mcp/logout"
+        | "_rustcode/skills/add"
+        | "_rustcode/skills/get" => {
+            capabilities::dispatch(method.as_str(), params, &connection, responder)
         }
         // Orchestrator v2 (`docs/orchestrator.md`): worktrees, thread status
         // and checkpoints. Each runs git, so none holds the dispatch loop.

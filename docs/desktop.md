@@ -319,7 +319,9 @@ the key names blank with a note to set them there, and a definition whose
 target carries a secret-looking part (`--token`, `KEY=value`, a URL with
 userinfo, a query or a fragment) is added to this machine only and refused on
 the others, naming the part. A command whose target has a masked secret is not
-offered for copying. A skill copies its `SKILL.md`, read with
+offered for copying. **Edit environment** or **Edit headers** on a user
+server updates its saved values on the machine that owns it; saved values are
+never shown, and saving reconnects the server so a new key applies at once. A skill copies its `SKILL.md`, read with
 `_rustcode/skills/get` only when a copy is chosen; other files in its folder
 stay on the source machine (settings follow and **Fetch from ‹machine›** copy
 whole folders). The default harness/model/effort reads through
