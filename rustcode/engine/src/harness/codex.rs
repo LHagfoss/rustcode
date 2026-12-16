@@ -1796,6 +1796,7 @@ async fn relay(
     state: Arc<Mutex<State>>,
     out: OutputSender,
 ) {
+    let mut question_task: Option<tokio::task::JoinHandle<()>> = None;
     while let Some(message) = incoming.recv().await {
         match message {
             Incoming::Notification { method, params } => {
@@ -1813,15 +1814,19 @@ async fn relay(
                         state.pending_async_question = Some(batch.clone());
                         state.async_question_cancel.clone()
                     };
-                    tokio::spawn(questions::ask_async_user(
+                    question_task = Some(tokio::spawn(questions::ask_async_user(
                         Arc::clone(&peer),
                         Arc::clone(&state),
                         out.clone(),
                         batch,
                         cancel,
-                    ));
+                    )));
                 }
                 if method == "turn/completed" && !is_agent_thread(&state, &params) {
+                    lock(&state).async_question_cancel.cancel();
+                    if let Some(task) = question_task.take() {
+                        let _ = task.await;
+                    }
                     let batch = lock(&state).pending_async_question.take();
                     if params
                         .pointer("/turn/status")

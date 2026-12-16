@@ -77,6 +77,50 @@ class RecordingTransport extends MockTransport {
     });
   }
 
+  batch(sessionId: string, answers: (string | null)[] = [null, null]): void {
+    const prompts = [
+      { id: "database", text: "Database?", options: ["Postgres", "SQLite"] },
+      { id: "tests", text: "Tests?", options: ["Yes", "No"] },
+    ];
+    const entries = prompts.map((prompt, index) => ({
+      id: prompt.id,
+      answer: answers[index],
+      request: {
+        toolCall: {
+          toolCallId: `question:m_batch:${index}`,
+          title: prompt.text,
+          rawInput: {
+            question: prompt.text,
+            options: prompt.options,
+            descriptions: ["", ""],
+            multiple: false,
+          },
+        },
+        options: prompt.options.map((name, optionIndex) => ({
+          optionId: `question_option_${optionIndex}`,
+          name,
+          kind: "allow_once",
+        })),
+        _meta: { rustcode: { kind: "question", version: 2, step: index + 1, steps: prompts.length } },
+      },
+    }));
+    this.emit?.({
+      type: "line",
+      line: JSON.stringify({
+        jsonrpc: "2.0",
+        method: Method.sessionUpdate,
+        params: {
+          sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "" },
+            _meta: { rustcode: { followUpQuestion: entries[0]!.request, followUpQuestions: entries } },
+          },
+        },
+      }),
+    });
+  }
+
   lateQuestion(sessionId: string): void {
     this.emit?.({
       type: "line",
@@ -116,6 +160,123 @@ class RecordingTransport extends MockTransport {
     super.send(line);
   }
 }
+
+async function stateReached(predicate: () => boolean): Promise<void> {
+  if (predicate()) return;
+  await new Promise<void>((resolve) => {
+    const unsubscribe = useApp.subscribe(() => {
+      if (predicate()) {
+        unsubscribe();
+        resolve();
+      }
+    });
+  });
+}
+
+async function readyThread(transport: RecordingTransport): Promise<string> {
+  await connect(transport);
+  await stateReached(
+    () => useApp.getState().engine.phase === "ready" && useApp.getState().sessions.length > 0,
+  );
+  const id = useApp.getState().sessions[0]!.id;
+  selectThread(id);
+  await stateReached(() => useApp.getState().threads[id]?.load.phase === "loaded");
+  return id;
+}
+
+test("a follow-up batch asks each question in order and sends one combined prompt", async () => {
+  let count = 0;
+  let sent!: () => void;
+  const nextPrompt = new Promise<void>((resolve) => {
+    sent = resolve;
+  });
+  const transport = new RecordingTransport((sessionId) => {
+    if (++count === 1) transport.batch(sessionId);
+    else sent();
+  });
+  const id = await readyThread(transport);
+  expect(await runPrompt(id, "continue")).toBe("completed");
+  const first = useApp.getState().threads[id]!.followUpQuestion!;
+  expect(first.question?.text).toBe("Database?");
+  expect(first.options.map((option) => option.name)).toEqual(["Postgres", "SQLite"]);
+  expect(answerQuestion(first, { options: [first.options[1]!], text: "", attachments: [] })).toBe(true);
+  expect(answerQuestion(first, { options: [first.options[0]!], text: "", attachments: [] })).toBe(false);
+  const second = useApp.getState().threads[id]!.followUpQuestion!;
+  expect(second.question?.text).toBe("Tests?");
+  expect(second.options.map((option) => option.name)).toEqual(["Yes", "No"]);
+  expect(count).toBe(1);
+  expect(answerQuestion(second, { options: [second.options[0]!], text: "", attachments: [] })).toBe(true);
+  await nextPrompt;
+  const prompts = transport.sent.filter((message) => message.method === Method.sessionPrompt);
+  expect(prompts).toHaveLength(2);
+  const blocks = (prompts[1]!.params as JsonObject).prompt as { text?: string }[];
+  expect(blocks[0]?.text).toBe("Database? [database]: SQLite\nTests? [tests]: Yes");
+});
+
+test("an answer submitted before completion is retained once when the batch arrives", async () => {
+  let count = 0;
+  let sent!: () => void;
+  const nextPrompt = new Promise<void>((resolve) => {
+    sent = resolve;
+  });
+  const transport = new RecordingTransport((sessionId) => {
+    if (++count > 1) {
+      sent();
+      return;
+    }
+    const first = { ...sampleQuestion(sessionId, 99), toolCallId: "question:m_batch:0" };
+    updateThread(sessionId, (thread) => ({ ...thread, permissions: [first] }));
+    expect(answerQuestion(first, { options: [first.options[0]!], text: "", attachments: [] })).toBe(true);
+    transport.batch(sessionId, [null, "Yes"]);
+    transport.batch(sessionId, [null, "Yes"]);
+  });
+  const id = await readyThread(transport);
+  await runPrompt(id, "continue");
+  await nextPrompt;
+  const prompts = transport.sent.filter((message) => message.method === Method.sessionPrompt);
+  expect(prompts).toHaveLength(2);
+  const blocks = (prompts[1]!.params as JsonObject).prompt as { text?: string }[];
+  expect(blocks[0]?.text).toBe("Database? [database]: Load roles and check picker\nTests? [tests]: Yes");
+  expect(useApp.getState().threads[id]?.followUpQuestion).toBeUndefined();
+  expect(transport.sent.filter((message) => message.id === 99 && "result" in message)).toHaveLength(1);
+});
+
+test("a batch resumes at its first unanswered question and retains the earlier answer", async () => {
+  let count = 0;
+  let sent!: () => void;
+  const nextPrompt = new Promise<void>((resolve) => {
+    sent = resolve;
+  });
+  const transport = new RecordingTransport((sessionId) => {
+    if (++count === 1) transport.batch(sessionId, ["SQLite", null]);
+    else sent();
+  });
+  const id = await readyThread(transport);
+  await runPrompt(id, "continue");
+  const question = useApp.getState().threads[id]!.followUpQuestion!;
+  expect(question.question?.text).toBe("Tests?");
+  expect(answerQuestion(question, { options: [question.options[1]!], text: "", attachments: [] })).toBe(true);
+  await nextPrompt;
+  const prompts = transport.sent.filter((message) => message.method === Method.sessionPrompt);
+  expect(prompts).toHaveLength(2);
+  const blocks = (prompts[1]!.params as JsonObject).prompt as { text?: string }[];
+  expect(blocks[0]?.text).toBe("Database? [database]: SQLite\nTests? [tests]: No");
+});
+
+test("dismissing an active question before its batch arrives does not reopen it", async () => {
+  const transport = new RecordingTransport((sessionId) => {
+    const first = { ...sampleQuestion(sessionId, 99), toolCallId: "question:m_batch:0" };
+    updateThread(sessionId, (thread) => ({ ...thread, permissions: [first] }));
+    answerPermission(first, first.options.find((option) => option.kind === "reject_once")!);
+    transport.batch(sessionId);
+  });
+  const id = await readyThread(transport);
+  await runPrompt(id, "continue");
+  expect(useApp.getState().threads[id]?.followUpQuestion).toBeUndefined();
+  expect(useApp.getState().threads[id]?.followUpBatch).toBeUndefined();
+  expect(transport.sent.filter((message) => message.method === Method.sessionPrompt)).toHaveLength(1);
+  expect(transport.sent.filter((message) => message.id === 99 && "result" in message)).toHaveLength(1);
+});
 
 test("completing a turn cancels pending question RPCs, clears Working, and keeps the question clickable", async () => {
   let targetId = "";

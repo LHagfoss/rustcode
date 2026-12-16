@@ -14,7 +14,7 @@ import type {
   ToolStatus,
 } from "../acp/types";
 import type { McpApp } from "../lib/mcpApp";
-import type { ComposeExtras, SentAttachment } from "./compose";
+import type { Attachment, ComposeExtras, SentAttachment } from "./compose";
 import { activeStep, advancePlanClocks, type PlanClocks, type SteerNote } from "./steer";
 import { subagentOf, type ToolItem } from "./threadFormat";
 import { keptTitle, orchestrationTool, unwrapCallTool } from "./toolNames";
@@ -427,6 +427,8 @@ export interface ThreadState {
   /** A question left open when a turn completed normally; answering it sends a follow-up prompt. */
   followUpQuestion?: PermissionRequest;
   completedQuestionCalls?: string[];
+  followUpBatch?: FollowUpQuestion[];
+  questionAnswers?: Record<string, FollowUpAnswer>;
   queue: QueuedPrompt[];
   queueDispatch?: QueuedPrompt;
   /** A stopped or failed turn left the queue waiting: it keeps its order until Resume starts it. */
@@ -465,6 +467,18 @@ export interface ThreadState {
   errorDetail?: string;
   /** Turn timing seen on replayed replies, closed into a `turnEnd` row at the next user message. */
   pendingTurn?: { id?: string; elapsedMs?: number; at?: number; outcome?: string };
+}
+
+export interface FollowUpAnswer {
+  text: string;
+  attachments: Attachment[];
+  dismissed?: boolean;
+}
+
+export interface FollowUpQuestion {
+  id: string;
+  request: PermissionRequest;
+  answer?: FollowUpAnswer;
 }
 
 export type ThreadLoad =
@@ -909,6 +923,8 @@ function startTurn(state: ThreadState, kind: TurnKind, now: number, usage: TurnU
     // A turn starts the queue: what a stopped turn held is running again.
     queueHeld: undefined,
     followUpQuestion: undefined,
+    followUpBatch: undefined,
+    questionAnswers: undefined,
     error: undefined,
     errorDetail: undefined,
   };
@@ -941,6 +957,8 @@ export function disconnectTurn(
       pendingTurn: undefined,
       permissions: [],
       followUpQuestion: undefined,
+      followUpBatch: undefined,
+      questionAnswers: undefined,
       enginePhase: undefined,
     },
     `Disconnected from ${machine ?? "the machine"}. A turn running there does not need this computer: the thread catches up when it reconnects.`,
@@ -1109,6 +1127,8 @@ export function finishTurn(
     pendingTurn: undefined,
     permissions: [],
     followUpQuestion,
+    followUpBatch: outcome === "completed" && !quiet ? state.followUpBatch : undefined,
+    questionAnswers: undefined,
     error,
     errorDetail: undefined,
     items: quiet

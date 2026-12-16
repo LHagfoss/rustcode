@@ -1549,6 +1549,8 @@ async fn async_question_cancels_when_turn_completes_without_answer() {
             descriptions: vec![String::new(), String::new()],
             multiple: false,
         }],
+        question_ids: vec!["0".to_owned()],
+        answers: vec![None],
     };
     let task = tokio::spawn(questions::ask_async_user(
         peer,
@@ -1646,6 +1648,8 @@ async fn answer_queued_before_completion_is_not_discarded_by_cancellation() {
             descriptions: vec![String::new()],
             multiple: false,
         }],
+        question_ids: vec!["0".to_owned()],
+        answers: vec![None],
     };
     let state = Arc::new(Mutex::new(State {
         codex_thread_id: Some("thr_1".to_owned()),
@@ -1694,5 +1698,127 @@ async fn answer_queued_before_completion_is_not_discarded_by_cancellation() {
     assert!(
         update.to_string().contains("A custom answer"),
         "the submitted answer was lost: {update}"
+    );
+}
+
+#[tokio::test]
+async fn completion_before_question_task_registration_still_delivers_one_follow_up() {
+    let ((peer, _our_incoming), (_theirs, _their_incoming)) = pipe();
+    let (waiter, ended) = oneshot::channel();
+    let state = Arc::new(Mutex::new(State {
+        codex_thread_id: Some("thr_1".to_owned()),
+        turn_id: Some("turn_1".to_owned()),
+        waiter: Some(waiter),
+        ..State::default()
+    }));
+    let (incoming, messages) = mpsc::unbounded_channel();
+    let (out, mut outputs) = mpsc::unbounded_channel();
+    let task = tokio::spawn(relay(messages, peer, state, out));
+    incoming
+        .send(Incoming::Notification {
+            method: "item/completed".to_owned(),
+            params: json!({"threadId": "thr_1", "turnId": "turn_1", "item": {
+                "type": "agentMessage", "id": "m1", "text": "Choose",
+                "questions": [{"id": "q1", "title": "Choose", "options": ["One", "Two"]}]
+            }}),
+        })
+        .unwrap();
+    incoming
+        .send(Incoming::Notification {
+            method: "turn/completed".to_owned(),
+            params: json!({"threadId": "thr_1", "turn": {"id": "turn_1", "status": "completed"}}),
+        })
+        .unwrap();
+    drop(incoming);
+    task.await.unwrap();
+    assert!(matches!(ended.await.unwrap(), TurnEnd::Completed));
+    let mut follow_ups = Vec::new();
+    while let Ok(output) = outputs.try_recv() {
+        match output {
+            Output::Permission { .. } => panic!("the cancelled task registered a permission"),
+            Output::Update(update) => {
+                let value = serde_json::to_value(update).unwrap();
+                if value.pointer("/_meta/rustcode/followUpQuestions").is_some() {
+                    follow_ups.push(value);
+                }
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(follow_ups.len(), 1);
+    assert_eq!(
+        follow_ups[0]["_meta"]["rustcode"]["followUpQuestions"][0]["id"],
+        "q1"
+    );
+    assert_eq!(
+        follow_ups[0]["_meta"]["rustcode"]["followUpQuestions"][0]["request"]["toolCall"]["rawInput"]
+            ["options"],
+        json!(["One", "Two"])
+    );
+}
+
+#[tokio::test]
+async fn a_batch_keeps_answers_in_order_when_completion_races_the_last_answer() {
+    use agent_client_protocol::schema::v1::{
+        RequestPermissionOutcome, RequestPermissionResponse, SelectedPermissionOutcome,
+    };
+    let ((peer, _our_incoming), (_theirs, _their_incoming)) = pipe();
+    let (waiter, _ended) = oneshot::channel();
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let state = Arc::new(Mutex::new(State {
+        codex_thread_id: Some("thr_1".to_owned()),
+        turn_id: Some("turn_1".to_owned()),
+        waiter: Some(waiter),
+        async_question_cancel: cancel.clone(),
+        ..State::default()
+    }));
+    let batch = questions::async_question_batch(&state, "item/completed", &json!({
+        "threadId": "thr_1", "turnId": "turn_1", "item": {"type": "agentMessage", "id": "batch", "text": "Choose", "questions": [
+            {"id": "database", "title": "Database?", "options": ["Postgres", "SQLite"]},
+            {"id": "tests", "title": "Tests?", "options": ["Yes", "No"]}
+        ]}
+    })).unwrap();
+    lock(&state).pending_async_question = Some(batch.clone());
+    let (out, mut outputs) = mpsc::unbounded_channel();
+    let task = tokio::spawn(questions::ask_async_user(
+        peer,
+        Arc::clone(&state),
+        out,
+        batch,
+        cancel,
+    ));
+    for _ in 0..2 {
+        let Output::Permission { reply, .. } = outputs.recv().await.unwrap() else {
+            panic!("expected a question")
+        };
+        reply
+            .send(RequestPermissionResponse::new(
+                RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(
+                    "question_option_0",
+                )),
+            ))
+            .unwrap();
+    }
+    settle(
+        &state,
+        "turn/completed",
+        &json!({"threadId": "thr_1", "turn": {"id": "turn_1", "status": "completed"}}),
+    );
+    task.await.unwrap();
+    let guard = lock(&state);
+    let update = serde_json::to_value(
+        questions::follow_up_update(guard.pending_async_question.as_ref().unwrap()).unwrap(),
+    )
+    .unwrap();
+    let batch = update["_meta"]["rustcode"]["followUpQuestions"]
+        .as_array()
+        .unwrap();
+    assert_eq!(
+        (batch[0]["id"].as_str(), batch[0]["answer"].as_str()),
+        (Some("database"), Some("Postgres"))
+    );
+    assert_eq!(
+        (batch[1]["id"].as_str(), batch[1]["answer"].as_str()),
+        (Some("tests"), Some("Yes"))
     );
 }

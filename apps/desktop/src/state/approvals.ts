@@ -5,6 +5,7 @@
 
 import type { AcpConnection, JsonObject } from "../acp/jsonrpc";
 import {
+  isAllow,
   Method,
   type PermissionOption,
   type PermissionRequest,
@@ -32,7 +33,7 @@ import {
   updateThread,
   useApp,
 } from "./store";
-import { questionItem, settledWait } from "./thread";
+import { type FollowUpAnswer, type FollowUpQuestion, questionItem, settledWait } from "./thread";
 import { LOCAL_HOST, splitThreadKey } from "./threadKeys";
 
 // Read through `useApp` at call time: store.ts imports this module, so `useApp` is not defined yet
@@ -71,6 +72,7 @@ function reply(
   result: JsonObject,
   answer?: string,
   files: readonly string[] = [],
+  questionAnswer?: FollowUpAnswer,
 ): boolean {
   // The answer goes back on the connection the request arrived on (`handleInbound`). With the
   // machine away there is nothing to answer on: the card stays, and an answer made now is refused
@@ -85,6 +87,9 @@ function reply(
     return {
       ...settled,
       permissions: settled.permissions.filter((p) => p.rpcId !== request.rpcId),
+      ...(request.question && questionAnswer
+        ? { questionAnswers: { ...settled.questionAnswers, [request.toolCallId]: questionAnswer } }
+        : {}),
       items:
         answer || files.length
           ? [...settled.items, questionItem(request, answer ?? "", Date.now(), files)]
@@ -107,31 +112,115 @@ function isFollowUpQuestion(request: PermissionRequest): boolean {
   );
 }
 
+function alreadyCompletedQuestion(request: PermissionRequest): boolean {
+  const thread = get().threads[request.sessionId];
+  return (
+    !!thread?.completedQuestionCalls?.includes(request.toolCallId) &&
+    !thread.permissions.some((pending) => pending.rpcId === request.rpcId)
+  );
+}
+
 function clearFollowUpQuestion(request: PermissionRequest) {
   updateThread(request.sessionId, (t) =>
-    t.followUpQuestion?.rpcId === request.rpcId ? { ...t, followUpQuestion: undefined } : t,
+    t.followUpQuestion?.rpcId === request.rpcId
+      ? { ...t, followUpQuestion: undefined, followUpBatch: undefined }
+      : t,
   );
   dropQuestionDraft(request);
+}
+
+function sendFollowUpBatch(sessionId: string) {
+  const batch = get().threads[sessionId]?.followUpBatch;
+  if (!batch?.length || batch.some((entry) => !entry.answer)) return;
+  const text =
+    batch.length === 1
+      ? batch[0]!.answer!.text
+      : batch
+          .map(
+            (entry) =>
+              `${entry.request.question?.text ?? entry.request.title} [${entry.id}]: ${entry.answer!.text}`,
+          )
+          .join("\n");
+  const attachments = batch.flatMap((entry) => entry.answer!.attachments);
+  updateThread(sessionId, (t) => ({ ...t, followUpQuestion: undefined, followUpBatch: undefined }));
+  void runPrompt(sessionId, text, { links: [], attachments });
+}
+
+export function receiveFollowUpQuestions(sessionId: string, incoming: FollowUpQuestion[]) {
+  const thread = get().threads[sessionId];
+  if (
+    !thread ||
+    !incoming.length ||
+    incoming.every((entry) => thread.completedQuestionCalls?.includes(entry.request.toolCallId))
+  )
+    return;
+  const ids = incoming.map((entry) => entry.request.toolCallId);
+  const pending = thread.permissions.filter((request) => ids.includes(request.toolCallId));
+  const cache = thread.questionAnswers ?? {};
+  const batch = incoming.map((entry) => ({
+    ...entry,
+    answer: entry.answer ?? cache[entry.request.toolCallId],
+  }));
+  const dismissed = batch.some((entry) => entry.answer?.dismissed);
+  updateThread(sessionId, (t) => ({
+    ...t,
+    permissions: t.permissions.filter((request) => !ids.includes(request.toolCallId)),
+    completedQuestionCalls: [...new Set([...(t.completedQuestionCalls ?? []), ...ids])],
+    followUpBatch: dismissed ? undefined : batch,
+    followUpQuestion: dismissed ? undefined : batch.find((entry) => !entry.answer)?.request,
+  }));
+  const conn = connectionForThread(sessionId);
+  for (const request of pending) conn?.respond(request.rpcId, permissionCancelled);
+  if (pending.length && !get().threads[sessionId]?.permissions.length) linkWaitEnded(sessionId);
+  if (!dismissed && batch.every((entry) => entry.answer) && ids.some((id) => cache[id]))
+    sendFollowUpBatch(sessionId);
+}
+
+function answerFollowUp(request: PermissionRequest, answer: FollowUpAnswer): boolean {
+  const batch = get().threads[request.sessionId]?.followUpBatch;
+  if (!batch) return false;
+  const updated = batch.map((entry) =>
+    entry.request.toolCallId === request.toolCallId ? { ...entry, answer } : entry,
+  );
+  updateThread(request.sessionId, (t) => ({
+    ...t,
+    followUpBatch: updated,
+    followUpQuestion: updated.find((entry) => !entry.answer)?.request,
+  }));
+  dropQuestionDraft(request);
+  sendFollowUpBatch(request.sessionId);
+  return true;
 }
 
 export function answerPermission(request: PermissionRequest, option: PermissionOption | null) {
   if (request.secret) return;
   if (isFollowUpQuestion(request)) {
-    if (option) {
+    if (option && (isAllow(option.kind) || !option.kind)) {
       if (refuseAway(request.sessionId)) return;
-      clearFollowUpQuestion(request);
+      if (!answerFollowUp(request, { text: option.name, attachments: [] })) {
+        clearFollowUpQuestion(request);
+        void runPrompt(request.sessionId, option.name);
+      }
       settleLine(request, `Answered: ${option.name}`, true);
-      void runPrompt(request.sessionId, option.name);
     } else {
       clearFollowUpQuestion(request);
       settleLine(request, "Dismissed the question", false);
     }
     return;
   }
+  if (request.question && alreadyCompletedQuestion(request)) return;
   const answered = reply(
     request,
     option ? permissionSelected(option.id) : permissionCancelled,
     request.question ? (option?.name ?? "Declined") : undefined,
+    [],
+    request.question
+      ? {
+          text: option?.name ?? "",
+          attachments: [],
+          dismissed: !option || (!isAllow(option.kind) && !!option.kind),
+        }
+      : undefined,
   );
   if (answered && request.question)
     settleLine(request, option ? `Answered: ${option.name}` : "Dismissed the question", !!option);
@@ -440,15 +529,24 @@ export function answerQuestion(request: PermissionRequest, choice: QuestionChoic
   if (!shaped) return false;
   if (isFollowUpQuestion(request)) {
     if (refuseAway(request.sessionId)) return false;
-    clearFollowUpQuestion(request);
+    if (!answerFollowUp(request, { text: shaped.answer, attachments: [...choice.attachments] })) {
+      clearFollowUpQuestion(request);
+      void runPrompt(request.sessionId, shaped.answer, { links: [], attachments: [...choice.attachments] });
+    }
     const said = [shaped.answer, shaped.files.length ? plural(shaped.files.length, "file") : ""]
       .filter(Boolean)
       .join(" · ");
     settleLine(request, `Answered: ${said}`, true);
-    void runPrompt(request.sessionId, shaped.answer, { links: [], attachments: [...choice.attachments] });
     return true;
   }
-  if (!reply(request, shaped.result, shaped.answer, shaped.files)) return false;
+  if (alreadyCompletedQuestion(request)) return false;
+  if (
+    !reply(request, shaped.result, shaped.answer, shaped.files, {
+      text: shaped.answer,
+      attachments: [...choice.attachments],
+    })
+  )
+    return false;
   const said = [shaped.answer, shaped.files.length ? plural(shaped.files.length, "file") : ""]
     .filter(Boolean)
     .join(" · ");

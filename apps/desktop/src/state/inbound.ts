@@ -16,7 +16,7 @@ import {
 import { parseShownOn, statusInUpdate, V2Method } from "../acp/v2";
 import { WorkflowMethod } from "../acp/workflows";
 import { ThemeMethod } from "../lib/themes";
-import { permissionModeOf } from "./approvals";
+import { permissionModeOf, receiveFollowUpQuestions } from "./approvals";
 import { type AppState, STORAGE, store } from "./appState";
 import { automaticCompactionText } from "./autoCompact";
 import { noteCompactionCard, runRequestedCompaction, scheduleAutoCompact } from "./autoCompactRun";
@@ -283,18 +283,26 @@ function onSessionUpdate(params: JsonObject) {
   const metadata = obj(obj(obj(params.update)?._meta)?.rustcode);
   const followUp = obj(metadata?.followUpQuestion);
   if (followUp) {
-    const toolCallId = str(obj(followUp.toolCall)?.toolCallId);
-    const request = parsePermissionRequest(`follow-up:${toolCallId}`, { ...followUp, sessionId });
-    if (request?.question)
-      updateThread(sessionId, (t) =>
-        t.completedQuestionCalls?.includes(request.toolCallId)
-          ? t
-          : {
-              ...t,
-              followUpQuestion: request,
-              completedQuestionCalls: [...(t.completedQuestionCalls ?? []), request.toolCallId],
-            },
-      );
+    const raw = Array.isArray(metadata?.followUpQuestions)
+      ? metadata.followUpQuestions
+      : [{ id: "0", request: followUp }];
+    const batch = raw.flatMap((value) => {
+      const entry = obj(value);
+      const wire = obj(entry?.request);
+      const toolCallId = str(obj(wire?.toolCall)?.toolCallId);
+      if (!wire || !toolCallId) return [];
+      const request = parsePermissionRequest(`follow-up:${toolCallId}`, { ...wire, sessionId });
+      if (!request?.question) return [];
+      const answer = str(entry?.answer);
+      return [
+        {
+          id: str(entry?.id) ?? "0",
+          request,
+          ...(answer ? { answer: { text: answer, attachments: [] } } : {}),
+        },
+      ];
+    });
+    receiveFollowUpQuestions(sessionId, batch);
     return;
   }
   if (metadata?.snoozedUntil === null || typeof metadata?.snoozedUntil === "number") {

@@ -17,19 +17,40 @@ pub(super) struct AsyncQuestionBatch {
     pub(super) thread_id: String,
     pub(super) turn_id: String,
     pub(super) prompts: Vec<QuestionPrompt>,
+    pub(super) question_ids: Vec<String>,
+    pub(super) answers: Vec<Option<String>>,
 }
 
 pub(super) fn follow_up_update(
     batch: &AsyncQuestionBatch,
 ) -> Option<agent_client_protocol::schema::v1::SessionUpdate> {
-    let prompt = batch.prompts.first()?;
-    let request = crate::acp::questions::question_permission_request(
-        "",
-        &format!("{}:0", batch.item_id),
-        prompt,
-    );
+    let questions: Vec<_> = batch
+        .prompts
+        .iter()
+        .enumerate()
+        .map(|(index, prompt)| {
+            let request = crate::acp::questions::numbered(
+                crate::acp::questions::question_permission_request(
+                    "",
+                    &format!("{}:{index}", batch.item_id),
+                    prompt,
+                ),
+                index,
+                batch.prompts.len(),
+            );
+            json!({
+                "id": batch.question_ids.get(index).cloned().unwrap_or_else(|| index.to_string()),
+                "request": request,
+                "answer": batch.answers.get(index).and_then(Option::as_ref),
+            })
+        })
+        .collect();
+    let request = questions.first()?.get("request")?.clone();
     let mut meta = serde_json::Map::new();
-    meta.insert("rustcode".to_owned(), json!({"followUpQuestion": request}));
+    meta.insert(
+        "rustcode".to_owned(),
+        json!({"followUpQuestion": request, "followUpQuestions": questions}),
+    );
     Some(
         agent_client_protocol::schema::v1::SessionUpdate::AgentMessageChunk(
             super::text_chunk("").meta(meta),
@@ -130,8 +151,9 @@ pub(super) fn async_question_batch(
     }
     let fallback_text = str_field(item, "text").map(str::trim).unwrap_or_default();
     let mut prompts = Vec::new();
+    let mut question_ids = Vec::new();
     if let Some(questions) = item.get("questions").and_then(Value::as_array) {
-        for question in questions {
+        for (index, question) in questions.iter().enumerate() {
             let text = str_field(question, "title")
                 .map(str::trim)
                 .filter(|title| !title.is_empty())
@@ -139,19 +161,29 @@ pub(super) fn async_question_batch(
             if text.is_empty() {
                 continue;
             }
-            let options: Vec<String> = question
+            let options: Vec<(String, String)> = question
                 .get("options")
                 .and_then(Value::as_array)
                 .map(|list| {
                     list.iter()
-                        .filter_map(Value::as_str)
-                        .map(str::trim)
-                        .filter(|option| !option.is_empty())
-                        .map(str::to_owned)
+                        .filter_map(|option| {
+                            let label = option
+                                .as_str()
+                                .or_else(|| str_field(option, "label"))?
+                                .trim();
+                            (!label.is_empty()).then(|| {
+                                (
+                                    label.to_owned(),
+                                    str_field(option, "description")
+                                        .unwrap_or_default()
+                                        .to_owned(),
+                                )
+                            })
+                        })
                         .collect()
                 })
                 .unwrap_or_default();
-            let descriptions = vec![String::new(); options.len()];
+            let (options, descriptions) = options.into_iter().unzip();
             prompts.push(QuestionPrompt {
                 header: String::new(),
                 text: text.to_owned(),
@@ -159,6 +191,12 @@ pub(super) fn async_question_batch(
                 descriptions,
                 multiple: false,
             });
+            question_ids.push(
+                str_field(question, "id")
+                    .filter(|id| !id.is_empty())
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| index.to_string()),
+            );
         }
     }
     if prompts.is_empty()
@@ -172,6 +210,7 @@ pub(super) fn async_question_batch(
             descriptions: Vec::new(),
             multiple: false,
         });
+        question_ids.push("0".to_owned());
     }
     if prompts.is_empty() {
         return None;
@@ -189,11 +228,14 @@ pub(super) fn async_question_batch(
         .filter(|id| !id.is_empty())
         .unwrap_or("async-question")
         .to_owned();
+    let answers = vec![None; prompts.len()];
     Some(AsyncQuestionBatch {
         item_id,
         thread_id,
         turn_id,
         prompts,
+        question_ids,
+        answers,
     })
 }
 
@@ -233,15 +275,15 @@ pub(super) async fn ask_async_user(
         let reply = if sent {
             tokio::select! {
                 biased;
-                () = cancel.cancelled() => None,
                 response = answer => response
                     .ok()
                     .and_then(|response| crate::acp::questions::question_reply(&response, prompt)),
+                () = cancel.cancelled() => None,
             }
         } else {
             None
         };
-        if !cancel.is_cancelled() && (reply.is_none() || index + 1 == batch.prompts.len()) {
+        if !cancel.is_cancelled() && reply.is_none() {
             let mut guard = lock(&state);
             if guard
                 .pending_async_question
@@ -261,6 +303,12 @@ pub(super) async fn ask_async_user(
         if given.trim().is_empty() {
             return;
         }
+        if let Some(pending) = lock(&state).pending_async_question.as_mut()
+            && pending.item_id == batch.item_id
+            && let Some(answer) = pending.answers.get_mut(index)
+        {
+            *answer = Some(given.clone());
+        }
         answers.push((prompt.text.clone(), given));
     }
     if cancel.is_cancelled() {
@@ -279,7 +327,7 @@ pub(super) async fn ask_async_user(
         return;
     }
     let text = format_async_answers(&answers);
-    if let Err(error) = peer
+    match peer
         .request_within(
             "turn/steer",
             json!({
@@ -291,7 +339,17 @@ pub(super) async fn ask_async_user(
         )
         .await
     {
-        crate::dbg_log!("Codex async question steer failed: {}", error.describe());
+        Ok(_) => {
+            let mut guard = lock(&state);
+            if guard
+                .pending_async_question
+                .as_ref()
+                .is_some_and(|pending| pending.item_id == batch.item_id)
+            {
+                guard.pending_async_question = None;
+            }
+        }
+        Err(error) => crate::dbg_log!("Codex async question steer failed: {}", error.describe()),
     }
 }
 
