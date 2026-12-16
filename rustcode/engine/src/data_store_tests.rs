@@ -4186,3 +4186,57 @@ fn a_section_the_store_cannot_answer_says_which_ones_it_can() {
             .contains("no day")
     );
 }
+
+#[test]
+fn usage_compares_recorded_effort_without_losing_filtered_turns() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(DATA_FILE);
+    let connection = open(&path).unwrap();
+    for (index, effort) in [Some("high"), Some("low"), None].into_iter().enumerate() {
+        let mut row = turn(
+            "a",
+            &format!("2026-11-0{}T10:00:00Z", index + 1),
+            (100, 10),
+            "completed",
+        );
+        row.harness = Some("codex".to_owned());
+        row.model = Some("openai/gpt-6".to_owned());
+        row.effort = effort.map(str::to_owned);
+        row.cached_tokens = Some(20);
+        row.duration_ms = Some(1000);
+        write_turn(&connection, &row).unwrap();
+    }
+    let usage = usage_at(&path, Some("2026-11-02"), GroupBy::ModelEffort, None).unwrap();
+    assert_eq!(usage["totals"]["turns"].as_f64(), Some(2.0));
+    let wanted = [
+        "timing".to_owned(),
+        "tokens".to_owned(),
+        "failures".to_owned(),
+        "delivery".to_owned(),
+    ];
+    let sections = turn_stats::sections(
+        &path,
+        Some("2026-11-02"),
+        GroupBy::ModelEffort,
+        None,
+        0,
+        &wanted,
+    )
+    .unwrap();
+    for section in ["timing", "tokens"] {
+        let rows = sections[section]["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 2, "{section}: {rows:?}");
+        let model_key = if section == "timing" {
+            "model_name"
+        } else {
+            "model"
+        };
+        assert!(
+            rows.iter()
+                .any(|row| row["effort"] == json!("low") && row[model_key] == json!("gpt-6")),
+            "{section}: {rows:?}"
+        );
+        assert!(rows.iter().any(|row| row["effort"] == json!("")));
+    }
+    assert_eq!(sections["delivery"]["rows"], json!([]));
+}
