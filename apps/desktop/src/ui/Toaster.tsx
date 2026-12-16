@@ -216,7 +216,7 @@ function ToastCard({
         data-toast-body
         aria-hidden={compact || undefined}
         className={cx(
-          "flex items-center gap-3 py-2 pl-2 transition-opacity duration-150 ease-out",
+          "flex items-center gap-3 py-3 pl-4 transition-opacity duration-150 ease-out",
           toast.action && !toast.action.openOnClick ? "pr-2" : "pr-4",
           compact && "opacity-0",
         )}
@@ -230,17 +230,17 @@ function ToastCard({
             onClick={activateCard}
           />
         )}
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-2 leading-snug">
           <span
             className={cx(
-              "rc-dot-in flex size-8 shrink-0 items-center justify-center rounded-full transition-transform duration-150",
+              "rc-dot-in flex h-[1lh] w-4 shrink-0 items-center justify-center transition-transform duration-150",
               spinning
-                ? "bg-fill text-fg-muted"
+                ? "text-fg-muted"
                 : error
-                  ? "bg-danger/14 text-danger"
+                  ? "text-danger"
                   : toast.tone === "success"
-                    ? "bg-success/14 text-success"
-                    : "bg-accent/14 text-accent",
+                    ? "text-success"
+                    : "text-accent",
             )}
             data-toast-tone={toast.tone}
           >
