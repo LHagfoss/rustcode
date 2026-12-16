@@ -18,7 +18,10 @@
 use agent_client_protocol::schema::v1::{SessionInfoUpdate, SessionUpdate};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{
+    Mutex, OnceLock,
+    atomic::{AtomicU64, Ordering},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Status {
@@ -64,6 +67,11 @@ type Notifier = Box<dyn Fn(String, SessionUpdate) + Send + Sync>;
 fn live() -> &'static Mutex<HashMap<String, Live>> {
     static LIVE: OnceLock<Mutex<HashMap<String, Live>>> = OnceLock::new();
     LIVE.get_or_init(Default::default)
+}
+
+fn next_sidebar_revision() -> u64 {
+    static REVISION: AtomicU64 = AtomicU64::new(0);
+    REVISION.fetch_add(1, Ordering::Relaxed) + 1
 }
 
 fn notifier() -> &'static Mutex<Option<Notifier>> {
@@ -120,7 +128,15 @@ pub(crate) fn start_watching() {
             let changes = tokio::task::spawn_blocking(move || {
                 ids.into_iter()
                     .map(|id| {
-                        let state = (current(&id), snoozed_until(&id));
+                        let workspace = crate::sessions::load_session_workspace(&id)
+                            .map(|w| (w.cwd, w.task_workspace_id));
+                        let state = (
+                            current(&id),
+                            snoozed_until(&id),
+                            workspace,
+                            crate::sessions::load_session_repo(&id),
+                            crate::worktrees::list_meta(&id),
+                        );
                         (id, state)
                     })
                     .collect::<Vec<_>>()
@@ -128,11 +144,19 @@ pub(crate) fn start_watching() {
             .await;
             let Ok(changes) = changes else { continue };
             for (id, state) in changes {
-                if previous.insert(id.clone(), state) == Some(state) {
-                    continue;
+                let before = previous.insert(id.clone(), state.clone());
+                if before.as_ref().is_none_or(|old| old.0 != state.0) {
+                    notify(&id, false);
                 }
-                notify(&id, false);
-                notify_snooze(&id, state.1);
+                if before.as_ref().is_none_or(|old| old.1 != state.1) {
+                    notify_snooze(&id);
+                }
+                if before
+                    .as_ref()
+                    .is_some_and(|old| old.2 != state.2 || old.3 != state.3 || old.4 != state.4)
+                {
+                    notify_folder(&id);
+                }
             }
         }
     });
@@ -270,8 +294,11 @@ pub(crate) fn running_count() -> usize {
 }
 
 /// The `session_info_update` that tells the client `status`.
-fn status_update(status: Status, self_settled: bool) -> SessionUpdate {
+fn status_update(status: Status, self_settled: bool, revision: Option<u64>) -> SessionUpdate {
     let mut meta = json!({ "status": status.as_str() });
+    if let Some(revision) = revision {
+        meta["statusRevision"] = json!(revision);
+    }
     if self_settled && status == Status::Done {
         meta["selfSettled"] = json!(true);
     }
@@ -281,12 +308,12 @@ fn status_update(status: Status, self_settled: bool) -> SessionUpdate {
 }
 
 fn notify(session_id: &str, own: bool) {
-    let update = status_update(current(session_id), own);
     if let Some(notify) = notifier()
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .as_ref()
     {
+        let update = status_update(current(session_id), own, Some(next_sidebar_revision()));
         notify(session_id.to_owned(), update);
     }
 }
@@ -417,24 +444,50 @@ pub(crate) fn set_snoozed(id: &str, until: Option<u64>) -> Result<(), String> {
         .filter(|dir| dir.is_dir())
         .ok_or_else(|| "thread storage is unavailable".to_owned())?;
     crate::sessions::save_session_snoozed_until(id, until)?;
-    notify_snooze(id, until);
+    notify_snooze(id);
     Ok(())
 }
 
-fn notify_snooze(id: &str, until: Option<u64>) {
+fn notify_snooze(id: &str) {
     if let Some(notify) = notifier()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
     {
+        let state = json!({
+            "snoozedUntil": snoozed_until(id),
+            "snoozeRevision": next_sidebar_revision(),
+        });
         notify(
             id.to_owned(),
-            SessionUpdate::SessionInfoUpdate(SessionInfoUpdate::new().meta(
-                serde_json::Map::from_iter([(
-                    "rustcode".to_owned(),
-                    json!({ "snoozedUntil": until }),
-                )]),
-            )),
+            SessionUpdate::SessionInfoUpdate(
+                SessionInfoUpdate::new()
+                    .meta(serde_json::Map::from_iter([("rustcode".to_owned(), state)])),
+            ),
+        );
+    }
+}
+
+pub(crate) fn notify_folder(id: &str) {
+    if let Some(notify) = notifier()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        && let Some(workspace) = crate::sessions::load_session_workspace(id)
+    {
+        let state = json!({
+            "cwd": workspace.cwd,
+            "taskWorkspaceId": workspace.task_workspace_id,
+            "repo": crate::sessions::load_session_repo(id),
+            "worktree": crate::worktrees::list_meta(id),
+            "folderRevision": next_sidebar_revision(),
+        });
+        notify(
+            id.to_owned(),
+            SessionUpdate::SessionInfoUpdate(
+                SessionInfoUpdate::new()
+                    .meta(serde_json::Map::from_iter([("rustcode".to_owned(), state)])),
+            ),
         );
     }
 }
@@ -767,12 +820,15 @@ mod tests {
 
     #[test]
     fn the_update_carries_the_status() {
-        let value = serde_json::to_value(status_update(Status::NeedsInput, false)).unwrap();
+        let value = serde_json::to_value(status_update(Status::NeedsInput, false, None)).unwrap();
         assert_eq!(value["sessionUpdate"], "session_info_update");
         assert_eq!(value["_meta"]["rustcode"]["status"], "needs_input");
-        let self_settle = serde_json::to_value(status_update(Status::Done, true)).unwrap();
+        let versioned = serde_json::to_value(status_update(Status::Idle, false, Some(42))).unwrap();
+        assert_eq!(versioned["_meta"]["rustcode"]["statusRevision"], 42);
+        let self_settle = serde_json::to_value(status_update(Status::Done, true, None)).unwrap();
         assert_eq!(self_settle["_meta"]["rustcode"]["selfSettled"], true);
-        let ordinary_settle = serde_json::to_value(status_update(Status::Done, false)).unwrap();
+        let ordinary_settle =
+            serde_json::to_value(status_update(Status::Done, false, None)).unwrap();
         assert!(
             ordinary_settle["_meta"]["rustcode"]
                 .get("selfSettled")
