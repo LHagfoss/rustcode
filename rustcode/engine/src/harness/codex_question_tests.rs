@@ -1,6 +1,36 @@
 use super::*;
 use crate::harness::session::test_support::pipe;
 
+#[test]
+fn question_field_keeps_each_question_and_its_options_in_order() {
+    let state = Mutex::new(State {
+        codex_thread_id: Some("thr_1".to_owned()),
+        turn_id: Some("turn_1".to_owned()),
+        ..State::default()
+    });
+    let batch = questions::async_question_batch(
+        &state,
+        "item/completed",
+        &json!({"threadId": "thr_1", "turnId": "turn_1", "item": {
+            "type": "agentMessage", "id": "m1", "text": "Choose both",
+            "questions": [
+                {"id": "database", "title": "Database?", "options": ["Postgres", "SQLite"]},
+                {"id": "tests", "question": "Tests?", "options": [
+                    {"label": "Yes", "description": "Run tests"},
+                    {"label": "No", "description": "Skip tests"}
+                ]}
+            ]
+        }}),
+    )
+    .unwrap();
+    assert_eq!(batch.question_ids, ["database", "tests"]);
+    assert_eq!(batch.prompts[0].text, "Database?");
+    assert_eq!(batch.prompts[1].text, "Tests?");
+    assert_eq!(batch.prompts[0].options, ["Postgres", "SQLite"]);
+    assert_eq!(batch.prompts[1].options, ["Yes", "No"]);
+    assert_eq!(batch.prompts[1].descriptions, ["Run tests", "Skip tests"]);
+}
+
 #[tokio::test]
 async fn live_question_batch_reaches_codex_with_each_id_and_answer() {
     use agent_client_protocol::schema::v1::{ContentBlock, StopReason, TextContent};

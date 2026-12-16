@@ -172,6 +172,11 @@ pub(super) fn async_question_batch(
             let text = str_field(question, "title")
                 .map(str::trim)
                 .filter(|title| !title.is_empty())
+                .or_else(|| {
+                    str_field(question, "question")
+                        .map(str::trim)
+                        .filter(|text| !text.is_empty())
+                })
                 .unwrap_or(fallback_text);
             if text.is_empty() {
                 continue;
