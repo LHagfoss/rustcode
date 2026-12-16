@@ -134,7 +134,11 @@ export async function reconcileQueuedPrompt(id: string, item: QueuedPrompt): Pro
 export async function startQueuedPrompt(id: string, resumeHeld = false): Promise<boolean> {
   const thread = useApp.getState().threads[id];
   if (!thread || thread.queueDispatch) return false;
-  let next = nextQueued(thread.queue, { turn: thread.turn, queueHeld: !resumeHeld && thread.queueHeld });
+  let next = nextQueued(thread.queue, {
+    turn: thread.turn,
+    queueHeld: !resumeHeld && thread.queueHeld,
+    followUpQuestion: thread.followUpQuestion,
+  });
   if (!next || checkingQueuedPrompt.has(id)) return false;
   if (next.wake) {
     const now = currentWake(next, id, threadName(id), book(), wakeContext(Date.now()));
@@ -171,6 +175,7 @@ export async function startQueuedPrompt(id: string, resumeHeld = false): Promise
       const head = nextQueued(current.queue, {
         turn: current.turn,
         queueHeld: !resumeHeld && current.queueHeld,
+        followUpQuestion: current.followUpQuestion,
       });
       if (head !== next) {
         if (head) updateThread(id, (t) => ({ ...t, queueHeld: true }));

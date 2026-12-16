@@ -15,6 +15,8 @@ import {
 import { approvalSubject, optionScope, resolvedLine } from "../lib/approval";
 import { type QuestionChoice, shapeQuestionAnswer } from "../lib/questionAnswer";
 import { syncAccess } from "./accessSync";
+import { runRequestedCompaction, scheduleAutoCompact } from "./autoCompactRun";
+import type { Attachment } from "./compose";
 import { browserGrantId, parseBrowserGrants, parseGrants } from "./grants";
 import { linkWaitEnded } from "./host";
 import { autoAnswer, type PermissionMode } from "./permissions";
@@ -129,20 +131,46 @@ function clearFollowUpQuestion(request: PermissionRequest) {
   dropQuestionDraft(request);
 }
 
+function followUpPrompt(batch: FollowUpQuestion[]): { text: string; attachments: Attachment[] } {
+  const attachments: Attachment[] = [];
+  let images = 0;
+  const answers = batch.map((entry) => {
+    const answer = entry.answer!;
+    const parts = [answer.text];
+    for (const attachment of answer.attachments) {
+      if (attachment.kind === "text") {
+        parts.push(`Pasted text:\n${attachment.text}`);
+      } else if (attachment.kind === "file") {
+        if (attachment.path) {
+          parts.push(`Attached file \`${attachment.name}\`: ${attachment.path}`);
+          attachments.push(attachment);
+        } else if (attachment.text !== undefined) {
+          parts.push(`Attached file \`${attachment.name}\`:\n${attachment.text}`);
+        }
+      } else {
+        parts.push(`Attached image ${++images}: ${attachment.name}`);
+        attachments.push(attachment);
+      }
+    }
+    return parts.filter(Boolean).join("\n");
+  });
+  const text =
+    batch.length === 1
+      ? answers[0]!
+      : batch
+          .map(
+            (entry, index) =>
+              `${entry.request.question?.text ?? entry.request.title} [${entry.id}]: ${answers[index]}`,
+          )
+          .join("\n");
+  return { text, attachments };
+}
+
 function sendFollowUpBatch(sessionId: string) {
   const thread = get().threads[sessionId];
   const batch = thread?.followUpBatch;
   if (!batch?.length || batch.some((entry) => !entry.answer)) return;
-  const text =
-    batch.length === 1
-      ? batch[0]!.answer!.text
-      : batch
-          .map(
-            (entry) =>
-              `${entry.request.question?.text ?? entry.request.title} [${entry.id}]: ${entry.answer!.text}`,
-          )
-          .join("\n");
-  const attachments = batch.flatMap((entry) => entry.answer!.attachments);
+  const { text, attachments } = followUpPrompt(batch);
   const deliveryId = thread?.followUpDeliveryId;
   updateThread(sessionId, (t) => ({
     ...t,
@@ -221,6 +249,12 @@ export function answerPermission(request: PermissionRequest, option: PermissionO
     } else {
       clearFollowUpQuestion(request);
       settleLine(request, "Dismissed the question", false);
+      void runRequestedCompaction(request.sessionId)
+        .catch(() => undefined)
+        .then(() => {
+          void startQueuedPrompt(request.sessionId);
+          scheduleAutoCompact(request.sessionId);
+        });
     }
     return;
   }
@@ -545,9 +579,11 @@ export function answerQuestion(request: PermissionRequest, choice: QuestionChoic
   if (!shaped) return false;
   if (isFollowUpQuestion(request)) {
     if (refuseAway(request.sessionId)) return false;
-    if (!answerFollowUp(request, { text: shaped.answer, attachments: [...choice.attachments] })) {
+    const answer = { text: shaped.answer, attachments: [...choice.attachments] };
+    if (!answerFollowUp(request, answer)) {
       clearFollowUpQuestion(request);
-      void runPrompt(request.sessionId, shaped.answer, { links: [], attachments: [...choice.attachments] });
+      const { text, attachments } = followUpPrompt([{ id: "0", request, answer }]);
+      void runPrompt(request.sessionId, text, { links: [], attachments });
     }
     const said = [shaped.answer, shaped.files.length ? plural(shaped.files.length, "file") : ""]
       .filter(Boolean)

@@ -4,6 +4,7 @@ import { MockTransport } from "../acp/mock";
 import type { TransportEvent } from "../acp/transport";
 import { Method, type PermissionRequest, parsePermissionRequest, permissionCancelled } from "../acp/types";
 import { answerPermission, answerQuestion } from "./approvals";
+import { requestCompaction, runRequestedCompaction } from "./autoCompactRun";
 import { runPrompt } from "./promptRun";
 import { configureQueuedPromptReceipts } from "./queuedPromptReceipt";
 import { connect, resetForTests, selectThread, statusOf, updateThread, useApp } from "./store";
@@ -118,7 +119,15 @@ class RecordingTransport extends MockTransport {
           name,
           kind: "allow_once",
         })),
-        _meta: { rustcode: { kind: "question", version: 2, step: index + 1, steps: prompts.length } },
+        _meta: {
+          rustcode: {
+            kind: "question",
+            version: 2,
+            step: index + 1,
+            steps: prompts.length,
+            answerKinds: ["options", "text", "attachments"],
+          },
+        },
       },
     }));
     this.emit?.({
@@ -243,6 +252,147 @@ test("a follow-up batch asks each question in order and sends one combined promp
   expect(prompts).toHaveLength(2);
   const blocks = (prompts[1]!.params as JsonObject).prompt as { text?: string }[];
   expect(blocks[0]?.text).toBe("Database? [database]: SQLite\nTests? [tests]: Yes");
+});
+
+test("a follow-up batch keeps each attached answer with its question", async () => {
+  let count = 0;
+  let sent!: () => void;
+  const nextPrompt = new Promise<void>((resolve) => {
+    sent = resolve;
+  });
+  const transport = new RecordingTransport((sessionId) => {
+    if (++count === 1) transport.batch(sessionId);
+    else sent();
+  });
+  const id = await readyThread(transport);
+  await runPrompt(id, "continue");
+  const first = useApp.getState().threads[id]!.followUpQuestion!;
+  expect(
+    answerQuestion(first, {
+      options: [],
+      text: "",
+      attachments: [
+        { id: "paste", kind: "text", text: "first paste", at: 0 },
+        { id: "file1", kind: "file", name: "same.txt", text: "first file" },
+        { id: "image1", kind: "image", name: "schema.png", mimeType: "image/png", data: "Zmlyc3Q=" },
+      ],
+    }),
+  ).toBe(true);
+  const second = useApp.getState().threads[id]!.followUpQuestion!;
+  expect(
+    answerQuestion(second, {
+      options: [second.options[0]!],
+      text: "",
+      attachments: [
+        { id: "file2", kind: "file", name: "same.txt", text: "second file" },
+        { id: "image2", kind: "image", name: "tests.png", mimeType: "image/png", data: "c2Vjb25k" },
+      ],
+    }),
+  ).toBe(true);
+  await nextPrompt;
+  const prompts = transport.sent.filter((message) => message.method === Method.sessionPrompt);
+  expect(prompts).toHaveLength(2);
+  const blocks = (prompts[1]!.params as JsonObject).prompt as {
+    type: string;
+    text?: string;
+    data?: string;
+  }[];
+  expect(blocks[0]?.text).toBe(
+    "Database? [database]: Pasted text:\nfirst paste\nAttached file `same.txt`:\nfirst file\nAttached image 1: schema.png\n" +
+      "Tests? [tests]: Yes\nAttached file `same.txt`:\nsecond file\nAttached image 2: tests.png",
+  );
+  expect(blocks.filter((block) => block.type === "image").map((block) => block.data)).toEqual([
+    "Zmlyc3Q=",
+    "c2Vjb25k",
+  ]);
+});
+
+test("queued prompts wait until a follow-up batch is answered", async () => {
+  let count = 0;
+  let sent!: () => void;
+  const allPrompts = new Promise<void>((resolve) => {
+    sent = resolve;
+  });
+  const transport = new RecordingTransport((sessionId) => {
+    count++;
+    if (count === 1) {
+      updateThread(sessionId, (thread) => ({
+        ...thread,
+        queue: [
+          { id: "queued-before-question", text: "A queued message", extras: { links: [], attachments: [] } },
+        ],
+      }));
+      transport.batch(sessionId);
+    } else if (count === 3) sent();
+  });
+  const id = await readyThread(transport);
+  await runPrompt(id, "continue");
+  expect(count).toBe(1);
+  const first = useApp.getState().threads[id]!.followUpQuestion!;
+  expect(first.question?.text).toBe("Database?");
+  expect(answerQuestion(first, { options: [first.options[1]!], text: "", attachments: [] })).toBe(true);
+  const second = useApp.getState().threads[id]!.followUpQuestion!;
+  expect(answerQuestion(second, { options: [second.options[0]!], text: "", attachments: [] })).toBe(true);
+  await allPrompts;
+  const prompts = transport.sent.filter((message) => message.method === Method.sessionPrompt);
+  expect(prompts).toHaveLength(3);
+  expect(
+    prompts.map((message) => ((message.params as JsonObject).prompt as { text?: string }[])[0]?.text),
+  ).toEqual(["continue", "A queued message", "Database? [database]: SQLite\nTests? [tests]: Yes"]);
+});
+
+test("dismissing a follow-up lets a queued prompt continue", async () => {
+  let count = 0;
+  let sent!: () => void;
+  const nextPrompt = new Promise<void>((resolve) => {
+    sent = resolve;
+  });
+  const transport = new RecordingTransport((sessionId) => {
+    if (++count === 1) {
+      updateThread(sessionId, (thread) => ({
+        ...thread,
+        queue: [
+          { id: "queued-before-dismissal", text: "A queued message", extras: { links: [], attachments: [] } },
+        ],
+      }));
+      transport.batch(sessionId);
+    } else sent();
+  });
+  const id = await readyThread(transport);
+  await runPrompt(id, "continue");
+  expect(count).toBe(1);
+  const question = useApp.getState().threads[id]!.followUpQuestion!;
+  answerPermission(question, null);
+  await nextPrompt;
+  const prompts = transport.sent.filter((message) => message.method === Method.sessionPrompt);
+  expect(prompts).toHaveLength(2);
+  expect(((prompts[1]!.params as JsonObject).prompt as { text?: string }[])[0]?.text).toBe(
+    "A queued message",
+  );
+});
+
+test("requested compaction waits for a follow-up to be dismissed", async () => {
+  let count = 0;
+  let sent!: () => void;
+  const nextPrompt = new Promise<void>((resolve) => {
+    sent = resolve;
+  });
+  const transport = new RecordingTransport((sessionId) => {
+    if (++count === 1) transport.batch(sessionId);
+    else sent();
+  });
+  const id = await readyThread(transport);
+  await runPrompt(id, "continue");
+  expect(requestCompaction(id, false)).toBe(true);
+  await runRequestedCompaction(id);
+  expect(count).toBe(1);
+  const question = useApp.getState().threads[id]!.followUpQuestion!;
+  expect(question.question?.text).toBe("Database?");
+  answerPermission(question, null);
+  await nextPrompt;
+  const prompts = transport.sent.filter((message) => message.method === Method.sessionPrompt);
+  expect(prompts).toHaveLength(2);
+  expect(((prompts[1]!.params as JsonObject).prompt as { text?: string }[])[0]?.text).toBe("/compact");
 });
 
 test("a follow-up uses the batch's stable receipt when the server supports it", async () => {

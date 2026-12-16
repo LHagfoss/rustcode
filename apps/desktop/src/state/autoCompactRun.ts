@@ -183,7 +183,7 @@ function autoCompactInput(s: AppState, id: string, now: number) {
     status: statusOf(s, id),
     running: isRunning(thread),
     queued: thread?.queue.length ?? 0,
-    approvals: thread?.permissions.length ?? 0,
+    approvals: (thread?.permissions.length ?? 0) + (thread?.followUpQuestion ? 1 : 0),
     limitWaiting: s.limitWaits[id] !== undefined || s.internetWaits[id] !== undefined,
     snoozed: id in s.snoozed,
     typing: !!s.queuedEdits[id] || !!s.drafts[id]?.trim() || hasExtras(s.extras[id]),
@@ -274,7 +274,7 @@ export function requestCompaction(id: string, resume: boolean): boolean {
 
 export async function runRequestedCompaction(id: string): Promise<void> {
   const resume = requestedCompactions.get(id);
-  if (resume === undefined || isRunning(get().threads[id])) return;
+  if (resume === undefined || isRunning(get().threads[id]) || get().threads[id]?.followUpQuestion) return;
   requestedCompactions.delete(id);
   requestedCompactionsRunning.add(id);
   clearAutoCompactTimer(id);
