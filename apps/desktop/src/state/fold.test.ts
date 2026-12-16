@@ -582,8 +582,10 @@ describe("status groups", () => {
     expect(closed[0]).toMatchObject({ key: "statuses-s", statusGroup: { count: 3, open: false } });
 
     const opened = groupStatuses(rowsOf(event("s"), move("h"), info("n")), new Set(["statuses-s"]));
-    expect(opened.map((row) => row.key)).toEqual(["statuses-s", "s", "h", "n"]);
-    expect(opened[0]).toMatchObject({ statusGroup: { count: 3, open: true } });
+    expect(opened.map((row) => row.key)).toEqual(["statuses-s"]);
+    expect(opened[0]).toMatchObject({
+      statusGroup: { count: 3, open: true, items: [event("s"), move("h"), info("n")] },
+    });
   });
 
   test("any other row between status dividers keeps them apart", () => {

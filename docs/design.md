@@ -1284,7 +1284,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Full access ×6`), and any other notice keeps its own line and the order it
   came in (`state/fold.ts` `collapseNotices`). Adjacent quiet status dividers
   (a switch, a handoff, an info notice) fold into one `N status updates` bar
-  that opens to show each line; any other row between them keeps them apart
+  that opens to a compact panel of updates; any other row between them keeps them apart
   (`state/fold.ts` `groupStatuses`).
   Nothing else in a turn draws actions: an intermediate reply, a thought and a
   tool row only narrate what the turn does, and none of them holds room for a

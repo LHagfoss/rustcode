@@ -49,7 +49,7 @@ export function handoffTooltip(item: HandoffItem, harnessName: (id: string) => s
   return detail;
 }
 
-export function HandoffRow({ item }: { item: HandoffItem }) {
+export function HandoffRow({ item, compact }: { item: HandoffItem; compact?: boolean }) {
   const harnesses = useApp((s) => s.harnesses?.harnesses);
   const harnessName = (id: string) => harnesses?.find((h) => h.id === id)?.name ?? id;
   const movedMachine = !!(item.fromMachine && item.toMachine);
@@ -65,73 +65,77 @@ export function HandoffRow({ item }: { item: HandoffItem }) {
     item.fromEffort && item.effort && item.fromEffort !== item.effort ? item.fromEffort : undefined;
   const effortAfter = fromEffort ? item.effort : undefined;
 
+  const body = (
+    <Tooltip label={handoffTooltip(item, harnessName)}>
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap">
+        {movedMachine && (
+          <>
+            <span className="min-w-0 truncate">{item.fromMachine}</span>
+            <ArrowRight size={12} className="shrink-0 text-fg-faint" />
+            <span className="min-w-0 truncate text-fg">{item.toMachine}</span>
+          </>
+        )}
+        {movedMachine && (showHarnessTransition || showAccountTransition) && <Dot />}
+        {onlyAccountsSwitched && (
+          <>
+            <HarnessBadge id={item.from} name={harnessName(item.from)} />
+            <span className="shrink-0">switched accounts</span>
+          </>
+        )}
+        {showHarnessTransition && (
+          <>
+            <HarnessBadge id={item.from} name={harnessName(item.from)} />
+            <ArrowRight size={12} className="shrink-0 text-fg-faint" />
+            <HarnessBadge id={item.to} name={harnessName(item.to)} current />
+          </>
+        )}
+        {showAccountTransition && (
+          <>
+            <HarnessBadge id={item.from} name={harnessName(item.from)} />
+            <Dot />
+            <span className="min-w-0 truncate">{item.fromAccount ?? "Default"}</span>
+            <ArrowRight size={12} className="shrink-0 text-fg-faint" />
+            <span className="min-w-0 truncate text-fg">{item.toAccount ?? "Default"}</span>
+          </>
+        )}
+        {fromModel && modelAfter ? (
+          <>
+            <Dot />
+            <span className="min-w-0 truncate">{modelName(fromModel)}</span>
+            <ArrowRight size={12} className="shrink-0 text-fg-faint" />
+            <span className="min-w-0 truncate text-fg">{modelName(modelAfter)}</span>
+          </>
+        ) : (
+          !hasModelChoice &&
+          item.model && (
+            <>
+              <Dot />
+              <span className="min-w-0 truncate">{modelName(item.model)}</span>
+            </>
+          )
+        )}
+        {fromEffort && effortAfter && (
+          <>
+            <Dot />
+            <span className="shrink-0">{effortLabel(fromEffort)}</span>
+            <ArrowRight size={12} className="shrink-0 text-fg-faint" />
+            <span className="shrink-0 text-fg">{effortLabel(effortAfter)}</span>
+          </>
+        )}
+        {item.resumedNative && (
+          <>
+            <Dot />
+            <span className="shrink-0 text-fg-faint">resumed</span>
+          </>
+        )}
+      </span>
+    </Tooltip>
+  );
+  if (compact) return body;
   return (
     <div className="flex min-w-0 items-center gap-3 py-1 text-caption text-fg-muted" role="separator">
       <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
-      <Tooltip label={handoffTooltip(item, harnessName)}>
-        <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap">
-          {movedMachine && (
-            <>
-              <span className="min-w-0 truncate">{item.fromMachine}</span>
-              <ArrowRight size={12} className="shrink-0 text-fg-faint" />
-              <span className="min-w-0 truncate text-fg">{item.toMachine}</span>
-            </>
-          )}
-          {movedMachine && (showHarnessTransition || showAccountTransition) && <Dot />}
-          {onlyAccountsSwitched && (
-            <>
-              <HarnessBadge id={item.from} name={harnessName(item.from)} />
-              <span className="shrink-0">switched accounts</span>
-            </>
-          )}
-          {showHarnessTransition && (
-            <>
-              <HarnessBadge id={item.from} name={harnessName(item.from)} />
-              <ArrowRight size={12} className="shrink-0 text-fg-faint" />
-              <HarnessBadge id={item.to} name={harnessName(item.to)} current />
-            </>
-          )}
-          {showAccountTransition && (
-            <>
-              <HarnessBadge id={item.from} name={harnessName(item.from)} />
-              <Dot />
-              <span className="min-w-0 truncate">{item.fromAccount ?? "Default"}</span>
-              <ArrowRight size={12} className="shrink-0 text-fg-faint" />
-              <span className="min-w-0 truncate text-fg">{item.toAccount ?? "Default"}</span>
-            </>
-          )}
-          {fromModel && modelAfter ? (
-            <>
-              <Dot />
-              <span className="min-w-0 truncate">{modelName(fromModel)}</span>
-              <ArrowRight size={12} className="shrink-0 text-fg-faint" />
-              <span className="min-w-0 truncate text-fg">{modelName(modelAfter)}</span>
-            </>
-          ) : (
-            !hasModelChoice &&
-            item.model && (
-              <>
-                <Dot />
-                <span className="min-w-0 truncate">{modelName(item.model)}</span>
-              </>
-            )
-          )}
-          {fromEffort && effortAfter && (
-            <>
-              <Dot />
-              <span className="shrink-0">{effortLabel(fromEffort)}</span>
-              <ArrowRight size={12} className="shrink-0 text-fg-faint" />
-              <span className="shrink-0 text-fg">{effortLabel(effortAfter)}</span>
-            </>
-          )}
-          {item.resumedNative && (
-            <>
-              <Dot />
-              <span className="shrink-0 text-fg-faint">resumed</span>
-            </>
-          )}
-        </span>
-      </Tooltip>
+      {body}
       <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
     </div>
   );

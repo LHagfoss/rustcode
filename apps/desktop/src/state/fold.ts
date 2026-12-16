@@ -608,6 +608,7 @@ export function collapseNotices<T extends { key: string; item?: TranscriptItem; 
 export interface StatusGroup {
   count: number;
   open: boolean;
+  items: TranscriptItem[];
 }
 
 export interface StatusGroupRowShape {
@@ -650,8 +651,14 @@ export function groupStatuses<T extends { key: string; item?: TranscriptItem; in
     }
     const key = `statuses-${first.key}`;
     const expanded = open.has(key);
-    out.push({ key, statusGroup: { count: run.length, open: expanded } });
-    if (expanded) out.push(...run);
+    out.push({
+      key,
+      statusGroup: {
+        count: run.length,
+        open: expanded,
+        items: run.map((r) => r.item!),
+      },
+    });
     i = j;
   }
   return out;

@@ -1,3 +1,4 @@
+import { StatusGroupRow } from "./StatusGroupRow";
 // The virtualized transcript. Rows are measured as they render; the view
 // stays pinned to the bottom while the reply streams unless the reader has
 // scrolled up, and a "Latest" button brings them back.
@@ -92,7 +93,6 @@ import {
   HandoffRow,
   NoticeRow,
   QuestionRow,
-  StatusGroupRow,
   SwitchRow,
   ThoughtRow,
   ToolGroupRow,
@@ -1214,7 +1214,11 @@ function TranscriptInner({
                         />
                       )}
                       {row.statusGroup ? (
-                        <StatusGroupRow group={row.statusGroup} onToggle={() => toggleFold(row.key)} />
+                        <StatusGroupRow
+                          group={row.statusGroup}
+                          onToggle={() => toggleFold(row.key)}
+                          cwd={thread.cwd}
+                        />
                       ) : row.approval ? (
                         <ApprovalRow
                           request={row.approval}
