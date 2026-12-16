@@ -53,8 +53,8 @@ pub(crate) const MAX_QUEUED_PROMPTS: usize = 16;
 /// answering one in the app does not clear another device's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PendingKey {
-    Approval(String),
-    Question(String),
+    Approval(String, u64),
+    Question(String, u64),
 }
 
 /// Where one recorded tool call lives in the mirror's history.
@@ -92,6 +92,7 @@ struct LiveTurn {
 /// on. `reply` answers the harness; the device's answer goes here.
 struct PendingQuestion {
     question_id: String,
+    registration: u64,
     prompt: QuestionPrompt,
     options: Vec<(String, String)>, // permission option id, label
     reply: oneshot::Sender<RequestPermissionResponse>,
@@ -100,6 +101,7 @@ struct PendingQuestion {
 /// An approval the harness asked for through a permission request.
 struct PendingApproval {
     batch_id: String,
+    registration: u64,
     tool_name: String,
     summary: String,
     details: String,
@@ -124,6 +126,7 @@ struct Mirror {
     /// wait at once, and answering one must not drop the other.
     approvals: Vec<PendingApproval>,
     questions: Vec<PendingQuestion>,
+    next_permission: u64,
     /// Whether this harness takes a message mid-turn (`_meta.rustcode.steer`).
     can_steer: bool,
     /// Bumped whenever a message is rewritten in place, so a client can tell
@@ -686,6 +689,11 @@ impl HarnessMirror {
     ) -> (PendingKey, oneshot::Receiver<RequestPermissionResponse>) {
         let (sender, receiver) = oneshot::channel();
         let mut state = self.lock();
+        state.next_permission = state
+            .next_permission
+            .checked_add(1)
+            .expect("permission registration overflow");
+        let registration = state.next_permission;
         let key = if let Some(prompt) = question_prompt(request) {
             let question_id = format!("harness-question-{}", request.tool_call.tool_call_id.0);
             state
@@ -693,6 +701,7 @@ impl HarnessMirror {
                 .retain(|question| question.question_id != question_id);
             state.questions.push(PendingQuestion {
                 question_id: question_id.clone(),
+                registration,
                 prompt,
                 options: request
                     .options
@@ -701,7 +710,7 @@ impl HarnessMirror {
                     .collect(),
                 reply: sender,
             });
-            PendingKey::Question(question_id)
+            PendingKey::Question(question_id, registration)
         } else {
             let batch_id = format!("harness-approval-{}", request.tool_call.tool_call_id.0);
             let title = request
@@ -722,6 +731,7 @@ impl HarnessMirror {
                 .retain(|approval| approval.batch_id != batch_id);
             state.approvals.push(PendingApproval {
                 batch_id: batch_id.clone(),
+                registration,
                 tool_name: request
                     .tool_call
                     .fields
@@ -737,7 +747,7 @@ impl HarnessMirror {
                     .collect(),
                 reply: sender,
             });
-            PendingKey::Approval(batch_id)
+            PendingKey::Approval(batch_id, registration)
         };
         state.touch();
         (key, receiver)
@@ -749,15 +759,15 @@ impl HarnessMirror {
         let mut state = self.lock();
         let before = state.approvals.len() + state.questions.len();
         match key {
-            PendingKey::Approval(batch_id) => {
-                state
-                    .approvals
-                    .retain(|approval| approval.batch_id != *batch_id);
+            PendingKey::Approval(batch_id, registration) => {
+                state.approvals.retain(|approval| {
+                    approval.batch_id != *batch_id || approval.registration != *registration
+                });
             }
-            PendingKey::Question(question_id) => {
-                state
-                    .questions
-                    .retain(|question| question.question_id != *question_id);
+            PendingKey::Question(question_id, registration) => {
+                state.questions.retain(|question| {
+                    question.question_id != *question_id || question.registration != *registration
+                });
             }
         }
         if state.approvals.len() + state.questions.len() != before {
@@ -1583,7 +1593,9 @@ mod tests {
             answered.outcome,
             RequestPermissionOutcome::Selected(selected) if selected.option_id.0.as_ref() == "deny"
         ));
-        assert!(second_key == PendingKey::Approval("harness-approval-call-2".to_owned()));
+        assert!(
+            matches!(second_key, PendingKey::Approval(id, _) if id == "harness-approval-call-2")
+        );
     }
 
     /// Text that arrived before the turn was known grew no turn: it is kept as

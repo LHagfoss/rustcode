@@ -1873,7 +1873,14 @@ async fn relay(
                 }
                 last_was_message = false;
                 let (reply, answer) = oneshot::channel();
-                if out.send(Output::Permission { request, reply }).is_err() {
+                if out
+                    .send(Output::Permission {
+                        request,
+                        reply,
+                        cancellation: None,
+                    })
+                    .is_err()
+                {
                     let response =
                         RequestPermissionResponse::new(RequestPermissionOutcome::Cancelled);
                     peer.respond(

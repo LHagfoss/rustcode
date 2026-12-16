@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import type { JsonObject } from "../acp/jsonrpc";
 import { MockTransport } from "../acp/mock";
 import type { TransportEvent } from "../acp/transport";
-import { Method, type PermissionRequest, permissionCancelled } from "../acp/types";
+import { Method, type PermissionRequest, parsePermissionRequest, permissionCancelled } from "../acp/types";
 import { answerPermission, answerQuestion } from "./approvals";
 import { runPrompt } from "./promptRun";
 import { configureQueuedPromptReceipts } from "./queuedPromptReceipt";
@@ -13,11 +13,23 @@ import { connectionForThread } from "./threadMachines";
 
 afterEach(() => resetForTests());
 
+test("the async follow-up marker survives permission parsing", () => {
+  const parsed = parsePermissionRequest(1, {
+    sessionId: "thread",
+    toolCall: { toolCallId: "question:m1:0", title: "Choose", rawInput: { question: "Choose" } },
+    options: [],
+    _meta: { rustcode: { kind: "question", version: 2, asyncFollowUp: true } },
+  });
+  expect(parsed?.asyncFollowUp).toBe(true);
+  expect(parsed?.question?.text).toBe("Choose");
+});
+
 function sampleQuestion(sessionId: string, rpcId = 42): PermissionRequest {
   return {
     rpcId,
     sessionId,
     toolCallId: "m_async:0",
+    asyncFollowUp: true,
     title: "What should MR 5 cover?",
     options: [
       { id: "question_option_0", name: "Load roles and check picker", kind: "allow_once" },
@@ -440,4 +452,33 @@ test("only completed turns preserve questions as follow-ups, never approvals or 
   const kept = finishTurn({ ...base, permissions: [question] }, "completed");
   expect(kept.followUpQuestion?.rpcId).toBe(11);
   expect(beginTurn(kept, "manual reply").followUpQuestion).toBeUndefined();
+});
+
+test("a completed foreground turn leaves a background permission answerable", () => {
+  const id = "background-question";
+  const question = { ...sampleQuestion(id), asyncFollowUp: false };
+  const base = beginTurn(finishLoad(emptyThread(id, "/")), "hi");
+  const finished = finishTurn({ ...base, waiting: 1, permissions: [question] }, "completed");
+  expect(finished.permissions).toEqual([question]);
+  expect(finished.followUpQuestion).toBeUndefined();
+});
+
+test("finishing a prompt does not cancel a background question", async () => {
+  let targetId = "";
+  let injected = false;
+  const transport = new RecordingTransport((sessionId) => {
+    if (injected || !targetId || sessionId !== targetId) return;
+    injected = true;
+    const request = { ...sampleQuestion(targetId, 101), asyncFollowUp: false };
+    updateThread(targetId, (thread) => ({ ...thread, waiting: 1, permissions: [request] }));
+  });
+  await connect(transport);
+  await until(() => useApp.getState().engine.phase === "ready" && useApp.getState().sessions.length > 0);
+  targetId = useApp.getState().sessions[0]!.id;
+  selectThread(targetId);
+  await until(() => useApp.getState().threads[targetId]?.load.phase === "loaded");
+  expect(await runPrompt(targetId, "continue")).toBe("completed");
+  expect(transport.sent.some((message) => message.id === 101 && "result" in message)).toBe(false);
+  expect(useApp.getState().threads[targetId]?.permissions.map((request) => request.rpcId)).toEqual([101]);
+  expect(useApp.getState().threads[targetId]?.followUpQuestion).toBeUndefined();
 });

@@ -71,3 +71,70 @@ async fn completed_turn_retains_questions_from_distinct_items_in_order() {
         "question:m2:0"
     );
 }
+
+#[tokio::test]
+async fn registered_permission_can_forward_its_answer_after_completion_starts() {
+    use agent_client_protocol::schema::v1::{
+        RequestPermissionOutcome, RequestPermissionResponse, SelectedPermissionOutcome,
+    };
+    let ((peer, _our_incoming), (_theirs, _their_incoming)) = pipe();
+    let (waiter, _ended) = oneshot::channel();
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let state = Arc::new(Mutex::new(State {
+        codex_thread_id: Some("thr_1".to_owned()),
+        turn_id: Some("turn_1".to_owned()),
+        waiter: Some(waiter),
+        async_question_cancel: cancel.clone(),
+        ..State::default()
+    }));
+    let batch = questions::async_question_batch(
+        &state,
+        "item/completed",
+        &json!({
+            "threadId": "thr_1", "turnId": "turn_1", "item": {
+                "type": "agentMessage", "id": "m1", "text": "Choose",
+                "questions": [{"id": "q1", "title": "Choose", "options": ["One", "Two"]}]
+            }
+        }),
+    )
+    .unwrap();
+    lock(&state).pending_async_questions.push(batch.clone());
+    let (out, mut outputs) = mpsc::unbounded_channel();
+    let mut task = Box::pin(questions::ask_async_user(
+        peer,
+        Arc::clone(&state),
+        out,
+        batch,
+        cancel.clone(),
+    ));
+    std::future::poll_fn(|cx| {
+        assert!(std::future::Future::poll(task.as_mut(), cx).is_pending());
+        std::task::Poll::Ready(())
+    })
+    .await;
+    let Output::Permission {
+        reply,
+        cancellation: Some(cancellation),
+        ..
+    } = outputs.try_recv().unwrap()
+    else {
+        panic!("expected a cancellable question");
+    };
+    cancellation.registered.send(()).unwrap();
+    cancel.cancel();
+    std::future::poll_fn(|cx| {
+        assert!(std::future::Future::poll(task.as_mut(), cx).is_pending());
+        std::task::Poll::Ready(())
+    })
+    .await;
+    reply
+        .send(RequestPermissionResponse::new(
+            RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new("question_option_1")),
+        ))
+        .unwrap();
+    task.await;
+    assert_eq!(
+        lock(&state).pending_async_questions[0].answers[0].as_deref(),
+        Some("Two")
+    );
+}

@@ -1013,6 +1013,7 @@ export interface PermissionRequest {
   input?: Json;
   options: PermissionOption[];
   question?: Question;
+  asyncFollowUp?: boolean;
   /** `destination` is the dotenv file the value is saved to; `env` passes it to the thread's later commands. */
   secret?: { name: string; reason: string; destination?: string; env: boolean; url?: string };
   diffs: FileDiff[];
@@ -1070,6 +1071,7 @@ export function parsePermissionRequest(rpcId: number | string, params: JsonObjec
           }
         : undefined,
     question,
+    asyncFollowUp: bool(meta?.asyncFollowUp),
     diffs: parseDiffs(toolCall.content),
   };
 }

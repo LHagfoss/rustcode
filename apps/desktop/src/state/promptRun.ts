@@ -484,7 +484,10 @@ export async function runPrompt(
     failure = readableTurnError(failure, contextPercent(useApp.getState().threads[id]?.usage));
   // A Stop in flight ends with the turn it stopped, and says how it ended.
   settleStop(id, "ended", outcome);
-  const pendingPermissions = useApp.getState().threads[id]?.permissions ?? [];
+  const endingThread = useApp.getState().threads[id];
+  const pendingPermissions = (endingThread?.permissions ?? []).filter(
+    (request) => outcome !== "completed" || !endingThread?.waiting || request.asyncFollowUp,
+  );
   if (pendingPermissions.length) {
     const activeConn = connectionForThread(id);
     if (activeConn) {
@@ -494,7 +497,7 @@ export async function runPrompt(
         } catch {}
       }
     }
-    linkWaitEnded(id);
+    if (pendingPermissions.length === endingThread?.permissions.length) linkWaitEnded(id);
   }
   const finishedAt = Date.now();
   updateThread(id, (t) => ({

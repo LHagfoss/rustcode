@@ -7,9 +7,20 @@ use agent_client_protocol::schema::v1::{
 };
 
 use crate::harness::session::{ClientSink, PermissionFuture};
-use crate::remote::harness::HarnessMirror;
+use crate::remote::harness::{HarnessMirror, PendingKey};
 
 use super::manager::RemoteManager;
+
+struct PendingPermission {
+    mirror: Arc<HarnessMirror>,
+    key: PendingKey,
+}
+
+impl Drop for PendingPermission {
+    fn drop(&mut self) {
+        self.mirror.end_permission(&self.key);
+    }
+}
 
 /// A thread's sink, with the mirror fed first: every update the harness sends
 /// is what a device sees, and a permission request is offered to devices
@@ -68,15 +79,14 @@ pub(super) fn bridge_permission(
     // Registered before the future is polled: a device can see the request
     // even if whoever awaits this one is busy for a moment.
     let (key, mut from_device) = mirror.begin_permission(&request);
+    // Only this request leaves the offer; another harness request
+    // waiting beside it keeps its own card and its own answer.
+    let pending = PendingPermission { mirror, key };
     Box::pin(async move {
+        let _pending = pending;
         let mut from_app = inner.request_permission(request);
         tokio::select! {
-            answer = &mut from_app => {
-                // Only this request leaves the offer; another harness request
-                // waiting beside it keeps its own card and its own answer.
-                mirror.end_permission(&key);
-                answer
-            }
+            answer = &mut from_app => answer,
             // A device answered first. The app's card stays until the turn
             // ends, when the app drops its pending permissions.
             answer = &mut from_device => answer.unwrap_or_else(|_| {

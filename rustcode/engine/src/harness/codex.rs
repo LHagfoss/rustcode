@@ -1882,7 +1882,13 @@ async fn relay(
                     }
                     Elicitation::Ask(request) => {
                         let (reply, answer) = oneshot::channel();
-                        let asked = out.send(Output::Permission { request, reply }).is_ok();
+                        let asked = out
+                            .send(Output::Permission {
+                                request,
+                                reply,
+                                cancellation: None,
+                            })
+                            .is_ok();
                         let peer = Arc::clone(&peer);
                         tokio::spawn(async move {
                             let selected = match answer.await.map(|response| response.outcome) {
@@ -1902,7 +1908,13 @@ async fn relay(
                     continue;
                 };
                 let (reply, answer) = oneshot::channel();
-                let asked = out.send(Output::Permission { request, reply }).is_ok();
+                let asked = out
+                    .send(Output::Permission {
+                        request,
+                        reply,
+                        cancellation: None,
+                    })
+                    .is_ok();
                 let peer = Arc::clone(&peer);
                 tokio::spawn(async move {
                     let outcome = if asked {

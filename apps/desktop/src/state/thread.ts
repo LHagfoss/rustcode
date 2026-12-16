@@ -1119,8 +1119,12 @@ export function finishTurn(
         : items;
   const followUpQuestion =
     outcome === "completed" && !quiet
-      ? (state.followUpQuestion ?? state.permissions.find((p) => p.question))
+      ? (state.followUpQuestion ?? state.permissions.find((p) => p.question && p.asyncFollowUp))
       : undefined;
+  const permissions =
+    outcome === "completed" && state.waiting
+      ? state.permissions.filter((request) => !request.asyncFollowUp)
+      : [];
   return {
     ...endTurn(state),
     // A turn that completed runs the queue on (store.ts `runPrompt`); one the user stopped, or that
@@ -1128,7 +1132,7 @@ export function finishTurn(
     // starts as soon as the stop lands.
     queueHeld: holdsQueue(outcome) && state.queue.length && !state.queue[0]?.restart ? true : undefined,
     pendingTurn: undefined,
-    permissions: [],
+    permissions,
     followUpQuestion,
     followUpBatch: outcome === "completed" && !quiet ? state.followUpBatch : undefined,
     followUpDeliveryId: outcome === "completed" && !quiet ? state.followUpDeliveryId : undefined,

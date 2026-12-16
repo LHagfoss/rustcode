@@ -3,7 +3,7 @@
 //! `questions`, surfaced through RustCode's question card (`acp/questions.rs`).
 
 use super::super::rpc::{RpcError, RpcPeer};
-use super::super::session::{Output, OutputSender};
+use super::super::session::{Output, OutputSender, PermissionCancellation};
 use super::{STEER_TIMEOUT, State, is_agent_thread, lock, str_field};
 use crate::controller::{QuestionPrompt, QuestionReply};
 use serde_json::{Value, json};
@@ -115,7 +115,14 @@ pub(super) async fn ask_user(peer: Arc<RpcPeer>, out: OutputSender, id: Value, p
             questions.len(),
         );
         let (reply, answer) = oneshot::channel();
-        let reply = if out.send(Output::Permission { request, reply }).is_ok() {
+        let reply = if out
+            .send(Output::Permission {
+                request,
+                reply,
+                cancellation: None,
+            })
+            .is_ok()
+        {
             answer
                 .await
                 .ok()
@@ -260,7 +267,7 @@ pub(super) async fn ask_async_user(
 ) {
     let mut answers = Vec::with_capacity(batch.prompts.len());
     for (index, prompt) in batch.prompts.iter().enumerate() {
-        let request = crate::acp::questions::numbered(
+        let mut request = crate::acp::questions::numbered(
             crate::acp::questions::question_permission_request(
                 "",
                 &format!("{}:{index}", batch.item_id),
@@ -269,7 +276,16 @@ pub(super) async fn ask_async_user(
             index,
             batch.prompts.len(),
         );
-        let (reply, answer) = oneshot::channel();
+        if let Some(meta) = request
+            .meta
+            .as_mut()
+            .and_then(|meta| meta.get_mut("rustcode"))
+            .and_then(Value::as_object_mut)
+        {
+            meta.insert("asyncFollowUp".to_owned(), Value::Bool(true));
+        }
+        let (reply, mut answer) = oneshot::channel();
+        let (registered, mut registration) = oneshot::channel();
         let sent = {
             let guard = lock(&state);
             let active = !cancel.is_cancelled()
@@ -279,15 +295,32 @@ pub(super) async fn ask_async_user(
                     .turn_id
                     .as_deref()
                     .is_none_or(|id| id == batch.turn_id.as_str());
-            active && out.send(Output::Permission { request, reply }).is_ok()
+            active
+                && out
+                    .send(Output::Permission {
+                        request,
+                        reply,
+                        cancellation: Some(PermissionCancellation {
+                            cancel: cancel.clone(),
+                            registered,
+                        }),
+                    })
+                    .is_ok()
         };
         let reply = if sent {
             tokio::select! {
                 biased;
-                response = answer => response
+                response = &mut answer => response
                     .ok()
                     .map(|response| crate::acp::questions::question_reply(&response, prompt)),
-                () = cancel.cancelled() => None,
+                () = cancel.cancelled() => {
+                    registration.close();
+                    if registration.try_recv().is_ok() {
+                        answer.await.ok().map(|response| crate::acp::questions::question_reply(&response, prompt))
+                    } else {
+                        None
+                    }
+                },
             }
         } else {
             None

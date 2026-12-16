@@ -86,7 +86,8 @@ export function onSessionActivity(params: unknown) {
   const wokenEnd = state !== "running" && isRunning(before) && isWoken(before);
   updateThread(id, (t) => {
     if (state === "running") return { ...wakeTurn(t), waiting: background || undefined };
-    const ended = isRunning(t) && isWoken(t) ? finishTurn(t, "completed") : t;
+    const waiting = state === "waiting" ? background || undefined : undefined;
+    const ended = isRunning(t) && isWoken(t) ? finishTurn({ ...t, waiting }, "completed") : t;
     if (state === "waiting") return { ...ended, waiting: background || undefined };
     return { ...ended, waiting: undefined };
   });
