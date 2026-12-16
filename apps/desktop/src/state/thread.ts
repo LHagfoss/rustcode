@@ -923,10 +923,14 @@ function startTurn(state: ThreadState, kind: TurnKind, now: number, usage: TurnU
     turn: { kind, startedAt: now, usage },
     // A turn starts the queue: what a stopped turn held is running again.
     queueHeld: undefined,
-    followUpQuestion: undefined,
-    followUpBatch: undefined,
-    followUpDeliveryId: undefined,
-    questionAnswers: undefined,
+    ...(kind === "rejoined"
+      ? {}
+      : {
+          followUpQuestion: undefined,
+          followUpBatch: undefined,
+          followUpDeliveryId: undefined,
+          questionAnswers: undefined,
+        }),
     error: undefined,
     errorDetail: undefined,
   };
@@ -958,10 +962,6 @@ export function disconnectTurn(
       items: finishAllThoughts(settled.items, now),
       pendingTurn: undefined,
       permissions: [],
-      followUpQuestion: undefined,
-      followUpBatch: undefined,
-      followUpDeliveryId: undefined,
-      questionAnswers: undefined,
       enginePhase: undefined,
     },
     `Disconnected from ${machine ?? "the machine"}. A turn running there does not need this computer: the thread catches up when it reconnects.`,

@@ -8,7 +8,7 @@ import { runPrompt } from "./promptRun";
 import { configureQueuedPromptReceipts } from "./queuedPromptReceipt";
 import { connect, resetForTests, selectThread, statusOf, updateThread, useApp } from "./store";
 import { until } from "./store.testkit";
-import { beginTurn, emptyThread, finishLoad, finishTurn } from "./thread";
+import { beginTurn, disconnectTurn, emptyThread, finishLoad, finishTurn, rejoinTurn } from "./thread";
 import { connectionForThread } from "./threadMachines";
 
 afterEach(() => resetForTests());
@@ -481,4 +481,26 @@ test("finishing a prompt does not cancel a background question", async () => {
   expect(transport.sent.some((message) => message.id === 101 && "result" in message)).toBe(false);
   expect(useApp.getState().threads[targetId]?.permissions.map((request) => request.rpcId)).toEqual([101]);
   expect(useApp.getState().threads[targetId]?.followUpQuestion).toBeUndefined();
+});
+
+test("a follow-up received before a disconnect survives rejoining the turn", () => {
+  const id = "rejoining-question";
+  const request = sampleQuestion(id);
+  const answer = { text: "One", attachments: [] };
+  const running = {
+    ...beginTurn(finishLoad(emptyThread(id, "/")), "hi"),
+    followUpQuestion: request,
+    followUpBatch: [{ id: "q1", request }],
+    followUpDeliveryId: "question-delivery",
+    questionAnswers: { earlier: answer },
+  };
+  const disconnected = disconnectTurn(running, "other computer");
+  expect(disconnected.followUpQuestion).toEqual(request);
+  expect(disconnected.followUpBatch).toEqual(running.followUpBatch);
+  expect(disconnected.followUpDeliveryId).toBe("question-delivery");
+  expect(disconnected.questionAnswers).toEqual({ earlier: answer });
+  const rejoined = rejoinTurn({ ...disconnected, enginePhase: { startedAt: 1 } });
+  expect(rejoined.followUpQuestion).toEqual(request);
+  expect(rejoined.followUpBatch).toEqual(running.followUpBatch);
+  expect(rejoined.questionAnswers).toEqual({ earlier: answer });
 });

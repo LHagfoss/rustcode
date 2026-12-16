@@ -7,6 +7,7 @@ import { basename, shortenHome } from "../lib/paths";
 import { stripOutputFence } from "../lib/toolOutput";
 import { type HandoffFields, handoffFields } from "./handoff";
 import { arr, bool, type Json, type JsonObject, num, obj, rustcodeMeta, str } from "./jsonrpc";
+import { questionShape } from "./questionShape";
 import { parseShownOn, parseStatus, parseWorktree, type ThreadStatus, type Worktree } from "./v2";
 
 export const ACP_PROTOCOL_VERSION = 1;
@@ -1079,22 +1080,6 @@ export function parsePermissionRequest(rpcId: number | string, params: JsonObjec
 /** Only an http(s) link reaches a secret card's "Get it" button. */
 export function webLink(url: string | undefined): string | undefined {
   return url && /^https?:\/\/\S+$/i.test(url) ? url : undefined;
-}
-
-/** What a question's `_meta.rustcode` says about its answer beyond the choices: files, and its place in a set. */
-function questionShape(
-  meta: JsonObject | undefined,
-): Pick<Question, "attachments" | "ownAnswer" | "step" | "steps"> {
-  const kinds = arr(meta?.answerKinds).map((k) => str(k));
-  const step = num(meta?.step);
-  const steps = num(meta?.steps);
-  const numbered = step !== undefined && steps !== undefined && steps > 1 && step >= 1 && step <= steps;
-  const ownAnswer = !kinds.length || kinds.includes("text");
-  return {
-    attachments: ownAnswer && kinds.includes("attachments"),
-    ownAnswer,
-    ...(numbered ? { step, steps } : {}),
-  };
 }
 
 export const isAllow = (kind?: PermissionKind) => kind === "allow_once" || kind === "allow_always";
