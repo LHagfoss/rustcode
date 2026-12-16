@@ -42,15 +42,18 @@ pub(super) fn attach(session_id: &str, worktree: &Worktree) {
 /// the worktree on them, so each still opens.
 pub(super) fn move_threads_to_repo(session_ids: &[String], repo: &Path) {
     for session_id in session_ids {
-        if crate::acp::session_move::move_session(session_id, repo.to_path_buf()).is_ok() {
+        if crate::acp::session_move::move_session_unannounced(session_id, repo.to_path_buf())
+            .is_ok()
+        {
             detach(session_id);
+            crate::threads::status::notify_folder(session_id);
         }
     }
 }
 
 /// Forget the worktree `session_id` ran in: its folder is gone, or the thread
 /// moved to the repository it came from.
-pub(super) fn detach(session_id: &str) {
+pub(crate) fn detach(session_id: &str) {
     if let Some(dir) = crate::sessions::get_active_session_dir(session_id) {
         let _ = std::fs::remove_file(dir.join(THREAD_FILE));
     }
@@ -77,8 +80,9 @@ pub(crate) fn recover_missing_worktree(session_id: &str, cwd: &Path) -> Option<s
     {
         return None;
     }
-    crate::acp::session_move::move_session(session_id, worktree.repo.clone()).ok()?;
+    crate::acp::session_move::move_session_unannounced(session_id, worktree.repo.clone()).ok()?;
     detach(session_id);
+    crate::threads::status::notify_folder(session_id);
     Some(worktree.repo)
 }
 

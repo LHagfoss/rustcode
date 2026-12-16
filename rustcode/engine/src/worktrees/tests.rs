@@ -1017,6 +1017,39 @@ fn seed_thread(id: &str) {
 }
 
 #[test]
+fn moving_a_thread_to_a_folder_forgets_its_old_worktree() {
+    let (_dir, repo) = repo();
+    let worktree = create(&CreateRequest {
+        repo: repo.clone(),
+        branch: Some("feat/moved-folder".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    let session_id = crate::sessions::create_detached_session();
+    seed_thread(&session_id);
+    crate::sessions::save_session_workspace(
+        &session_id,
+        &rustcode_session::SessionWorkspace {
+            cwd: worktree.path.clone(),
+            additional_directories: Vec::new(),
+            task_workspace_id: None,
+        },
+    )
+    .unwrap();
+    attach(&session_id, &worktree);
+
+    crate::acp::session_move::move_session(&session_id, repo.clone()).unwrap();
+
+    assert_eq!(
+        crate::sessions::load_session_workspace(&session_id)
+            .unwrap()
+            .cwd,
+        repo
+    );
+    assert_eq!(list_meta(&session_id), None);
+}
+
+#[test]
 fn removing_a_worktree_moves_its_threads_to_the_repository() {
     let (_dir, repo) = repo();
     let worktree = create(&CreateRequest {

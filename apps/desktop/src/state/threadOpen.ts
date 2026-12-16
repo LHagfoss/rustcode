@@ -45,6 +45,7 @@ import { projectChoice } from "./projectBook";
 import { matchProject, projectAt, projectsOn } from "./projects";
 import { beginSetup, dismissSetup, type PendingSetup, setupFailed, setupSucceeded } from "./setup";
 import { movedDraft, NEW_DRAFT } from "./setupDrafts";
+import { requestSidebarRefresh } from "./sidebarEvents";
 import {
   type AppState,
   beginCreatingSession,
@@ -412,12 +413,19 @@ async function applySessionFolder(
 ): Promise<void> {
   const { host, id: sessionId } = splitThreadKey(id);
   patchKeptUnlisted(id, patch);
-  set((s) => {
-    const sessions = s.sessions.map((x) => (x.id === id ? { ...x, ...patch } : x));
-    if (!options.clearThread) return { sessions };
-    const { [id]: _old, ...threads } = s.threads;
-    return { threads, sessions };
-  });
+  const current = get();
+  const row = current.sessions.find((session) => session.id === id);
+  const changed =
+    row && Object.entries(patch).some(([key, value]) => !Object.is(row[key as keyof SessionSummary], value));
+  const clearThread = options.clearThread && current.threads[id];
+  if (changed || clearThread)
+    set((s) => {
+      const { [id]: _old, ...threads } = s.threads;
+      return {
+        ...(changed ? { sessions: s.sessions.map((x) => (x.id === id ? { ...x, ...patch } : x)) } : {}),
+        ...(clearThread ? { threads } : {}),
+      };
+    });
   if (host) patchMachineSession(host, sessionId, patch);
   rememberMachineOrigin(sessionId, host, patch.cwd);
 }
@@ -428,8 +436,24 @@ async function applySessionFolder(
  * again; a running turn has to stop first.
  */
 type FolderPatch = Partial<SessionSummary> & { cwd: string };
-const folderWrites = new Map<string, { confirmed: FolderPatch; tail: Promise<void>; version: number }>();
+const folderWrites = new Map<
+  string,
+  {
+    confirmed: FolderPatch;
+    value: string;
+    sent?: string;
+    refresh: boolean;
+    tail: Promise<void>;
+    version: number;
+  }
+>();
 const folderVersions = new Map<string, number>();
+
+export function noteUnorderedFolder(id: string): void {
+  folderVersions.set(id, (folderVersions.get(id) ?? 0) + 1);
+  const pending = folderWrites.get(id);
+  if (pending) pending.refresh = true;
+}
 
 export function guardListedFolder() {
   const versions = new Map(folderVersions);
@@ -449,6 +473,29 @@ export function guardListedFolder() {
   };
 }
 
+export function receiveSessionFolder(
+  id: string,
+  cwd: string,
+  repo: string | undefined,
+  worktree: Worktree | undefined,
+): boolean {
+  folderVersions.set(id, (folderVersions.get(id) ?? 0) + 1);
+  const pending = folderWrites.get(id);
+  if (pending) {
+    if (cwd !== pending.value && cwd !== pending.sent) pending.refresh = true;
+    return false;
+  }
+  const { host } = splitThreadKey(id);
+  void applySessionFolder(id, {
+    cwd,
+    repo,
+    worktree,
+    remote: projectAt(get().sessions, cwd, host)?.remote,
+    workspaceUnknown: false,
+  });
+  return true;
+}
+
 export async function moveThread(id: string, cwd: string): Promise<boolean> {
   const thread = get().threads[id];
   if (isRunning(thread)) {
@@ -464,7 +511,8 @@ export async function moveThread(id: string, cwd: string): Promise<boolean> {
     toast("This server cannot move a thread to another folder. Update RustCode.", "error");
     return false;
   }
-  const row = get().sessions.find((session) => session.id === id);
+  const row: SessionSummary | undefined =
+    get().sessions.find((session) => session.id === id) ?? (thread ? { id, cwd: thread.cwd } : undefined);
   if (!row) return false;
   let pending = folderWrites.get(id);
   if (!pending) {
@@ -476,12 +524,15 @@ export async function moveThread(id: string, cwd: string): Promise<boolean> {
         remote: row.remote,
         workspaceUnknown: row.workspaceUnknown,
       },
+      value: cwd,
+      refresh: false,
       tail: Promise.resolve(),
       version: 0,
     };
     folderWrites.set(id, pending);
   }
   const entry = pending;
+  entry.value = cwd;
   const version = ++entry.version;
   folderVersions.set(id, (folderVersions.get(id) ?? 0) + 1);
   const { host } = splitThreadKey(id);
@@ -495,6 +546,7 @@ export async function moveThread(id: string, cwd: string): Promise<boolean> {
   void applySessionFolder(id, patch);
   let success = true;
   const request = entry.tail.then(async () => {
+    entry.sent = cwd;
     if (get().threads[id] && get().agent?.closeSession) await closeThread(id);
     try {
       const answer = await conn.request(
@@ -515,6 +567,7 @@ export async function moveThread(id: string, cwd: string): Promise<boolean> {
     if (entry.version === version) {
       folderWrites.delete(id);
       await applySessionFolder(id, entry.confirmed, { clearThread: true });
+      if (entry.refresh) requestSidebarRefresh(host);
       if (thread) await openThread(id);
       if (success) toast(`Moved to ${projectName(entry.confirmed.cwd)}`, "success");
     }

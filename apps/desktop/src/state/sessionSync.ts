@@ -186,10 +186,12 @@ export function threadCreated(params: unknown) {
  * there does a thread missing from the list mean it is gone.
  */
 const wholeLists = new Set<string>();
+let localListRead = 0;
 
 /** Clear the per-computer full-list markers between tests. */
 export function resetWholeLists(): void {
   wholeLists.clear();
+  localListRead++;
 }
 
 /** A computer's list came in (`whole` when it was every page), or it can no longer be trusted. */
@@ -213,6 +215,7 @@ export function threadIsGone(id: string): boolean {
 
 export async function refreshSessions(options: { quiet?: boolean } = {}): Promise<void> {
   const conn = connection;
+  const read = ++localListRead;
   if (!conn || !get().agent?.listSessions) {
     noteThreadList(LOCAL_HOST, false);
     set((s) => ({ engine: transitionEngine(s.engine, { type: "listed" }), sessionsCapped: false }));
@@ -233,10 +236,11 @@ export async function refreshSessions(options: { quiet?: boolean } = {}): Promis
       if (!cursor) break;
       if (page === 9) capped = true;
     }
+    if (read !== localListRead || conn !== connection) return;
     // A thread trashed while this read was out is not news that it came back.
     for (let i = all.length - 1; i >= 0; i--) if (isTombstoned(all[i]?.id ?? "")) all.splice(i, 1);
     for (let i = 0; i < all.length; i++) all[i] = guardFolder(guardStatus(all[i]!));
-    reconcileStatusMarks(all);
+    const marks = reconcileStatusMarks(all);
     for (const x of all)
       if (x.snoozedUntil !== undefined)
         applySnooze(
@@ -261,6 +265,7 @@ export async function refreshSessions(options: { quiet?: boolean } = {}): Promis
       noteThreadList(LOCAL_HOST, !capped);
       return {
         sessions,
+        ...(marks ? { statusMarks: marks } : {}),
         engine: transitionEngine(s.engine, { type: "listed" }),
         sessionsCapped: capped,
         // The new-thread screen starts in this computer's most recent project: another machine's
@@ -268,6 +273,7 @@ export async function refreshSessions(options: { quiet?: boolean } = {}): Promis
         projectCwd: s.projectCwd || sessions.find((x) => !x.host)?.cwd || "",
       };
     });
+    if (marks) store(STORAGE.statusMarks, JSON.stringify(marks));
     // A thread the engine no longer lists keeps no place in the arrangement. A capped list is not
     // the whole list, so it prunes nothing: the rows of the rest are still there.
     if (!capped) pruneSidebarOrder(get().sessions.map((x) => x.id));
@@ -276,6 +282,7 @@ export async function refreshSessions(options: { quiet?: boolean } = {}): Promis
     // A link still Working beside a thread the engine says is idle is settled (issue 3541).
     reconcileLinks();
   } catch (error) {
+    if (read !== localListRead || conn !== connection) return;
     set((s) => ({ engine: transitionEngine(s.engine, { type: "listed" }) }));
     if (!options.quiet) toast(`Could not list threads: ${errorText(error)}`, "error");
   }

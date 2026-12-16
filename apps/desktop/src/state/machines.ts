@@ -572,6 +572,12 @@ export function forgetMachineThread(machine: string, sessionId: string): void {
  * keep the new metadata instead of snapping the sidebar back to the old folder.
  */
 export function patchMachineSession(host: string, sessionId: string, patch: Partial<SessionSummary>): void {
+  const row = useMachines.getState().sessions[host]?.find((session) => session.id === sessionId);
+  if (
+    !row ||
+    Object.entries(patch).every(([key, value]) => Object.is(row[key as keyof SessionSummary], value))
+  )
+    return;
   useMachines.setState((state) => {
     const rows = state.sessions[host];
     if (!rows?.some((row) => row.id === sessionId)) return {};
@@ -650,21 +656,11 @@ async function attach(machine: Machine): Promise<void> {
           const parsed = meta
             ? parseSessionList({ sessions: [{ sessionId: id, _meta: { rustcode: meta } }] }).sessions[0]
             : undefined;
-          useMachines.setState((state) => ({
-            sessions: {
-              ...state.sessions,
-              [machine.id]: (state.sessions[machine.id] ?? []).map((session) => {
-                if (session.id !== id) return session;
-                return {
-                  ...session,
-                  ...(title ? { title } : {}),
-                  ...(parsed?.status ? { status: parsed.status } : {}),
-                  ...(parsed?.snoozedUntil !== undefined ? { snoozedUntil: parsed.snoozedUntil } : {}),
-                  ...(parsed?.shownOn ? { shownOn: parsed.shownOn } : {}),
-                };
-              }),
-            },
-          }));
+          if (title || parsed?.shownOn)
+            patchMachineSession(machine.id, id, {
+              ...(title ? { title } : {}),
+              ...(parsed?.shownOn ? { shownOn: parsed.shownOn } : {}),
+            });
         });
         const { before, after } = links.step(machine.id, { type: "opened", transport, connection });
         // A channel of a machine since removed, or one a newer attach replaced: nothing to route.
@@ -750,6 +746,7 @@ export function resetMachinesForTests(): void {
     announce(id, null);
   }
   links.clear();
+  threadListReads.clear();
   for (const stop of hubRetries.values()) stop();
   hubRetries.clear();
   for (const timer of copyHolds.values()) clearTimeout(timer);
@@ -813,7 +810,12 @@ function detach(id: string): void {
  * is asked once per connection, so re-listing (a focus, a reconnect) is one
  * request.
  */
+const threadListReads = new Map<string, number>();
+let threadListReadId = 0;
+
 async function readThreads(id: string, connection: AcpConnection): Promise<void> {
+  const read = ++threadListReadId;
+  threadListReads.set(id, read);
   try {
     const link = links.get(id);
     if (!(link?.phase === "ready" && link.connection === connection)) {
@@ -836,7 +838,12 @@ async function readThreads(id: string, connection: AcpConnection): Promise<void>
       cursor = result.nextCursor;
       if (!cursor) break;
     }
-    if (connection.isClosed) return;
+    if (
+      connection.isClosed ||
+      threadListReads.get(id) !== read ||
+      linkConnection(links.get(id)) !== connection
+    )
+      return;
     // A cursor left over is a list that stopped at its cap: a thread missing from it is not gone.
     noteThreadList(id, !cursor);
     // Rows the app keeps that this read does not name yet stay: a snapshot from before a thread
@@ -987,8 +994,9 @@ if (typeof window !== "undefined") {
 }
 
 /** Re-read every connected machine's thread list (a window focus, a reconnect). */
-export function refreshMachineThreads(): void {
+export function refreshMachineThreads(host?: string): void {
   for (const [id, link] of links.entries()) {
+    if (host && id !== host) continue;
     const connection = linkConnection(link);
     if (connection) void readThreads(id, connection);
   }

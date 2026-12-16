@@ -150,9 +150,11 @@ fn to_checkout(session_id: &str) -> Result<Value, WorktreeError> {
     })?;
     let _ = git(&repo, &["worktree", "prune"]);
     // The thread's folder is gone, so it opens in the checkout.
-    let moved = crate::acp::session_move::move_session(session_id, repo.clone()).is_ok();
+    let moved =
+        crate::acp::session_move::move_session_unannounced(session_id, repo.clone()).is_ok();
     if moved {
         detach(session_id);
+        crate::threads::status::notify_folder(session_id);
     }
     if let Some(record) = record_path(&worktree.path) {
         let _ = std::fs::remove_file(record);
@@ -235,7 +237,9 @@ fn to_worktree(
         title: title.map(str::to_owned),
         base: Some("HEAD".to_owned()),
     })?;
-    if crate::acp::session_move::move_session(session_id, worktree.path.clone()).is_err() {
+    if crate::acp::session_move::move_session_unannounced(session_id, worktree.path.clone())
+        .is_err()
+    {
         // Nothing moved: the new worktree goes again, so the thread is where it
         // was and no empty checkout is left behind.
         let path_text = worktree.path.to_string_lossy().into_owned();
@@ -250,6 +254,7 @@ fn to_worktree(
         ));
     }
     attach(session_id, &worktree);
+    crate::threads::status::notify_folder(session_id);
     Ok(json!({
         "session_id": session_id,
         "moved": true,

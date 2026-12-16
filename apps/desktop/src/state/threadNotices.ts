@@ -5,8 +5,10 @@
 import { RpcError } from "../acp/jsonrpc";
 import { linksOf, stateOf, subtreeQuiet, subtreeQuietBelow } from "./host";
 import { dismissRows } from "./inboxDismissed";
+import { patchMachineSession } from "./machines";
 import { finishIsNews, NOTIFY_BODY, type NotifyEvent, notifyThread, wakeEvent } from "./notify";
 import { nextQueued } from "./queue";
+import { requestSidebarRefresh } from "./sidebarEvents";
 import { dueSnoozes } from "./snooze";
 import {
   type AppState,
@@ -166,9 +168,23 @@ export function markMessaged(id: string) {
 
 const snoozeWrites = new Map<
   string,
-  { value: number | null; confirmed: number | null; tail: Promise<void>; version: number }
+  {
+    value: number | null;
+    confirmed: number | null;
+    confirmedWoke?: number;
+    sent?: number | null;
+    refresh: boolean;
+    tail: Promise<void>;
+    version: number;
+  }
 >();
 const snoozeVersions = new Map<string, number>();
+
+export function noteUnorderedSnooze(id: string): void {
+  snoozeVersions.set(id, (snoozeVersions.get(id) ?? 0) + 1);
+  const pending = snoozeWrites.get(id);
+  if (pending) pending.refresh = true;
+}
 
 export function guardListedSnooze() {
   const versions = new Map(snoozeVersions);
@@ -176,8 +192,19 @@ export function guardListedSnooze() {
     snoozeWrites.has(id) || versions.get(id) !== snoozeVersions.get(id) ? (get().snoozed[id] ?? null) : value;
 }
 
-export function receiveSnooze(id: string, value: number | null) {
-  if (!snoozeWrites.has(id)) applySnooze(id, value);
+export function receiveSnooze(id: string, value: number | null): boolean {
+  snoozeVersions.set(id, (snoozeVersions.get(id) ?? 0) + 1);
+  const pending = snoozeWrites.get(id);
+  if (pending) {
+    if (value !== pending.value && value !== pending.sent) pending.refresh = true;
+    return false;
+  }
+  applySnooze(id, value);
+  return true;
+}
+
+export function pendingSnooze(id: string, value: number | null | undefined): number | null | undefined {
+  return snoozeWrites.get(id)?.value ?? (snoozeWrites.has(id) ? null : value);
 }
 
 export async function setSnoozed(id: string, at: number | null): Promise<boolean> {
@@ -188,7 +215,14 @@ export async function setSnoozed(id: string, at: number | null): Promise<boolean
   }
   let entry = snoozeWrites.get(id);
   if (!entry) {
-    entry = { value: at, confirmed: get().snoozed[id] ?? null, tail: Promise.resolve(), version: 0 };
+    entry = {
+      value: at,
+      confirmed: get().snoozed[id] ?? null,
+      confirmedWoke: get().woke[id],
+      refresh: false,
+      tail: Promise.resolve(),
+      version: 0,
+    };
     snoozeWrites.set(id, entry);
   }
   entry.value = at;
@@ -198,6 +232,7 @@ export async function setSnoozed(id: string, at: number | null): Promise<boolean
   const pending = entry;
   let success = true;
   const request = pending.tail.then(async () => {
+    pending.sent = at;
     try {
       if (conn)
         await conn.request(
@@ -213,9 +248,15 @@ export async function setSnoozed(id: string, at: number | null): Promise<boolean
         toast(`Could not snooze the thread: ${errorText(error)}`, "error");
       }
     }
+    if (success && at !== null) pending.confirmedWoke = undefined;
     if (pending.version === version) {
       snoozeWrites.delete(id);
       applySnooze(id, pending.confirmed);
+      if (!success && pending.confirmedWoke !== undefined && !(id in get().woke))
+        set((s) => ({ woke: { ...s.woke, [id]: pending.confirmedWoke! } }));
+      const { host, id: sessionId } = splitThreadKey(id);
+      if (host) patchMachineSession(host, sessionId, { snoozedUntil: pending.confirmed });
+      if (pending.refresh) requestSidebarRefresh(host);
     }
   });
   pending.tail = request;
@@ -224,6 +265,7 @@ export async function setSnoozed(id: string, at: number | null): Promise<boolean
 }
 
 export function applySnooze(id: string, at: number | null) {
+  if ((get().snoozed[id] ?? null) === at && (at === null || !(id in get().woke))) return;
   const { [id]: _, ...rest } = get().snoozed;
   const snoozed = at === null ? rest : { ...rest, [id]: at };
   set((s) => ({ snoozed, woke: at === null ? s.woke : without(s.woke, id) }));
@@ -253,9 +295,31 @@ export function wakeOnWrite(id: string) {
  * which never moves the screen.
  */
 export async function snoozeThread(id: string, at: number | null) {
-  if (!(await setSnoozed(id, at))) return;
-  const s = get();
-  if (at !== null && s.view.kind === "chat" && s.selectedId === id) startNewThread();
+  const before = get();
+  const saving = setSnoozed(id, at);
+  const leaving =
+    at !== null && before.view.kind === "chat" && before.selectedId === id && get().snoozed[id] === at;
+  if (leaving) startNewThread();
+  const blank = get();
+  if (await saving) return;
+  const current = get();
+  if (
+    leaving &&
+    current.selectedId === null &&
+    current.view.kind === "chat" &&
+    !current.settings &&
+    current.projectCwd === blank.projectCwd &&
+    current.newThread === blank.newThread &&
+    current.drafts === blank.drafts &&
+    (current.snoozed[id] ?? null) === (before.snoozed[id] ?? null)
+  )
+    set({
+      selectedId: id,
+      panel: before.panel,
+      peekId: before.peekId,
+      detailsDocked: before.detailsDocked,
+      infoOverlay: before.infoOverlay,
+    });
 }
 
 export function askCustomSnooze(id: string | null) {

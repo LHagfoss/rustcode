@@ -13,7 +13,7 @@ import {
   permissionCancelled,
   permissionSelected,
 } from "../acp/types";
-import { parseShownOn, statusInUpdate, V2Method } from "../acp/v2";
+import { parseShownOn, parseWorktree, statusInUpdate, V2Method } from "../acp/v2";
 import { WorkflowMethod } from "../acp/workflows";
 import { ThemeMethod } from "../lib/themes";
 import { permissionModeOf } from "./approvals";
@@ -30,6 +30,7 @@ import {
   wakeTick,
 } from "./host";
 import { lostTurnStatus } from "./lostTurns";
+import { patchMachineSession } from "./machines";
 import { bodyFor, type NotifyEvent, notifyThread } from "./notify";
 import { autoAnswer } from "./permissions";
 import { startQueuedPrompt } from "./promptRun";
@@ -39,6 +40,7 @@ import { turnPhaseEnded } from "./rejoinedTurns";
 import { engineBusy } from "./runState";
 import { clearAdoptedRun } from "./runStatePoll";
 import { threadCreated } from "./sessionSync";
+import { requestSidebarRefresh, sidebarEventOrder } from "./sidebarEvents";
 import { connection, updateThread, useApp } from "./store";
 import { onThemesChanged } from "./themeActions";
 import {
@@ -54,9 +56,20 @@ import {
 import { threadDeleted } from "./threadActions";
 import { isRemoteThread, LOCAL_HOST, splitThreadKey } from "./threadKeys";
 import { connectionForThread } from "./threadMachines";
-import { announceFinished, notifyTitle, receiveSnooze } from "./threadNotices";
-import { openThread, receiveActivity, selectThread } from "./threadOpen";
-import { clearSettledNotifications, clearStatusMark, leaveSettledThreads } from "./threadStatus";
+import { announceFinished, noteUnorderedSnooze, notifyTitle, receiveSnooze } from "./threadNotices";
+import {
+  noteUnorderedFolder,
+  openThread,
+  receiveActivity,
+  receiveSessionFolder,
+  selectThread,
+} from "./threadOpen";
+import {
+  clearSettledNotifications,
+  leaveSettledThreads,
+  noteUnorderedStatus,
+  receiveStatus,
+} from "./threadStatus";
 import { toast } from "./toastActions";
 import { harnessOf } from "./viewActions";
 import { onWorkflowChanged } from "./workflows";
@@ -184,7 +197,7 @@ export async function handleInbound(
       }));
       return;
     case "notification":
-      if (message.method === Method.sessionUpdate) onSessionUpdate(message.params);
+      if (message.method === Method.sessionUpdate) onSessionUpdate(message.params, conn, host);
       else if (message.method === Method.sessionTurnPhase) onTurnPhase(message.params);
       else if (message.method === Method.sessionActivity) receiveActivity(message.params);
       else if (message.method === Method.sessionChildActivity) onChildActivity(message.params);
@@ -273,13 +286,32 @@ export async function handleInbound(
   }
 }
 
-function onSessionUpdate(params: JsonObject) {
+function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: string) {
   const sessionId = str(params.sessionId);
   if (!sessionId) return;
   const metadata = obj(obj(obj(params.update)?._meta)?.rustcode);
   if (metadata?.snoozedUntil === null || typeof metadata?.snoozedUntil === "number") {
     const until = metadata.snoozedUntil as number | null;
-    receiveSnooze(sessionId, until !== null && until > Date.now() ? until : null);
+    const value = until !== null && until > Date.now() ? until : null;
+    const order = sidebarEventOrder(conn, sessionId, "snooze", metadata.snoozeRevision);
+    if (order === "unversioned" && conn) {
+      noteUnorderedSnooze(sessionId);
+      requestSidebarRefresh(host);
+    } else if (order !== "stale" && receiveSnooze(sessionId, value) && host) {
+      patchMachineSession(host, splitThreadKey(sessionId).id, { snoozedUntil: value });
+    }
+  }
+  if (typeof metadata?.cwd === "string") {
+    const order = sidebarEventOrder(conn, sessionId, "folder", metadata.folderRevision);
+    const repo = typeof metadata.repo === "string" ? metadata.repo : undefined;
+    if (
+      (order === "unversioned" && conn) ||
+      (order !== "stale" && metadata.taskWorkspaceId != null && !("worktree" in metadata))
+    ) {
+      noteUnorderedFolder(sessionId);
+      requestSidebarRefresh(host);
+    } else if (order !== "stale")
+      receiveSessionFolder(sessionId, metadata.cwd, repo, parseWorktree(metadata.worktree));
   }
   const shownOn = parseShownOn(metadata?.shownOn);
   if (shownOn)
@@ -314,15 +346,28 @@ function onSessionUpdate(params: JsonObject) {
     return;
   }
   const status = statusInUpdate(params);
-  if (status) {
+  const statusOrder = status ? sidebarEventOrder(conn, sessionId, "status", metadata?.statusRevision) : null;
+  if (status && statusOrder === "unversioned" && conn) {
+    noteUnorderedStatus(sessionId);
+    requestSidebarRefresh(host);
+  }
+  if (
+    status &&
+    statusOrder !== "stale" &&
+    (statusOrder !== "unversioned" || !conn) &&
+    receiveStatus(sessionId, status)
+  ) {
     if (isRemoteThread(sessionId) && (status === "running" || status === "needs_input"))
       void openThread(sessionId);
     if (status === "done") clearSettledNotifications([sessionId]);
+    const { [sessionId]: mark, ...marks } = get().statusMarks;
     set((s) => ({
       sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, status } : x)),
       engineRunning: engineBusy(status) ? s.engineRunning : clearAdoptedRun(sessionId, s.engineRunning),
+      ...(mark === undefined ? {} : { statusMarks: marks }),
     }));
-    clearStatusMark(sessionId);
+    if (mark !== undefined) store(STORAGE.statusMarks, JSON.stringify(marks));
+    if (host) patchMachineSession(host, splitThreadKey(sessionId).id, { status });
     if (status === "done" && metadata?.selfSettled === true) leaveSettledThreads([sessionId]);
     // A lost turn on this thread is settled now if the machine says it stopped running there.
     lostTurnStatus(sessionId, status);
