@@ -356,6 +356,14 @@ impl RemoteManager {
         }
     }
 
+    pub(super) fn start_stored_follow_up(&self, session_id: &str) {
+        if let Some(share) = self.get(session_id)
+            && let ShareTarget::Harness(harness) = &share.target
+        {
+            harness.start_stored_follow_up();
+        }
+    }
+
     /// Note a prompt the app sent to a shared thread, so a device reading the
     /// transcript sees it (a harness does not echo the prompt back).
     pub(crate) fn note_prompt(
@@ -597,6 +605,7 @@ impl RemoteManager {
             inner.shares.insert(session_id.clone(), Arc::clone(&share));
             inner.refused.remove(&session_id);
         }
+        self.start_stored_follow_up(&session_id);
         tokio::spawn(share_loop(self.clone(), share));
         Ok(self.status(&session_id).await)
     }

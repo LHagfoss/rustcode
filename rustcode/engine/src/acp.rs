@@ -16,6 +16,7 @@ mod desktop_call;
 mod director;
 mod edit_diff;
 mod extension_dispatch;
+mod follow_up;
 pub(crate) mod fork;
 mod git_changes;
 mod github_issues;
@@ -168,6 +169,7 @@ fn server_capabilities() -> AgentCapabilities {
                 "smartUi": SMART_UI_CAPABILITY_VERSION,
                 "preview": crate::preview::PREVIEW_CAPABILITY_VERSION,
                 "queuedPromptReceipts": 1,
+                "followUpQuestions": 1,
                 "remote": remote::REMOTE_CAPABILITY_VERSION,
                 "steer": steer::STEER_CAPABILITY_VERSION,
                 "fork": fork::FORK_CAPABILITY_VERSION,
@@ -1485,6 +1487,39 @@ async fn dispatch_request(
             }
             responder.respond(queued_prompt::receipt(request)?)
         }
+        "_rustcode/session/followUpAnswer" => {
+            let request: follow_up::AnswerRequest = parse_params(params)?;
+            if !valid_acp_session_id(&request.session_id)
+                || harnesses::get(&server.external, &request.session_id)
+                    .await
+                    .is_none()
+            {
+                return responder.respond_with_error(unknown_session(&request.session_id));
+            }
+            let store = crate::harness::follow_up::Store::for_session(&request.session_id)
+                .map_err(|error| {
+                    agent_client_protocol::Error::internal_error().data(error.to_string())
+                })?;
+            let (result, record) = follow_up::answer(&store, &request)?;
+            let update = record.update();
+            if let Some(update) = update.as_ref() {
+                if let Some(mirror) = server.remote.mirror(&request.session_id) {
+                    mirror.observe(update);
+                }
+                let _ = server
+                    .clients
+                    .session(&request.session_id)
+                    .update(update.clone());
+            }
+            let result = match result {
+                crate::harness::follow_up::AnswerResult::Accepted => "accepted",
+                crate::harness::follow_up::AnswerResult::Replayed => "replayed",
+                crate::harness::follow_up::AnswerResult::Conflict => "conflict",
+            };
+            responder.respond(
+                serde_json::json!({"result": result, "phase": record.phase, "update": update}),
+            )
+        }
         "session/prompt" => {
             let server = server.clone();
             let mut request: PromptRequest = parse_params(params)?;
@@ -1509,6 +1544,14 @@ async fn dispatch_request(
             if let Some(external) = harnesses::get(&server.external, &session_id).await {
                 if let Some(delivery) = delivery.as_mut() {
                     delivery.claim()?;
+                    if let Ok(Some(update)) =
+                        crate::harness::follow_up::finish_delivery(&session_id, delivery.id())
+                    {
+                        if let Some(mirror) = server.remote.mirror(&session_id) {
+                            mirror.observe(&update);
+                        }
+                        let _ = server.clients.session(&session_id).update(update);
+                    }
                 }
                 apply_prompt_metadata(&server, &request, &session_id);
                 // The access level the client runs the thread at: a harness that

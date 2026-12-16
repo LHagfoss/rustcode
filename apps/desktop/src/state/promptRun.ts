@@ -178,6 +178,10 @@ export async function startQueuedPrompt(id: string, resumeHeld = false): Promise
         followUpQuestion: current.followUpQuestion,
       });
       if (head !== next) {
+        if (next.followUpDelivery && !current.queue.some((item) => item.id === next.id)) {
+          if (head) queueMicrotask(() => void startQueuedPrompt(id, resumeHeld));
+          return true;
+        }
         if (head) updateThread(id, (t) => ({ ...t, queueHeld: true }));
         return false;
       }
@@ -189,7 +193,11 @@ export async function startQueuedPrompt(id: string, resumeHeld = false): Promise
       if (status === "ready") {
         dispatch = { ...next, dispatchPending: true };
       } else if (status !== "unsupported" || next.dispatchPending) {
-        updateThread(id, (t) => ({ ...t, queueHeld: true }));
+        updateThread(id, (t) => ({
+          ...t,
+          queueHeld: true,
+          followUpReceiptHold: next.followUpDelivery && status === "claimed" ? next.id : undefined,
+        }));
         toast("Delivery is unconfirmed. Check the transcript before sending this message again.", "info");
         return false;
       }

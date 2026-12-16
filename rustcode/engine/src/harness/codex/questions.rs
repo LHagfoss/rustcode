@@ -22,6 +22,117 @@ pub(super) struct AsyncQuestionBatch {
     pub(super) answers: Vec<Option<String>>,
 }
 
+pub(super) fn stored_questions(
+    batches: &[AsyncQuestionBatch],
+) -> Vec<crate::harness::follow_up::Question> {
+    let count = batches.iter().map(|batch| batch.prompts.len()).sum();
+    let mut questions = Vec::new();
+    for batch in batches {
+        for (index, prompt) in batch.prompts.iter().enumerate() {
+            let request = crate::acp::questions::numbered(
+                crate::acp::questions::question_permission_request(
+                    "",
+                    &format!("{}:{index}", batch.item_id),
+                    prompt,
+                ),
+                questions.len(),
+                count,
+            );
+            questions.push(crate::harness::follow_up::Question {
+                item_id: batch.item_id.clone(),
+                id: batch
+                    .question_ids
+                    .get(index)
+                    .cloned()
+                    .unwrap_or_else(|| index.to_string()),
+                request: serde_json::to_value(request).expect("question request is serializable"),
+                answer: batch.answers.get(index).and_then(Clone::clone),
+            });
+        }
+    }
+    questions
+}
+
+pub(super) fn register_batch(
+    state: &Mutex<State>,
+    batch: &mut AsyncQuestionBatch,
+) -> Option<tokio_util::sync::CancellationToken> {
+    let (cancel, session_id) = {
+        let mut state = lock(state);
+        if !state.async_question_items.insert(batch.item_id.clone()) {
+            return None;
+        }
+        if state.question_owner.is_none()
+            && let Some(id) = &state.question_store_session
+        {
+            match crate::harness::follow_up::Store::for_session(id)
+                .and_then(|store| store.claim_owner())
+            {
+                Ok(owner) => state.question_owner = Some(owner),
+                Err(error) => crate::dbg_log!("could not claim Codex question: {error}"),
+            }
+        }
+        (
+            state.async_question_cancel.clone(),
+            state
+                .question_owner
+                .as_ref()
+                .and(state.question_store_session.clone()),
+        )
+    };
+    if let Some(session_id) = session_id {
+        let registered =
+            crate::harness::follow_up::Store::for_session(&session_id).and_then(|store| {
+                store.register(
+                    &batch.turn_id,
+                    &batch.delivery_id,
+                    stored_questions(std::slice::from_ref(batch)),
+                )
+            });
+        match registered {
+            Ok(record) => batch.delivery_id = record.delivery_id,
+            Err(error) => crate::dbg_log!("could not register Codex question: {error}"),
+        }
+    }
+    lock(state).pending_async_questions.push(batch.clone());
+    Some(cancel)
+}
+
+pub(super) fn complete_batches(
+    state: &Mutex<State>,
+    params: &Value,
+) -> Option<agent_client_protocol::schema::v1::SessionUpdate> {
+    let (batches, session_id, turn_id, had_questions, _owner) = {
+        let mut state = lock(state);
+        (
+            std::mem::take(&mut state.pending_async_questions),
+            state.question_store_session.clone(),
+            state.turn_id.clone(),
+            !state.async_question_items.is_empty(),
+            state.question_owner.take(),
+        )
+    };
+    let completed = params
+        .pointer("/turn/status")
+        .and_then(Value::as_str)
+        .is_none_or(|status| status == "completed");
+    let stored_update = match (session_id, turn_id, had_questions) {
+        (Some(session_id), Some(turn_id), true) => {
+            let result = crate::harness::follow_up::Store::for_session(&session_id)
+                .and_then(|store| store.complete(&turn_id, &stored_questions(&batches), completed));
+            match result {
+                Ok(record) => record.update(),
+                Err(error) => {
+                    crate::dbg_log!("could not complete Codex question: {error}");
+                    None
+                }
+            }
+        }
+        _ => None,
+    };
+    stored_update.or_else(|| completed.then(|| follow_up_updates(&batches)).flatten())
+}
+
 pub(super) fn follow_up_updates(
     batches: &[AsyncQuestionBatch],
 ) -> Option<agent_client_protocol::schema::v1::SessionUpdate> {
@@ -288,9 +399,23 @@ pub(super) async fn ask_async_user(
             .and_then(Value::as_object_mut)
         {
             meta.insert("asyncFollowUp".to_owned(), Value::Bool(true));
+            let session_id = lock(&state).question_store_session.clone();
+            let stored = session_id
+                .as_deref()
+                .and_then(|id| crate::harness::follow_up::Store::for_session(id).ok())
+                .and_then(|store| store.load().ok().flatten())
+                .is_some_and(|record| record.delivery_id == batch.delivery_id);
+            if stored {
+                meta.insert("followUpDeliveryId".to_owned(), json!(batch.delivery_id));
+            }
         }
         let (reply, mut answer) = oneshot::channel();
         let (registered, mut registration) = oneshot::channel();
+        let session_id = lock(&state).question_store_session.clone();
+        let store = session_id
+            .as_deref()
+            .and_then(|id| crate::harness::follow_up::Store::for_session(id).ok());
+        let tool_call_id = format!("question:{}:{index}", batch.item_id);
         let sent = {
             let guard = lock(&state);
             let active = !cancel.is_cancelled()
@@ -318,6 +443,12 @@ pub(super) async fn ask_async_user(
                 response = &mut answer => response
                     .ok()
                     .map(|response| crate::acp::questions::question_reply(&response, prompt)),
+                stored = async {
+                    match &store {
+                        Some(store) => store.wait_for_answer(&batch.delivery_id, &tool_call_id).await,
+                        None => std::future::pending().await,
+                    }
+                } => stored.map(|answer| answer.map(QuestionReply::Custom)),
                 () = cancel.cancelled() => {
                     registration.close();
                     if registration.try_recv().is_ok() {
@@ -329,6 +460,42 @@ pub(super) async fn ask_async_user(
             }
         } else {
             None
+        };
+        if let Some(store) = store.as_ref() {
+            match &reply {
+                Some(Some(QuestionReply::Options(labels))) => {
+                    let _ = store.answer(&batch.delivery_id, &tool_call_id, &labels.join(", "));
+                }
+                Some(Some(QuestionReply::Custom(text))) if !text.trim().is_empty() => {
+                    let _ = store.answer(&batch.delivery_id, &tool_call_id, text);
+                }
+                Some(None) => {
+                    let _ = store.dismiss(&batch.delivery_id, &tool_call_id);
+                }
+                _ => {}
+            }
+        }
+        let stored = store
+            .and_then(|store| store.load().ok().flatten())
+            .filter(|record| record.delivery_id == batch.delivery_id);
+        let reply = match stored {
+            Some(record) if record.phase == crate::harness::follow_up::Phase::Dismissed => {
+                Some(None)
+            }
+            Some(record) => record
+                .questions
+                .iter()
+                .find(|question| {
+                    question
+                        .request
+                        .pointer("/toolCall/toolCallId")
+                        .and_then(Value::as_str)
+                        == Some(tool_call_id.as_str())
+                })
+                .and_then(|question| question.answer.clone())
+                .map(|answer| Some(Some(QuestionReply::Custom(answer))))
+                .unwrap_or(reply),
+            None => reply,
         };
         if matches!(&reply, Some(None)) {
             let mut guard = lock(&state);

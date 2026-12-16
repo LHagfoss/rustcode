@@ -16,7 +16,7 @@ import {
 import { parseShownOn, parseWorktree, statusInUpdate, V2Method } from "../acp/v2";
 import { WorkflowMethod } from "../acp/workflows";
 import { ThemeMethod } from "../lib/themes";
-import { permissionModeOf, receiveFollowUpQuestions } from "./approvals";
+import { permissionModeOf, receiveFollowUpUpdate } from "./approvals";
 import { type AppState, STORAGE, store } from "./appState";
 import { automaticCompactionText } from "./autoCompact";
 import { noteCompactionCard, runRequestedCompaction, scheduleAutoCompact } from "./autoCompactRun";
@@ -240,7 +240,11 @@ export async function handleInbound(
         // started it, and both answer it through the same card.
         if (!isLoaded(get().threads[parsed.sessionId])) await openThread(parsed.sessionId);
         const request = { ...parsed, at: Date.now() };
-        if (get().threads[request.sessionId]?.completedQuestionCalls?.includes(request.toolCallId)) {
+        const known = get().threads[request.sessionId];
+        if (
+          known?.completedQuestionCalls?.includes(request.toolCallId) ||
+          (!!request.followUpDeliveryId && request.followUpDeliveryId === known?.followUpResolvedDeliveryId)
+        ) {
           conn?.respond(message.id, permissionCancelled);
           return;
         }
@@ -302,30 +306,7 @@ function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: s
   const sessionId = str(params.sessionId);
   if (!sessionId) return;
   const metadata = obj(obj(obj(params.update)?._meta)?.rustcode);
-  const followUp = obj(metadata?.followUpQuestion);
-  if (followUp) {
-    const raw = Array.isArray(metadata?.followUpQuestions)
-      ? metadata.followUpQuestions
-      : [{ id: "0", request: followUp }];
-    const batch = raw.flatMap((value) => {
-      const entry = obj(value);
-      const wire = obj(entry?.request);
-      const toolCallId = str(obj(wire?.toolCall)?.toolCallId);
-      if (!wire || !toolCallId) return [];
-      const request = parsePermissionRequest(`follow-up:${toolCallId}`, { ...wire, sessionId });
-      if (!request?.question) return [];
-      const answer = str(entry?.answer);
-      return [
-        {
-          id: str(entry?.id) ?? "0",
-          request,
-          ...(answer ? { answer: { text: answer, attachments: [] } } : {}),
-        },
-      ];
-    });
-    receiveFollowUpQuestions(sessionId, batch, str(metadata?.followUpDeliveryId));
-    return;
-  }
+  if (metadata && receiveFollowUpUpdate(sessionId, metadata)) return;
   if (metadata?.snoozedUntil === null || typeof metadata?.snoozedUntil === "number") {
     const until = metadata.snoozedUntil as number | null;
     const value = until !== null && until > Date.now() ? until : null;

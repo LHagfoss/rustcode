@@ -18,6 +18,22 @@ impl ExternalSession {
     ) -> Result<StopReason, String> {
         let held = Arc::clone(&self.turn).lock_owned().await;
         let compacting = compact_noop::is_compact_command(&prompt);
+        if self.persist
+            && !compacting
+            && let Ok(store) = crate::harness::follow_up::Store::for_session(&self.id)
+            && let Ok(Some(record)) = store.load()
+            && record.phase == crate::harness::follow_up::Phase::FollowUp
+            && record
+                .questions
+                .iter()
+                .any(|question| question.answer.is_none())
+        {
+            if let Ok(Some(record)) = store.dismiss_unanswered(&record.delivery_id)
+                && let Some(update) = record.update()
+            {
+                let _ = self.out.send(Output::Update(update));
+            }
+        }
         let result = self.prompt_holding_turn(prompt).await;
         if !compacting && matches!(result, Ok(StopReason::EndTurn)) && self.compacts_itself() {
             let session = Arc::clone(self);
@@ -35,6 +51,13 @@ impl ExternalSession {
     /// no app is attached to do it.
     fn compacts_itself(&self) -> bool {
         if !self.persist {
+            return false;
+        }
+        if crate::harness::follow_up::Store::for_session(&self.id)
+            .ok()
+            .and_then(|store| store.load().ok().flatten())
+            .is_some_and(|record| record.phase == crate::harness::follow_up::Phase::FollowUp)
+        {
             return false;
         }
         let Some(threshold) = auto_compact::threshold(&self.id) else {

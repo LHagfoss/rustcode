@@ -890,8 +890,9 @@ checked by the terminal under the same lock that performs the change:
 
 New turn IDs are durable UUID based identities for one logical turn, retained
 through harness/background resumes. The next user prompt has a new one.
-Question and approval IDs are issued once per process. Each question in a chain has
-its own ID. The first valid answer wins: a second device, or the terminal,
+Ordinary question and approval IDs are issued once per process. A Codex
+follow-up retains its question identity across a reload or engine restart.
+Each question in a chain has its own ID. The first valid answer wins: a second device, or the terminal,
 answering the same question or batch afterwards receives `stale_question` or
 `stale_approval`.
 

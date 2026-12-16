@@ -834,7 +834,14 @@ impl HarnessMirror {
                     .find(|(_, name)| *name == label)
                     .map(|(id, _)| id.clone())
             }
-            RemoteAnswer::Custom { .. } => question.options.first().map(|(id, _)| id.clone()),
+            RemoteAnswer::Custom { .. } => Some(
+                question
+                    .options
+                    .iter()
+                    .find(|(id, _)| id != "question_cancel")
+                    .map(|(id, _)| id.clone())
+                    .unwrap_or_else(|| "question_custom".to_owned()),
+            ),
         };
         let Some(option) = option else {
             return Err(stale(
@@ -957,7 +964,11 @@ impl HarnessMirror {
             &mut omitted.pending_prompts,
         );
         let awaiting_approval = !state.approvals.is_empty();
-        let awaiting_question = !state.questions.is_empty();
+        let follow_up = crate::harness::follow_up::Store::for_session(&self.session_id)
+            .ok()
+            .and_then(|store| store.load().ok().flatten())
+            .and_then(|record| remote_follow_up(&record));
+        let awaiting_question = follow_up.is_some() || !state.questions.is_empty();
         let mut snapshot = RemoteSnapshot {
             commands: Vec::new(),
             capabilities: Vec::new(),
@@ -1002,21 +1013,23 @@ impl HarnessMirror {
             history_cursor: (first > 0).then(|| format!("{first}@{revision}")),
             // The device answers the first of each; the rest stay pending and
             // are offered by the next snapshot.
-            pending_question: state.questions.first().map(|question| RemoteQuestion {
-                question_id: question.question_id.clone(),
-                header: question.prompt.header.clone(),
-                text: question.prompt.text.clone(),
-                options: question
-                    .options
-                    .iter()
-                    .map(|(_, label)| RemoteQuestionOption {
-                        label: label.clone(),
-                        description: None,
-                    })
-                    .collect(),
-                multiple: question.prompt.multiple,
-                position: 1,
-                chain_length: state.questions.len() as u32,
+            pending_question: follow_up.or_else(|| {
+                state.questions.first().map(|question| RemoteQuestion {
+                    question_id: question.question_id.clone(),
+                    header: question.prompt.header.clone(),
+                    text: question.prompt.text.clone(),
+                    options: question
+                        .options
+                        .iter()
+                        .map(|(_, label)| RemoteQuestionOption {
+                            label: label.clone(),
+                            description: None,
+                        })
+                        .collect(),
+                    multiple: question.prompt.multiple,
+                    position: 1,
+                    chain_length: state.questions.len() as u32,
+                })
             }),
             pending_approval: state.approvals.first().map(|approval| RemoteApprovalBatch {
                 batch_id: approval.batch_id.clone(),
@@ -1155,6 +1168,57 @@ impl HarnessMirror {
             )),
         }
     }
+}
+
+fn remote_follow_up(record: &crate::harness::follow_up::Record) -> Option<RemoteQuestion> {
+    if record.phase != crate::harness::follow_up::Phase::FollowUp {
+        return None;
+    }
+    let (index, question) = record
+        .questions
+        .iter()
+        .enumerate()
+        .find(|(_, question)| question.answer.is_none())?;
+    let id = question.request.pointer("/toolCall/toolCallId")?.as_str()?;
+    let input = question.request.pointer("/toolCall/rawInput")?;
+    let descriptions = input.get("descriptions").and_then(Value::as_array);
+    let options = input
+        .get("options")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(index, option)| {
+            Some(RemoteQuestionOption {
+                label: option.as_str()?.to_owned(),
+                description: descriptions
+                    .and_then(|list| list.get(index))
+                    .and_then(Value::as_str)
+                    .filter(|text| !text.is_empty())
+                    .map(str::to_owned),
+            })
+        })
+        .collect();
+    Some(RemoteQuestion {
+        question_id: format!("harness-question-{id}"),
+        header: input
+            .get("header")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        text: input
+            .get("question")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        options,
+        multiple: input
+            .get("multiple")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        position: (index + 1).try_into().unwrap_or(u32::MAX),
+        chain_length: record.questions.len().try_into().unwrap_or(u32::MAX),
+    })
 }
 
 fn stale(code: RemoteErrorCode, message: &str) -> RemoteError {
@@ -1342,6 +1406,36 @@ fn resolve_content(state: &Mirror, revision: &str, content_id: &str) -> Option<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_phone_sees_the_first_unanswered_stored_question_with_its_options() {
+        use crate::harness::follow_up::{Phase, Question, Record};
+        let entry = |index: usize, id: &str, answer: Option<&str>| Question {
+            item_id: "m".into(),
+            id: id.into(),
+            request: serde_json::json!({"toolCall": {
+                "toolCallId": format!("question:m:{index}"),
+                "rawInput": {"header": "Choices", "question": id, "options": ["Yes", "No"],
+                    "descriptions": ["Run it", "Skip it"], "multiple": false}
+            }}),
+            answer: answer.map(str::to_owned),
+        };
+        let mut record = Record {
+            revision: 3,
+            turn_id: "turn".into(),
+            delivery_id: "delivery".into(),
+            phase: Phase::FollowUp,
+            questions: vec![entry(0, "database", Some("Yes")), entry(1, "tests", None)],
+        };
+        let shown = remote_follow_up(&record).unwrap();
+        assert_eq!(shown.question_id, "harness-question-question:m:1");
+        assert_eq!(shown.text, "tests");
+        assert_eq!((shown.position, shown.chain_length), (2, 2));
+        assert_eq!(shown.options[0].label, "Yes");
+        assert_eq!(shown.options[0].description.as_deref(), Some("Run it"));
+        record.phase = Phase::Dismissed;
+        assert!(remote_follow_up(&record).is_none());
+    }
 
     fn mirror() -> HarnessMirror {
         HarnessMirror::new(

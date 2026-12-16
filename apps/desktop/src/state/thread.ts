@@ -286,6 +286,7 @@ export function questionItem(
 export interface QueuedPrompt {
   id: string;
   dispatchPending?: boolean;
+  followUpDelivery?: boolean;
   /** A steer for this queued row is in flight (`sendQueuedNow`), so it cannot run or steer again. */
   steering?: boolean;
   text: string;
@@ -429,6 +430,9 @@ export interface ThreadState {
   completedQuestionCalls?: string[];
   followUpBatch?: FollowUpQuestion[];
   followUpDeliveryId?: string;
+  followUpRevision?: number;
+  followUpReceiptHold?: string;
+  followUpResolvedDeliveryId?: string;
   questionAnswers?: Record<string, FollowUpAnswer>;
   queue: QueuedPrompt[];
   queueDispatch?: QueuedPrompt;
@@ -923,6 +927,7 @@ function startTurn(state: ThreadState, kind: TurnKind, now: number, usage: TurnU
     turn: { kind, startedAt: now, usage },
     // A turn starts the queue: what a stopped turn held is running again.
     queueHeld: undefined,
+    followUpReceiptHold: undefined,
     ...(kind === "rejoined"
       ? {}
       : {
@@ -1131,6 +1136,7 @@ export function finishTurn(
     // failed, leaves its messages in order for Resume. A message that stopped the turn (`restart`)
     // starts as soon as the stop lands.
     queueHeld: holdsQueue(outcome) && state.queue.length && !state.queue[0]?.restart ? true : undefined,
+    followUpReceiptHold: undefined,
     pendingTurn: undefined,
     permissions,
     followUpQuestion,

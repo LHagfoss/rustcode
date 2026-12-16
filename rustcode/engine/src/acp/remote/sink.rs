@@ -33,10 +33,16 @@ pub(super) struct TeeSink {
 
 impl ClientSink for TeeSink {
     fn update(&self, update: SessionUpdate) {
+        let follow_up = matches!(&update, SessionUpdate::AgentMessageChunk(chunk)
+            if chunk.meta.as_ref().and_then(|meta| meta.get("rustcode"))
+                .and_then(|meta| meta.get("followUpRevision")).is_some());
         if let Some(mirror) = self.remote.mirror(&self.session_id) {
             mirror.observe(&update);
         }
         self.inner.update(update);
+        if follow_up {
+            self.remote.start_stored_follow_up(&self.session_id);
+        }
     }
 
     fn request_permission(&self, request: RequestPermissionRequest) -> PermissionFuture {

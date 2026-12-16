@@ -32,6 +32,10 @@ pub(super) struct Delivery {
 }
 
 impl Delivery {
+    pub(super) fn id(&self) -> &str {
+        &self.row.client_request_id
+    }
+
     fn new(path: PathBuf, session_id: &str, delivery_id: &str) -> Self {
         Self {
             path,
@@ -84,6 +88,20 @@ impl Delivery {
 
 fn store() -> Result<PathBuf, Error> {
     data_store::data_path().ok_or_else(|| Error::internal_error().data("no config directory"))
+}
+
+pub(super) fn claim_follow_up(
+    session_id: &str,
+    delivery_id: &str,
+) -> Result<Option<Delivery>, Error> {
+    let mut delivery = Delivery::new(store()?, session_id, parse_id(delivery_id)?);
+    let status = delivery
+        .prepare()
+        .map_err(|error| Error::internal_error().data(error))?;
+    if status != Status::Ready || delivery.claim().is_err() {
+        return Ok(None);
+    }
+    Ok(Some(delivery))
 }
 
 pub(super) fn receipt(request: ReceiptRequest) -> Result<Value, Error> {

@@ -3,12 +3,13 @@
 // state these write (`permissionModes`, `projectPermissionModes`, `grants`, `resolvedApprovals`)
 // still lives in the app store.
 
-import type { AcpConnection, JsonObject } from "../acp/jsonrpc";
+import { type AcpConnection, type JsonObject, obj, str } from "../acp/jsonrpc";
 import {
   isAllow,
   Method,
   type PermissionOption,
   type PermissionRequest,
+  parsePermissionRequest,
   permissionCancelled,
   permissionSelected,
 } from "../acp/types";
@@ -179,7 +180,7 @@ function sendFollowUpBatch(sessionId: string) {
     followUpDeliveryId: undefined,
     queue:
       deliveryId && !t.queue.some((item) => item.id === deliveryId) && t.queueDispatch?.id !== deliveryId
-        ? [...t.queue, { id: deliveryId, text, extras: { links: [], attachments } }]
+        ? [...t.queue, { id: deliveryId, text, extras: { links: [], attachments }, followUpDelivery: true }]
         : t.queue,
   }));
   if (deliveryId) void startQueuedPrompt(sessionId);
@@ -190,12 +191,15 @@ export function receiveFollowUpQuestions(
   sessionId: string,
   incoming: FollowUpQuestion[],
   deliveryId?: string,
+  revision?: number,
 ) {
   const thread = get().threads[sessionId];
   if (
     !thread ||
     !incoming.length ||
-    incoming.every((entry) => thread.completedQuestionCalls?.includes(entry.request.toolCallId))
+    (revision !== undefined
+      ? revision <= (thread.followUpRevision ?? -1)
+      : incoming.every((entry) => thread.completedQuestionCalls?.includes(entry.request.toolCallId)))
   )
     return;
   const ids = incoming.map((entry) => entry.request.toolCallId);
@@ -203,7 +207,8 @@ export function receiveFollowUpQuestions(
   const cache = thread.questionAnswers ?? {};
   const batch = incoming.map((entry) => ({
     ...entry,
-    answer: entry.answer ?? cache[entry.request.toolCallId],
+    request: revision === undefined ? entry.request : { ...entry.request, followUpDeliveryId: deliveryId },
+    answer: revision === undefined ? (entry.answer ?? cache[entry.request.toolCallId]) : entry.answer,
   }));
   const dismissed = batch.some((entry) => entry.answer?.dismissed);
   updateThread(sessionId, (t) => ({
@@ -212,12 +217,111 @@ export function receiveFollowUpQuestions(
     completedQuestionCalls: [...new Set([...(t.completedQuestionCalls ?? []), ...ids])],
     followUpBatch: dismissed ? undefined : batch,
     followUpDeliveryId: dismissed ? undefined : deliveryId,
+    followUpRevision: revision ?? t.followUpRevision,
     followUpQuestion: dismissed ? undefined : batch.find((entry) => !entry.answer)?.request,
   }));
   const conn = connectionForThread(sessionId);
   for (const request of pending) conn?.respond(request.rpcId, permissionCancelled);
   if (pending.length && !get().threads[sessionId]?.permissions.length) linkWaitEnded(sessionId);
   if (!dismissed && batch.every((entry) => entry.answer)) sendFollowUpBatch(sessionId);
+}
+
+export function receiveFollowUpUpdate(sessionId: string, metadata: JsonObject): boolean {
+  const revision = typeof metadata.followUpRevision === "number" ? metadata.followUpRevision : undefined;
+  const deliveryId = str(metadata.followUpDeliveryId);
+  if (Array.isArray(metadata.followUpActiveAnswers) && revision !== undefined && deliveryId) {
+    const thread = get().threads[sessionId];
+    if (!thread || revision <= (thread.followUpRevision ?? -1)) return true;
+    const answered = new Map(
+      metadata.followUpActiveAnswers.flatMap((value) => {
+        const entry = obj(value);
+        const id = str(entry?.toolCallId);
+        const answer = str(entry?.answer);
+        return id && answer ? [[id, answer] as const] : [];
+      }),
+    );
+    const pending = thread.permissions.filter(
+      (request) => request.followUpDeliveryId === deliveryId && answered.has(request.toolCallId),
+    );
+    updateThread(sessionId, (t) => ({
+      ...t,
+      followUpRevision: revision,
+      permissions: t.permissions.filter((request) => !pending.includes(request)),
+      completedQuestionCalls: [...new Set([...(t.completedQuestionCalls ?? []), ...answered.keys()])],
+      items: [
+        ...t.items,
+        ...pending.map((request) => questionItem(request, answered.get(request.toolCallId)!, Date.now())),
+      ],
+    }));
+    const conn = connectionForThread(sessionId);
+    for (const request of pending) {
+      dropQuestionDraft(request);
+      conn?.respond(request.rpcId, permissionCancelled);
+    }
+    if (pending.length && !get().threads[sessionId]?.permissions.length) linkWaitEnded(sessionId);
+    return true;
+  }
+  if (metadata.followUpResolved === true && revision !== undefined && deliveryId) {
+    const thread = get().threads[sessionId];
+    if (!thread || revision <= (thread.followUpRevision ?? -1)) return true;
+    const pending = thread.permissions.filter((request) => request.followUpDeliveryId === deliveryId);
+    updateThread(sessionId, (t) => ({
+      ...t,
+      followUpRevision: revision,
+      followUpResolvedDeliveryId: deliveryId,
+      queue: t.queue.filter((item) => item.id !== deliveryId || !item.followUpDelivery),
+      queueHeld: t.followUpReceiptHold === deliveryId ? undefined : t.queueHeld,
+      followUpReceiptHold: t.followUpReceiptHold === deliveryId ? undefined : t.followUpReceiptHold,
+      permissions: t.permissions.filter((request) => request.followUpDeliveryId !== deliveryId),
+      completedQuestionCalls: [
+        ...new Set([...(t.completedQuestionCalls ?? []), ...pending.map((p) => p.toolCallId)]),
+      ],
+      ...(t.followUpDeliveryId === deliveryId || t.followUpQuestion?.followUpDeliveryId === deliveryId
+        ? { followUpQuestion: undefined, followUpBatch: undefined, followUpDeliveryId: undefined }
+        : {}),
+    }));
+    const conn = connectionForThread(sessionId);
+    for (const request of pending) {
+      dropQuestionDraft(request);
+      conn?.respond(request.rpcId, permissionCancelled);
+    }
+    if (pending.length && !get().threads[sessionId]?.permissions.length) linkWaitEnded(sessionId);
+    if (metadata.followUpDisposition === "dismissed") {
+      void runRequestedCompaction(sessionId)
+        .catch(() => undefined)
+        .then(() => {
+          void startQueuedPrompt(sessionId);
+          scheduleAutoCompact(sessionId);
+        });
+    } else if (thread.followUpReceiptHold === deliveryId) {
+      void startQueuedPrompt(sessionId);
+    }
+    return true;
+  }
+  const followUp = obj(metadata.followUpQuestion);
+  if (!followUp) return false;
+  if (revision !== undefined && !deliveryId) return true;
+  const raw = Array.isArray(metadata.followUpQuestions)
+    ? metadata.followUpQuestions
+    : [{ id: "0", request: followUp }];
+  const batch = raw.flatMap((value) => {
+    const entry = obj(value);
+    const wire = obj(entry?.request);
+    const toolCallId = str(obj(wire?.toolCall)?.toolCallId);
+    if (!wire || !toolCallId) return [];
+    const request = parsePermissionRequest(`follow-up:${toolCallId}`, { ...wire, sessionId });
+    if (!request?.question) return [];
+    const answer = str(entry?.answer);
+    return [
+      {
+        id: str(entry?.id) ?? "0",
+        request,
+        ...(answer ? { answer: { text: answer, attachments: [] } } : {}),
+      },
+    ];
+  });
+  receiveFollowUpQuestions(sessionId, batch, deliveryId, revision);
+  return true;
 }
 
 function answerFollowUp(request: PermissionRequest, answer: FollowUpAnswer): boolean {
@@ -236,8 +340,70 @@ function answerFollowUp(request: PermissionRequest, answer: FollowUpAnswer): boo
   return true;
 }
 
+const pendingFollowUpAnswers = new Set<string>();
+
+function answerStoredQuestion(
+  request: PermissionRequest,
+  result: JsonObject,
+  answer: string,
+  files: readonly string[],
+  answerValue: FollowUpAnswer,
+): boolean {
+  const deliveryId = request.followUpDeliveryId;
+  const conn = connectionForThread(request.sessionId);
+  if (!deliveryId || !conn) {
+    refuseAway(request.sessionId);
+    return false;
+  }
+  const key = `${request.sessionId}\0${deliveryId}\0${request.toolCallId}`;
+  if (pendingFollowUpAnswers.has(key)) return false;
+  pendingFollowUpAnswers.add(key);
+  void conn
+    .request(
+      Method.followUpAnswer,
+      {
+        sessionId: splitThreadKey(request.sessionId).id,
+        deliveryId,
+        toolCallId: request.toolCallId,
+        response: result,
+      },
+      threadIsRemote(request.sessionId) ? 20_000 : 10_000,
+    )
+    .then((response) => {
+      const received = obj(response);
+      const metadata = obj(obj(obj(received?.update)?._meta)?.rustcode);
+      if (metadata) receiveFollowUpUpdate(request.sessionId, metadata);
+      if (received?.result !== "accepted" && received?.result !== "replayed") {
+        toast("That question was already answered on another client.", "info");
+        return;
+      }
+      const pending = get().threads[request.sessionId]?.permissions.some((p) => p.rpcId === request.rpcId);
+      if (pending) reply(request, result, answer, files, answerValue);
+      const said = [answer, files.length ? plural(files.length, "file") : ""].filter(Boolean).join(" · ");
+      settleLine(
+        request,
+        answerValue.dismissed ? "Dismissed the question" : `Answered: ${said}`,
+        !answerValue.dismissed,
+      );
+    })
+    .catch((error) => toast(errorText(error), "error"))
+    .finally(() => pendingFollowUpAnswers.delete(key));
+  return true;
+}
+
 export function answerPermission(request: PermissionRequest, option: PermissionOption | null) {
   if (request.secret) return;
+  if (request.question && request.followUpDeliveryId) {
+    const dismissed = !option || (!isAllow(option.kind) && !!option.kind);
+    answerStoredQuestion(
+      request,
+      option ? permissionSelected(option.id) : permissionCancelled,
+      option?.name ?? "",
+      [],
+      { text: option?.name ?? "", attachments: [], dismissed },
+    );
+    return;
+  }
   if (isFollowUpQuestion(request)) {
     if (option && (isAllow(option.kind) || !option.kind)) {
       if (refuseAway(request.sessionId)) return;
@@ -577,6 +743,12 @@ export function answerQuestion(request: PermissionRequest, choice: QuestionChoic
   if (request.secret) return false;
   const shaped = shapeQuestionAnswer(request, choice);
   if (!shaped) return false;
+  if (request.followUpDeliveryId) {
+    return answerStoredQuestion(request, shaped.result, shaped.answer, shaped.files, {
+      text: shaped.answer,
+      attachments: [...choice.attachments],
+    });
+  }
   if (isFollowUpQuestion(request)) {
     if (refuseAway(request.sessionId)) return false;
     const answer = { text: shaped.answer, attachments: [...choice.attachments] };

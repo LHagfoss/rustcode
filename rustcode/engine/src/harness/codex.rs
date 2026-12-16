@@ -75,6 +75,8 @@ struct State {
     /// The RustCode thread this Codex thread runs for, so a compaction it
     /// reports can be stored against it.
     thread_id: Option<String>,
+    question_store_session: Option<String>,
+    question_owner: Option<std::fs::File>,
     /// Codex’s thread id, distinct from RustCode’s id; child events name another thread.
     codex_thread_id: Option<String>,
     models: Vec<CodexModel>,
@@ -316,6 +318,7 @@ impl CodexAdapter {
     ) -> Result<Self, String> {
         let state = Arc::new(Mutex::new(State {
             thread_id: options.thread_id.clone(),
+            question_store_session: options.log_session.clone(),
             ..State::default()
         }));
         tokio::spawn(relay(incoming, Arc::clone(&peer), Arc::clone(&state), out));
@@ -474,6 +477,7 @@ impl CodexAdapter {
         let (model, effort, service_tier, access) = {
             let mut state = lock(&self.state);
             state.async_question_cancel.cancel();
+            state.question_owner = None;
             state.async_question_cancel = tokio_util::sync::CancellationToken::new();
             state.pending_async_questions.clear();
             state.async_question_items.clear();
@@ -1810,17 +1814,8 @@ async fn relay(
                 for update in updates {
                     let _ = out.send(Output::Update(update));
                 }
-                if let Some(batch) = async_questions {
-                    let cancel = {
-                        let mut state = lock(&state);
-                        if state.async_question_items.insert(batch.item_id.clone()) {
-                            state.pending_async_questions.push(batch.clone());
-                            Some(state.async_question_cancel.clone())
-                        } else {
-                            None
-                        }
-                    };
-                    if let Some(cancel) = cancel {
+                if let Some(mut batch) = async_questions {
+                    if let Some(cancel) = questions::register_batch(&state, &mut batch) {
                         let previous = question_task.take();
                         let peer = Arc::clone(&peer);
                         let state = Arc::clone(&state);
@@ -1838,13 +1833,7 @@ async fn relay(
                     if let Some(task) = question_task.take() {
                         let _ = task.await;
                     }
-                    let batches = std::mem::take(&mut lock(&state).pending_async_questions);
-                    if params
-                        .pointer("/turn/status")
-                        .and_then(Value::as_str)
-                        .is_none_or(|status| status == "completed")
-                        && let Some(update) = questions::follow_up_updates(&batches)
-                    {
+                    if let Some(update) = questions::complete_batches(&state, &params) {
                         let _ = out.send(Output::Update(update));
                     }
                 }

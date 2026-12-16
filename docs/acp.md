@@ -96,6 +96,26 @@ free text by selecting any answer option and adding `_meta.rustcode.answer`:
 `{"options": ["A", "B"]}` or `{"text": "..."}`. The engine validates that answer
 like a terminal answer; one it cannot take cancels the question.
 
+Codex can emit asynchronous questions just as its turn completes. RustCode
+advertises `_meta.rustcode.followUpQuestions: 1` and sends a revisioned
+`agent_message_chunk` with an empty text block and `_meta.rustcode` fields
+`followUpDeliveryId`, `followUpRevision`, `followUpQuestion` and
+`followUpQuestions`. The array preserves each question's ID, request and any
+answer already accepted. A client submits an answer or dismissal through
+`_rustcode/session/followUpAnswer` with `sessionId`, `deliveryId`, `toolCallId`
+and the usual permission `response`. The reply reports `accepted`, `replayed`
+or `conflict` and may include a newer update. The first accepted answer wins;
+a repeated identical answer is idempotent. `followUpActiveAnswers` reports
+answers accepted while the turn is still running, and `followUpResolved`
+reports a finished or dismissed batch. Clients ignore older revisions.
+
+The engine retains these questions and answers in the thread's storage and
+replays their current state on load. A completed batch uses its delivery ID as
+a queued-prompt receipt so clients cannot each start a separate follow-up.
+If the engine exits while a question is active, reopening the thread recovers
+the unanswered portion as a follow-up; an ownership lock prevents a load from
+recovering a question whose original turn is still alive.
+
 A harness without a question tool of its own gets `ask_user_question` from the
 `rustcode` MCP server (`docs/orchestrator.md`). The engine sends each of its
 questions to the client as this same `session/request_permission` request, one

@@ -642,6 +642,7 @@ pub(crate) async fn load_session(
     super::mark_acp_session(&session_id);
     let mut updates = harness::transcript::replay(&history, Some(&cwd));
     updates.extend(super::thread_todos::snapshot(&session_id));
+    updates.extend(harness::follow_up::snapshot(&session_id));
     updates.extend(usage);
     if let Some(title) = title.filter(|title| !title.trim().is_empty()) {
         updates.push(SessionUpdate::SessionInfoUpdate(
@@ -704,12 +705,16 @@ pub(crate) async fn attach_open(
         |history| {
             let mut updates = harness::transcript::replay(history, Some(&cwd));
             updates.extend(super::thread_todos::snapshot(&session_id));
+            updates.extend(harness::follow_up::snapshot(&session_id));
             updates
         },
     )
     .await?;
     let record = session.record();
     let mut updates = Vec::new();
+    if position.resumed {
+        updates.extend(harness::follow_up::snapshot(&session_id));
+    }
     // A resumed client has these already: changes to them were updates.
     if !position.resumed
         && let Some(usage) = record

@@ -29,6 +29,7 @@ export const Method = {
   sessionTurnPhase: "_rustcode/session/turnPhase",
   sessionActivity: "_rustcode/session/activity",
   queuedPromptReceipt: "_rustcode/session/queuedPromptReceipt",
+  followUpAnswer: "_rustcode/session/followUpAnswer",
   /** What the processes a harness started do while its turn runs (CPU), sampled by the engine. */
   sessionChildActivity: "_rustcode/session/childActivity",
   /** A thread the engine started because a paired device asked for one. */
@@ -1015,6 +1016,7 @@ export interface PermissionRequest {
   options: PermissionOption[];
   question?: Question;
   asyncFollowUp?: boolean;
+  followUpDeliveryId?: string;
   /** `destination` is the dotenv file the value is saved to; `env` passes it to the thread's later commands. */
   secret?: { name: string; reason: string; destination?: string; env: boolean; url?: string };
   diffs: FileDiff[];
@@ -1073,6 +1075,7 @@ export function parsePermissionRequest(rpcId: number | string, params: JsonObjec
         : undefined,
     question,
     asyncFollowUp: bool(meta?.asyncFollowUp),
+    followUpDeliveryId: str(meta?.followUpDeliveryId),
     diffs: parseDiffs(toolCall.content),
   };
 }

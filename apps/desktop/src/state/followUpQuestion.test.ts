@@ -52,6 +52,9 @@ let batchCounter = 0;
 class RecordingTransport extends MockTransport {
   readonly sent: JsonObject[] = [];
   readonly batchId = `question-test-${++batchCounter}`;
+  receiptMode: "ready" | "claimed" | "manual" = "ready";
+  onReceipt?: () => void;
+  onResponse?: (message: JsonObject) => void;
   private readonly onPrompt?: (id: string) => void;
   private emit?: (event: TransportEvent) => void;
 
@@ -95,7 +98,7 @@ class RecordingTransport extends MockTransport {
     });
   }
 
-  batch(sessionId: string, answers: (string | null)[] = [null, null]): void {
+  batch(sessionId: string, answers: (string | null)[] = [null, null], revision?: number): void {
     const prompts = [
       { id: "database", text: "Database?", options: ["Postgres", "SQLite"] },
       { id: "tests", text: "Tests?", options: ["Yes", "No"] },
@@ -145,6 +148,7 @@ class RecordingTransport extends MockTransport {
                 followUpQuestion: entries[0]!.request,
                 followUpQuestions: entries,
                 followUpDeliveryId: this.batchId,
+                ...(revision === undefined ? {} : { followUpRevision: revision }),
               },
             },
           },
@@ -153,7 +157,74 @@ class RecordingTransport extends MockTransport {
     });
   }
 
-  lateQuestion(sessionId: string): void {
+  resolveBatch(
+    sessionId: string,
+    revision: number,
+    disposition = "dismissed",
+    deliveryId = this.batchId,
+  ): void {
+    this.emit?.({
+      type: "line",
+      line: JSON.stringify({
+        jsonrpc: "2.0",
+        method: Method.sessionUpdate,
+        params: {
+          sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "" },
+            _meta: {
+              rustcode: {
+                followUpDeliveryId: deliveryId,
+                followUpRevision: revision,
+                followUpResolved: true,
+                followUpDisposition: disposition,
+              },
+            },
+          },
+        },
+      }),
+    });
+  }
+
+  resolveAnswer(index: number, result: JsonObject): void {
+    const request = this.sent.filter((message) => message.method === Method.followUpAnswer)[index]!;
+    this.emit?.({ type: "line", line: JSON.stringify({ jsonrpc: "2.0", id: request.id, result }) });
+  }
+
+  activeAnswer(sessionId: string, revision: number, toolCallId: string, answer: string): void {
+    this.emit?.({
+      type: "line",
+      line: JSON.stringify({
+        jsonrpc: "2.0",
+        method: Method.sessionUpdate,
+        params: {
+          sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "" },
+            _meta: {
+              rustcode: {
+                followUpDeliveryId: this.batchId,
+                followUpRevision: revision,
+                followUpActiveAnswers: [{ toolCallId, answer }],
+              },
+            },
+          },
+        },
+      }),
+    });
+  }
+
+  resolveReceipt(index: number, status: "ready" | "claimed" | "finished"): void {
+    const request = this.sent.filter((message) => message.method === Method.queuedPromptReceipt)[index]!;
+    this.emit?.({
+      type: "line",
+      line: JSON.stringify({ jsonrpc: "2.0", id: request.id, result: { status } }),
+    });
+  }
+
+  lateQuestion(sessionId: string, deliveryId?: string): void {
     this.emit?.({
       type: "line",
       line: JSON.stringify({
@@ -168,7 +239,13 @@ class RecordingTransport extends MockTransport {
             rawInput: { question: "Choose", options: ["One"], descriptions: [""], multiple: false },
           },
           options: [{ optionId: "question_option_0", name: "One", kind: "allow_once" }],
-          _meta: { rustcode: { kind: "question", version: 2 } },
+          _meta: {
+            rustcode: {
+              kind: "question",
+              version: 2,
+              ...(deliveryId ? { followUpDeliveryId: deliveryId } : {}),
+            },
+          },
         },
       }),
     });
@@ -177,11 +254,16 @@ class RecordingTransport extends MockTransport {
   override send(line: string): void {
     const message = JSON.parse(line) as JsonObject;
     this.sent.push(message);
+    if ("result" in message) this.onResponse?.(message);
+    if (message.method === Method.followUpAnswer) return;
     if (message.method === Method.queuedPromptReceipt) {
+      this.onReceipt?.();
+      if (this.receiptMode === "manual") return;
+      const status = this.receiptMode;
       queueMicrotask(() =>
         this.emit?.({
           type: "line",
-          line: JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { status: "ready" } }),
+          line: JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { status } }),
         }),
       );
       return;
@@ -468,6 +550,112 @@ test("a batch already answered on another client is delivered once after complet
   expect(useApp.getState().threads[id]?.followUpQuestion).toBeUndefined();
 });
 
+test("another client's claimed follow-up clears its duplicate and releases the queue", async () => {
+  const transport = new RecordingTransport();
+  const id = await readyThread(transport);
+  configureQueuedPromptReceipts(connectionForThread(id)!, {
+    agentCapabilities: { _meta: { rustcode: { queuedPromptReceipts: 1 } } },
+  });
+  transport.receiptMode = "claimed";
+  transport.batch(id, ["SQLite", "Yes"], 1);
+  await stateReached(() => useApp.getState().threads[id]?.followUpReceiptHold === transport.batchId);
+  updateThread(id, (thread) => ({
+    ...thread,
+    queue: [...thread.queue, { id: "later", text: "later message" }],
+  }));
+  transport.receiptMode = "ready";
+  transport.resolveBatch(id, 2, "finished");
+  await stateReached(() => transport.sent.some((message) => message.method === Method.sessionPrompt));
+  const prompts = transport.sent.filter((message) => message.method === Method.sessionPrompt);
+  expect(prompts).toHaveLength(1);
+  expect(((prompts[0]!.params as JsonObject).prompt as { text?: string }[])[0]?.text).toBe("later message");
+  expect(useApp.getState().threads[id]?.queue.some((item) => item.id === transport.batchId)).toBe(false);
+  expect(useApp.getState().threads[id]?.followUpReceiptHold).toBeUndefined();
+});
+
+test("an active answer from another client settles the card and rejects late delivery", async () => {
+  const transport = new RecordingTransport();
+  const id = await readyThread(transport);
+  const question = {
+    ...sampleQuestion(id, 99),
+    toolCallId: "question:m_async:0",
+    followUpDeliveryId: transport.batchId,
+  };
+  updateThread(id, (thread) => ({ ...thread, permissions: [question] }));
+  transport.activeAnswer(id, 1, question.toolCallId, "One");
+  await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 1);
+  expect(useApp.getState().threads[id]?.permissions).toEqual([]);
+  expect(useApp.getState().threads[id]?.items.filter((item) => item.kind === "question")).toMatchObject([
+    { answer: "One" },
+  ]);
+  expect(transport.sent.find((message) => message.id === 99)?.result).toEqual(permissionCancelled);
+  const late = Promise.withResolvers<void>();
+  transport.onResponse = (message) => {
+    if (message.id === 501) late.resolve();
+  };
+  transport.activeAnswer(id, 1, question.toolCallId, "One");
+  transport.lateQuestion(id);
+  await late.promise;
+  expect(useApp.getState().threads[id]?.items.filter((item) => item.kind === "question")).toHaveLength(1);
+  expect(useApp.getState().threads[id]?.permissions).toEqual([]);
+});
+
+test("a dismissed batch rejects a permission delivered after its resolution", async () => {
+  const transport = new RecordingTransport();
+  const id = await readyThread(transport);
+  transport.resolveBatch(id, 1);
+  await stateReached(() => useApp.getState().threads[id]?.followUpResolvedDeliveryId === transport.batchId);
+  const late = Promise.withResolvers<void>();
+  transport.onResponse = (message) => {
+    if (message.id === 501) late.resolve();
+  };
+  transport.lateQuestion(id, transport.batchId);
+  await late.promise;
+  expect(transport.sent.find((message) => message.id === 501)?.result).toEqual(permissionCancelled);
+  expect(useApp.getState().threads[id]?.permissions).toEqual([]);
+  expect(useApp.getState().threads[id]?.followUpQuestion).toBeUndefined();
+});
+
+test("another batch's resolution does not close the current question", async () => {
+  const transport = new RecordingTransport();
+  const id = await readyThread(transport);
+  transport.batch(id, [null, null], 1);
+  await stateReached(() => useApp.getState().threads[id]?.followUpQuestion !== undefined);
+  transport.resolveBatch(id, 2, "finished", "earlier-delivery");
+  await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 2);
+  expect(useApp.getState().threads[id]?.followUpQuestion?.question?.text).toBe("Database?");
+  expect(useApp.getState().threads[id]?.followUpDeliveryId).toBe(transport.batchId);
+});
+
+test("another client resolving before the receipt reply does not hold the next message", async () => {
+  const transport = new RecordingTransport();
+  const id = await readyThread(transport);
+  configureQueuedPromptReceipts(connectionForThread(id)!, {
+    agentCapabilities: { _meta: { rustcode: { queuedPromptReceipts: 1 } } },
+  });
+  let receiptArrived!: () => void;
+  const receipt = new Promise<void>((resolve) => {
+    receiptArrived = resolve;
+  });
+  transport.receiptMode = "manual";
+  transport.onReceipt = receiptArrived;
+  transport.batch(id, ["SQLite", "Yes"], 1);
+  await receipt;
+  updateThread(id, (thread) => ({
+    ...thread,
+    queue: [...thread.queue, { id: "later", text: "later message" }],
+  }));
+  transport.resolveBatch(id, 2, "finished");
+  await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 2);
+  transport.receiptMode = "ready";
+  transport.resolveReceipt(0, "claimed");
+  await stateReached(() => transport.sent.some((message) => message.method === Method.sessionPrompt));
+  const prompts = transport.sent.filter((message) => message.method === Method.sessionPrompt);
+  expect(prompts).toHaveLength(1);
+  expect(((prompts[0]!.params as JsonObject).prompt as { text?: string }[])[0]?.text).toBe("later message");
+  expect(useApp.getState().threads[id]?.queueHeld).toBeUndefined();
+});
+
 test("a batch resumes at its first unanswered question and retains the earlier answer", async () => {
   let count = 0;
   let sent!: () => void;
@@ -653,4 +841,56 @@ test("a follow-up received before a disconnect survives rejoining the turn", () 
   expect(rejoined.followUpQuestion).toEqual(request);
   expect(rejoined.followUpBatch).toEqual(running.followUpBatch);
   expect(rejoined.questionAnswers).toEqual({ earlier: answer });
+});
+
+test("a fresh load resumes the first unanswered question and ignores older snapshots", async () => {
+  const transport = new RecordingTransport();
+  const id = await readyThread(transport);
+  transport.batch(id, ["SQLite", null], 8);
+  await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 8);
+  expect(useApp.getState().threads[id]?.followUpQuestion?.question?.text).toBe("Tests?");
+  expect(useApp.getState().threads[id]?.followUpBatch?.[0]?.answer?.text).toBe("SQLite");
+
+  transport.batch(id, [null, null], 7);
+  transport.resolveBatch(id, 9);
+  await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 9);
+  expect(useApp.getState().threads[id]?.followUpQuestion).toBeUndefined();
+  transport.batch(id, [null, null], 8);
+  transport.resolveBatch(id, 10);
+  await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 10);
+  expect(useApp.getState().threads[id]?.followUpQuestion).toBeUndefined();
+});
+
+test("stored answers wait for the owner and send a batch only once", async () => {
+  let promptSent!: () => void;
+  const nextPrompt = new Promise<void>((resolve) => {
+    promptSent = resolve;
+  });
+  const transport = new RecordingTransport(() => promptSent());
+  const id = await readyThread(transport);
+  transport.batch(id, [null, null], 1);
+  await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 1);
+  const first = useApp.getState().threads[id]!.followUpQuestion!;
+  expect(answerQuestion(first, { options: [first.options[1]!], text: "", attachments: [] })).toBe(true);
+  expect(answerQuestion(first, { options: [first.options[0]!], text: "", attachments: [] })).toBe(false);
+  expect(useApp.getState().threads[id]?.followUpQuestion?.question?.text).toBe("Database?");
+  const sent = transport.sent.find((message) => message.method === Method.followUpAnswer)!;
+  expect((sent.params as JsonObject).toolCallId).toBe("question:m_batch:0");
+
+  transport.batch(id, ["SQLite", null], 2);
+  transport.resolveAnswer(0, { result: "accepted", phase: "follow_up" });
+  await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 2);
+  const second = useApp.getState().threads[id]!.followUpQuestion!;
+  expect(second.question?.text).toBe("Tests?");
+  expect(answerQuestion(second, { options: [second.options[0]!], text: "", attachments: [] })).toBe(true);
+  transport.batch(id, ["SQLite", "Yes"], 3);
+  transport.resolveAnswer(1, { result: "accepted", phase: "follow_up" });
+  await nextPrompt;
+  transport.batch(id, ["SQLite", "Yes"], 3);
+  transport.resolveBatch(id, 4);
+  await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 4);
+  const prompts = transport.sent.filter((message) => message.method === Method.sessionPrompt);
+  expect(prompts).toHaveLength(1);
+  const blocks = (prompts[0]!.params as JsonObject).prompt as { text?: string }[];
+  expect(blocks[0]?.text).toBe("Database? [database]: SQLite\nTests? [tests]: Yes");
 });
