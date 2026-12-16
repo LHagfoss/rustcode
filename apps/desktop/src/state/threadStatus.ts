@@ -88,6 +88,10 @@ type LocalStatusWrite = {
 const localStatusWrites = new Map<string, LocalStatusWrite>();
 const statusVersions = new Map<string, number>();
 
+export function statusWritePending(id: string): boolean {
+  return localStatusWrites.has(id) || remoteStatusPending.has(id) || !!pendingStatus(id);
+}
+
 export function noteUnorderedStatus(id: string): void {
   statusVersions.set(id, (statusVersions.get(id) ?? 0) + 1);
   const pending = localStatusWrites.get(id) ?? remoteStatusPending.get(id);

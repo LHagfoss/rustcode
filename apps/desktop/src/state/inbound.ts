@@ -40,7 +40,12 @@ import { turnPhaseEnded } from "./rejoinedTurns";
 import { engineBusy } from "./runState";
 import { clearAdoptedRun } from "./runStatePoll";
 import { threadCreated } from "./sessionSync";
-import { requestSidebarRefresh, sidebarEventOrder } from "./sidebarEvents";
+import {
+  forgetUnorderedStatus,
+  requestSidebarRefresh,
+  sidebarEventOrder,
+  watchUnorderedStatus,
+} from "./sidebarEvents";
 import { connection, updateThread, useApp } from "./store";
 import { onThemesChanged } from "./themeActions";
 import {
@@ -69,6 +74,8 @@ import {
   leaveSettledThreads,
   noteUnorderedStatus,
   receiveStatus,
+  statusOf,
+  statusWritePending,
 } from "./threadStatus";
 import { toast } from "./toastActions";
 import { harnessOf } from "./viewActions";
@@ -347,7 +354,31 @@ function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: s
   }
   const status = statusInUpdate(params);
   const statusOrder = status ? sidebarEventOrder(conn, sessionId, "status", metadata?.statusRevision) : null;
+  if (statusOrder === "new") forgetUnorderedStatus(sessionId);
   if (status && statusOrder === "unversioned" && conn) {
+    const leaveWhenConfirmed =
+      status === "done" &&
+      metadata?.selfSettled === true &&
+      get().selectedId === sessionId &&
+      statusOf(get(), sessionId) !== "done";
+    watchUnorderedStatus(sessionId, (confirmed) => {
+      if (statusWritePending(sessionId)) return false;
+      if (!confirmed) return true;
+      if (isRemoteThread(sessionId) && (confirmed === "running" || confirmed === "needs_input"))
+        void openThread(sessionId);
+      if (confirmed === "done") clearSettledNotifications([sessionId]);
+      const { [sessionId]: mark, ...marks } = get().statusMarks;
+      set((s) => ({
+        engineRunning: engineBusy(confirmed) ? s.engineRunning : clearAdoptedRun(sessionId, s.engineRunning),
+        ...(mark === undefined ? {} : { statusMarks: marks }),
+      }));
+      if (mark !== undefined) store(STORAGE.statusMarks, JSON.stringify(marks));
+      if (leaveWhenConfirmed && confirmed === "done" && get().selectedId === sessionId)
+        leaveSettledThreads([sessionId]);
+      lostTurnStatus(sessionId, confirmed);
+      if (confirmed !== "running" && confirmed !== "needs_input") reconcileLinks();
+      return true;
+    });
     noteUnorderedStatus(sessionId);
     requestSidebarRefresh(host);
   }

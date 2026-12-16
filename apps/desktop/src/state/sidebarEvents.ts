@@ -1,9 +1,34 @@
 import type { AcpConnection } from "../acp/jsonrpc";
+import type { ThreadStatus } from "../acp/v2";
 import { refreshMachineThreads } from "./machines";
 import { refreshSessions } from "./sessionSync";
 
 const revisions = new WeakMap<AcpConnection, Map<string, number>>();
 const scheduled = new Set<string>();
+const statusEffects = new Map<string, (status: ThreadStatus | undefined) => boolean>();
+
+export function watchUnorderedStatus(
+  id: string,
+  effect: (status: ThreadStatus | undefined) => boolean,
+): void {
+  statusEffects.set(id, effect);
+}
+
+export function forgetUnorderedStatus(id: string): void {
+  statusEffects.delete(id);
+}
+
+export function captureUnorderedStatuses() {
+  const before = new Map(statusEffects);
+  return (id: string, status: ThreadStatus | undefined): void => {
+    const effect = before.get(id);
+    if (effect && statusEffects.get(id) === effect && effect(status)) statusEffects.delete(id);
+  };
+}
+
+export function resetSidebarEventsForTests(): void {
+  statusEffects.clear();
+}
 
 export function sidebarEventOrder(
   connection: AcpConnection | null,

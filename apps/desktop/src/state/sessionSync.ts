@@ -11,6 +11,7 @@ import { sessionsListed, transitionEngine } from "./engine";
 import { reconcileLinks } from "./host";
 import { refreshMachineThreads } from "./machines";
 import { reconcileRunState } from "./runStatePoll";
+import { captureUnorderedStatuses, resetSidebarEventsForTests } from "./sidebarEvents";
 import { connection, errorText, useApp } from "./store";
 import { isLoaded } from "./thread";
 import { pruneSidebarOrder } from "./threadActions";
@@ -192,6 +193,7 @@ let localListRead = 0;
 export function resetWholeLists(): void {
   wholeLists.clear();
   localListRead++;
+  resetSidebarEventsForTests();
 }
 
 /** A computer's list came in (`whole` when it was every page), or it can no longer be trusted. */
@@ -225,6 +227,7 @@ export async function refreshSessions(options: { quiet?: boolean } = {}): Promis
     const guardStatus = guardListedStatus();
     const guardFolder = guardListedFolder();
     const guardSnooze = guardListedSnooze();
+    const reconcileUnordered = captureUnorderedStatuses();
     const all: SessionSummary[] = [];
     let cursor: string | undefined;
     let capped = false;
@@ -274,6 +277,7 @@ export async function refreshSessions(options: { quiet?: boolean } = {}): Promis
       };
     });
     if (marks) store(STORAGE.statusMarks, JSON.stringify(marks));
+    for (const row of all) reconcileUnordered(row.id, row.status);
     // A thread the engine no longer lists keeps no place in the arrangement. A capped list is not
     // the whole list, so it prunes nothing: the rows of the rest are still there.
     if (!capped) pruneSidebarOrder(get().sessions.map((x) => x.id));

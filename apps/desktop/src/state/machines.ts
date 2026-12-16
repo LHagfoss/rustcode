@@ -1,3 +1,4 @@
+import { captureUnorderedStatuses } from "./sidebarEvents";
 import { guardListedSnooze } from "./threadNotices";
 import { guardListedFolder } from "./threadOpen";
 import { guardListedStatus } from "./threadStatus";
@@ -829,6 +830,7 @@ async function readThreads(id: string, connection: AcpConnection): Promise<void>
     const guardStatus = guardListedStatus();
     const guardFolder = guardListedFolder();
     const guardSnooze = guardListedSnooze();
+    const reconcileUnordered = captureUnorderedStatuses();
     const sessions: SessionSummary[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < 10; page++) {
@@ -891,6 +893,8 @@ async function readThreads(id: string, connection: AcpConnection): Promise<void>
         sessions: { ...state.sessions, [id]: rows },
       };
     });
+    for (const row of useMachines.getState().sessions[id] ?? [])
+      if (listed.has(row.id)) reconcileUnordered(threadKey(id, row.id), row.status);
     if (!threadsReadConnections.has(connection)) {
       threadsReadConnections.add(connection);
       for (const listener of threadsReadyListeners) listener(id, connection);

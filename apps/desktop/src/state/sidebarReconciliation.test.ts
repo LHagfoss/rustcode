@@ -240,4 +240,91 @@ describe("sidebar reconciliation", () => {
     await refreshed;
     expect(statusOf(useApp.getState(), session.id)).toBe("done");
   });
+
+  test("an older engine's self-settle takes effect only after a confirming list", async () => {
+    const requests: number[] = [];
+    let deliver: ((line: string) => void) | undefined;
+    class HeldLists extends MockTransport {
+      hold = false;
+      override async start(onEvent: Parameters<MockTransport["start"]>[0]): Promise<void> {
+        deliver = (line) => onEvent({ type: "line", line });
+        await super.start(onEvent);
+      }
+      override send(line: string): void {
+        const frame = JSON.parse(line) as { id: number; method?: string };
+        if (this.hold && frame.method === Method.sessionList) {
+          requests.push(frame.id);
+          return;
+        }
+        super.send(line);
+      }
+    }
+    const transport = new HeldLists({ delayMs: 0 });
+    await connect(transport);
+    await whenStatusReady();
+    const session = useApp.getState().sessions[0]!;
+    selectThread(session.id);
+    await openThread(session.id);
+    useApp.setState((s) => ({ failed: { ...s.failed, [session.id]: 42 } }));
+    transport.hold = true;
+    const event = () =>
+      handleInbound({
+        type: "notification",
+        method: Method.sessionUpdate,
+        params: {
+          sessionId: session.id,
+          update: {
+            sessionUpdate: "session_info_update",
+            _meta: { rustcode: { status: "done", selfSettled: true } },
+          },
+        },
+      });
+    const respond = async (index: number, status: string) => {
+      const current = useApp.getState().sessions;
+      const listed = new Promise<void>((resolve) => {
+        const unsubscribe = useApp.subscribe((state) => {
+          if (state.sessions === current) return;
+          unsubscribe();
+          resolve();
+        });
+      });
+      deliver!(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: requests[index],
+          result: {
+            sessions: [{ sessionId: session.id, cwd: session.cwd, _meta: { rustcode: { status } } }],
+          },
+        }),
+      );
+      await listed;
+    };
+
+    await event();
+    expect(useApp.getState().selectedId).toBe(session.id);
+    await respond(0, "idle");
+    expect(useApp.getState().selectedId).toBe(session.id);
+    expect(useApp.getState().failed[session.id]).toBe(42);
+    await event();
+    await handleInbound({
+      type: "notification",
+      method: Method.sessionUpdate,
+      params: {
+        sessionId: session.id,
+        update: {
+          sessionUpdate: "session_info_update",
+          _meta: { rustcode: { status: "idle", statusRevision: 1 } },
+        },
+      },
+    });
+    await respond(1, "done");
+    expect(useApp.getState().selectedId).toBe(session.id);
+    expect(statusOf(useApp.getState(), session.id)).toBe("idle");
+    useApp.setState((s) => ({ engineRunning: { ...s.engineRunning, [session.id]: true } }));
+    await event();
+    await respond(2, "done");
+    expect(useApp.getState().selectedId).toBeNull();
+    expect(useApp.getState().failed[session.id]).toBeUndefined();
+    expect(useApp.getState().engineRunning[session.id]).toBeUndefined();
+  });
 });
