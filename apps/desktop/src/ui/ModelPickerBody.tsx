@@ -22,7 +22,7 @@ import {
   modelProviderOf,
   repeatedModelNames,
 } from "./ModelPicker";
-import { AnimatedSwapText, EFFORT_TRANSITION, MotionRoot } from "./motion";
+import { AnimatedSwapText, EFFORT_TEXT_TRANSITION, EFFORT_TRANSITION, MotionRoot } from "./motion";
 import { cx, MenuSearchField, menuLabel, menuSeparator, Switch, Tooltip } from "./primitives";
 
 function chipPressable(chip: AccountChip, disabled: boolean): boolean {
@@ -87,7 +87,7 @@ function EffortSlider({
           <AnimatedSwapText
             value={effortLabel(activeLevel)}
             direction={labelDir.current}
-            transition={EFFORT_TRANSITION}
+            transition={EFFORT_TEXT_TRANSITION}
             className="min-w-0 font-medium text-callout text-fg"
             textClassName="truncate text-right"
           />

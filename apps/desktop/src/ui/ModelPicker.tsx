@@ -59,7 +59,13 @@ import { splitThreadKey } from "../state/threadKeys";
 import { CardPopover } from "./cardPopover";
 import { HarnessIcon } from "./HarnessIcon";
 import { ChevronDown, UserRound, Zap } from "./icons";
-import { AnimatedSwapIcon, AnimatedSwapText, EFFORT_TRANSITION, MotionRoot } from "./motion";
+import {
+  AnimatedSwapIcon,
+  AnimatedSwapText,
+  EFFORT_TEXT_TRANSITION,
+  EFFORT_TRANSITION,
+  MotionRoot,
+} from "./motion";
 import { Skeleton } from "./primitives";
 
 const CustomModels = lazy(() => import("./CustomModels").then((m) => ({ default: m.CustomModels })));
@@ -439,11 +445,11 @@ export function pickerModels(
   };
 }
 
-function PickerChevron({ className }: { className: string }) {
+function ModelChevron() {
   return (
     <span
       aria-hidden
-      className={`${className} inline-flex w-0 shrink-0 items-center justify-center overflow-hidden text-fg-muted opacity-0 transition-all duration-150 ease-out group-hover:ml-0 group-hover:w-3 group-hover:opacity-100 group-focus-visible:ml-0 group-focus-visible:w-3 group-focus-visible:opacity-100 group-data-[state=open]:ml-0 group-data-[state=open]:w-3 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100`}
+      className="-ml-1.5 inline-flex w-0 shrink-0 items-center justify-center overflow-hidden text-fg-muted opacity-0 transition-all duration-150 ease-out group-hover:ml-0 group-hover:w-3 group-hover:opacity-100 group-focus-visible:ml-0 group-focus-visible:w-3 group-focus-visible:opacity-100 group-data-[state=open]:ml-0 group-data-[state=open]:w-3 group-data-[state=open]:rotate-180 group-data-[state=open]:opacity-100"
     >
       <ChevronDown size={12} />
     </span>
@@ -763,7 +769,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
           <CustomModels initial={iconId} onClose={() => setAddingModel(false)} />
         </Suspense>
       )}
-      <div className="flex min-w-0 items-center gap-1">
+      <div className="flex min-w-0 items-center">
         <CardPopover
           {...pickerPlacement(trigger?.closest("main") ?? null)}
           anchorToTrigger
@@ -803,7 +809,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                 className="min-w-0 max-w-full"
                 textClassName="truncate"
               />
-              <PickerChevron className="-ml-1.5" />
+              <ModelChevron />
             </button>
           }
         >
@@ -853,15 +859,18 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                 aria-label="Effort"
                 onPointerEnter={() => void loadModelPickerBody()}
                 onFocus={() => void loadModelPickerBody()}
-                className="group flex h-8 shrink-0 items-center gap-1 rounded-full pr-2 pl-3 font-medium text-callout text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
+                className="group flex h-8 shrink-0 items-center gap-1 rounded-full pr-2 pl-1.5 font-medium text-callout text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
               >
                 <AnimatedSwapText
                   value={effortTriggerLabel}
                   direction={effortDir.current}
-                  transition={EFFORT_TRANSITION}
+                  transition={EFFORT_TEXT_TRANSITION}
                   textClassName="whitespace-nowrap"
                 />
-                <PickerChevron className="-ml-1" />
+                <ChevronDown
+                  size={12}
+                  className="shrink-0 transition-transform duration-150 ease-out group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+                />
               </button>
             }
           >

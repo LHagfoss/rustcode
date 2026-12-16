@@ -150,6 +150,7 @@ const SWAP_EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 const SWAP_TRANSITION: Transition = { duration: 0.18, ease: SWAP_EASE };
 
 export const EFFORT_TRANSITION: Transition = { duration: 0.3, ease: [0.22, 1, 0.36, 1] };
+export const EFFORT_TEXT_TRANSITION: Transition = { duration: 0.8, ease: [0.32, 0, 0.2, 1] };
 
 export function AnimatedSwapText({
   value,
