@@ -26,6 +26,9 @@ use rustcode_tools::ToolExecutionOutput;
 pub mod ask_user;
 pub mod cli_bridge;
 mod data_scope;
+mod direct_projects;
+#[cfg(test)]
+mod direct_projects_tests;
 mod hub_receipts;
 pub mod local;
 pub(crate) mod local_compact;

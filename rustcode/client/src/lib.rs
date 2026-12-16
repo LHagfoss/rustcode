@@ -29,14 +29,15 @@
 //! - [`protocol`]: the remote protocol v1 frames this client sends, mirrored
 //!   against the committed contract in `docs/remote-protocol/v1`.
 //!
-//! The crate never depends on the engine: the desktop app and the command
-//! line both link it, and the engine links neither.
+//! The crate never depends on the engine: the engine, desktop app and command
+//! line all use the same paired-machine connection.
 
 pub mod config;
 pub mod connect_code;
 pub mod device_key;
 pub mod discovery;
 pub mod forward;
+pub mod inventory;
 pub mod machine;
 pub mod protocol;
 pub mod reconnect;
