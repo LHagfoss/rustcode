@@ -17,7 +17,10 @@ fn failure(message: impl Into<String>) -> CallAnswer {
     )
 }
 
-fn select<'a>(registry: &'a MachineRegistry, selector: &str) -> Result<&'a Machine, String> {
+pub(super) fn select<'a>(
+    registry: &'a MachineRegistry,
+    selector: &str,
+) -> Result<&'a Machine, String> {
     let selector = selector.trim();
     if let Some(machine) = registry.get(selector) {
         return Ok(machine);
@@ -168,21 +171,28 @@ fn project_page(machine: &Machine, args: &Value, rows: &[Value]) -> Result<Value
     }))
 }
 
-async fn fetch(dir: &Path, machine: Machine) -> Result<Vec<Value>, String> {
+pub(super) async fn channel(
+    dir: &Path,
+    machine: &Machine,
+) -> Result<rustcode_client::AcpChannel, String> {
     let tokens = rustcode_client::tokens::open_bounded(dir, rustcode_client::tokens::STORE_TIMEOUT)
         .await
         .map_err(|error| format!("{error:#}"))?;
     let connector =
         Connector::new(dir, ClientKind::Desktop).map_err(|error| format!("{error:#}"))?;
     let connected = connector
-        .connect_raced(&machine, &tokens)
+        .connect_raced(machine, &tokens)
         .await
         .map_err(|error| format!("{error:#}"))?;
-    let mut channel = connected
+    connected
         .session
         .acp()
         .await
-        .map_err(|error| format!("{error:#}"))?;
+        .map_err(|error| format!("{error:#}"))
+}
+
+async fn fetch(dir: &Path, machine: Machine) -> Result<Vec<Value>, String> {
+    let mut channel = channel(dir, &machine).await?;
     rustcode_client::inventory::sessions(&mut channel)
         .await
         .map_err(|error| format!("{error:#}"))

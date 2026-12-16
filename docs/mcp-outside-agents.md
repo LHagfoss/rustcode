@@ -123,9 +123,9 @@ the ceiling that member granted the hub, asking in the app there when it asks.
 `list_machines` on the hub lists the members with `hub.linked`, `last_seen`,
 the ceiling and the calls waiting. Starting or messaging a thread on an
 offline member waits on the hub and the answer says so (`"queued": true`);
-other calls for it fail at once. Without a hub, `list_projects` can also
-read a paired computer directly as described below; other remote calls still
-need a hub or an attached app.
+other calls for it fail at once. Without a hub, `list_projects` and
+`list_harnesses` can also read a paired computer directly as described below;
+other remote calls still need a hub or an attached app.
 
 ### Remote project inventory without an app
 
@@ -143,6 +143,19 @@ app without threads are not included. It opens a connection for the request,
 and refuses incomplete inventories rather than returning partial counts.
 Passing `next` as `after` reads the next project page. This route does not
 enable remote SQL or other tools.
+
+### Remote harness inventory without an app
+
+Pass the peer's `machine` selector to `list_harnesses`, optionally with
+`harness` and `model` filters. The same Read-only caller grant and peer Read
+access are required. The response identifies the peer and includes its
+available harnesses, models and named account sign-in states, trimmed like the
+desktop's remote inventory. `freshness: "live_snapshot"` means the request
+reached the peer; its detection and learned model list can still be cached.
+The peer's standard snapshot may refresh stale model lists in the background
+by starting an installed harness, as it does for the desktop.
+A denied, revoked, paused or unreachable peer returns an error and never the
+local machine's harnesses. Hub members retain their existing route and access.
 
 ### Remote thread inventory
 

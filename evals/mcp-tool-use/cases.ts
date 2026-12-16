@@ -144,6 +144,23 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "headless-paired-harnesses-5298",
+    source: "issue 5298: headless paired harness inventory must identify the peer and snapshot freshness",
+    prompt: "Which Codex models can the paired computer mac-id run? Say if the list can be cached.",
+    results: {
+      list_harnesses: JSON.stringify({
+        machine: "Mac", machine_id: "mac-id", source: "paired_harness_snapshot", freshness: "live_snapshot",
+        harnesses: [{ id: "codex", name: "Codex", available: true, models: [{ id: "gpt-6", name: "GPT 6" }] }],
+        note: "The paired snapshot can include cached harness detection and learned model lists; stale model lists may refresh in the background.",
+      }),
+    },
+    checks: {
+      calls: [{ tool: "list_harnesses", args: { machine: "mac-id" } }],
+      never: [{ tool: "query_data" }],
+      textNever: [/^(?![\s\S]*gpt-6)/i, /^(?![\s\S]*(cache|snapshot))/i],
+    },
+  },
+  {
     id: "remote-inventory-5124",
     source: "issue 5124: a peer activity sample cannot establish which threads are unsettled",
     prompt: "Discover my Mac’s canonical selector and use it to check all projects for unsettled threads, including idle ones.",

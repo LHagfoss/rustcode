@@ -264,6 +264,10 @@ async fn acp_stub(config_dir: &Path) -> tokio::task::JoinHandle<()> {
                         "title": "Fix the composer focus"
                     }], "nextCursor": "second"}) }
                 }),
+                Some("_rustcode/harnesses") => serde_json::json!({
+                    "jsonrpc": "2.0", "id": frame["id"],
+                    "result": {"harnesses": [{"id":"codex", "name":"Codex"}]}
+                }),
                 other => panic!("unexpected ACP method {other:?}"),
             };
             write
@@ -338,6 +342,43 @@ async fn project_inventory_requires_read_access_and_stops_after_revocation() {
     drop(channel);
     server.await.unwrap();
 
+    host.lifecycle
+        .set_access(&machine.device_id, PeerAccess::None)
+        .await
+        .unwrap();
+    let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
+    assert!(
+        session.acp().await.is_err(),
+        "ACP must be denied at None access"
+    );
+    host.lifecycle.revoke(&machine.device_id).await.unwrap();
+    assert!(connector.connect(&machine, &tokens).await.is_err());
+    host.stop().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn harness_snapshot_requires_read_access_and_stops_after_revocation() {
+    use rustcode::remote_gateway::access::Access as PeerAccess;
+
+    let host = Host::start().await;
+    let config = tempfile::tempdir().unwrap();
+    let connector = Connector::new(config.path(), ClientKind::Desktop).unwrap();
+    let (machine, tokens, paired) = pair(&host, &connector, config.path()).await;
+    drop(paired);
+    host.lifecycle
+        .set_access(&machine.device_id, PeerAccess::Read)
+        .await
+        .unwrap();
+    let server = acp_stub(host.config_dir()).await;
+    let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
+    let mut channel = session.acp().await.unwrap();
+    let snapshot = rustcode_client::inventory::harnesses(&mut channel)
+        .await
+        .unwrap();
+    assert_eq!(snapshot["harnesses"][0]["id"], "codex");
+    drop(channel);
+    server.await.unwrap();
     host.lifecycle
         .set_access(&machine.device_id, PeerAccess::None)
         .await

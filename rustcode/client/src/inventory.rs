@@ -10,6 +10,22 @@ use crate::AcpChannel;
 const MAX_PAGES: u64 = 10_000;
 const MAX_INVENTORY_BYTES: usize = 64 * 1024 * 1024;
 
+/// Read the paired machine's harness snapshot after the ACP handshake.
+pub async fn harnesses(channel: &mut AcpChannel) -> Result<Value> {
+    channel
+        .request(1, "initialize", json!({"protocolVersion": 1}))
+        .await
+        .context("the machine refused the ACP handshake")?;
+    let answer = channel.request(2, "_rustcode/harnesses", json!({})).await?;
+    let result = answer
+        .get("result")
+        .context("harness snapshot has no result")?;
+    result["harnesses"]
+        .as_array()
+        .context("harness snapshot has no harness list")?;
+    Ok(result.clone())
+}
+
 /// List every page or return an error. A partial response is never an inventory.
 pub async fn sessions(channel: &mut AcpChannel) -> Result<Vec<Value>> {
     channel

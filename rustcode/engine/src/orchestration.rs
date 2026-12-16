@@ -26,6 +26,10 @@ use rustcode_tools::ToolExecutionOutput;
 pub mod ask_user;
 pub mod cli_bridge;
 mod data_scope;
+mod direct_harnesses;
+#[cfg(test)]
+mod direct_harnesses_tests;
+mod direct_inventory;
 mod direct_projects;
 #[cfg(test)]
 mod direct_projects_tests;
