@@ -595,6 +595,35 @@ export class MockMachine {
       ];
       return this.receive(JSON.stringify({ jsonrpc: "2.0", id, method: "_rustcode/capabilities" }));
     }
+    if (frame.method === "_rustcode/capabilities/mcp/update") {
+      const params = obj(frame.params);
+      const name = str(params?.name);
+      const server = this.mcpServers.find((entry) => str(entry.name) === name);
+      if (!server) {
+        return [
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32602, message: `MCP server '${name}' is not in the user config` },
+          }),
+        ];
+      }
+      const http = str(server.transport) === "http";
+      const existing = (http ? arr(server.headerKeys) : arr(server.envKeys)).map(String);
+      const lines = (http ? arr(params?.headers) : arr(params?.env)).map(String);
+      const keep = new Set((http ? arr(params?.retain_headers) : arr(params?.retain_env)).map(String));
+      const names = lines.map((line) => line.split(http ? ":" : "=")[0]!.trim()).filter(Boolean);
+      const next = [...new Set([...names, ...existing.filter((key) => keep.has(key))])];
+      this.mcpServers = this.mcpServers.map((entry) =>
+        str(entry.name) === name
+          ? {
+              ...entry,
+              ...(http ? { headerKeys: next } : { envKeys: next }),
+            }
+          : entry,
+      );
+      return this.receive(JSON.stringify({ jsonrpc: "2.0", id, method: "_rustcode/capabilities" }));
+    }
     if (frame.method === "_rustcode/capabilities/mcp/remove") {
       const name = str(obj(frame.params)?.name);
       this.mcpServers = this.mcpServers.filter((server) => str(server.name) !== name);

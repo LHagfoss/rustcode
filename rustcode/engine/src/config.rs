@@ -3021,13 +3021,13 @@ pub use credentials::{AuthMethod, CredentialRef};
 pub use load_issues::{ConfigLoadIssue, config_load_issues};
 
 mod mcp_servers;
+pub(crate) use mcp_servers::{
+    McpSecretChange, add_mcp_server_in, remove_mcp_server_in, set_mcp_server_enabled_in,
+    set_skill_enabled_in, update_mcp_server_in, workspace_mcp_servers_in,
+};
 pub use mcp_servers::{
     McpServerSpec, McpTransport, add_mcp_server, mcp_server_from_spec, mcp_server_summary,
     parse_mcp_env, parse_mcp_header, remove_mcp_server,
-};
-pub(crate) use mcp_servers::{
-    add_mcp_server_in, remove_mcp_server_in, set_mcp_server_enabled_in, set_skill_enabled_in,
-    workspace_mcp_servers_in,
 };
 
 #[cfg(test)]

@@ -429,6 +429,25 @@ pub async fn add_mcp_server(spec: &crate::config::McpServerSpec) -> Result<McpEn
         .ok_or_else(|| format!("MCP server '{name}' is not active in this workspace"))
 }
 
+/// Save new or changed env/header values on a configured server, retaining
+/// saved values the client did not resend, then reconnect it so they apply.
+pub async fn update_mcp_server(
+    name: &str,
+    change: crate::config::McpSecretChange,
+) -> Result<(), String> {
+    let dir = user_config_dir()?;
+    crate::config::update_mcp_server_in(&dir, name, change)?;
+    let workspace = mcp_workspace();
+    let servers = crate::config::workspace_mcp_servers_in(&dir, &workspace);
+    if servers
+        .iter()
+        .any(|server| server.name == name && server.enabled)
+    {
+        restart_mcp_server(name).await?;
+    }
+    Ok(())
+}
+
 /// Remove a server from the user config and stop it in this process.
 pub async fn remove_mcp_server(name: &str) -> Result<(), String> {
     crate::config::remove_mcp_server_in(&user_config_dir()?, name)?;

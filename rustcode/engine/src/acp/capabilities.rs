@@ -45,6 +45,22 @@ pub(crate) struct AddMcpServerRequest {
     pub env: Vec<String>,
 }
 
+/// Update a configured MCP server's env (stdio) or headers (http), keeping
+/// the saved values named in `retain_*` and reconnecting the server.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, agent_client_protocol::JsonRpcRequest)]
+#[request(method = "_rustcode/capabilities/mcp/update", response = serde_json::Value)]
+pub(crate) struct UpdateMcpServerRequest {
+    pub name: String,
+    #[serde(default)]
+    pub env: Option<Vec<String>>,
+    #[serde(default)]
+    pub retain_env: Option<Vec<String>>,
+    #[serde(default)]
+    pub headers: Option<Vec<String>>,
+    #[serde(default)]
+    pub retain_headers: Option<Vec<String>>,
+}
+
 /// Remove an MCP server from the user config and stop it.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, agent_client_protocol::JsonRpcRequest)]
 #[request(method = "_rustcode/capabilities/mcp/remove", response = serde_json::Value)]
@@ -136,6 +152,23 @@ pub(crate) async fn add_mcp_server(
     snapshot_value()
 }
 
+pub(crate) async fn update_mcp_server(
+    request: UpdateMcpServerRequest,
+) -> Result<serde_json::Value, agent_client_protocol::Error> {
+    crate::capabilities::update_mcp_server(
+        &request.name,
+        crate::config::McpSecretChange {
+            env: request.env,
+            retain_env: request.retain_env,
+            headers: request.headers,
+            retain_headers: request.retain_headers,
+        },
+    )
+    .await
+    .map_err(|message| agent_client_protocol::Error::invalid_params().data(message))?;
+    snapshot_value()
+}
+
 pub(crate) async fn remove_mcp_server(
     request: RemoveMcpServerRequest,
 ) -> Result<serde_json::Value, agent_client_protocol::Error> {
@@ -187,6 +220,100 @@ pub(crate) async fn set_capability(
     snapshot_value()
 }
 
+/// Run one `_rustcode/capabilities*` or `_rustcode/skills/*` request that
+/// `extension_dispatch` matched. Schema errors are `parse_params` errors.
+pub(super) fn dispatch(
+    method: &str,
+    params: serde_json::Value,
+    connection: &agent_client_protocol::ConnectionTo<agent_client_protocol::Client>,
+    responder: agent_client_protocol::Responder,
+) -> Result<(), agent_client_protocol::Error> {
+    match method {
+        "_rustcode/capabilities" => {
+            let _request: CapabilitiesRequest = super::parse_params(params)?;
+
+            responder.respond(snapshot_value()?)
+        }
+        "_rustcode/capabilities/set" => {
+            let request: SetCapabilityRequest = super::parse_params(params)?;
+
+            connection.spawn(async move {
+                match set_capability(request).await {
+                    Ok(snapshot) => responder.respond(snapshot)?,
+                    Err(error) => responder.respond_with_error(error)?,
+                }
+                Ok(())
+            })
+        }
+        "_rustcode/capabilities/mcp/add" => {
+            let request: AddMcpServerRequest = super::parse_params(params)?;
+
+            connection.spawn(async move {
+                match add_mcp_server(request).await {
+                    Ok(snapshot) => responder.respond(snapshot)?,
+                    Err(error) => responder.respond_with_error(error)?,
+                }
+                Ok(())
+            })
+        }
+        "_rustcode/capabilities/mcp/update" => {
+            let request: UpdateMcpServerRequest = super::parse_params(params)?;
+
+            connection.spawn(async move {
+                match update_mcp_server(request).await {
+                    Ok(snapshot) => responder.respond(snapshot)?,
+                    Err(error) => responder.respond_with_error(error)?,
+                }
+                Ok(())
+            })
+        }
+        "_rustcode/capabilities/mcp/remove" => {
+            let request: RemoveMcpServerRequest = super::parse_params(params)?;
+
+            connection.spawn(async move {
+                match remove_mcp_server(request).await {
+                    Ok(snapshot) => responder.respond(snapshot)?,
+                    Err(error) => responder.respond_with_error(error)?,
+                }
+                Ok(())
+            })
+        }
+        "_rustcode/capabilities/mcp/restart" => {
+            let request: RestartMcpServerRequest = super::parse_params(params)?;
+
+            connection.spawn(async move {
+                match restart_mcp_server(request).await {
+                    Ok(snapshot) => responder.respond(snapshot)?,
+                    Err(error) => responder.respond_with_error(error)?,
+                }
+                Ok(())
+            })
+        }
+        "_rustcode/capabilities/mcp/logout" => {
+            let request: LogoutMcpServerRequest = super::parse_params(params)?;
+
+            connection.spawn(async move {
+                match logout_mcp_server(request).await {
+                    Ok(snapshot) => responder.respond(snapshot)?,
+                    Err(error) => responder.respond_with_error(error)?,
+                }
+                Ok(())
+            })
+        }
+        "_rustcode/skills/add" => {
+            let request: AddSkillRequest = super::parse_params(params)?;
+
+            responder.respond(add_skill(request)?)
+        }
+        "_rustcode/skills/get" => {
+            let request: GetSkillRequest = super::parse_params(params)?;
+
+            responder.respond(get_skill(request)?)
+        }
+        _ => unreachable!("matched capability method: {method}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,6 +335,9 @@ mod tests {
         assert!(!request.enabled);
         assert!(AddMcpServerRequest::matches_method(
             "_rustcode/capabilities/mcp/add"
+        ));
+        assert!(UpdateMcpServerRequest::matches_method(
+            "_rustcode/capabilities/mcp/update"
         ));
         assert!(RemoveMcpServerRequest::matches_method(
             "_rustcode/capabilities/mcp/remove"

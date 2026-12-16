@@ -140,6 +140,14 @@ These extension requests back the app's Settings pages:
   starts it in this engine and answers with the fresh snapshot. A duplicate
   name or a target that does not fit the transport is an `invalid_params`
   error; a server that fails to start is still saved and reported as `failed`.
+- `_rustcode/capabilities/mcp/update` (`{"name", "env"?: ["KEY=value"],
+  "retain_env"?: ["KEY"], "headers"?: ["Name: value"], "retain_headers"?:
+  ["Name"]}`) replaces a configured server's env (stdio) or headers (http):
+  listed keys take the new value, keys in `retain_*` keep their saved value,
+  and keys in neither are removed. It reconnects an enabled server and answers
+  with the fresh snapshot. Saved values are never returned; a server the user
+  config does not declare or a field for the other transport is an
+  `invalid_params` error.
 - `_rustcode/capabilities/mcp/remove` (`{"name"}`) deletes a server from the
   user config, stops it, and answers with the fresh snapshot.
 
