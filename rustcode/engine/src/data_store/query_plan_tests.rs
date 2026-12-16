@@ -333,6 +333,16 @@ fn assert_all_hot_queries_indexed(connection: &Connection) {
         "compactions_at",
     );
     check(
+        "SELECT plan, used_percent, window_minutes, resets_at, source_as_of
+         FROM quota_observations WHERE harness = ?1 AND account = ?2
+           AND window_label = ?3 AND window_minutes IS ?4 ORDER BY id DESC LIMIT 1",
+        "quota_observations_account",
+    );
+    check(
+        "SELECT id FROM quota_observations WHERE recorded_at >= ?1",
+        "quota_observations_time",
+    );
+    check(
         "SELECT id FROM approvals WHERE thread_id = ?1 ORDER BY requested_at",
         "approvals_thread",
     );
