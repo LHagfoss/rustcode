@@ -868,6 +868,7 @@ pub(crate) async fn switch(
         &harness::learned_for(&to).models.unwrap_or_default(),
     );
     let from_model = record.model.clone();
+    let from_effort = record.effort.clone();
     record.harness = to.clone();
     record.account = account.as_ref().map(|account| account.id.clone());
     record.native_session_id = None;
@@ -882,12 +883,15 @@ pub(crate) async fn switch(
     let to_account_name = account
         .as_ref()
         .map(harness::config::HarnessAccount::display_name);
-    let marker = harness::handoff::marker_with(
+    let marker = harness::handoff::marker_with_choice(
         &from,
         from_account_name.as_deref(),
         &to,
         to_account_name,
+        from_model.as_deref(),
         record.model.as_deref(),
+        from_effort.as_deref(),
+        record.effort.as_deref(),
     );
     let divider = harness::handoff::divider(&marker);
     history.push(marker);

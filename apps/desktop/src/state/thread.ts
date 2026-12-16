@@ -161,6 +161,9 @@ export type TranscriptItem =
       from: string;
       to: string;
       model?: string;
+      fromModel?: string;
+      effort?: string;
+      fromEffort?: string;
       fromAccount?: string;
       toAccount?: string;
       fromMachine?: string;
@@ -850,6 +853,9 @@ export function applyUpdate(state: ThreadState, update: SessionUpdate, now = Dat
             from: update.from,
             to: update.to,
             model: update.model,
+            fromModel: update.fromModel,
+            effort: update.effort,
+            fromEffort: update.fromEffort,
             fromAccount: update.fromAccount,
             toAccount: update.toAccount,
             ...(update.fromMachine ? { fromMachine: update.fromMachine } : {}),

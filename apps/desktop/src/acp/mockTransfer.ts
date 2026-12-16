@@ -45,9 +45,12 @@ export function handleMockTransfer(
     const fromAccount = (state.harnesses.harnesses.find((x) => x.id === from)?.accounts ?? []).find(
       (a) => a.id === thread.account,
     )?.name;
+    const fromModel = thread.model;
+    const fromEffort = thread.effort;
     thread.harness = id;
     thread.account = account ?? undefined;
     thread.model = str(params.model) ?? h.models[0]?.id ?? thread.model;
+    thread.effort = str(params.effort) ?? thread.effort;
     const toAccount = (h.accounts ?? []).find((a) => a.id === account)?.name;
     const label = (name: string, login?: string) => (login ? `${name} · ${login}` : name);
     const divider = update(thread.id, {
@@ -63,7 +66,10 @@ export function handleMockTransfer(
           to: id,
           from_account: fromAccount ?? null,
           to_account: toAccount ?? null,
+          from_model: fromModel ?? null,
           model: thread.model,
+          from_effort: fromEffort ?? null,
+          effort: thread.effort ?? null,
         },
       },
     });
