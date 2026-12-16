@@ -428,7 +428,7 @@
 6 apps/desktop/src/state/threadMoveMachine.test.ts
 29 apps/desktop/src/state/threadMoveMachine.ts
 11 apps/desktop/src/state/threadNotices.ts
-117 apps/desktop/src/state/threadOpen.ts
+115 apps/desktop/src/state/threadOpen.ts
 22 apps/desktop/src/state/threadStatus.ts
 1 apps/desktop/src/state/toasts.test.ts
 10 apps/desktop/src/state/toasts.ts

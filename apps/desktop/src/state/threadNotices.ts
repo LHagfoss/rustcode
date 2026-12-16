@@ -164,27 +164,63 @@ export function markMessaged(id: string) {
   store(STORAGE.messaged, JSON.stringify(messaged));
 }
 
-/** Take a thread out of the list until `at`, or bring it back now with `null`: the write alone. */
+const snoozeWrites = new Map<
+  string,
+  { value: number | null; confirmed: number | null; tail: Promise<void>; version: number }
+>();
+const snoozeVersions = new Map<string, number>();
+
+export function guardListedSnooze() {
+  const versions = new Map(snoozeVersions);
+  return (id: string, value: number | null): number | null =>
+    snoozeWrites.has(id) || versions.get(id) !== snoozeVersions.get(id) ? (get().snoozed[id] ?? null) : value;
+}
+
+export function receiveSnooze(id: string, value: number | null) {
+  if (!snoozeWrites.has(id)) applySnooze(id, value);
+}
+
 export async function setSnoozed(id: string, at: number | null): Promise<boolean> {
-  if (!threadIsRemote(id)) applySnooze(id, at);
   const conn = connectionForThread(id);
-  if (conn || threadIsRemote(id)) {
+  if (!conn && threadIsRemote(id)) {
+    toast("Could not snooze the thread: That computer is not connected.", "error");
+    return false;
+  }
+  let entry = snoozeWrites.get(id);
+  if (!entry) {
+    entry = { value: at, confirmed: get().snoozed[id] ?? null, tail: Promise.resolve(), version: 0 };
+    snoozeWrites.set(id, entry);
+  }
+  entry.value = at;
+  const version = ++entry.version;
+  snoozeVersions.set(id, (snoozeVersions.get(id) ?? 0) + 1);
+  applySnooze(id, at);
+  const pending = entry;
+  let success = true;
+  const request = pending.tail.then(async () => {
     try {
-      if (!conn) throw new Error("That computer is not connected.");
-      await conn.request(
-        "_rustcode/session/snooze",
-        { session_id: splitThreadKey(id).id, until: at },
-        10_000,
-      );
+      if (conn)
+        await conn.request(
+          "_rustcode/session/snooze",
+          { session_id: splitThreadKey(id).id, until: at },
+          10_000,
+        );
+      pending.confirmed = at;
     } catch (error) {
-      if (threadIsRemote(id) || !(error instanceof RpcError && error.isMethodNotFound)) {
+      if (!threadIsRemote(id) && error instanceof RpcError && error.isMethodNotFound) pending.confirmed = at;
+      else {
+        success = false;
         toast(`Could not snooze the thread: ${errorText(error)}`, "error");
-        return false;
       }
     }
-  }
-  applySnooze(id, at);
-  return true;
+    if (pending.version === version) {
+      snoozeWrites.delete(id);
+      applySnooze(id, pending.confirmed);
+    }
+  });
+  pending.tail = request;
+  await request;
+  return success;
 }
 
 export function applySnooze(id: string, at: number | null) {

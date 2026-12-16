@@ -427,14 +427,34 @@ async function applySessionFolder(
  * moves only a closed session, so the thread is closed, moved and loaded
  * again; a running turn has to stop first.
  */
+type FolderPatch = Partial<SessionSummary> & { cwd: string };
+const folderWrites = new Map<string, { confirmed: FolderPatch; tail: Promise<void>; version: number }>();
+const folderVersions = new Map<string, number>();
+
+export function guardListedFolder() {
+  const versions = new Map(folderVersions);
+  return (row: SessionSummary, id = row.id): SessionSummary => {
+    if (!folderWrites.has(id) && versions.get(id) === folderVersions.get(id)) return row;
+    const current = get().sessions.find((session) => session.id === id);
+    return current
+      ? {
+          ...row,
+          cwd: current.cwd,
+          worktree: current.worktree,
+          repo: current.repo,
+          remote: current.remote,
+          workspaceUnknown: current.workspaceUnknown,
+        }
+      : row;
+  };
+}
+
 export async function moveThread(id: string, cwd: string): Promise<boolean> {
   const thread = get().threads[id];
   if (isRunning(thread)) {
     toast("Stop the running turn before moving this thread to another folder.");
     return false;
   }
-  // Another computer's thread moves on that computer; one on an older RustCode says so in its
-  // answer (`errorText`), so only this computer's own engine is checked up front.
   const conn = connectionForThread(id);
   if (!conn) {
     toast("That computer is not connected.", "error");
@@ -444,26 +464,64 @@ export async function moveThread(id: string, cwd: string): Promise<boolean> {
     toast("This server cannot move a thread to another folder. Update RustCode.", "error");
     return false;
   }
-  if (thread && get().agent?.closeSession) await closeThread(id);
-  let answer: Json;
-  try {
-    answer = await conn.request(Method.sessionMove, { sessionId: splitThreadKey(id).id, cwd }, 10_000);
-  } catch (error) {
-    toast(`Could not move the thread: ${errorText(error)}`, "error");
-    if (thread) void openThread(id);
-    return false;
+  const row = get().sessions.find((session) => session.id === id);
+  if (!row) return false;
+  let pending = folderWrites.get(id);
+  if (!pending) {
+    pending = {
+      confirmed: {
+        cwd: row.cwd,
+        worktree: row.worktree,
+        repo: row.repo,
+        remote: row.remote,
+        workspaceUnknown: row.workspaceUnknown,
+      },
+      tail: Promise.resolve(),
+      version: 0,
+    };
+    folderWrites.set(id, pending);
   }
-  const movedCwd = str(obj(answer)?.cwd) || cwd;
+  const entry = pending;
+  const version = ++entry.version;
+  folderVersions.set(id, (folderVersions.get(id) ?? 0) + 1);
   const { host } = splitThreadKey(id);
-  const remote = projectAt(get().sessions, movedCwd, host)?.remote;
-  await applySessionFolder(
-    id,
-    { cwd: movedCwd, worktree: undefined, repo: undefined, remote, workspaceUnknown: false },
-    { clearThread: true },
-  );
-  await openThread(id);
-  toast(`Moved to ${projectName(movedCwd)}`, "success");
-  return true;
+  const patch: FolderPatch = {
+    cwd,
+    worktree: undefined,
+    repo: undefined,
+    remote: projectAt(get().sessions, cwd, host)?.remote,
+    workspaceUnknown: false,
+  };
+  void applySessionFolder(id, patch);
+  let success = true;
+  const request = entry.tail.then(async () => {
+    if (get().threads[id] && get().agent?.closeSession) await closeThread(id);
+    try {
+      const answer = await conn.request(
+        Method.sessionMove,
+        { sessionId: splitThreadKey(id).id, cwd },
+        10_000,
+      );
+      const movedCwd = str(obj(answer)?.cwd) || cwd;
+      entry.confirmed = {
+        ...patch,
+        cwd: movedCwd,
+        remote: projectAt(get().sessions, movedCwd, host)?.remote,
+      };
+    } catch (error) {
+      success = false;
+      toast(`Could not move the thread: ${errorText(error)}`, "error");
+    }
+    if (entry.version === version) {
+      folderWrites.delete(id);
+      await applySessionFolder(id, entry.confirmed, { clearThread: true });
+      if (thread) await openThread(id);
+      if (success) toast(`Moved to ${projectName(entry.confirmed.cwd)}`, "success");
+    }
+  });
+  entry.tail = request;
+  await request;
+  return success;
 }
 
 /**

@@ -54,7 +54,7 @@ import {
 import { threadDeleted } from "./threadActions";
 import { isRemoteThread, LOCAL_HOST, splitThreadKey } from "./threadKeys";
 import { connectionForThread } from "./threadMachines";
-import { announceFinished, applySnooze, notifyTitle } from "./threadNotices";
+import { announceFinished, notifyTitle, receiveSnooze } from "./threadNotices";
 import { openThread, receiveActivity, selectThread } from "./threadOpen";
 import { clearSettledNotifications, clearStatusMark, leaveSettledThreads } from "./threadStatus";
 import { toast } from "./toastActions";
@@ -279,7 +279,7 @@ function onSessionUpdate(params: JsonObject) {
   const metadata = obj(obj(obj(params.update)?._meta)?.rustcode);
   if (metadata?.snoozedUntil === null || typeof metadata?.snoozedUntil === "number") {
     const until = metadata.snoozedUntil as number | null;
-    applySnooze(sessionId, until !== null && until > Date.now() ? until : null);
+    receiveSnooze(sessionId, until !== null && until > Date.now() ? until : null);
   }
   const shownOn = parseShownOn(metadata?.shownOn);
   if (shownOn)

@@ -1,3 +1,5 @@
+import { guardListedSnooze } from "./threadNotices";
+import { guardListedFolder } from "./threadOpen";
 import { guardListedStatus } from "./threadStatus";
 // The other computers this app is paired with (Settings › Machines). One
 // saved machine is one entry, reached over an ordered list of routes; the
@@ -823,6 +825,8 @@ async function readThreads(id: string, connection: AcpConnection): Promise<void>
       links.step(id, { type: "initialized", connection });
     }
     const guardStatus = guardListedStatus();
+    const guardFolder = guardListedFolder();
+    const guardSnooze = guardListedSnooze();
     const sessions: SessionSummary[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < 10; page++) {
@@ -858,7 +862,18 @@ async function readThreads(id: string, connection: AcpConnection): Promise<void>
       // and its keep expires while the thread still runs.
       const cached = state.sessions[id] ?? [];
       const rows = [
-        ...sessions.map((row) => guardStatus(row, threadKey(id, row.id))),
+        ...sessions.map((row) => {
+          const key = threadKey(id, row.id);
+          return guardFolder(
+            guardStatus(
+              row.snoozedUntil === undefined
+                ? row
+                : { ...row, snoozedUntil: guardSnooze(key, row.snoozedUntil) },
+              key,
+            ),
+            key,
+          );
+        }),
         ...kept.map((summary) => {
           const status = cached.find((row) => row.id === summary.id)?.status;
           return status ? { ...summary, status } : summary;

@@ -23,8 +23,8 @@ import {
   settleKeptUnlisted,
 } from "./threadListGuards";
 import { threadIsRemote } from "./threadMachines";
-import { applySnooze } from "./threadNotices";
-import { openThread } from "./threadOpen";
+import { applySnooze, guardListedSnooze } from "./threadNotices";
+import { guardListedFolder, openThread } from "./threadOpen";
 import { guardListedStatus, reconcileStatusMarks, setThreadStatus, statusOf } from "./threadStatus";
 import { toast } from "./toastActions";
 import { noticeOnlyHistory } from "./topLevel";
@@ -220,6 +220,8 @@ export async function refreshSessions(options: { quiet?: boolean } = {}): Promis
   }
   try {
     const guardStatus = guardListedStatus();
+    const guardFolder = guardListedFolder();
+    const guardSnooze = guardListedSnooze();
     const all: SessionSummary[] = [];
     let cursor: string | undefined;
     let capped = false;
@@ -233,11 +235,14 @@ export async function refreshSessions(options: { quiet?: boolean } = {}): Promis
     }
     // A thread trashed while this read was out is not news that it came back.
     for (let i = all.length - 1; i >= 0; i--) if (isTombstoned(all[i]?.id ?? "")) all.splice(i, 1);
-    for (let i = 0; i < all.length; i++) all[i] = guardStatus(all[i]!);
+    for (let i = 0; i < all.length; i++) all[i] = guardFolder(guardStatus(all[i]!));
     reconcileStatusMarks(all);
     for (const x of all)
       if (x.snoozedUntil !== undefined)
-        applySnooze(x.id, x.snoozedUntil !== null && x.snoozedUntil > Date.now() ? x.snoozedUntil : null);
+        applySnooze(
+          x.id,
+          guardSnooze(x.id, x.snoozedUntil !== null && x.snoozedUntil > Date.now() ? x.snoozedUntil : null),
+        );
     // Another computer's list is its own read: ask each connected machine again, too. The poll
     // (`startRunStatePoll`) reads this computer's engine only: a machine reports its own turns.
     if (!options.quiet) void refreshMachineThreads();
