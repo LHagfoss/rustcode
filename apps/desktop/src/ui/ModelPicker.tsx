@@ -717,8 +717,10 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
       // this one's effort, so the level is clamped from nothing.
       const account = newThreadAccountOn(group.harness, lastAccountFor(group.harness.id), signedOut);
       const writes = modelThreadWrites(entry, value, null, remembered, false);
-      void switchThreadHarness(thread.id, group.harness.id, account).then((switched) => {
-        if (switched) void writeModelPick(thread.id, writes);
+      const nextEffort = writes.find((write) => write.configId === "effort")?.value;
+      void switchThreadHarness(thread.id, group.harness.id, account, {
+        model: value,
+        ...(nextEffort ? { effort: nextEffort } : {}),
       });
     }
   };

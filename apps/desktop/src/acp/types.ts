@@ -5,6 +5,7 @@ import { isMcpApp, type McpApp, toolCallApp } from "../lib/mcpApp";
 import { MODEL_ALIASES, modelTitle } from "../lib/modelNames";
 import { basename, shortenHome } from "../lib/paths";
 import { stripOutputFence } from "../lib/toolOutput";
+import { type HandoffFields, handoffFields } from "./handoff";
 import { arr, bool, type Json, type JsonObject, num, obj, rustcodeMeta, str } from "./jsonrpc";
 import { parseShownOn, parseStatus, parseWorktree, type ThreadStatus, type Worktree } from "./v2";
 
@@ -682,17 +683,16 @@ export type SessionUpdate =
    */
   | { kind: "compaction"; text: string; phase?: CompactionPhase }
   /** The thread moved to another harness or machine here (`_meta.rustcode.kind == "handoff"`). */
-  | {
+  | ({
       kind: "handoff";
       from: string;
       to: string;
-      model?: string;
       fromAccount?: string;
       toAccount?: string;
       fromMachine?: string;
       toMachine?: string;
       resumedNative?: boolean;
-    }
+    } & HandoffFields)
   /** The thread's model or effort changed here (`_meta.rustcode.kind == "switch"`). */
   | { kind: "switch"; change: ChoiceChange }
   | {
@@ -833,7 +833,7 @@ export function parseSessionUpdate(params: JsonObject): SessionUpdate {
           kind: "handoff",
           from: str(meta?.from) ?? "",
           to: str(meta?.to) ?? "",
-          model: str(meta?.model),
+          ...handoffFields(meta),
           fromAccount: str(meta?.from_account),
           toAccount: str(meta?.to_account),
           ...(fromMachine ? { fromMachine } : {}),

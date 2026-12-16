@@ -3,6 +3,7 @@ import { Tooltip } from "radix-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NoticeShell } from "./NoticeShell";
 import { NoticeRow, SwitchRow } from "./Rows";
+import { StatusGroupRow } from "./StatusGroupRow";
 
 function render(node: React.ReactElement): string {
   return renderToStaticMarkup(<Tooltip.Provider>{node}</Tooltip.Provider>);
@@ -49,6 +50,26 @@ describe("transcript divider rows", () => {
     expect(html).toContain("PR #12");
     expect(html).toContain("Checks failed");
     expect(html).not.toContain("desktop-linux-build");
+  });
+
+  test("StatusGroupRow is a single control that reports whether it is open", () => {
+    const closed = render(
+      <StatusGroupRow group={{ count: 3, open: false, items: [] }} onToggle={() => {}} />,
+    );
+    expect(closed).toContain('aria-expanded="false"');
+    expect(closed).toContain("3 status updates");
+    const opened = render(
+      <StatusGroupRow
+        group={{
+          count: 3,
+          open: true,
+          items: [{ kind: "notice", id: "n", tone: "info", text: "Checks passed" }],
+        }}
+        onToggle={() => {}}
+      />,
+    );
+    expect(opened).toContain('aria-expanded="true"');
+    expect(opened).toContain("Checks passed");
   });
 
   test("SwitchRow stays on a single line", () => {

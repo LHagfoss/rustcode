@@ -1,3 +1,4 @@
+import { StatusGroupRow } from "./StatusGroupRow";
 // The virtualized transcript. Rows are measured as they render; the view
 // stays pinned to the bottom while the reply streams unless the reader has
 // scrolled up, and a "Latest" button brings them back.
@@ -28,6 +29,7 @@ import {
   footerChangeTurns,
   keepUnchangedRows,
   newestTurnEnd,
+  type StatusGroup,
   sameShallow,
   type ToolGroup,
   type TurnChangeLine,
@@ -162,6 +164,8 @@ export type Row = {
   resume?: { threadId: string; count: number };
   /** The chat's recap (ui/ChatRecap.tsx), after the last turn: where the reader comes back in. */
   recap?: true;
+  /** Adjacent status dividers folded into one bar (state/fold.ts `groupStatuses`). */
+  statusGroup?: StatusGroup;
 };
 
 /** The turns the reader opened, by thread: kept while the app runs, so going back keeps them. */
@@ -1209,7 +1213,13 @@ function TranscriptInner({
                           )}
                         />
                       )}
-                      {row.approval ? (
+                      {row.statusGroup ? (
+                        <StatusGroupRow
+                          group={row.statusGroup}
+                          onToggle={() => toggleFold(row.key)}
+                          cwd={thread.cwd}
+                        />
+                      ) : row.approval ? (
                         <ApprovalRow
                           request={row.approval}
                           pending={approvals}

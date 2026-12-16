@@ -4,7 +4,14 @@
  * grouping, completions, replies or timeline titles on every mount.
  */
 
-import { collapseNotices, collapseRepeats, foldTurns, groupTools, turnItemsByEnd } from "./fold";
+import {
+  collapseNotices,
+  collapseRepeats,
+  foldTurns,
+  groupStatuses,
+  groupTools,
+  turnItemsByEnd,
+} from "./fold";
 import {
   newDayMessages,
   retriedStarts,
@@ -137,9 +144,12 @@ export function cachedFoldedRows<TRow extends { key: string; item?: TranscriptIt
   if (hit) return hit as TRow[];
 
   const grouped = collapseRepeats(
-    collapseNotices(
-      foldUpdateRuns(groupTools(foldTurns(visible, running, shown, { showTools }), shown), shown) as TRow[],
-    ),
+    groupStatuses(
+      collapseNotices(
+        foldUpdateRuns(groupTools(foldTurns(visible, running, shown, { showTools }), shown), shown) as TRow[],
+      ),
+      shown,
+    ) as TRow[],
     (item) => item.kind === "user" && item.text === resumeText,
   );
 
