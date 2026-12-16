@@ -53,22 +53,46 @@ const set = (patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) =>
 /** Threads currently in flight between machines: `threadKey -> destinationHost`. */
 interface MovingMachineStore {
   moving: Record<string, string>;
+  folders: Record<string, string>;
 }
 
-const useMovingMachineStore = create<MovingMachineStore>(() => ({ moving: {} }));
+const useMovingMachineStore = create<MovingMachineStore>(() => ({ moving: {}, folders: {} }));
 
 /** Whether `threadId` is currently moving to another machine (and which host it is moving to). */
 export function useMovingMachine(threadId: string | undefined): string | undefined {
   return useMovingMachineStore((s) => (threadId ? s.moving[threadId] : undefined));
 }
 
-function setMoving(threadId: string, toHost: string | null): void {
+export function useMovingMachineFolders(): Record<string, string> {
+  return useMovingMachineStore((s) => s.folders);
+}
+
+export function movingMachineFolders(): Record<string, string> {
+  return useMovingMachineStore.getState().folders;
+}
+
+export function projectMovingFolders(
+  sessions: SessionSummary[],
+  folders: Record<string, string>,
+): SessionSummary[] {
+  if (!Object.keys(folders).length) return sessions;
+  return sessions.map((session) => {
+    const cwd = folders[session.id];
+    return cwd ? { ...session, cwd, repo: undefined, worktree: undefined, remote: undefined } : session;
+  });
+}
+
+function setMoving(threadId: string, toHost: string | null, cwd?: string): void {
   useMovingMachineStore.setState((s) => {
     if (toHost === null) {
       const { [threadId]: _done, ...moving } = s.moving;
-      return { moving };
+      const { [threadId]: _folder, ...folders } = s.folders;
+      return { moving, folders };
     }
-    return { moving: { ...s.moving, [threadId]: toHost } };
+    return {
+      moving: { ...s.moving, [threadId]: toHost },
+      folders: cwd ? { ...s.folders, [threadId]: cwd } : s.folders,
+    };
   });
 }
 
@@ -76,7 +100,7 @@ export { rememberedMachineOrigin, rememberMachineOrigin };
 
 export function resetMoveMachineForTests(): void {
   clearMachineOrigins();
-  useMovingMachineStore.setState({ moving: {} });
+  useMovingMachineStore.setState({ moving: {}, folders: {} });
 }
 
 // ---------------------------------------------------------------- planning
@@ -336,21 +360,20 @@ export async function moveThreadToMachine(
     return null;
   }
 
-  setMoving(id, toHost);
+  const fromCwd = thread?.cwd || summary?.cwd || "";
+  const dest = planMachineMoveDestination({
+    sessionId,
+    fromHost,
+    fromCwd,
+    toHost,
+    sessions: s.sessions,
+    localProjects: registeredProjects(),
+    ...(options.cwd ? { toCwd: options.cwd } : {}),
+  });
+  setMoving(id, toHost, dest.suggestedCwd);
   try {
     // Ensure we know the destination machine's harnesses for smart fallback.
     const targetSnapshot = toHost ? await loadMachineHarnesses(toHost, { report: false }) : get().harnesses;
-
-    const fromCwd = thread?.cwd || summary?.cwd || "";
-    const dest = planMachineMoveDestination({
-      sessionId,
-      fromHost,
-      fromCwd,
-      toHost,
-      sessions: get().sessions,
-      localProjects: registeredProjects(),
-      ...(options.cwd ? { toCwd: options.cwd } : {}),
-    });
 
     const currentModel = thread?.configOptions.find((o) => o.id === "model")?.current ?? summary?.model;
     const currentEffort = thread?.configOptions.find((o) => o.id === "effort")?.current;

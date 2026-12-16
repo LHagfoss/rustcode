@@ -26,7 +26,9 @@ import { shownWhileLoading } from "./thread";
 import {
   moveMachineBlockedReason,
   moveThreadToMachine,
+  movingMachineFolders,
   planMachineMoveDestination,
+  projectMovingFolders,
   rememberedMachineOrigin,
   rememberMachineOrigin,
   resetMoveMachineForTests,
@@ -332,6 +334,34 @@ describe("moveThreadToMachine end-to-end", () => {
   afterEach(() => {
     resetMoveMachineForTests();
     resetForTests();
+  });
+
+  test("a cross-machine drop projects its folder immediately and restores it on rejection", async () => {
+    const source = useApp.getState().sessions.find((session) => !session.host)!;
+    let rejecting!: AcpConnection;
+    rejecting = new AcpConnection((line) => {
+      const frame = JSON.parse(line) as JsonObject;
+      if (typeof frame.id !== "number") return;
+      queueMicrotask(() =>
+        rejecting.receive(
+          JSON.stringify({ jsonrpc: "2.0", id: frame.id, error: { code: -32603, message: "rejected" } }),
+        ),
+      );
+    });
+    watchMachineConnection(STUDIO_ID, rejecting);
+    const moving = moveThreadToMachine(source.id, STUDIO_ID, { cwd: "/Users/lars/code/site" });
+    const projected = projectMovingFolders(useApp.getState().sessions, movingMachineFolders());
+    expect(projected.find((row) => row.id === source.id)?.cwd).toBe("/Users/lars/code/site");
+    expect(sidebarProjects(projected).find((group) => group.label === "site")?.items).toContainEqual(
+      expect.objectContaining({ id: source.id }),
+    );
+    expect(useApp.getState().sessions.find((row) => row.id === source.id)?.cwd).toBe(source.cwd);
+    expect(await moving).toBeNull();
+    expect(
+      projectMovingFolders(useApp.getState().sessions, movingMachineFolders()).find(
+        (row) => row.id === source.id,
+      )?.cwd,
+    ).toBe(source.cwd);
   });
 
   test("moves a local thread to Studio and right back to this computer, preserving draft, pin, history and folder", async () => {

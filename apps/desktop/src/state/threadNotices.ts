@@ -5,8 +5,10 @@
 import { RpcError } from "../acp/jsonrpc";
 import { linksOf, stateOf, subtreeQuiet, subtreeQuietBelow } from "./host";
 import { dismissRows } from "./inboxDismissed";
+import { patchMachineSession } from "./machines";
 import { finishIsNews, NOTIFY_BODY, type NotifyEvent, notifyThread, wakeEvent } from "./notify";
 import { nextQueued } from "./queue";
+import { requestSidebarRefresh } from "./sidebarEvents";
 import { dueSnoozes } from "./snooze";
 import {
   type AppState,
@@ -164,30 +166,106 @@ export function markMessaged(id: string) {
   store(STORAGE.messaged, JSON.stringify(messaged));
 }
 
-/** Take a thread out of the list until `at`, or bring it back now with `null`: the write alone. */
-export async function setSnoozed(id: string, at: number | null): Promise<boolean> {
-  if (!threadIsRemote(id)) applySnooze(id, at);
-  const conn = connectionForThread(id);
-  if (conn || threadIsRemote(id)) {
-    try {
-      if (!conn) throw new Error("That computer is not connected.");
-      await conn.request(
-        "_rustcode/session/snooze",
-        { session_id: splitThreadKey(id).id, until: at },
-        10_000,
-      );
-    } catch (error) {
-      if (threadIsRemote(id) || !(error instanceof RpcError && error.isMethodNotFound)) {
-        toast(`Could not snooze the thread: ${errorText(error)}`, "error");
-        return false;
-      }
-    }
+const snoozeWrites = new Map<
+  string,
+  {
+    value: number | null;
+    confirmed: number | null;
+    confirmedWoke?: number;
+    sent?: number | null;
+    refresh: boolean;
+    tail: Promise<void>;
+    version: number;
   }
-  applySnooze(id, at);
+>();
+const snoozeVersions = new Map<string, number>();
+
+export function noteUnorderedSnooze(id: string): void {
+  snoozeVersions.set(id, (snoozeVersions.get(id) ?? 0) + 1);
+  const pending = snoozeWrites.get(id);
+  if (pending) pending.refresh = true;
+}
+
+export function guardListedSnooze() {
+  const versions = new Map(snoozeVersions);
+  return (id: string, value: number | null): number | null =>
+    snoozeWrites.has(id) || versions.get(id) !== snoozeVersions.get(id) ? (get().snoozed[id] ?? null) : value;
+}
+
+export function receiveSnooze(id: string, value: number | null): boolean {
+  snoozeVersions.set(id, (snoozeVersions.get(id) ?? 0) + 1);
+  const pending = snoozeWrites.get(id);
+  if (pending) {
+    if (value !== pending.value && value !== pending.sent) pending.refresh = true;
+    return false;
+  }
+  applySnooze(id, value);
   return true;
 }
 
+export function pendingSnooze(id: string, value: number | null | undefined): number | null | undefined {
+  return snoozeWrites.get(id)?.value ?? (snoozeWrites.has(id) ? null : value);
+}
+
+export async function setSnoozed(id: string, at: number | null): Promise<boolean> {
+  const conn = connectionForThread(id);
+  if (!conn && threadIsRemote(id)) {
+    toast("Could not snooze the thread: That computer is not connected.", "error");
+    return false;
+  }
+  let entry = snoozeWrites.get(id);
+  if (!entry) {
+    entry = {
+      value: at,
+      confirmed: get().snoozed[id] ?? null,
+      confirmedWoke: get().woke[id],
+      refresh: false,
+      tail: Promise.resolve(),
+      version: 0,
+    };
+    snoozeWrites.set(id, entry);
+  }
+  entry.value = at;
+  const version = ++entry.version;
+  snoozeVersions.set(id, (snoozeVersions.get(id) ?? 0) + 1);
+  applySnooze(id, at);
+  const pending = entry;
+  let success = true;
+  const request = pending.tail.then(async () => {
+    pending.sent = at;
+    try {
+      if (conn)
+        await conn.request(
+          "_rustcode/session/snooze",
+          { session_id: splitThreadKey(id).id, until: at },
+          10_000,
+        );
+      pending.confirmed = at;
+    } catch (error) {
+      if (!threadIsRemote(id) && error instanceof RpcError && error.isMethodNotFound) pending.confirmed = at;
+      else {
+        success = false;
+        toast(`Could not snooze the thread: ${errorText(error)}`, "error");
+      }
+    }
+    if (success && at !== null) pending.confirmedWoke = undefined;
+    if (pending.version === version) {
+      snoozeWrites.delete(id);
+      applySnooze(id, pending.confirmed);
+      if (!success && pending.confirmedWoke !== undefined && !(id in get().woke))
+        set((s) => ({ woke: { ...s.woke, [id]: pending.confirmedWoke! } }));
+      const { host, id: sessionId } = splitThreadKey(id);
+      if (host) patchMachineSession(host, sessionId, { snoozedUntil: pending.confirmed });
+      if (pending.refresh) requestSidebarRefresh(host);
+    }
+  });
+  pending.tail = request;
+  await request;
+  return success;
+}
+
 export function applySnooze(id: string, at: number | null) {
+  if ((get().snoozed[id] ?? null) === at && (at === null || !(id in get().woke))) return;
   const { [id]: _, ...rest } = get().snoozed;
   const snoozed = at === null ? rest : { ...rest, [id]: at };
   set((s) => ({ snoozed, woke: at === null ? s.woke : without(s.woke, id) }));
@@ -217,9 +295,31 @@ export function wakeOnWrite(id: string) {
  * which never moves the screen.
  */
 export async function snoozeThread(id: string, at: number | null) {
-  if (!(await setSnoozed(id, at))) return;
-  const s = get();
-  if (at !== null && s.view.kind === "chat" && s.selectedId === id) startNewThread();
+  const before = get();
+  const saving = setSnoozed(id, at);
+  const leaving =
+    at !== null && before.view.kind === "chat" && before.selectedId === id && get().snoozed[id] === at;
+  if (leaving) startNewThread();
+  const blank = get();
+  if (await saving) return;
+  const current = get();
+  if (
+    leaving &&
+    current.selectedId === null &&
+    current.view.kind === "chat" &&
+    !current.settings &&
+    current.projectCwd === blank.projectCwd &&
+    current.newThread === blank.newThread &&
+    current.drafts === blank.drafts &&
+    (current.snoozed[id] ?? null) === (before.snoozed[id] ?? null)
+  )
+    set({
+      selectedId: id,
+      panel: before.panel,
+      peekId: before.peekId,
+      detailsDocked: before.detailsDocked,
+      infoOverlay: before.infoOverlay,
+    });
 }
 
 export function askCustomSnooze(id: string | null) {

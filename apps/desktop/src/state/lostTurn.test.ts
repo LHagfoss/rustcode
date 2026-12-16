@@ -94,7 +94,7 @@ function statusFrame(status: string): string {
     method: "session/update",
     params: {
       sessionId: RAW_THREAD,
-      update: { sessionUpdate: "session_info_update", _meta: { rustcode: { status } } },
+      update: { sessionUpdate: "session_info_update", _meta: { rustcode: { status, statusRevision: 1 } } },
     },
   });
 }

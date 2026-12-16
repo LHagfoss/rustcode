@@ -2,13 +2,15 @@ import { isLoaded } from "./thread";
 // Thread status: looking a thread up, its review/done/idle status and the marks that keep it, and
 // settling threads. Split out of state/store.ts; the state these write still lives in the app store.
 
-import { type AcpConnection, RpcError } from "../acp/jsonrpc";
+import { RpcError } from "../acp/jsonrpc";
 import type { SessionSummary } from "../acp/types";
 import { type ThreadStatus, V2Method } from "../acp/v2";
 import { scheduleAutoCompact } from "./autoCompactRun";
 import { clearWaitingLinks } from "./host";
 import { pendingStatus, queueChange, storedStatus } from "./machineOutbox";
+import { patchMachineSession } from "./machines";
 import { engineBusy } from "./runState";
+import { requestSidebarRefresh } from "./sidebarEvents";
 import {
   type AppState,
   connectionForThread,
@@ -74,11 +76,40 @@ export function statusOf(s: AppState, id: string): ThreadStatus {
   return mark ?? "idle";
 }
 
-const localStatusWrites = new Map<string, symbol>();
+type LocalStatusWrite = {
+  confirmed: ThreadStatus | undefined;
+  confirmedMark: ThreadStatus | undefined;
+  status: "review" | "done" | "idle";
+  sent?: ThreadStatus;
+  refresh?: boolean;
+  tail: Promise<void>;
+  version: number;
+};
+const localStatusWrites = new Map<string, LocalStatusWrite>();
+const statusVersions = new Map<string, number>();
+
+export function statusWritePending(id: string): boolean {
+  return localStatusWrites.has(id) || remoteStatusPending.has(id) || !!pendingStatus(id);
+}
+
+export function noteUnorderedStatus(id: string): void {
+  statusVersions.set(id, (statusVersions.get(id) ?? 0) + 1);
+  const pending = localStatusWrites.get(id) ?? remoteStatusPending.get(id);
+  if (pending) pending.refresh = true;
+}
+
+export function receiveStatus(id: string, status: ThreadStatus): boolean {
+  statusVersions.set(id, (statusVersions.get(id) ?? 0) + 1);
+  const pending = localStatusWrites.get(id) ?? remoteStatusPending.get(id);
+  if (!pending) return true;
+  if (status !== pending.status && status !== pending.sent) pending.refresh = true;
+  return false;
+}
 
 /** Preserve a settle or reopen that raced a list request, including a write still being saved. */
 export function guardListedStatus() {
   const before = get();
+  const versions = new Map(statusVersions);
   const pending = new Set([...localStatusWrites.keys(), ...remoteStatusPending.keys()]);
   return (row: SessionSummary, id = row.id): SessionSummary => {
     const state = get();
@@ -87,7 +118,14 @@ export function guardListedStatus() {
     const changed = previous !== current && (previous === "done" || current === "done");
     const ended =
       engineBusy(previous) && current !== undefined && !engineBusy(current) && engineBusy(row.status);
-    if (ended || changed || pending.has(id) || localStatusWrites.has(id) || remoteStatusPending.has(id))
+    if (
+      ended ||
+      changed ||
+      versions.get(id) !== statusVersions.get(id) ||
+      pending.has(id) ||
+      localStatusWrites.has(id) ||
+      remoteStatusPending.has(id)
+    )
       return { ...row, status: current };
     return row;
   };
@@ -113,7 +151,7 @@ export function reconcileStatusMarks(listed: SessionSummary[]) {
     delete next[x.id];
     dropped = true;
   }
-  if (dropped) saveMarks(next);
+  return dropped ? next : undefined;
 }
 
 export function clearStatusMark(id: string) {
@@ -152,9 +190,9 @@ export function setThreadStatus(id: string, status: "review" | "done" | "idle"):
  * Whatever fails is reported in one toast for the selection, not one per thread.
  */
 export async function setThreadsStatus(ids: string[], status: "review" | "done" | "idle"): Promise<number> {
-  if (status === "done") clearSettledNotifications(ids);
   const remote = ids.filter(threadIsRemote);
   const remoteRequests = remote.map(async (id) => {
+    statusVersions.set(id, (statusVersions.get(id) ?? 0) + 1);
     const conn = connectionForThread(id);
     if (!conn) {
       // A paired machine that is away gets the change when it is back (`state/machineOutbox.ts`);
@@ -163,6 +201,7 @@ export async function setThreadsStatus(ids: string[], status: "review" | "done" 
         toast("Could not save the status: That computer is not connected.", "error");
         return 1;
       }
+      if (status === "done") clearSettledNotifications([id]);
       queueChange({
         kind: "status",
         key: id,
@@ -192,25 +231,25 @@ export async function setThreadsStatus(ids: string[], status: "review" | "done" 
     set((s) => ({ sessions: s.sessions.map((x) => (x.id === id ? { ...x, status } : x)) }));
     let failed = false;
     const request = entry.tail.then(async () => {
+      entry.sent = status;
       try {
         await conn.request(V2Method.sessionStatus, { session_id: splitThreadKey(id).id, status }, 10_000);
         entry.confirmed = status;
         clearStatusMark(id);
-        if (status === "done") {
-          set((s) => ({
-            failed: Object.fromEntries(Object.entries(s.failed).filter(([key]) => key !== id)),
-            finished: without(s.finished, id),
-          }));
-        }
+        if (status === "done" && entry.version === version) clearSettledNotifications([id]);
       } catch (error) {
         failed = true;
         toast(`Could not save the status: ${errorText(error)}`, "error");
       }
       if (entry.version === version) {
         remoteStatusPending.delete(id);
-        set((s) => ({
-          sessions: s.sessions.map((x) => (x.id === id ? { ...x, status: entry.confirmed } : x)),
-        }));
+        if (sessionById(get(), id)?.status !== entry.confirmed)
+          set((s) => ({
+            sessions: s.sessions.map((x) => (x.id === id ? { ...x, status: entry.confirmed } : x)),
+          }));
+        const { host, id: sessionId } = splitThreadKey(id);
+        patchMachineSession(host, sessionId, { status: entry.confirmed });
+        if (entry.refresh) requestSidebarRefresh(host);
       }
     });
     entry.tail = request;
@@ -221,48 +260,74 @@ export async function setThreadsStatus(ids: string[], status: "review" | "done" 
     Promise.all(remoteRequests).then((results) => results.reduce<number>((a, b) => a + b, 0));
   ids = ids.filter((id) => !threadIsRemote(id));
   if (!ids.length) return remoteErrors();
+  const before = get();
+  const writes = ids.map((id) => {
+    let entry = localStatusWrites.get(id);
+    if (!entry) {
+      entry = {
+        confirmed: sessionById(before, id)?.status,
+        confirmedMark: before.statusMarks[id],
+        status,
+        tail: Promise.resolve(),
+        version: 0,
+      };
+      localStatusWrites.set(id, entry);
+    }
+    entry.status = status;
+    statusVersions.set(id, (statusVersions.get(id) ?? 0) + 1);
+    return { id, entry, version: ++entry.version };
+  });
   const wanted = new Set(ids);
+  const marks = { ...get().statusMarks };
+  for (const id of ids) {
+    if (status === "idle") delete marks[id];
+    else marks[id] = status;
+  }
   set((s) => ({
     sessions: s.sessions.map((x) => (wanted.has(x.id) ? { ...x, status } : x)),
-    // A settled thread asks nothing of the user: a turn of it that failed is no longer theirs to
-    // retry (`cleanup_worktree`, a fan-out's losers, a delegate its parent replaced), so its
-    // Inbox card goes with the settle.
-    ...(status === "done"
-      ? {
-          failed: Object.fromEntries(Object.entries(s.failed).filter(([id]) => !wanted.has(id))),
-          // A settled thread is read: its unseen finish is not news to come back to.
-          finished: Object.fromEntries(Object.entries(s.finished).filter(([id]) => !wanted.has(id))),
-        }
-      : {}),
+    statusMarks: marks,
   }));
-  if (status === "idle") for (const id of ids) clearStatusMark(id);
-  else saveMarks({ ...get().statusMarks, ...Object.fromEntries(ids.map((id) => [id, status])) });
+  store(STORAGE.statusMarks, JSON.stringify(marks));
   for (const id of ids) scheduleAutoCompact(id);
-  if (!get().features.status) return remoteErrors();
-  // The status is kept by the computer the thread runs on, one request each on its own connection.
-  const groups = new Map<AcpConnection, string[]>();
   const errors: unknown[] = [];
-  for (const id of ids) {
-    const conn = connectionForThread(id);
-    if (conn) groups.set(conn, [...(groups.get(conn) ?? []), id]);
-    // A local thread with no engine keeps the mark in the app only, as before; a machine's thread
-    // that cannot be reached is said, since the machine will not have it.
-    else if (threadIsRemote(id)) errors.push(new Error("That computer is not connected."));
-  }
-  const write = Symbol();
-  for (const group of groups.values()) for (const id of group) localStatusWrites.set(id, write);
-  for (const [conn, group] of groups) {
-    for (const id of group) {
-      try {
-        await conn.request(V2Method.sessionStatus, { session_id: splitThreadKey(id).id, status }, 10_000);
-        // The engine keeps it now; the app's mark only covers the gap until the list says so.
-      } catch (error) {
-        if (!(error instanceof RpcError && error.isMethodNotFound)) errors.push(error);
-      } finally {
-        if (localStatusWrites.get(id) === write) localStatusWrites.delete(id);
-      }
-    }
-  }
+  await Promise.all(
+    writes.map(async ({ id, entry, version }) => {
+      const request = entry.tail.then(async () => {
+        entry.sent = status;
+        const conn = get().features.status ? connectionForThread(id) : null;
+        let succeeded = true;
+        try {
+          if (conn)
+            await conn.request(V2Method.sessionStatus, { session_id: splitThreadKey(id).id, status }, 10_000);
+        } catch (error) {
+          if (!(error instanceof RpcError && error.isMethodNotFound)) {
+            succeeded = false;
+            errors.push(error);
+          }
+        }
+        if (succeeded) {
+          entry.confirmed = status;
+          entry.confirmedMark = status === "idle" ? undefined : status;
+        }
+        if (entry.version === version) {
+          localStatusWrites.delete(id);
+          if (!succeeded) {
+            const restored = { ...get().statusMarks };
+            if (entry.confirmedMark === undefined) delete restored[id];
+            else restored[id] = entry.confirmedMark;
+            set((s) => ({
+              sessions: s.sessions.map((x) => (x.id === id ? { ...x, status: entry.confirmed } : x)),
+              statusMarks: restored,
+            }));
+            store(STORAGE.statusMarks, JSON.stringify(restored));
+          } else if (status === "done") clearSettledNotifications([id]);
+          if (entry.refresh) requestSidebarRefresh("");
+        }
+      });
+      entry.tail = request;
+      await request;
+    }),
+  );
   if (errors.length) {
     const first = errorText(errors[0]);
     toast(
@@ -309,6 +374,7 @@ export async function settleThreads(ids: string[]): Promise<void> {
     "done",
   );
   if (get().selectedId === state.selectedId) leaveSettledThreads(before.map((x) => x.id));
+  const blank = get();
   const title =
     before.length === 1
       ? sessionById(state, before[0]!.id)?.title || get().threads[before[0]!.id]?.title || "New thread"
@@ -331,7 +397,28 @@ export async function settleThreads(ids: string[]): Promise<void> {
       },
     },
   );
-  if (await saving) dismissToast(toastId);
+  if (await saving) {
+    dismissToast(toastId);
+    const current = get();
+    if (
+      state.selectedId &&
+      blank.selectedId === null &&
+      current.selectedId === null &&
+      current.view.kind === "chat" &&
+      !current.settings &&
+      current.projectCwd === blank.projectCwd &&
+      current.newThread === blank.newThread &&
+      current.drafts === blank.drafts &&
+      statusOf(current, state.selectedId) !== "done"
+    )
+      set({
+        selectedId: state.selectedId,
+        panel: state.panel,
+        peekId: state.peekId,
+        detailsDocked: state.detailsDocked,
+        infoOverlay: state.infoOverlay,
+      });
+  }
 }
 
 /** Settles one thread, with the same Undo and the same rule about leaving the screen. */

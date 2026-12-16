@@ -53,7 +53,10 @@ test("session_info_update applies review live without session/list", () => {
       method: "session/update",
       params: {
         sessionId: "pr-thread",
-        update: { sessionUpdate: "session_info_update", _meta: { rustcode: { status: "review" } } },
+        update: {
+          sessionUpdate: "session_info_update",
+          _meta: { rustcode: { status: "review", statusRevision: 1 } },
+        },
       },
     }),
   );
@@ -150,7 +153,10 @@ test("engine settling clears queued notices and unread marks, keeping user messa
       method: "session/update",
       params: {
         sessionId: "pr-thread",
-        update: { sessionUpdate: "session_info_update", _meta: { rustcode: { status: "done" } } },
+        update: {
+          sessionUpdate: "session_info_update",
+          _meta: { rustcode: { status: "done", statusRevision: 1 } },
+        },
       },
     }),
   );

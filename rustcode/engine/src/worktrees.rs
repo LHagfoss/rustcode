@@ -27,7 +27,7 @@ pub(crate) use lifecycle::{
     create, list, prune_orphan_records, remove, state, states,
 };
 pub(crate) use threads::{
-    finish_load, finish_new, list_meta, merge_rustcode_meta, of_session, prepare_new,
+    detach, finish_load, finish_new, list_meta, merge_rustcode_meta, of_session, prepare_new,
     recorded_repo, recover_missing_worktree,
 };
 

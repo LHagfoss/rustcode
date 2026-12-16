@@ -22,6 +22,16 @@ pub(crate) fn move_session(
     session_id: &str,
     cwd: std::path::PathBuf,
 ) -> Result<Value, agent_client_protocol::Error> {
+    let answer = move_session_unannounced(session_id, cwd)?;
+    crate::worktrees::detach(session_id);
+    crate::threads::status::notify_folder(session_id);
+    Ok(answer)
+}
+
+pub(crate) fn move_session_unannounced(
+    session_id: &str,
+    cwd: std::path::PathBuf,
+) -> Result<Value, agent_client_protocol::Error> {
     let invalid = |message: String| agent_client_protocol::Error::invalid_params().data(message);
     if crate::sessions::load_session_by_id(session_id).is_none() {
         return Err(invalid(format!("unknown session: {session_id}")));

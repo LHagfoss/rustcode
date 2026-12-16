@@ -237,6 +237,15 @@ worktree thread); a status or pin change is sent as `session/update`
 `session_info_update` with `_meta.rustcode.status` or
 `_meta.rustcode.pinned`.
 
+The engine also broadcasts snooze deadlines and folder moves as
+`session_info_update` metadata. Folder moves include the current worktree
+descriptor, or null when the thread has left its worktree. Status, snooze and folder notifications carry
+`statusRevision`, `snoozeRevision` and `folderRevision` respectively. A revision
+increases for each notification from that engine process; clients compare it
+per thread and field, and discard older or duplicate updates. Revisions start
+over when the engine reconnects. Older engines omit them, so clients refresh
+the authoritative list and ignore responses superseded by a newer read.
+
 `session/list` includes `_meta.rustcode.waitingCommands` when a thread is
 parked on background commands. Clients that list threads receive
 `_rustcode/session/activity` changes even before attaching to the transcript.
