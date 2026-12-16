@@ -36,6 +36,7 @@ pub(crate) fn label(harness: &str, account: Option<&str>) -> String {
 
 /// The history message that records a switch from `from` to `to`, and the
 /// named accounts either side runs on.
+#[cfg(test)]
 pub(crate) fn marker_with(
     from: &str,
     from_account: Option<&str>,
@@ -43,12 +44,27 @@ pub(crate) fn marker_with(
     to_account: Option<&str>,
     model: Option<&str>,
 ) -> ChatMessage {
+    marker_with_choice(from, from_account, to, to_account, None, model, None, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn marker_with_choice(
+    from: &str,
+    from_account: Option<&str>,
+    to: &str,
+    to_account: Option<&str>,
+    from_model: Option<&str>,
+    model: Option<&str>,
+    from_effort: Option<&str>,
+    effort: Option<&str>,
+) -> ChatMessage {
     let mut message = ChatMessage::new(
         ROLE,
         json!({
             "from": from, "to": to,
             "from_account": from_account, "to_account": to_account,
-            "model": model,
+            "from_model": from_model, "model": model,
+            "from_effort": from_effort, "effort": effort,
         })
         .to_string(),
     );
@@ -98,7 +114,10 @@ pub(crate) fn divider(marker: &ChatMessage) -> Option<SessionUpdate> {
     let value = serde_json::from_str::<Value>(&marker.content).ok()?;
     let from = value.get("from").and_then(Value::as_str)?;
     let to = value.get("to").and_then(Value::as_str)?;
+    let from_model = value.get("from_model").and_then(Value::as_str);
     let model = value.get("model").and_then(Value::as_str);
+    let from_effort = value.get("from_effort").and_then(Value::as_str);
+    let effort = value.get("effort").and_then(Value::as_str);
     let from_account = value.get("from_account").and_then(Value::as_str);
     let to_account = value.get("to_account").and_then(Value::as_str);
     let from_machine = value.get("from_machine").and_then(Value::as_str);
@@ -128,7 +147,10 @@ pub(crate) fn divider(marker: &ChatMessage) -> Option<SessionUpdate> {
     rustcode.insert("to".to_owned(), json!(to));
     rustcode.insert("from_account".to_owned(), json!(from_account));
     rustcode.insert("to_account".to_owned(), json!(to_account));
+    rustcode.insert("from_model".to_owned(), json!(from_model));
     rustcode.insert("model".to_owned(), json!(model));
+    rustcode.insert("from_effort".to_owned(), json!(from_effort));
+    rustcode.insert("effort".to_owned(), json!(effort));
     if let Some(src) = from_machine {
         rustcode.insert("from_machine".to_owned(), json!(src));
     }
@@ -437,6 +459,25 @@ mod tests {
             value["content"]["text"],
             "Switched from Claude Code to Codex"
         );
+    }
+
+    #[test]
+    fn a_marker_with_choice_replays_the_model_and_effort_on_both_sides() {
+        let marker = marker_with_choice(
+            "codex",
+            None,
+            "pi",
+            None,
+            Some("gpt-5"),
+            Some("deepseek-flash"),
+            Some("high"),
+            Some("low"),
+        );
+        let value = serde_json::to_value(divider(&marker).unwrap()).unwrap();
+        assert_eq!(value["_meta"]["rustcode"]["from_model"], "gpt-5");
+        assert_eq!(value["_meta"]["rustcode"]["model"], "deepseek-flash");
+        assert_eq!(value["_meta"]["rustcode"]["from_effort"], "high");
+        assert_eq!(value["_meta"]["rustcode"]["effort"], "low");
     }
 
     #[test]

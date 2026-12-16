@@ -604,6 +604,66 @@ export function collapseNotices<T extends { key: string; item?: TranscriptItem; 
   return out;
 }
 
+/** A run of adjacent status dividers, folded into one bar that opens to show each line. */
+export interface StatusGroup {
+  count: number;
+  open: boolean;
+  items: TranscriptItem[];
+}
+
+export interface StatusGroupRowShape {
+  key: string;
+  statusGroup: StatusGroup;
+}
+
+/** Whether a row is one of the quiet status dividers a reader can skip over. */
+function statusDivider(row: { item?: TranscriptItem; inFold?: string }): boolean {
+  if (row.inFold || !row.item) return false;
+  const item = row.item;
+  if (item.kind === "switch" || item.kind === "handoff") return true;
+  return item.kind === "notice" && item.tone === "info" && !item.progress;
+}
+
+/**
+ * Adjacent status dividers (a model or effort switch, a handoff, an info notice) read as one
+ * expandable "N status updates" bar. `open` holds the group keys the reader opened; an open
+ * group keeps its header above the lines it holds. Any other row between them breaks the run.
+ */
+export function groupStatuses<T extends { key: string; item?: TranscriptItem; inFold?: string }>(
+  rows: readonly T[],
+  open: ReadonlySet<string>,
+): (T | StatusGroupRowShape)[] {
+  const out: (T | StatusGroupRowShape)[] = [];
+  for (let i = 0; i < rows.length; ) {
+    const first = rows[i]!;
+    if (!statusDivider(first)) {
+      out.push(first);
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    while (j < rows.length && statusDivider(rows[j]!)) j++;
+    const run = rows.slice(i, j);
+    if (run.length < 2) {
+      out.push(first);
+      i = j;
+      continue;
+    }
+    const key = `statuses-${first.key}`;
+    const expanded = open.has(key);
+    out.push({
+      key,
+      statusGroup: {
+        count: run.length,
+        open: expanded,
+        items: run.map((r) => r.item!),
+      },
+    });
+    i = j;
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- stable rows
 
 /**

@@ -88,6 +88,40 @@ describe("HandoffRow", () => {
     expect(text).not.toContain("Default account");
   });
 
+  test("shows a model and effort change as same-kind transitions", () => {
+    const item: HandoffItem = {
+      id: "h5",
+      kind: "handoff",
+      from: "codex",
+      to: "pi",
+      fromModel: "gpt-5",
+      model: "deepseek/deepseek-flash",
+      fromEffort: "high",
+      effort: "low",
+    };
+    const text = visibleText(render(item));
+    expect(text).toContain("codex");
+    expect(text).toContain("pi");
+    expect(text).toContain("GPT 5");
+    expect(text).toContain("DeepSeek Flash");
+    expect(text).toContain("High");
+    expect(text).toContain("Low");
+    expect(text).not.toContain("codex → deepseek");
+  });
+
+  test("hides a model that stayed the same across the switch", () => {
+    const item: HandoffItem = {
+      id: "h6",
+      kind: "handoff",
+      from: "codex",
+      to: "pi",
+      fromModel: "gpt-5",
+      model: "gpt-5",
+    };
+    const text = visibleText(render(item));
+    expect(text).not.toContain("GPT 5");
+  });
+
   test("shows short resumed tag only when native session was resumed", () => {
     const item: HandoffItem = {
       id: "h4",

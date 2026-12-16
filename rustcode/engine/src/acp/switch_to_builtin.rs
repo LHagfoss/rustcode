@@ -54,6 +54,8 @@ pub(super) async fn switch(
         .handoff_from
         .clone()
         .unwrap_or_else(|| harness::handoff::label(&from, from_account.as_deref()));
+    let from_model = record.model.clone();
+    let from_effort = record.effort.clone();
 
     let mut state =
         super::builtin_open::build_loaded_app_state(&session_id, &record.cwd, history.clone());
@@ -67,7 +69,10 @@ pub(super) async fn switch(
         },
     );
     let config_options = super::config::build_session_config_options(&state);
-    let model = state.active_model_profile().map(|profile| profile.name);
+    let (model, effort) = match state.active_model_profile() {
+        Some(profile) => (Some(profile.name), profile.reasoning_effort),
+        None => (None, None),
+    };
     drop(state);
 
     if current.is_some() {
@@ -81,7 +86,10 @@ pub(super) async fn switch(
             account: from_account.as_deref(),
             label: &from_label,
         },
+        from_model.as_deref(),
         model.as_deref(),
+        from_effort.as_deref(),
+        effort.as_deref(),
     );
     if request.reason.as_deref() == Some("limit") {
         crate::logger::operational_event(
@@ -115,12 +123,23 @@ fn hand_over(
     session_id: &str,
     mut history: Vec<rustcode_core::ChatMessage>,
     from: Origin<'_>,
+    from_model: Option<&str>,
     model: Option<&str>,
+    from_effort: Option<&str>,
+    effort: Option<&str>,
 ) {
     let context =
         harness::handoff::context_for(&history, from.label, harness::BUILTIN_ID, Some(session_id));
-    let marker =
-        harness::handoff::marker_with(from.harness, from.account, harness::BUILTIN_ID, None, model);
+    let marker = harness::handoff::marker_with_choice(
+        from.harness,
+        from.account,
+        harness::BUILTIN_ID,
+        None,
+        from_model,
+        model,
+        from_effort,
+        effort,
+    );
     history.push(harness::handoff::builtin::with_context(marker, context));
     crate::sessions::save_session_history(session_id, &history);
     crate::sessions::flush_history();
@@ -155,6 +174,9 @@ mod tests {
                 account: None,
                 label: "Claude Code",
             },
+            None,
+            None,
+            None,
             None,
         );
 
