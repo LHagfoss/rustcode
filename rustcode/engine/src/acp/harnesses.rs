@@ -311,7 +311,15 @@ impl ClientSink for AcpClientSink {
         let previous = self
             .background
             .swap(activity.background, std::sync::atomic::Ordering::AcqRel);
-        if previous > 0 && activity.background == 0 && activity.state == "idle" {
+        if previous > 0
+            && activity.background == 0
+            && activity.state == "idle"
+            && self
+                .turn
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .is_none()
+        {
             self.clients.cancel_approvals();
         }
         let _ = self.clients.activity(activity.state, activity.background);
@@ -1206,6 +1214,46 @@ mod tests {
             state: "idle",
             background: 0,
         });
+        assert_eq!(asked.await.outcome, RequestPermissionOutcome::Cancelled);
+    }
+
+    #[tokio::test]
+    async fn background_work_ending_does_not_cancel_a_foreground_permission() {
+        let id = "foreground-permission-survives-background-end";
+        let clients = super::super::clients::Clients::default();
+        let sink = AcpClientSink::new(clients.session(id));
+        sink.turn_started(0, String::new());
+        sink.activity(harness::background::Activity {
+            state: "waiting",
+            background: 1,
+        });
+        let request = crate::acp::questions::question_permission_request(
+            id,
+            "q1",
+            &crate::controller::QuestionPrompt {
+                header: "Scope".to_owned(),
+                text: "Which?".to_owned(),
+                options: vec!["A".to_owned()],
+                descriptions: vec![String::new()],
+                multiple: false,
+            },
+        );
+        let mut asked = sink.request_permission(request);
+        std::future::poll_fn(|cx| {
+            assert!(std::future::Future::poll(asked.as_mut(), cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
+        sink.activity(harness::background::Activity {
+            state: "idle",
+            background: 0,
+        });
+        std::future::poll_fn(|cx| {
+            assert!(std::future::Future::poll(asked.as_mut(), cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
+        sink.turn_ended();
         assert_eq!(asked.await.outcome, RequestPermissionOutcome::Cancelled);
     }
 }
