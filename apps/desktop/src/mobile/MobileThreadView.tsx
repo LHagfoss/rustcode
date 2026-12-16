@@ -75,7 +75,7 @@ export function MobileThreadView({
   const host = thread ? splitThreadKey(thread.id).host : newHost;
   const machineLabel = host ? (machineNames[host] ?? host) : undefined;
 
-  const ownRequest = thread?.permissions[0];
+  const ownRequest = thread?.permissions[0] ?? thread?.followUpQuestion;
   const rawError = thread ? (openError(thread) ?? thread.error) : undefined;
   const shownError = rawError && rawError !== dismissedError ? rawError : undefined;
   const planTotal = thread?.plan.length ?? 0;

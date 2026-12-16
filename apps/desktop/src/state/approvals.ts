@@ -18,6 +18,7 @@ import { browserGrantId, parseBrowserGrants, parseGrants } from "./grants";
 import { linkWaitEnded } from "./host";
 import { autoAnswer, type PermissionMode } from "./permissions";
 import { projectKey } from "./projectBook";
+import { runPrompt } from "./promptRun";
 import { dropQuestionDraft } from "./questionDrafts";
 import {
   type AppState,
@@ -97,8 +98,36 @@ function reply(
   return true;
 }
 
+function isFollowUpQuestion(request: PermissionRequest): boolean {
+  const thread = get().threads[request.sessionId];
+  return (
+    !!thread &&
+    thread.followUpQuestion?.rpcId === request.rpcId &&
+    !thread.permissions.some((p) => p.rpcId === request.rpcId)
+  );
+}
+
+function clearFollowUpQuestion(request: PermissionRequest) {
+  updateThread(request.sessionId, (t) =>
+    t.followUpQuestion?.rpcId === request.rpcId ? { ...t, followUpQuestion: undefined } : t,
+  );
+  dropQuestionDraft(request);
+}
+
 export function answerPermission(request: PermissionRequest, option: PermissionOption | null) {
   if (request.secret) return;
+  if (isFollowUpQuestion(request)) {
+    if (option) {
+      if (refuseAway(request.sessionId)) return;
+      clearFollowUpQuestion(request);
+      settleLine(request, `Answered: ${option.name}`, true);
+      void runPrompt(request.sessionId, option.name);
+    } else {
+      clearFollowUpQuestion(request);
+      settleLine(request, "Dismissed the question", false);
+    }
+    return;
+  }
   const answered = reply(
     request,
     option ? permissionSelected(option.id) : permissionCancelled,
@@ -409,6 +438,16 @@ export function answerQuestion(request: PermissionRequest, choice: QuestionChoic
   if (request.secret) return false;
   const shaped = shapeQuestionAnswer(request, choice);
   if (!shaped) return false;
+  if (isFollowUpQuestion(request)) {
+    if (refuseAway(request.sessionId)) return false;
+    clearFollowUpQuestion(request);
+    const said = [shaped.answer, shaped.files.length ? plural(shaped.files.length, "file") : ""]
+      .filter(Boolean)
+      .join(" · ");
+    settleLine(request, `Answered: ${said}`, true);
+    void runPrompt(request.sessionId, shaped.answer, { links: [], attachments: [...choice.attachments] });
+    return true;
+  }
   if (!reply(request, shaped.result, shaped.answer, shaped.files)) return false;
   const said = [shaped.answer, shaped.files.length ? plural(shaped.files.length, "file") : ""]
     .filter(Boolean)

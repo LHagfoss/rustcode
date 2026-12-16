@@ -484,6 +484,18 @@ export async function runPrompt(
     failure = readableTurnError(failure, contextPercent(useApp.getState().threads[id]?.usage));
   // A Stop in flight ends with the turn it stopped, and says how it ended.
   settleStop(id, "ended", outcome);
+  const pendingPermissions = useApp.getState().threads[id]?.permissions ?? [];
+  if (pendingPermissions.length) {
+    const activeConn = connectionForThread(id);
+    if (activeConn) {
+      for (const request of pendingPermissions) {
+        try {
+          activeConn.respond(request.rpcId, permissionCancelled);
+        } catch {}
+      }
+    }
+    linkWaitEnded(id);
+  }
   const finishedAt = Date.now();
   updateThread(id, (t) => ({
     ...requeueSteers(finishTurn(t, outcome, finishedAt, failure, options.autoCompact), unused),

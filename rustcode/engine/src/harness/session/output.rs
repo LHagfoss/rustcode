@@ -190,7 +190,7 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
                     }
                 }
                 Output::Marker(update) => sink.update(update),
-                Output::Permission { request, reply } => {
+                Output::Permission { request, mut reply } => {
                     // A command the project's policy refuses is
                     // answered here, without asking the user.
                     if let Some(refused) =
@@ -203,7 +203,10 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
                     let asked = sink.request_permission(request);
                     let answered = Arc::clone(&idle);
                     tokio::spawn(async move {
-                        let _ = reply.send(asked.await);
+                        tokio::select! {
+                            () = reply.closed() => {},
+                            answer = asked => { let _ = reply.send(answer); }
+                        }
                         // The user answered: the thread is in use again.
                         answered.touch();
                         drop(waiting);

@@ -219,6 +219,10 @@ export async function handleInbound(
         // started it, and both answer it through the same card.
         if (!isLoaded(get().threads[parsed.sessionId])) await openThread(parsed.sessionId);
         const request = { ...parsed, at: Date.now() };
+        if (get().threads[request.sessionId]?.completedQuestionCalls?.includes(request.toolCallId)) {
+          conn?.respond(message.id, permissionCancelled);
+          return;
+        }
         if (!get().threads[request.sessionId]) {
           conn?.respond(message.id, permissionCancelled);
           return;
@@ -277,6 +281,22 @@ function onSessionUpdate(params: JsonObject) {
   const sessionId = str(params.sessionId);
   if (!sessionId) return;
   const metadata = obj(obj(obj(params.update)?._meta)?.rustcode);
+  const followUp = obj(metadata?.followUpQuestion);
+  if (followUp) {
+    const toolCallId = str(obj(followUp.toolCall)?.toolCallId);
+    const request = parsePermissionRequest(`follow-up:${toolCallId}`, { ...followUp, sessionId });
+    if (request?.question)
+      updateThread(sessionId, (t) =>
+        t.completedQuestionCalls?.includes(request.toolCallId)
+          ? t
+          : {
+              ...t,
+              followUpQuestion: request,
+              completedQuestionCalls: [...(t.completedQuestionCalls ?? []), request.toolCallId],
+            },
+      );
+    return;
+  }
   if (metadata?.snoozedUntil === null || typeof metadata?.snoozedUntil === "number") {
     const until = metadata.snoozedUntil as number | null;
     applySnooze(sessionId, until !== null && until > Date.now() ? until : null);

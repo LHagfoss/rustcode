@@ -11,12 +11,30 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
 
 /// Mid-turn questions attached to a completed Codex `agentMessage` item.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct AsyncQuestionBatch {
     pub(super) item_id: String,
     pub(super) thread_id: String,
     pub(super) turn_id: String,
     pub(super) prompts: Vec<QuestionPrompt>,
+}
+
+pub(super) fn follow_up_update(
+    batch: &AsyncQuestionBatch,
+) -> Option<agent_client_protocol::schema::v1::SessionUpdate> {
+    let prompt = batch.prompts.first()?;
+    let request = crate::acp::questions::question_permission_request(
+        "",
+        &format!("{}:0", batch.item_id),
+        prompt,
+    );
+    let mut meta = serde_json::Map::new();
+    meta.insert("rustcode".to_owned(), json!({"followUpQuestion": request}));
+    Some(
+        agent_client_protocol::schema::v1::SessionUpdate::AgentMessageChunk(
+            super::text_chunk("").meta(meta),
+        ),
+    )
 }
 
 /// Ask the user Codex's `request_user_input` questions, one at a time, as
@@ -187,6 +205,7 @@ pub(super) async fn ask_async_user(
     state: Arc<Mutex<State>>,
     out: OutputSender,
     batch: AsyncQuestionBatch,
+    cancel: tokio_util::sync::CancellationToken,
 ) {
     let mut answers = Vec::with_capacity(batch.prompts.len());
     for (index, prompt) in batch.prompts.iter().enumerate() {
@@ -200,14 +219,38 @@ pub(super) async fn ask_async_user(
             batch.prompts.len(),
         );
         let (reply, answer) = oneshot::channel();
-        let reply = if out.send(Output::Permission { request, reply }).is_ok() {
-            answer
-                .await
-                .ok()
-                .and_then(|response| crate::acp::questions::question_reply(&response, prompt))
+        let sent = {
+            let guard = lock(&state);
+            let active = !cancel.is_cancelled()
+                && guard.waiter.is_some()
+                && !guard.cancel_requested
+                && guard
+                    .turn_id
+                    .as_deref()
+                    .is_none_or(|id| id == batch.turn_id.as_str());
+            active && out.send(Output::Permission { request, reply }).is_ok()
+        };
+        let reply = if sent {
+            tokio::select! {
+                biased;
+                () = cancel.cancelled() => None,
+                response = answer => response
+                    .ok()
+                    .and_then(|response| crate::acp::questions::question_reply(&response, prompt)),
+            }
         } else {
             None
         };
+        if !cancel.is_cancelled() && (reply.is_none() || index + 1 == batch.prompts.len()) {
+            let mut guard = lock(&state);
+            if guard
+                .pending_async_question
+                .as_ref()
+                .is_some_and(|pending| pending.item_id == batch.item_id)
+            {
+                guard.pending_async_question = None;
+            }
+        }
         let Some(reply) = reply else {
             return;
         };
@@ -219,6 +262,9 @@ pub(super) async fn ask_async_user(
             return;
         }
         answers.push((prompt.text.clone(), given));
+    }
+    if cancel.is_cancelled() {
+        return;
     }
     let still_active = {
         let guard = lock(&state);

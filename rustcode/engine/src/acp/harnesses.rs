@@ -300,6 +300,7 @@ impl ClientSink for AcpClientSink {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
+        self.clients.cancel_approvals();
     }
 
     fn activity(&self, activity: harness::background::Activity) {
@@ -1117,5 +1118,41 @@ mod tests {
             );
         }
         assert_eq!(switch_refusal(id), None, "an idle thread may switch");
+    }
+
+    #[tokio::test]
+    async fn turn_ended_cancels_pending_permission_and_clears_waiting_status() {
+        let id = "turn-ended-cancels-permission";
+        let clients = super::super::clients::Clients::default();
+        let sink = AcpClientSink::new(clients.session(id));
+        let request = crate::acp::questions::question_permission_request(
+            id,
+            "q1",
+            &crate::controller::QuestionPrompt {
+                header: "Scope".to_owned(),
+                text: "What should MR 5 cover?".to_owned(),
+                options: vec!["Option A".to_owned(), "Option B".to_owned()],
+                descriptions: vec![String::new(), String::new()],
+                multiple: false,
+            },
+        );
+        let mut asked = sink.request_permission(request);
+        std::future::poll_fn(|cx| {
+            assert!(std::future::Future::poll(asked.as_mut(), cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
+        assert_eq!(
+            crate::threads::status::current(id),
+            crate::threads::status::Status::NeedsInput
+        );
+        sink.turn_ended();
+        let response = asked.await;
+        assert_eq!(response.outcome, RequestPermissionOutcome::Cancelled);
+        assert_eq!(
+            crate::threads::status::current(id),
+            crate::threads::status::Status::Idle
+        );
+        assert!(!crate::threads::status::is_active(id));
     }
 }

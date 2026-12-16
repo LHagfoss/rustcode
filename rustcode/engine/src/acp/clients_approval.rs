@@ -112,6 +112,13 @@ fn is_connection_drop(
             })
 }
 
+impl SessionClients {
+    /// Cancel every approval currently waiting on a client for this session.
+    pub(crate) fn cancel_approvals(&self) {
+        self.clients.cancel_approvals(&self.session_id);
+    }
+}
+
 /// Deliver `request` to an attached client of `session`, waiting for one to
 /// attach or reconnect when none is present or the connection drops mid-call.
 pub(super) async fn request(

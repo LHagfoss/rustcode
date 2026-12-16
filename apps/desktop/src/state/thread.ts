@@ -421,6 +421,9 @@ export interface ThreadState {
   usage?: SessionUsage;
   configOptions: ConfigOption[];
   permissions: PermissionRequest[];
+  /** A question left open when a turn completed normally; answering it sends a follow-up prompt. */
+  followUpQuestion?: PermissionRequest;
+  completedQuestionCalls?: string[];
   queue: QueuedPrompt[];
   queueDispatch?: QueuedPrompt;
   /** A stopped or failed turn left the queue waiting: it keeps its order until Resume starts it. */
@@ -899,6 +902,7 @@ function startTurn(state: ThreadState, kind: TurnKind, now: number, usage: TurnU
     turn: { kind, startedAt: now, usage },
     // A turn starts the queue: what a stopped turn held is running again.
     queueHeld: undefined,
+    followUpQuestion: undefined,
     error: undefined,
     errorDetail: undefined,
   };
@@ -930,6 +934,7 @@ export function disconnectTurn(
       items: finishAllThoughts(settled.items, now),
       pendingTurn: undefined,
       permissions: [],
+      followUpQuestion: undefined,
       enginePhase: undefined,
     },
     `Disconnected from ${machine ?? "the machine"}. A turn running there does not need this computer: the thread catches up when it reconnects.`,
@@ -1085,6 +1090,10 @@ export function finishTurn(
       : outcome === "cancelled" || !quiet
         ? settleCompaction({ ...state, items }, null).items
         : items;
+  const followUpQuestion =
+    outcome === "completed" && !quiet
+      ? (state.followUpQuestion ?? state.permissions.find((p) => p.question))
+      : undefined;
   return {
     ...endTurn(state),
     // A turn that completed runs the queue on (store.ts `runPrompt`); one the user stopped, or that
@@ -1093,6 +1102,7 @@ export function finishTurn(
     queueHeld: holdsQueue(outcome) && state.queue.length && !state.queue[0]?.restart ? true : undefined,
     pendingTurn: undefined,
     permissions: [],
+    followUpQuestion,
     error,
     errorDetail: undefined,
     items: quiet

@@ -1524,3 +1524,175 @@ fn async_question_batch_extracts_free_text_and_ignores_ordinary_or_child_message
     assert_eq!(batch.prompts[0].text, "Enter the hostname.");
     assert!(batch.prompts[0].options.is_empty());
 }
+
+#[tokio::test]
+async fn async_question_cancels_when_turn_completes_without_answer() {
+    let ((peer, _our_incoming), (_theirs, _their_incoming)) = pipe();
+    let (waiter, _receiver) = oneshot::channel();
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let state = Arc::new(Mutex::new(State {
+        codex_thread_id: Some("thr_1".to_owned()),
+        turn_id: Some("turn_1".to_owned()),
+        waiter: Some(waiter),
+        async_question_cancel: cancel.clone(),
+        ..State::default()
+    }));
+    let (out, mut drain) = mpsc::unbounded_channel();
+    let batch = questions::AsyncQuestionBatch {
+        item_id: "m_async".to_owned(),
+        thread_id: "thr_1".to_owned(),
+        turn_id: "turn_1".to_owned(),
+        prompts: vec![crate::controller::QuestionPrompt {
+            header: String::new(),
+            text: "What should MR 5 cover?".to_owned(),
+            options: vec!["Option A".to_owned(), "Option B".to_owned()],
+            descriptions: vec![String::new(), String::new()],
+            multiple: false,
+        }],
+    };
+    let task = tokio::spawn(questions::ask_async_user(
+        peer,
+        Arc::clone(&state),
+        out,
+        batch,
+        cancel.clone(),
+    ));
+    let output = drain.recv().await.unwrap();
+    let Output::Permission { reply, .. } = output else {
+        panic!("expected a permission prompt");
+    };
+    settle(
+        &state,
+        "turn/completed",
+        &json!({"threadId": "thr_1", "turn": {"id": "turn_1", "status": "completed", "items": []}}),
+    );
+    assert!(cancel.is_cancelled());
+    task.await.unwrap();
+    assert!(reply.is_closed());
+}
+
+#[test]
+fn follow_up_update_carries_question_without_waiting_for_permission_delivery() {
+    let question = json!({
+        "threadId": "thr_1", "turnId": "turn_1",
+        "item": {"type": "agentMessage", "id": "m_async", "text": "Choose",
+            "questions": [{"title": "Choose", "options": ["One", "Two"]}]}
+    });
+    let state = Mutex::new(State {
+        codex_thread_id: Some("thr_1".to_owned()),
+        turn_id: Some("turn_1".to_owned()),
+        ..State::default()
+    });
+    let batch = questions::async_question_batch(&state, "item/completed", &question).unwrap();
+    let update = serde_json::to_value(questions::follow_up_update(&batch).unwrap()).unwrap();
+    assert_eq!(
+        update["_meta"]["rustcode"]["followUpQuestion"]["toolCall"]["rawInput"]["question"],
+        "Choose"
+    );
+}
+
+#[test]
+fn follow_up_keeps_every_question_id_and_option_in_a_batch() {
+    let state = Mutex::new(State {
+        codex_thread_id: Some("thr_1".to_owned()),
+        turn_id: Some("turn_1".to_owned()),
+        ..State::default()
+    });
+    let item = json!({
+        "threadId": "thr_1", "turnId": "turn_1",
+        "item": {"type": "agentMessage", "id": "m_batch", "text": "Choose",
+            "questions": [
+                {"id": "database", "title": "Database?", "options": ["Postgres", "SQLite"]},
+                {"id": "tests", "title": "Tests?", "options": ["Yes", "No"]}
+            ]}
+    });
+    let batch = questions::async_question_batch(&state, "item/completed", &item).unwrap();
+    let update = serde_json::to_value(questions::follow_up_update(&batch).unwrap()).unwrap();
+    let encoded = update.to_string();
+    for expected in [
+        "database",
+        "tests",
+        "Database?",
+        "Tests?",
+        "Postgres",
+        "SQLite",
+        "Yes",
+        "No",
+    ] {
+        assert!(
+            encoded.contains(expected),
+            "missing {expected} in {encoded}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn answer_queued_before_completion_is_not_discarded_by_cancellation() {
+    use agent_client_protocol::schema::v1::{
+        RequestPermissionOutcome, RequestPermissionResponse, SelectedPermissionOutcome,
+    };
+
+    let ((peer, _our_incoming), (_theirs, _their_incoming)) = pipe();
+    let (waiter, _receiver) = oneshot::channel();
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let batch = questions::AsyncQuestionBatch {
+        item_id: "m_race".to_owned(),
+        thread_id: "thr_1".to_owned(),
+        turn_id: "turn_1".to_owned(),
+        prompts: vec![crate::controller::QuestionPrompt {
+            header: String::new(),
+            text: "Choose?".to_owned(),
+            options: vec!["One".to_owned()],
+            descriptions: vec![String::new()],
+            multiple: false,
+        }],
+    };
+    let state = Arc::new(Mutex::new(State {
+        codex_thread_id: Some("thr_1".to_owned()),
+        turn_id: Some("turn_1".to_owned()),
+        waiter: Some(waiter),
+        async_question_cancel: cancel.clone(),
+        pending_async_question: Some(batch.clone()),
+        ..State::default()
+    }));
+    let (out, mut drain) = mpsc::unbounded_channel();
+    let task = tokio::spawn(questions::ask_async_user(
+        peer,
+        Arc::clone(&state),
+        out,
+        batch,
+        cancel,
+    ));
+    let Output::Permission { reply, .. } = drain.recv().await.unwrap() else {
+        panic!("expected a permission prompt");
+    };
+    let mut meta = serde_json::Map::new();
+    meta.insert(
+        "rustcode".to_owned(),
+        json!({"answer": {"text": "A custom answer"}}),
+    );
+    reply
+        .send(
+            RequestPermissionResponse::new(RequestPermissionOutcome::Selected(
+                SelectedPermissionOutcome::new("question_option_0"),
+            ))
+            .meta(meta),
+        )
+        .unwrap();
+    settle(
+        &state,
+        "turn/completed",
+        &json!({"threadId": "thr_1", "turn": {"id": "turn_1", "status": "completed"}}),
+    );
+    task.await.unwrap();
+    let guard = lock(&state);
+    let pending = guard
+        .pending_async_question
+        .as_ref()
+        .expect("the answer needs a disposition");
+    let update = serde_json::to_value(questions::follow_up_update(pending).unwrap()).unwrap();
+    assert!(
+        update.to_string().contains("A custom answer"),
+        "the submitted answer was lost: {update}"
+    );
+}
