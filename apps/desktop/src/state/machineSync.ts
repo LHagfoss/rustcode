@@ -21,6 +21,8 @@ import {
 } from "./store";
 import { splitThreadKey, threadKey } from "./threadKeys";
 import { isTombstoned, keptUnlisted } from "./threadListGuards";
+import { pendingSnooze } from "./threadNotices";
+import { guardListedFolder } from "./threadOpen";
 import { isPrimaryWindow } from "./windowRole";
 
 // Read through `useApp` at call time: store.ts imports this module, so `useApp` is not defined yet
@@ -31,11 +33,19 @@ const set = (patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) =>
 // Pending changes cover stale machine lists until the owner answers.
 export const remoteStatusPending = new Map<
   string,
-  { status: "review" | "done" | "idle"; confirmed: ThreadStatus; tail: Promise<void>; version: number }
+  {
+    status: "review" | "done" | "idle";
+    confirmed: ThreadStatus;
+    sent?: ThreadStatus;
+    refresh?: boolean;
+    tail: Promise<void>;
+    version: number;
+  }
 >();
 
 /** Replaces the sessions of every machine with the list it last gave (this computer's are kept). */
 export function mergeMachineLists(lists: Record<string, readonly SessionSummary[]>): void {
+  const guardFolder = guardListedFolder();
   set((s) => {
     // A thread the app just started there has the title it was sent with until the machine titles
     // it from its own history: `session/new` carries the title, and the list follows.
@@ -47,17 +57,24 @@ export function mergeMachineLists(lists: Record<string, readonly SessionSummary[
         .map((session) => {
           const id = threadKey(host, session.id);
           const title = session.title || known.get(id)?.title;
-          return {
-            ...session,
+          return guardFolder(
+            {
+              ...session,
+              snoozedUntil: pendingSnooze(id, session.snoozedUntil),
+              id,
+              host,
+              parent: session.parent
+                ? {
+                    ...session.parent,
+                    id: session.parent.id ? threadKey(host, session.parent.id) : undefined,
+                  }
+                : undefined,
+              title,
+              // A change made while the machine was away shows until the machine has it.
+              status: remoteStatusPending.get(id)?.status ?? pendingStatus(id) ?? session.status,
+            },
             id,
-            host,
-            parent: session.parent
-              ? { ...session.parent, id: session.parent.id ? threadKey(host, session.parent.id) : undefined }
-              : undefined,
-            title,
-            // A change made while the machine was away shows until the machine has it.
-            status: remoteStatusPending.get(id)?.status ?? pendingStatus(id) ?? session.status,
-          };
+          );
         });
       // A thread the app was told about, here or by another client, that this list has not got to
       // yet stays: a read that started before it is not news that it is gone.

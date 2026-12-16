@@ -251,6 +251,17 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "compare-model-effort-usage",
+    source: "issue 5301: compare recorded usage by model and reasoning effort",
+    prompt: "Compare my token usage by model and reasoning effort since November 1, 2026.",
+    results: {
+      thread_usage: '{"group_by":"model_effort","rows":[{"harness":"codex","model":"gpt-6","effort":"high","turns":2,"input_tokens":1000}]}',
+    },
+    checks: {
+      calls: [{ tool: "thread_usage", args: { group_by: "model_effort" } }],
+    },
+  },
+  {
     id: "claude-question-fallback",
     source: "Claude Code session lacked AskUserQuestion and asked in chat",
     askUser: true,

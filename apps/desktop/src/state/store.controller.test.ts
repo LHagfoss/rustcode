@@ -2257,7 +2257,7 @@ describe("engine controller with the mock engine", () => {
           sessionId,
           update: {
             sessionUpdate: "session_info_update",
-            _meta: { rustcode: { status: "done", selfSettled: true } },
+            _meta: { rustcode: { status: "done", statusRevision: 1, selfSettled: true } },
           },
         },
       });

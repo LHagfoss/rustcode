@@ -29,6 +29,7 @@ import {
   connectionFor,
   connectionForThread,
   machineOfThread,
+  moveThread,
   openThread,
   resetForTests,
   setPinned,
@@ -45,6 +46,8 @@ import {
 import { appendNotice, emptyThread, isLoading, isRunning, shownWhileLoading } from "./thread";
 import { LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import { threadsToReadOnReconnect } from "./threadMachines";
+import { guardListedSnooze, receiveSnooze } from "./threadNotices";
+import { guardListedFolder } from "./threadOpen";
 
 const LINUX = "gw-7c1d9e4f2a8b6d30";
 const STUDIO = "gw-8e1f4b7a5c2d4e6f";
@@ -531,7 +534,7 @@ describe("a remote thread's operations", () => {
   test("owner broadcasts update unopened remote threads", async () => {
     const { conn } = recordingConnection();
     watchMachineConnection(LINUX, conn);
-    for (const status of ["done", "idle", "review"] as const) {
+    for (const [index, status] of (["done", "idle", "review"] as const).entries()) {
       conn.receive(
         JSON.stringify({
           jsonrpc: "2.0",
@@ -540,14 +543,86 @@ describe("a remote thread's operations", () => {
             sessionId: "mock-linux-1",
             update: {
               sessionUpdate: "session_info_update",
-              _meta: { rustcode: { status, snoozedUntil: null } },
+              _meta: {
+                rustcode: {
+                  status,
+                  statusRevision: index + 1,
+                  snoozedUntil: null,
+                  snoozeRevision: index + 1,
+                },
+              },
             },
           },
         }),
       );
-      await sleep(5);
       expect(statusOf(useApp.getState(), LINUX_THREAD)).toBe(status);
     }
+  });
+
+  test("ordered owner events resist stale fields and restart their sequence on reconnect", () => {
+    useMachines.setState((state) => ({
+      sessions: { ...state.sessions, [LINUX]: [{ id: "mock-linux-1", cwd: LINUX_CWD, status: "idle" }] },
+    }));
+    const { conn } = recordingConnection();
+    watchMachineConnection(LINUX, conn);
+    const send = (target: AcpConnection, meta: JsonObject) =>
+      target.receive(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            sessionId: "mock-linux-1",
+            update: { sessionUpdate: "session_info_update", _meta: { rustcode: meta } },
+          },
+        }),
+      );
+    const until = Date.now() + 60_000;
+    send(conn, {
+      status: "done",
+      statusRevision: 10,
+      snoozedUntil: until,
+      snoozeRevision: 20,
+      cwd: "/new",
+      taskWorkspaceId: null,
+      folderRevision: 30,
+    });
+    send(conn, {
+      status: "idle",
+      statusRevision: 9,
+      snoozedUntil: null,
+      snoozeRevision: 19,
+      cwd: "/old",
+      taskWorkspaceId: null,
+      folderRevision: 29,
+    });
+    expect(useApp.getState().sessions.find((row) => row.id === LINUX_THREAD)).toMatchObject({
+      status: "done",
+      cwd: "/new",
+    });
+    expect(useApp.getState().snoozed[LINUX_THREAD]).toBe(until);
+    expect(useMachines.getState().sessions[LINUX]?.[0]).toMatchObject({
+      status: "done",
+      cwd: "/new",
+      snoozedUntil: until,
+    });
+
+    const worktree = { path: "/trees/task", repo: "/projects/site", branch: "fix/task" };
+    send(conn, { cwd: worktree.path, repo: worktree.repo, worktree, folderRevision: 31 });
+    expect(useApp.getState().sessions.find((row) => row.id === LINUX_THREAD)).toMatchObject({
+      cwd: worktree.path,
+      worktree,
+    });
+    expect(useMachines.getState().sessions[LINUX]?.[0]).toMatchObject({ cwd: worktree.path, worktree });
+
+    send(conn, { status: "review", statusRevision: 11, snoozedUntil: null, snoozeRevision: 20 });
+    expect(statusOf(useApp.getState(), LINUX_THREAD)).toBe("review");
+    expect(useApp.getState().snoozed[LINUX_THREAD]).toBe(until);
+
+    const replacement = recordingConnection().conn;
+    watchMachineConnection(LINUX, replacement);
+    send(replacement, { status: "idle", statusRevision: 1, snoozedUntil: null, snoozeRevision: 1 });
+    expect(statusOf(useApp.getState(), LINUX_THREAD)).toBe("idle");
+    expect(useApp.getState().snoozed[LINUX_THREAD]).toBeUndefined();
   });
 
   test("offline status waits for the machine, and snooze refuses without hiding the thread", async () => {
@@ -559,6 +634,92 @@ describe("a remote thread's operations", () => {
     expect(await setThreadsStatus([LINUX_THREAD], "idle")).toBe(0);
     expect(statusOf(useApp.getState(), LINUX_THREAD)).toBe(before);
     expect(await setSnoozed(LINUX_THREAD, Date.now() + 60_000)).toBe(false);
+    expect(useApp.getState().snoozed[LINUX_THREAD]).toBeUndefined();
+  });
+
+  test("successive folder moves display immediately and write in order", async () => {
+    const sent: JsonObject[] = [];
+    const conn = new AcpConnection((line) => {
+      const frame = JSON.parse(line) as JsonObject;
+      if (frame.method === "_rustcode/session/move") sent.push(frame);
+    });
+    watchMachineConnection(LINUX, conn);
+    const snapshot = guardListedFolder();
+    const first = moveThread(LINUX_THREAD, "/home/lars/first");
+    const second = moveThread(LINUX_THREAD, "/home/lars/second");
+    expect(useApp.getState().sessions.find((row) => row.id === LINUX_THREAD)?.cwd).toBe("/home/lars/second");
+    await Promise.resolve();
+    expect(sent).toHaveLength(1);
+    conn.receive(JSON.stringify({ jsonrpc: "2.0", id: sent[0]!.id, result: { cwd: "/home/lars/first" } }));
+    expect(await first).toBe(true);
+    await Promise.resolve();
+    expect(useApp.getState().sessions.find((row) => row.id === LINUX_THREAD)?.cwd).toBe("/home/lars/second");
+    expect(sent).toHaveLength(2);
+    const stale = useApp.getState().sessions.find((row) => row.id === LINUX_THREAD)!;
+    expect(snapshot({ ...stale, cwd: LINUX_CWD }).cwd).toBe("/home/lars/second");
+    conn.receive(
+      JSON.stringify({ jsonrpc: "2.0", id: sent[1]!.id, error: { code: -32603, message: "failed" } }),
+    );
+    expect(await second).toBe(false);
+    expect(useApp.getState().sessions.find((row) => row.id === LINUX_THREAD)?.cwd).toBe("/home/lars/first");
+  });
+
+  test("a successful folder move keeps the sidebar list when the owner confirms it", async () => {
+    const sent: JsonObject[] = [];
+    const conn = new AcpConnection((line) => {
+      const frame = JSON.parse(line) as JsonObject;
+      if (frame.method === "_rustcode/session/move") sent.push(frame);
+    });
+    watchMachineConnection(LINUX, conn);
+    const saving = moveThread(LINUX_THREAD, "/home/lars/site");
+    await Promise.resolve();
+    const projected = useApp.getState().sessions;
+    conn.receive(JSON.stringify({ jsonrpc: "2.0", id: sent[0]!.id, result: { cwd: "/home/lars/site" } }));
+    expect(await saving).toBe(true);
+    expect(useApp.getState().sessions).toBe(projected);
+  });
+
+  test("opposing snoozes stay visible while the owner answers in order", async () => {
+    const sent: JsonObject[] = [];
+    const conn = new AcpConnection((line) => {
+      const frame = JSON.parse(line) as JsonObject;
+      if (frame.method === "_rustcode/session/snooze") sent.push(frame);
+    });
+    watchMachineConnection(LINUX, conn);
+    const until = Date.now() + 60_000;
+    const snapshot = guardListedSnooze();
+    const first = setSnoozed(LINUX_THREAD, until);
+    const second = setSnoozed(LINUX_THREAD, null);
+    expect(useApp.getState().snoozed[LINUX_THREAD]).toBeUndefined();
+    await Promise.resolve();
+    expect(sent).toHaveLength(1);
+    conn.receive(JSON.stringify({ jsonrpc: "2.0", id: sent[0]!.id, result: {} }));
+    await first;
+    await Promise.resolve();
+    expect(useApp.getState().snoozed[LINUX_THREAD]).toBeUndefined();
+    expect(sent).toHaveLength(2);
+    receiveSnooze(LINUX_THREAD, until);
+    expect(snapshot(LINUX_THREAD, until)).toBeNull();
+    expect(useApp.getState().snoozed[LINUX_THREAD]).toBeUndefined();
+    conn.receive(JSON.stringify({ jsonrpc: "2.0", id: sent[1]!.id, result: {} }));
+    expect(await second).toBe(true);
+    expect(useApp.getState().snoozed[LINUX_THREAD]).toBeUndefined();
+  });
+
+  test("a rejected remote snooze restores its previous value", async () => {
+    let conn!: AcpConnection;
+    conn = new AcpConnection((line) => {
+      const frame = JSON.parse(line) as JsonObject;
+      queueMicrotask(() =>
+        conn.receive(
+          JSON.stringify({ jsonrpc: "2.0", id: frame.id, error: { code: -32603, message: "failed" } }),
+        ),
+      );
+    });
+    watchMachineConnection(LINUX, conn);
+    const saving = setSnoozed(LINUX_THREAD, Date.now() + 60_000);
+    expect(useApp.getState().snoozed[LINUX_THREAD]).toBeDefined();
+    expect(await saving).toBe(false);
     expect(useApp.getState().snoozed[LINUX_THREAD]).toBeUndefined();
   });
 

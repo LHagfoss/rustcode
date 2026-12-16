@@ -105,6 +105,7 @@ import {
 import { isRunning, sidebarIdle } from "../state/thread";
 import { rememberSidebarOrder } from "../state/threadActions";
 import { splitThreadKey } from "../state/threadKeys";
+import { projectMovingFolders, useMovingMachineFolders } from "../state/threadMoveMachine";
 import {
   listedSinceOf,
   openChain,
@@ -254,11 +255,12 @@ export function sidebarShelfOpen(
 export function Sidebar() {
   const mac = appPlatform() === "mac";
   const listedSessions = useApp((s) => s.sessions);
+  const movingFolders = useMovingMachineFolders();
   // A scheduled job's run lives in the Scheduled Jobs view, never in the thread list.
   const jobRuns = useLoopThreads((s) => s.runs);
   const sessions = useMemo(
-    () => listedSessions.filter((s) => !isJobRunThread(s, jobRuns)),
-    [listedSessions, jobRuns],
+    () => projectMovingFolders(listedSessions, movingFolders).filter((s) => !isJobRunThread(s, jobRuns)),
+    [listedSessions, jobRuns, movingFolders],
   );
   // The list stops at a page cap: a parent older than its oldest thread is past it, not gone.
   const sessionsCapped = useApp((s) => s.sessionsCapped);
