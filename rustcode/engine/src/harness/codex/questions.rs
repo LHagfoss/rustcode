@@ -16,46 +16,54 @@ pub(super) struct AsyncQuestionBatch {
     pub(super) item_id: String,
     pub(super) thread_id: String,
     pub(super) turn_id: String,
+    pub(super) delivery_id: String,
     pub(super) prompts: Vec<QuestionPrompt>,
     pub(super) question_ids: Vec<String>,
     pub(super) answers: Vec<Option<String>>,
 }
 
-pub(super) fn follow_up_update(
-    batch: &AsyncQuestionBatch,
+pub(super) fn follow_up_updates(
+    batches: &[AsyncQuestionBatch],
 ) -> Option<agent_client_protocol::schema::v1::SessionUpdate> {
-    let questions: Vec<_> = batch
-        .prompts
-        .iter()
-        .enumerate()
-        .map(|(index, prompt)| {
+    let delivery_id = &batches.first()?.delivery_id;
+    let count = batches.iter().map(|batch| batch.prompts.len()).sum();
+    let mut questions = Vec::new();
+    for batch in batches {
+        for (index, prompt) in batch.prompts.iter().enumerate() {
             let request = crate::acp::questions::numbered(
                 crate::acp::questions::question_permission_request(
                     "",
                     &format!("{}:{index}", batch.item_id),
                     prompt,
                 ),
-                index,
-                batch.prompts.len(),
+                questions.len(),
+                count,
             );
-            json!({
+            questions.push(json!({
                 "id": batch.question_ids.get(index).cloned().unwrap_or_else(|| index.to_string()),
                 "request": request,
                 "answer": batch.answers.get(index).and_then(Option::as_ref),
-            })
-        })
-        .collect();
+            }));
+        }
+    }
     let request = questions.first()?.get("request")?.clone();
     let mut meta = serde_json::Map::new();
     meta.insert(
         "rustcode".to_owned(),
-        json!({"followUpQuestion": request, "followUpQuestions": questions}),
+        json!({"followUpQuestion": request, "followUpQuestions": questions, "followUpDeliveryId": delivery_id}),
     );
     Some(
         agent_client_protocol::schema::v1::SessionUpdate::AgentMessageChunk(
             super::text_chunk("").meta(meta),
         ),
     )
+}
+
+#[cfg(test)]
+pub(super) fn follow_up_update(
+    batch: &AsyncQuestionBatch,
+) -> Option<agent_client_protocol::schema::v1::SessionUpdate> {
+    follow_up_updates(std::slice::from_ref(batch))
 }
 
 /// Ask the user Codex's `request_user_input` questions, one at a time, as
@@ -233,6 +241,7 @@ pub(super) fn async_question_batch(
         item_id,
         thread_id,
         turn_id,
+        delivery_id: format!("question-{}", uuid::Uuid::new_v4()),
         prompts,
         question_ids,
         answers,
@@ -277,23 +286,19 @@ pub(super) async fn ask_async_user(
                 biased;
                 response = answer => response
                     .ok()
-                    .and_then(|response| crate::acp::questions::question_reply(&response, prompt)),
+                    .map(|response| crate::acp::questions::question_reply(&response, prompt)),
                 () = cancel.cancelled() => None,
             }
         } else {
             None
         };
-        if !cancel.is_cancelled() && reply.is_none() {
+        if matches!(&reply, Some(None)) {
             let mut guard = lock(&state);
-            if guard
-                .pending_async_question
-                .as_ref()
-                .is_some_and(|pending| pending.item_id == batch.item_id)
-            {
-                guard.pending_async_question = None;
-            }
+            guard
+                .pending_async_questions
+                .retain(|pending| pending.item_id != batch.item_id);
         }
-        let Some(reply) = reply else {
+        let Some(Some(reply)) = reply else {
             return;
         };
         let given = match reply {
@@ -303,8 +308,10 @@ pub(super) async fn ask_async_user(
         if given.trim().is_empty() {
             return;
         }
-        if let Some(pending) = lock(&state).pending_async_question.as_mut()
-            && pending.item_id == batch.item_id
+        if let Some(pending) = lock(&state)
+            .pending_async_questions
+            .iter_mut()
+            .find(|pending| pending.item_id == batch.item_id)
             && let Some(answer) = pending.answers.get_mut(index)
         {
             *answer = Some(given.clone());
@@ -341,13 +348,9 @@ pub(super) async fn ask_async_user(
     {
         Ok(_) => {
             let mut guard = lock(&state);
-            if guard
-                .pending_async_question
-                .as_ref()
-                .is_some_and(|pending| pending.item_id == batch.item_id)
-            {
-                guard.pending_async_question = None;
-            }
+            guard
+                .pending_async_questions
+                .retain(|pending| pending.item_id != batch.item_id);
         }
         Err(error) => crate::dbg_log!("Codex async question steer failed: {}", error.describe()),
     }

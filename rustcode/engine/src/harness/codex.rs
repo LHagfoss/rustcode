@@ -84,7 +84,8 @@ struct State {
     turn_id: Option<String>,
     waiter: Option<oneshot::Sender<TurnEnd>>,
     async_question_cancel: tokio_util::sync::CancellationToken,
-    pending_async_question: Option<questions::AsyncQuestionBatch>,
+    pending_async_questions: Vec<questions::AsyncQuestionBatch>,
+    async_question_items: HashSet<String>,
     cancel_requested: bool,
     /// Items whose text streamed as deltas, so their completion is not sent
     /// again.
@@ -474,7 +475,8 @@ impl CodexAdapter {
             let mut state = lock(&self.state);
             state.async_question_cancel.cancel();
             state.async_question_cancel = tokio_util::sync::CancellationToken::new();
-            state.pending_async_question = None;
+            state.pending_async_questions.clear();
+            state.async_question_items.clear();
             state.waiter = Some(sender);
             state.turn_id = None;
             // `cancel_requested` stays: a cancel can arrive before the turn
@@ -1811,28 +1813,37 @@ async fn relay(
                 if let Some(batch) = async_questions {
                     let cancel = {
                         let mut state = lock(&state);
-                        state.pending_async_question = Some(batch.clone());
-                        state.async_question_cancel.clone()
+                        if state.async_question_items.insert(batch.item_id.clone()) {
+                            state.pending_async_questions.push(batch.clone());
+                            Some(state.async_question_cancel.clone())
+                        } else {
+                            None
+                        }
                     };
-                    question_task = Some(tokio::spawn(questions::ask_async_user(
-                        Arc::clone(&peer),
-                        Arc::clone(&state),
-                        out.clone(),
-                        batch,
-                        cancel,
-                    )));
+                    if let Some(cancel) = cancel {
+                        let previous = question_task.take();
+                        let peer = Arc::clone(&peer);
+                        let state = Arc::clone(&state);
+                        let out = out.clone();
+                        question_task = Some(tokio::spawn(async move {
+                            if let Some(previous) = previous {
+                                let _ = previous.await;
+                            }
+                            questions::ask_async_user(peer, state, out, batch, cancel).await;
+                        }));
+                    }
                 }
                 if method == "turn/completed" && !is_agent_thread(&state, &params) {
                     lock(&state).async_question_cancel.cancel();
                     if let Some(task) = question_task.take() {
                         let _ = task.await;
                     }
-                    let batch = lock(&state).pending_async_question.take();
+                    let batches = std::mem::take(&mut lock(&state).pending_async_questions);
                     if params
                         .pointer("/turn/status")
                         .and_then(Value::as_str)
                         .is_none_or(|status| status == "completed")
-                        && let Some(update) = batch.as_ref().and_then(questions::follow_up_update)
+                        && let Some(update) = questions::follow_up_updates(&batches)
                     {
                         let _ = out.send(Output::Update(update));
                     }
@@ -1923,3 +1934,7 @@ async fn relay(
 #[cfg(test)]
 #[path = "codex_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "codex_question_tests.rs"]
+mod question_tests;

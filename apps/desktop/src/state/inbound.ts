@@ -302,7 +302,7 @@ function onSessionUpdate(params: JsonObject) {
         },
       ];
     });
-    receiveFollowUpQuestions(sessionId, batch);
+    receiveFollowUpQuestions(sessionId, batch, str(metadata?.followUpDeliveryId));
     return;
   }
   if (metadata?.snoozedUntil === null || typeof metadata?.snoozedUntil === "number") {

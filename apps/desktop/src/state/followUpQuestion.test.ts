@@ -5,9 +5,11 @@ import type { TransportEvent } from "../acp/transport";
 import { Method, type PermissionRequest, permissionCancelled } from "../acp/types";
 import { answerPermission, answerQuestion } from "./approvals";
 import { runPrompt } from "./promptRun";
+import { configureQueuedPromptReceipts } from "./queuedPromptReceipt";
 import { connect, resetForTests, selectThread, statusOf, updateThread, useApp } from "./store";
 import { until } from "./store.testkit";
 import { beginTurn, emptyThread, finishLoad, finishTurn } from "./thread";
+import { connectionForThread } from "./threadMachines";
 
 afterEach(() => resetForTests());
 
@@ -32,8 +34,11 @@ function sampleQuestion(sessionId: string, rpcId = 42): PermissionRequest {
   };
 }
 
+let batchCounter = 0;
+
 class RecordingTransport extends MockTransport {
   readonly sent: JsonObject[] = [];
+  readonly batchId = `question-test-${++batchCounter}`;
   private readonly onPrompt?: (id: string) => void;
   private emit?: (event: TransportEvent) => void;
 
@@ -114,7 +119,13 @@ class RecordingTransport extends MockTransport {
           update: {
             sessionUpdate: "agent_message_chunk",
             content: { type: "text", text: "" },
-            _meta: { rustcode: { followUpQuestion: entries[0]!.request, followUpQuestions: entries } },
+            _meta: {
+              rustcode: {
+                followUpQuestion: entries[0]!.request,
+                followUpQuestions: entries,
+                followUpDeliveryId: this.batchId,
+              },
+            },
           },
         },
       }),
@@ -145,6 +156,15 @@ class RecordingTransport extends MockTransport {
   override send(line: string): void {
     const message = JSON.parse(line) as JsonObject;
     this.sent.push(message);
+    if (message.method === Method.queuedPromptReceipt) {
+      queueMicrotask(() =>
+        this.emit?.({
+          type: "line",
+          line: JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { status: "ready" } }),
+        }),
+      );
+      return;
+    }
     if (message.method === Method.sessionPrompt) {
       const params = message.params as JsonObject | undefined;
       const sessionId = typeof params?.sessionId === "string" ? params.sessionId : "";
@@ -213,6 +233,34 @@ test("a follow-up batch asks each question in order and sends one combined promp
   expect(blocks[0]?.text).toBe("Database? [database]: SQLite\nTests? [tests]: Yes");
 });
 
+test("a follow-up uses the batch's stable receipt when the server supports it", async () => {
+  let count = 0;
+  let sent!: () => void;
+  const nextPrompt = new Promise<void>((resolve) => {
+    sent = resolve;
+  });
+  const transport = new RecordingTransport((sessionId) => {
+    if (++count === 1) transport.batch(sessionId, ["SQLite", null]);
+    else sent();
+  });
+  const id = await readyThread(transport);
+  configureQueuedPromptReceipts(connectionForThread(id)!, {
+    agentCapabilities: { _meta: { rustcode: { queuedPromptReceipts: 1 } } },
+  });
+  await runPrompt(id, "continue");
+  const question = useApp.getState().threads[id]!.followUpQuestion!;
+  expect(answerQuestion(question, { options: [question.options[0]!], text: "", attachments: [] })).toBe(true);
+  await nextPrompt;
+  const receipt = transport.sent.find((message) => message.method === Method.queuedPromptReceipt);
+  expect(receipt).toBeDefined();
+  expect((receipt!.params as JsonObject).deliveryId).toBe(transport.batchId);
+  const prompts = transport.sent.filter((message) => message.method === Method.sessionPrompt);
+  const metadata = (prompts[1]!.params as JsonObject)._meta as {
+    rustcode: { queuedPromptDeliveryId: string };
+  };
+  expect(metadata.rustcode.queuedPromptDeliveryId).toBe(transport.batchId);
+});
+
 test("an answer submitted before completion is retained once when the batch arrives", async () => {
   let count = 0;
   let sent!: () => void;
@@ -239,6 +287,23 @@ test("an answer submitted before completion is retained once when the batch arri
   expect(blocks[0]?.text).toBe("Database? [database]: Load roles and check picker\nTests? [tests]: Yes");
   expect(useApp.getState().threads[id]?.followUpQuestion).toBeUndefined();
   expect(transport.sent.filter((message) => message.id === 99 && "result" in message)).toHaveLength(1);
+});
+
+test("a batch already answered on another client is delivered once after completion", async () => {
+  let count = 0;
+  const transport = new RecordingTransport((sessionId) => {
+    if (++count === 1) {
+      transport.batch(sessionId, ["SQLite", "Yes"]);
+      transport.batch(sessionId, ["SQLite", "Yes"]);
+    }
+  });
+  const id = await readyThread(transport);
+  await runPrompt(id, "continue");
+  const prompts = transport.sent.filter((message) => message.method === Method.sessionPrompt);
+  expect(prompts).toHaveLength(2);
+  const blocks = (prompts[1]!.params as JsonObject).prompt as { text?: string }[];
+  expect(blocks[0]?.text).toBe("Database? [database]: SQLite\nTests? [tests]: Yes");
+  expect(useApp.getState().threads[id]?.followUpQuestion).toBeUndefined();
 });
 
 test("a batch resumes at its first unanswered question and retains the earlier answer", async () => {

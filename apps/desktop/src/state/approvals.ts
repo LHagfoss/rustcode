@@ -19,7 +19,7 @@ import { browserGrantId, parseBrowserGrants, parseGrants } from "./grants";
 import { linkWaitEnded } from "./host";
 import { autoAnswer, type PermissionMode } from "./permissions";
 import { projectKey } from "./projectBook";
-import { runPrompt } from "./promptRun";
+import { runPrompt, startQueuedPrompt } from "./promptRun";
 import { dropQuestionDraft } from "./questionDrafts";
 import {
   type AppState,
@@ -123,14 +123,15 @@ function alreadyCompletedQuestion(request: PermissionRequest): boolean {
 function clearFollowUpQuestion(request: PermissionRequest) {
   updateThread(request.sessionId, (t) =>
     t.followUpQuestion?.rpcId === request.rpcId
-      ? { ...t, followUpQuestion: undefined, followUpBatch: undefined }
+      ? { ...t, followUpQuestion: undefined, followUpBatch: undefined, followUpDeliveryId: undefined }
       : t,
   );
   dropQuestionDraft(request);
 }
 
 function sendFollowUpBatch(sessionId: string) {
-  const batch = get().threads[sessionId]?.followUpBatch;
+  const thread = get().threads[sessionId];
+  const batch = thread?.followUpBatch;
   if (!batch?.length || batch.some((entry) => !entry.answer)) return;
   const text =
     batch.length === 1
@@ -142,11 +143,26 @@ function sendFollowUpBatch(sessionId: string) {
           )
           .join("\n");
   const attachments = batch.flatMap((entry) => entry.answer!.attachments);
-  updateThread(sessionId, (t) => ({ ...t, followUpQuestion: undefined, followUpBatch: undefined }));
-  void runPrompt(sessionId, text, { links: [], attachments });
+  const deliveryId = thread?.followUpDeliveryId;
+  updateThread(sessionId, (t) => ({
+    ...t,
+    followUpQuestion: undefined,
+    followUpBatch: undefined,
+    followUpDeliveryId: undefined,
+    queue:
+      deliveryId && !t.queue.some((item) => item.id === deliveryId) && t.queueDispatch?.id !== deliveryId
+        ? [...t.queue, { id: deliveryId, text, extras: { links: [], attachments } }]
+        : t.queue,
+  }));
+  if (deliveryId) void startQueuedPrompt(sessionId);
+  else void runPrompt(sessionId, text, { links: [], attachments });
 }
 
-export function receiveFollowUpQuestions(sessionId: string, incoming: FollowUpQuestion[]) {
+export function receiveFollowUpQuestions(
+  sessionId: string,
+  incoming: FollowUpQuestion[],
+  deliveryId?: string,
+) {
   const thread = get().threads[sessionId];
   if (
     !thread ||
@@ -167,13 +183,13 @@ export function receiveFollowUpQuestions(sessionId: string, incoming: FollowUpQu
     permissions: t.permissions.filter((request) => !ids.includes(request.toolCallId)),
     completedQuestionCalls: [...new Set([...(t.completedQuestionCalls ?? []), ...ids])],
     followUpBatch: dismissed ? undefined : batch,
+    followUpDeliveryId: dismissed ? undefined : deliveryId,
     followUpQuestion: dismissed ? undefined : batch.find((entry) => !entry.answer)?.request,
   }));
   const conn = connectionForThread(sessionId);
   for (const request of pending) conn?.respond(request.rpcId, permissionCancelled);
   if (pending.length && !get().threads[sessionId]?.permissions.length) linkWaitEnded(sessionId);
-  if (!dismissed && batch.every((entry) => entry.answer) && ids.some((id) => cache[id]))
-    sendFollowUpBatch(sessionId);
+  if (!dismissed && batch.every((entry) => entry.answer)) sendFollowUpBatch(sessionId);
 }
 
 function answerFollowUp(request: PermissionRequest, answer: FollowUpAnswer): boolean {

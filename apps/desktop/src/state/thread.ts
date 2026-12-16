@@ -428,6 +428,7 @@ export interface ThreadState {
   followUpQuestion?: PermissionRequest;
   completedQuestionCalls?: string[];
   followUpBatch?: FollowUpQuestion[];
+  followUpDeliveryId?: string;
   questionAnswers?: Record<string, FollowUpAnswer>;
   queue: QueuedPrompt[];
   queueDispatch?: QueuedPrompt;
@@ -924,6 +925,7 @@ function startTurn(state: ThreadState, kind: TurnKind, now: number, usage: TurnU
     queueHeld: undefined,
     followUpQuestion: undefined,
     followUpBatch: undefined,
+    followUpDeliveryId: undefined,
     questionAnswers: undefined,
     error: undefined,
     errorDetail: undefined,
@@ -958,6 +960,7 @@ export function disconnectTurn(
       permissions: [],
       followUpQuestion: undefined,
       followUpBatch: undefined,
+      followUpDeliveryId: undefined,
       questionAnswers: undefined,
       enginePhase: undefined,
     },
@@ -1128,6 +1131,7 @@ export function finishTurn(
     permissions: [],
     followUpQuestion,
     followUpBatch: outcome === "completed" && !quiet ? state.followUpBatch : undefined,
+    followUpDeliveryId: outcome === "completed" && !quiet ? state.followUpDeliveryId : undefined,
     questionAnswers: undefined,
     error,
     errorDetail: undefined,
