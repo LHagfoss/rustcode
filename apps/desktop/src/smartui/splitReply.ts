@@ -2,6 +2,7 @@ import { isDirective } from "./directives";
 
 export type Segment =
   | { kind: "markdown"; text: string }
+  | { kind: "details"; summary: string; text: string }
   | { kind: "ui"; source: string; complete: boolean; index: number }
   | { kind: "viz"; source: string; complete: boolean; index: number };
 
@@ -60,13 +61,40 @@ export function splitReply(text: string, done = true): Segment[] {
   const out: Segment[] = [];
   let markdown: string[] = [];
   let block = 0;
+  let details: { start: number; offset: number; summary: string } | undefined;
   const flush = () => {
+    details = undefined;
     if (markdown.join("").trim()) out.push({ kind: "markdown", text: markdown.join("\n") });
     markdown = [];
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     const open = fenceOf(line);
+    if (!open && /^ {0,3}<details>/i.test(line)) {
+      const header = /^ {0,3}<details>\s*<summary>([^<>]+)<\/summary>\s*$/i;
+      const sameLine = header.exec(line);
+      const summary = (sameLine ?? header.exec(line + "\n" + lines[i + 1]))?.[1]?.trim();
+      if (summary) {
+        details = { start: markdown.length, offset: sameLine ? 1 : 2, summary };
+        markdown.push(line);
+        if (!sameLine) markdown.push(lines[++i]!);
+        continue;
+      }
+    }
+    if (details && /^ {0,3}<\/details>\s*$/i.test(line)) {
+      const { start, offset, summary } = details;
+      const body = markdown.splice(start);
+      flush();
+      out.push({
+        kind: "details",
+        summary,
+        text: body
+          .slice(offset)
+          .join("\n")
+          .replace(/^\n+|\n+$/g, ""),
+      });
+      continue;
+    }
     if (!open && isDirective(line)) {
       const end = shorthandEnd(lines, i);
       const body = lines.slice(i, end).join("\n");
