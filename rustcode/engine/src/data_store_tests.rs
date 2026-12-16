@@ -4226,9 +4226,15 @@ fn usage_compares_recorded_effort_without_losing_filtered_turns() {
     for section in ["timing", "tokens"] {
         let rows = sections[section]["rows"].as_array().unwrap();
         assert_eq!(rows.len(), 2, "{section}: {rows:?}");
+        let model_key = if section == "timing" {
+            "model_name"
+        } else {
+            "model"
+        };
         assert!(
             rows.iter()
-                .any(|row| row["effort"] == json!("low") && row["model"] == json!("gpt-6"))
+                .any(|row| row["effort"] == json!("low") && row[model_key] == json!("gpt-6")),
+            "{section}: {rows:?}"
         );
         assert!(rows.iter().any(|row| row["effort"] == json!("")));
     }

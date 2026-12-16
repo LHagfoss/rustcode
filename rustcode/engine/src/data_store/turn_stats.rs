@@ -291,6 +291,9 @@ fn timing_section(
     for (_, rows) in groups {
         let mut row = Map::new();
         insert_key(&mut row, &key_of(&columns, &rows[0], &TIMING_VALUES));
+        if let Some(model_name) = row.remove("model") {
+            row.insert("model_name".to_owned(), model_name);
+        }
         let mut wall: Vec<i64> = rows
             .iter()
             .filter_map(|row| number(row, "duration_ms"))

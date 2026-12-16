@@ -794,7 +794,8 @@ an average over both means nothing.
   idle time. `cumulative_ms` adds every turn's wall time; `elapsed_union_ms`
   is the span the turns really cover, with `elapsed_turns` saying how many
   spans that came from, so turns that ran at the same time count once there
-  and twice in the sum. `outliers` keeps the slowest turns as traces.
+  and twice in the sum. `outliers` keeps the slowest turns as traces. When
+  grouping by model, `model_name` holds its name; `model` holds timing.
 - **`failures`** splits tool calls by class — `ok`, `nonzero_exit` (the
   command exited non-zero, which a caller often expects), `timeout` (exit 124
   or 137), `rejected` (a person or the command policy refused it), `cancelled`
