@@ -106,6 +106,7 @@ tar = "0.4"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 tempfile = "3.10"
 rustcode-core = { path = "rustcode/core/rustcode-core" }
+rustcode-client = { path = "rustcode/client" }
 rustcode-session = { path = "rustcode/core/rustcode-session" }
 rustcode-tool-protocol = { path = "rustcode/core/rustcode-tool-protocol" }
 rustcode-tools = { path = "rustcode/core/rustcode-tools" }

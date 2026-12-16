@@ -1,0 +1,47 @@
+//! Read the complete thread inventory over an authenticated paired ACP channel.
+
+use std::collections::HashSet;
+
+use anyhow::{Context, Result, bail};
+use serde_json::{Value, json};
+
+use crate::AcpChannel;
+
+const MAX_PAGES: u64 = 10_000;
+const MAX_INVENTORY_BYTES: usize = 64 * 1024 * 1024;
+
+/// List every page or return an error. A partial response is never an inventory.
+pub async fn sessions(channel: &mut AcpChannel) -> Result<Vec<Value>> {
+    channel
+        .request(1, "initialize", json!({"protocolVersion": 1}))
+        .await
+        .context("the machine refused the ACP handshake")?;
+    let mut sessions = Vec::new();
+    let mut cursor: Option<String> = None;
+    let mut seen = HashSet::new();
+    let mut total_bytes = 0usize;
+    for id in 2..MAX_PAGES + 2 {
+        let params = match &cursor {
+            Some(cursor) => json!({"cursor": cursor}),
+            None => json!({}),
+        };
+        let answer = channel.request(id, "session/list", params).await?;
+        let result = answer.get("result").context("session/list has no result")?;
+        let rows = result["sessions"]
+            .as_array()
+            .context("session/list has no session list")?;
+        total_bytes = total_bytes.saturating_add(serde_json::to_vec(rows)?.len());
+        if total_bytes > MAX_INVENTORY_BYTES {
+            bail!("session/list exceeded the inventory size limit; inventory is incomplete");
+        }
+        sessions.extend(rows.iter().cloned());
+        match result.get("nextCursor") {
+            None | Some(Value::Null) => return Ok(sessions),
+            Some(Value::String(next)) if !next.is_empty() && seen.insert(next.clone()) => {
+                cursor = Some(next.clone());
+            }
+            _ => bail!("session/list returned an invalid or repeated cursor"),
+        }
+    }
+    bail!("session/list exceeded the page limit; inventory is incomplete")
+}

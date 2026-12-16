@@ -794,6 +794,9 @@ impl Runner for EngineRunner {
             if let Some(answer) = super::outside_hub::forward(caller, tool, args).await {
                 return answer;
             }
+            if let Some(answer) = super::direct_projects::forward(tool, args, cancel).await {
+                return answer;
+            }
             let mut args = args.clone();
             match tool {
                 // An outside agent has no project of its own: list everything,
