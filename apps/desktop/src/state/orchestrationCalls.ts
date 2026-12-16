@@ -157,6 +157,7 @@ export type Call =
     }
   | {
       tool: "organize_threads";
+      folder?: { action: string; name: string; position: number };
       targets: string[];
       title?: string;
       pinned?: boolean;
@@ -597,6 +598,30 @@ export function parseCall(params: JsonObject): Call | Failure {
     }
     case "organize_threads": {
       const targets = pathsOf(args.session_ids, MAX_ORGANIZED_THREADS);
+      if (args.folder_action !== undefined) {
+        const action = s(args.folder_action) ?? "";
+        const name = s(args.folder)?.trim() ?? "";
+        const position = args.position ?? 1;
+        if (
+          !["create", "delete", "move", "list", "reorder"].includes(action) ||
+          (action !== "list" && !name) ||
+          name.length > 80 ||
+          typeof position !== "number" ||
+          !Number.isSafeInteger(position) ||
+          position < 1 ||
+          (action === "move" ? !targets?.length : args.session_ids !== undefined) ||
+          ["title", "pinned", "archived", "unread", "show_on", "hide_on"].some((k) => args[k] !== undefined)
+        )
+          return failure(
+            "invalid",
+            "Give a folder action, a name except for list, and thread ids only for move",
+          );
+        return {
+          tool: "organize_threads",
+          targets: [...new Set(targets ?? [])],
+          folder: { action, name, position },
+        };
+      }
       if (!targets?.length) {
         return failure("invalid", `session_ids must be 1 to ${MAX_ORGANIZED_THREADS} thread ids`);
       }

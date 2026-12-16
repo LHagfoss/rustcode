@@ -36,16 +36,9 @@ import {
   subscribePulls,
 } from "../state/pulls";
 import { pendingSummary, setupInProgress } from "../state/setup";
-import { byProjectName, type ProjectGroup, projectDrop, sidebarProjects } from "../state/sidebarGroups";
+import { byProjectName, type ProjectGroup, sidebarProjects } from "../state/sidebarGroups";
 import { hideFolderHere, useShownThreads } from "../state/sidebarHidden";
-import {
-  applyOrder,
-  moveBy,
-  rememberOrder,
-  reorder,
-  type SidebarOrder,
-  sectionOrderKey,
-} from "../state/sidebarOrder";
+import { applyOrder, moveBy, rememberOrder, type SidebarOrder, sectionOrderKey } from "../state/sidebarOrder";
 import {
   PREF,
   SETTLE_AFTER_DEFAULT_DAYS,
@@ -86,11 +79,8 @@ import {
   visibleRows,
 } from "../state/sidebarRows";
 import {
-  moveThread,
-  moveThreadToMachine,
   selectThread,
   setPinned,
-  setSectionOrder,
   settleThreads,
   startNewThread,
   statusOf,
@@ -104,6 +94,7 @@ import {
 } from "../state/store";
 import { isRunning, sidebarIdle } from "../state/thread";
 import { rememberSidebarOrder } from "../state/threadActions";
+import { enabled, folderGroups, useFolders } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import {
   listedSinceOf,
@@ -116,6 +107,7 @@ import { showsPage } from "../state/viewActions";
 import { useWaitingMap } from "../state/waiting";
 import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
+import { FolderControls } from "./FolderControls";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
 import { GlideHighlight } from "./GlideHighlight";
 import { AlarmClock, CircleCheck, CircleDashed, FolderPlus, PanelLeft } from "./icons";
@@ -137,9 +129,10 @@ import { SidebarRowMotion } from "./SidebarRowMotion";
 import { SidebarSearch, useSidebarSearch } from "./SidebarSearch";
 import { PendingRow, ThreadRow } from "./SidebarThreadRow";
 import { SidebarToolbar } from "./SidebarToolbar";
-import { type DragHome, useThreadDrag } from "./sidebarDrag";
+import type { DragHome } from "./sidebarDrag";
 import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 import { LIGHTS_INSET, TitlebarRow } from "./Titlebar";
+import { useFolderDrag } from "./useFolderDrag";
 
 const SettingsNav = lazy(() => import("./Settings").then((m) => ({ default: m.SettingsNav })));
 
@@ -341,6 +334,8 @@ export function Sidebar() {
   useSyncExternalStore(subscribePulls, pullsVersion);
   // By state, with the project on each row; grouping by project is an option.
   // The view options are changed from ⌘K (ui/CommandPalette.tsx), so they are shared, not local.
+  const [custom] = usePref(enabled, false);
+  const folders = useFolders();
   const [byProject] = usePref(PREF.groupByProject, false);
   // Running work leads the one Threads list, or folds into a shelf at its foot with the preference
   // off: the layout the sidebar had before it put running work first (state/sidebarRows.ts
@@ -647,7 +642,8 @@ export function Sidebar() {
     // The threads by project, whenever the preference is on, including a single project.
     const grouped = sidebarProjects(active);
     let projects: ProjectGroup[] | undefined;
-    if (byProject && grouped.length > 0) {
+    if (custom) projects = folderGroups(folders, arranged("threads", active));
+    else if (byProject && grouped.length > 0) {
       projects = grouped;
       for (const project of projects) {
         if (project.project) project.label = projectLabel(project.project);
@@ -695,6 +691,8 @@ export function Sidebar() {
     pinnedSet,
     parentOf,
     settledKids,
+    custom,
+    folders,
     byProject,
     now,
     snoozed,
@@ -782,8 +780,13 @@ export function Sidebar() {
   const moveRow = (id: string, delta: number) => {
     const home = homes.get(id);
     if (!home) return;
-    const next = moveBy(layout[home.key] ?? [], home.ids, id, delta);
-    if (next) setSectionOrder(home.key, next);
+    const next = moveBy(
+      custom && home.key.startsWith("threads:") ? home.ids : (layout[home.key] ?? []),
+      home.ids,
+      id,
+      delta,
+    );
+    if (next) orderRows(home.key, next);
   };
 
   // ---------------------------------------------------------------- the list's rows, selection and keys
@@ -795,31 +798,17 @@ export function Sidebar() {
   const list = useRef<HTMLElement>(null);
   // Dragging a row rearranges the list it was drawn in and nothing else; a search narrows the rows,
   // so a drag is off while one is on and ⌥↑/↓ still arranges (ui/sidebarDrag.tsx).
-  const drag = useThreadDrag({
+  const { orderRows, drag, projectDrag } = useFolderDrag(
     list,
-    homeOf: (id) => homes.get(id),
-    enabled: !searched,
-    drop: (home, id, index) =>
-      setSectionOrder(home.key, reorder(layout[home.key] ?? [], home.ids, id, index)),
-    dropInto: (id, key) => {
-      const group = sections.flatMap((section) => section.projects ?? []).find((p) => p.key === key);
-      const thread = byId.get(id);
-      if (!group || !thread) return;
-      const move = projectDrop(group, thread, sessions);
-      if (move.kind === "move") void moveThread(id, move.path);
-      else if (move.kind === "moveMachine") void moveThreadToMachine(id, move.host, { cwd: move.path });
-    },
-  });
-  const projectIds = sections.flatMap((section) => section.projects?.map((p) => p.key) ?? []);
-  const projectDrag = useThreadDrag({
-    list,
-    rowAttribute: "data-project-id",
-    handleSelector: "[data-project-handle]",
-    homeOf: () => ({ key: "projects", ids: projectIds }),
-    enabled: true,
-    drop: (home, id, index) =>
-      setSectionOrder(home.key, reorder(layout[home.key] ?? [], home.ids, id, index)),
-  });
+    homes,
+    !!searched,
+    sections,
+    byId,
+    sessions,
+    custom,
+    folders,
+    layout,
+  );
   // The forks, side chats and delegates below a row, drawn as indented rows so a thread that handed
   // out work shows it without being opened. Capped to the newest few, with a "+N more" row that
   // opens the rest; the row holding the open thread shows all, so the open one is always drawn.
@@ -1317,6 +1306,7 @@ export function Sidebar() {
                             </div>
                           )}
                           <div className={cx(shelf && open && "pt-1 pb-2")}>
+                            {custom && section.id === "threads" && <FolderControls />}
                             {section.projects
                               ? section.projects.map((p) => {
                                   const projectOpen = isOpen(`project:${p.key}`);
@@ -1327,30 +1317,41 @@ export function Sidebar() {
                                       data-project-id={p.key}
                                       className="relative mb-3 rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed"
                                     >
-                                      <ProjectHeader
-                                        label={p.label}
-                                        count={p.items.length}
-                                        pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
-                                        hidden={
-                                          p.items.some((x) => flags.includes(`${x.id}:n`))
-                                            ? "needs"
-                                            : p.items.some((x) => flags.includes(`${x.id}:w`))
-                                              ? "working"
-                                              : p.items.some((x) => !!finished[x.id])
-                                                ? "finished"
-                                                : undefined
-                                        }
-                                        open={projectOpen}
-                                        containsCurrent={
-                                          !pageOpen &&
-                                          p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
-                                        }
-                                        onToggle={() => toggle(`project:${p.key}`)}
-                                        onNew={onNew}
-                                        hiddenHere={hiddenFolders.includes(p.key)}
-                                        onHide={(hide) => hideFolderHere(p.key, p.label, hide)}
-                                        dragging={projectDrag.draggedId === p.key}
-                                      />
+                                      <div className="flex items-center">
+                                        <div className="min-w-0 flex-1">
+                                          <ProjectHeader
+                                            label={p.label}
+                                            count={p.items.length}
+                                            pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
+                                            hidden={
+                                              p.items.some((x) => flags.includes(`${x.id}:n`))
+                                                ? "needs"
+                                                : p.items.some((x) => flags.includes(`${x.id}:w`))
+                                                  ? "working"
+                                                  : p.items.some((x) => !!finished[x.id])
+                                                    ? "finished"
+                                                    : undefined
+                                            }
+                                            open={projectOpen}
+                                            containsCurrent={
+                                              !pageOpen &&
+                                              p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
+                                            }
+                                            onToggle={() => toggle(`project:${p.key}`)}
+                                            onNew={onNew}
+                                            hiddenHere={hiddenFolders.includes(p.key)}
+                                            onHide={
+                                              custom
+                                                ? undefined
+                                                : (hide) => hideFolderHere(p.key, p.label, hide)
+                                            }
+                                            dragging={projectDrag.draggedId === p.key}
+                                          />
+                                        </div>
+                                        {custom && p.key !== "unassigned" && (
+                                          <FolderControls label={p.label} />
+                                        )}
+                                      </div>
                                       {/* Only delegates are indented; project threads keep the full row width. */}
                                       <Fold open={projectOpen} className="pt-1">
                                         {rows(p.items, { inProject: true })}

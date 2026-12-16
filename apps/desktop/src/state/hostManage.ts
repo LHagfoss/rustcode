@@ -1,4 +1,5 @@
 import { openError as threadOpenError } from "./thread";
+import { changeFolder, readFolders, showFolders } from "./threadFolders";
 // Orchestration calls that manage threads: renaming, settling, organizing, interrupting,
 // configuring and moving them, and answering a request one of them waits on. Split out of
 // state/host.ts.
@@ -456,6 +457,30 @@ export async function answerRequest(caller: RuleThread, call: AnswerCall): Promi
  * failing the batch. A change a thread already has is not made and not counted.
  */
 export async function organizeThreads(caller: RuleThread, call: OrganizeCall): Promise<JsonObject> {
+  if (call.folder) {
+    const { action, name, position } = call.folder;
+    const names: string[] = [];
+    for (const id of call.targets) {
+      const target = manageTarget(caller, id, true, true);
+      if (isFailure(target)) return failureJson(target);
+      names.push(target.title);
+    }
+    if (action !== "list") {
+      const detail = `Sidebar folders on this desktop: ${action} “${name}”${names.length ? ` (${names.join(", ")})` : ""}${action === "delete" ? ". Threads return to Unassigned." : ` at position ${position}.`}`;
+      const no = await permitted(caller, JSON.stringify([call.folder, call.targets]), {
+        kind: "organize",
+        caller: caller.id,
+        callerTitle: caller.title,
+        target: name,
+        detail,
+      });
+      if (no) return failureJson(no);
+      const error = changeFolder(action, name, call.targets, position);
+      if (error) return failureJson(failure("invalid", error));
+      showFolders(true);
+    }
+    return { folders: readFolders().map((f) => ({ name: f.label })) };
+  }
   const decided: RuleThread[] = [];
   const skipped: JsonObject[] = [];
   for (const id of call.targets) {

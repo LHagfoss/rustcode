@@ -741,6 +741,18 @@ fn answering_and_batching_arguments_are_checked() {
         ORGANIZE_THREADS,
         json!({"session_ids": ["a"], "hide_on": " "})
     ));
+    assert!(ok(
+        ORGANIZE_THREADS,
+        json!({"folder_action":"create","folder":"Launch"})
+    ));
+    assert!(!ok(
+        ORGANIZE_THREADS,
+        json!({"folder_action":"move","folder":"Launch"})
+    ));
+    assert!(ok(
+        ORGANIZE_THREADS,
+        json!({"folder_action":"move","folder":"Launch","session_ids":["a"]})
+    ));
     assert!(!ok(ORGANIZE_THREADS, json!({"session_ids": []})));
     assert!(!ok(ORGANIZE_THREADS, json!({"session_ids": ["a"]})));
     assert!(!ok(ORGANIZE_THREADS, json!({"pinned": true})));

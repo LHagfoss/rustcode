@@ -482,6 +482,33 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
             }
         }
         ORGANIZE_THREADS => {
+            if let Some(action) = args.get("folder_action") {
+                if !action.is_string() || (action != "move" && args.get("session_ids").is_some()) {
+                    return Err("give thread ids only for a folder move".into());
+                }
+                optional_choice(
+                    args,
+                    "folder_action",
+                    &["list", "create", "delete", "reorder", "move"],
+                )?;
+                if action != "list" {
+                    required_name(args, "folder")?;
+                }
+                if args
+                    .get("position")
+                    .is_some_and(|p| p.as_u64().unwrap_or_default() == 0)
+                    || [
+                        "title", "pinned", "unread", "archived", "show_on", "hide_on",
+                    ]
+                    .iter()
+                    .any(|key| args.get(*key).is_some())
+                {
+                    return Err("give a positive position and keep folder actions separate".into());
+                }
+                if action != "move" {
+                    return Ok(());
+                }
+            }
             let Some(ids) = args.get("session_ids").and_then(Value::as_array) else {
                 return Err("session_ids is required".to_owned());
             };
@@ -508,7 +535,13 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
             optional_name(args, "show_on")?;
             optional_name(args, "hide_on")?;
             if ![
-                "title", "pinned", "unread", "archived", "show_on", "hide_on",
+                "title",
+                "pinned",
+                "unread",
+                "archived",
+                "show_on",
+                "hide_on",
+                "folder_action",
             ]
             .iter()
             .any(|key| !matches!(args.get(*key), None | Some(Value::Null)))

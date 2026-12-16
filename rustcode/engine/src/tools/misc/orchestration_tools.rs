@@ -419,7 +419,7 @@ pub const ANSWER_REQUEST: Tool = Tool {
 
 pub const ORGANIZE_THREADS: Tool = Tool {
     name: crate::orchestration::ORGANIZE_THREADS,
-    description: "Set the title, pin, unread or archived (settled) state of several threads, or list them in one computer's sidebar. The user approves once; threads outside this project are skipped with the reason. A computer lists only its own threads: for another's, pass ids from list_sessions with machine, and show_on or hide_on alone.",
+    description: "Manage custom folders on this desktop with folder_action alone plus folder name (except list). move files session_ids in order, including across projects, without changing working directories. Move to Unassigned to clear. position is one-based. delete keeps threads. Or set the title, pin, unread or archived (settled) state of several threads, or list them in one computer's sidebar. The user approves once; threads outside this project are skipped with the reason. A computer lists only its own threads: for another's, pass ids from list_sessions with machine, and show_on or hide_on alone.",
     arguments: r#"{"session_ids": ["id from list_sessions"], "pinned": true, "archived": false}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -438,9 +438,11 @@ pub const ORGANIZE_THREADS: Tool = Tool {
                 "unread": {"type": "boolean"},
                 "archived": {"type": "boolean", "description": "true settles them"},
                 "show_on": {"type": "string", "description": "Machine id or name whose sidebar lists them"},
-                "hide_on": {"type": "string"}
+                "hide_on": {"type": "string"},
+                "folder_action":{"type":"string","enum":["list","create","delete","reorder","move"]},
+                "folder":{"type":"string","maxLength":80},
+                "position":{"type":"integer","minimum":1}
             },
-            "required": ["session_ids"],
             "additionalProperties": false
         })
     },
