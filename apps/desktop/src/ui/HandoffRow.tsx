@@ -1,6 +1,6 @@
 // Transcript divider for harness handoffs and machine moves. Split out of ui/Rows.tsx.
 
-import { modelName } from "../acp/types";
+import { effortLabel, modelName } from "../acp/types";
 import { useApp } from "../state/store";
 import type { TranscriptItem } from "../state/thread";
 import { HarnessIcon } from "./HarnessIcon";
@@ -58,6 +58,12 @@ export function HandoffRow({ item }: { item: HandoffItem }) {
   const onlyAccountsSwitched = !movedMachine && sameHarness && !accountChanged;
   const showHarnessTransition = !sameHarness;
   const showAccountTransition = sameHarness && accountChanged;
+  const hasModelChoice = !!item.fromModel && !!item.model;
+  const fromModel = hasModelChoice && item.fromModel !== item.model ? item.fromModel : undefined;
+  const modelAfter = fromModel ? item.model : undefined;
+  const fromEffort =
+    item.fromEffort && item.effort && item.fromEffort !== item.effort ? item.fromEffort : undefined;
+  const effortAfter = fromEffort ? item.effort : undefined;
 
   return (
     <div className="flex min-w-0 items-center gap-3 py-1 text-caption text-fg-muted" role="separator">
@@ -94,10 +100,28 @@ export function HandoffRow({ item }: { item: HandoffItem }) {
               <span className="min-w-0 truncate text-fg">{item.toAccount ?? "Default"}</span>
             </>
           )}
-          {item.model && (
+          {fromModel && modelAfter ? (
             <>
               <Dot />
-              <span className="min-w-0 truncate">{modelName(item.model)}</span>
+              <span className="min-w-0 truncate">{modelName(fromModel)}</span>
+              <ArrowRight size={12} className="shrink-0 text-fg-faint" />
+              <span className="min-w-0 truncate text-fg">{modelName(modelAfter)}</span>
+            </>
+          ) : (
+            !hasModelChoice &&
+            item.model && (
+              <>
+                <Dot />
+                <span className="min-w-0 truncate">{modelName(item.model)}</span>
+              </>
+            )
+          )}
+          {fromEffort && effortAfter && (
+            <>
+              <Dot />
+              <span className="shrink-0">{effortLabel(fromEffort)}</span>
+              <ArrowRight size={12} className="shrink-0 text-fg-faint" />
+              <span className="shrink-0 text-fg">{effortLabel(effortAfter)}</span>
             </>
           )}
           {item.resumedNative && (

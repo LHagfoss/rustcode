@@ -1282,7 +1282,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   through, a compaction) is one divider line; the same notice back to back is
   one line that says how many (`Cleaned up a delegate's worktree · allowed by
   Full access ×6`), and any other notice keeps its own line and the order it
-  came in (`state/fold.ts` `collapseNotices`).
+  came in (`state/fold.ts` `collapseNotices`). Adjacent quiet status dividers
+  (a switch, a handoff, an info notice) fold into one `N status updates` bar
+  that opens to show each line; any other row between them keeps them apart
+  (`state/fold.ts` `groupStatuses`).
   Nothing else in a turn draws actions: an intermediate reply, a thought and a
   tool row only narrate what the turn does, and none of them holds room for a
   hover it would answer. A finished turn's footer is its one action row, always
@@ -1475,7 +1478,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
 - **Switch row:** where a thread's model or effort changed after its first
   message, a quiet divider (`gpt-6-luna → gpt-6-astra · Medium → High`). Picks
   with no message between them are one row; the engine records it in the
-  history on harness threads, so it survives a reload.
+  history on harness threads, so it survives a reload. A handoff is the same
+  quiet divider: harness → harness, then model → model and effort → effort
+  when both sides are known and changed (`ui/HandoffRow.tsx`).
 - **Approval row:** an approval waits as one line in the transcript, at the
   call it is about (`ui/AttentionCards.tsx` `ApprovalRow`): the `Hand` in the
   risk's tone in the 18px column, `Waiting for approval` in `font-medium`, then

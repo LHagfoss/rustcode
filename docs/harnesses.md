@@ -658,7 +658,8 @@ When messages are left out it names `rc threads path <id>`, whose
 `<context>…</context>\n\nUser message:\n` before the user's text; then
 `handoff_from` clears. The history gets a `handoff` message, which replays as
 an `agent_message_chunk` with `_meta.rustcode.kind == "handoff"` (`from`,
-`to`, `model`) and is never sent to a model; the app draws it as a divider.
+`to`, `model`, plus `from_model`, `effort` and `from_effort` when known) and
+is never sent to a model; the app draws it as a divider.
 A built-in RustCode thread can move to an external harness, and an external
 thread can move to RustCode (`acp/switch_to_builtin.rs`): its harness stops,
 `harness.json` is removed so the thread opens as a built-in one, and the

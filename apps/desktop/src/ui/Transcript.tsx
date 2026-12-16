@@ -28,6 +28,7 @@ import {
   footerChangeTurns,
   keepUnchangedRows,
   newestTurnEnd,
+  type StatusGroup,
   sameShallow,
   type ToolGroup,
   type TurnChangeLine,
@@ -91,6 +92,7 @@ import {
   HandoffRow,
   NoticeRow,
   QuestionRow,
+  StatusGroupRow,
   SwitchRow,
   ThoughtRow,
   ToolGroupRow,
@@ -162,6 +164,8 @@ export type Row = {
   resume?: { threadId: string; count: number };
   /** The chat's recap (ui/ChatRecap.tsx), after the last turn: where the reader comes back in. */
   recap?: true;
+  /** Adjacent status dividers folded into one bar (state/fold.ts `groupStatuses`). */
+  statusGroup?: StatusGroup;
 };
 
 /** The turns the reader opened, by thread: kept while the app runs, so going back keeps them. */
@@ -1209,7 +1213,9 @@ function TranscriptInner({
                           )}
                         />
                       )}
-                      {row.approval ? (
+                      {row.statusGroup ? (
+                        <StatusGroupRow group={row.statusGroup} onToggle={() => toggleFold(row.key)} />
+                      ) : row.approval ? (
                         <ApprovalRow
                           request={row.approval}
                           pending={approvals}

@@ -6,6 +6,7 @@ import {
   foldLabel,
   foldTurns,
   footerChangeTurns,
+  groupStatuses,
   groupTools,
   inferToolKind,
   newestTurnEnd,
@@ -561,6 +562,59 @@ describe("repeated notices", () => {
     const rows = collapseNotices([notice("n-x"), notice("n2")]);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.item).toMatchObject({ id: "n-x", count: 3 });
+  });
+});
+
+describe("status groups", () => {
+  const event = (id: string): TranscriptItem => ({
+    kind: "switch",
+    id,
+    change: { modelFrom: "gpt-5", modelTo: "deepseek-flash", effortFrom: "high", effortTo: "low" },
+  });
+  const move = (id: string): TranscriptItem => ({ kind: "handoff", id, from: "codex", to: "pi" });
+  const info = (id: string): TranscriptItem => ({ kind: "notice", id, text: id, tone: "info" });
+  const warning = (id: string): TranscriptItem => ({ kind: "notice", id, text: id, tone: "warning" });
+  const rowsOf = (...items: TranscriptItem[]) => items.map((item) => ({ key: item.id, item }));
+
+  test("adjacent status dividers become one bar, opening to the lines they hold", () => {
+    const closed = groupStatuses(rowsOf(event("s"), move("h"), info("n")), new Set());
+    expect(closed).toHaveLength(1);
+    expect(closed[0]).toMatchObject({ key: "statuses-s", statusGroup: { count: 3, open: false } });
+
+    const opened = groupStatuses(rowsOf(event("s"), move("h"), info("n")), new Set(["statuses-s"]));
+    expect(opened.map((row) => row.key)).toEqual(["statuses-s", "s", "h", "n"]);
+    expect(opened[0]).toMatchObject({ statusGroup: { count: 3, open: true } });
+  });
+
+  test("any other row between status dividers keeps them apart", () => {
+    const rows = groupStatuses(rowsOf(event("s"), warning("w"), info("n")), new Set());
+    expect(rows.map((row) => row.key)).toEqual(["s", "w", "n"]);
+  });
+
+  test("a lone status divider and a progress notice stay as they are", () => {
+    const rows = groupStatuses(
+      [
+        { key: "s", item: event("s") },
+        {
+          key: "p",
+          item: { kind: "notice", id: "p", text: "Compacting", tone: "info", progress: true },
+        },
+        { key: "n", item: info("n") },
+      ],
+      new Set(),
+    );
+    expect(rows.map((row) => row.key)).toEqual(["s", "p", "n"]);
+  });
+
+  test("status dividers inside an open fold do not join one outside it", () => {
+    const rows = groupStatuses(
+      [
+        { key: "s", item: event("s"), inFold: "fold-e" },
+        { key: "h", item: move("h"), inFold: "fold-e" },
+      ],
+      new Set(),
+    );
+    expect(rows.map((row) => row.key)).toEqual(["s", "h"]);
   });
 });
 

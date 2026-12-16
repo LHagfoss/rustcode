@@ -950,6 +950,35 @@ export function SwitchRow({ item }: { item: Item<"switch"> }) {
   );
 }
 
+/** A run of adjacent status dividers, folded into one bar that opens to show each line. */
+export function StatusGroupRow({
+  group,
+  onToggle,
+}: {
+  group: { count: number; open: boolean };
+  onToggle: () => void;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 py-1 text-caption text-fg-muted">
+      <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={group.open}
+        className="flex min-w-0 items-center gap-1 rounded-xs hover:text-fg"
+      >
+        {group.open ? (
+          <ChevronDown size={12} className="shrink-0 text-fg-faint" aria-hidden />
+        ) : (
+          <ChevronRight size={12} className="shrink-0 text-fg-faint" aria-hidden />
+        )}
+        <span className="truncate">{group.count} status updates</span>
+      </button>
+      <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
+    </div>
+  );
+}
+
 export { HandoffRow } from "./HandoffRow";
 
 /**
