@@ -18,7 +18,15 @@ use crate::threads::inventory;
 /// `matching`, `has_more` and `next` say what the scope holds and how to see
 /// the rest. A whole-store read follows the cross-project setting even with no
 /// app attached, so a closed app never widens it (#3422).
-pub(super) fn list_sessions(session_id: &str, args: &Value) -> Value {
+pub(crate) fn list_sessions(session_id: &str, args: &Value) -> Value {
+    list_sessions_with_access(session_id, args, read_across_projects())
+}
+
+pub(crate) fn list_sessions_with_access(
+    session_id: &str,
+    args: &Value,
+    read_across: bool,
+) -> Value {
     if let Err(remote) = local_machine(args) {
         return remote;
     }
@@ -32,13 +40,16 @@ pub(super) fn list_sessions(session_id: &str, args: &Value) -> Value {
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(clean_path);
+    if all_projects && !read_across {
+        return error("not_allowed", reach_refused());
+    }
     let caller = crate::sessions::session_meta_by_id(session_id);
     let caller_reach = caller.as_ref().map(|meta| reach_of(session_id, meta));
-    let needs_cross_project = all_projects
-        || requested_project
+    if !read_across
+        && requested_project
             .as_deref()
-            .is_some_and(|project| !same_project(caller_reach.as_deref(), project));
-    if needs_cross_project && !read_across_projects() {
+            .is_some_and(|project| !same_project(caller_reach.as_deref(), project))
+    {
         return error("not_allowed", reach_refused());
     }
     let (filter, limit) = match read_filters(args) {

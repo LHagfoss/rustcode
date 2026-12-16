@@ -123,9 +123,9 @@ the ceiling that member granted the hub, asking in the app there when it asks.
 `list_machines` on the hub lists the members with `hub.linked`, `last_seen`,
 the ceiling and the calls waiting. Starting or messaging a thread on an
 offline member waits on the hub and the answer says so (`"queued": true`);
-other calls for it fail at once. Without a hub, `list_projects` and
-`list_harnesses` can also read a paired computer directly as described below;
-other remote calls still need a hub or an attached app.
+other calls for it fail at once. Without a hub, `list_projects`,
+`list_harnesses` and `list_threads` can also read a paired computer directly as
+described below; other remote calls still need a hub or an attached app.
 
 ### Remote project inventory without an app
 
@@ -168,6 +168,15 @@ filters and pass `next` as `after` while `has_more` is true. Check the returned
 `machine_id`. Unsettled threads have lifecycle `active` or `review`.
 Execution is separate, so an idle thread can still be unsettled.
 
+For a directly paired peer, the outside agent needs a Read-only grant, and the
+peer must grant this computer Read access. The “Let agents read threads in
+other projects” setting must allow the read on both machines. The peer checks
+its own setting for every page, even when a project is specified. The peer
+must run a RustCode version with the scoped paired inventory endpoint. A
+revoked, denied, paused, unreachable or older peer returns an error; no local
+threads are substituted. A known hub member always uses its hub route, even
+when it is also paired or offline, so its membership ceiling still applies.
+
 A peer’s `capacity.running_turns` describes activity at `capacity.at`.
 Check `analytics.state` for freshness. Even a fresh zero leaves the thread
 list unknown. The `inventory` field reports the route. A linked hub member
@@ -179,9 +188,11 @@ exact selector. For `NO_ROUTE`, connect MCP to the hub (`rc machines hub on`
 and `rc remote start`), pair the target with the hub, and run
 `rc machines hub join <hub> --access read-only` (or pick the hub in
 Settings › Machines › Hub) on the target. For `MACHINE_OFFLINE`, wake the
-member and reconnect its link. For `HUB_UNAVAILABLE`, check the gateway on
-the hub and start it with `rc remote start`. For `PERMISSION_DENIED`, have
-the owner review membership and cross-project access on the member.
+member or resume the paired machine. For `HUB_UNAVAILABLE`, enable the hub
+with `rc machines hub on` and start its gateway with `rc remote start`. For
+`PERMISSION_DENIED`, have the owner review cross-project access on both
+machines and the member's membership or paired-device permissions. For `REMOTE_ERROR`, check the paired
+connection and update the peer if it does not support scoped thread inventory.
 
 ### Comparing desktop sidebar counts with hosted MCP
 
@@ -214,8 +225,8 @@ intentional sidebar rules:
 
 ## Not in this release
 
-- Reaching another paired computer (`machine`) from an outside agent on a
-  machine that is not the hub, except for `list_projects`, still needs the app.
+- Remote tools other than `list_projects`, `list_harnesses` and `list_threads`
+  still need a hub or an attached app.
 - `unread` and `snoozed_until` in `update_thread` need the app.
 
 `search_threads` matches titles and what was said; across projects it follows
