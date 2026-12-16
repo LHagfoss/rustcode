@@ -349,7 +349,15 @@ pub(super) async fn ask_async_user(
         {
             *answer = Some(given.clone());
         }
-        answers.push((prompt.text.clone(), given));
+        answers.push((
+            batch
+                .question_ids
+                .get(index)
+                .cloned()
+                .unwrap_or_else(|| index.to_string()),
+            prompt.text.clone(),
+            given,
+        ));
     }
     if cancel.is_cancelled() {
         return;
@@ -389,13 +397,13 @@ pub(super) async fn ask_async_user(
     }
 }
 
-fn format_async_answers(answers: &[(String, String)]) -> String {
+fn format_async_answers(answers: &[(String, String, String)]) -> String {
     if answers.len() == 1 {
-        return answers[0].1.clone();
+        return answers[0].2.clone();
     }
     answers
         .iter()
-        .map(|(question, answer)| format!("{question}: {answer}"))
+        .map(|(id, question, answer)| format!("{question} [{id}]: {answer}"))
         .collect::<Vec<_>>()
         .join("\n")
 }

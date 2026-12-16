@@ -2,6 +2,51 @@ use super::*;
 use crate::harness::session::test_support::pipe;
 
 #[tokio::test]
+async fn live_question_batch_reaches_codex_with_each_id_and_answer() {
+    use agent_client_protocol::schema::v1::{ContentBlock, StopReason, TextContent};
+
+    let (mut thread, mut seen) = super::tests::start(
+        super::tests::Script::AsyncQuestionBatch,
+        Some("question_option_0"),
+        super::super::session::StartOptions::default(),
+    )
+    .await;
+    let prompt = vec![ContentBlock::Text(TextContent::new("choose"))];
+    assert_eq!(
+        thread.session.prompt(prompt).await.unwrap(),
+        StopReason::EndTurn
+    );
+    let first = serde_json::to_value(thread.permissions.try_recv().unwrap()).unwrap();
+    let second = serde_json::to_value(thread.permissions.try_recv().unwrap()).unwrap();
+    assert_eq!(
+        first["toolCall"]["rawInput"]["options"],
+        json!(["Postgres", "SQLite"])
+    );
+    assert_eq!(
+        second["toolCall"]["rawInput"]["options"],
+        json!(["Yes", "No"])
+    );
+    let mut steers = Vec::new();
+    while let Ok((method, params)) = seen.try_recv() {
+        if method == "turn/steer" {
+            steers.push(params);
+        }
+    }
+    assert_eq!(steers.len(), 1);
+    assert_eq!(
+        steers[0]["input"][0]["text"],
+        "Database? [database]: Postgres\nTests? [tests]: Yes"
+    );
+    assert!(
+        crate::harness::session::test_support::drain(&mut thread.updates)
+            .iter()
+            .all(|update| update
+                .pointer("/_meta/rustcode/followUpQuestions")
+                .is_none())
+    );
+}
+
+#[tokio::test]
 async fn completed_turn_retains_questions_from_distinct_items_in_order() {
     let ((peer, _our_incoming), (_theirs, _their_incoming)) = pipe();
     let (waiter, ended) = oneshot::channel();

@@ -7,7 +7,7 @@ use crate::harness::session::{Adapter, StartOptions};
 use agent_client_protocol::schema::v1::TextContent;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Script {
+pub(super) enum Script {
     /// Stream a reply with a thought, an approved command and a plan.
     Reply,
     /// Wait for `turn/interrupt`.
@@ -26,6 +26,7 @@ enum Script {
     Subagents,
     /// Emit an async agentMessage question and finish once the user's answer is steered back.
     AsyncQuestion,
+    AsyncQuestionBatch,
     AsyncQuestionEndsImmediately,
 }
 
@@ -195,7 +196,7 @@ async fn fake_codex(
                             }),
                         );
                     }
-                    Script::AsyncQuestionEndsImmediately => {
+                    Script::AsyncQuestionBatch | Script::AsyncQuestionEndsImmediately => {
                         if turn == 1 {
                             note("item/completed", json!({
                                 "threadId": "thr_1", "turnId": turn_id,
@@ -206,7 +207,9 @@ async fn fake_codex(
                                     ]}
                             }));
                         }
-                        note("turn/completed", json!({"threadId": "thr_1", "turn": {"id": turn_id, "status": "completed", "items": []}}));
+                        if script == Script::AsyncQuestionEndsImmediately {
+                            note("turn/completed", json!({"threadId": "thr_1", "turn": {"id": turn_id, "status": "completed", "items": []}}));
+                        }
                     }
                     Script::UntilInterrupted | Script::Stubborn => {}
                 }
@@ -225,7 +228,7 @@ async fn fake_codex(
             }
             "turn/steer" => {
                 peer.respond(id, Ok(json!({"turnId": params["expectedTurnId"]})));
-                if script == Script::AsyncQuestion {
+                if matches!(script, Script::AsyncQuestion | Script::AsyncQuestionBatch) {
                     peer.notify(
                         "turn/completed",
                         json!({"threadId": "thr_1", "turn": {"id": params["expectedTurnId"], "status": "completed", "items": []}}),
@@ -237,7 +240,7 @@ async fn fake_codex(
     }
 }
 
-async fn start(
+pub(super) async fn start(
     script: Script,
     choice: Option<&str>,
     options: StartOptions,
