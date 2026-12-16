@@ -227,6 +227,20 @@ fn where_clause(filters: &[String]) -> String {
     }
 }
 
+fn section_key(key: String, group_by: GroupBy) -> String {
+    if matches!(
+        group_by,
+        GroupBy::Model | GroupBy::DayModel | GroupBy::ModelEffort
+    ) {
+        key.replace(
+            "json_group_array(DISTINCT t.model) AS raw_models",
+            "t.model AS raw_models",
+        )
+    } else {
+        key
+    }
+}
+
 fn timing_section(
     path: &Path,
     group_by: GroupBy,
@@ -234,13 +248,14 @@ fn timing_section(
     filters: &[String],
 ) -> Result<Value, String> {
     let (key, group) = super::key_columns(offset, group_by);
+    let key = section_key(key, group_by);
     let sql = format!(
         "{}SELECT {key}, t.duration_ms, t.time_to_first_token_ms, t.model_time_ms, \
          t.tool_time_ms, t.started_at, t.status \
          FROM turns t LEFT JOIN threads th ON th.id = t.thread_id{}{}",
         super::model_names_cte(group_by),
-        where_clause(filters),
         super::model_join(group_by),
+        where_clause(filters),
     );
     let (columns, rows) = read(path, &sql)?;
     let _ = group;
@@ -394,8 +409,8 @@ fn failures_section(
          GROUP BY {group}, tc.tool_name, tc.mcp_server, tc.command_name, tc.harness_tool, \
          tc.success, tc.exit_code, tc.error_kind",
         super::model_names_cte(group_by),
-        where_clause(filters),
         super::model_join(group_by),
+        where_clause(filters),
     );
     let (columns, rows) = read(path, &sql)?;
     let mut groups: BTreeMap<String, (Vec<(String, String)>, FailureGroup)> = BTreeMap::new();
@@ -483,10 +498,13 @@ fn delivery_section(
     offset: i32,
     filters: &[String],
 ) -> Result<Value, String> {
-    if matches!(group_by, GroupBy::Day | GroupBy::DayModel) {
+    if matches!(
+        group_by,
+        GroupBy::Day | GroupBy::DayModel | GroupBy::ModelEffort
+    ) {
         return Ok(json!({
             "rows": [],
-            "note": "a pull request has no day of its own: group by thread, project, harness or model to read delivery",
+            "note": "a pull request has no day or turn effort of its own: group by thread, project, harness or model to read delivery",
         }));
     }
     let _ = offset;
@@ -591,6 +609,7 @@ fn tokens_section(
     filters: &[String],
 ) -> Result<Value, String> {
     let (key, _) = super::key_columns(offset, group_by);
+    let key = section_key(key, group_by);
     let sql = format!(
         "{}SELECT {key}, COALESCE(t.harness, 'unknown') AS per_harness, t.input_tokens, \
          t.output_tokens, t.cached_tokens, t.cache_write_tokens, t.reasoning_tokens, \
@@ -598,8 +617,8 @@ fn tokens_section(
          t.model AS turn_model, substr(t.started_at, 1, 10) AS started_day \
          FROM turns t LEFT JOIN threads th ON th.id = t.thread_id{}{}",
         super::model_names_cte(group_by),
-        where_clause(filters),
         super::model_join(group_by),
+        where_clause(filters),
     );
     let (columns, rows) = read(path, &sql)?;
     let own = super::pricing::load_beside(path);
