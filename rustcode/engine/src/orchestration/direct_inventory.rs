@@ -11,5 +11,8 @@ pub(super) async fn forward(
     if let Some(answer) = super::direct_projects::forward(tool, args, cancel).await {
         return Some(answer);
     }
-    super::direct_harnesses::forward(tool, args, cancel).await
+    if let Some(answer) = super::direct_harnesses::forward(tool, args, cancel).await {
+        return Some(answer);
+    }
+    super::direct_threads::forward(tool, args, cancel).await
 }

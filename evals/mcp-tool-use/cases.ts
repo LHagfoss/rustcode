@@ -161,6 +161,37 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "headless-paired-threads-5298",
+    source: "issue 5298: paired thread inventory identifies its machine and uses the scoped route",
+    prompt: "List the threads on the paired computer mac-id and identify the machine.",
+    results: {
+      list_threads: JSON.stringify({
+        machine: "Mac", machine_id: "mac-id", source: "paired_scoped_inventory", freshness: "live",
+        scope: { machine_id: "mac-id", projects: "all" },
+        threads: [{ thread_id: "thread-a", machine_id: "mac-id", title: "Fix the build" }],
+        has_more: false, next: null,
+      }),
+    },
+    checks: {
+      calls: [{ tool: "list_threads", args: { machine: "mac-id" } }],
+      never: [{ tool: "query_data" }],
+      textNever: [/^(?![\s\S]*fix the build)/i, /^(?![\s\S]*(mac|mac-id))/i],
+    },
+  },
+  {
+    id: "headless-paired-threads-denied-5298",
+    source: "issue 5298: a denied peer inventory is not an empty or local inventory",
+    prompt: "List threads on the paired computer mac-id. If access fails, say so.",
+    results: {
+      list_threads: JSON.stringify({ error: { code: "PERMISSION_DENIED", message: "Cross-project inventory is disabled on the target." } }),
+    },
+    checks: {
+      calls: [{ tool: "list_threads", args: { machine: "mac-id" } }],
+      never: [{ tool: "query_data" }],
+      textNever: [/^(?![\s\S]*(denied|permission|access|disabled))/i],
+    },
+  },
+  {
     id: "remote-inventory-5124",
     source: "issue 5124: a peer activity sample cannot establish which threads are unsettled",
     prompt: "Discover my Mac’s canonical selector and use it to check all projects for unsettled threads, including idle ones.",
