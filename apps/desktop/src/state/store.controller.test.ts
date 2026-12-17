@@ -411,6 +411,18 @@ describe("engine controller with the mock engine", () => {
     ).toEqual([]);
   });
 
+  test("a queued rename keeps the command visible", async () => {
+    await connect(new MockTransport({ delayMs: 0 }));
+    await until(() => useApp.getState().engine.phase === "ready");
+    setProjectCwd("/tmp/project");
+    const done = submit("change the greeting");
+    await until(() => (selected()?.permissions.length ?? 0) > 0);
+    const id = selected()!.id;
+    expect(await submit("/rename")).toBe(true);
+    expect(useApp.getState().threads[id]!.queue.at(-1)?.text).toBe("/rename");
+    await done;
+  });
+
   test("a message with images queues whole while a turn runs, and stays editable", async () => {
     await connect(new MockTransport({ delayMs: 0 }));
     await until(() => useApp.getState().engine.phase === "ready");

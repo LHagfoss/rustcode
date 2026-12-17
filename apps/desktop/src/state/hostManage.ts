@@ -171,7 +171,7 @@ async function applyManagedChange(
 ): Promise<{ applied: number; renameFailed: boolean }> {
   let applied = 0;
   const live = () => ruleThread(useApp.getState(), target.id) ?? target;
-  if (change.title !== undefined && change.title !== live().title) {
+  if (change.title !== undefined && (change.userTitle || change.title !== live().title)) {
     if (!(await renameThread(target.id, change.title, { user: !!change.userTitle })))
       return { applied, renameFailed: true };
     applied += 1;
@@ -242,13 +242,14 @@ export async function updateSession(
   // An agent naming its own thread leaves a name the user chose alone (issue 3599); renaming
   // another thread is the user's own approval above.
   // A title that answers the user's `/rename` replaces even a name they chose, and is theirs now.
-  const asked = !!call.title && target.id === caller.id && takeAgentRename(target.id);
+  const commandRename = !!call.title && target.id === caller.id && takeAgentRename(target.id);
+  const asked = !!call.title && (call.requestedByUser === true || commandRename);
   // A thread on another computer is named by its engine, which keeps a name the user chose there.
   const remote = isRemoteThread(target.id);
   const titleStatus =
     call.title && target.id === caller.id && !asked && !remote ? await userTitled(target.id) : false;
   let keepTitle = titleStatus !== false;
-  if (call.title && remote && call.title !== target.title) {
+  if (call.title && remote && (asked || call.title !== target.title)) {
     const renamed = await renameRemoteThread(target.id, call.title, { user: asked });
     if (!renamed) return failureJson(failure("failed", "the thread could not be renamed"));
     keepTitle = renamed.kept;

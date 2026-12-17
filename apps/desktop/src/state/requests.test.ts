@@ -432,6 +432,17 @@ describe("an agent names its own thread (issue 3599)", () => {
     expect(named.title).toBe("Fix the login redirect");
     expect(named.title_kept).toBeUndefined();
     expect(useApp.getState().sessions.find((x) => x.id === parent)?.title).toBe("Fix the login redirect");
+    await answerOrchestration({
+      sessionId: parent,
+      tool: "update_session",
+      args: { title: "Fix the login redirect", requested_by_user: true },
+    });
+    const same = await answerOrchestration({
+      sessionId: parent,
+      tool: "update_session",
+      args: { title: "Automatic after same" },
+    });
+    expect(same.title).toBe("Fix the login redirect");
 
     // The user renames it from the sidebar: the agent's next name leaves it as it is, and says so.
     expect(await renameThread(parent, "My own name", { user: true })).toBe(true);
@@ -446,6 +457,19 @@ describe("an agent names its own thread (issue 3599)", () => {
     // The rest of the call still applies.
     expect(kept.pinned).toBe(true);
     expect(useApp.getState().sessions.find((x) => x.id === parent)?.title).toBe("My own name");
+    const requested = await answerOrchestration({
+      sessionId: parent,
+      tool: "update_session",
+      args: { title: "Requested", requested_by_user: true },
+    });
+    expect(requested.title).toBe("Requested");
+    const automatic = await answerOrchestration({
+      sessionId: parent,
+      tool: "update_session",
+      args: { title: "Automatic" },
+    });
+    expect(automatic.title).toBe("Requested");
+    expect(automatic.title_kept).toBeDefined();
   });
 });
 

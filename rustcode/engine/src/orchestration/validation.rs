@@ -321,7 +321,7 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
         UPDATE_SESSION => {
             optional_name(args, "session_id")?;
             optional_title(args)?;
-            for key in ["pinned", "unread"] {
+            for key in ["pinned", "unread", "requested_by_user"] {
                 if !matches!(args.get(key), None | Some(Value::Null | Value::Bool(_))) {
                     return Err(format!("{key} must be true or false"));
                 }

@@ -63,6 +63,7 @@ import { currentWake, parseDelivered } from "./orchestration";
 import { refreshPlanCache, refreshPlanUsage } from "./planUsage";
 import { isOwnQueued, nextQueued } from "./queue";
 import { queuedPromptReceipt, supportsQueuedPromptReceipts } from "./queuedPromptReceipt";
+import { allowAgentRename, renamePrompt } from "./renameCommand";
 import { engineBusy, FORCE_STOP_MS } from "./runState";
 import { acceptsImages, removeQueued, threadHarness } from "./sendActions";
 import {
@@ -405,7 +406,9 @@ export async function runPrompt(
   const optimisticId = dispatch ? useApp.getState().threads[id]?.items.at(-1)?.id : undefined;
   await afterPaint();
   const harness = threadHarness(thread);
-  const prompt = promptBlocks(text, extras, {
+  const deliveredText = !options.sender && !carriesExtras(extras) ? renamePrompt(text) : text;
+  if (deliveredText !== text) allowAgentRename(id);
+  const prompt = promptBlocks(deliveredText, extras, {
     images: acceptsImages(thread),
     builtin: harness?.builtin ?? true,
     cwd: thread?.cwd ?? "",
