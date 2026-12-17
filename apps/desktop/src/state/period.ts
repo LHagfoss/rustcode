@@ -222,6 +222,8 @@ export interface DailyModelSeries {
 /** Per-day values broken down by model, ranked largest first with overflow folded into Other. */
 export interface DailyModelBreakdown {
   models: DailyModelSeries[];
+  overflow: DailyModelSeries[];
+  rawByDay: Map<string, Map<string, number>>;
   byDay: Map<string, Map<string, number>>;
 }
 
@@ -270,11 +272,12 @@ export function dailyModelBreakdown(
   const kept = ranked.slice(0, maxModels);
   const overflow = ranked.slice(maxModels);
   const keptSet = new Set(kept.map(([key]) => key));
-  const models: DailyModelSeries[] = kept.map(([key, total]) => ({
+  const series = ([key, total]: [string, number]): DailyModelSeries => ({
     key,
     label: key === UNKNOWN_MODEL_KEY ? "Unknown" : labelOf(key),
     total,
-  }));
+  });
+  const models = kept.map(series);
   if (overflow.length) {
     models.push({
       key: OTHER_MODEL_KEY,
@@ -291,7 +294,7 @@ export function dailyModelBreakdown(
     }
     byDay.set(day, collapsed);
   }
-  return { models, byDay };
+  return { models, byDay, overflow: overflow.map(series), rawByDay };
 }
 
 /**

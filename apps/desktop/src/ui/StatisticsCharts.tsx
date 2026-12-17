@@ -10,14 +10,17 @@
 
 import { Popover } from "radix-ui";
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { MODEL_ALIASES } from "../lib/modelNames";
 import { count } from "../lib/plural";
 import {
   type DailyModelBreakdown,
   type DayPoint,
+  OTHER_MODEL_KEY,
   sparklinePath,
   sparklineSeries,
   type Trend,
 } from "../state/period";
+import { harnessMeterColor } from "./HarnessIcon";
 import { ArrowUp, ChevronDown } from "./icons";
 import { ArrowDown } from "./iconsExtra";
 import { cardSurface, cx, Pill, Tooltip } from "./primitives";
@@ -246,11 +249,27 @@ export const DAILY_METRICS: { value: DailyMetric; label: string }[] = [
   { value: "cost", label: "Cost" },
 ];
 
-function modelColor(rank: number) {
-  return (
-    ["var(--rc-accent)", "var(--rc-warning)", "var(--rc-chart-violet)", "var(--rc-danger)"][rank] ??
-    "var(--rc-text-muted)"
-  );
+function modelColor(key: string) {
+  if (key === OTHER_MODEL_KEY) return "var(--rc-text-muted)";
+  const id = (Object.hasOwn(MODEL_ALIASES, key) ? MODEL_ALIASES[key]! : key).toLowerCase();
+  let base = "var(--rc-accent)";
+  if (id.startsWith("gpt") || id.includes("codex")) {
+    base = "color-mix(in oklab, var(--rc-success) 70%, var(--rc-accent))";
+  } else if (id.startsWith("claude")) {
+    base = harnessMeterColor("claude-code", "Claude");
+  } else if (id.includes("deepseek")) {
+    base = "var(--rc-chart-violet)";
+  }
+  const shade = id.includes("sonnet-6")
+    ? 54
+    : /astra|opus|neon|flash/.test(id)
+      ? 92
+      : /terra|sonnet|argon|pro/.test(id)
+        ? 70
+        : /sol|haiku/.test(id)
+          ? 52
+          : 62;
+  return `color-mix(in oklab, ${base} ${shade}%, var(--rc-surface))`;
 }
 
 /**
@@ -281,7 +300,6 @@ export function DailyChart({
   const models = breakdown?.models ?? [];
   const hasModels = models.length > 0;
   const visibleModels = models.filter((model) => !hiddenModels.has(model.key));
-  const modelRank = new Map(models.map((model, index) => [model.key, index]));
   const totalOfVisible = visibleModels.reduce((sum, model) => sum + model.total, 0);
 
   const dayValue = (point: DayPoint): number | undefined => {
@@ -299,16 +317,21 @@ export function DailyChart({
   const shown = active ? points[active.index] : undefined;
   const shownSegments = (() => {
     if (!shown || !hasModels) return [];
-    const map = breakdown?.byDay.get(shown.day);
+    const map = breakdown?.rawByDay.get(shown.day);
     if (!map) return [];
-    return visibleModels
+    const contributors = visibleModels.flatMap((model) =>
+      model.key === OTHER_MODEL_KEY ? (breakdown?.overflow ?? []) : [model],
+    );
+    return contributors
       .flatMap((model) => {
         const amount = map.get(model.key) ?? 0;
-        return amount > 0 ? [{ model, amount, rank: modelRank.get(model.key) ?? 0 }] : [];
+        return amount > 0 ? [{ model, amount }] : [];
       })
       .sort((a, b) => b.amount - a.amount);
   })();
 
+  const tipRows = shownSegments.length > 7 ? shownSegments.slice(0, 6) : shownSegments;
+  const remaining = shownSegments.slice(tipRows.length);
   const tip = useRef<HTMLDivElement>(null);
   const [tipWidth, setTipWidth] = useState(96);
   const [plotWidth, setPlotWidth] = useState(0);
@@ -375,6 +398,7 @@ export function DailyChart({
               {metric === "cost" ? "" : ` ${metric}`}
             </span>
           )}
+          {metric === "tokens" && <span className="text-caption"> · Fresh input + output</span>}
         </span>
         <Choice<DailyMetric>
           label="Daily measure"
@@ -416,7 +440,7 @@ export function DailyChart({
             height > 0 && dayModels
               ? visibleModels.flatMap((model) => {
                   const amount = dayModels.get(model.key) ?? 0;
-                  return amount > 0 ? [{ key: model.key, amount, rank: modelRank.get(model.key) ?? 0 }] : [];
+                  return amount > 0 ? [{ key: model.key, amount }] : [];
                 })
               : [];
           const isLit = active?.index === index;
@@ -436,7 +460,7 @@ export function DailyChart({
                         className="block min-h-[2px] w-full"
                         style={{
                           flexGrow: part.amount,
-                          background: modelColor(part.rank),
+                          background: modelColor(part.key),
                           opacity: dimmed ? 0.35 : 1,
                         }}
                       />
@@ -465,7 +489,7 @@ export function DailyChart({
         {active && shown && (
           <div
             ref={tip}
-            className="pointer-events-none absolute top-0 z-20 rounded-lg bg-surface-3 px-2 py-1 whitespace-nowrap text-caption shadow-2"
+            className="pointer-events-none absolute top-0 z-20 max-w-full rounded-lg bg-surface-3 px-2 py-1 whitespace-nowrap text-caption shadow-2"
             style={{ left: tipLeft }}
           >
             <div className="flex items-baseline justify-between gap-3">
@@ -476,19 +500,27 @@ export function DailyChart({
             </div>
             {shownSegments.length > 0 ? (
               <div className="mt-1 flex flex-col gap-0.5">
-                {shownSegments.map((segment) => (
+                {tipRows.map((segment) => (
                   <div key={segment.model.key} className="flex items-center justify-between gap-3">
                     <span className="flex min-w-0 items-center gap-1.5 text-fg-muted">
                       <span
                         aria-hidden
                         className="size-1.5 shrink-0 rounded-full"
-                        style={{ background: modelColor(segment.rank) }}
+                        style={{ background: modelColor(segment.model.key) }}
                       />
                       <span className="truncate">{segment.model.label}</span>
                     </span>
                     <span className="text-fg tabular">{format(segment.amount)}</span>
                   </div>
                 ))}
+                {remaining.length > 0 && (
+                  <div className="flex justify-between gap-3 text-fg-muted">
+                    <span>{remaining.length} more</span>
+                    <span className="tabular">
+                      {format(remaining.reduce((sum, item) => sum + item.amount, 0))}
+                    </span>
+                  </div>
+                )}
               </div>
             ) : (
               <span className="block text-fg-muted">{count(shown.turns, "turn")}</span>
@@ -512,7 +544,7 @@ export function DailyChart({
               Show all
             </button>
           )}
-          {models.map((model, index) => {
+          {models.map((model) => {
             const off = hiddenModels.has(model.key);
             return (
               <Tooltip
@@ -540,7 +572,7 @@ export function DailyChart({
                   <span
                     aria-hidden
                     className="size-2 shrink-0 rounded-xs"
-                    style={{ background: modelColor(index), opacity: off ? 0.35 : 1 }}
+                    style={{ background: modelColor(model.key), opacity: off ? 0.35 : 1 }}
                   />
                   <span className="truncate">{model.label}</span>
                   <span className="tabular text-fg">{format(model.total)}</span>
@@ -549,6 +581,28 @@ export function DailyChart({
               </Tooltip>
             );
           })}
+          {!!breakdown?.overflow.length && (
+            <details className="basis-full text-caption text-fg-muted">
+              <summary className="w-fit cursor-pointer hover:text-fg">
+                {count(breakdown.overflow.length, "model")} in Other
+              </summary>
+              <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1">
+                {breakdown.overflow.map((model) => (
+                  <div key={model.key} className="flex justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        aria-hidden
+                        className="size-2 shrink-0 rounded-xs"
+                        style={{ background: modelColor(model.key) }}
+                      />
+                      <span className="truncate">{model.label}</span>
+                    </span>
+                    <span className="tabular text-fg">{format(model.total)}</span>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
         </div>
       )}
     </div>
