@@ -285,15 +285,27 @@ impl TokenStore {
     /// A credential store that is not reachable is reported as an error with
     /// what to do about it, rather than saved to disk behind the user's back.
     pub fn open(config_dir: &Path) -> Result<Self> {
-        match std::env::var(TOKEN_STORE_ENV).ok().as_deref() {
+        Self::open_with(
+            config_dir,
+            std::env::var(TOKEN_STORE_ENV).ok().as_deref(),
+            keyring_probe,
+        )
+    }
+
+    fn open_with(
+        config_dir: &Path,
+        choice: Option<&str>,
+        probe: impl FnOnce() -> Result<()>,
+    ) -> Result<Self> {
+        match choice {
             Some("file") => Ok(Self::in_file(config_dir)?),
             Some("keychain") | None => {
                 // The account name is per profile, so the keychain is only
                 // usable once this profile has an install id.
                 let profile = crate::machine::install_id(config_dir)?;
-                keyring_probe().context(
+                probe().context(
                     "the operating system credential store is not available for machine tokens; \
-                     set RUSTCODE_MACHINE_TOKEN_STORE=file to keep them in machines/tokens.json (owner-only) instead",
+                     restore the original store or explicitly set RUSTCODE_MACHINE_TOKEN_STORE=file for owner-only machines/tokens.json. Switching stores does not migrate credentials",
                 )?;
                 Ok(Self {
                     backend: Backend::Keychain { profile },
@@ -904,6 +916,27 @@ fn write_tokens(path: &Path, tokens: &BTreeMap<String, String>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn headless_storage_requires_explicit_selection_and_preserves_pairing() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = || {
+            TokenStore::open_with(dir.path(), Some("file"), || {
+                panic!("unexpected OS store access")
+            })
+            .unwrap()
+        };
+        file().set("peer", &Secret::new("fake-secret")).unwrap();
+        let error = TokenStore::open_with(dir.path(), None, || anyhow::bail!("no default store"))
+            .err()
+            .unwrap();
+        let message = format!("{error:#}");
+        assert!(message.contains("no default store"));
+        assert!(message.contains("RUSTCODE_MACHINE_TOKEN_STORE=file"));
+        assert!(message.contains("does not migrate"));
+        assert!(!message.contains("fake-secret"));
+        assert_eq!(file().get("peer").unwrap().unwrap().expose(), "fake-secret");
+    }
 
     fn file_path(dir: &Path) -> PathBuf {
         crate::config::machines_dir(dir).join(TOKENS_FILE)

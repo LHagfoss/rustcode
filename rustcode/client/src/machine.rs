@@ -920,6 +920,7 @@ impl Connector {
         let routes =
             crate::routes::ordered_for_this_computer(&routes, &crate::routes::local_addresses());
         let settings = RaceSettings::default();
+        let missing = &std::sync::OnceLock::new();
         let outcome = race(&routes, &settings, |route| async move {
             // An SSH route is dialled through a bridge on this computer's
             // loopback (`crate::tunnel`); it lives until this attempt ends,
@@ -992,18 +993,14 @@ impl Connector {
             match resolved {
                 Ok(session) => Ok(session),
                 Err(error) => {
-                    // Every refusal here came from a socket that proved to be
-                    // this machine (or from a machine that predates proving
-                    // it), so it may say "pair again". A pairing this machine
-                    // replaced or a token that is gone says the same, typed.
-                    let refusal = error
-                        .downcast_ref::<Refusal>()
-                        .map(|refusal| refusal.code)
-                        .or_else(|| {
-                            error
-                                .downcast_ref::<PairingLost>()
-                                .map(|_| crate::protocol::ErrorCode::Unauthorized)
-                        });
+                    let refusal = error.downcast_ref::<Refusal>().map(|r| r.code).or_else(|| {
+                        let lost = error.downcast_ref::<PairingLost>()?;
+                        if lost.reason == PairingLostReason::NoToken {
+                            let _ = missing.set(lost.clone());
+                            return None;
+                        }
+                        Some(crate::protocol::ErrorCode::Unauthorized)
+                    });
                     // A refusal that revoked the pairing already removed the
                     // token it made worthless ([`Self::authenticate_with`]).
                     Err(DialFailure {
@@ -1038,6 +1035,11 @@ impl Connector {
                 // network's.
                 let refusing = failures.iter().find(|failure| failure.refusal.is_some());
                 let refused = refusing.and_then(|failure| failure.refusal);
+                if refused.is_none()
+                    && let Some(lost) = missing.get()
+                {
+                    return Err(lost.clone().into());
+                }
                 let answered = refusing.map(|failure| failure.route.address.clone());
                 Err(anyhow::Error::new(Unreachable {
                     machine: machine.name.clone(),
@@ -1996,7 +1998,12 @@ impl std::fmt::Display for Unreachable {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             formatter,
-            "could not reach {}: {}",
+            "{} {}: {}",
+            if self.refused.is_some() {
+                "handshake failed with"
+            } else {
+                "could not reach"
+            },
             self.machine,
             self.attempts.join("; ")
         )
@@ -2067,13 +2074,11 @@ impl PairingLost {
 impl std::fmt::Display for PairingLost {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.reason {
-            PairingLostReason::NoToken => {
-                write!(
-                    formatter,
-                    "{} has no pairing token; pair with it again",
-                    self.machine
-                )
-            }
+            PairingLostReason::NoToken => write!(
+                formatter,
+                "the initiating computer has no saved credential for {} in the selected store. Check the pairing account, profile and token store. If the original credential cannot be recovered, pair with it again",
+                self.machine
+            ),
             PairingLostReason::DeviceReplaced => write!(
                 formatter,
                 "{} replaced this computer's device record; pair with it again",

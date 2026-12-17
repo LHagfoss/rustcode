@@ -438,7 +438,13 @@ async fn project_inventory_requires_read_access_and_stops_after_revocation() {
         .await
         .unwrap();
     let server = acp_stub(host.config_dir()).await;
-    let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
+    drop(tokens);
+    let tokens = TokenStore::in_file(config.path()).unwrap();
+    let session = connector
+        .connect_raced(&machine, &tokens)
+        .await
+        .unwrap()
+        .session;
     let mut channel = session.acp().await.unwrap();
     let sessions = rustcode_client::inventory::sessions(&mut channel)
         .await
@@ -525,7 +531,28 @@ async fn paired_thread_inventory_requires_peer_read_and_stops_after_revocation()
         .await
         .unwrap();
     let server = acp_stub(host.config_dir()).await;
-    let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
+    drop(tokens);
+    let tokens = TokenStore::in_file(config.path()).unwrap();
+    let empty = tempfile::tempdir().unwrap();
+    let missing = TokenStore::in_file(empty.path()).unwrap();
+    let error = connector
+        .connect_raced(&machine, &missing)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(
+        error
+            .downcast_ref::<rustcode_client::PairingLost>()
+            .unwrap()
+            .reason,
+        rustcode_client::PairingLostReason::NoToken
+    );
+    assert!(error.to_string().contains("initiating computer"));
+    let session = connector
+        .connect_raced(&machine, &tokens)
+        .await
+        .unwrap()
+        .session;
     let mut channel = session.acp().await.unwrap();
     let page =
         rustcode_client::inventory::thread_page(&mut channel, serde_json::json!({"limit":1}))

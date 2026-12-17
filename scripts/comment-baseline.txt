@@ -684,7 +684,7 @@
 5 rustcode/client/src/connect_code.rs
 2 rustcode/client/src/discovery.rs
 7 rustcode/client/src/forward.rs
-97 rustcode/client/src/machine.rs
+93 rustcode/client/src/machine.rs
 3 rustcode/client/src/protocol.rs
 27 rustcode/client/src/reconnect.rs
 54 rustcode/client/src/registry.rs

@@ -175,7 +175,7 @@ pub(super) async fn channel(
     dir: &Path,
     machine: &Machine,
 ) -> Result<rustcode_client::AcpChannel, String> {
-    let tokens = rustcode_client::tokens::open_bounded(dir, rustcode_client::tokens::STORE_TIMEOUT)
+    let tokens = super::direct_connections::open_store(dir)
         .await
         .map_err(|error| format!("{error:#}"))?;
     let connector =
