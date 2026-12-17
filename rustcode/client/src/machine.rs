@@ -2076,7 +2076,7 @@ impl std::fmt::Display for PairingLost {
         match self.reason {
             PairingLostReason::NoToken => write!(
                 formatter,
-                "the initiating computer has no saved credential for {} in the selected store. Check the pairing account, profile and token store before pairing again",
+                "the initiating computer has no saved credential for {} in the selected store. Check the pairing account, profile and token store. If the original credential cannot be recovered, pair with it again",
                 self.machine
             ),
             PairingLostReason::DeviceReplaced => write!(
