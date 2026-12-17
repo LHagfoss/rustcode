@@ -152,8 +152,8 @@ pub enum Commands {
         /// Only turns started on or after this day or month, YYYY-MM-DD or YYYY-MM
         #[arg(long)]
         since: Option<String>,
-        /// Group rows by harness, model (default), day, project, thread,
-        /// account, or machine
+        /// Group rows by harness, model (default), day, day_model, model_effort,
+        /// project, thread, turn, account, or machine
         #[arg(long, value_name = "AXIS", conflicts_with_all = ["pull_requests", "limits"])]
         group_by: Option<String>,
         /// Filter to turns recorded for one project path

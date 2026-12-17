@@ -367,6 +367,17 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "usage-for-individual-turns",
+    source: "issue 5301: inspect normalized usage and missing costs for individual turns",
+    prompt: "Break down each recorded turn's normalized tokens and reported cost.",
+    results: {
+      thread_usage: '{"group_by":"turn","rows":[{"turn":"1","thread":"t","turn_started_at":"2026-11-01T10:00:00Z"}],"tokens":{"rows":[{"turn":"1","uncached_input":600,"cached_read":400,"cost_usd":"unknown"}]}}',
+    },
+    checks: {
+      calls: [{ tool: "thread_usage", args: { group_by: "turn" }, has: ["sections"] }],
+    },
+  },
+  {
     id: "claude-question-fallback",
     source: "Claude Code session lacked AskUserQuestion and asked in chat",
     askUser: true,

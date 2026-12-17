@@ -288,12 +288,13 @@ pub enum GroupBy {
     ModelEffort,
     Project,
     Thread,
+    Turn,
     Account,
     Machine,
 }
 
 impl GroupBy {
-    pub const ALL: [&'static str; 9] = [
+    pub const ALL: [&'static str; 10] = [
         "harness",
         "model",
         "day",
@@ -301,6 +302,7 @@ impl GroupBy {
         "model_effort",
         "project",
         "thread",
+        "turn",
         "account",
         "machine",
     ];
@@ -314,6 +316,7 @@ impl GroupBy {
             "model_effort" => Some(Self::ModelEffort),
             "project" => Some(Self::Project),
             "thread" => Some(Self::Thread),
+            "turn" => Some(Self::Turn),
             "account" => Some(Self::Account),
             "machine" => Some(Self::Machine),
             _ => None,
@@ -329,6 +332,7 @@ impl GroupBy {
             Self::ModelEffort => "model_effort",
             Self::Project => "project",
             Self::Thread => "thread",
+            Self::Turn => "turn",
             Self::Account => "account",
             Self::Machine => "machine",
         }
@@ -438,7 +442,7 @@ pub fn usage_in(
         " GROUP BY {group} \
          ORDER BY (COALESCE(SUM(t.input_tokens), 0) + COALESCE(SUM(t.output_tokens), 0)) DESC, 1 \
          LIMIT {}",
-        MAX_ROWS
+        MAX_ROWS + 1
     ));
     let mut result = query_path(path, &sql, MAX_ROWS)?;
     let number = |row: &Value, key: &str| row.get(key).and_then(Value::as_f64);
@@ -518,6 +522,7 @@ fn key_columns(offset: i32, group_by: GroupBy) -> (String, &'static str) {
         GroupBy::Project => ("COALESCE(th.project, th.cwd, '') AS project".to_owned(), "1"),
         GroupBy::Account => ("COALESCE(t.account, '') AS account".to_owned(), "1"),
         GroupBy::Machine => ("COALESCE(t.machine, '') AS machine".to_owned(), "1"),
+        GroupBy::Turn => turn_stats::turn_key_columns(),
         GroupBy::Thread => (
             "t.thread_id AS thread, th.title AS title, \
              COALESCE(th.project, th.cwd, '') AS project, COALESCE(th.harness, t.harness) AS harness, \

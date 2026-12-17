@@ -717,6 +717,7 @@ fn usage_group_heading(group: rustcode::data_store::GroupBy) -> &'static str {
         rustcode::data_store::GroupBy::ModelEffort => "tokens per harness, model and effort",
         rustcode::data_store::GroupBy::Project => "tokens per project",
         rustcode::data_store::GroupBy::Thread => "tokens per thread",
+        rustcode::data_store::GroupBy::Turn => "tokens per turn",
         rustcode::data_store::GroupBy::Account => "tokens per account",
         rustcode::data_store::GroupBy::Machine => "tokens per machine",
     }
@@ -731,6 +732,7 @@ fn usage_group_headers(group: rustcode::data_store::GroupBy) -> &'static [&'stat
         rustcode::data_store::GroupBy::ModelEffort => &["harness", "model", "effort"],
         rustcode::data_store::GroupBy::Project => &["project"],
         rustcode::data_store::GroupBy::Thread => &["thread", "title"],
+        rustcode::data_store::GroupBy::Turn => &["turn", "thread", "started"],
         rustcode::data_store::GroupBy::Account => &["account"],
         rustcode::data_store::GroupBy::Machine => &["machine"],
     }
@@ -762,6 +764,11 @@ fn usage_row_keys(group: rustcode::data_store::GroupBy, row: &serde_json::Value)
         ],
         rustcode::data_store::GroupBy::Project => vec![field("project", "—")],
         rustcode::data_store::GroupBy::Thread => vec![field("thread", "—"), field("title", "—")],
+        rustcode::data_store::GroupBy::Turn => vec![
+            field("turn", "—"),
+            field("thread", "—"),
+            field("turn_started_at", "—"),
+        ],
         rustcode::data_store::GroupBy::Account => vec![field("account", "—")],
         rustcode::data_store::GroupBy::Machine => vec![field("machine", "—")],
     }
