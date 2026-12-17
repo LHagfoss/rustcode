@@ -249,7 +249,7 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
             </button>
           </span>
         ) : steeringRow ? null : (
-          <span className="rc-meta-reveal flex items-center gap-0.5">
+          <span className={cx("flex items-center gap-0.5", !held && !checking && "rc-meta-reveal")}>
             {!held &&
               !checking &&
               (send.action === "steer" || send.action === "interruptRestart" ? (
