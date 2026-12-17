@@ -29,6 +29,7 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
   if (!row) return 24;
   if (row.approval) return 28;
   if (row.childRequest) return row.childRequest.request.question ? 240 : 52;
+  if (row.fold?.answered && !row.fold.stopped && !row.fold.failedTurn) return 28;
   if (row.fold || row.group) return 26;
   if (row.updates) return 26;
   if (row.queued) return 96;
@@ -36,7 +37,7 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
   if (row.branch) return 24;
   if (row.queueWake || row.queueNotice || isWakeRow(row)) return 28;
   if (row.statusGroup) return 28;
-  if (row.working) return 35;
+  if (row.working) return 28 + (row.working.expanded && row.working.steps.length ? 96 : 0);
   const item = row.item;
   if (!item) return 24;
   if (htmlRenderOf(item) !== undefined) return 320;

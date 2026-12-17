@@ -99,7 +99,22 @@ describe("the height a row is reserved at", () => {
   });
 
   test("the turn's own lines are the heights they are drawn at", () => {
-    expect(estimatedRowHeight({ key: "working", working: {} })).toBe(35);
+    expect(
+      estimatedRowHeight({ key: "working", working: { steps: [], expanded: false, stepKey: "test" } }),
+    ).toBe(28);
+  });
+
+  test("the live list reserves three lines as more calls arrive", () => {
+    for (const count of [1, 3, 500]) {
+      const steps = Array.from({ length: count }, (_, i) => ({
+        kind: "assistant" as const,
+        id: String(i),
+        text: "Progress",
+      }));
+      expect(
+        estimatedRowHeight({ key: "working", working: { steps, expanded: true, stepKey: "test" } }),
+      ).toBe(124);
+    }
   });
 
   test("keeps the height of a collapsed thought stable as its text streams", () => {
@@ -109,10 +124,14 @@ describe("the height a row is reserved at", () => {
   });
 
   test("a row's estimate and its gap are the whole size it mounts at", () => {
-    const rows: Row[] = [tool("c0"), user("m1"), { key: "working", working: {} }];
+    const rows: Row[] = [
+      tool("c0"),
+      user("m1"),
+      { key: "working", working: { steps: [], expanded: false, stepKey: "test" } },
+    ];
     const reserved = rows.map((row, i) => rowGap(rows, i) + estimatedRowHeight(row));
     expect(reserved[1]).toBe(28 + 12 * 2 + 24 + 24);
-    expect(reserved[2]).toBe(12 + 35);
+    expect(reserved[2]).toBe(12 + 28);
   });
 
   test("a footer nothing draws takes no room, gap included", () => {

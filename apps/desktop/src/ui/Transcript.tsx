@@ -1,3 +1,4 @@
+import { ActivityList } from "./LiveStep";
 import { StatusGroupRow } from "./StatusGroupRow";
 // The virtualized transcript. Rows are measured as they render; the view
 // stays pinned to the bottom while the reply streams unless the reader has
@@ -25,9 +26,11 @@ import { htmlRenderOf } from "../smartui/htmlRender";
 import { checkpointsByMessage } from "../state/attempts";
 import { type Branch, branchesOf } from "../state/branches";
 import {
+  compactLiveSteps,
   foldEnds,
   footerChangeTurns,
   keepUnchangedRows,
+  type LiveActivity,
   newestTurnEnd,
   type StatusGroup,
   sameShallow,
@@ -129,7 +132,14 @@ export type Row = {
   /** How many of the same automatic message this row stands for (`collapseRepeats`). */
   repeats?: number;
   /** The running turn's header; on the moment it ends, `done` holds its check. */
-  working?: { done?: boolean; elapsedMs?: number; awaitingApproval?: boolean };
+  working?: {
+    steps: LiveActivity[];
+    stepKey: string;
+    expanded: boolean;
+    done?: boolean;
+    elapsedMs?: number;
+    awaitingApproval?: boolean;
+  };
   /** Two or more subagents in a row, shown as one. */
   agents?: { items: Extract<TranscriptItem, { kind: "tool" }>[]; open: boolean };
   /** The threads a run of `start_session` calls started, shown as one row or card. */
@@ -492,8 +502,8 @@ function TranscriptInner({
     // A quiet turn is the app's own (an automatic compaction): it draws no working line, so the
     // transcript the reader is on does not move for it, and the notice it leaves is the record.
     if ((running && !isQuiet(thread)) || settleEnd) {
-      // `Working for 12s` heads the turn, under the message that started it; when the turn just
-      // ended, the same row holds a green check for a moment instead of vanishing.
+      // `Working…` heads the turn, under the message that started it; when the turn just
+      // ended, the same row holds a check for a moment instead of vanishing.
       let at = out.length;
       for (let i = out.length - 1; i >= 0; i--) {
         const item = out[i]!.item;
@@ -505,9 +515,15 @@ function TranscriptInner({
           break;
         }
       }
+      const stepKey = `activity-${out[at - 1]?.key ?? thread.turn?.startedAt}`;
+      const expanded = !shown.has(stepKey);
+      const steps = running && !searching ? compactLiveSteps(out, at, expanded, shown) : [];
       out.splice(at, 0, {
         key: "working",
         working: {
+          steps,
+          stepKey,
+          expanded,
           done: !running,
           elapsedMs: settleEnd?.elapsedMs,
           awaitingApproval: thread.permissions.length > 0,
@@ -1285,13 +1301,21 @@ function TranscriptInner({
                       ) : row.resume ? (
                         <ResumeQueueRow threadId={row.resume.threadId} count={row.resume.count} />
                       ) : row.working ? (
-                        <WorkingRow
-                          startedAt={thread.turn?.startedAt ?? thread.enginePhase?.startedAt}
-                          now={now}
-                          done={row.working.done}
-                          elapsedMs={row.working.elapsedMs}
-                          awaitingApproval={row.working.awaitingApproval}
-                        />
+                        <>
+                          <WorkingRow
+                            startedAt={thread.turn?.startedAt ?? thread.enginePhase?.startedAt}
+                            now={now}
+                            steps={row.working.steps.length}
+                            expanded={row.working.expanded}
+                            onToggle={() => toggleFold(row.working!.stepKey)}
+                            done={row.working.done}
+                            elapsedMs={row.working.elapsedMs}
+                            awaitingApproval={row.working.awaitingApproval}
+                          />
+                          {row.working.expanded && (
+                            <ActivityList steps={row.working.steps} open={open} onToggle={toggleFold} />
+                          )}
+                        </>
                       ) : item?.kind === "user" && item.text === RESUME_TEXT ? (
                         <div className="flex min-w-0 items-center gap-3 py-1 text-caption text-fg-faint">
                           <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
