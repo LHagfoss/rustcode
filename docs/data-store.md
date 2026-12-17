@@ -64,6 +64,17 @@ newest first. It does not read paired machines or infer a thread's quota use.
 `source_as_of` and `resets_at` are Unix seconds when present; `recorded_at`
 is the local store's timestamp, not necessarily when the provider read usage.
 
+In Quota history, choose **Plan details** on a window to enter a current
+plan name, billing period and price with a three-letter currency code.
+Blank means unknown. Zero is explicit. Mark the window independent or
+give shared windows the same pool name. Clear the fields and choose
+Unknown to remove the plan and that window’s pool setting.
+These manual notes live in desktop local storage keyed by harness,
+login label and reported plan, with pool settings also keyed by window
+label and duration. Reused login labels can refer to different accounts.
+Notes do not change provider observations, historical spend, exports,
+CLI or MCP results and are not synced to paired machines.
+
 Tokens and cost are `NULL` when a harness did not report them, and are never
 guessed. A cost is kept only when the harness reports it in USD; another
 currency is not converted. Timestamps are RFC 3339 in UTC. Migrations are numbered and recorded with their

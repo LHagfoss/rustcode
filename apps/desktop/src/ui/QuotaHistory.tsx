@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { arr, type Json, num, obj, str } from "../acp/jsonrpc";
 import { Method } from "../acp/types";
+import { QuotaPlan } from "./QuotaPlan";
 import { Action, Group, Loading, Row, useEngineData } from "./settingsKit";
 
 export function quotaHistorySql(before?: number): string {
@@ -73,6 +74,7 @@ function date(value: number | string | undefined): string {
 }
 
 export function QuotaHistory() {
+  const [editing, setEditing] = useState<Observation>();
   const [pages, setPages] = useState<number[]>([]);
   const history = useEngineData(Method.dataQuery, parseQuotaHistory, {
     sql: quotaHistorySql(pages.at(-1)),
@@ -86,8 +88,9 @@ export function QuotaHistory() {
           Refresh history
         </Action>
       }
-      footer="These are changes reported for an account window, not quota used by a particular thread. External activity and concurrent threads may contribute. Window sharing and subscription cost are not recorded here."
+      footer="These are changes reported for an account window, not quota used by a particular thread. External activity and concurrent threads may contribute. Open Plan details to record current pricing and pool sharing manually. Clear the fields and choose Unknown to remove them."
     >
+      {editing && <QuotaPlan key={editing.id} row={editing} close={() => setEditing(undefined)} />}
       {!history.data ? (
         <Loading error={history.error} onRetry={() => void history.reload()} />
       ) : history.data.rows.length ? (
@@ -112,6 +115,9 @@ export function QuotaHistory() {
                       {row.harness}
                       {row.plan ? ` · ${row.plan}` : ""}
                     </div>
+                    <Action quiet size="sm" onClick={() => setEditing(row)}>
+                      Plan details
+                    </Action>
                   </td>
                   <td className="px-4 py-3">
                     {row.window}
