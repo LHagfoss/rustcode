@@ -64,7 +64,8 @@ export function ModelEffortComparison({
   const save = async (format: "csv" | "json") => {
     const context = { ...exportContext, exportedAt: new Date().toISOString() };
     const serialize = () => {
-      if (isDelivery) return delivery.data ? deliveryText(delivery.data, context, format) : null;
+      if (isDelivery)
+        return delivery.data ? deliveryText(delivery.data, context, format, delivery.tag) : null;
       const data = comparisonExport(report, context);
       return format === "csv" ? comparisonCsv(data) : JSON.stringify(data, null, 2);
     };

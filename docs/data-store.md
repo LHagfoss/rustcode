@@ -285,6 +285,13 @@ rc data tag THREAD_ID optimization
 rc data query "SELECT thread_id, tag FROM task_tags ORDER BY tag, thread_id"
 ```
 
+In Settings › Statistics › Compare › Delivery, choose a **Task tag** or
+return to **All tasks**. Refresh after changing tags in the CLI. The picker
+lists up to 1,000 distinct tags from each selected machine and warns when
+the list is incomplete. The chosen label goes to the machines in scope
+as a query filter and appears in Delivery exports as `task_tag`. It applies
+only to Delivery. Each machine matches exact labels on its own threads.
+
 Use the same filter in `rc data query` or MCP `query_data`. Membership
 keeps one row per thread even when several selected tags match.
 

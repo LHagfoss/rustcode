@@ -63,6 +63,9 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
       return answer;
     }
     case "_rustcode/data/query":
+      if (String(obj(params)?.sql ?? "").includes("SELECT DISTINCT tag FROM task_tags")) {
+        return { columns: ["tag"], rows: [{ tag: "optimization" }, { tag: "refactor" }], truncated: false };
+      }
       if (String(obj(params)?.sql ?? "").includes("thread_delivery")) {
         const rows = [
           {
@@ -86,7 +89,13 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
             reported_usd_per_merge: 2.75,
           },
         ];
-        return { columns: Object.keys(rows[0] ?? {}), rows, truncated: false };
+        const sql = String(obj(params)?.sql ?? "");
+        const selected = sql.includes("tag = 'optimization'")
+          ? rows.slice(1)
+          : sql.includes("tag = 'refactor'")
+            ? rows.slice(0, 1)
+            : rows;
+        return { columns: Object.keys(rows[0] ?? {}), rows: selected, truncated: false };
       }
       if (String(obj(params)?.sql ?? "").includes("quota_intervals")) {
         const now = Math.floor(Date.now() / 1000);

@@ -67,6 +67,9 @@ test("delivery exports keep machines separate, preserve zero and omit extra fiel
     exportedAt: "now",
   };
   const json = JSON.parse(deliveryText(report, context, "json"));
+  expect(json.task_tag).toBeNull();
+  expect(JSON.parse(deliveryText(report, context, "json", "optimization")).task_tag).toBe("optimization");
+  expect(deliveryText(report, context, "csv", "=tag")).toContain("'=tag");
   expect(json.rows).toEqual(report.rows);
   expect(json.rows[0].reported_usd_per_merge).toBe(0);
   expect(json.truncated).toBe(true);
@@ -75,4 +78,27 @@ test("delivery exports keep machines separate, preserve zero and omit extra fiel
   expect(csv).toContain("offline unavailable");
   expect(csv).not.toContain("private");
   expect(JSON.stringify(json)).not.toContain("private");
+});
+
+test("task tag filtering matches exact labels without multiplying multi-tag threads", () => {
+  const db = new Database(":memory:");
+  try {
+    db.run("CREATE TABLE task_tags(thread_id TEXT,tag TEXT)");
+    db.run(
+      "CREATE TABLE thread_delivery(thread_id TEXT,harness TEXT,model TEXT,effort TEXT,state TEXT,recorded_rate_limits INTEGER,turns_without_cost INTEGER,reported_cost_usd REAL)",
+    );
+    db.run(
+      "INSERT INTO thread_delivery VALUES ('a','a','m','high','merged',0,0,1),('b','a','m','high','merged',0,0,3)",
+    );
+    db.run("INSERT INTO task_tags VALUES ('a','dev''s run'),('a','speed'),('b','Speed')");
+    const run = (tag: string) =>
+      db.query(deliverySql(undefined, 0, tag)).all() as { decided: number; reported_usd_per_merge: number }[];
+    expect(run("dev's run")[0]?.decided).toBe(1);
+    expect(run("speed")[0]?.reported_usd_per_merge).toBe(1);
+    expect(run("Speed")[0]?.reported_usd_per_merge).toBe(3);
+    expect(run("")[0]?.decided).toBe(2);
+    expect(run("dev' OR 1=1 --")).toEqual([]);
+  } finally {
+    db.close();
+  }
 });

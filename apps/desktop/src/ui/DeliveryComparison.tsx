@@ -1,12 +1,13 @@
+import { useState } from "react";
 import { arr, type Json, num, obj, str } from "../acp/jsonrpc";
 import { Method } from "../acp/types";
 import { toCsv } from "../lib/markdownTable";
 import { coverageLine } from "../state/fleetUsage";
 import { formatCost } from "../state/pricing";
 import { type ComparisonExportContext, comparisonCell } from "../state/statisticsExport";
-import { type FleetGap, Loading, Row, useEngineData } from "./settingsKit";
+import { type FleetGap, Loading, Row, Select, useEngineData } from "./settingsKit";
 
-export function deliverySql(since: string | undefined, offset: number) {
+export function deliverySql(since: string | undefined, offset: number, tag = "") {
   const start = since ? new Date(Date.parse(`${since}T00:00:00Z`) - offset * 60000).toISOString() : undefined;
   return `SELECT harness, model, effort, COUNT(*) AS decided,
 SUM(state = 'merged') AS merged, SUM(recorded_rate_limits) AS interruptions,
@@ -15,6 +16,7 @@ CASE WHEN COUNT(reported_cost_usd) = COUNT(*) THEN SUM(reported_cost_usd) * 1.0 
 FROM thread_delivery
 WHERE state IN ('merged','closed') AND harness IS NOT NULL AND model IS NOT NULL AND effort IS NOT NULL
 ${start ? `AND julianday(first_turn) >= julianday('${start}')` : ""}
+${tag ? `AND thread_id IN (SELECT thread_id FROM task_tags WHERE tag = '${tag.replaceAll("'", "''")}')` : ""}
 GROUP BY harness, model, effort ORDER BY decided DESC, harness, model, effort`;
 }
 
@@ -73,24 +75,59 @@ export function useDelivery(
   offset: number,
   skip: boolean,
 ) {
+  const [tag, setTag] = useState("");
+  const tags = useEngineData(
+    Method.dataQuery,
+    (value) => {
+      const data = obj(value);
+      return {
+        labels: arr(data?.rows).flatMap((row) => str(obj(row)?.tag) || []),
+        partial: data?.truncated === true,
+      };
+    },
+    { sql: "SELECT DISTINCT tag FROM task_tags ORDER BY tag", limit: 1000 },
+    {
+      hosts,
+      skip,
+      combine: (parts, missing) => ({
+        labels: parts.flatMap((p) => p.data.labels),
+        partial: missing.length > 0 || parts.some((p) => p.data.partial),
+      }),
+    },
+  );
   const result = useEngineData(
     Method.dataQuery,
     parseDelivery,
-    { sql: deliverySql(since, offset), limit: 1000 },
+    { sql: deliverySql(since, offset, tag), limit: 1000 },
     { hosts, combine: combineDelivery, skip },
   );
   const coverage = result.data
     ? coverageLine({ ...result.data, paired, name: (host) => names[host] ?? host })
     : null;
-  return { ...result, coverage };
+  return {
+    ...result,
+    coverage,
+    tag,
+    setTag,
+    tags,
+    reload: async () => {
+      await Promise.all([result.reload(), tags.reload()]);
+    },
+  };
 }
 
 export type Delivery = ReturnType<typeof useDelivery>;
 
-export function deliveryText(data: Report, context: ComparisonExportContext, format: "csv" | "json") {
+export function deliveryText(
+  data: Report,
+  context: ComparisonExportContext,
+  format: "csv" | "json",
+  tag = "",
+) {
   const metadata = {
     version: 1,
     view: "delivery",
+    task_tag: tag || null,
     period: context.period,
     since: context.since ?? null,
     utc_offset_minutes: context.utcOffsetMinutes,
@@ -116,6 +153,31 @@ export function DeliveryComparison({
   delivery: Delivery;
   names: Record<string, string>;
 }) {
+  const { tag, setTag, tags } = delivery;
+  const labels = [...new Set([...(tags.data?.labels ?? []), tag].filter(Boolean))].sort();
+  return (
+    <>
+      <div className="flex items-center gap-2 px-4 py-3">
+        <span className="text-caption text-fg-muted">Task tag</span>
+        <Select
+          label="Task tag"
+          value={tag}
+          onChange={setTag}
+          options={[{ value: "", label: "All tasks" }, ...labels.map((value) => ({ value, label: value }))]}
+          disabled={!labels.length}
+        />
+        {tags.error || tags.data?.partial ? (
+          <span className="text-caption text-warning">Some tags are unavailable.</span>
+        ) : tags.data && !labels.length ? (
+          <span className="text-caption text-fg-muted">Add tags with rc data tag.</span>
+        ) : null}
+      </div>
+      <DeliveryRows delivery={delivery} names={names} />
+    </>
+  );
+}
+
+function DeliveryRows({ delivery, names }: { delivery: Delivery; names: Record<string, string> }) {
   const { data, error, reload } = delivery;
   if (!data) return <Loading error={error} onRetry={() => void reload()} />;
   return (
