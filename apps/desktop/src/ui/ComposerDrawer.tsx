@@ -90,7 +90,9 @@ export function ComposerDrawer({
       "aria-selected": picked,
       ref: picked ? selectedRow : undefined,
       onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
-      onMouseEnter: () => setSelected(i),
+      onPointerMove: () => {
+        if (!picked) setSelected(i);
+      },
       className: cx(DRAWER_ROW, picked && "bg-fill"),
     };
   };

@@ -24,6 +24,9 @@ import { highlight, peekHighlight } from "../lib/highlight";
 import { type Mention, splitTokens } from "../state/compose";
 import { mentionPrefix, mentionStyle } from "./mentionStyle";
 
+/** A mention in the field: the transcript's chip, its padding cancelled so typing never shifts it. */
+const fieldMention = `${mentionStyle} rc-md-pill`;
+
 export interface RichFieldProps {
   field: React.RefObject<ComposerFieldElement | null>;
   /** Whose draft this is: another one starts with an undo history of its own. */
@@ -183,7 +186,7 @@ function decorate(view: EditorView, mentions: readonly Mention[] | undefined): D
         to: offset + length,
         className:
           part.mention || part.ref !== undefined
-            ? mentionStyle
+            ? fieldMention
             : part.url
               ? "rc-md-token rc-md-url"
               : "rc-md-token",
@@ -226,7 +229,7 @@ function decorate(view: EditorView, mentions: readonly Mention[] | undefined): D
     const literal = tokens.filter((token) => token.from >= body && token.to <= to);
     for (const token of literal) {
       out.push(Decoration.mark({ class: token.className }).range(token.from, token.to));
-      if (token.className === mentionStyle)
+      if (token.className === fieldMention)
         out.push(Decoration.mark({ class: mentionPrefix }).range(token.from, token.from + 1));
     }
     const inline = inlineSpans(
@@ -393,7 +396,7 @@ const theme = EditorView.theme({
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: "inherit", lineHeight: "inherit", overflowX: "hidden" },
   ".cm-content": {
-    padding: "6px 0",
+    padding: "6px 4px",
     caretColor: "var(--color-fg)",
     userSelect: "text",
     WebkitUserSelect: "text",
@@ -465,6 +468,7 @@ const theme = EditorView.theme({
     boxDecorationBreak: "clone",
     WebkitBoxDecorationBreak: "clone",
   },
+  ".rc-md-pill, .rc-md-token": { paddingInline: "0.15em", marginInline: "-0.15em" },
   ".rc-md-url": {
     color: "var(--color-accent)",
     background: "color-mix(in srgb, var(--color-accent) 15%, transparent)",
