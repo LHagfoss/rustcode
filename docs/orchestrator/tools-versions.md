@@ -90,7 +90,7 @@ an old app keeps exactly the v3 set (and the v3 prompt hint).
 | Tool | Args | Answer | Approval |
 | --- | --- | --- | --- |
 | `thread_usage` | `{ since?, group_by?, project?, sections?, machine? }` — `harness` (default), `model`, `day`, `project`, `thread`, `account`, `machine`; `since` is `YYYY-MM-DD` or `YYYY-MM`; `sections` names `timing`, `failures`, `delivery` and/or `tokens`; `machine` (v24) reads another paired machine's store | `{ group_by, since, project, scope, rows, totals, truncated, note, machine, machine_id, not_recorded, other_machines?, machines_note? }`: tokens, the USD a harness reported and `best_cost_usd` (a cost for every turn, with its parts), per group, with `turns_without_tokens` so a silent harness is visible. Each requested section adds itself: `timing` (`rows` with `wall`/`model`/`tools`/`to_first_token`/`unmeasured` as `{ sum_ms, p50_ms, p95_ms, p99_ms, sample }`, `wall_missing`, `cumulative_ms`, `elapsed_union_ms`, `outliers`, `coverage`, `percentiles: "nearest rank"`), `failures` (`rows` with `calls`, `failed`, `classes` and `tools`, `totals`, the class meanings) and `delivery` (`rows` with `merged_prs`, `pull_requests`, `delegation`, the delivery vocabulary) — issue 4858, `docs/data-store.md` › Timing, failures and delivery — or `tokens` (raw counters beside normalized `uncached_input`, `cached_read`, `cache_write`, `output` and `reasoning`, each a number, `unknown` or `not_applicable`, with `counted`, `unknown`, `not_applicable`, `reasons`, the per-harness `semantics` table, and three costs that stay apart: `cost_usd` as reported, `estimated_api_equivalent_usd` from `prices.toml`, `billed_usd` unknown) — issue 4855, `docs/harness-usage.md` | None |
-| `query_data` | `{ sql, limit? }`, one read-only statement, at most 1000 rows | `{ columns, rows, truncated, machine, machine_id, not_recorded, other_machines?, machines_note? }` | None |
+| `query_data` | `{ sql, limit?, machine? }`, one read-only statement, at most 1000 rows; `machine` (v26) selects an explicitly authorized directly paired machine | `{ columns, rows, truncated, machine, machine_id, not_recorded, other_machines?, machines_note? }` | None for a read-only outside grant; thread access rules still apply |
 
 Each store is one machine's, and holds only the turns RustCode ran there: a
 harness used outside RustCode (pi or Claude Code run in a terminal) is in no
@@ -105,9 +105,15 @@ through authenticated ACP. The source and target must both allow cross-project
 reads and the target must grant this device Read access. A refusal, offline or
 older peer returns an error rather than this computer's data. The answer names
 the target and `freshness: "live"`; it covers that machine only, not the fleet.
-`query_data` takes no `machine`: a paired device may not send raw SQL
-(`remote_gateway/acp_relay.rs`), so its note points at `run_machine_command`
-with `rc data query` instead.
+Headless MCP `query_data` with `machine` (version 26) uses the authenticated
+direct paired connection and a separate read-only query endpoint. The source
+and target must both allow cross-project reads, and the target must grant this
+device both Read access and the separate data-query permission. On the target,
+use `rc remote devices allow-data-queries <device-id>` to grant it and
+`rc remote devices deny-data-queries <device-id>` to revoke it. An offline,
+older or refusing target returns an error, never this computer's data. Hub
+membership does not grant this query route. Desktop clients at version 25 do
+not advertise the `machine` argument.
 
 The engine answers them itself, with or without an app attached
 (`orchestration::engine_answers`, `orchestration/local.rs`): it passes the

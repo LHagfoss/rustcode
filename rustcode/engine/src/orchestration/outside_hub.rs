@@ -197,6 +197,9 @@ async fn forward_to_member(
 /// does not name a member of this hub, which then runs (or is refused) here
 /// as it would without one.
 pub(super) async fn forward(caller: &str, tool: &str, args: &Value) -> Option<CallAnswer> {
+    if tool == super::QUERY_DATA {
+        return None;
+    }
     if tool == super::LIST_SESSIONS
         && let Some(selector) = args.get("machine").and_then(Value::as_str)
     {
@@ -229,6 +232,9 @@ pub(super) async fn forward_from_thread(
     tool: &str,
     args: &Value,
 ) -> Option<Value> {
+    if tool == super::QUERY_DATA {
+        return None;
+    }
     let who = crate::sessions::load_session_title(session_id)
         .filter(|title| !title.trim().is_empty())
         .map(|title| format!("thread “{title}”"))

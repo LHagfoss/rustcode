@@ -47,7 +47,7 @@ fn paired_machines() -> Vec<(String, String)> {
 /// How to read another machine's store with `tool`.
 fn how_to_reach(tool: &str) -> &'static str {
     if tool == super::QUERY_DATA {
-        "run `rc data query \"<sql>\"` there with run_machine_command and that machine"
+        "pass its id or name as `machine` where supported; its owner must grant data queries"
     } else {
         "pass one's id or name as `machine`"
     }
@@ -126,7 +126,7 @@ mod tests {
         assert!(note.contains("`machine`"), "{note}");
         let sql = fields(super::super::QUERY_DATA, "LagosVPS", &others);
         let note = sql["machines_note"].as_str().unwrap();
-        assert!(note.contains("rc data query"), "{note}");
-        assert!(note.contains("run_machine_command"), "{note}");
+        assert!(note.contains("`machine`"), "{note}");
+        assert!(note.contains("grant data queries"), "{note}");
     }
 }

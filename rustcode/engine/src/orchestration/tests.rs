@@ -1294,7 +1294,16 @@ fn a_machine_is_optional_and_advertised_where_it_is_used() {
         &json!({"machine": "Main Mac"})
     ));
     assert!(!takes_machine(THREAD_USAGE, FLEET_USAGE_VERSION - 1));
-    assert_eq!(machine_version(QUERY_DATA), None);
+    let query = (tool(QUERY_DATA).schema)();
+    assert!(
+        schema_for(QUERY_DATA, PAIRED_QUERY_VERSION - 1, query.clone())["properties"]["machine"]
+            .is_null()
+    );
+    assert!(
+        schema_for(QUERY_DATA, PAIRED_QUERY_VERSION, query)["properties"]["machine"].is_object()
+    );
+    assert_eq!(machine_version(QUERY_DATA), Some(PAIRED_QUERY_VERSION));
+    assert!(validate(QUERY_DATA, &json!({"sql":"SELECT 1", "machine":"  "})).is_err());
     for name in [THREAD_USAGE, QUERY_DATA] {
         let description = tool(name).description;
         assert!(description.contains("other_machines"), "{name}");
@@ -1355,6 +1364,17 @@ fn a_machine_is_optional_and_advertised_where_it_is_used() {
 #[tokio::test]
 async fn an_older_client_cannot_act_on_another_machine() {
     let cancel = tokio_util::sync::CancellationToken::new();
+    let query = json!({"sql":"SELECT 1", "machine":"Studio"});
+    let refused = execute_versioned(
+        client(json!({"rows":[]})),
+        PAIRED_QUERY_VERSION - 1,
+        &cancel,
+        QUERY_DATA,
+        &query,
+    )
+    .await;
+    assert!(!refused.success);
+    assert!(refused.content.contains("newer RustCode app"));
     let start = json!({"prompt": "go", "machine": "Studio"});
     let refused = execute_versioned(
         client(json!({"session_id": "c"})),

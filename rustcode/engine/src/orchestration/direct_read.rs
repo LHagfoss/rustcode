@@ -197,6 +197,7 @@ pub(super) fn preflight(tool: &str, args: &Value) -> Option<CallAnswer> {
         tool,
         super::READ_SESSION
             | super::THREAD_USAGE
+            | super::QUERY_DATA
             | super::INTERRUPT_SESSION
             | super::START_SESSION
             | super::MESSAGE_SESSION
