@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { Method } from "../acp/types";
-import { reconcileRunState } from "./runStatePoll";
+import { pruneRunObservations, reconcileRunState } from "./runStatePoll";
 import { handleInbound, resetForTests, statusOf, useApp } from "./store";
 import { emptyThread, finishLoad } from "./thread";
 import { guardListedStatus } from "./threadStatus";
@@ -19,6 +19,38 @@ test("terminal execution clears a stale turn and its permission", () => {
   reconcileRunState([row]);
   expect(useApp.getState().threads[id]?.turn).toBeUndefined();
   expect(useApp.getState().threads[id]?.permissions).toEqual([]);
+});
+
+test("legacy idle settles a plain stale turn but preserves unknown approvals", () => {
+  const plain = finishLoad(emptyThread("plain", "/"));
+  const approval = finishLoad(emptyThread("approval", "/"));
+  const permission = { rpcId: 9, at: 1 } as never;
+  useApp.setState({
+    threads: {
+      plain: { ...plain, turn: { kind: "rejoined", startedAt: 1 } },
+      approval: { ...approval, turn: { kind: "rejoined", startedAt: 1 }, permissions: [permission] },
+    },
+  });
+  const rows = ["plain", "approval"].map((id) => ({ id, cwd: "/", status: "idle" as const }));
+  reconcileRunState(rows);
+  reconcileRunState(rows);
+  expect(useApp.getState().threads.plain?.turn).toBeUndefined();
+  expect(useApp.getState().threads.approval?.turn).toBeDefined();
+  expect(useApp.getState().threads.approval?.permissions).toEqual([permission]);
+});
+
+test("observations retain only current stale candidates for the polled host", () => {
+  const observation = { turn: undefined, permissions: [] };
+  const observed = new Map([
+    ["evicted", observation],
+    ["active", observation],
+    ["other/remote", observation],
+  ]);
+  const threads = { active: emptyThread("active", "/"), "other/remote": emptyThread("other/remote", "/") };
+  pruneRunObservations(observed, "", { active: 1 }, threads);
+  expect([...observed.keys()]).toEqual(["active", "other/remote"]);
+  pruneRunObservations(observed, "other", {}, threads);
+  expect([...observed.keys()]).toEqual(["active"]);
 });
 
 test("settled lifecycle does not clear active execution or its approval", () => {

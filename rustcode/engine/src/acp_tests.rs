@@ -2948,10 +2948,7 @@ async fn two_clients_one_thread() {
     for (_, _, close, serving, client) in clients {
         let _ = close.send(());
         client.await.expect("client").expect("client ends cleanly");
-        serving
-            .await
-            .expect("connection")
-            .expect("connection ends cleanly");
+        ends_with_its_client(serving.await.expect("connection"), "client");
     }
     server.shutdown().await;
 }

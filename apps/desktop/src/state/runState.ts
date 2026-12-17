@@ -26,6 +26,7 @@ export const FORCE_STOP_MS = 10_000;
 export interface LocalRun {
   id: string;
   running: boolean;
+  hasPermissions?: boolean;
   /** When the running turn began; unknown reads as old enough. */
   startedAt?: number;
 }
@@ -77,7 +78,12 @@ export function reconcileRuns(
     if (entry.status === undefined && entry.execution === undefined) continue;
     const mine = known.get(entry.id);
     const busy = engineBusy(entry.execution ?? entry.status);
-    if (mine?.running && entry.execution !== undefined && !engineBusy(entry.execution)) {
+    if (
+      mine?.running &&
+      (entry.execution !== undefined
+        ? !engineBusy(entry.execution)
+        : entry.status === "idle" && !mine.hasPermissions)
+    ) {
       const age = mine.startedAt === undefined ? Infinity : now - mine.startedAt;
       if (age < DRIFT_GRACE_MS) continue;
       const count = (reads.stale[entry.id] ?? 0) + 1;

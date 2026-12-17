@@ -21,6 +21,18 @@ let driftReads: DriftReads = noDrift;
 const remoteDrift = new Map<string, DriftReads>();
 const observed = new Map<string, { turn: ThreadState["turn"]; permissions: ThreadState["permissions"] }>();
 
+export function pruneRunObservations(
+  observations: typeof observed,
+  host: string,
+  stale: DriftReads["stale"],
+  threads: AppState["threads"],
+): void {
+  for (const id of observations.keys()) {
+    if (!threads[id] || ((host ? splitThreadKey(id).host === host : !isRemoteThread(id)) && !stale[id]))
+      observations.delete(id);
+  }
+}
+
 /**
  * Compares one read of this computer's thread list with the window's own `running` flags
  * (state/runState.ts). A turn the window still shows running after the engine called its thread
@@ -49,10 +61,10 @@ export function reconcileRunState(
       const previous = observed.get(t.id);
       if (previous && (previous.turn !== t.turn || previous.permissions !== t.permissions))
         delete reads.stale[t.id];
-      observed.set(t.id, { turn: t.turn, permissions: t.permissions });
       return {
         id: t.id,
         running: isRunning(t) || t.permissions.length > 0,
+        hasPermissions: t.permissions.length > 0,
         startedAt: t.turn?.startedAt ?? t.permissions[0]?.at,
       };
     });
@@ -65,6 +77,11 @@ export function reconcileRunState(
     reads,
     Date.now(),
   );
+  pruneRunObservations(observed, host, result.reads.stale, state.threads);
+  for (const id of Object.keys(result.reads.stale)) {
+    const thread = state.threads[id];
+    if (thread) observed.set(id, { turn: thread.turn, permissions: thread.permissions });
+  }
   if (host) remoteDrift.set(host, result.reads);
   else driftReads = result.reads;
   const adopted = new Set(result.adopt);
