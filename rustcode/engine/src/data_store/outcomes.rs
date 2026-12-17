@@ -479,4 +479,57 @@ mod outcome_since_tests {
         assert_eq!(recent.rows[0]["merged"], 1);
         assert!(pull_request_outcomes_since_at(&path, Some("not-a-day")).is_err());
     }
+
+    #[test]
+    fn thread_delivery_keeps_ambiguous_work_out_of_model_comparisons() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open(&dir.path().join(DATA_FILE)).unwrap();
+        db.execute_batch(
+        "INSERT INTO turns (thread_id, started_at, harness, model, effort, status, cost_usd, error_kind)
+         VALUES ('solo','1','codex','m','high','completed',0,NULL),
+                ('mixed','1','codex','m','low','failed',2,'rate_limited'),
+                ('mixed','2','codex','m','high','completed',NULL,NULL),
+                ('many','1','codex','m','low','completed',1,NULL),
+                ('shared','1','codex','m','low','completed',1,NULL);
+         INSERT INTO thread_outcomes (thread_id,repo,pr_number,state,first_seen_at,updated_at)
+         VALUES ('solo','a/b',1,'merged','1','2'), ('mixed','a/b',2,'merged','1','2'),
+                ('many','a/b',3,'merged','1','2'), ('many','a/b',4,'merged','1','2'),
+                ('shared','A/B',4,'merged','1','2');",
+    ).unwrap();
+        let counts: (i64, i64, i64, i64, i64) = db
+            .query_row(
+                "SELECT COUNT(*), COUNT(pr_number), SUM(turns), SUM(recorded_rate_limits),
+                COUNT(reported_cost_usd) FROM thread_delivery",
+                [],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
+            )
+            .unwrap();
+        assert_eq!(counts, (4, 2, 5, 1, 3));
+        let only: String = db
+            .query_row(
+                "SELECT group_concat(thread_id) FROM thread_delivery
+         WHERE state = 'merged' AND effort IS NOT NULL AND reported_cost_usd = 0",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(only, "solo");
+        let mixed: bool = db
+            .query_row(
+                "SELECT effort IS NULL AND reported_cost_usd IS NULL AND turns_without_cost = 1
+         FROM thread_delivery WHERE thread_id = 'mixed'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(mixed);
+    }
 }

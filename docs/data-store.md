@@ -49,6 +49,7 @@ payload only when the user turns payload capture on ("Captured payloads").
 | `computer_use_actions_daily` | (migration 20) a view over `computer_use.action` events: `day`, `tool`, `app`, `actions`, `failures`, `mean_action_ms`, `max_action_ms`, `mean_after_ms`, `max_after_ms` (the screenshot after the action), for desktop control latency ([computer-use.md](computer-use.md)) |
 | `turn_latency_daily` | a view over `turns`: turn count, mean wall, first-token, model, tool and context values per day, harness and model |
 | `thread_outcomes` | (migration 16) one row per thread and linked pull request: `thread_id`, `repo` (`owner/name`), `pr_number`, `url`, `title`, `state` (`open`, `closed`, `merged`), `first_seen_at`, `updated_at`, `merged_at`, `closed_at`, `closed_unmerged`, `ci_failures`, `fix_rounds`, `reverted`, `reverted_by`, `head`, `failed_head`; see "Pull request outcomes" |
+| `thread_delivery` | one row per thread with turns, recorded model and effort when consistent, complete reported totals, and PR outcomes for unambiguous one-to-one links |
 | `pr_outcomes_by_model` | a view over `thread_outcomes` and `turns`: per harness and model, pull requests, merged, closed unmerged, still open, `merge_share`, `avg_ci_failures`, `avg_fix_rounds`, reverted, summed tokens and cost, and `cost_per_merged_pr`, `tokens_per_merged_pr`, `input_tokens_per_merged_pr`, `output_tokens_per_merged_pr` |
 | `thread_links` | one row per link between two threads: `id`, `orchestrator`, `target`, `state`, `started_at`, `settled_at`, `harness`, `files_changed`, and `body`, the whole link record as JSON |
 | `orchestration_state` | `key`, `body`: the rest of the link book, under `grants`, `counters` and `fanOuts` |
@@ -308,6 +309,33 @@ for each.
 Cost is only what the harness reported. Codex reports none, so its
 `cost_per_merged_pr` is blank; RustCode never writes an estimate into
 `cost_usd`.
+
+For a narrower comparison, use `thread_delivery` with `rc data query` or MCP
+`query_data`. This example groups whole threads by first turn date, raw
+harness model and effort. It counts a merged PR as a delivery outcome.
+A completed turn alone does not establish that the task succeeded.
+
+```sql
+SELECT harness, model, effort, COUNT(*) AS decided,
+       SUM(state = 'merged') AS merged, SUM(recorded_rate_limits) AS interruptions,
+       SUM(turns_without_cost) AS missing_costs,
+       CASE WHEN COUNT(reported_cost_usd) = COUNT(*)
+            THEN SUM(reported_cost_usd) * 1.0 / NULLIF(SUM(state = 'merged'), 0)
+       END AS reported_usd_per_merge
+FROM thread_delivery
+WHERE first_turn >= '2026-11-01' AND first_turn < '2026-12-01'
+  AND harness IS NOT NULL AND model IS NOT NULL AND effort IS NOT NULL
+  AND state IN ('merged', 'closed')
+GROUP BY harness, model, effort
+```
+
+PR fields are blank for threads without a PR, threads with several PRs,
+and PRs linked to several threads. Each mixed or missing grouping field
+is NULL. Each cost, token or duration total is NULL if any turn lacks
+that measure. Turn milliseconds can overlap. Interruptions count only
+recorded rate-limit errors. The ratio includes closed attempts and uses
+harness-reported costs, which may differ from actual charges. Filter by
+`thread_id` for a selected set of comparable tasks.
 
 To compare harnesses anyway, opt in to an estimate with a price file you
 keep (#3934): `rc usage --pull-requests --prices prices.toml`. The
