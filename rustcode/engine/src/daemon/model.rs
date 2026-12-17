@@ -292,6 +292,12 @@ pub struct JobRecord {
     /// Number of consecutive failure-pause auto-retries scheduled since the last success or manual resume.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub auto_retry_count: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned_memory: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggest_improvements: Option<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runbook_history: Vec<String>,
 }
 
 impl JobRecord {
@@ -299,6 +305,11 @@ impl JobRecord {
         if self.id.trim().is_empty() || self.name.trim().is_empty() {
             return Err(DaemonError::InvalidInput(
                 "job id and name must not be empty".into(),
+            ));
+        }
+        if self.pinned_memory.as_ref().is_some_and(|s| s.len() > 8192) {
+            return Err(DaemonError::InvalidInput(
+                "memory must fit in 8192 bytes".into(),
             ));
         }
         self.schedule.validate()

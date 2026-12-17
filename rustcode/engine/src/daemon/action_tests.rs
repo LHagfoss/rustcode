@@ -328,6 +328,9 @@ fn context(action: JobAction) -> JobRunContext {
             priority: None,
             auto_retry_at: None,
             auto_retry_count: 0,
+            pinned_memory: None,
+            suggest_improvements: None,
+            runbook_history: Vec::new(),
         },
         run: JobRunRecord {
             id: "run-4".into(),
@@ -986,6 +989,24 @@ async fn a_loop_run_reaches_the_backend_titled_with_the_loops_name() {
     assert_eq!(calls[0].1, "CI watch");
 }
 
+#[tokio::test]
+async fn pinned_memory_and_suggestion_request_reach_the_runbook() {
+    let (executor, backend) = executor(vec![success(json!({"thread_id":"t-1"}))]);
+    let mut run = context(loop_action());
+    run.job.pinned_memory = Some("Use Bun".into());
+    run.job.suggest_improvements = Some(true);
+    assert!(matches!(
+        executor.execute(run).await,
+        RunOutcome::Succeeded { .. }
+    ));
+    let calls = backend.calls.lock().unwrap();
+    let JobAction::Loop { prompt, .. } = &calls[0].0 else {
+        panic!("expected a loop")
+    };
+    assert!(prompt.contains("Use Bun"));
+    assert!(prompt.contains("Runbook suggestion:"));
+}
+
 #[test]
 fn a_loop_run_records_its_thread_and_skip_reason() {
     use crate::orchestration::local_threads::{LoopRunEnd, VerdictKind};
@@ -995,6 +1016,7 @@ fn a_loop_run_records_its_thread_and_skip_reason() {
         verdict: None,
         outcome: None,
         note: None,
+        suggestion: None,
     }) {
         RunOutcome::Succeeded { output, .. } => {
             assert_eq!(output.as_deref(), Some(r#"{"thread_id":"t-1"}"#));
@@ -1006,6 +1028,7 @@ fn a_loop_run_records_its_thread_and_skip_reason() {
         quiet: false,
         verdict: Some("CI broke on main: test_x fails.".into()),
         outcome: Some(VerdictKind::Attention),
+        suggestion: Some("Skip retries".into()),
         note: Some("checked main CI; test_x fails".into()),
     }) {
         RunOutcome::Succeeded { summary, output } => {
@@ -1016,6 +1039,7 @@ fn a_loop_run_records_its_thread_and_skip_reason() {
                 json!({
                     "thread_id": "t-5",
                     "note": "checked main CI; test_x fails",
+                    "suggestion": "Skip retries",
                     "outcome": "attention",
                     "verdict": "CI broke on main: test_x fails."
                 })
@@ -1029,6 +1053,7 @@ fn a_loop_run_records_its_thread_and_skip_reason() {
         verdict: Some("daily-dev MCP is not connected".into()),
         outcome: Some(VerdictKind::Blocked),
         note: None,
+        suggestion: None,
     }) {
         RunOutcome::Succeeded { summary, output } => {
             assert_eq!(summary, "daily-dev MCP is not connected");
@@ -1050,6 +1075,7 @@ fn a_loop_run_records_its_thread_and_skip_reason() {
         verdict: None,
         outcome: None,
         note: None,
+        suggestion: None,
     }) {
         RunOutcome::Succeeded { summary, output } => {
             assert!(summary.contains("nothing"));

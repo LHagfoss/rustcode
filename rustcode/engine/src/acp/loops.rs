@@ -62,6 +62,10 @@ pub(crate) struct LoopsSaveRequest {
     pub workspace: String,
     #[serde(default)]
     pub prompt: String,
+    #[serde(default)]
+    pub pinned_memory: Option<String>,
+    #[serde(default)]
+    pub suggest_improvements: Option<bool>,
     /// A workflow job: run `.rustcode/workflows/<workflow>.js` instead of
     /// a prompt (#4443).
     #[serde(default)]
@@ -215,7 +219,7 @@ pub(super) fn run_json_with_usage(run: &JobRunRecord, usage: Option<&ThreadRunUs
         "runId": output.get("run_id"),
         "workflowStatus": output.get("status"),
         "verdict": output.get("verdict"),
-        "note": output.get("note"),
+        "note": output.get("note"), "suggestion":output.get("suggestion"),
         "outcome": output.get("outcome"),
         "quiet": output.get("quiet").and_then(Value::as_bool).unwrap_or(false),
         "silent": output.get("silent").and_then(Value::as_bool).unwrap_or(false),
@@ -274,7 +278,7 @@ pub(crate) fn loop_json_with_usage(
         "paused": job.paused,
         "schedule": job.schedule,
         "workspace": workspace,
-        "prompt": prompt,
+        "prompt": prompt, "pinnedMemory":job.pinned_memory,"suggestImprovements":job.suggest_improvements.unwrap_or(false),"runbookHistory":job.runbook_history,
         "harness": harness,
         "account": account,
         "model": model,
@@ -557,6 +561,8 @@ pub(crate) fn job_from(
         None,
     )
     .map_err(|error| error.message)?;
+    job.pinned_memory = request.pinned_memory;
+    job.suggest_improvements = request.suggest_improvements;
     job.priority = request.priority.map(|p| p.clamp(1, 4));
     Ok(job)
 }
@@ -838,6 +844,8 @@ pub(crate) async fn patch(
             )
         };
         let request = LoopsSaveRequest {
+            pinned_memory: None,
+            suggest_improvements: None,
             id: Some(id.to_owned()),
             workflow: None,
             args: serde_json::Value::Null,
@@ -933,6 +941,8 @@ mod tests {
 
     fn request(workspace: &str) -> LoopsSaveRequest {
         LoopsSaveRequest {
+            pinned_memory: None,
+            suggest_improvements: None,
             id: None,
             workflow: None,
             args: serde_json::Value::Null,

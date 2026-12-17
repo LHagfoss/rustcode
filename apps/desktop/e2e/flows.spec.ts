@@ -33,6 +33,30 @@ test("opens Autopilots with expandable activity, paused group, and priority grou
   await expect(page.getByRole("dialog").getByLabel("Time", { exact: true })).toHaveValue("09:00");
 });
 
+test("reviews an autopilot suggestion and restores a previous runbook as a draft", async ({ page }) => {
+  await sidebar(page)
+    .getByRole("button", { name: /^Autopilots/ })
+    .click();
+  await page.getByRole("button", { name: "CI watch", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const runbook = dialog.getByRole("textbox", { name: "Runbook" });
+  const original = await runbook.inputValue();
+  await dialog.getByRole("radio", { name: "Memory" }).click();
+  await dialog.getByRole("button", { name: "Pin", exact: true }).first().click();
+  await expect(dialog.getByLabel("Pinned memory")).toHaveValue(/Checked runs/);
+  const changes = dialog.getByRole("radio", { name: /Improvements/ });
+  await changes.click();
+  await dialog.getByText("Review in runbook").click();
+  await expect(runbook).toHaveValue(/Group repeated failures/);
+  await dialog.getByRole("button", { name: /^Save/ }).click();
+  await expect(dialog.getByText("Saved", { exact: true })).toBeVisible();
+  await changes.click();
+  await dialog.getByText("Most recent version").click();
+  await dialog.getByText("Restore as draft").first().click();
+  await expect(runbook).toHaveValue(original);
+  await expect(dialog.getByText("Unsaved changes")).toBeVisible();
+});
+
 test("answers a question from Needs you", async ({ page }) => {
   await page.keyboard.press("Meta+Shift+I");
   const main = page.locator("main");

@@ -268,6 +268,7 @@ pub(crate) async fn run_loop_thread(
                 verdict,
                 outcome,
                 note,
+                suggestion: reply.as_deref().and_then(super::memory::last_suggestion),
             }
         }
         Ok(other) => LoopRunEnd::Failed {
