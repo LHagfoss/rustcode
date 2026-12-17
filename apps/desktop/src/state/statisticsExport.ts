@@ -1,5 +1,6 @@
 import type { UsageReport } from "../acp/rustcode";
 import { toCsv } from "../lib/markdownTable";
+import { PAGE_FRESH_MS } from "./pageCache";
 import type { StatsPeriod } from "./period";
 
 export interface ComparisonExportContext {
@@ -11,6 +12,14 @@ export interface ComparisonExportContext {
   exportedAt: string;
 }
 
+export function responseTimes(received: UsageReport["received"], now: number) {
+  return (received ?? []).map(({ host, at }) => ({
+    machine: host || "This computer",
+    received_at: at === null ? null : new Date(at).toISOString(),
+    stale: at === null || !Number.isFinite(now) ? null : now - at >= PAGE_FRESH_MS,
+  }));
+}
+
 export function comparisonExport(report: UsageReport, context: ComparisonExportContext) {
   return {
     version: 1,
@@ -20,7 +29,7 @@ export function comparisonExport(report: UsageReport, context: ComparisonExportC
     utc_offset_minutes: context.utcOffsetMinutes,
     machine_scope: context.scope,
     coverage: context.coverage ?? "No unavailable machines reported",
-    freshness: "Read time not recorded",
+    freshness: responseTimes(report.received, Date.parse(context.exportedAt)),
     exported_at: context.exportedAt,
     truncated: report.truncated,
     catalog_dates: (report.priceCatalogs ?? []).map((catalog) => ({
@@ -55,7 +64,11 @@ export function comparisonExport(report: UsageReport, context: ComparisonExportC
 
 export function comparisonCsv(report: ReturnType<typeof comparisonExport>): string {
   const { rows, catalog_dates, ...metadata } = report;
-  const flattened = { ...metadata, catalog_dates: JSON.stringify(catalog_dates) };
+  const flattened = {
+    ...metadata,
+    freshness: JSON.stringify(metadata.freshness),
+    catalog_dates: JSON.stringify(catalog_dates),
+  };
   const fields = [
     "harness",
     "model",

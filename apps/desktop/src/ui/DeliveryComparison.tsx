@@ -4,7 +4,7 @@ import { Method } from "../acp/types";
 import { toCsv } from "../lib/markdownTable";
 import { coverageLine } from "../state/fleetUsage";
 import { formatCost } from "../state/pricing";
-import { type ComparisonExportContext, comparisonCell } from "../state/statisticsExport";
+import { type ComparisonExportContext, comparisonCell, responseTimes } from "../state/statisticsExport";
 import { type FleetGap, Loading, Row, Select, useEngineData } from "./settingsKit";
 
 export function deliverySql(since: string | undefined, offset: number, tag = "") {
@@ -53,7 +53,13 @@ export function parseDelivery(value: Json) {
       reported_usd_per_merge: num(r?.reported_usd_per_merge) ?? null,
     };
   });
-  return { rows, truncated: data?.truncated === true, covered: [""], missing: [] as FleetGap[] };
+  return {
+    rows,
+    received: [{ host: "", at: Date.now() }],
+    truncated: data?.truncated === true,
+    covered: [""],
+    missing: [] as FleetGap[],
+  };
 }
 type Report = ReturnType<typeof parseDelivery>;
 export function combineDelivery(parts: { host: string; data: Report }[], missing: FleetGap[]): Report {
@@ -61,6 +67,7 @@ export function combineDelivery(parts: { host: string; data: Report }[], missing
     rows: parts.flatMap(({ host, data }) =>
       data.rows.map((r) => ({ ...r, machine: host || "This computer" })),
     ),
+    received: parts.flatMap(({ host, data }) => data.received.map(({ at }) => ({ host, at }))),
     covered: parts.map((p) => p.host),
     missing,
     truncated: parts.some((p) => p.data.truncated),
@@ -124,6 +131,7 @@ export function deliveryText(
   format: "csv" | "json",
   tag = "",
 ) {
+  const freshness = responseTimes(data.received, Date.parse(context.exportedAt));
   const metadata = {
     version: 1,
     view: "delivery",
@@ -136,10 +144,10 @@ export function deliveryText(
     covered: JSON.stringify(data.covered),
     truncated: data.truncated,
     exported_at: context.exportedAt,
-    freshness: "Read time not recorded",
+    freshness: JSON.stringify(freshness),
   };
   if (format === "json")
-    return JSON.stringify({ ...metadata, covered: data.covered, rows: data.rows }, null, 2);
+    return JSON.stringify({ ...metadata, freshness, covered: data.covered, rows: data.rows }, null, 2);
   return toCsv({
     header: [...Object.keys(metadata), ...Object.keys(data.rows[0] ?? {})],
     rows: data.rows.map((r) => [...Object.values(metadata), ...Object.values(r)].map(comparisonCell)),

@@ -125,6 +125,7 @@ describe("mergeUsageReports", () => {
       {
         host: "",
         report: report("model_effort", [priced], {
+          received: [{ host: "", at: 12 }],
           priceCatalogs: [{ host: "", source: "list", asOf: "2026-01-01" }],
         }),
       },
@@ -134,6 +135,10 @@ describe("mergeUsageReports", () => {
     expect(merged.rows[0]?.apiPricedTurns).toBe(2);
     expect(merged.rows[0]?.turns).toBe(3);
     expect(merged.rows[0]?.apiCounterGaps).toBeUndefined();
+    expect(merged.received).toEqual([
+      { host: "", at: 12 },
+      { host: "vps", at: null },
+    ]);
     expect(merged.priceCatalogs).toEqual([{ host: "", source: "list", asOf: "2026-01-01" }]);
   });
 

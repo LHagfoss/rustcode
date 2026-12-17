@@ -53,7 +53,7 @@ test("delivery exports keep machines separate, preserve zero and omit extra fiel
   const report = combineDelivery(
     [
       { host: "", data },
-      { host: "peer", data },
+      { host: "peer", data: { ...data, received: [{ host: "", at: 1000 }] } },
     ],
     [{ host: "offline", reason: "timeout" }],
   );
@@ -64,9 +64,15 @@ test("delivery exports keep machines separate, preserve zero and omit extra fiel
     utcOffsetMinutes: 0,
     scope: "All machines",
     coverage: "offline unavailable",
-    exportedAt: "now",
+    exportedAt: new Date(2000).toISOString(),
   };
   const json = JSON.parse(deliveryText(report, context, "json"));
+  expect(json.freshness[1]).toEqual({
+    machine: "peer",
+    received_at: new Date(1000).toISOString(),
+    stale: false,
+  });
+  expect(json.freshness).toHaveLength(2);
   expect(json.task_tag).toBeNull();
   expect(JSON.parse(deliveryText(report, context, "json", "optimization")).task_tag).toBe("optimization");
   expect(deliveryText(report, context, "csv", "=tag")).toContain("'=tag");
@@ -74,6 +80,7 @@ test("delivery exports keep machines separate, preserve zero and omit extra fiel
   expect(json.rows[0].reported_usd_per_merge).toBe(0);
   expect(json.truncated).toBe(true);
   const csv = deliveryText(report, context, "csv");
+  expect(csv).toContain(new Date(1000).toISOString());
   expect(csv).toContain("'=formula");
   expect(csv).toContain("offline unavailable");
   expect(csv).not.toContain("private");
