@@ -13,6 +13,7 @@ import {
   OPEN_IMAGE_SCRIPT,
 } from "./bootstrap";
 import { GITHUB_CHIP_SCRIPT, ICON_CSS } from "./icons";
+import { INTERACTION_CSS, INTERACTION_SCRIPT } from "./interactions";
 import { KIT_SCRIPT } from "./kit";
 import { LIVE_RUNTIME } from "./live";
 import { stripEmptyTags } from "./parse";
@@ -311,6 +312,7 @@ details > summary:hover::before { border-color: var(--rc-text); }
 :is(.rc-details, .rc-sources) > :not(summary) { margin-bottom: 8px; }
 .rc-tree .rc-details { border-bottom: 0; }
 .rc-tree .rc-details > :not(summary) { margin: 0 0 0 5px; padding-left: 12px; border-left: 1px solid var(--rc-separator); }
+${INTERACTION_CSS}
 .rc-sources { border-bottom: 0; font-size: var(--rc-text-size-sm); }
 .rc-sources > summary { width: fit-content; gap: 6px; padding: 3px 10px 3px 8px; font-weight: 500; color: var(--rc-muted);
   background: var(--rc-surface); border-radius: var(--rc-radius-pill); transition: color 120ms ease-out, background-color 120ms ease-out; }
@@ -671,7 +673,7 @@ export function runtimeScript(token: string, theme: PageTheme): string {
   };
   // The kit's behaviour, so a view needs no script for it (docs/smart-ui.md).
   const own = (group, selector) => Array.from(group.querySelectorAll(selector)).filter((el) => el.closest(".rc-tabs") === group);
-${KIT_SCRIPT}${GITHUB_CHIP_SCRIPT}
+${KIT_SCRIPT}${GITHUB_CHIP_SCRIPT}${INTERACTION_SCRIPT}
   // A sortable table sorts a column in place, then says which way in aria-sort.
   const sortTable = (table, index) => {
     const head = table.tHead;
@@ -851,6 +853,7 @@ ${KIT_SCRIPT}${GITHUB_CHIP_SCRIPT}
   // a sortable table's headings, and an inline sparkline for data-values.
   // Idempotent, so a streamed fragment can be set up again as it grows.
   const kit = () => {
+    rcInteractions();
     for (const group of document.querySelectorAll(".rc-tabs")) {
       const first = own(group, "[data-rc-tab]")[0];
       if (first) selectTab(group, first.getAttribute("data-rc-tab"), false);
@@ -1023,6 +1026,10 @@ ${KIT_SCRIPT}${GITHUB_CHIP_SCRIPT}
           summary.append(count);
         }
         count.textContent = String(total);
+        const sites = new Set(Array.from(links, link => rcHost(link.getAttribute("href"))).filter(Boolean));
+        if (sites.size) {
+          summary.dataset.sites = Array.from(sites).slice(0, 2).join(" · ") + (sites.size > 2 ? " …" : "");
+        } else summary.removeAttribute("data-sites");
       }
       for (const link of links) {
         if (link.nextElementSibling && link.nextElementSibling.classList.contains("rc-sources-host")) continue;
