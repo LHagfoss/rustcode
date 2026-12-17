@@ -96,6 +96,7 @@ async fn scheduled_job_executes_and_history_survives_restart() {
         auto_retry_count: 0,
         pinned_memory: None,
         suggest_improvements: None,
+        results: None,
         runbook_history: Vec::new(),
         next_due_at: now,
         schedule_revision: 1,

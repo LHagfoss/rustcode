@@ -32,6 +32,11 @@ test("opens Autopilots with expandable activity, paused group, and priority grou
   await expect(page.getByRole("textbox", { name: "Runbook" })).toBeVisible();
   await expect(page.getByRole("dialog").getByLabel("Time", { exact: true })).toHaveValue("09:00");
   const dialog = page.getByRole("dialog");
+  const results = dialog.getByRole("radiogroup", { name: "Results" });
+  await results.getByRole("radio", { name: "History" }).click();
+  await expect(dialog.getByText(/Archive completed threads/)).toBeVisible();
+  await results.getByRole("radio", { name: "Keep all" }).click();
+  await expect(dialog.getByText(/Keep every new thread/)).toBeVisible();
   await dialog.getByText("Add schedule", { exact: true }).click();
   await expect(dialog.getByLabel("Time", { exact: true })).toHaveValue("17:00");
   const extra = dialog.getByRole("switch", { name: "Enable schedule 2" });

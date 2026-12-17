@@ -397,6 +397,14 @@ impl JobStore {
                 job.suggest_improvements = edit.suggest_improvements;
             }
         }
+        job.results = match &edit.action {
+            JobAction::Loop {
+                thread_id: None,
+                machine: None,
+                ..
+            } => edit.results.or(job.results),
+            _ => None,
+        };
         job.name = edit.name;
         job.schedule = edit.schedule;
         job.action = edit.action;
@@ -978,6 +986,7 @@ mod tests {
             auto_retry_count: 0,
             pinned_memory: None,
             suggest_improvements: None,
+            results: None,
             runbook_history: Vec::new(),
         }
     }

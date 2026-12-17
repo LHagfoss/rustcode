@@ -87,6 +87,7 @@ pub(crate) async fn run_workflow_thread(
         read_only: false,
         thread_id: None,
         memory: Vec::new(),
+        results: Default::default(),
     };
     let thread_id = match start_job_thread(&engine, &thread, &cancellation).await {
         Ok((thread_id, _)) => thread_id,

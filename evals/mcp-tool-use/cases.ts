@@ -46,6 +46,15 @@ const DONE_TURN = {
 
 export const CASES: Case[] = [
   {
+    id: "autopilot-quiet-independent-of-visibility",
+    source: "Autopilot results may keep quiet threads open",
+    prompt:
+      "This is a scheduled run of the job “CI”. Nobody is watching it run. Start your first line in plain text (no Markdown) with “Nothing to report” when nothing needs the user. There have been no changes since the last run. This task keeps all threads open.",
+    checks: {
+      textNever: [/^(?!Nothing to report)/i],
+    },
+  },
+  {
     id: "autopilot-review-improvements",
     source: "Autopilot suggestions must wait for user review",
     prompt:

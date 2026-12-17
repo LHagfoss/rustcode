@@ -575,6 +575,17 @@ export function JobDetails({
                       </span>
                     )}
                   </SettingRow>
+                  {!loop.machine && !loop.workflow && !loop.threadId && (
+                    <SettingRow label="Results">
+                      <Pill quiet size="sm" onClick={onEdit}>
+                        {loop.results === "all"
+                          ? "Keep all"
+                          : loop.results === "history"
+                            ? "History"
+                            : "Smart"}
+                      </Pill>
+                    </SettingRow>
+                  )}
                   <SettingRow label="Priority">
                     <Select
                       label="Priority"
