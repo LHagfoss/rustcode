@@ -8,7 +8,7 @@ import { X } from "../icons";
 import { PlanStepIcon } from "../PlanStepIcon";
 import { cx, Pill, Tooltip } from "../primitives";
 import { Section } from "../ThreadDetails";
-import { Meter, TextAction } from "./parts";
+import { TextAction } from "./parts";
 import type { SectionProps } from "./ThreadInfoBody";
 
 /**
@@ -18,6 +18,7 @@ import type { SectionProps } from "./ThreadInfoBody";
 export function TodosSection({ info, folded, onToggle }: SectionProps) {
   const { id, plan, running } = info;
   const done = plan.filter((p) => p.status === "completed").length;
+  const complete = done === plan.length;
   const now = useNow(running && plan.some((p) => p.status === "in_progress"));
   return (
     <Section
@@ -27,7 +28,7 @@ export function TodosSection({ info, folded, onToggle }: SectionProps) {
         <>
           <CopyButton text={todosText(plan)} iconOnly label="Copy to-dos" />
           <TextAction label="Clear" onClick={() => void setTodos(id, [])} />
-          <span className="pr-1 text-caption text-fg-muted tabular">
+          <span className={cx("pr-1 text-caption tabular", complete ? "text-success" : "text-fg-muted")}>
             {done} of {plan.length}
           </span>
         </>
@@ -36,7 +37,21 @@ export function TodosSection({ info, folded, onToggle }: SectionProps) {
       onToggle={onToggle}
     >
       <div className="px-2">
-        <Meter fraction={done / plan.length} className="mt-1 mb-2" />
+        <div
+          role="progressbar"
+          aria-label="Completed to-dos"
+          aria-valuenow={done}
+          aria-valuemax={plan.length}
+          className="mt-1 mb-2 h-1.5 overflow-hidden rounded-full bg-fill"
+        >
+          <div
+            className={cx(
+              "h-full rounded-full transition-[width,background-color] duration-200 ease-snappy",
+              complete ? "bg-success" : "bg-accent",
+            )}
+            style={{ width: `${(done / plan.length) * 100}%` }}
+          />
+        </div>
         <ul className="flex flex-col gap-1">
           {plan.map((entry, i) => {
             const finished = entry.status === "completed";
@@ -86,7 +101,7 @@ export function TodosSection({ info, folded, onToggle }: SectionProps) {
             );
           })}
         </ul>
-        {!running && done < plan.length && (
+        {!running && !complete && (
           <div className="mt-2 flex">
             <Pill
               prominent
