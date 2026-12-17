@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { type JsonObject, obj, str } from "../acp/jsonrpc";
 import { RemoteMethod } from "../acp/remote";
 import { Method } from "../acp/types";
+import { connectFailure } from "./machineAccessFailure";
 import { parseConnectOffer } from "./machineConnect";
 import { type Machine, machineName } from "./machines";
 import { refreshRemote } from "./remoteAccess";
@@ -37,16 +38,6 @@ async function waitForConnection(id: string) {
     if (connection || Date.now() > until) return connection;
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-}
-
-/** The plain reason a failed `rc machines connect` gives, from its output. */
-function connectFailure(name: string, output: string): string {
-  if (/unrecognized subcommand/i.test(output))
-    return `RustCode on ${name} is too old to connect back. Update it there, then try again.`;
-  const last = output.trim().split("\n").filter(Boolean).pop();
-  return last
-    ? `${name} could not connect back: ${last}`
-    : `${name} could not connect back to this computer.`;
 }
 
 /**

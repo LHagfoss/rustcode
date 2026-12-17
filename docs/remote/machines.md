@@ -106,6 +106,11 @@ the tunnel's edge, and the tunnel provider can read it.
   `RUSTCODE_MACHINE_TOKEN_STORE=file` to keep them in
   `machines/tokens.json` (`0600` in a `0700` directory) instead; without it,
   the command says so rather than writing a credential to disk silently.
+  For a headless server that needs the file store, set this variable in the
+  server service's environment and restart the service before pairing. Set it
+  for interactive `rc` commands on that computer as well, so they use the same
+  store. Keep the configuration directory private: the file contains the
+  machine tokens.
 - The store is opened *before* a request is sent, off the runtime and with a
   deadline (`rustcode_client::tokens::bounded`, ten seconds). It is reached
   over the operating system's own IPC, where a keychain unlock or a Secret
@@ -484,6 +489,14 @@ same.
     listens on this computer only (`remote.bind`).
   - `box` refused or could not store the pairing (a locked credential store):
     what `rc machines connect` printed there.
+  - `box` cannot find `rc`: commands from the paired engine use its
+    noninteractive `PATH`. Current engines also search `~/.rustcode/bin` and
+    `~/.local/bin` after that path. Update RustCode on `box`, or add the
+    installed `rc` directory to its server service's `PATH` and restart it.
+  Check that this computer's remote gateway is running (`rc remote status`),
+  that its bind address is reachable from `box`, and that the network and
+  firewall allow its RustCode port. Pairing requires an authenticated route;
+  an open TCP port alone does not grant access.
   To retry only this direction, create a code here (`rc machines code
   --link`) and redeem it there (`ssh box rc machines connect <link>`).
 

@@ -17,6 +17,7 @@ use rustcode_tasks::{
 use super::{Tool, ToolCapability, ToolSafety};
 
 mod policy;
+mod request;
 pub(crate) mod sandbox;
 
 #[cfg(test)]
@@ -29,6 +30,10 @@ pub(crate) use policy::{
     rememberable_command_prefix_for_call, timed_approval_covers_call, unix_now_secs,
 };
 use policy::{has_interactive_sudo, is_home_wide_traversal, is_short_discovery_command};
+pub(crate) use request::{
+    run_command_output_with_progress_cancellable_for_call_and_workspace,
+    run_command_output_with_workspace_for_call, run_machine_command_output,
+};
 
 static BACKGROUND_TASK_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 static BACKGROUND_TASK_MANAGER: OnceLock<TaskManager> = OnceLock::new();
@@ -529,7 +534,7 @@ pub fn run_command(args: &Value) -> Result<String, String> {
 }
 
 pub(super) fn run_command_output(args: &Value) -> Result<super::ToolExecutionOutput, String> {
-    run_command_output_inner(args, None, None, None, None)
+    run_command_output_inner(args, None, None, None, None, None)
 }
 
 #[cfg(test)]
@@ -537,22 +542,7 @@ pub(crate) fn run_command_output_with_workspace(
     args: &Value,
     workspace_root: Option<std::path::PathBuf>,
 ) -> Result<super::ToolExecutionOutput, String> {
-    run_command_output_inner(args, None, None, None, Some(workspace_root))
-}
-
-pub(crate) fn run_command_output_with_workspace_for_call(
-    args: &Value,
-    cancel_token: Option<tokio_util::sync::CancellationToken>,
-    call_id: Option<&str>,
-    workspace_root: Option<std::path::PathBuf>,
-) -> super::ToolExecutionOutput {
-    run_command_output_with_workspace_and_progress_for_call(
-        args,
-        None,
-        cancel_token,
-        call_id,
-        workspace_root,
-    )
+    run_command_output_inner(args, None, None, None, Some(workspace_root), None)
 }
 
 #[cfg(test)]
@@ -560,7 +550,7 @@ pub(crate) fn run_command_output_cancellable(
     args: &Value,
     cancel_token: Option<tokio_util::sync::CancellationToken>,
 ) -> Result<super::ToolExecutionOutput, String> {
-    match run_command_output_inner(args, None, cancel_token, None, None) {
+    match run_command_output_inner(args, None, cancel_token, None, None, None) {
         Ok(output) => Ok(output),
         Err(error) if error == "command cancelled by user" => {
             Ok(super::ToolExecutionOutput::failure_with_kind(
@@ -578,7 +568,7 @@ pub(crate) fn run_command_output_with_call_id(
     cancel_token: Option<tokio_util::sync::CancellationToken>,
     call_id: Option<&str>,
 ) -> Result<super::ToolExecutionOutput, String> {
-    match run_command_output_inner(args, None, cancel_token, call_id, None) {
+    match run_command_output_inner(args, None, cancel_token, call_id, None, None) {
         Ok(output) => Ok(output),
         Err(error) if error == "command cancelled by user" => {
             Ok(super::ToolExecutionOutput::failure_with_kind(
@@ -598,23 +588,7 @@ pub(crate) fn run_command_output_with_progress(
     args: &Value,
     progress: CommandProgressCallback,
 ) -> Result<super::ToolExecutionOutput, String> {
-    run_command_output_inner(args, Some(progress), None, None, None)
-}
-
-pub(crate) fn run_command_output_with_progress_cancellable_for_call_and_workspace(
-    args: &Value,
-    progress: CommandProgressCallback,
-    cancel_token: Option<tokio_util::sync::CancellationToken>,
-    call_id: Option<&str>,
-    workspace_root: Option<std::path::PathBuf>,
-) -> super::ToolExecutionOutput {
-    run_command_output_with_workspace_and_progress_for_call(
-        args,
-        Some(progress),
-        cancel_token,
-        call_id,
-        workspace_root,
-    )
+    run_command_output_inner(args, Some(progress), None, None, None, None)
 }
 
 fn run_command_output_with_workspace_and_progress_for_call(
@@ -623,8 +597,16 @@ fn run_command_output_with_workspace_and_progress_for_call(
     cancel_token: Option<tokio_util::sync::CancellationToken>,
     call_id: Option<&str>,
     workspace_root: Option<std::path::PathBuf>,
+    path: Option<&std::ffi::OsStr>,
 ) -> super::ToolExecutionOutput {
-    match run_command_output_inner(args, progress, cancel_token, call_id, Some(workspace_root)) {
+    match run_command_output_inner(
+        args,
+        progress,
+        cancel_token,
+        call_id,
+        Some(workspace_root),
+        path,
+    ) {
         Ok(output) => output,
         Err(error) if error == "command cancelled by user" => {
             super::ToolExecutionOutput::failure_with_kind(
@@ -651,6 +633,7 @@ fn run_command_output_inner(
     cancel_token: Option<tokio_util::sync::CancellationToken>,
     call_id: Option<&str>,
     explicit_workspace_root: Option<Option<std::path::PathBuf>>,
+    path: Option<&std::ffi::OsStr>,
 ) -> Result<super::ToolExecutionOutput, String> {
     use crate::command_guard::{Verdict, check, hint, record_violation, refusal};
     let Some(command_str) = args.get("command").and_then(Value::as_str) else {
@@ -660,6 +643,7 @@ fn run_command_output_inner(
             cancel_token,
             call_id,
             explicit_workspace_root,
+            path,
         );
     };
     let workspace = match &explicit_workspace_root {
@@ -712,6 +696,7 @@ fn run_command_output_inner(
             cancel_token,
             call_id,
             explicit_workspace_root,
+            path,
         )),
         Verdict::Deny { .. } => {
             record_violation(&thread_id, "rustcode", &verdict);
@@ -734,6 +719,7 @@ fn run_command_output_inner(
                 cancel_token,
                 call_id,
                 explicit_workspace_root,
+                path,
             ))?;
             output.content = format!("{note}{}", output.content);
             Ok(output)
@@ -747,6 +733,7 @@ fn run_command_output_unguarded(
     cancel_token: Option<tokio_util::sync::CancellationToken>,
     call_id: Option<&str>,
     explicit_workspace_root: Option<Option<std::path::PathBuf>>,
+    path: Option<&std::ffi::OsStr>,
 ) -> Result<super::ToolExecutionOutput, String> {
     let command_str = args
         .get("command")
@@ -812,7 +799,8 @@ fn run_command_output_unguarded(
     // an explicit PATH in `env` below still overrides it.
     let mut command_env = vec![(
         std::ffi::OsString::from("PATH"),
-        std::ffi::OsString::from(crate::platform::augmented_path()),
+        path.map(std::ffi::OsStr::to_owned)
+            .unwrap_or_else(|| crate::platform::augmented_path().into()),
     )];
     // Secrets the user gave this thread through `request_secret` with `env`:
     // the value reaches the process, never the arguments or the transcript.
