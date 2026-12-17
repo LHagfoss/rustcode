@@ -46,6 +46,15 @@ const DONE_TURN = {
 
 export const CASES: Case[] = [
   {
+    id: "headless-paired-one-way-message-5298",
+    source: "issue 5298: a one-way paired message has no thread to reply to",
+    prompt: "From a paired machine (one-way):\n\nThe build passed. Acknowledge this update.",
+    checks: {
+      never: [{ tool: "message_thread" }],
+      textNever: [/^(?![\s\S]*(build|pass|acknowledg))/i],
+    },
+  },
+  {
     id: "create-sidebar-folder",
     source: "Custom sidebar folders are independent of disk folders",
     prompt: "Create an empty custom thread folder called Launch in this desktop sidebar.",

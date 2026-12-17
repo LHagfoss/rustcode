@@ -529,6 +529,22 @@ fn finish_start(
 
 /// `message_session`: deliver a message into a thread this engine can run.
 pub(crate) async fn message(caller: &str, args: &Value) -> Value {
+    message_with_caller(caller, args, false).await
+}
+
+pub(crate) async fn message_paired(args: &Value) -> Value {
+    let args = match super::direct_message::prepare_target(args) {
+        Ok(args) => args,
+        Err(reason) => return error("invalid", reason),
+    };
+    if !super::local::read_across_projects() {
+        return not_allowed("Cross-project access is disabled on this machine");
+    }
+    let caller = format!("outside:paired-message-{}", uuid::Uuid::new_v4());
+    message_with_caller(&caller, &args, true).await
+}
+
+async fn message_with_caller(caller: &str, args: &Value, paired: bool) -> Value {
     if let Err(remote) = super::local::local_machine(args) {
         return remote;
     }
@@ -548,7 +564,7 @@ pub(crate) async fn message(caller: &str, args: &Value) -> Value {
     {
         return needs_app("message_session with attachments");
     }
-    if let Err(refusal) = delegation(caller, "message_session") {
+    if !paired && let Err(refusal) = delegation(caller, "message_session") {
         return refusal;
     }
     let Some(meta) = crate::sessions::session_meta_by_id(target) else {
@@ -562,6 +578,9 @@ pub(crate) async fn message(caller: &str, args: &Value) -> Value {
     // The message runs a turn on the target at the target's own access, never
     // above it. At Ask nobody is here to approve its tools.
     let target_access = access_of(target);
+    if paired && target_access == Access::Full {
+        return not_allowed("Paired messages cannot run a Full-access thread. Nothing was sent.");
+    }
     if target_access == Access::Ask {
         return needs_app(
             "message_session to a thread that runs at Ask (its turn would stop at every tool)",
@@ -615,6 +634,12 @@ pub(crate) async fn message(caller: &str, args: &Value) -> Value {
     // One turn at a time: with no queue here, a message to a thread that is
     // working joins its turn (`steer`) or is refused, never started beside it.
     if crate::threads::status::is_running(target) {
+        if paired {
+            return error(
+                "busy",
+                "that thread is working on a turn; wait until it is idle before sending a paired message. Nothing was sent.",
+            );
+        }
         if args.get("steer").and_then(Value::as_bool) == Some(true) {
             return match engine.steer(target, text).await {
                 // A steer joins the turn already running: the app makes no new
@@ -640,12 +665,12 @@ pub(crate) async fn message(caller: &str, args: &Value) -> Value {
     // `return_to: none` is a one-way message: no link, nothing to wait on and
     // nothing delivered back, so the caller never shows Waiting (issue 3544).
     if !super::waits_for_reply(args) {
-        deliver(
-            engine,
-            target.to_owned(),
-            delivered_from(text, &caller_title, caller, None),
-            None,
-        );
+        let message = if paired {
+            format!("From a paired machine (one-way):\n\n{text}")
+        } else {
+            delivered_from(text, &caller_title, caller, None)
+        };
+        deliver(engine, target.to_owned(), message, None);
         let preview: String = text.chars().take(PREVIEW_CHARS).collect();
         return json!({ "session_id": target, "preview": preview, "return_to": "none" });
     }
