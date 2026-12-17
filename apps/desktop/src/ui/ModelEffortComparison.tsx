@@ -1,8 +1,11 @@
 import type { UsageReport, UsageRow } from "../acp/rustcode";
+import { saveText } from "../lib/native";
 import { formatCost } from "../state/pricing";
+import { type ComparisonExportContext, comparisonCsv, comparisonExport } from "../state/statisticsExport";
 import { formatDuration } from "../state/threadFormat";
+import { toast } from "../state/toastActions";
 import { tokensLabel } from "./costText";
-import { Group, Row } from "./settingsKit";
+import { Action, Group, Row } from "./settingsKit";
 import { modelName } from "./UsageTable";
 
 function amount(value: number | undefined, missing: number): string {
@@ -36,10 +39,12 @@ export function ModelEffortComparison({
   report,
   names,
   machineNames,
+  exportContext,
 }: {
   report: UsageReport;
   names: Map<string, string>;
   machineNames: Record<string, string>;
+  exportContext: Omit<ComparisonExportContext, "exportedAt">;
 }) {
   const columns = [
     "Input",
@@ -50,9 +55,42 @@ export function ModelEffortComparison({
     "Turn time",
     "Turns",
   ];
+  const save = async (format: "csv" | "json") => {
+    const data = comparisonExport(report, { ...exportContext, exportedAt: new Date().toISOString() });
+    const text = format === "csv" ? comparisonCsv(data) : JSON.stringify(data, null, 2);
+    try {
+      const saved = await saveText(`rustcode-model-comparison.${format}`, text);
+      if (saved) toast("Comparison exported", "success");
+    } catch (error) {
+      toast(
+        `Could not export comparison: ${error instanceof Error ? error.message : String(error)}`,
+        "error",
+      );
+    }
+  };
   return (
     <Group
       title="Model and effort"
+      action={
+        <div className="flex gap-2">
+          <Action
+            aria-label="Export comparison as CSV"
+            size="sm"
+            disabled={!report.rows.length}
+            onClick={() => void save("csv")}
+          >
+            Export CSV
+          </Action>
+          <Action
+            aria-label="Export comparison as JSON"
+            size="sm"
+            disabled={!report.rows.length}
+            onClick={() => void save("json")}
+          >
+            Export JSON
+          </Action>
+        </div>
+      }
       footer={
         <>
           <p>

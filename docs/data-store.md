@@ -847,7 +847,11 @@ unpriced turns as partial. It is not billed spend. Input and cached input can
 overlap depending on the harness. A partial value excludes turns missing
 that field; a missing value is not zero. The cost is not necessarily a bill,
 and concurrent turn durations can overlap. Account quota observations and
-completed tasks cannot be attributed to these model rows.
+completed tasks cannot be attributed to these model rows. The Compare view can
+export its displayed groups as CSV or JSON, with the selected period, machine
+scope, coverage, catalog dates, missing counts and truncation. Freshness of the
+underlying read is not recorded. Exports omit prompts, source content and the
+catalog source text. CSV prefixes spreadsheet formula-like text with an apostrophe.
 
 `thread_id` (also `rc usage --thread ID`) applies to both the usage rows and their sections before aggregation. Filtered requests do not return delivery, which is recorded on a thread rather than an individual turn. A paired reader rejects a response that does not confirm the requested thread, including from an older peer.
 
