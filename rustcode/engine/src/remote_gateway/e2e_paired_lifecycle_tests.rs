@@ -154,12 +154,14 @@ async fn remote_acp_deny_and_revoke_close_open_relays() {
         device.send(json!({"type":"acp_open"})).await;
         assert_eq!(device.read().await.unwrap()["type"], "acp_opened");
         let id = host.lifecycle.devices().unwrap()[0].id.clone();
-        if revoke {
+        let expected = if revoke {
             host.lifecycle.revoke(&id).await.unwrap();
+            "revoked"
         } else {
             host.lifecycle.set_acp(&id, false).await.unwrap();
-        }
-        assert_eq!(device.read().await.unwrap()["code"], "revoked");
+            "unauthorized_access"
+        };
+        assert_eq!(device.read().await.unwrap()["code"], expected);
         bounded(server).await.unwrap();
         host.stop_gateway().await;
     }
