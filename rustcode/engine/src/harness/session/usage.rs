@@ -192,12 +192,15 @@ impl ExternalSession {
                 Some(account) => format!("{account}@{native}"),
                 None => native.to_owned(),
             });
+        let cost_observation = usage
+            .as_ref()
+            .and_then(crate::data_store::CostObservation::from_usage);
         let mut cumulative = crate::data_store::SessionUsage {
             tokens: usage
                 .as_ref()
                 .and_then(crate::data_store::totals)
                 .unwrap_or_default(),
-            cost_usd: usage.as_ref().and_then(crate::data_store::cost_usd),
+            cost_usd: cost_observation.as_ref().and_then(|o| o.usd()),
             at: None,
         };
         let mut actual_model = None;
@@ -286,7 +289,7 @@ impl ExternalSession {
                 output_tokens: None,
                 cached_tokens: None,
                 cache_write_tokens: None,
-                cost_usd: None,
+                cost_observation,
                 status: match result {
                     Ok(StopReason::EndTurn) => "completed".to_owned(),
                     Ok(StopReason::Cancelled) => "cancelled".to_owned(),

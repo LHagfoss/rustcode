@@ -651,4 +651,11 @@ pub(super) const MIGRATIONS: &[(i64, &str, &str)] = &[
         "requested_service_tier",
         "ALTER TABLE turns ADD COLUMN requested_service_tier TEXT;",
     ),
+    (
+        26,
+        "observed_session_cost",
+        "ALTER TABLE turns ADD COLUMN observed_cost_amount REAL;
+         ALTER TABLE turns ADD COLUMN observed_cost_currency TEXT;
+         ALTER TABLE turns ADD COLUMN cost_usd_source TEXT;",
+    ),
 ];
