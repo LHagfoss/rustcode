@@ -611,7 +611,7 @@ function snoozeActions(id: string, asleep: number | undefined, now: number): Pal
 export function paletteCenterX(
   panel: { left: number; width: number } | null,
   viewportWidth: number,
-  paletteWidth = 620,
+  paletteWidth = 576,
   margin = 28,
 ): number {
   const fallback = viewportWidth / 2;
