@@ -372,8 +372,8 @@ export function Toaster({
     return () => clearTimeout(timer);
   }, [expiry]);
 
-  // Escape dismisses the front toast, after the field's own handler (a draft
-  // clears, or a turn's stop is armed) and after an open popover or dialog.
+  // Escape dismisses the front toast, after the field's own handler
+  // (which can arm Stop) and after an open popover or dialog.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || aboveToasts() || isImeEvent(e)) return;

@@ -284,7 +284,7 @@ Part of [docs/desktop.md](../desktop.md).
   reason in its log (`_rustcode/session/compactionSkipped`).
   That turn stays in the idle period the compaction spent, so it cannot compact
   and continue again in a loop. It is not a message the user sent: the
-  composer's ↑ does not recall it, and a reloaded thread replays it as the same
+  composer’s Alt+↑ does not recall it, and a reloaded thread replays it as the same
   divider (`state/thread.ts` `CONTINUE_MARK`).
 - **Chat background.** Settings › Appearance › Chat background
   (`ui/ChatBackgroundGroup.tsx`): a picture behind the chat, filling the whole
