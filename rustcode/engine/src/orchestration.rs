@@ -29,6 +29,9 @@ mod data_scope;
 mod direct_harnesses;
 #[cfg(test)]
 mod direct_harnesses_tests;
+mod direct_interrupt;
+#[cfg(test)]
+mod direct_interrupt_tests;
 mod direct_inventory;
 mod direct_projects;
 #[cfg(test)]

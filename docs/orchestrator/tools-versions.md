@@ -438,7 +438,11 @@ machine network (design §8, linked machines): the desktop app already holds one
 connection per paired machine
 (`state/store.ts` `connectionFor`, #3400), so it executes the call over that
 machine's connection. A headless engine can also read supported inventories,
-thread excerpts and usage over the authenticated paired transport.
+thread excerpts and usage over the authenticated paired transport. An outside
+agent with Threads access and any required approval can interrupt a directly
+paired thread through that transport when the peer grants Threads access and
+both machines allow cross-project access. A lost response leaves the stop's
+outcome uncertain; check the thread before retrying.
 
 For a headless `list_machines(stats: true)`, each machine's `usage` reports a
 live read or a reason it could not be included. `fleet_usage` sums recorded

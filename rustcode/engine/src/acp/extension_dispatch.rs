@@ -10,6 +10,9 @@ pub(super) async fn dispatch_request(
 ) -> Result<(), agent_client_protocol::Error> {
     let (method, params) = message.into_parts();
     match method.as_str() {
+        "_rustcode/paired/interrupt" => {
+            paired_lifecycle::dispatch_interrupt(server, params, responder, connection)
+        }
         "_rustcode/paired/read_thread" => {
             paired_inventory::dispatch_read(params, responder, connection)
         }

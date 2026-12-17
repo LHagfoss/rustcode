@@ -1501,41 +1501,8 @@ async fn remote_acp_idle_peer_closes_server_connection() {
     host.stop_gateway().await;
 }
 
-#[tokio::test]
-async fn remote_acp_deny_and_revoke_close_open_relays() {
-    use tokio::io::AsyncReadExt;
-    for revoke in [false, true] {
-        let mut host = Host::start().await;
-        let run = host.dir.path().join("run");
-        std::fs::create_dir_all(&run).unwrap();
-        let endpoint = run.join("acp-revoke.sock");
-        let listener = tokio::net::UnixListener::bind(&endpoint).unwrap();
-        std::fs::write(
-            run.join("server.json"),
-            serde_json::to_vec(&crate::server::ServerInfo::now(
-                endpoint.to_string_lossy().into(),
-            ))
-            .unwrap(),
-        )
-        .unwrap();
-        let server = tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            assert_eq!(bounded(stream.read(&mut [0; 1])).await.unwrap(), 0);
-        });
-        let mut device = acp_device(&host, "desktop", true).await;
-        device.send(json!({"type":"acp_open"})).await;
-        assert_eq!(device.read().await.unwrap()["type"], "acp_opened");
-        let id = host.lifecycle.devices().unwrap()[0].id.clone();
-        if revoke {
-            host.lifecycle.revoke(&id).await.unwrap();
-        } else {
-            host.lifecycle.set_acp(&id, false).await.unwrap();
-        }
-        assert_eq!(device.read().await.unwrap()["code"], "revoked");
-        bounded(server).await.unwrap();
-        host.stop_gateway().await;
-    }
-}
+#[path = "e2e_paired_lifecycle_tests.rs"]
+mod paired_lifecycle_tests;
 
 #[tokio::test]
 async fn remote_acp_grant_survives_gateway_restart() {
