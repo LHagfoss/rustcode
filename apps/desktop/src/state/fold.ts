@@ -1,6 +1,6 @@
 // Turn folding (docs/design.md, Turn fold):
-// while a turn runs, its replies and the call it makes now show, and each run
-// of finished calls reads as one line ("Read 4 files and ran 2 commands");
+// while a turn runs, the timer shows its activity and the latest reply streams
+// below it;
 // once it ends, its work (thoughts, tool calls, subagents, the replies written
 // between steps) folds under one "Worked for 1m 3s" divider above the final
 // answer. What stays visible: the message you sent, the final answer,
@@ -143,7 +143,7 @@ export function foldEnds(rows: readonly FoldBlockRow[]): Record<string, number> 
 /**
  * Which row the harness is writing into, or -1: the row of the last item the turn appended, while
  * it runs. Taken from the items, not from the last row that holds one, because the rows after a
- * reply disappear into a fold as the turn works (a run of finished calls reads as one line), and a
+ * reply disappear into a fold as the turn works (the timer gathers its activity), and a
  * row index then named that old reply the live row again after every call, fading its words in
  * afresh (ui/Transcript.tsx, lib/reveal.ts).
  */
@@ -325,8 +325,7 @@ function replyFold(
 }
 
 /**
- * The running turn shows as it streams; `groupTools` then folds each run of
- * its finished calls into one line, so what it does now reads on its own.
+ * The running turn keeps individual calls for the activity list.
  */
 function pushLiveTurn(
   items: TranscriptItem[],
@@ -428,7 +427,7 @@ type GroupRow = {
 const CARD_CALLS = new Set([...STARTS_THREADS, "message_session"]);
 
 /** A finished tool call or thought that can fold into its neighbours; a subagent keeps its own row. */
-function groupable(row: FoldRow): row is GroupRow {
+function groupable(row: FoldRow, live = false): row is GroupRow {
   if (!("item" in row)) return false;
   const item = row.item;
   if (item.kind === "notice")
@@ -440,8 +439,39 @@ function groupable(row: FoldRow): row is GroupRow {
     !subagentOf(item) &&
     htmlRenderOf(item) === undefined &&
     !CARD_CALLS.has(orchestrationTool(item.title) ?? "") &&
-    (item.status === "completed" || item.status === "failed")
+    (live || item.status === "completed" || item.status === "failed")
   );
+}
+
+export type LiveActivity = Extract<TranscriptItem, { kind: "thought" | "tool" | "assistant" }>;
+
+function isActivity(item: TranscriptItem, beforeAction: boolean, approval: boolean): item is LiveActivity {
+  if (item.kind === "assistant") return beforeAction;
+  if (item.kind === "thought") return true;
+  return (
+    item.kind === "tool" && item.status !== "failed" && !approval && groupable({ key: item.id, item }, true)
+  );
+}
+
+export function compactLiveSteps<
+  T extends { key: string; item?: TranscriptItem; inFold?: string; approval?: unknown },
+>(rows: T[], start: number, expanded: boolean, open: ReadonlySet<string>): LiveActivity[] {
+  const steps: LiveActivity[] = [];
+  const lastAction = rows.findLastIndex(
+    ({ item }) => item && item.kind !== "assistant" && !staysVisible(item),
+  );
+  let write = start;
+  for (let i = start; i < rows.length; i++) {
+    const row = rows[i]!;
+    const item = row.item;
+    if (!row.inFold && item && isActivity(item, i < lastAction, !!rows[i + 1]?.approval)) {
+      steps.push(item);
+      if (!expanded || !open.has(`detail-${item.id}`)) continue;
+    }
+    rows[write++] = row;
+  }
+  rows.length = write;
+  return steps;
 }
 
 /** The tool kinds a row stands for. */
@@ -514,12 +544,12 @@ function activityLabel(kinds: string[], notices: NoticeItem[]): string {
  * stays in view. `open` holds the groups the reader opened; an open group
  * keeps its header above the calls.
  */
-export function groupTools(rows: FoldRow[], open: ReadonlySet<string>): FoldRow[] {
+export function groupTools(rows: FoldRow[], open: ReadonlySet<string>, live = false): FoldRow[] {
   const out: FoldRow[] = [];
   let i = 0;
   while (i < rows.length) {
     const row = rows[i]!;
-    if (!groupable(row)) {
+    if ((live && !row.inFold) || !groupable(row)) {
       out.push(row);
       i++;
       continue;

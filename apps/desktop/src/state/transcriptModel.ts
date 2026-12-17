@@ -146,7 +146,10 @@ export function cachedFoldedRows<TRow extends { key: string; item?: TranscriptIt
   const grouped = collapseRepeats(
     groupStatuses(
       collapseNotices(
-        foldUpdateRuns(groupTools(foldTurns(visible, running, shown, { showTools }), shown), shown) as TRow[],
+        foldUpdateRuns(
+          groupTools(foldTurns(visible, running, shown, { showTools }), shown, running && !searching),
+          shown,
+        ) as TRow[],
       ),
       shown,
     ) as TRow[],

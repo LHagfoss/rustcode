@@ -553,8 +553,8 @@ that change use `tabular`.
   moving anything around it.
 - A row mounts at the size the transcript already reserved for it: `estimateSize`
   is the row's own air (`rowGap`) plus its content, and a measured row keeps
-  both. An estimate that left the gap out, or guessed a live `Working for 12s`
-  at 24px when it draws 35, was corrected a frame after mounting — and a
+  both. An estimate that left the gap out, or guessed a live `Working…`
+  at 24px when it draws 28, was corrected a frame after mounting — and a
   pinned transcript takes that difference back in one step, moving every row
   above it, the message just sent included.
 - A streaming reply's new words fade in once each (`rc-reveal`, 280ms, from
@@ -1251,20 +1251,13 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   `done`), opening to a card with each agent's row. Over the composer,
   the turn's working line reads `2 agents working`, or the one agent's name
   and task.
-- **Turn fold:** while a turn runs, `Working for 12s` heads it under the
-  message that started it (`text-body text-fg-muted` over a
-  `border-border/60` hairline), its replies and the call it makes now
-  stream below, finished calls fold into tool groups, and the foot shows
-  what it does now in `rc-shimmer` when no running row does. When it ends,
-  its work folds under one divider where the work began, above the final
-  answer: `Worked for 1m 3s ›` or `You stopped after 12s`, in the same
-  type over the same hairline, which a divider right above it already draws
-  (so it drops its own). The duration lives here and nowhere else; a red
-  `CircleX` marks only a turn that itself failed, and a step that failed
-  keeps its own count inside. The running header (`Working for 12s`) holds
-  its place for 400ms after a completed turn, settling on a green check and
-  `Worked for 12s` before that divider replaces it; the live line at the foot
-  settles the same way when no reply is under it. A turn that wrote no answer keeps its time in
+- **Turn fold:** a shimmering `Working…` label and elapsed time head the
+  running turn. Its three-row list follows new calls, thoughts and progress
+  replies. Scroll back to review earlier activity, select a step for its
+  details or press the header to collapse the list. Failed calls, approvals
+  and the latest reply stay visible. A completed answer keeps a `Worked`
+  header with the time above it. Open it to review the turn. Stopped or
+  failed turns retain their divider and outcome. A turn that wrote no answer keeps its time in
   the header (`Worked for 4s · 09:55 PM`) and has no footer, since there is
   nothing under it to copy or fork. A turn with no steps folds nothing and
   so has no header, and its duration goes with it: a short direct answer

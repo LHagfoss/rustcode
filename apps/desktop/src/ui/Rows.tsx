@@ -9,7 +9,6 @@ import { displayCommand } from "../lib/command";
 import { openExternal, openPath } from "../lib/native";
 import { observeSize } from "../lib/resize";
 import { type ArgRow, type ToolBody, toolBody } from "../lib/toolBody";
-import { turnFlavor } from "../lib/workingMotion";
 import { messageCollapses, splitImageMarkers, splitSlashCommand } from "../state/compose";
 import { foldLabel, inferToolKind, type ToolGroup, type TurnFold } from "../state/fold";
 import { stateOf } from "../state/host";
@@ -66,7 +65,6 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  CircleCheck,
   CircleX,
   CornerDownRight,
   ExternalLink,
@@ -102,6 +100,7 @@ import {
   Users,
 } from "./iconsExtra";
 import { LinkStateIcon } from "./Links";
+import { WorkingRow } from "./LiveStep";
 import { COMMAND_MARK, CopyButton, Markdown } from "./Markdown";
 import { McpAppSlot } from "./McpAppView";
 import { McpServerMark, McpServerName } from "./McpServerMark";
@@ -119,7 +118,7 @@ import {
   useThreadTargets,
 } from "./ThreadToolTarget";
 import { WorkflowCard } from "./WorkflowRuns";
-import { DotMatrix, WaveText, WaveWord } from "./WorkingIndicator";
+import { WaveWord } from "./WorkingIndicator";
 
 type Item<K extends TranscriptItem["kind"]> = Extract<TranscriptItem, { kind: K }>;
 
@@ -1197,6 +1196,18 @@ export const TurnFoldRow = memo(function TurnFoldRow({
   /** The hairline beside it: dropped when the row above is already a divider. */
   rule?: boolean;
 }) {
+  if (fold.answered && !fold.stopped && !fold.failedTurn) {
+    return (
+      <WorkingRow
+        now={0}
+        done
+        steps={fold.steps}
+        expanded={fold.open}
+        onToggle={() => onToggle(fold.key)}
+        elapsedMs={fold.elapsedMs === undefined ? undefined : Math.max(fold.elapsedMs, 1000)}
+      />
+    );
+  }
   // A turn that only replied has nothing to open: the time alone, over its answer.
   if (!fold.steps)
     return (
@@ -1435,52 +1446,5 @@ export function WaitingRow({ wait }: { wait: Waiting }) {
   );
 }
 
-/**
- * The running turn's header, right under the message that started it:
- */
-export function WorkingRow({
-  startedAt,
-  now,
-  done,
-  elapsedMs,
-  awaitingApproval,
-}: {
-  startedAt?: number;
-  now: number;
-  /** The turn finished: the line settles on a check for a moment instead of vanishing. */
-  done?: boolean;
-  /** The finished turn's own duration, once `turnStartedAt` is gone. */
-  elapsedMs?: number;
-  awaitingApproval?: boolean;
-}) {
-  const elapsed = elapsedMs ?? (startedAt ? Math.max(0, now - startedAt) : undefined);
-  const time = elapsed !== undefined ? formatDuration(Math.floor(elapsed / 1000) * 1000) : undefined;
-  const flavor = turnFlavor(startedAt);
-  return (
-    <div className="flex h-[32px] min-w-0 items-center gap-2 border-border border-b pt-1 pb-2 text-callout font-medium text-fg-muted tabular">
-      {done ? (
-        <>
-          <CircleCheck size={14} className="shrink-0 text-success rc-dot-in" aria-hidden />
-          <span>{time ? `Worked for ${time}` : "Worked"}</span>
-        </>
-      ) : (
-        <span className="flex shrink-0 items-center gap-2" role="status">
-          {!awaitingApproval && (
-            <DotMatrix pattern={flavor.pattern} size={14} cycle tone="spectrum" className="opacity-70" />
-          )}
-          {awaitingApproval ? (
-            "Waiting for approval"
-          ) : (
-            <WaveText
-              text={time ? `Working for ${time}` : "Working"}
-              className="rc-wave-quiet rc-wave-line"
-            />
-          )}
-        </span>
-      )}
-    </div>
-  );
-}
-
 // The diff row lives in its own file now (ui/DiffView.tsx); this keeps its importers.
-export { DiffView };
+export { DiffView, WorkingRow };

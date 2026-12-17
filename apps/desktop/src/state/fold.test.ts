@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   collapseNotices,
   collapseRepeats,
+  compactLiveSteps,
   foldEnds,
   foldLabel,
   foldTurns,
@@ -30,7 +31,11 @@ const thought = (id: string): TranscriptItem => ({
   startedAt: 0,
   done: true,
 });
-const tool = (id: string, status: "completed" | "failed" = "completed", path?: string): TranscriptItem => ({
+const tool = (
+  id: string,
+  status: "completed" | "failed" | "in_progress" = "completed",
+  path?: string,
+): TranscriptItem => ({
   kind: "tool",
   id,
   title: id,
@@ -286,6 +291,43 @@ describe("the running turn", () => {
     tool("b1"),
     tool("b2"),
   ];
+
+  test("only progress before another action enters the timer, leaving errors and answers visible", () => {
+    const rows = groupTools(
+      foldTurns(
+        [...long, reply("last"), thought("done"), tool("now", "in_progress"), reply("answer")],
+        true,
+        new Set(),
+      ),
+      new Set(),
+      true,
+    );
+    const original = rows.slice();
+    expect(compactLiveSteps(rows, 1, true, new Set(["detail-b1"])).map((s) => s.id)).toEqual([
+      "t",
+      "a1",
+      "a3",
+      "r",
+      "b1",
+      "b2",
+      "last",
+      "done",
+      "now",
+    ]);
+    expect(rows.map((r) => r.key)).toEqual(["u", "a2", "b1", "answer"]);
+    compactLiveSteps(original, 1, false, new Set(["detail-b1"]));
+    expect(original.map((r) => r.key)).toEqual(["u", "a2", "answer"]);
+  });
+
+  test("an approval keeps its command visible even with hundreds of steps collapsed", () => {
+    const rows = [
+      ...Array.from({ length: 500 }, (_, i) => ({ key: String(i), item: tool(String(i)) })),
+      { key: "pending", item: tool("pending", "in_progress") },
+      { key: "approval", approval: true },
+    ];
+    expect(compactLiveSteps(rows, 0, false, new Set())).toHaveLength(500);
+    expect(rows.map((row) => row.key)).toEqual(["pending", "approval"]);
+  });
 
   test("shows as it streams, nothing folded", () => {
     expect(keys(foldTurns(long, true, new Set()))).toEqual(["u", "t", "a1", "a2", "a3", "r", "b1", "b2"]);
