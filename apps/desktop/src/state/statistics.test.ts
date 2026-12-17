@@ -40,6 +40,13 @@ const session = (id: string, parent?: SessionSummary["parent"]): SessionSummary 
 });
 
 describe("recorded usage parsing", () => {
+  test("model-effort rows retain reported and missing effort", () => {
+    const parsed = parseUsageReport({
+      group_by: "model_effort",
+      rows: [row({ effort: "high" }), row({ effort: "" })],
+    });
+    expect(parsed.rows.map((one) => one.effort)).toEqual(["high", undefined]);
+  });
   test("a token or cost the harness never reported stays absent", () => {
     const parsed = report([
       row({ harness: "claude-code", input_tokens: null, output_tokens: null, cost_usd: null }),

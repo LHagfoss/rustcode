@@ -833,6 +833,14 @@ an average over both means nothing.
 
 `group_by: "model_effort"` groups turns by harness, resolved model and recorded effort; an empty effort means it was not recorded. Pull requests cannot be attributed to one turn's effort, so delivery is not grouped this way.
 
+Settings › Statistics › Compare uses this grouping for the selected period and
+machine scope. It shows provider-reported input, output and cached input,
+harness-reported cost, summed turn time and turn counts. Input and cached input
+can overlap depending on the harness. A partial value excludes turns missing
+that field; a missing value is not zero. The cost is not necessarily a bill,
+and concurrent turn durations can overlap. Account quota observations and
+completed tasks cannot be attributed to these model rows.
+
 `thread_id` (also `rc usage --thread ID`) applies to both the usage rows and their sections before aggregation. Filtered requests do not return delivery, which is recorded on a thread rather than an individual turn. A paired reader rejects a response that does not confirm the requested thread, including from an older peer.
 
 `group_by: "turn"` (also `rc usage --group-by turn`) returns one row per stored turn, including its thread, start and finish, harness, requested and harness-reported model, effort, account, machine and status. Empty metadata means it was not recorded. Request the `tokens` section for normalized counters, their coverage and estimated API-equivalent value; `timing` supplies measured duration and missing counts. Pull requests cannot be attributed to an individual turn, so `delivery` returns no turn rows. The usage rows are capped at 1,000 and `truncated` reports when more exist; totals cover only the returned rows.

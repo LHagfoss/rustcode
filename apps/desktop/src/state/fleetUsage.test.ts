@@ -90,6 +90,27 @@ describe("mergeUsageReports", () => {
     expect(merged.totals.turns).toBe(4);
   });
 
+  test("model and effort remain distinct while matching fleet rows add up", () => {
+    const merged = mergeUsageReports([
+      { host: "", report: report("model_effort", [row({ model: "m", effort: "high", input: 10 })]) },
+      {
+        host: "vps",
+        report: report("model_effort", [
+          row({ model: "m", effort: "high", input: 5 }),
+          row({ model: "m", effort: "low", input: 7 }),
+          row({ model: "other", effort: "high", input: 9 }),
+          row({ model: "m", input: 11 }),
+        ]),
+      },
+    ]);
+    expect(merged.rows.map((one) => [one.model, one.effort, one.input])).toEqual([
+      ["m", "high", 15],
+      ["m", "low", 7],
+      ["other", "high", 9],
+      ["m", undefined, 11],
+    ]);
+  });
+
   test("days add up across machines", () => {
     const merged = mergeUsageReports([
       { host: "", report: report("day", [row({ day: "2026-11-18", turns: 2 })]) },
