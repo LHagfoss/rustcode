@@ -69,12 +69,11 @@ fn usage_with(
     let Some(fields) = args.as_object() else {
         return json!({"error":{"code":"invalid","message":"Arguments must be an object"}});
     };
-    if fields
-        .keys()
-        .any(|key| !["since", "group_by", "project", "sections"].contains(&key.as_str()))
-        || fields
-            .get("since")
-            .is_some_and(|value| !value.is_null() && !value.is_string())
+    if fields.keys().any(|key| {
+        !["since", "group_by", "project", "thread_id", "sections"].contains(&key.as_str())
+    }) || fields
+        .get("since")
+        .is_some_and(|value| !value.is_null() && !value.is_string())
     {
         return json!({"error":{"code":"invalid","message":"Usage filters are invalid"}});
     }
@@ -95,6 +94,7 @@ fn usage_with(
         since: text("since"),
         group_by: text("group_by"),
         project: text("project"),
+        thread_id: text("thread_id"),
         utc_offset_minutes: None,
         sections: crate::orchestration::usage_sections(args),
     };
@@ -151,6 +151,7 @@ mod usage_tests {
             json!({"since":"yesterday"}),
             json!({"group_by":"invalid"}),
             json!({"project":7}),
+            json!({"thread_id":7}),
             json!({"sections":["invalid"]}),
             json!({"sql":"SELECT 1"}),
         ] {
@@ -181,11 +182,12 @@ mod usage_tests {
 
     #[test]
     fn target_passes_validated_filters_to_the_existing_usage_reader() {
-        let args = json!({"since":"2026-11", "group_by":"model", "project":"/remote/work", "sections":["timing"]});
+        let args = json!({"since":"2026-11", "group_by":"model", "project":"/remote/work", "thread_id":"thread-a", "sections":["timing"]});
         let answer = usage_with(&args, true, |request| {
             assert_eq!(request.since.as_deref(), Some("2026-11"));
             assert_eq!(request.group_by.as_deref(), Some("model"));
             assert_eq!(request.project.as_deref(), Some("/remote/work"));
+            assert_eq!(request.thread_id.as_deref(), Some("thread-a"));
             assert_eq!(request.sections, Some(vec!["timing".to_owned()]));
             Ok(json!({"rows":[], "totals":{"turns":0}, "truncated":false}))
         });

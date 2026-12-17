@@ -35,6 +35,9 @@ pub(crate) struct DataUsageRequest {
     /// One project's absolute path; absent reads every project.
     #[serde(default)]
     pub project: Option<String>,
+    /// One recorded thread; absent reads all threads in scope.
+    #[serde(default)]
+    pub thread_id: Option<String>,
     /// Minutes east of UTC the caller's days start at; absent keeps UTC days.
     #[serde(default)]
     pub utc_offset_minutes: Option<i32>,
@@ -232,21 +235,23 @@ pub(crate) fn usage(request: DataUsageRequest) -> Result<Value, String> {
         })?,
     };
     let offset = request.utc_offset_minutes.unwrap_or(0);
-    let mut answer = crate::data_store::usage(
+    let mut answer = crate::data_store::usage_for_thread(
         since.as_deref(),
         group_by,
         request.project.as_deref(),
+        request.thread_id.as_deref(),
         offset,
     )?;
     let wanted = request.sections.unwrap_or_default();
     if !wanted.is_empty() {
         let path =
             crate::data_store::data_path().ok_or_else(|| "no config directory".to_owned())?;
-        let sections = crate::data_store::turn_stats::sections(
+        let sections = crate::data_store::turn_stats::sections_for_thread(
             &path,
             since.as_deref(),
             group_by,
             request.project.as_deref(),
+            request.thread_id.as_deref(),
             offset,
             &wanted,
         )?;

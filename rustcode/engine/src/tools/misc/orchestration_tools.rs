@@ -953,7 +953,7 @@ fn manage_pull_links(args: &Value) -> Result<String, String> {
 /// "Let agents read threads in other projects".
 pub const THREAD_USAGE: Tool = Tool {
     name: crate::orchestration::THREAD_USAGE,
-    description: "Tokens and cost RustCode recorded per turn, as rows with totals: input, output, cached and cache-write tokens, cost_usd (only USD a harness reported, never a price RustCode computed), best_cost_usd (every turn: answer what something cost with this, saying \"about\" when it has rebuilt, estimated or rough parts), uncached_input_tokens, turns, and turns missing each column. group_by defaults to harness; turn gives individual recorded turns with their thread and requested and reported models. sections adds what a turn's wall time hides: timing (each phase's p50/p95/p99 with its sample, elapsed beside cumulative), failures (tool calls by class, named) and tokens (raw counters beside normalized; reported, estimated and billed cost stay apart). One machine's store: `other_machines` names the rest; pass one as `machine`. Harnesses outside RustCode are never recorded.",
+    description: "Recorded tokens and costs by group, with uncached_input_tokens and missing counts. cost_usd is harness-reported USD, never a price RustCode computed. For cost, use best_cost_usd: it combines reported, rebuilt, estimated and rough parts; say \"about\" if any are not reported. group_by defaults to harness; turn gives individual turns with their thread and requested and reported models. thread_id filters rows and sections to one thread. sections: timing (phase percentiles and elapsed vs cumulative), failures (named tool calls by class), tokens (raw and normalized counters; reported, estimated and billed cost stay separate). One machine's store: other_machines names the rest; select one with machine. Harnesses outside RustCode are not recorded.",
     arguments: r#"{"since": "2026-11-01", "group_by": "harness", "project": "/abs/project", "machine": "Main Mac"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -964,6 +964,7 @@ pub const THREAD_USAGE: Tool = Tool {
                 "since": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM; every turn from that day or month on"},
                 "group_by": {"type": "string", "enum": crate::data_store::GroupBy::ALL},
                 "project": {"type": "string", "description": "absolute path of one project, as list_projects prints it"},
+                "thread_id": {"type": "string", "minLength": 1, "description": "one thread's id, as list_threads prints it"},
                 "sections": {"type": "array"},
                 "machine": {"type": "string", "minLength": 1, "description": "A paired machine's id or name; omit for this computer"}
             },

@@ -33,12 +33,19 @@ where
     let Some(fields) = args.as_object() else {
         return failure("INVALID_USAGE", "Usage arguments must be an object.");
     };
-    if fields
-        .keys()
-        .any(|key| !["machine", "since", "group_by", "project", "sections"].contains(&key.as_str()))
-        || fields
-            .get("since")
-            .is_some_and(|value| !value.is_null() && !value.is_string())
+    if fields.keys().any(|key| {
+        ![
+            "machine",
+            "since",
+            "group_by",
+            "project",
+            "thread_id",
+            "sections",
+        ]
+        .contains(&key.as_str())
+    }) || fields
+        .get("since")
+        .is_some_and(|value| !value.is_null() && !value.is_string())
     {
         return failure("INVALID_USAGE", "Usage filters are invalid.");
     }
@@ -58,7 +65,7 @@ where
     let mut params = args.clone();
     let fields = params.as_object_mut().expect("validated object");
     fields.remove("machine");
-    for key in ["since", "group_by", "project"] {
+    for key in ["since", "group_by", "project", "thread_id"] {
         if let Some(Value::String(value)) = fields.get_mut(key) {
             *value = value.trim().to_owned();
         }
@@ -115,6 +122,7 @@ where
     if answer["group_by"].as_str() != Some(group)
         || !matches_filter("since")
         || !matches_filter("project")
+        || (expected("thread_id").is_some() && !matches_filter("thread_id"))
         || !answer["rows"].is_array()
         || !answer["totals"].is_object()
         || !answer["truncated"].is_boolean()

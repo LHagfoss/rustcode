@@ -61,6 +61,26 @@ async fn headless_usage_preserves_filters_and_identifies_the_actual_peer() {
 }
 
 #[tokio::test]
+async fn remote_usage_must_confirm_the_thread_filter() {
+    let dir = tempfile::tempdir().unwrap();
+    let registry = registry(dir.path());
+    let args = json!({"thread_id":"thread-a", "group_by":"model", "since":"2026-11", "project":"/remote/work"});
+    let refused = route_with(&registry, "Laptop", &args, true, |_, _| async {
+        Ok(report())
+    })
+    .await;
+    assert!(!refused.success);
+    let accepted = route_with(&registry, "Laptop", &args, true, |_, params| async move {
+        assert_eq!(params["thread_id"], "thread-a");
+        let mut answer = report();
+        answer["thread_id"] = json!("thread-a");
+        Ok(answer)
+    })
+    .await;
+    assert!(accepted.success, "{}", accepted.content);
+}
+
+#[tokio::test]
 async fn default_report_is_scoped_to_the_remote_machine() {
     let dir = tempfile::tempdir().unwrap();
     let registry = registry(dir.path());

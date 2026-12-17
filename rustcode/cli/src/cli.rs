@@ -159,6 +159,9 @@ pub enum Commands {
         /// Filter to turns recorded for one project path
         #[arg(long, value_name = "PATH", conflicts_with_all = ["pull_requests", "limits"])]
         project: Option<String>,
+        /// Filter to one recorded thread ID
+        #[arg(long, value_name = "ID", conflicts_with_all = ["pull_requests", "limits"])]
+        thread: Option<String>,
         /// Print the report as JSON
         #[arg(long)]
         json: bool,

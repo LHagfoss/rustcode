@@ -1356,6 +1356,7 @@ fn parses_usage_and_data_commands() {
             since: None,
             group_by: None,
             project: None,
+            thread: None,
             json: false,
             pull_requests: false,
             prices: None,
@@ -1374,6 +1375,13 @@ fn parses_usage_and_data_commands() {
             ..
         }) if axis == "day" && project == "/repo"
     ));
+    assert!(matches!(
+        Cli::try_parse_from(["rustcode", "usage", "--thread", "thread-a", "--group-by", "turn"]).unwrap().command,
+        Some(Commands::Usage { thread: Some(id), group_by: Some(axis), .. }) if id == "thread-a" && axis == "turn"
+    ));
+    assert!(
+        Cli::try_parse_from(["rustcode", "usage", "--thread", "thread-a", "--limits"]).is_err()
+    );
     assert!(
         Cli::try_parse_from(["rustcode", "usage", "--group-by", "day", "--limits"]).is_err(),
         "live plan limits cannot take --group-by"
@@ -1390,6 +1398,7 @@ fn parses_usage_and_data_commands() {
             since: None,
             group_by: None,
             project: None,
+            thread: None,
             json: false,
             pull_requests: true,
             prices: None,
@@ -1435,6 +1444,7 @@ fn parses_usage_and_data_commands() {
             since: None,
             group_by: None,
             project: None,
+            thread: None,
             prices: None,
         })
     ));

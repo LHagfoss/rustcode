@@ -261,6 +261,7 @@ fn thread_usage(session_id: &str, args: &Value) -> Value {
         since: text("since"),
         group_by: text("group_by"),
         project,
+        thread_id: text("thread_id"),
         utc_offset_minutes: None,
         sections: super::usage_sections(args),
     };

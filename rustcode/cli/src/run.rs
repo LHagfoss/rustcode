@@ -526,6 +526,7 @@ fn run_usage_command(
     since: Option<&str>,
     group_by: Option<&str>,
     project: Option<&str>,
+    thread_id: Option<&str>,
     json: bool,
 ) -> Result<(), String> {
     let since = match since {
@@ -542,7 +543,8 @@ fn run_usage_command(
         })?,
     };
     rustcode::data_store::ensure_ready()?;
-    let answer = rustcode::data_store::usage(since.as_deref(), group, project, 0)?;
+    let answer =
+        rustcode::data_store::usage_for_thread(since.as_deref(), group, project, thread_id, 0)?;
     let rows = answer
         .get("rows")
         .and_then(serde_json::Value::as_array)
@@ -1011,6 +1013,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         since,
         group_by,
         project,
+        thread,
         json,
         pull_requests,
         prices,
@@ -1026,6 +1029,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 since.as_deref(),
                 group_by.as_deref(),
                 project.as_deref(),
+                thread.as_deref(),
                 *json,
             )
         };
