@@ -101,6 +101,38 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn intervals_count_threads_without_allocating_quota_or_crossing_resets() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(super::super::DATA_FILE);
+        let db = super::super::open(&path).unwrap();
+        db.execute_batch(
+            "INSERT INTO quota_observations
+             (recorded_at, harness, account, window_label, used_percent, resets_at, source_as_of)
+             VALUES ('1970-01-01T00:00:00Z','codex','a','Weekly',10,100,NULL),
+                    ('1970-01-01T00:00:01Z','codex','b','Weekly',90,100,NULL),
+                    ('1970-01-01T00:00:15Z','codex','a','Weekly',15,100,10),
+                    ('1970-01-01T00:00:16Z','codex','a','Weekly',16,100,10),
+                    ('1970-01-01T00:02:00Z','codex','a','Weekly',20,200,NULL),
+                    ('1970-01-01T00:02:01Z','codex','a','Weekly',18,100,30);
+             INSERT INTO turns (thread_id, started_at, harness, account, status)
+             VALUES ('one','1970-01-01T00:00:00Z','codex','a','ok'),
+                    ('one','1970-01-01T00:00:01Z','codex','a','ok'),
+                    ('two','1970-01-01T00:00:02Z','codex','a','ok'),
+                    ('other','1970-01-01T00:00:03Z','codex','b','ok'),
+                    ('next','1970-01-01T00:00:10Z','codex','a','ok');",
+        )
+        .unwrap();
+        let rows = db.prepare(
+            "SELECT id, increase_points, threads_starting_turns FROM quota_intervals ORDER BY id",
+        ).unwrap().query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<f64>>(1)?, r.get::<_, i64>(2)?)))
+            .unwrap().collect::<Result<Vec<_>, _>>().unwrap();
+        assert_eq!(
+            rows,
+            vec![(3, Some(5.0), 2), (5, None, 0), (6, Some(2.0), 1)]
+        );
+    }
+
+    #[test]
     fn observations_keep_accounts_and_source_time_without_repeating_cached_values() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(super::super::DATA_FILE);

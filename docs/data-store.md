@@ -40,6 +40,7 @@ payload only when the user turns payload capture on ("Captured payloads").
 | `tool_calls` | one row per finished tool call: `thread_id`, `turn_id`, `tool_name`, `success`, `exit_code`, `at`, `started_at`, `duration_ms`, `output_bytes`, `truncated`, `mcp_server`, `command_name`, `error_kind`, and (migration 12) `harness_tool` |
 | `compactions` | one row per history compaction, from any harness: `thread_id`, `turn_id`, `harness`, `model`, `at`, `duration_ms`, `trigger`, `mode`, `tokens_before`, `tokens_after`, `messages_before`, `messages_after`, `idle_secs_before`, `count`, `success`, `error_kind`, `external_id`, `source` |
 | `quota_observations` | changes in plan window values returned by local providers: `recorded_at` is when RustCode stored the answer, `source_as_of` is the source reading time when known, and `harness`, `account`, `plan`, `window_label`, `used_percent`, `window_minutes` and `resets_at` retain reported fields. Account is empty for the default login. These are account-level observations, not usage attributable to a thread; sharing between pools is unknown; account labels can refer to the same login. Ambiguous duplicate windows are omitted. |
+| `quota_intervals` | consecutive readings per harness, account label, window and duration, with account-level percentage point increases and distinct threads starting turns during the interval |
 | `daily_usage` | a view over `turns`: `day`, `harness`, `model`, summed tokens, `cost_usd` and turn count |
 | `suspected_repeated_claude_turn_usage` | candidate Claude turns with no tools and the same output tokens and cost as the preceding turn; equal values can be legitimate, so the original rows remain intact |
 | `daily_compactions` | a view over `compactions`: compactions, failures, tokens before and after, reclaimed tokens and mean duration per day, harness and trigger |
@@ -63,6 +64,25 @@ Settings › Usage › Quota history reads this computer's observations in pages
 newest first. It does not read paired machines or infer a thread's quota use.
 `source_as_of` and `resets_at` are Unix seconds when present; `recorded_at`
 is the local store's timestamp, not necessarily when the provider read usage.
+
+Use `rc data query` or MCP `query_data` on each machine with the same SQL.
+
+```sql
+SELECT harness, account, window_label, interval_start, interval_end,
+       previous_source_as_of, source_as_of, increase_points,
+       threads_starting_turns, resets_at
+FROM quota_intervals ORDER BY interval_end DESC, id DESC LIMIT 50
+```
+
+Intervals use source time when available and local recording time otherwise.
+Equal timestamps produce no interval. The last reading at that time becomes
+the next baseline. An increase is unknown across a plan change, a missing,
+changed or expired reset, or a decrease. Thread counts use matching named
+accounts and turn starts from the inclusive start to the exclusive end.
+Default logins have unknown counts. A thread already running may have no
+new turn in the interval. External activity, aliases and other machines
+can affect the account. Never assign the increase to those threads or sum
+across windows or machines that may share an allowance.
 
 In Quota history, choose **Plan details** on a window to enter a current
 plan name, billing period and price with a three-letter currency code.

@@ -565,4 +565,44 @@ pub(super) const MIGRATIONS: &[(i64, &str, &str)] = &[
          CREATE INDEX quota_observations_account ON quota_observations(harness, account, window_label, window_minutes, id DESC);
          CREATE INDEX quota_observations_time ON quota_observations(recorded_at);",
     ),
+    (
+        22,
+        "quota_intervals",
+        "CREATE VIEW quota_intervals AS
+         WITH ordered AS (
+             SELECT id, lag(id) OVER (
+                 PARTITION BY harness, account, window_label, window_minutes
+                 ORDER BY COALESCE(julianday(source_as_of, 'unixepoch'), julianday(recorded_at)), id
+             ) AS previous_id FROM quota_observations
+         ), pairs AS (
+             SELECT q.*, p.id AS previous_id,
+                    COALESCE(datetime(p.source_as_of, 'unixepoch'), p.recorded_at) AS begin_time,
+                    COALESCE(datetime(q.source_as_of, 'unixepoch'), q.recorded_at) AS end_time,
+                    p.source_as_of AS previous_source_as_of,
+                    p.resets_at AS previous_reset, p.used_percent AS previous_used,
+                    p.plan AS previous_plan
+             FROM ordered o
+             JOIN quota_observations q ON q.id = o.id
+             JOIN quota_observations p ON p.id = o.previous_id
+         )
+         SELECT id, previous_id, harness, account, plan, window_label, window_minutes,
+                strftime('%Y-%m-%dT%H:%M:%fZ', begin_time) AS interval_start,
+                strftime('%Y-%m-%dT%H:%M:%fZ', end_time) AS interval_end,
+                previous_source_as_of, source_as_of, previous_reset, resets_at,
+                previous_used, used_percent,
+                CASE WHEN previous_reset = resets_at AND previous_plan IS plan
+                          AND julianday(end_time) < julianday(resets_at, 'unixepoch')
+                          AND used_percent >= previous_used
+                     THEN used_percent - previous_used END AS increase_points,
+                CASE WHEN account <> '' THEN (
+                    SELECT COUNT(DISTINCT t.thread_id) FROM turns t
+                    WHERE t.harness = pairs.harness AND t.account = pairs.account
+                      AND t.account <> ''
+                      AND t.started_at >= date(begin_time)
+                      AND t.started_at < date(end_time, '+1 day')
+                      AND julianday(t.started_at) >= julianday(begin_time)
+                      AND julianday(t.started_at) < julianday(end_time)
+                ) END AS threads_starting_turns
+         FROM pairs WHERE julianday(begin_time) < julianday(end_time);",
+    ),
 ];
