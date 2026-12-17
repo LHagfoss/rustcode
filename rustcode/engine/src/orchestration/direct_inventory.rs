@@ -19,6 +19,11 @@ pub(super) async fn forward(
     {
         return Some(answer);
     }
+    if super::direct_interrupt::outside_caller(caller)
+        && let Some(answer) = super::direct_message::forward(tool, args, cancel).await
+    {
+        return Some(answer);
+    }
     if let Some(answer) = super::direct_projects::forward(tool, args, cancel).await {
         return Some(answer);
     }

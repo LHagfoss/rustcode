@@ -55,7 +55,11 @@ fn evaluate_hub_inbound(
         && value["jsonrpc"] == "2.0"
         && matches!(
             value["method"].as_str(),
-            Some("_rustcode/paired/interrupt" | "_rustcode/paired/start")
+            Some(
+                "_rustcode/paired/interrupt"
+                    | "_rustcode/paired/start"
+                    | "_rustcode/paired/message"
+            )
         )
     {
         return match value.get("id") {
@@ -431,7 +435,11 @@ mod tests {
     #[test]
     fn paired_actions_cannot_bypass_hub_membership_approval() {
         let pending = PendingRequests::default();
-        for method in ["_rustcode/paired/interrupt", "_rustcode/paired/start"] {
+        for method in [
+            "_rustcode/paired/interrupt",
+            "_rustcode/paired/start",
+            "_rustcode/paired/message",
+        ] {
             for scope in [
                 Scope::ReadOnly,
                 Scope::Delegate,

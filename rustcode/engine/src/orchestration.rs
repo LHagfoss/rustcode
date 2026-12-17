@@ -33,6 +33,9 @@ mod direct_interrupt;
 #[cfg(test)]
 mod direct_interrupt_tests;
 mod direct_inventory;
+pub(crate) mod direct_message;
+#[cfg(test)]
+mod direct_message_tests;
 mod direct_projects;
 #[cfg(test)]
 mod direct_projects_tests;

@@ -20,7 +20,7 @@ use super::policy::{
     delivered, delivered_from, read_needs_approval, title_from,
 };
 use super::resolve::{authorize_account, is_own_account};
-use super::{message, start, test_thread};
+use super::{message, message_with_caller, start, test_thread};
 
 fn set_setting(key: &str, value: Value) {
     let mut values = serde_json::Map::new();
@@ -286,6 +286,32 @@ async fn a_message_to_a_thread_that_runs_at_ask_is_refused_not_raised_to_full() 
         "{answer}"
     );
     assert_eq!(link_book()["links"].as_array().map(Vec::len), before);
+    for id in [&caller, &target] {
+        let _ = crate::sessions::get_active_session_dir(id).map(|dir| std::fs::remove_dir_all(dir));
+    }
+}
+
+#[tokio::test]
+async fn paired_messages_cannot_run_a_full_or_ask_target() {
+    let project = tempfile::tempdir().unwrap();
+    let caller = test_thread(project.path());
+    let target = test_thread(project.path());
+    for mode in ["full", "ask"] {
+        crate::sessions::save_session_access(&target, mode);
+        let answer = message_with_caller(
+            &caller,
+            &json!({"session_id":target, "message":"hi", "return_to":"none"}),
+            true,
+        )
+        .await;
+        assert!(answer.get("error").is_some(), "{mode}: {answer}");
+        let message = answer["error"]["message"].as_str().unwrap_or("");
+        assert!(
+            message.contains(if mode == "full" { "Full-access" } else { "Ask" }),
+            "{mode}: {answer}"
+        );
+        assert!(answer["preview"].is_null(), "{mode}: {answer}");
+    }
     for id in [&caller, &target] {
         let _ = crate::sessions::get_active_session_dir(id).map(|dir| std::fs::remove_dir_all(dir));
     }
