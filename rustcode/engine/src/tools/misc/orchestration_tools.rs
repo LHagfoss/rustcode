@@ -292,7 +292,7 @@ pub const UPDATE_SESSION: Tool = Tool {
             "properties": {
                 "session_id": {"type": "string", "minLength": 1},
                 "title": {"type": "string", "minLength": 1, "maxLength": crate::orchestration::MAX_TITLE_CHARS},
-                "requested_by_user": {"type": "boolean", "description": "Set true when the user explicitly requests a rename, including when a user-set title must be replaced. Omit for automatic naming."},
+                "requested_by_user": {"type": "boolean", "description": "True only for a user-requested rename; omit for automatic naming."},
                 "pinned": {"type": "boolean"},
                 "unread": {"type": "boolean"},
                 "status": {"type": "string", "enum": crate::orchestration::SESSION_STATUSES},
