@@ -17,6 +17,7 @@ import { Method, projectName } from "../acp/types";
 import { openExternal } from "../lib/native";
 import { count } from "../lib/plural";
 import { useInboxItems } from "../state/inboxRead";
+import { useOutsideCallCount } from "../state/outside";
 import {
   daysAgo,
   previousRows,
@@ -510,6 +511,7 @@ export function NeedsYouCount({ count, total }: { count: number; total?: number 
 
 function NeedsYouCard({ project }: { project: string }) {
   const items = useInboxItems();
+  const outside = useOutsideCallCount();
   const sessions = useApp((s) => s.sessions);
   const threads = useMemo(() => projectNeeds(items, sessions, project), [items, sessions, project]);
   const totalThreads = useMemo(() => new Set(items.map((item) => item.threadId)).size, [items]);
@@ -526,14 +528,22 @@ function NeedsYouCard({ project }: { project: string }) {
       icon={Hand}
       aside={
         <LabelNote title={asideTitle} onClick={() => setView({ kind: "inbox" })}>
-          <NeedsYouCount count={threads.length} total={scoped ? totalThreads : undefined} />
+          <NeedsYouCount
+            count={threads.length + outside}
+            total={scoped ? totalThreads + outside : undefined}
+          />
         </LabelNote>
       }
     >
       {listing ? (
         <RowsSkeleton mark age={false} rowHeight={twoLines ? TWO_LINE_ROW_HEIGHT : ROW_HEIGHT} />
-      ) : shown.length ? (
+      ) : shown.length || outside ? (
         <CardList>
+          {outside > 0 && (
+            <CardRow onClick={() => setView({ kind: "inbox" })} title="Review outside requests">
+              Review outside requests ({outside})
+            </CardRow>
+          )}
           {shown.map((item) => (
             <CardRow
               key={item.key}

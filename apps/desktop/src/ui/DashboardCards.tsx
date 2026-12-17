@@ -10,6 +10,7 @@ import { type ReactNode, useMemo } from "react";
 import type { UsageRow } from "../acp/rustcode";
 import { count } from "../lib/plural";
 import { useInboxItems } from "../state/inboxRead";
+import { useOutsideCallCount } from "../state/outside";
 import { DAY_MS, daysAgo, localDay, previousRows, trend } from "../state/period";
 import { costLine, costOfRows, formatBestCost } from "../state/pricing";
 import { useApp } from "../state/store";
@@ -67,7 +68,7 @@ export function DashboardFigures({
 }) {
   const sessions = useApp((s) => s.sessions);
   const running = useApp((s) => Object.values(s.threads).filter(isRunning).length);
-  const waiting = new Set(useInboxItems().map((item) => item.threadId)).size;
+  const waiting = useOutsideCallCount() + new Set(useInboxItems().map((item) => item.threadId)).size;
   const figures = useMemo(() => {
     const days = lastDays(RECENT_DAYS);
     const all = rows ?? [];

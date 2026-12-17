@@ -31,6 +31,10 @@ interface OutsideState {
 
 export const useOutside = create<OutsideState>(() => ({ byHost: {}, errors: {} }));
 
+export function useOutsideCallCount() {
+  return useOutside((s) => Object.values(s.byHost).reduce((sum, host) => sum + host.pending.length, 0));
+}
+
 /** How often an open page or card asks again: a call waits at most two minutes. */
 export const OUTSIDE_POLL_MS = 3000;
 
