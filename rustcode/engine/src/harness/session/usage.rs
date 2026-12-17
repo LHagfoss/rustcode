@@ -290,6 +290,7 @@ impl ExternalSession {
                 cached_tokens: None,
                 cache_write_tokens: None,
                 cost_observation,
+                token_readings: crate::data_store::TokenReadings::from_usage(usage.as_ref()),
                 status: match result {
                     Ok(StopReason::EndTurn) => "completed".to_owned(),
                     Ok(StopReason::Cancelled) => "cancelled".to_owned(),

@@ -9,6 +9,7 @@ import { stripOutputFence } from "../lib/toolOutput";
 import { type HandoffFields, handoffFields } from "./handoff";
 import { arr, bool, type Json, type JsonObject, num, obj, rustcodeMeta, str } from "./jsonrpc";
 import { questionShape } from "./questionShape";
+import { type UsageCounters, usageCounters } from "./usageCounters";
 import { parseShownOn, parseStatus, parseWorktree, type ThreadStatus, type Worktree } from "./v2";
 
 export const ACP_PROTOCOL_VERSION = 1;
@@ -513,13 +514,10 @@ export interface ChoiceChange {
   effortTo?: string;
 }
 
-export interface SessionUsage {
+export interface SessionUsage extends UsageCounters {
   used: number;
   size: number;
   estimated: boolean;
-  inputTokens?: number;
-  outputTokens?: number;
-  cachedTokens?: number;
   cost?: number;
   currency?: string;
   /** What fills the window, when the engine reports it (`_meta.rustcode.context`). */
@@ -582,9 +580,7 @@ export function parseUsage(update: JsonObject): SessionUsage | undefined {
     used,
     size,
     estimated: bool(meta?.estimated) ?? false,
-    inputTokens: num(meta?.inputTokens),
-    outputTokens: num(meta?.outputTokens),
-    cachedTokens: num(meta?.cachedTokens),
+    ...usageCounters(meta),
     cost: num(cost?.amount),
     currency: str(cost?.currency),
     context: parseContextDetail(meta?.context),

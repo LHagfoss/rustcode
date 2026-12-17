@@ -50,7 +50,9 @@ pub use shared::Store;
 use single_statement::single_statement;
 mod activity;
 mod cost_observation;
+mod token_readings;
 pub use cost_observation::{CostObservation, cost_usd};
+pub use token_readings::{TokenReadings, totals};
 mod estimates;
 mod outcomes;
 pub mod pricing;
@@ -117,24 +119,6 @@ pub struct SessionUsage {
     pub cost_usd: Option<f64>,
     /// The last entry's timestamp, RFC 3339 UTC, when the source carries one.
     pub at: Option<String>,
-}
-
-/// The cumulative totals in a harness `usage` value, when it reports them.
-///
-/// RustCode's harnesses put session totals in `_meta.rustcode` (see
-/// `acp/usage.rs`); the standard `usage_update` fields only describe the
-/// context window, so a harness that sends no `_meta` yields `None` rather
-/// than a made-up number.
-pub fn totals(usage: &Value) -> Option<TokenTotals> {
-    let meta = usage.get("_meta")?.get("rustcode")?;
-    let count = |key: &str| meta.get(key).and_then(Value::as_i64);
-    let totals = TokenTotals {
-        input: count("inputTokens"),
-        output: count("outputTokens"),
-        cached: count("cachedTokens"),
-        cache_write: count("cacheWriteTokens"),
-    };
-    (!totals.is_empty()).then_some(totals)
 }
 
 /// The growth from `before` to `now`, which is what one turn spent. Counters
@@ -217,6 +201,7 @@ pub struct TurnRow {
     pub requested_model: Option<String>,
     pub requested_service_tier: Option<String>,
     pub cost_observation: Option<CostObservation>,
+    pub token_readings: TokenReadings,
     pub cost_usd_source: Option<&'static str>,
     pub input_tokens: Option<i64>,
     pub output_tokens: Option<i64>,
@@ -638,13 +623,7 @@ fn write_with_background(
     if let (Some(before), Some(base)) = (before, baseline.as_ref()) {
         background_usage::separate(&transaction, turn, base, &before, &mut spent)?;
     }
-    let mut row = turn.clone();
-    row.input_tokens = spent.tokens.input;
-    row.output_tokens = spent.tokens.output;
-    row.cached_tokens = spent.tokens.cached;
-    row.cache_write_tokens = spent.tokens.cache_write;
-    row.cost_usd = spent.cost_usd;
-    row.cost_usd_source = Some(cost_observation::usd_source(row.cost_observation.as_ref()));
+    let row = turn.with_growth(spent);
     write_turn_in(&transaction, &row)?;
     move_cursor(&transaction, &turn.thread_id, &harness, series, &next, turn)?;
     transaction.commit().map_err(|error| error.to_string())
@@ -952,10 +931,11 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
                     model_time_ms, tool_time_ms, context_tokens, context_window, stop_reason,
                     effort, account, machine, rustcode_version, diff_files, diff_added,
                     diff_removed, error_kind, reasoning_tokens, requested_model, requested_service_tier,
-                    observed_cost_amount, observed_cost_currency, cost_usd_source)
+                    observed_cost_amount, observed_cost_currency, cost_usd_source, reported_total_tokens,
+                    session_total_tokens, session_reasoning_tokens)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
                      ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30,
-                     ?31, ?32, ?33)
+                     ?31, ?32, ?33, ?34, ?35, ?36)
              ON CONFLICT(thread_id, started_at) DO UPDATE SET
                 finished_at = excluded.finished_at,
                 harness = COALESCE(excluded.harness, turns.harness),
@@ -969,6 +949,9 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
                 requested_service_tier = COALESCE(excluded.requested_service_tier, turns.requested_service_tier),
                 observed_cost_amount = COALESCE(excluded.observed_cost_amount, turns.observed_cost_amount),
                 observed_cost_currency = COALESCE(excluded.observed_cost_currency, turns.observed_cost_currency),
+                reported_total_tokens = COALESCE(excluded.reported_total_tokens, turns.reported_total_tokens),
+                session_total_tokens = COALESCE(excluded.session_total_tokens, turns.session_total_tokens),
+                session_reasoning_tokens = COALESCE(excluded.session_reasoning_tokens, turns.session_reasoning_tokens),
                 cost_usd_source = excluded.cost_usd_source,
                 cost_usd = excluded.cost_usd,
                 tool_calls = excluded.tool_calls,
@@ -1024,6 +1007,9 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
             turn.cost_observation.as_ref().map(|o| o.amount),
             turn.cost_observation.as_ref().map(|o| o.currency.as_str()),
             turn.cost_usd.and(turn.cost_usd_source),
+            turn.token_readings.prompt_total,
+            turn.token_readings.session_total,
+            turn.token_readings.session_reasoning,
         ])
         .map_err(|error| error.to_string())?;
     transaction

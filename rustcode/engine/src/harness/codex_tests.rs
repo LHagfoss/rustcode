@@ -715,6 +715,8 @@ async fn token_usage_becomes_a_usage_update_and_is_kept() {
     assert_eq!(meta["inputTokens"], 1200);
     assert_eq!(meta["outputTokens"], 300);
     assert_eq!(meta["cachedTokens"], 800);
+    assert_eq!(meta["sessionTotalTokens"], 1500);
+    assert_eq!(meta["sessionReasoningTokens"], 100);
     assert_eq!(
         thread.session.record().usage.as_ref(),
         Some(usage),

@@ -78,6 +78,19 @@ describe("rustcode extensions", () => {
     expect(parsePayloadCapture({})).toEqual({ providerPayloads: false, harnessRpcPayloads: false });
   });
 
+  test("prompt and session readings keep separate scopes", () => {
+    const update = (rustcode: Record<string, number | null>) =>
+      parseUsage({ used: 1, size: 2, _meta: { rustcode } });
+    const prompt = update({ promptTotalTokens: 42, promptThoughtTokens: 0 });
+    expect(prompt?.promptTotalTokens).toBe(42);
+    expect(prompt?.promptThoughtTokens).toBe(0);
+    expect(prompt?.sessionTotalTokens).toBeUndefined();
+    const session = update({ sessionTotalTokens: 123, sessionReasoningTokens: 45, promptTotalTokens: null });
+    expect(session?.sessionTotalTokens).toBe(123);
+    expect(session?.sessionReasoningTokens).toBe(45);
+    expect(session?.promptTotalTokens).toBeUndefined();
+  });
+
   test("a usage update carries the context breakdown", () => {
     const usage = parseUsage({
       used: 18_400,

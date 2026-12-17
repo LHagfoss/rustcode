@@ -699,6 +699,13 @@ pub(super) const MIGRATIONS: &[(i64, &str, &str)] = &[
                 ) END AS observed_compactions
          FROM windows w LEFT JOIN threads th ON th.id = w.thread_id;",
     ),
+    (
+        28,
+        "provider_token_readings",
+        "ALTER TABLE turns ADD COLUMN reported_total_tokens INTEGER;
+         ALTER TABLE turns ADD COLUMN session_total_tokens INTEGER;
+         ALTER TABLE turns ADD COLUMN session_reasoning_tokens INTEGER;",
+    ),
 ];
 
 #[cfg(test)]

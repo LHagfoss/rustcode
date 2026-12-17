@@ -1748,6 +1748,10 @@ fn prompt_usage_sums_into_session_totals_with_the_latest_window() {
         "cachedWriteTokens": 0, "thoughtTokens": 45, "totalTokens": 8676}});
     let first = fold_prompt_usage(&mut state, &answer).unwrap();
     assert_eq!((first.used, first.size), (8_676, 1_048_576));
+    let meta = &first.meta.unwrap()["rustcode"];
+    assert_eq!(meta["promptTotalTokens"], 8676);
+    assert_eq!(meta["promptThoughtTokens"], 45);
+    assert_eq!(meta["cacheWriteTokens"], 0);
     let second =
         json!({"usage": {"inputTokens": 9000, "outputTokens": 10, "cachedReadTokens": 8000}});
     let update = fold_prompt_usage(&mut state, &second).unwrap();
@@ -1756,7 +1760,7 @@ fn prompt_usage_sums_into_session_totals_with_the_latest_window() {
     assert_eq!(totals.input, Some(17_630));
     assert_eq!(totals.output, Some(56));
     assert_eq!(totals.cached, Some(8_000));
-    assert_eq!(totals.cache_write, Some(0));
+    assert_eq!(totals.cache_write, None);
     // The agent's next context update keeps the totals on it.
     let next = with_totals(&mut state, UsageUpdate::new(9_010, 1_048_576));
     let value = serde_json::to_value(SessionUpdate::UsageUpdate(next)).unwrap();
@@ -1770,8 +1774,11 @@ fn prompt_usage_sums_into_session_totals_with_the_latest_window() {
 fn an_answer_without_usage_counts_changes_nothing() {
     let mut state = State::default();
     assert!(fold_prompt_usage(&mut state, &json!({"stopReason": "end_turn"})).is_none());
-    assert!(fold_prompt_usage(&mut state, &json!({"usage": {"totalTokens": 5}})).is_none());
     assert!(state.totals.is_none());
+    let total_only = fold_prompt_usage(&mut state, &json!({"usage": {"totalTokens": 5}})).unwrap();
+    let value = serde_json::to_value(total_only).unwrap();
+    assert!(crate::data_store::totals(&value).is_none());
+    assert_eq!(value["_meta"]["rustcode"]["promptTotalTokens"], 5);
 }
 
 #[test]
