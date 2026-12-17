@@ -86,6 +86,8 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
           status: "completed",
           duration_ms: 97000,
           tool_calls: i + 1,
+          session_total_tokens: thread.harness === "codex" ? (spend.turns - i) * 60000 : null,
+          session_reasoning_tokens: thread.harness === "codex" ? (spend.turns - i) * 400 : null,
           observed_http_retries: i === 1 ? 2 : 0,
           observed_stream_retries: i === 1 ? 1 : 0,
           observed_compactions: i === 2 ? 1 : 0,
