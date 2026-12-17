@@ -41,8 +41,14 @@ running after the app closes. Before relaying, that process decides:
 | None | A server started from the app's `rc`, then relayed to |
 | Same version | Relayed to it |
 | Another version, no client, no running turn, not installed as a service | That server stopped, then one started from the app's `rc` |
-| Another version, in use or installed as a service | A standalone engine (`rc --acp`), as before |
+| Older stable server from 1.71.9 with running turns, newer stable app on the same major version | Relayed to the live server until those turns finish and the server upgrades |
+| Other version mismatch, in use or installed as a service | A standalone engine (`rc --acp`), as before |
 | Cannot be reached | A standalone engine |
+
+The live connection keeps using the older server’s features. A managed server
+can restart when idle. An unmanaged server is replaced on the next launch
+with no other clients or turns. The compatibility floor is the stable build
+with the replay and approval behavior relied on by this update path.
 
 A debug build always runs standalone: it carries the release's version
 number but not its code. The choice and its reason are the first line the

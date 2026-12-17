@@ -123,7 +123,10 @@ stays on the row (*Retry update to X*, with the reason under it) until the next
 install starts. A click on **Update to X** while a thread is working asks
 first (`requestUpdate`): **Update When Idle** waits for the threads and then
 installs by itself (the row reads *Waiting for threads to finish*), **Update
-Now** quits and ends their turns. The download itself is tried up to three
+Now** reopens the app and reconnects to compatible shared servers
+([server lifecycle](../server.md#the-apps-engine)). Standalone turns stop.
+A brief accent ring plays after an in-app upgrade in the foreground unless
+Reduce Motion is on. The download itself is tried up to three
 times when the network drops or GitHub answers 5xx/429 (waits of 2 and 6
 seconds, the bar starting over), has no cap on its total time but fails after
 30 seconds without a byte, and a 404 says the release has no app for this

@@ -158,6 +158,7 @@ export const Method = {
 // ---------------------------------------------------------------- initialize
 
 export interface AgentInfo {
+  serverInstance?: string;
   protocolVersion: number;
   loadSession: boolean;
   listSessions: boolean;
@@ -202,6 +203,7 @@ export function parseAgentInfo(result: Json): AgentInfo {
   const meta = rustcodeMeta(caps);
   const sessionCaps = obj(caps?.sessionCapabilities);
   return {
+    serverInstance: str(meta?.serverInstance),
     protocolVersion: version,
     loadSession: bool(caps?.loadSession) ?? false,
     listSessions: sessionCaps?.list !== undefined,

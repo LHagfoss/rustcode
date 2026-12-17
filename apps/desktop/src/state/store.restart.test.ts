@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import type { JsonObject } from "../acp/jsonrpc";
 import { MockTransport } from "../acp/mock";
 import { Method } from "../acp/types";
+import { interruptedThreads, resumeInterrupted } from "./continueThreads";
 import { linkFinished, linksFinished, linksResumed, threadTurnEnded, wakeTick } from "./host";
 import { emptyBook, type Link } from "./orchestration";
 import {
@@ -31,6 +32,40 @@ import {
 import { isLoaded } from "./thread";
 
 beforeEach(() => resetForTests());
+
+describe("reconnecting to the shared server", () => {
+  test("a surviving server owns local turns even if they finished during the update", () => {
+    const running = ["local", "gw-peer/remote"];
+    const storage = testStorage({
+      "rustcode.runningThreads": JSON.stringify({ instance: "original", running }),
+    });
+    try {
+      expect(interruptedThreads("original")).toEqual({ ids: running, survived: new Set(["local"]) });
+      expect(interruptedThreads("replacement").survived.size).toBe(0);
+      expect(interruptedThreads().survived.size).toBe(0);
+    } finally {
+      storage.done();
+    }
+  });
+
+  test("legacy snapshots never resume a running turn or pending approval", async () => {
+    const transport = new MockTransport({ delayMs: 0 });
+    await connect(transport);
+    await until(() => useApp.getState().sessions.length > 1);
+    const sessions = useApp.getState().sessions.slice(0, 2);
+    useApp.setState({
+      resumeAfterRestart: true,
+      sessions: sessions.map((s, i) => ({ ...s, execution: i ? "running" : "needs_input" })),
+    });
+    await resumeInterrupted({ ids: sessions.map((s) => s.id), survived: new Set() });
+    await until(() => sessions.every(({ id }) => isLoaded(useApp.getState().threads[id])));
+    for (const { id } of sessions) {
+      const t = useApp.getState().threads[id];
+      expect(t?.queue ?? []).toHaveLength(0);
+      expect(t?.items.some((item) => item.kind === "user" && item.text === RESUME_TEXT) ?? false).toBe(false);
+    }
+  });
+});
 
 describe("delegation links across a restart", () => {
   test("a start-up does not wake a result that was already delivered", async () => {

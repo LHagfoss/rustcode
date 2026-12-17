@@ -159,6 +159,8 @@ fn client_smart_ui(
 }
 
 fn server_capabilities() -> AgentCapabilities {
+    static INSTANCE: std::sync::LazyLock<String> =
+        std::sync::LazyLock::new(|| uuid::Uuid::new_v4().to_string());
     AgentCapabilities::new()
         .load_session(true)
         .prompt_capabilities(PromptCapabilities::new().image(true))
@@ -173,6 +175,7 @@ fn server_capabilities() -> AgentCapabilities {
                 "visualizations": VISUALIZATIONS_CAPABILITY_VERSION,
                 "smartUi": SMART_UI_CAPABILITY_VERSION,
                 "preview": crate::preview::PREVIEW_CAPABILITY_VERSION,
+                "serverInstance": INSTANCE.as_str(),
                 "queuedPromptReceipts": 1,
                 "followUpQuestions": 1,
                 "remote": remote::REMOTE_CAPABILITY_VERSION,

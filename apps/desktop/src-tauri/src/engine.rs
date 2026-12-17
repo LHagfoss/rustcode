@@ -2,7 +2,7 @@
 //! newline-delimited JSON-RPC to the webview over a Tauri Channel, and
 //! restarts it with backoff when it exits. That process relays to the user's
 //! RustCode server, starting it if none runs, so threads outlive the app; it
-//! runs a standalone engine instead when the server is another version
+//! runs a standalone engine instead when the server is incompatible
 //! (`docs/server.md` › The app's engine). The webview only ever sees what the engine prints; nothing
 //! here reads or forwards credentials. Users know this process as the
 //! "RustCode server" (docs/terminology.md), so the text they read says server.
@@ -221,7 +221,7 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// The engine's arguments: the shared server when it is this build, else a
+/// The engine's arguments: the shared server when compatible, else a
 /// standalone engine (`rustcode::server::attach`).
 const ENGINE_ARGS: [&str; 3] = ["server", "connect", "--or-standalone"];
 

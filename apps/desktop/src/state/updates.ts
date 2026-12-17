@@ -21,6 +21,7 @@ import {
   type UpdateInfo,
   updateChannels,
 } from "../lib/updater";
+import { updateWave } from "../lib/updateWave";
 import { askConfirm, request, toast, useApp } from "./store";
 import { isRunning, type ThreadTurn } from "./thread";
 import { compareVersions, newerVersion, versionParts } from "./versions";
@@ -210,6 +211,7 @@ async function whatsNewOnLaunch() {
   write(SEEN_KEY, current);
   write(UPDATED_FROM_KEY, null);
   if (!shouldShowWhatsNew(current, seen, isDevBuild(), updatedFrom)) return;
+  if (updatedFrom && newerVersion(current, updatedFrom)) updateWave();
   await showWhatsNew(current, false);
 }
 
@@ -568,6 +570,7 @@ export function offersUpdate(info: UpdateInfo | null, channel: UpdateChannel): b
 export function startUpdateChecks() {
   // `?updatePreview` in a dev browser: the row and What's New with sample data, for screenshots.
   if (import.meta.env.DEV && !canUpdate() && new URLSearchParams(location.search).has("updatePreview")) {
+    updateWave();
     useUpdates.setState({
       info: {
         current: "0.115.0",
@@ -643,12 +646,12 @@ export async function applyUpdate(): Promise<string | null> {
 
 /** What the confirmation says when a click would cut running threads short. */
 export const UPDATE_BUSY_MESSAGE =
-  "Threads are working. Updating now quits RustCode, which ends their running turns. Updating when they finish waits, then installs and reopens by itself.";
+  "RustCode reconnects to running threads on a compatible shared server. Standalone turns stop when the app quits.";
 
 /**
  * The action behind the sidebar row and Settings: install now, unless a thread
  * is working, when it asks first — "Update when idle" waits for them (and
- * keeps checking), "Update now" ends their turns. Answers the failure, as
+ * keeps checking), "Update now" can interrupt standalone turns. Answers the failure, as
  * `applyUpdate` does; null while it asks or waits.
  */
 export async function requestUpdate(): Promise<string | null> {
