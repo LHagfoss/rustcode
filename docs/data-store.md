@@ -869,6 +869,28 @@ disabled, a progress handler that stops a query after two seconds, and at most
 1000 rows. Writes, `ATTACH`, a second statement and reads of another database
 file are refused. `rc data schema` prints the tables and view.
 
+### Paging through turn activity
+
+Migration 27 adds `turn_activity` for `rc data query` and MCP `query_data`.
+Run this on each selected machine. Replace zero with the last returned
+`turn_id` for the next page. Keep the same filters and a separate cursor per
+machine. IDs are local to the current store. Pages are live reads.
+
+```sql
+SELECT * FROM turn_activity WHERE turn_id > 0 ORDER BY turn_id LIMIT 100
+```
+
+Each stored turn appears once with raw counters and reported USD cost.
+Project comes from the current thread record. The three observed counts
+cover retained same-thread events from turn start up to but excluding finish.
+HTTP retries count sends after the first attempt. Stream retries count
+`turn.stream_retry` events. Keep them separate as one recovery can involve
+both. Compactions count recorded operations including failures. Zero means
+no matching event remains, even if a harness never reported these events.
+Time alone cannot establish cause. Counts are NULL for overlapping turns
+within a thread, missing or nonstandard bounds, nonpositive durations,
+background usage and backfill summaries. No event adds tokens or cost.
+
 ## CLI
 
 ```console
