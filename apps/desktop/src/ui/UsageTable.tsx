@@ -21,7 +21,8 @@ import { Action } from "./settingsKit";
 import { behindLine, foldedLabel, foldModels, hasMore, sumModels } from "./usageRows";
 
 /** A model as the table names it: the id without a router's `provider/` prefix, titled. */
-const modelName = (model: string): string => modelTitle(model.slice(model.lastIndexOf("/") + 1) || model);
+export const modelName = (model: string): string =>
+  modelTitle(model.slice(model.lastIndexOf("/") + 1) || model);
 
 function usedOf(totals: UsageTotals): number | undefined {
   return totals.input === undefined && totals.output === undefined ? undefined : usedTokens(totals);
@@ -56,12 +57,15 @@ export interface UsageTableProps {
 
 export function UsageTable({ groups, names, costs, hovered, onHover, hidden, onHidden }: UsageTableProps) {
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const [showHidden, setShowHidden] = useState(false);
   const folds = useMemo(
     () => new Map(groups.map((group) => [group.harness, foldModels(group.harness, group.models, hidden)])),
     [groups, hidden],
   );
   const foldsSomething = groups.some((group) => hasMore(folds.get(group.harness)!));
-  const allOpen = !foldsSomething || groups.every((group) => open.has(group.harness));
+  const allOpen =
+    !foldsSomething ||
+    groups.filter((g) => hasMore(folds.get(g.harness)!)).every((group) => open.has(group.harness));
   const hiddenRows = groups.flatMap((group) =>
     folds.get(group.harness)!.hidden.map((model) => ({ harness: group.harness, model })),
   );
@@ -185,36 +189,51 @@ export function UsageTable({ groups, names, costs, hovered, onHover, hidden, onH
           })}
         </tbody>
       </table>
-      {groups.length > 1 && foldsSomething && (
-        <div className="flex justify-end px-4 pt-2">
-          <Action
-            quiet
-            size="sm"
-            onClick={() =>
-              setOpen(
-                allOpen
-                  ? new Set()
-                  : new Set(groups.filter((g) => hasMore(folds.get(g.harness)!)).map((g) => g.harness)),
-              )
-            }
-          >
-            {allOpen ? "Show fewer models" : "Show all models"}
-          </Action>
-        </div>
-      )}
-      {hiddenRows.length > 0 && (
-        <div className="mt-3 border-border border-t px-4 pt-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-caption text-fg-muted">{count(hiddenRows.length, "hidden model")}</span>
+      {(hiddenRows.length > 0 || foldsSomething) && (
+        <div className="flex items-center justify-between gap-2 px-4 py-2">
+          {hiddenRows.length > 0 ? (
+            <button
+              type="button"
+              aria-expanded={showHidden}
+              onClick={() => setShowHidden(!showHidden)}
+              className="flex items-center gap-1 text-callout text-fg-muted hover:text-fg"
+            >
+              <ChevronRight size={14} className={showHidden ? "rotate-90" : ""} />
+              {count(hiddenRows.length, "hidden model")}
+            </button>
+          ) : (
+            <span />
+          )}
+          {showHidden && hiddenRows.length > 0 ? (
             <Action quiet size="sm" onClick={() => onHidden(new Set())}>
               Restore all
             </Action>
-          </div>
+          ) : (
+            foldsSomething && (
+              <Action
+                quiet
+                size="sm"
+                onClick={() =>
+                  setOpen(
+                    allOpen
+                      ? new Set()
+                      : new Set(groups.filter((g) => hasMore(folds.get(g.harness)!)).map((g) => g.harness)),
+                  )
+                }
+              >
+                {allOpen ? "Show fewer models" : "Show all models"}
+              </Action>
+            )
+          )}
+        </div>
+      )}
+      {showHidden && hiddenRows.length > 0 && (
+        <div className="border-border border-t px-4 pb-3">
           <ul className="mt-1 flex flex-col">
             {hiddenRows.map(({ harness, model }) => (
               <li
                 key={modelKey(harness, model.model)}
-                className="flex min-w-0 items-center gap-2 py-1 text-caption text-fg-muted"
+                className="flex min-w-0 items-center gap-2 py-2 text-callout text-fg-muted"
               >
                 <HarnessIcon id={harness} name={name(harness)} size={12} />
                 <span className="truncate">{model.model ? modelName(model.model) : "Unknown model"}</span>

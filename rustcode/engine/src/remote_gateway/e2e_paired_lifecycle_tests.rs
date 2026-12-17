@@ -2,6 +2,29 @@ use super::*;
 
 #[tokio::test]
 async fn paired_interrupt_obeys_live_device_access_and_revocation() {
+    paired_action_obeys_live_device_access_and_revocation(
+        "_rustcode/paired/interrupt",
+        json!({"session_id":"thread"}),
+        json!({"session_id":"thread", "interrupted":true, "status":"running"}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn paired_start_obeys_live_device_access_and_revocation() {
+    paired_action_obeys_live_device_access_and_revocation(
+        "_rustcode/paired/start",
+        json!({"project":"/remote/work", "prompt":"Review", "standalone":true}),
+        json!({"session_id":"thread", "receipt":"started", "standalone":true, "access":"edits"}),
+    )
+    .await;
+}
+
+async fn paired_action_obeys_live_device_access_and_revocation(
+    method: &'static str,
+    params: Value,
+    result: Value,
+) {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
     let mut host = Host::start().await;
@@ -17,6 +40,8 @@ async fn paired_interrupt_obeys_live_device_access_and_revocation() {
         .unwrap(),
     )
     .unwrap();
+    let expected_params = params.clone();
+    let expected_result = result.clone();
     let server = tokio::spawn(async move {
         let (stream, _) = listener.accept().await.unwrap();
         let (read, mut write) = stream.into_split();
@@ -30,9 +55,11 @@ async fn paired_interrupt_obeys_live_device_access_and_revocation() {
         let request: Value =
             serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
         assert_eq!(request["id"], 3);
-        assert_eq!(request["method"], "_rustcode/paired/interrupt");
-        assert_eq!(request["params"]["session_id"], "thread");
-        write.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"session_id\":\"thread\",\"interrupted\":true,\"status\":\"running\"}}\n").await.unwrap();
+        assert_eq!(request["method"], method);
+        assert_eq!(request["params"], expected_params);
+        let response =
+            json!({"jsonrpc":"2.0", "id":3, "result":expected_result}).to_string() + "\n";
+        write.write_all(response.as_bytes()).await.unwrap();
         assert!(lines.next_line().await.unwrap().is_none());
     });
     let mut device = acp_device(&host, "desktop", true).await;
@@ -47,7 +74,7 @@ async fn paired_interrupt_obeys_live_device_access_and_revocation() {
         .send(json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}))
         .await;
     assert_eq!(device.read().await.unwrap()["id"], 1);
-    let request = |id| json!({"jsonrpc":"2.0", "id":id, "method":"_rustcode/paired/interrupt", "params":{"session_id":"thread"}});
+    let request = |id| json!({"jsonrpc":"2.0", "id":id, "method":method, "params":params.clone()});
     device.send(request(2)).await;
     let denied = device.read().await.unwrap();
     assert_eq!(denied["id"], 2);
@@ -57,7 +84,7 @@ async fn paired_interrupt_obeys_live_device_access_and_revocation() {
         .await
         .unwrap();
     device.send(request(3)).await;
-    assert_eq!(device.read().await.unwrap()["result"]["interrupted"], true);
+    assert_eq!(device.read().await.unwrap()["result"], result);
     host.lifecycle
         .set_access(&id, super::super::access::Access::Read)
         .await

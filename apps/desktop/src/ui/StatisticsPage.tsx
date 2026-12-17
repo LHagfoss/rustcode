@@ -45,6 +45,7 @@ import {
 } from "../state/statistics";
 import { useApp } from "../state/store";
 import { formatTokens as compactTokens } from "../state/thread";
+import { formatDuration } from "../state/threadFormat";
 import { useHiddenModels } from "../state/usagePrefs";
 import { ActivityProfile } from "./ActivityProfile";
 import { costExact, costNote, costParts, costValue, exact, exactUsd, tokensLabel } from "./costText";
@@ -61,7 +62,7 @@ import {
   trendSentence,
 } from "./StatisticsCharts";
 import { Action, Chip, fieldClass, Group, Loading, Row, Select, useEngineData } from "./settingsKit";
-import { UsageTable } from "./UsageTable";
+import { modelName, UsageTable } from "./UsageTable";
 
 /** How many top-level threads the page draws per page. */
 const THREAD_LIMIT = 25;
@@ -193,6 +194,26 @@ export function StatisticsPage() {
     },
     fleet,
   );
+  const models = useEngineData(
+    Method.dataUsage,
+    parseUsageReport,
+    { groupBy: "model" },
+    { ...fleet, skip: tab !== "Activity" },
+  );
+  const modelRows = useMemo(
+    () =>
+      harnessTotals(models.data?.rows ?? []).flatMap((group) =>
+        group.models.map((m) => ({
+          id: JSON.stringify([group.harness, m.model]),
+          title: m.model ? modelName(m.model) : "Unknown model",
+          model: m.model,
+          harness: group.harness,
+          total: m.totals,
+          cost: m.cost,
+        })),
+      ),
+    [models.data],
+  );
   const threads = useEngineData(Method.dataUsage, parseUsageReport, { groupBy: "thread" }, fleet);
   const lifetime = useEngineData(
     Method.dataUsage,
@@ -273,6 +294,7 @@ export function StatisticsPage() {
         dayModels.reload(),
         threads.reload(),
         lifetime.reload(),
+        models.reload(),
       ]);
     } finally {
       setRefreshing(false);
@@ -426,6 +448,7 @@ export function StatisticsPage() {
             <ChartSkeleton />
           ) : points.some((point) => point.turns > 0) ? (
             <DailyChart
+              key={JSON.stringify([scope, period, metric])}
               points={points}
               metric={metric}
               onMetric={setMetric}
@@ -494,11 +517,24 @@ export function StatisticsPage() {
         </div>
       </Tabs.Content>
       <Tabs.Content value="Activity">
+        {models.data ? (
+          <UsageRanking entries={modelRows} names={names} />
+        ) : (
+          <Loading error={models.error} onRetry={() => void models.reload()} />
+        )}
+        {models.data?.truncated && (
+          <p className="text-caption text-warning">Only the first 1,000 model groups are included.</p>
+        )}
+        {models.data?.coverage?.missing.some(
+          (gap) => !lifetime.data?.coverage?.missing.some((other) => other.host === gap.host),
+        ) ? (
+          <p className="text-caption text-warning">Some machines could not report model usage.</p>
+        ) : null}
         <ActivityProfile report={lifetime.data} error={lifetime.error} />
       </Tabs.Content>
       <Tabs.Content value="Threads">
         {rolled ? (
-          <ThreadTable report={rolled} names={names} />
+          <UsageRanking entries={rolled.threads} report={rolled} names={names} />
         ) : (
           <Loading error={threads.error} onRetry={() => void threads.reload()} />
         )}
@@ -619,68 +655,138 @@ function used(totals: UsageTotals): number | undefined {
   return totals.input === undefined && totals.output === undefined ? undefined : usedTokens(totals);
 }
 
-type SortKey = "Thread" | "Turns" | "Tokens" | "Cost";
-function ThreadTable({ report, names }: { report: ThreadReport; names: Map<string, string> }) {
+type SortKey = "Thread" | "Model" | "Turns" | "Tokens" | "Time" | "Cost";
+type UsageEntry = Pick<ThreadTotal, "id" | "title" | "model" | "harness" | "project" | "total" | "cost"> &
+  Partial<Pick<ThreadTotal, "own" | "delegateCount" | "unlinked">>;
+function UsageRanking({
+  entries,
+  report,
+  names,
+}: {
+  entries: UsageEntry[];
+  report?: ThreadReport;
+  names: Map<string, string>;
+}) {
+  const title = report ? "Thread" : "Model";
+  const initialLimit = report ? THREAD_LIMIT : 5;
+  const noun = title.toLowerCase();
+  const [provider, setProvider] = useState("");
+  const [delegates, setDelegates] = useState("");
+  const providers = [...new Set(entries.map((t) => t.harness))].sort();
+  const selected = providers.includes(provider) ? provider : "";
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("Tokens");
   const [ascending, setAscending] = useState(false);
-  const [limit, setLimit] = useState(THREAD_LIMIT);
-  const harness = (thread: ThreadTotal) => names.get(thread.harness) ?? thread.harness;
+  const [limit, setLimit] = useState(initialLimit);
+  const harness = (thread: UsageEntry) => names.get(thread.harness) ?? thread.harness;
   const filter = query.trim().toLowerCase();
-  const rows = report.threads.filter((t) =>
-    [t.title, t.project, harness(t)].some((v) => v?.toLowerCase().includes(filter)),
+  const rows = entries.filter(
+    (t) =>
+      (!selected || t.harness === selected) &&
+      (!delegates || Boolean(t.delegateCount) === (delegates === "with")) &&
+      [t.title, t.project, harness(t), t.model, t.model && modelName(t.model)].some((v) =>
+        v?.toLowerCase().includes(filter),
+      ),
   );
-  const number = (t: ThreadTotal) =>
-    sort === "Turns" ? t.total.turns : sort === "Cost" ? t.cost.usd : used(t.total);
+  const number = (t: UsageEntry) =>
+    sort === "Time"
+      ? t.total.totalTurnMs
+      : sort === "Turns"
+        ? t.total.turns
+        : sort === "Cost"
+          ? t.cost.usd
+          : used(t.total);
   rows.sort((a, b) => {
     const direction = ascending ? 1 : -1;
-    if (sort === "Thread") return direction * a.title.localeCompare(b.title);
+    if (sort === title) return direction * a.title.localeCompare(b.title);
     const x = number(a),
       y = number(b);
     if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined);
     return direction * (x - y);
   });
   return (
-    <section data-setting="Threads">
+    <section className="mb-6" data-setting={report ? "Threads" : "Models"}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-medium text-body">
-          {count(rows.length, "thread")} <span className="text-fg-muted">· All time</span>
+          {count(rows.length, noun)} <span className="text-fg-muted">· All time</span>
         </h2>
-        <input
-          type="search"
-          aria-label="Filter thread usage"
-          placeholder="Search threads"
-          className={fieldClass}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setLimit(THREAD_LIMIT);
-          }}
-        />
+        <div className="flex flex-wrap gap-2">
+          {providers.length > 1 && (
+            <Select
+              label="Harness"
+              value={selected}
+              options={[
+                { value: "", label: "All harnesses" },
+                ...providers.map((value) => ({ value, label: names.get(value) ?? value })),
+              ]}
+              onChange={(value) => {
+                setProvider(value);
+                setLimit(initialLimit);
+              }}
+            />
+          )}
+          {report && (
+            <Select
+              label="Delegates"
+              value={delegates}
+              options={[
+                { value: "", label: "All threads" },
+                { value: "with", label: "With delegates" },
+                { value: "without", label: "Without delegates" },
+              ]}
+              onChange={(value) => {
+                setDelegates(value);
+                setLimit(initialLimit);
+              }}
+            />
+          )}
+          <input
+            type="search"
+            aria-label={`Filter ${noun} usage`}
+            placeholder={`Search ${noun}s`}
+            className={fieldClass}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setLimit(initialLimit);
+            }}
+          />
+        </div>
       </div>
       <div className="overflow-x-auto rounded-xl bg-surface">
-        <table className="w-full table-fixed text-right text-callout tabular">
+        <table className="w-full min-w-[560px] table-fixed text-right text-callout tabular">
           <thead>
             <tr>
-              {(["Thread", "Turns", "Tokens", "Cost"] as const).map((key) => (
+              {([title, "Turns", "Tokens", "Time", "Cost"] as const).map((key) => (
                 <th
                   key={key}
                   aria-sort={sort === key ? (ascending ? "ascending" : "descending") : "none"}
                   className={cx(
                     "px-3 py-3 font-medium text-caption text-fg-muted",
-                    key === "Thread" ? "text-left" : key === "Cost" ? "w-24" : "w-20",
+                    key === title ? "text-left" : key === "Cost" || key === "Time" ? "w-24" : "w-20",
                   )}
                 >
                   <button
                     type="button"
-                    className="hover:text-fg"
+                    className={cx("hover:text-fg", sort === key && "text-fg")}
                     onClick={() => {
-                      setAscending(sort === key ? !ascending : key === "Thread");
+                      setAscending(sort === key ? !ascending : key === title);
                       setSort(key);
                     }}
                   >
                     {key}
-                    {sort === key ? (ascending ? " ↑" : " ↓") : ""}
+                    {sort === key ? (
+                      ascending ? (
+                        " ↑"
+                      ) : (
+                        " ↓"
+                      )
+                    ) : (
+                      <span aria-hidden className="text-fg-faint">
+                        {" "}
+                        ↕
+                      </span>
+                    )}
                   </button>
                 </th>
               ))}
@@ -698,7 +804,10 @@ function ThreadTable({ report, names }: { report: ThreadReport; names: Map<strin
                       </Tooltip>
                       <div className="truncate text-caption text-fg-muted">
                         {harness(t)}
-                        {t.delegateCount > 0 && ` · ${count(t.delegateCount, "delegate")}`}
+                        {report && t.model && ` · ${modelName(t.model)}`}
+                        {t.delegateCount && t.delegateCount > 0
+                          ? ` · ${count(t.delegateCount, "delegate")}`
+                          : null}
                         {t.unlinked && " · Unlinked"}
                       </div>
                     </div>
@@ -707,11 +816,23 @@ function ThreadTable({ report, names }: { report: ThreadReport; names: Map<strin
                 <td className="px-3">{t.total.turns}</td>
                 <td className="px-3">
                   <Tooltip
-                    label={`${exact(used(t.total)) ?? "Unknown"} · ${tokensLabel(used(t.own))} own · ${count(t.total.turnsWithoutAnyTokens, "turn")} with missing counts`}
+                    label={`${exact(used(t.total)) ?? "Unknown"} · ${t.own ? `${tokensLabel(used(t.own))} own · ` : ""}${count(t.total.turnsWithoutAnyTokens, "turn")} with missing counts`}
                   >
                     <span>
                       {tokensLabel(used(t.total))}
                       {t.total.turnsWithoutAnyTokens > 0 && "*"}
+                    </span>
+                  </Tooltip>
+                </td>
+                <td className="px-3">
+                  <Tooltip
+                    label={`${count(t.total.timedTurns ?? 0, "timed turn")} of ${t.total.turns} · Parallel turns count separately`}
+                  >
+                    <span>
+                      {t.total.totalTurnMs === undefined
+                        ? "—"
+                        : formatDuration(t.total.totalTurnMs) +
+                          ((t.total.timedTurns ?? 0) < t.total.turns ? "*" : "")}
                     </span>
                   </Tooltip>
                 </td>
@@ -726,13 +847,20 @@ function ThreadTable({ report, names }: { report: ThreadReport; names: Map<strin
         </table>
         {!rows.length && (
           <p className="p-6 text-center text-callout text-fg-muted">
-            {filter ? "No matching threads" : "No threads recorded"}
+            {entries.length ? `No matching ${noun}s` : `No ${noun}s recorded`}
           </p>
         )}
       </div>
       <div className="mt-2 flex items-start justify-between gap-2 px-3 text-caption text-fg-muted">
-        <ThreadFootnote report={report} />
-        {rows.length > limit && <Action onClick={() => setLimit(limit + THREAD_LIMIT)}>Show more</Action>}
+        <div>
+          Time includes overlapping turns. An asterisk marks incomplete data.
+          {report && <ThreadFootnote report={report} />}
+        </div>
+        {rows.length > limit ? (
+          <Action onClick={() => setLimit(limit + THREAD_LIMIT)}>Show more</Action>
+        ) : (
+          limit > initialLimit && <Action onClick={() => setLimit(initialLimit)}>Show fewer</Action>
+        )}
       </div>
     </section>
   );

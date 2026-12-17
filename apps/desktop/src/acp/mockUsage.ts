@@ -456,6 +456,8 @@ export function mockUsage(threads: MockThread[], groupBy: string, since?: string
       turns_without_cached_tokens: spends.reduce((sum, spend) => sum + spend.withoutCached, 0),
       turns_without_cache_write_tokens: spends.reduce((sum, spend) => sum + spend.withoutCacheWrite, 0),
       turns_without_cost: spends.reduce((sum, spend) => sum + spend.withoutCost, 0),
+      total_turn_ms: spends.reduce((sum, spend) => sum + spend.turns * 97_000, 0),
+      timed_turns: spends.reduce((sum, spend) => sum + spend.turns, 0),
       longest_turn_ms: Math.max(...spends.map((spend) => spend.turns * 97_000)),
     }))
     .sort(
@@ -478,6 +480,8 @@ export function mockUsage(threads: MockThread[], groupBy: string, since?: string
     scope: "every project",
     rows,
     totals: {
+      total_turn_ms: total("total_turn_ms"),
+      timed_turns: total("timed_turns"),
       input_tokens: total("input_tokens"),
       output_tokens: total("output_tokens"),
       cached_tokens: total("cached_tokens"),
