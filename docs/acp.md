@@ -348,6 +348,12 @@ error, the engine records `finished` before answering. The client can clear its
 copy after a response or after reading a finished receipt. A receipt records
 the delivery state and does not store prompt text or attachments.
 
+The optional `agentCapabilities._meta.rustcode.serverInstance` is an opaque
+identifier shared by connections to the same process. The desktop saves it
+with local running thread IDs. Reconnecting to that process skips recovery
+prompts even for turns that finished while the window was closed. Older
+servers omit it, so the desktop also checks live execution status.
+
 The engine advertises `queuedPromptReceipts: 1` in
 `initialize.agentCapabilities._meta.rustcode`.
 

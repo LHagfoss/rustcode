@@ -91,21 +91,28 @@ async fn two_clients_one_server() {
     });
 
     let mut clients = Vec::new();
+    let mut instances = Vec::new();
     for _ in 0..2 {
         let (said_tx, said) = tokio::sync::mpsc::unbounded_channel();
         let (ready_tx, ready) = tokio::sync::oneshot::channel();
         let (close, closed) = tokio::sync::oneshot::channel();
         let client = tokio::spawn(socket_client(endpoint.clone(), said_tx, ready_tx, closed));
         let connection = ready.await.expect("connects");
-        connection
+        let initialized = connection
             .send_request(InitializeRequest::new(
                 agent_client_protocol::schema::ProtocolVersion::V1,
             ))
             .block_task()
             .await
             .expect("initializes");
+        let response = serde_json::to_value(initialized).expect("initialize response");
+        let instance = response["agentCapabilities"]["_meta"]["rustcode"]["serverInstance"]
+            .as_str()
+            .expect("server instance");
+        instances.push(instance.to_owned());
         clients.push((connection, said, close, client));
     }
+    assert_eq!(instances[0], instances[1]);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while engine.clients() != 2 {
         assert!(std::time::Instant::now() < deadline, "both clients connect");

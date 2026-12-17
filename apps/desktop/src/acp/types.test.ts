@@ -25,10 +25,11 @@ describe("ACP types", () => {
         loadSession: true,
         promptCapabilities: { image: true },
         sessionCapabilities: { list: {}, close: {} },
-        _meta: { rustcode: { steer: 1, agents: 2, rewind: 1, pullRequests: 3 } },
+        _meta: { rustcode: { serverInstance: "abc", steer: 1, agents: 2, rewind: 1, pullRequests: 3 } },
       },
     });
     expect(info).toMatchObject({
+      serverInstance: "abc",
       loadSession: true,
       listSessions: true,
       steer: true,

@@ -33,6 +33,7 @@ import {
   type ResumeBook,
   resumeVerdict,
 } from "./restartResume";
+import { engineBusy } from "./runState";
 import {
   type AppState,
   accountOn,
@@ -48,6 +49,7 @@ import {
   useApp,
 } from "./store";
 import { isRunning, RESUME_MARK } from "./thread";
+import { isRemoteThread } from "./threadKeys";
 import { threadName } from "./threadNotices";
 import { openThread, selectThread } from "./threadOpen";
 import { isPrimaryWindow } from "./windowRole";
@@ -435,18 +437,30 @@ export function watchRunningThreads(): void {
     const ids = runningIds(s).join("\n");
     if (ids === lastRunning) return;
     lastRunning = ids;
-    store(STORAGE.runningThreads, JSON.stringify(ids ? ids.split("\n") : []));
+    const running = ids ? ids.split("\n") : [];
+    const instance = s.agent?.serverInstance;
+    store(STORAGE.runningThreads, JSON.stringify(instance ? { instance, running } : running));
   });
 }
 
 /** The threads a restart cut off: the saved list, plus any this app still showed running. */
-export function interruptedThreads(): string[] {
+export function interruptedThreads(instance?: string) {
   const saved = storedJson<unknown>(STORAGE.runningThreads, []);
-  const ids = new Set([
-    ...(Array.isArray(saved) ? saved.filter((x): x is string => typeof x === "string") : []),
-    ...runningIds(get()),
-  ]);
-  return [...ids];
+  const record = saved && typeof saved === "object" && "running" in saved ? saved : undefined;
+  const running = record?.running ?? saved;
+  const ids = new Set<string>();
+  const survived = new Set<string>();
+  function remember(id: string, previous: unknown) {
+    ids.add(id);
+    if (instance && instance === previous && !isRemoteThread(id)) survived.add(id);
+  }
+  const previous = record && "instance" in record ? record.instance : undefined;
+  if (Array.isArray(running)) {
+    for (const id of running) if (typeof id === "string") remember(id, previous);
+  }
+  const current = get();
+  for (const id of runningIds(current)) remember(id, current.agent?.serverInstance);
+  return { ids: [...ids], survived };
 }
 
 /**
@@ -455,11 +469,22 @@ export function interruptedThreads(): string[] {
  * are resumed, and only the ones that really get a turn count: a thread the app cannot open, or
  * one whose resume the app could not send, does not use up someone else's slot.
  */
-export async function resumeInterrupted(ids: string[]): Promise<void> {
+export async function resumeInterrupted({
+  ids,
+  survived,
+}: ReturnType<typeof interruptedThreads>): Promise<void> {
   store(STORAGE.runningThreads, "[]");
   lastRunning = "";
-  if (!get().resumeAfterRestart || !ids.length) return;
-  const known = new Set(get().sessions.map((x) => x.id));
+  if (!ids.length) return;
+  const candidates = new Set(ids);
+  const known = new Set<string>();
+  for (const session of get().sessions) {
+    if (!candidates.has(session.id)) continue;
+    if (engineBusy(session.execution ?? session.status)) {
+      if (!isRemoteThread(session.id)) void openThread(session.id);
+    } else if (!survived.has(session.id)) known.add(session.id);
+  }
+  if (!get().resumeAfterRestart) return;
   // Marked before the first await: the limit waits are checked at the same moment, and a thread
   // whose continue was cut short by the restart would otherwise be sent two turns.
   const now = Date.now();
@@ -493,16 +518,19 @@ async function resumeAll(
     for (let i = 0; i < 100 && !isLoaded(get().threads[id]); i++)
       await new Promise((r) => setTimeout(r, 100));
     const thread = get().threads[id];
-    if (!isLoaded(thread)) continue;
+    const session = get().sessions.find((x) => x.id === id);
+    if (
+      !isLoaded(thread) ||
+      isRunning(thread) ||
+      thread.permissions.length ||
+      get().engineRunning[id] ||
+      engineBusy(session?.execution ?? session?.status)
+    )
+      continue;
     started++;
     // Noted once the thread really gets the turn: a resume cut off again soon is the user's to restart.
     resumedAt[id] = now;
     store(STORAGE.resumedThreads, JSON.stringify(resumedAt));
-    // The links the restart severed are this turn's to answer, not any later turn's
-    // (state/host.ts `linksResumed`, `linksFinished`): the resume carries them, so a parent that
-    // was waiting reads the answer in a wake instead of waiting for good. A thread whose turn still
-    // runs (the engine outlived the window) takes the resume behind it as a queued row, which then
-    // starts one that carries the links — dropping it would settle nothing again.
     void runPrompt(id, RESUME_TEXT, undefined, {
       automatic: true,
       resumeLinks: interruptedLinks(id),

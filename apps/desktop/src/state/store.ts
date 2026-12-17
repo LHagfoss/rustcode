@@ -737,7 +737,7 @@ async function handshake(): Promise<void> {
     // This machine's server settings, put back into the app (state/settingsScope.ts).
     void import("./settingsScope").then((scope) => scope.hydrateLocalServerSettings());
     // Read before the reset below marks every thread idle.
-    const interrupted = interruptedThreads();
+    const interrupted = interruptedThreads(agent.serverInstance);
     set((s) => ({
       agent,
       ...engineAfter(s, { type: "ready" }),
@@ -789,7 +789,7 @@ function loadQueuedEdits(): Promise<void> {
   return queuedEditsLoaded;
 }
 
-function runPrimaryStartup(conn: AcpConnection, interrupted: string[]): void {
+function runPrimaryStartup(conn: AcpConnection, interrupted: ReturnType<typeof interruptedThreads>): void {
   const alreadySecondary = isWindowRoleKnown() && !isPrimaryWindow();
   const roleEpoch = primaryRoleChanges();
   whenPrimaryWindow(() => {

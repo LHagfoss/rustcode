@@ -4,7 +4,7 @@
 //! (`docs/server.md` › The app's engine): the app relays to it, so a thread
 //! the app started keeps running after the app closes, and a terminal or
 //! a paired device sees the same threads. When joining it would mean talking
-//! to a different build, the app gets the engine it always had instead, a
+//! to an incompatible build, the app gets the engine it always had instead, a
 //! standalone `--acp` engine that ends with it.
 
 use crate::service::server_service::{self, LiveStatus};
@@ -13,7 +13,7 @@ use std::path::Path;
 /// What the app's engine process does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AttachPlan {
-    /// Relay to the server that runs: it is this build.
+    /// Relay to this build or a compatible server finishing live turns.
     Attach,
     /// No server runs: start one from this build, then relay to it.
     Start,
@@ -46,10 +46,25 @@ pub fn plan_attach(
     if !installed && live.clients == 0 && live.running_turns == 0 {
         return AttachPlan::Replace { pid: live.pid };
     }
+    if live.running_turns > 0 && compatible_upgrade(&live.version, own_version) {
+        return AttachPlan::Attach;
+    }
     AttachPlan::Standalone(format!(
         "the RustCode server runs version {}, this is {own_version}",
         live.version
     ))
+}
+
+fn compatible_upgrade(server: &str, desktop: &str) -> bool {
+    use rustcode_core::update::{format_version, parse_semver};
+    let (Some(old), Some(new)) = (parse_semver(server), parse_semver(desktop)) else {
+        return false;
+    };
+    old >= (1, 71, 9)
+        && old.0 == new.0
+        && old < new
+        && format_version(old) == server
+        && format_version(new) == desktop
 }
 
 /// Relay stdin and stdout to the server when the plan allows; `Ok(false)`
@@ -135,6 +150,28 @@ mod tests {
             plan_attach("1.1.0", false, Some(&live("1.0.0", 0, 0)), false),
             AttachPlan::Replace { pid: 42 }
         );
+    }
+
+    #[test]
+    fn an_update_rejoins_live_turns_until_the_next_idle_start() {
+        for installed in [false, true] {
+            assert_eq!(
+                plan_attach("1.72.0", false, Some(&live("1.71.9", 0, 2)), installed),
+                AttachPlan::Attach
+            );
+        }
+        assert_eq!(
+            plan_attach("1.72.0", false, Some(&live("1.71.9", 0, 0)), false),
+            AttachPlan::Replace { pid: 42 }
+        );
+        for other in ["1.71.8", "1.71.9-beta.1", "1.73.0", "unknown"] {
+            assert!(matches!(
+                plan_attach("1.72.0", false, Some(&live(other, 1, 1)), false),
+                AttachPlan::Standalone(_)
+            ));
+        }
+        assert!(!compatible_upgrade("1.71.9", "2.0.0"));
+        assert!(!compatible_upgrade("1.71.9", "1.72.0-beta.1"));
     }
 
     #[test]
