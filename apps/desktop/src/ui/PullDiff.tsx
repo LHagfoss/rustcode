@@ -433,7 +433,7 @@ const PullFile = memo(function PullFile({
           aria-expanded={open}
           aria-label={open ? `Collapse ${file.path}` : `Expand ${file.path}`}
           onClick={() => setOpen(!open)}
-          className="flex size-5 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+          className="flex size-5 shrink-0 rc-icon-button"
         >
           {open ? <ChevronDown size={12} strokeWidth={2.5} /> : <ChevronRight size={12} strokeWidth={2.5} />}
         </button>

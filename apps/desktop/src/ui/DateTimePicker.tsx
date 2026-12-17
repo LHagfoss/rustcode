@@ -30,7 +30,7 @@ export function DateTimePicker({ value, onChange }: { value: Date; onChange: (va
         <button
           type="button"
           aria-label="Previous month"
-          className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+          className="flex size-7 rc-icon-button"
           onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
         >
           ‹
@@ -41,7 +41,7 @@ export function DateTimePicker({ value, onChange }: { value: Date; onChange: (va
         <button
           type="button"
           aria-label="Next month"
-          className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+          className="flex size-7 rc-icon-button"
           onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
         >
           ›

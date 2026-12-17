@@ -1,0 +1,42 @@
+@keyframes rc-setting-hit {
+  from {
+    background-color: var(--rc-fill);
+  }
+}
+.rc-setting-hit {
+  animation: rc-setting-hit 1.2s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rc-setting-hit {
+    animation: none;
+    background-color: transparent;
+  }
+}
+
+/* Settings header bar and in-page title handoff: hidden at top, glides in once scrolled past. */
+.rc-settings-header-bar {
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition:
+    opacity 180ms var(--ease-snappy),
+    transform 200ms var(--ease-snappy);
+}
+.rc-settings-header-bar[data-shown="true"] {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.rc-settings-content {
+  --rc-separator: color-mix(in srgb, var(--rc-text) 12%, transparent);
+  --color-fg-muted: color-mix(in srgb, var(--rc-text-muted) 72%, var(--rc-text));
+  --color-fg-faint: var(--rc-text-muted);
+}
+
+.rc-settings-page-title {
+  transition: opacity 150ms var(--ease-snappy);
+}
+.rc-settings-page-title[data-hidden="true"] {
+  opacity: 0;
+  pointer-events: none;
+}

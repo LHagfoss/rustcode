@@ -734,7 +734,7 @@ export function CommandPalette() {
                       setPage(null);
                       setQuery("");
                     }}
-                    className="-ml-1 flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+                    className="-ml-1 flex size-6 shrink-0 rc-icon-button"
                   >
                     <ArrowLeft size={14} />
                   </button>

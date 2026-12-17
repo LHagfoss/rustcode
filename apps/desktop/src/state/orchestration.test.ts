@@ -405,13 +405,20 @@ describe("orchestration rules", () => {
     expect(
       parseCall({
         tool: "thread_usage",
-        args: { since: "2026-11", group_by: "model", project: "/repo", machine: "Main Mac" },
+        args: {
+          since: "2026-11",
+          group_by: "model",
+          project: "/repo",
+          thread_id: "thread-a",
+          machine: "Main Mac",
+        },
       }),
     ).toEqual({
       tool: "thread_usage",
       since: "2026-11",
       groupBy: "model",
       project: "/repo",
+      threadId: "thread-a",
       machine: "Main Mac",
     });
     expect(parseCall({ tool: "thread_usage", args: {} })).toEqual({ tool: "thread_usage" });

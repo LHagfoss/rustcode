@@ -6,11 +6,10 @@ const CARD_BOTTOM_PADDING = 8;
 const TOOLTIP_GAP = 8;
 const tooltipBelowCard = { side: "bottom", sideOffset: CARD_BOTTOM_PADDING + TOOLTIP_GAP } as const;
 
-const round =
-  "flex size-8 shrink-0 items-center justify-center rounded-full transition-[background-color,opacity,scale] duration-150";
+const round = "flex size-8 shrink-0 items-center justify-center rounded-full";
 const sendCircle = cx(
   round,
-  "bg-send text-send-fg enabled:hover:scale-105 enabled:hover:bg-send/90 enabled:active:scale-95 disabled:bg-fill disabled:text-fg-faint",
+  "bg-send text-send-fg enabled:hover:bg-send/90 disabled:bg-fill disabled:text-fg-faint",
 );
 
 export type PrimaryAction = "save" | "stop" | "queue" | "send";
@@ -72,10 +71,7 @@ export function ComposerPrimaryActions({
             aria-busy={stopping || undefined}
             disabled={!!stopBlocked}
             onClick={onStop}
-            className={cx(
-              round,
-              "bg-danger text-accent-fg enabled:hover:scale-105 enabled:hover:bg-danger/90 enabled:active:scale-95 disabled:opacity-60",
-            )}
+            className={cx(round, "bg-danger text-accent-fg enabled:hover:bg-danger/90 disabled:opacity-60")}
           >
             {stopping ? (
               <Spinner size={12} />

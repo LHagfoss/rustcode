@@ -35,10 +35,7 @@ export function CopyButton({
           type="button"
           aria-label={said}
           onClick={copy}
-          className={cx(
-            "inline-flex items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg",
-            size === "md" ? "size-7" : "size-[22px]",
-          )}
+          className={cx("inline-flex rc-icon-button", size === "md" ? "size-7" : "size-[22px]")}
         >
           {icon}
         </button>

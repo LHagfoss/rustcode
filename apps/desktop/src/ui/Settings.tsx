@@ -1,3 +1,4 @@
+import "./Settings.css";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { create } from "zustand";
 import { appPlatform } from "../lib/platform";

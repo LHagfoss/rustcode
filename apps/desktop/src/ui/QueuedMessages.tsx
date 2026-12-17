@@ -52,7 +52,7 @@ function RowAction({
         aria-label={label}
         disabled={disabled}
         onClick={onClick}
-        className="flex size-[22px] items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-40 disabled:hover:bg-transparent"
+        className="flex size-[22px] rc-icon-button"
       >
         {children}
       </button>

@@ -326,7 +326,7 @@ export function JobDetails({
                     <button
                       type="button"
                       aria-label="More loop actions"
-                      className="inline-flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+                      className="inline-flex size-7 rc-icon-button"
                     >
                       <Ellipsis size={14} />
                     </button>
@@ -357,11 +357,7 @@ export function JobDetails({
                   </MenuContent>
                 </DropdownMenu.Root>
                 <Dialog.Close asChild>
-                  <button
-                    type="button"
-                    aria-label="Close"
-                    className="inline-flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
-                  >
+                  <button type="button" aria-label="Close" className="inline-flex size-7 rc-icon-button">
                     <X size={14} />
                   </button>
                 </Dialog.Close>

@@ -1118,7 +1118,7 @@ function TranscriptInner({
             type="button"
             aria-label="Previous match"
             onClick={() => step(-1)}
-            className="flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-fill"
+            className="flex size-6 rc-icon-button"
           >
             <ChevronUp size={13} />
           </button>
@@ -1126,7 +1126,7 @@ function TranscriptInner({
             type="button"
             aria-label="Next match"
             onClick={() => step(1)}
-            className="flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-fill"
+            className="flex size-6 rc-icon-button"
           >
             <ChevronDown size={13} />
           </button>
@@ -1134,7 +1134,7 @@ function TranscriptInner({
             type="button"
             aria-label="Close find"
             onClick={() => setFind(null)}
-            className="flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-fill"
+            className="flex size-6 rc-icon-button"
           >
             <X size={12} />
           </button>

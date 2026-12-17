@@ -191,7 +191,7 @@ export function JobCard({
         <button
           type="button"
           aria-label={`More for ${loop.name}`}
-          className="inline-flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill"
+          className="inline-flex size-7 rc-icon-button data-[state=open]:bg-fill"
         >
           <Ellipsis size={14} />
         </button>

@@ -912,7 +912,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                 aria-label="Account"
                 onPointerEnter={() => void loadModelPickerBody()}
                 onFocus={() => void loadModelPickerBody()}
-                className="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
+                className="flex size-8 shrink-0 rc-icon-button data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
               >
                 <UserRound size={16} />
               </button>

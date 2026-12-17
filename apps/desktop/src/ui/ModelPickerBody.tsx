@@ -525,7 +525,7 @@ function ModelPanel({
               type="button"
               aria-label="Add model"
               onClick={onAddModel}
-              className="flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+              className="flex size-7 shrink-0 rc-icon-button"
             >
               <Plus size={14} />
             </button>
@@ -539,7 +539,7 @@ function ModelPanel({
               aria-busy={refreshing}
               aria-disabled={refreshing}
               onClick={refreshing ? undefined : onRefresh}
-              className="flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg aria-disabled:cursor-default"
+              className="flex size-7 shrink-0 rc-icon-button aria-disabled:cursor-default"
             >
               <RefreshCw size={13} className={cx(refreshing && "animate-spin")} />
             </button>
@@ -551,7 +551,7 @@ function ModelPanel({
               type="button"
               aria-label="Manage harnesses"
               onClick={onAddHarness}
-              className="flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+              className="flex size-7 shrink-0 rc-icon-button"
             >
               <Settings2 size={14} />
             </button>

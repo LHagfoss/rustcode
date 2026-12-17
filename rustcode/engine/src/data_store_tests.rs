@@ -4304,3 +4304,55 @@ fn usage_reports_when_its_group_limit_excludes_a_turn() {
     assert_eq!(answer["truncated"], json!(true));
     assert_eq!(answer["totals"]["turns"], json!(1000.0));
 }
+
+#[test]
+fn thread_filter_applies_before_usage_and_section_aggregation() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = usage_store(dir.path());
+    let connection = open(&path).unwrap();
+    connection
+        .execute(
+            "UPDATE turns SET duration_ms = 250 WHERE thread_id = 'a'",
+            [],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "UPDATE turns SET duration_ms = 500 WHERE thread_id = 'b' AND input_tokens IS NOT NULL",
+            [],
+        )
+        .unwrap();
+    let answer =
+        usage_in_thread(&path, None, GroupBy::Turn, Some("/repo/a"), Some("a"), 0).unwrap();
+    assert_eq!(answer["thread_id"], json!("a"));
+    assert_eq!(answer["totals"]["turns"], json!(1.0));
+    assert_eq!(answer["totals"]["input_tokens"], json!(100.0));
+    assert_eq!(answer["totals"]["total_turn_ms"], json!(250.0));
+    assert_eq!(answer["totals"]["timed_turns"], json!(1.0));
+    assert_eq!(answer["rows"][0]["total_turn_ms"], json!(250));
+    assert_eq!(answer["rows"][0]["timed_turns"], json!(1));
+    let wanted = ["tokens", "timing", "failures", "delivery"].map(str::to_owned);
+    let sections = turn_stats::sections_for_thread(
+        &path,
+        None,
+        GroupBy::Turn,
+        Some("/repo/a"),
+        Some("a"),
+        0,
+        &wanted,
+    )
+    .unwrap();
+    assert_eq!(sections["tokens"]["totals"]["turns"], json!(1));
+    assert_eq!(sections["timing"]["coverage"]["turns"], json!(1));
+    assert_eq!(sections["failures"]["totals"]["failed"], json!(1));
+    assert_eq!(sections["delivery"]["rows"], json!([]));
+    let denied =
+        usage_in_thread(&path, None, GroupBy::Turn, Some("/repo/b"), Some("a"), 0).unwrap();
+    assert_eq!(denied["totals"]["turns"], json!(0.0));
+    assert_eq!(denied["totals"]["total_turn_ms"], Value::Null);
+    assert_eq!(denied["totals"]["timed_turns"], json!(0.0));
+    let escaped =
+        usage_in_thread(&path, None, GroupBy::Turn, None, Some("a' OR 1=1 --"), 0).unwrap();
+    assert_eq!(escaped["totals"]["turns"], json!(0.0));
+    assert!(usage_in_thread(&path, None, GroupBy::Turn, None, Some(" "), 0).is_err());
+}

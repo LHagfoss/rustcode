@@ -236,7 +236,8 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
                 }
                 Some(_) => return Err("sections must be an array of names".to_owned()),
             }
-            optional_name(args, "project")
+            optional_name(args, "project")?;
+            optional_name(args, "thread_id")
         }
         QUERY_DATA => {
             let sql = text(args, "sql").unwrap_or("");

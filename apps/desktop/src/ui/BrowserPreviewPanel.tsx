@@ -231,7 +231,7 @@ export function BrowserPreviewPanel() {
               aria-label="Back"
               disabled={!state.canGoBack || state.loading}
               onClick={() => void navigateBrowserPreview(threadId, "back")}
-              className="flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+              className="flex size-7 shrink-0 rc-icon-button"
             >
               <ArrowLeft size={14} />
             </button>
@@ -242,7 +242,7 @@ export function BrowserPreviewPanel() {
               aria-label="Forward"
               disabled={!state.canGoForward || state.loading}
               onClick={() => void navigateBrowserPreview(threadId, "forward")}
-              className="flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+              className="flex size-7 shrink-0 rc-icon-button"
             >
               <ArrowRight size={14} />
             </button>
@@ -253,7 +253,7 @@ export function BrowserPreviewPanel() {
               aria-label="Reload page"
               disabled={!state.url || state.loading}
               onClick={() => void navigateBrowserPreview(threadId, "reload")}
-              className="flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+              className="flex size-7 shrink-0 rc-icon-button"
             >
               {state.loading ? <Spinner size={12} /> : <RotateCw size={13} />}
             </button>
@@ -275,7 +275,7 @@ export function BrowserPreviewPanel() {
                 aria-label={wide ? "Narrow preview" : "Widen preview"}
                 aria-pressed={wide}
                 onClick={() => setBrowserPreviewWide(!wide)}
-                className="flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+                className="flex size-7 shrink-0 rc-icon-button"
               >
                 {wide ? <Shrink size={14} /> : <Expand size={14} />}
               </button>
