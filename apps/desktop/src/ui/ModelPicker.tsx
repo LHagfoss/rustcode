@@ -59,13 +59,7 @@ import { splitThreadKey } from "../state/threadKeys";
 import { CardPopover } from "./cardPopover";
 import { HarnessIcon } from "./HarnessIcon";
 import { ChevronDown, UserRound, Zap } from "./icons";
-import {
-  AnimatedSwapIcon,
-  AnimatedSwapText,
-  EFFORT_TEXT_TRANSITION,
-  EFFORT_TRANSITION,
-  MotionRoot,
-} from "./motion";
+import { AnimatedSwapIcon, AnimatedSwapText, EFFORT_TRANSITION, MotionRoot } from "./motion";
 import { Skeleton } from "./primitives";
 
 const CustomModels = lazy(() => import("./CustomModels").then((m) => ({ default: m.CustomModels })));
@@ -866,7 +860,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                 <AnimatedSwapText
                   value={effortTriggerLabel}
                   direction={effortDir.current}
-                  transition={EFFORT_TEXT_TRANSITION}
+                  wheel
                   textClassName="whitespace-nowrap"
                 />
                 <ChevronDown

@@ -249,6 +249,7 @@
      that keeps it apart from a light track, where white alone would not read. */
   --rc-knob: #ffffff;
   --rc-chart-violet: light-dark(#7042bd, #b49bff);
+  --rc-effort-peak: light-dark(#bb247c, #ff73bb);
   --rc-knob-fg: #171717;
   /* Its hairline is `border-strong` on the dark theme; the light theme lifts it (below), where a
      white pill sits on a near-white track. */
