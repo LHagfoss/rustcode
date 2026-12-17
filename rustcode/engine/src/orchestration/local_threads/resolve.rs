@@ -239,6 +239,7 @@ pub(super) async fn approve_account(
     caller: &str,
     harness: &str,
     account: Option<&str>,
+    project: &str,
     asker: Option<&super::super::ask_user::Asker>,
     cancel: &tokio_util::sync::CancellationToken,
 ) -> Result<(), Value> {
@@ -246,6 +247,16 @@ pub(super) async fn approve_account(
         Ok(()) => return Ok(()),
         Err(refused) => refused,
     };
+    if super::super::outside::is_caller(caller) {
+        let login = account_label(harness, account);
+        return if super::super::outside::approval::approve(caller, &login, project).await {
+            Ok(())
+        } else {
+            Err(not_allowed(
+                "This launch cannot request account approval here. Nothing was started.",
+            ))
+        };
+    }
     let Some(asker) = asker else {
         return Err(refused);
     };

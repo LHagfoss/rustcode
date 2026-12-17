@@ -1,0 +1,43 @@
+import { projectName, type SessionSummary } from "../acp/types";
+import { matchProject, projectAt, projectsOn, remoteRepository } from "./projects";
+import { folderKeyOf } from "./sidebarHidden";
+import { isShownHere, type Visibility } from "./threadVisibility";
+
+export function sidebarScope(
+  sessions: SessionSummary[],
+  shown: SessionSummary[],
+  selected: string | null,
+  project: string | null,
+  visibility: Visibility,
+  hosts: string[],
+) {
+  const visible = new Set(shown.map((row) => row.id));
+  const all = { ...visibility, machines: hosts };
+  const excluded = new Set<string>();
+  const paths = new Map<string, string>();
+  if (project) {
+    paths.set("", project);
+    const current = projectAt(sessions, project) ?? { path: project, name: projectName(project) };
+    const remote = remoteRepository(current.remote);
+    for (const host of hosts) {
+      const candidates = projectsOn(sessions, host).filter(
+        (p) => !remote || !remoteRepository(p.remote) || remoteRepository(p.remote) === remote,
+      );
+      const match = matchProject(current, candidates);
+      if (match) paths.set(host, match.path);
+    }
+  }
+  let otherProjects = false;
+  const filtered = sessions.filter((row) => {
+    const listed = visible.has(row.id) || row.id === selected;
+    if (!listed && (!row.host || !isShownHere(row, all, folderKeyOf))) return false;
+    const path = paths.get(row.host ?? "");
+    if (project && (!path || (row.cwd !== path && (row.worktree?.repo || row.repo) !== path))) {
+      otherProjects = true;
+      return false;
+    }
+    if (!listed && row.host) excluded.add(row.host);
+    return listed;
+  });
+  return { filtered, excluded, otherProjects };
+}
