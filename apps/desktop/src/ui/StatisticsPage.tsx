@@ -54,6 +54,7 @@ import { HarnessIcon } from "./HarnessIcon";
 import { ChevronDown, ChevronRight, RefreshCw } from "./icons";
 import { ModelEffortComparison } from "./ModelEffortComparison";
 import { cx, Skeleton, Spinner, Tooltip } from "./primitives";
+import { QuotaComparison, useQuotaComparison } from "./QuotaComparison";
 import {
   ChartSkeleton,
   CostShare,
@@ -203,6 +204,8 @@ export function StatisticsPage() {
     { groupBy: "model" },
     { ...fleet, skip: tab !== "Activity" },
   );
+  const [showQuota, setShowQuota] = useState(false);
+  const quota = useQuotaComparison(hosts, range.since, offset, tab !== "Compare" || !showQuota);
   const [grouping, setGrouping] = useState("model_effort");
   const comparison = useEngineData<UsageReport>(
     Method.dataUsage,
@@ -330,6 +333,7 @@ export function StatisticsPage() {
         lifetime.reload(),
         models.reload(),
         comparison.reload(),
+        quota.reload(),
         delivery.reload(),
       ]);
     } finally {
@@ -569,7 +573,21 @@ export function StatisticsPage() {
               if (metrics === "Delivery") setMetrics("Summary");
             }}
           />
+          <Action quiet size="sm" onClick={() => setShowQuota(!showQuota)}>
+            {showQuota ? "Hide quota" : "Show quota"}
+          </Action>
         </div>
+        {showQuota && (
+          <div className="mb-4">
+            <QuotaComparison
+              result={quota}
+              names={machineNames}
+              paired={scopeMachines}
+              since={range.since}
+              offset={offset}
+            />
+          </div>
+        )}
         {comparison.data ? (
           <ModelEffortComparison
             delivery={delivery}

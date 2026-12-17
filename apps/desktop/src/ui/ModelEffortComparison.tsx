@@ -47,7 +47,7 @@ export function comparisonValues(row: UsageRow): string[] {
   ];
 }
 
-function ResponseTimes({
+export function ResponseTimes({
   received,
   names,
 }: {
