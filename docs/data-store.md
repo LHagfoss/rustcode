@@ -193,6 +193,12 @@ Migration 13 recovers Claude Code compactions recorded before the detector
 knew the adapter's `_meta.jetbrains.air.contextCompaction` shape, from the
 captured `session/update` payloads that hold them.
 
+When Claude Code logs extra tokens between prompts, the next prompt records
+them separately as a `background` row if the previous baseline and message
+timestamps are available. Both time fields use the last background message
+time. Duration, model and the split of the combined cost are unknown, so
+those background fields and both rows’ reported costs stay null.
+
 ## Comparing harnesses
 
 Token columns are what each harness reported, and harnesses count

@@ -908,20 +908,16 @@ async fn an_effort_the_model_does_not_offer_goes_out_as_the_closest_it_does() {
 
 #[tokio::test]
 async fn cancel_reaches_the_agent() {
-    let (thread, mut seen) = start(None, StartOptions::default()).await;
-    let session = Arc::clone(&thread.session);
-    let turn = tokio::spawn(async move { session.prompt(text("wait")).await });
-    for _ in 0..100 {
-        if requests(&mut seen)
-            .iter()
-            .any(|(method, _)| method == "session/prompt")
-        {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
+    for id in ["claude-code", "fake-cancel"] {
+        let (thread, mut seen) =
+            start_named(id, Fake::default(), None, StartOptions::default()).await;
+        let session = Arc::clone(&thread.session);
+        let turn = tokio::spawn(async move { session.prompt(text("wait")).await });
+        while seen.recv().await.unwrap().0 != "session/prompt" {}
+        assert!(thread.session.cancel());
+        assert_eq!(turn.await.unwrap(), Ok(StopReason::Cancelled));
+        assert_eq!(thread.session.has_adapter().await, id != "claude-code");
     }
-    thread.session.cancel();
-    assert_eq!(turn.await.unwrap(), Ok(StopReason::Cancelled));
 }
 
 #[tokio::test]

@@ -376,15 +376,29 @@ fn read_claude(path: &Path) -> SessionUsage {
 /// [`read_claude`] over every log of a session. A log copied to another
 /// profile repeats its messages, and the shared `message.id` set counts them once.
 fn read_claude_logs(paths: &[PathBuf]) -> SessionUsage {
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut usage = SessionUsage::default();
-    for path in paths {
-        read_claude_log(path, &mut seen, &mut usage);
-    }
-    usage
+    claude_usage_at_prompt(paths, None).0
 }
 
-fn read_claude_log(path: &Path, seen: &mut HashSet<String>, usage: &mut SessionUsage) {
+pub(crate) fn claude_usage_at_prompt(
+    paths: &[PathBuf],
+    start: Option<chrono::DateTime<chrono::Utc>>,
+) -> (SessionUsage, Option<SessionUsage>) {
+    let mut seen = HashSet::new();
+    let mut usage = SessionUsage::default();
+    let mut before = start.map(|_| SessionUsage::default());
+    for path in paths {
+        read_claude_log(path, &mut seen, &mut usage, start, &mut before);
+    }
+    (usage, before)
+}
+
+fn read_claude_log(
+    path: &Path,
+    seen: &mut HashSet<String>,
+    usage: &mut SessionUsage,
+    start: Option<chrono::DateTime<chrono::Utc>>,
+    before: &mut Option<SessionUsage>,
+) {
     scan(path, |line| {
         // A cheap filter before parsing: most lines are not assistant usage.
         if !line.contains("\"usage\"") {
@@ -411,13 +425,30 @@ fn read_claude_log(path: &Path, seen: &mut HashSet<String>, usage: &mut SessionU
         {
             return;
         }
-        latest(&mut usage.at, timestamp(value.get("timestamp")));
-        usage.tokens.add(&TokenTotals {
+        let at = timestamp(value.get("timestamp"));
+        let tokens = TokenTotals {
             input: count(entry.get("input_tokens")),
             output: count(entry.get("output_tokens")),
             cached: count(entry.get("cache_read_input_tokens")),
             cache_write: count(entry.get("cache_creation_input_tokens")),
-        });
+        };
+        if let Some(start) = start {
+            match at
+                .as_deref()
+                .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+            {
+                Some(t) if t.timestamp_millis() < start.timestamp_millis() => {
+                    if let Some(prior) = before {
+                        prior.tokens.add(&tokens);
+                        latest(&mut prior.at, at.clone());
+                    }
+                }
+                None => *before = None,
+                _ => {}
+            }
+        }
+        latest(&mut usage.at, at);
+        usage.tokens.add(&tokens);
         if let Some(cost) = value.get("costUSD").and_then(Value::as_f64)
             && cost.is_finite()
         {
