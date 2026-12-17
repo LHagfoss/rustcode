@@ -600,7 +600,7 @@ export function RichField(props: RichFieldProps) {
           { key: "ArrowLeft", run: leaveLineLeft },
           { key: "Enter", run: () => true, shift: insertNewline },
           { key: "Alt-Enter", run: insertNewline },
-          ...historyKeymap,
+          ...historyKeymap.filter((binding) => binding.key !== "Mod-u"),
           ...standardKeymap,
         ]),
         EditorState.changeFilter.of((tr) => !latest.current.readOnly || !!tr.annotation(external)),

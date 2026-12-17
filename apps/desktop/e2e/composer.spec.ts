@@ -318,3 +318,19 @@ test("a held Enter after a paste adds no line beneath the chip", async ({ page }
   await expect.poll(() => draftOf(field)).toBe("");
   await expect(chip).toBeVisible();
 });
+
+test("keeps typed draft after opening Usage and pressing Escape repeatedly", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "MacIntel" }));
+  await page.reload();
+  const field = composer(page);
+  await expect(field).toHaveAttribute("contenteditable", "true");
+  await field.pressSequentially("First sentence. Second sentence.");
+  await page.keyboard.press("Meta+u");
+  await expect(page.getByRole("heading", { name: "Usage", exact: true })).toBeVisible();
+  await page.getByRole("textbox", { name: "Search settings" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(field).toBeVisible();
+  await field.focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Escape");
+  await expect.poll(() => draftOf(field)).toBe("First sentence. Second sentence.");
+});
