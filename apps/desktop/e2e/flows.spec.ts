@@ -31,6 +31,14 @@ test("opens Autopilots with expandable activity, paused group, and priority grou
   await page.getByRole("button", { name: "New autopilot" }).click();
   await expect(page.getByRole("textbox", { name: "Runbook" })).toBeVisible();
   await expect(page.getByRole("dialog").getByLabel("Time", { exact: true })).toHaveValue("09:00");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("Add schedule", { exact: true }).click();
+  await expect(dialog.getByLabel("Time", { exact: true })).toHaveValue("17:00");
+  const extra = dialog.getByRole("switch", { name: "Enable schedule 2" });
+  await extra.click();
+  await expect(extra).toHaveAttribute("aria-checked", "false");
+  await dialog.getByRole("button", { name: "Remove schedule 2" }).click();
+  await expect(dialog.getByLabel("Time", { exact: true })).toHaveValue("09:00");
 });
 
 test("reviews an autopilot suggestion and restores a previous runbook as a draft", async ({ page }) => {

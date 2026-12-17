@@ -903,9 +903,15 @@ fn parses_autopilot_runbook() {
         "Check CI",
         "--cron",
         "0 9 * * *",
+        "--cron",
+        "0 17 * * 1-5",
     ])
     .unwrap();
-    assert!(matches!(cli.command, Some(Commands::Loops { .. })));
+    assert!(matches!(
+        cli.command,
+        Some(Commands::Loops { command: crate::loops_command::LoopCommands::Add(args) })
+        if args.cron == ["0 9 * * *", "0 17 * * 1-5"]
+    ));
 }
 
 #[test]
@@ -933,7 +939,7 @@ fn parses_ergonomic_loop_crud_commands() {
             command: crate::loops_command::LoopCommands::Add(args)
         }) if args.name == "CI watch"
             && args.prompt.as_deref() == Some("Check CI on main")
-            && args.cron.as_deref() == Some("0 */4 * * *")
+            && args.cron == ["0 */4 * * *"]
             && args.priority == Some(1)
             && args.full_access
     ));

@@ -76,6 +76,10 @@ fn cron_parts(spec: &ScheduleSpec) -> Result<(Schedule, Tz)> {
             ));
         }
     };
+    parse_cron(&expression, timezone)
+}
+
+fn parse_cron(expression: &str, timezone: &str) -> Result<(Schedule, Tz)> {
     let field_count = expression.split_whitespace().count();
     if field_count != 5 {
         return Err(DaemonError::InvalidSchedule(
@@ -110,7 +114,22 @@ pub fn validate(spec: &ScheduleSpec) -> Result<()> {
             }
             cron_parts(spec).map(|_| ())
         }
-        ScheduleSpec::Cron { .. } => cron_parts(spec).map(|_| ()),
+        ScheduleSpec::Cron {
+            additional,
+            timezone,
+            ..
+        } => {
+            if additional.len() > 7 {
+                return Err(DaemonError::InvalidSchedule(
+                    "an autopilot supports up to eight schedules".into(),
+                ));
+            }
+            cron_parts(spec)?;
+            for trigger in additional {
+                parse_cron(&standard_cron(&trigger.expression), timezone)?;
+            }
+            Ok(())
+        }
         ScheduleSpec::Once { .. } | ScheduleSpec::Manual => Ok(()),
     }
 }
@@ -126,6 +145,17 @@ pub fn next_after(spec: &ScheduleSpec, after: DateTime<Utc>) -> Result<DateTime<
     }
 
     let (schedule, timezone) = cron_parts(spec)?;
+    let mut next = next_cron(&schedule, timezone, after)?;
+    if let ScheduleSpec::Cron { additional, .. } = spec {
+        for trigger in additional.iter().filter(|t| !t.paused) {
+            let (extra, _) = parse_cron(&standard_cron(&trigger.expression), timezone.name())?;
+            next = next.min(next_cron(&extra, timezone, after)?);
+        }
+    }
+    Ok(next)
+}
+
+fn next_cron(schedule: &Schedule, timezone: Tz, after: DateTime<Utc>) -> Result<DateTime<Utc>> {
     let local_after = after.with_timezone(&timezone).naive_local();
     let civil_cursor = Utc.from_utc_datetime(&local_after);
 
@@ -167,6 +197,27 @@ mod tests {
         Utc.with_ymd_and_hms(year, month, day, hour, minute, 0)
             .single()
             .unwrap()
+    }
+
+    #[test]
+    fn recurring_triggers_share_one_timeline_and_coalesce_overlaps() {
+        let mut spec: ScheduleSpec = serde_json::from_value(serde_json::json!({
+            "kind":"cron","timezone":"UTC","expression":"0 9 * * *",
+            "additional":[{"expression":"0 9,17 * * 1-5"},{"expression":"0 12 * * *","paused":true}]
+        }))
+        .unwrap();
+        spec.validate().unwrap();
+        let morning = spec.next_after(utc(2026, 12, 17, 8, 0)).unwrap();
+        assert_eq!(morning, utc(2026, 12, 17, 9, 0));
+        assert_eq!(spec.next_after(morning).unwrap(), utc(2026, 12, 17, 17, 0));
+        assert_eq!(
+            spec.next_after(utc(2026, 12, 19, 9, 0)).unwrap(),
+            utc(2026, 12, 20, 9, 0)
+        );
+        if let ScheduleSpec::Cron { additional, .. } = &mut spec {
+            additional[0].expression = "bad".into();
+        }
+        assert!(spec.validate().is_err());
     }
 
     #[test]

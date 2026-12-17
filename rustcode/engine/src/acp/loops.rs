@@ -977,6 +977,15 @@ mod tests {
     }
 
     #[test]
+    fn schedules_keep_their_paused_state_through_acp() {
+        let spec=loop_schedule(&json!({"kind":"cron","expression":"0 9 * * *","additional":[{"expression":"0 17 * * MON-FRI","paused":true}]})).unwrap();
+        assert_eq!(
+            serde_json::to_value(spec).unwrap()["additional"][0]["paused"],
+            true
+        );
+    }
+
+    #[test]
     fn a_missed_cron_run_fires_once() {
         let spec = loop_schedule(
             &json!({"kind": "cron", "expression": "0 9 * * *", "timezone": "Europe/Oslo"}),

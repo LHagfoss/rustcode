@@ -556,7 +556,11 @@ export function JobDetails({
 
                 <dl className="flex flex-col border-t border-border pt-2">
                   <SettingRow label="Schedule">
-                    {loop.schedule.kind === "cron" ? (
+                    {loop.schedule.kind === "cron" && loop.schedule.additional?.length ? (
+                      <Pill size="sm" quiet onClick={onEdit}>
+                        {loop.schedule.additional.length + 1} schedules
+                      </Pill>
+                    ) : loop.schedule.kind === "cron" ? (
                       <Select
                         label="Schedule"
                         value={loop.schedule.expression}

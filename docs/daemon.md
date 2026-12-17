@@ -255,6 +255,17 @@ login while named accounts exist.
   daemon is running, it uses the app's engine when available and starts the
   shared RustCode server on demand otherwise. The run and its result appear
   in Autopilots when the app reopens. Webhooks still require a running listener.
+- **Multiple schedules.** In the editor choose *Add schedule* to add up to
+  seven recurring schedules alongside the primary one. Select a row to edit
+  it. Switch extra schedules off and on individually or remove them. They
+  share a time zone, runbook, memory, history and optional webhook. Identical
+  trigger times start one run. Pause the task to suspend all triggers.
+  One-time and manual tasks keep their single trigger mode. In the CLI, repeat
+  `--cron` on create or edit, for example `--cron "0 9 * * *" --cron "0 17 * * 1-5"`.
+  Supplying a schedule on edit replaces the set. Other edits keep it.
+  The cron schedule accepts an optional `additional` array of objects with
+  `expression` and `paused` (defaults to false). Update both client and
+  scheduler before using this field, since older versions can drop it.
 - **A missed run fires once.** A job's cron uses the `run_once` misfire
   policy: runs missed while the computer slept coalesce into one.
 - **No overlapping runs.** The scheduler never claims a job with a run still

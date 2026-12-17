@@ -40,7 +40,13 @@ export function scheduleRunsPerDay(loop: Loop): number {
   if (s.kind === "daily") return 1;
   if (s.kind === "monthly") return 1 / 30;
   if (s.kind !== "cron") return 0;
-  const [min, hour, dom, , dow] = s.expression.trim().split(/\s+/);
+  return [
+    ...new Set([s.expression, ...(s.additional ?? []).filter((t) => !t.paused).map((t) => t.expression)]),
+  ].reduce((total, expression) => total + cronRunsPerDay(expression), 0);
+}
+
+function cronRunsPerDay(expression: string): number {
+  const [min, hour, dom, , dow] = expression.trim().split(/\s+/);
   let perHour = 1;
   if (min?.startsWith("*/")) {
     const step = Number(min.slice(2));
@@ -57,7 +63,7 @@ export function scheduleRunsPerDay(loop: Loop): number {
     hoursPerDay = hour.split(",").length;
   }
   let dayFactor = 1;
-  if (dow === "1-5") dayFactor = 5 / 7;
+  if (dow === "1-5" || dow === "MON-FRI") dayFactor = 5 / 7;
   else if (dow && dow !== "*") dayFactor = dow.split(",").length / 7;
   else if (dom && dom !== "*") dayFactor = 1 / 30;
   return perHour * hoursPerDay * dayFactor;

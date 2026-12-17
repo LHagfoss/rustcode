@@ -6,7 +6,7 @@ use rustcode::daemon::{
     client::DaemonClient,
     create_job, format_response,
     lifecycle::DaemonLifecycle,
-    model::{JobAction, JobRecord, MisfirePolicy, ScheduleSpec},
+    model::{CronTrigger, JobAction, JobRecord, MisfirePolicy, ScheduleSpec},
     protocol::{DaemonRequest, DaemonResponse},
 };
 use std::path::Path;
@@ -113,9 +113,9 @@ pub struct LoopAddArgs {
     /// Raw action JSON (legacy/advanced)
     #[arg(long, group = "action_spec")]
     pub action: Option<String>,
-    /// Cron expression (5-field, e.g. "0 */4 * * *")
+    /// Five-field cron expression. Repeat for up to eight schedules.
     #[arg(long, group = "schedule_spec", required = true)]
-    pub cron: Option<String>,
+    pub cron: Vec<String>,
     /// Run daily at HH:MM (24-hour)
     #[arg(long, group = "schedule_spec")]
     pub daily: Option<String>,
@@ -191,9 +191,9 @@ pub struct LoopEditArgs {
     /// Ask for runbook suggestions during normal runs
     #[arg(long)]
     pub suggest: Option<bool>,
-    /// New 5-field cron expression
+    /// Replace all recurring schedules. Repeat for each five-field cron expression.
     #[arg(long, group = "edit_schedule")]
-    pub cron: Option<String>,
+    pub cron: Vec<String>,
     /// Run daily at HH:MM (24-hour)
     #[arg(long, group = "edit_schedule")]
     pub daily: Option<String>,
@@ -327,7 +327,7 @@ fn parse_daily_hhmm(value: &str) -> Result<(u8, u8), String> {
 }
 
 fn build_schedule(
-    cron: Option<&str>,
+    cron: &[String],
     daily: Option<&str>,
     once: Option<&str>,
     manual: bool,
@@ -354,9 +354,16 @@ fn build_schedule(
         .filter(|value| !value.is_empty())
         .map(str::to_owned)
         .unwrap_or_else(default_timezone);
-    if let Some(expr) = cron {
+    if let Some((expr, others)) = cron.split_first() {
         let spec = ScheduleSpec::Cron {
             expression: expr.trim().to_owned(),
+            additional: others
+                .iter()
+                .map(|e| CronTrigger {
+                    expression: e.trim().to_owned(),
+                    paused: false,
+                })
+                .collect(),
             timezone: tz,
             misfire_policy: MisfirePolicy::RunOnce,
         };
@@ -395,7 +402,7 @@ pub fn build_new_job(args: &LoopAddArgs) -> Result<JobRecord, String> {
         .map(str::to_owned)
         .unwrap_or_else(|| generate_loop_id(&args.name));
     let schedule = build_schedule(
-        args.cron.as_deref(),
+        &args.cron,
         args.daily.as_deref(),
         args.once.as_deref(),
         args.manual,
@@ -460,7 +467,7 @@ pub fn apply_edit(mut job: JobRecord, args: &LoopEditArgs) -> Result<JobRecord, 
             .ok_or_else(|| "unknown runbook version".to_owned())?
             .clone();
     }
-    let has_schedule_change = args.cron.is_some()
+    let has_schedule_change = !args.cron.is_empty()
         || args.daily.is_some()
         || args.once.is_some()
         || args.manual
@@ -490,7 +497,7 @@ pub fn apply_edit(mut job: JobRecord, args: &LoopEditArgs) -> Result<JobRecord, 
         };
         let tz = args.timezone.as_deref().or(existing_tz);
         job.schedule = build_schedule(
-            args.cron.as_deref(),
+            &args.cron,
             args.daily.as_deref(),
             args.once.as_deref(),
             args.manual,
@@ -602,8 +609,16 @@ fn schedule_summary(schedule: &ScheduleSpec) -> String {
         ScheduleSpec::Cron {
             expression,
             timezone,
+            additional,
             ..
-        } => format!("cron `{expression}` ({timezone})"),
+        } => {
+            let mut rows = vec![format!("`{expression}`")];
+            for extra in additional {
+                let state = if extra.paused { " (paused)" } else { "" };
+                rows.push(format!("`{}`{state}", extra.expression));
+            }
+            format!("cron {} ({timezone})", rows.join(", "))
+        }
         ScheduleSpec::Daily {
             hour,
             minute,
@@ -946,7 +961,7 @@ mod tests {
             suggest: None,
             prompt: Some("Check CI on main".to_owned()),
             action: None,
-            cron: Some("0 */4 * * *".to_owned()),
+            cron: vec!["0 */4 * * *".to_owned()],
             daily: None,
             once: None,
             manual: false,
@@ -1000,7 +1015,7 @@ mod tests {
                 memory: None,
                 suggest: None,
                 prompt: None,
-                cron: None,
+                cron: vec![],
                 daily: Some("08:30".to_owned()),
                 once: None,
                 manual: false,
