@@ -45,7 +45,7 @@ import {
   PinOff,
   X,
 } from "./icons";
-import { RowBadges } from "./LoopBadge";
+import { LoopBadge } from "./LoopBadge";
 import {
   ContextMenuSurface,
   cx,
@@ -421,7 +421,7 @@ export const ThreadRow = memo(function ThreadRow({
           {branch === "fork" ? <GitFork size={12} /> : <MessageSquareQuote size={12} />}
         </span>
       )}
-      <RowBadges threadId={session.id} nested={variant === "outline"} />
+      <LoopBadge threadId={session.id} />
       {fromText && (
         <CornerUpLeft size={12} className="shrink-0 text-fg-muted" aria-label={`Started ${fromText}`} />
       )}
