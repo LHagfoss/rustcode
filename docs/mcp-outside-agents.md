@@ -157,6 +157,22 @@ by starting an installed harness, as it does for the desktop.
 A denied, revoked, paused or unreachable peer returns an error and never the
 local machine's harnesses. Hub members retain their existing route and access.
 
+### Remote usage without an app
+
+Call `thread_usage` with the peer's `machine` selector from `list_machines`,
+and optional `since`, `group_by`, `project` and `sections` filters. The result
+names that machine and reports `freshness: "live"`; it covers that machine's
+store only, so it is not a fleet total. Its `truncated` field and missing-data
+counts still apply.
+
+The outside agent needs a Read-only grant, and the peer must grant this computer
+Read access. Both machines must allow agents to read across projects; the peer
+checks its setting for every request, including requests filtered to a project.
+A denied, revoked, paused, unreachable or older peer returns an error, never
+local usage or a zero for that peer. The peer must support the scoped paired
+usage endpoint. Known hub members retain their hub route and membership limits.
+Raw remote SQL remains denied.
+
 ### Remote thread inventory
 
 Copy the target’s `selector` from `list_machines` into

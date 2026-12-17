@@ -13,6 +13,7 @@ pub(super) async fn dispatch_request(
         "_rustcode/paired/read_thread" => {
             paired_inventory::dispatch_read(params, responder, connection)
         }
+        "_rustcode/paired/usage" => paired_inventory::dispatch_usage(params, responder, connection),
         "_rustcode/paired/thread_inventory" => {
             paired_inventory::dispatch(params, responder, connection)
         }
