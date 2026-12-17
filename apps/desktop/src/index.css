@@ -3,6 +3,7 @@
 /* Inter, bundled so it is the same face on every OS (Settings › Appearance › Font). */
 @import "@fontsource-variable/inter";
 @import "./assets/nunito/index.css";
+@source not "./**/*.test.{ts,tsx}";
 
 /*
  * The design system's tokens (docs/design.md). Every colour the app draws
@@ -1092,22 +1093,6 @@
 }
 
 @layer base {
-  button,
-  a,
-  label,
-  [role="option"],
-  [role="menuitem"],
-  [role="switch"],
-  [role="radio"],
-  [role="tab"],
-  [class*="hover:bg-"],
-  [class*="highlighted]:bg-"],
-  summary {
-    transition-property: background-color, color, opacity, box-shadow;
-    transition-duration: var(--rc-hover-out);
-    transition-timing-function: ease-out;
-  }
-
   :is(
     button,
     a,
@@ -1120,8 +1105,55 @@
     [class*="hover:bg-"],
     [class*="highlighted]:bg-"],
     summary
-  ):is(:hover, [data-highlighted], :focus-visible) {
-    transition-duration: var(--rc-hover-in);
+  ) {
+    transition-property: background-color, color, opacity, box-shadow;
+    --rc-feedback: var(--rc-hover-out);
+    transition-duration: var(--rc-feedback);
+    transition-timing-function: ease-out;
+
+    &:is(:hover, [data-highlighted], :focus-visible) {
+      --rc-feedback: var(--rc-hover-in);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    button:enabled:where(.rc-icon-button, .rc-pill, [aria-label]:has(> svg:only-child)):not(
+        [aria-disabled="true"],
+        [aria-busy="true"],
+        [role="switch"],
+        [draggable="true"],
+        [data-glide-row]
+      ) {
+      --rc-lift: 1.055;
+      --rc-press: 0.93;
+      transition-property: scale, background-color, color, opacity, box-shadow;
+      transition-duration:
+        210ms, var(--rc-feedback), var(--rc-feedback), var(--rc-feedback), var(--rc-feedback);
+      transition-timing-function: cubic-bezier(0.25, 1.5, 0.45, 1), ease-out, ease-out, ease-out, ease-out;
+
+      &.rc-pill {
+        --rc-lift: 1.015;
+        --rc-press: 0.975;
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          scale: var(--rc-lift);
+        }
+      }
+
+      &:active {
+        scale: var(--rc-press);
+        transition-duration: 65ms;
+        transition-timing-function: ease-out;
+      }
+    }
+  }
+}
+
+@layer components {
+  .rc-icon-button {
+    @apply items-center justify-center rounded-full text-fg-muted enabled:hover:bg-fill enabled:hover:text-fg enabled:active:bg-fill-strong disabled:opacity-40;
   }
 }
 
@@ -1448,21 +1480,6 @@
 .rc-wake .rc-wake-ring {
   transform-origin: 50% 40%;
   animation: rc-wake-ring 1.2s ease-in-out 200ms;
-}
-
-@keyframes rc-setting-hit {
-  from {
-    background-color: var(--rc-fill);
-  }
-}
-.rc-setting-hit {
-  animation: rc-setting-hit 1.2s ease-out;
-}
-@media (prefers-reduced-motion: reduce) {
-  .rc-setting-hit {
-    animation: none;
-    background-color: transparent;
-  }
 }
 
 /*
@@ -1944,33 +1961,6 @@
 .rc-fade-in {
   animation: rc-fade 400ms ease-out;
 }
-/* Settings header bar and in-page title handoff: hidden at top, glides in once scrolled past. */
-.rc-settings-header-bar {
-  opacity: 0;
-  transform: translateY(6px);
-  pointer-events: none;
-  transition:
-    opacity 180ms var(--ease-snappy),
-    transform 200ms var(--ease-snappy);
-}
-.rc-settings-header-bar[data-shown="true"] {
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
-}
-.rc-settings-content {
-  --rc-separator: color-mix(in srgb, var(--rc-text) 12%, transparent);
-  --color-fg-muted: color-mix(in srgb, var(--rc-text-muted) 72%, var(--rc-text));
-  --color-fg-faint: var(--rc-text-muted);
-}
-
-.rc-settings-page-title {
-  transition: opacity 150ms var(--ease-snappy);
-}
-.rc-settings-page-title[data-hidden="true"] {
-  opacity: 0;
-  pointer-events: none;
-}
 
 /*
  * Glass turns solid. The media query where the web view has it, else the
@@ -2206,53 +2196,6 @@
   --text-title2--line-height: 25px;
   --text-title: 25px;
   --text-title--line-height: 31px;
-}
-
-/* ── live background (ui/DitherField.tsx, after Sable's art.css, MIT) ── */
-
-.rc-dither {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 900ms var(--ease-snappy);
-  /* Its own layer: a new frame never repaints or relayouts anything around it. */
-  contain: strict;
-}
-
-.rc-dither[data-ready="true"] {
-  opacity: var(--dither-opacity, 1);
-}
-
-/* A low-resolution bitmap (one pixel per cell), sized in whole cells by the component and scaled up hard. */
-.rc-dither canvas {
-  display: block;
-  image-rendering: pixelated;
-}
-
-/* Characters and dots are drawn at device resolution; soft is a low-resolution field scaled up smoothly. */
-.rc-dither[data-texture="ascii"],
-.rc-dither[data-texture="halftone"],
-.rc-dither[data-texture="soft"] {
-  background: var(--rc-bg);
-}
-
-.rc-dither[data-texture="ascii"] canvas,
-.rc-dither[data-texture="halftone"] canvas,
-.rc-dither[data-texture="soft"] canvas {
-  image-rendering: auto;
-}
-
-/* The screen: hairline gaps of the pane colour between cells make the pixels read as tiles. */
-.rc-dither-grid::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--rc-bg) 42%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--rc-bg) 42%, transparent) 1px, transparent 1px);
-  background-size: var(--cell) var(--cell);
 }
 
 /* The band an open thread's composer stands on: an arc of light that crests just under the

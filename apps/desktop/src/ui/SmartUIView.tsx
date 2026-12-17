@@ -776,7 +776,7 @@ function EnlargedView({
                   aria-label="Zoom out"
                   disabled={zoom <= 0.5}
                   onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
-                  className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+                  className="flex size-7 rc-icon-button"
                 >
                   <Minus size={13} />
                 </button>
@@ -793,17 +793,13 @@ function EnlargedView({
                   aria-label="Zoom in"
                   disabled={zoom >= 2}
                   onClick={() => setZoom((z) => Math.min(2, z + 0.25))}
-                  className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+                  className="flex size-7 rc-icon-button"
                 >
                   <Plus size={13} />
                 </button>
               </div>
               <Dialog.Close asChild>
-                <button
-                  type="button"
-                  aria-label="Close"
-                  className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
-                >
+                <button type="button" aria-label="Close" className="flex size-7 rc-icon-button">
                   <X size={14} />
                 </button>
               </Dialog.Close>

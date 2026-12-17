@@ -194,7 +194,7 @@ export function WorktreeScriptsSection({ cwd }: { cwd: string | undefined }) {
                   aria-label="Run setup scripts"
                   disabled={busy !== null || state.setup.status === "running"}
                   onClick={() => void trigger("setup")}
-                  className="flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-40"
+                  className="flex size-6 rc-icon-button"
                 >
                   <RefreshCw size={12} />
                 </button>

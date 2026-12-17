@@ -456,13 +456,15 @@ that change use `tabular`.
   `send` from the composer, `done` and `fail` when a turn ends.
 
 - Hover: **in 60ms, out 120ms** (`--rc-hover-in`, `--rc-hover-out`),
-  colour only, set once in `index.css` for every button, link, row,
+  set once for colour in `index.css` for every button, link, row,
   switch and menu item, and for the row the keyboard lands on. Components
   never add `transition-colors` or their own hover duration. Only the sidebar navigation buttons
   reveal their shared hover fill from the mouse entry point. The oval expands along the
-  pointer's direction, then the highlight glides between rows. Reduce motion skips the reveal. Press:
-  `active:bg-fill-strong`, no delay. No `transform` on press (no scale): text
-  re-rasterizes and reads as a flash.
+  pointer's direction, then the highlight glides between rows. Reduce motion skips the reveal.
+- Compact buttons lift slightly under a fine pointer, compress over 65ms on press and
+  settle over 210ms with a small overshoot. Use `.rc-icon-button` for quiet round
+  actions and `Pill` for labels, which scale less to keep text readable. Single SVG
+  buttons share the icon motion. Keep rows still and skip scaling under Reduce motion.
 - The sidebar and Settings' section list share one gliding highlight (`ui/GlideHighlight.tsx`): one
   fill for the hovered row and one for the open row, moved by `translate` from row to row, instead
   of a fill per row. It starts on the row the pointer enters, fades when it leaves, hides while the

@@ -362,7 +362,7 @@ export function AgentRow({
                 aria-label={chevronWord}
                 aria-expanded={expanded}
                 onClick={onClick}
-                className="mr-1 flex size-[22px] shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
+                className="mr-1 flex size-[22px] shrink-0 rc-icon-button"
               >
                 <ChevronRight
                   size={12}

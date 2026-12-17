@@ -4,6 +4,7 @@
 // (`covered`) instead of the field reading app state, no launch piece on the shared worker, no dev hooks, and
 // the beat event is `rustcode:field`.
 
+import "./DitherField.css";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { FIELD_EVENT, type FieldEventDetail } from "../lib/backdrop/events";
 import type { FieldMessage, FieldReply } from "../lib/backdrop/field.worker";

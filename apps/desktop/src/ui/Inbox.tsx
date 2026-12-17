@@ -287,7 +287,7 @@ function InboxRow({
         aria-label={`Request actions: ${item.detail}`}
         aria-expanded={active}
         onClick={onSelect}
-        className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+        className="flex size-6 shrink-0 rc-icon-button"
       >
         <ChevronDown
           size={14}
