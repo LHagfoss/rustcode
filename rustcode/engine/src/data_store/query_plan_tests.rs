@@ -339,6 +339,10 @@ fn assert_all_hot_queries_indexed(connection: &Connection) {
         "quota_observations_account",
     );
     check(
+        "SELECT thread_id FROM task_tags WHERE tag = ?1",
+        "task_tags_by_tag",
+    );
+    check(
         "SELECT id FROM quota_observations WHERE recorded_at >= ?1",
         "quota_observations_time",
     );
