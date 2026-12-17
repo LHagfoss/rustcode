@@ -14,6 +14,7 @@ import { count } from "../lib/plural";
 import {
   type DailyModelBreakdown,
   type DayPoint,
+  OTHER_MODEL_KEY,
   sparklinePath,
   sparklineSeries,
   type Trend,
@@ -299,16 +300,23 @@ export function DailyChart({
   const shown = active ? points[active.index] : undefined;
   const shownSegments = (() => {
     if (!shown || !hasModels) return [];
-    const map = breakdown?.byDay.get(shown.day);
+    const map = breakdown?.rawByDay.get(shown.day);
     if (!map) return [];
-    return visibleModels
+    const contributors = visibleModels.flatMap((model) =>
+      model.key === OTHER_MODEL_KEY ? (breakdown?.overflow ?? []) : [model],
+    );
+    return contributors
       .flatMap((model) => {
         const amount = map.get(model.key) ?? 0;
-        return amount > 0 ? [{ model, amount, rank: modelRank.get(model.key) ?? 0 }] : [];
+        return amount > 0
+          ? [{ model, amount, rank: modelRank.get(model.key) ?? modelRank.get(OTHER_MODEL_KEY) ?? 0 }]
+          : [];
       })
       .sort((a, b) => b.amount - a.amount);
   })();
 
+  const tipRows = shownSegments.length > 7 ? shownSegments.slice(0, 6) : shownSegments;
+  const remaining = shownSegments.slice(tipRows.length);
   const tip = useRef<HTMLDivElement>(null);
   const [tipWidth, setTipWidth] = useState(96);
   const [plotWidth, setPlotWidth] = useState(0);
@@ -375,6 +383,7 @@ export function DailyChart({
               {metric === "cost" ? "" : ` ${metric}`}
             </span>
           )}
+          {metric === "tokens" && <span className="text-caption"> · Fresh input + output</span>}
         </span>
         <Choice<DailyMetric>
           label="Daily measure"
@@ -416,7 +425,15 @@ export function DailyChart({
             height > 0 && dayModels
               ? visibleModels.flatMap((model) => {
                   const amount = dayModels.get(model.key) ?? 0;
-                  return amount > 0 ? [{ key: model.key, amount, rank: modelRank.get(model.key) ?? 0 }] : [];
+                  return amount > 0
+                    ? [
+                        {
+                          key: model.key,
+                          amount,
+                          rank: modelRank.get(model.key) ?? modelRank.get(OTHER_MODEL_KEY) ?? 0,
+                        },
+                      ]
+                    : [];
                 })
               : [];
           const isLit = active?.index === index;
@@ -465,7 +482,7 @@ export function DailyChart({
         {active && shown && (
           <div
             ref={tip}
-            className="pointer-events-none absolute top-0 z-20 rounded-lg bg-surface-3 px-2 py-1 whitespace-nowrap text-caption shadow-2"
+            className="pointer-events-none absolute top-0 z-20 max-w-full rounded-lg bg-surface-3 px-2 py-1 whitespace-nowrap text-caption shadow-2"
             style={{ left: tipLeft }}
           >
             <div className="flex items-baseline justify-between gap-3">
@@ -476,7 +493,7 @@ export function DailyChart({
             </div>
             {shownSegments.length > 0 ? (
               <div className="mt-1 flex flex-col gap-0.5">
-                {shownSegments.map((segment) => (
+                {tipRows.map((segment) => (
                   <div key={segment.model.key} className="flex items-center justify-between gap-3">
                     <span className="flex min-w-0 items-center gap-1.5 text-fg-muted">
                       <span
@@ -489,6 +506,14 @@ export function DailyChart({
                     <span className="text-fg tabular">{format(segment.amount)}</span>
                   </div>
                 ))}
+                {remaining.length > 0 && (
+                  <div className="flex justify-between gap-3 text-fg-muted">
+                    <span>{remaining.length} more</span>
+                    <span className="tabular">
+                      {format(remaining.reduce((sum, item) => sum + item.amount, 0))}
+                    </span>
+                  </div>
+                )}
               </div>
             ) : (
               <span className="block text-fg-muted">{count(shown.turns, "turn")}</span>
@@ -549,6 +574,21 @@ export function DailyChart({
               </Tooltip>
             );
           })}
+          {!!breakdown?.overflow.length && (
+            <details className="basis-full text-caption text-fg-muted">
+              <summary className="w-fit cursor-pointer hover:text-fg">
+                {count(breakdown.overflow.length, "model")} in Other
+              </summary>
+              <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1">
+                {breakdown.overflow.map((model) => (
+                  <div key={model.key} className="flex justify-between gap-2">
+                    <span className="truncate">{model.label}</span>
+                    <span className="tabular text-fg">{format(model.total)}</span>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
         </div>
       )}
     </div>

@@ -302,9 +302,9 @@ export function StatisticsPage() {
   }, [days.data?.rows, currentDays]);
   const modelBreakdown = useMemo(() => {
     const rows = dayModels.data?.rows;
-    if (!rows?.length) return undefined;
+    if (!rows?.length || dayModels.data?.truncated) return undefined;
     return dailyModelBreakdown(rows, currentDays, metric, modelTitle);
-  }, [dayModels.data?.rows, currentDays, metric]);
+  }, [dayModels.data, currentDays, metric]);
   const beforePoints = useMemo(() => {
     if (!range.days || !range.previousSince) return [];
     const rows = (days.data?.rows ?? []).filter(
@@ -481,6 +481,8 @@ export function StatisticsPage() {
                   <Chip tone="warn">Day read capped</Chip>
                 </span>
               </Tooltip>
+            ) : dayModels.data?.truncated || dayModels.error ? (
+              <Chip tone="warn">Model breakdown unavailable</Chip>
             ) : undefined
           }
         >

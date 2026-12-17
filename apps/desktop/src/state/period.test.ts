@@ -204,6 +204,24 @@ describe("a day at a time", () => {
     );
   });
 
+  test("a daily token leader remains identifiable inside the period’s Other total", () => {
+    const days = ["2026-12-16", "2026-12-17"];
+    const result = dailyModelBreakdown(
+      [
+        row({ day: days[0], model: "opus", fresh: 200 }),
+        row({ day: days[1], model: "codex/astra", fresh: 50, cached: 950, input: 1000 }),
+        row({ day: days[1], model: "terra", fresh: 10 }),
+      ],
+      days,
+      "tokens",
+      (m) => m.toUpperCase(),
+      1,
+    );
+    expect(result.overflow.map((model) => model.label)).toEqual(["ASTRA", "TERRA"]);
+    expect(result.rawByDay.get(days[1]!)?.get("astra")).toBe(60);
+    expect(result.byDay.get(days[1]!)?.get(OTHER_MODEL_KEY)).toBe(80);
+  });
+
   test("dailyModelBreakdown ranks top models, strips provider prefixes, and folds overflow into Other", () => {
     const days = ["2026-11-01", "2026-11-02"];
     const rows = [
