@@ -658,4 +658,104 @@ pub(super) const MIGRATIONS: &[(i64, &str, &str)] = &[
          ALTER TABLE turns ADD COLUMN observed_cost_currency TEXT;
          ALTER TABLE turns ADD COLUMN cost_usd_source TEXT;",
     ),
+    (
+        27,
+        "turn_activity",
+        "CREATE VIEW turn_activity AS
+         WITH windows AS (
+             SELECT t.*,
+                 CASE WHEN t.status NOT IN ('background','backfill')
+                     AND t.started_at GLOB '????-??-??T??:??:??.???Z'
+                     AND t.finished_at GLOB '????-??-??T??:??:??.???Z'
+                     AND t.finished_at > t.started_at
+                     AND NOT EXISTS (
+                         SELECT 1 FROM turns other
+                         WHERE other.thread_id = t.thread_id AND other.id <> t.id
+                           AND other.status NOT IN ('background','backfill')
+                           AND other.started_at < t.finished_at
+                           AND (other.finished_at IS NULL OR other.finished_at > t.started_at)
+                     ) THEN t.finished_at END AS window_end
+             FROM turns t
+         )
+         SELECT w.id AS turn_id, w.thread_id, th.project, w.machine, w.account,
+                w.harness, w.requested_model, w.model, w.effort, w.requested_service_tier,
+                w.started_at, w.finished_at, w.duration_ms, w.model_time_ms, w.tool_time_ms,
+                w.status, w.tool_calls, w.input_tokens, w.cached_tokens, w.cache_write_tokens,
+                w.output_tokens, w.reasoning_tokens, w.cost_usd, w.cost_usd_source,
+                CASE WHEN w.window_end IS NOT NULL THEN (
+                    SELECT COUNT(*) FROM provider_requests r
+                    WHERE r.thread_id = w.thread_id AND r.started_at >= w.started_at
+                      AND r.started_at < w.finished_at AND r.attempt > 1
+                ) END AS observed_http_retries,
+                CASE WHEN w.window_end IS NOT NULL THEN (
+                    SELECT COUNT(*) FROM operational_events e
+                    WHERE e.thread_id = w.thread_id AND e.at >= w.started_at
+                      AND e.at < w.finished_at AND e.event_type = 'turn.stream_retry'
+                ) END AS observed_stream_retries,
+                CASE WHEN w.window_end IS NOT NULL THEN (
+                    SELECT COUNT(*) FROM compactions c
+                    WHERE c.thread_id = w.thread_id AND c.at >= w.started_at
+                      AND c.at < w.finished_at
+                ) END AS observed_compactions
+         FROM windows w LEFT JOIN threads th ON th.id = w.thread_id;",
+    ),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::super::{open, query_path};
+
+    #[test]
+    fn activity_pages_keep_turn_totals_and_exclude_ambiguous_events() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("activity.db");
+        let db = open(&path).unwrap();
+        db.execute_batch(
+            "INSERT INTO turns(thread_id,started_at,finished_at,status,input_tokens) VALUES
+             ('a','2026-01-01T00:00:00.000Z','2026-01-01T00:01:00.000Z','completed',10),
+             ('a','2026-01-01T00:01:00.000Z','2026-01-01T00:02:00.000Z','completed',20),
+             ('b','2026-01-01T00:00:00.000Z','2026-01-01T00:02:00.000Z','completed',30),
+             ('b','2026-01-01T00:01:00.000Z','2026-01-01T00:03:00.000Z','completed',40);
+             INSERT INTO provider_requests(thread_id,started_at,attempt) VALUES
+             ('a','2026-01-01T00:00:00.000Z',1),('a','2026-01-01T00:00:02.000Z',2),
+             ('a','2026-01-01T00:00:03.000Z',3);
+             INSERT INTO operational_events(thread_id,sequence,event_type,at) VALUES
+             ('a',1,'turn.stream_retry','2026-01-01T00:00:00.000Z'),
+             ('a',2,'turn.summary','2026-01-01T00:00:04.000Z');
+             INSERT INTO compactions(thread_id,at,trigger) VALUES
+             ('b','2026-01-01T00:01:00.000Z','manual'),
+             ('a','2026-01-01T00:01:00.000Z','manual');",
+        )
+        .unwrap();
+        let page = |after| {
+            query_path(
+                &path,
+                &format!("SELECT * FROM turn_activity WHERE turn_id > {after} ORDER BY turn_id"),
+                2,
+            )
+            .unwrap()
+        };
+        let first = page(0);
+        assert!(first.truncated);
+        assert_eq!(first.rows[0]["observed_http_retries"], 2);
+        assert_eq!(first.rows[0]["observed_stream_retries"], 1);
+        assert_eq!(first.rows[0]["observed_compactions"], 0);
+        assert_eq!(first.rows[1]["observed_compactions"], 1);
+        let last = page(first.rows[1]["turn_id"].as_i64().unwrap());
+        assert!(!last.truncated);
+        assert!(
+            last.rows
+                .iter()
+                .all(|row| row["observed_compactions"].is_null())
+        );
+        assert_eq!(
+            first
+                .rows
+                .iter()
+                .chain(&last.rows)
+                .map(|row| row["input_tokens"].as_i64().unwrap())
+                .sum::<i64>(),
+            100
+        );
+    }
+}
