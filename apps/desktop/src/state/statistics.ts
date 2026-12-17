@@ -39,6 +39,8 @@ const add = (one?: number, other?: number): number | undefined =>
 /** Two totals added, each count only when at least one side reported it. */
 export function addTotals(one: UsageTotals, other: UsageTotals): UsageTotals {
   return {
+    totalTurnMs: add(one.totalTurnMs, other.totalTurnMs),
+    timedTurns: add(one.timedTurns, other.timedTurns),
     input: add(one.input, other.input),
     output: add(one.output, other.output),
     cached: add(one.cached, other.cached),
@@ -64,6 +66,8 @@ export function addTotals(one: UsageTotals, other: UsageTotals): UsageTotals {
 
 export function totalsOf(row: UsageRow): UsageTotals {
   return {
+    totalTurnMs: row.totalTurnMs,
+    timedTurns: row.timedTurns,
     input: row.input,
     output: row.output,
     cached: row.cached,
@@ -167,6 +171,7 @@ export interface ThreadTotal {
   title: string;
   harness: string;
   project?: string;
+  model?: string;
   /** This thread's own turns, without its delegates. */
   own: UsageTotals;
   /** Its own turns plus every thread it started, at any depth. */
@@ -308,6 +313,7 @@ export function threadReport(
         id,
         title: row.title || session?.title || id,
         harness: row.harness || session?.harness || "unknown",
+        model: row.modelHarness ? row.model : undefined,
         project: row.project || session?.cwd,
         own,
         total: answer.total,

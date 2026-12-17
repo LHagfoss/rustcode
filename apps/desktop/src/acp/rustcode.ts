@@ -656,6 +656,8 @@ export interface UsageCounts {
 
 /** A group's tokens, the USD a harness reported, and how many turns reported nothing. */
 export interface UsageTotals extends UsageCounts {
+  totalTurnMs?: number;
+  timedTurns?: number;
   /** The USD a harness reported. Never a price RustCode computed. */
   cost?: number;
   /** Input tokens read fresh: `input` without the cached part some harnesses count in it. */
@@ -747,6 +749,8 @@ function parseTotals(o: { [key: string]: Json } | undefined): UsageTotals {
     estimatedCost: num(o?.estimated_cost_usd),
     roughCost: num(o?.rough_cost_usd),
     turnsWithoutBestCost: num(o?.turns_without_best_cost),
+    totalTurnMs: num(o?.total_turn_ms),
+    timedTurns: num(o?.timed_turns),
     turns: num(o?.turns) ?? 0,
     turnsWithoutTokens: num(o?.turns_without_tokens) ?? 0,
     turnsWithoutAnyTokens: num(o?.turns_without_any_tokens) ?? 0,
