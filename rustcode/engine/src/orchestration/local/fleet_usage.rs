@@ -10,7 +10,43 @@ fn unavailable(coverage: &str, reason: &str) -> Value {
     json!({"coverage": coverage, "reason": reason, "turns": null, "cost_usd": null})
 }
 
+const COUNTERS: [&str; 9] = [
+    "input_tokens",
+    "output_tokens",
+    "cached_tokens",
+    "cache_write_tokens",
+    "turns_without_input_tokens",
+    "turns_without_output_tokens",
+    "turns_without_cached_tokens",
+    "turns_without_cache_write_tokens",
+    "turns_without_cost",
+];
+
+fn count(value: &Value) -> Option<u64> {
+    let n = value.as_f64()?;
+    (n >= 0.0 && n.fract() == 0.0 && n < 9_007_199_254_740_992.0).then_some(n as u64)
+}
+
+fn verified_counter(rows: &[Value], totals: &Value, key: &str) -> Option<u64> {
+    let total = count(&totals[key])?;
+    let missing = key.starts_with("turns_without_");
+    let mut sum = None;
+    for row in rows {
+        let value = row.get(key)?;
+        if !missing && value.is_null() {
+            continue;
+        }
+        let n = count(value)?;
+        if missing && n > count(&row["turns"])? {
+            return None;
+        }
+        sum = Some(sum.unwrap_or(0_u64).checked_add(n)?);
+    }
+    (sum.unwrap_or_default() == total && (missing || sum.is_some())).then_some(total)
+}
+
 fn received(answer: CallAnswer) -> Value {
+    let as_of = chrono::Utc::now().to_rfc3339();
     let body = serde_json::from_str::<Value>(&answer.content).unwrap_or(Value::Null);
     if !answer.success {
         return unavailable(
@@ -65,13 +101,17 @@ fn received(answer: CallAnswer) -> Value {
     {
         return unavailable("unavailable", "The usage rows do not match their totals.");
     }
-    json!({
+    let mut usage = json!({
         "coverage": "included",
         "reason": "A live read of this machine's recorded usage succeeded.",
-        "as_of": chrono::Utc::now().to_rfc3339(),
+        "as_of": as_of,
         "turns": body["totals"]["turns"],
         "cost_usd": body["totals"]["cost_usd"],
-    })
+    });
+    for key in COUNTERS {
+        usage[key] = json!(verified_counter(rows, &body["totals"], key));
+    }
+    usage
 }
 
 fn summarize(rows: &[Value]) -> Value {
@@ -94,7 +134,7 @@ fn summarize(rows: &[Value]) -> Value {
             .sum::<f64>()
     });
     let cost = (!costs.is_empty()).then(|| costs.iter().sum::<f64>());
-    json!({
+    let mut summary = json!({
         "machines": rows.len(),
         "included": included.len(),
         "incomplete": incomplete,
@@ -103,7 +143,17 @@ fn summarize(rows: &[Value]) -> Value {
         "reported_cost_usd": cost,
         "cost_unreported_machines": included.len() - costs.len(),
         "note": "Totals cover included machines only; unavailable and incomplete machines are unknown, not zero. Cost is what harnesses reported and may omit turns with no reported cost.",
-    })
+    });
+    for key in COUNTERS {
+        let mut values = included.iter().filter_map(|row| row["usage"][key].as_u64());
+        let covered = values.clone().count();
+        let sum = values
+            .next()
+            .and_then(|first| values.try_fold(first, u64::checked_add));
+        summary[key] = json!(sum);
+        summary["counter_machines"][key] = json!(covered);
+    }
+    summary
 }
 
 pub(super) async fn collect_with<F, Fut>(
@@ -159,13 +209,12 @@ pub(super) async fn collect_with<F, Fut>(
     }
     let results: Vec<_> = stream::iter(jobs.into_iter().map(|(index, id)| {
         let request = fetch(id);
-        async move { (index, request.await) }
+        async move { (index, received(request.await)) }
     }))
     .buffer_unordered(8)
     .collect()
     .await;
-    for (index, result) in results {
-        let usage = received(result);
+    for (index, usage) in results {
         let row = &mut rows[index];
         if row["current"] != true && usage["coverage"] == "included" {
             let mut stats = super::machines::stats(

@@ -463,7 +463,14 @@ for each call.
 For a headless `list_machines(stats: true)`, each machine's `usage` reports a
 live read or a reason it could not be included. `fleet_usage` sums recorded
 turns and reported cost over included machines only, and counts incomplete and
-unavailable machines separately. Missing cost remains unknown. Remote usage
+unavailable machines separately. Each successful read carries the caller’s
+receipt time in `usage.as_of`. Each machine’s usage and the fleet summary
+also include raw `input_tokens`, `output_tokens`, `cached_tokens`,
+`cache_write_tokens`, their `turns_without_*` counts and `turns_without_cost`.
+`fleet_usage.counter_machines` counts contributors per field. Missing or
+inconsistent fields are excluded independently. No contributors gives null.
+Raw counters can overlap, so do not sum them to estimate total tokens.
+Missing cost remains unknown. Remote usage
 does not provide thread or project counts, so its `stats.coverage` is `partial`.
 Hub members are left uncovered here: request their usage through the hub.
 Source cross-project restrictions, caller read approval and target paired
