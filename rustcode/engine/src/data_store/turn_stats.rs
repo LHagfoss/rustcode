@@ -218,7 +218,12 @@ fn sum_of(rows: &[Value], path: &[&str]) -> i64 {
         .sum()
 }
 
-fn filters(since: Option<&str>, project: Option<&str>, offset: i32) -> Vec<String> {
+fn filters(
+    since: Option<&str>,
+    project: Option<&str>,
+    thread_id: Option<&str>,
+    offset: i32,
+) -> Vec<String> {
     let mut filters = Vec::new();
     if let Some(since) = since.filter(|since| !since.trim().is_empty()) {
         filters.push(crate::usage_days::since_filter(since, offset));
@@ -228,6 +233,9 @@ fn filters(since: Option<&str>, project: Option<&str>, offset: i32) -> Vec<Strin
             "COALESCE(th.project, th.cwd, '') = '{}'",
             project.replace('\'', "''")
         ));
+    }
+    if let Some(id) = thread_id.filter(|id| !id.trim().is_empty()) {
+        filters.push(format!("t.thread_id = '{}'", id.replace('\'', "''")));
     }
     filters
 }
@@ -710,6 +718,7 @@ fn tokens_section(
 }
 
 /// The sections the usage answer adds, as the caller named them.
+#[cfg(test)]
 pub(crate) fn sections(
     path: &Path,
     since: Option<&str>,
@@ -718,8 +727,33 @@ pub(crate) fn sections(
     utc_offset_minutes: i32,
     wanted: &[String],
 ) -> Result<Map<String, Value>, String> {
+    sections_for_thread(
+        path,
+        since,
+        group_by,
+        project,
+        None,
+        utc_offset_minutes,
+        wanted,
+    )
+}
+
+pub(crate) fn sections_for_thread(
+    path: &Path,
+    since: Option<&str>,
+    group_by: GroupBy,
+    project: Option<&str>,
+    thread_id: Option<&str>,
+    utc_offset_minutes: i32,
+    wanted: &[String],
+) -> Result<Map<String, Value>, String> {
+    let thread_id = match thread_id {
+        Some(id) if id.trim().is_empty() => return Err("thread_id must not be empty".to_owned()),
+        Some(id) => Some(id.trim()),
+        None => None,
+    };
     let offset = crate::usage_days::clamp(utc_offset_minutes);
-    let filters = filters(since, project, offset);
+    let filters = filters(since, project, thread_id, offset);
     let mut chosen: Vec<&str> = Vec::new();
     for name in wanted {
         let name = name.trim();
@@ -738,6 +772,9 @@ pub(crate) fn sections(
             "timing" => timing_section(path, group_by, offset, &filters)?,
             "failures" => failures_section(path, group_by, offset, &filters)?,
             "tokens" => tokens_section(path, group_by, offset, &filters)?,
+            _ if thread_id.is_some() => {
+                json!({"rows": [], "note": "delivery is recorded on threads, not individual turns; remove the thread filter to read delivery"})
+            }
             _ => delivery_section(path, group_by, offset, &filters)?,
         };
         answer.insert(section.to_owned(), value);

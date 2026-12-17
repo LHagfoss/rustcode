@@ -378,6 +378,17 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "usage-for-one-thread",
+    source: "issue 5301: restrict turn-level usage to a named thread",
+    prompt: "Break down normalized tokens by turn for thread thread-a only.",
+    results: {
+      thread_usage: '{"thread_id":"thread-a","group_by":"turn","rows":[],"tokens":{"rows":[]}}',
+    },
+    checks: {
+      calls: [{ tool: "thread_usage", args: { group_by: "turn", thread_id: "thread-a" }, has: ["sections"] }],
+    },
+  },
+  {
     id: "claude-question-fallback",
     source: "Claude Code session lacked AskUserQuestion and asked in chat",
     askUser: true,

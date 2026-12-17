@@ -205,6 +205,7 @@ export type Call =
       since?: string;
       groupBy?: string;
       project?: string;
+      threadId?: string;
       sections?: string[];
       machine?: string;
     }
@@ -494,6 +495,7 @@ export function parseCall(params: JsonObject): Call | Failure {
       const since = s(args.since)?.trim() || undefined;
       const groupBy = s(args.group_by)?.trim() || undefined;
       const project = s(args.project)?.trim() || undefined;
+      const threadId = s(args.thread_id)?.trim() || undefined;
       const sections = Array.isArray(args.sections)
         ? args.sections.filter((name): name is string => typeof name === "string")
         : undefined;
@@ -502,6 +504,7 @@ export function parseCall(params: JsonObject): Call | Failure {
         ...(since ? { since } : {}),
         ...(groupBy ? { groupBy } : {}),
         ...(project ? { project } : {}),
+        ...(threadId ? { threadId } : {}),
         ...(sections ? { sections } : {}),
         ...machineField(args),
       };

@@ -987,6 +987,7 @@ describe("the rest of the thread tools on another machine (orchestration 16)", (
       {
         "_rustcode/data/usage": () => ({
           group_by: "model",
+          thread_id: "thread-a",
           rows: [{ harness: "pi", model: "deepseek-chat", input_tokens: 1200 }],
           totals: { input_tokens: 1200 },
         }),
@@ -996,7 +997,7 @@ describe("the rest of the thread tools on another machine (orchestration 16)", (
     const usage = await answerOrchestration({
       sessionId: CALLER,
       tool: "thread_usage",
-      args: { group_by: "model", since: "2026-11", machine: LINUX_NAME },
+      args: { group_by: "model", since: "2026-11", thread_id: "thread-a", machine: LINUX_NAME },
     });
     expect(usage.error).toBeUndefined();
     expect(usage).toMatchObject({
@@ -1007,7 +1008,7 @@ describe("the rest of the thread tools on another machine (orchestration 16)", (
     });
     expect(String(usage.not_recorded)).toContain("outside RustCode");
     const asked = sent().find((frame) => frame.method === "_rustcode/data/usage")?.params;
-    expect(asked).toEqual({ since: "2026-11", groupBy: "model" });
+    expect(asked).toEqual({ since: "2026-11", groupBy: "model", threadId: "thread-a" });
     useApp.setState({ readAcrossProjects: false });
     const refused = await answerOrchestration({
       sessionId: CALLER,
@@ -1015,6 +1016,17 @@ describe("the rest of the thread tools on another machine (orchestration 16)", (
       args: { machine: LINUX_NAME },
     });
     expect(refused.error).toMatchObject({ code: "not_allowed" });
+  });
+
+  test("thread_usage rejects an older peer that ignores the thread filter", async () => {
+    withRemotes({}, { "_rustcode/data/usage": () => ({ group_by: "turn", rows: [], totals: {} }) });
+    useApp.setState({ readAcrossProjects: true });
+    const usage = await answerOrchestration({
+      sessionId: CALLER,
+      tool: "thread_usage",
+      args: { group_by: "turn", thread_id: "thread-a", machine: LINUX_NAME },
+    });
+    expect(usage.error).toMatchObject({ code: "unavailable" });
   });
 
   test("manage_queue and update_session reach a keyed thread; its machine renames it", async () => {

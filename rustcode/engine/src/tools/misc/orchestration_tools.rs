@@ -953,7 +953,7 @@ fn manage_pull_links(args: &Value) -> Result<String, String> {
 /// "Let agents read threads in other projects".
 pub const THREAD_USAGE: Tool = Tool {
     name: crate::orchestration::THREAD_USAGE,
-    description: "Tokens and cost RustCode recorded per turn, as rows with totals: input, output, cached and cache-write tokens, cost_usd (only USD a harness reported, never a price RustCode computed), best_cost_usd (every turn: answer what something cost with this, saying \"about\" when it has rebuilt, estimated or rough parts), uncached_input_tokens, turns, and turns missing each column. group_by defaults to harness; turn gives individual recorded turns with their thread and requested and reported models. sections adds what a turn's wall time hides: timing (each phase's p50/p95/p99 with its sample, elapsed beside cumulative), failures (tool calls by class, named) and tokens (raw counters beside normalized; reported, estimated and billed cost stay apart). One machine's store: `other_machines` names the rest; pass one as `machine`. Harnesses outside RustCode are never recorded.",
+    description: "Tokens and cost RustCode recorded per turn, as rows with totals: input, output, cached and cache-write tokens, cost_usd (only USD a harness reported, never a price RustCode computed), best_cost_usd (every turn: answer what something cost with this, saying \"about\" when it has rebuilt, estimated or rough parts), uncached_input_tokens, turns, and turns missing each column. Pass thread_id to restrict all usage and sections to one thread. group_by defaults to harness; turn gives individual recorded turns with their thread and requested and reported models. sections adds what a turn's wall time hides: timing (each phase's p50/p95/p99 with its sample, elapsed beside cumulative), failures (tool calls by class, named) and tokens (raw counters beside normalized; reported, estimated and billed cost stay apart). One machine's store: `other_machines` names the rest; pass one as `machine`. Harnesses outside RustCode are never recorded.",
     arguments: r#"{"since": "2026-11-01", "group_by": "harness", "project": "/abs/project", "machine": "Main Mac"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -964,6 +964,7 @@ pub const THREAD_USAGE: Tool = Tool {
                 "since": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM; every turn from that day or month on"},
                 "group_by": {"type": "string", "enum": crate::data_store::GroupBy::ALL},
                 "project": {"type": "string", "description": "absolute path of one project, as list_projects prints it"},
+                "thread_id": {"type": "string", "minLength": 1, "description": "one thread's id, as list_threads prints it"},
                 "sections": {"type": "array"},
                 "machine": {"type": "string", "minLength": 1, "description": "A paired machine's id or name; omit for this computer"}
             },

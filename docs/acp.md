@@ -409,8 +409,8 @@ approval. The endpoint does not expose raw queries or forward to another peer.
 ## Paired usage reads
 
 `_rustcode/paired/usage` runs the existing usage reader for an authenticated
-paired device with Read access. It accepts `since`, `group_by`, `project` and
-`sections` in the same form as `thread_usage`. The receiving machine checks
+paired device with Read access. It accepts `since`, `group_by`, `project`,
+`thread_id` and `sections` in the same form as `thread_usage`. The receiving machine checks
 its cross-project setting before opening the store; the calling machine checks
 its caller's scope and read approval separately. It does not accept a `machine`
 argument or raw SQL and cannot forward the request to another peer.
