@@ -539,6 +539,7 @@ pub async fn credentials(command: &Commands) -> Option<Result<(), String>> {
             }
         },
         Commands::Outside { command } => match command {
+            OutsideCommands::Share { id, to, .. } => crate::outside_share::run(id, to).await,
             OutsideCommands::List { json } => accounts::list_outside().await.and_then(|answer| {
                 if *json {
                     return print_json(&answer);
