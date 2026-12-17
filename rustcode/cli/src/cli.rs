@@ -180,7 +180,7 @@ pub enum Commands {
         limits: bool,
     },
 
-    /// Inspect the local data store: threads, turns and tool calls, metadata only
+    /// Inspect the local data store and tag threads for comparisons
     Data {
         #[command(subcommand)]
         command: DataCommands,
@@ -1636,6 +1636,16 @@ pub enum StorageCommands {
 
 #[derive(clap::Subcommand, Debug)]
 pub enum DataCommands {
+    /// Label a local thread for task comparisons, or remove that label
+    Tag {
+        /// Full thread ID from this computer's data store
+        thread: String,
+        /// Case-sensitive label, up to 64 characters
+        tag: String,
+        /// Remove only this label
+        #[arg(long)]
+        remove: bool,
+    },
     /// Run one read-only SQL query over the data store (one statement, at most
     /// 1000 rows or 2 s)
     #[command(after_help = "Examples:

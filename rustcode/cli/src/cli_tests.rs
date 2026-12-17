@@ -1489,6 +1489,15 @@ fn parses_usage_and_data_commands() {
             .command,
         Some(Commands::Usage { since: Some(day), json: true, .. }) if day == "2026-11-01"
     ));
+    for remove in [false, true] {
+        let mut args = vec!["rustcode", "data", "tag", "abc", "optimization"];
+        if remove {
+            args.push("--remove");
+        }
+        assert!(matches!(Cli::try_parse_from(args).unwrap().command,
+            Some(Commands::Data {command:DataCommands::Tag{thread,tag,remove:flag}})
+            if thread=="abc" && tag=="optimization" && flag==remove));
+    }
     assert!(matches!(
         Cli::try_parse_from(["rustcode", "data", "schema"])
             .unwrap()

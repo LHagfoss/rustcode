@@ -53,6 +53,7 @@ mod estimates;
 mod outcomes;
 pub mod pricing;
 pub(crate) mod quota;
+pub mod task_tags;
 mod telemetry;
 pub(crate) mod turn_stats;
 mod usage_query;

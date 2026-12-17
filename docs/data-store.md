@@ -49,6 +49,7 @@ payload only when the user turns payload capture on ("Captured payloads").
 | `computer_use_actions_daily` | (migration 20) a view over `computer_use.action` events: `day`, `tool`, `app`, `actions`, `failures`, `mean_action_ms`, `max_action_ms`, `mean_after_ms`, `max_after_ms` (the screenshot after the action), for desktop control latency ([computer-use.md](computer-use.md)) |
 | `turn_latency_daily` | a view over `turns`: turn count, mean wall, first-token, model, tool and context values per day, harness and model |
 | `thread_outcomes` | (migration 16) one row per thread and linked pull request: `thread_id`, `repo` (`owner/name`), `pr_number`, `url`, `title`, `state` (`open`, `closed`, `merged`), `first_seen_at`, `updated_at`, `merged_at`, `closed_at`, `closed_unmerged`, `ci_failures`, `fix_rounds`, `reverted`, `reverted_by`, `head`, `failed_head`; see "Pull request outcomes" |
+| `task_tags` | local labels for comparing similar tasks, one row per `thread_id` and `tag` |
 | `thread_delivery` | one row per thread with turns, recorded model and effort when consistent, complete reported totals, and PR outcomes for unambiguous one-to-one links |
 | `pr_outcomes_by_model` | a view over `thread_outcomes` and `turns`: per harness and model, pull requests, merged, closed unmerged, still open, `merge_share`, `avg_ci_failures`, `avg_fix_rounds`, reverted, summed tokens and cost, and `cost_per_merged_pr`, `tokens_per_merged_pr`, `input_tokens_per_merged_pr`, `output_tokens_per_merged_pr` |
 | `thread_links` | one row per link between two threads: `id`, `orchestrator`, `target`, `state`, `started_at`, `settled_at`, `harness`, `files_changed`, and `body`, the whole link record as JSON |
@@ -271,6 +272,38 @@ tell you what a turn cost. Compare similar completed tasks with
 `rc usage --group-by thread`, including retries. Keep related fixes together
 and start a fresh thread for unrelated work. For routine log triage, compare
 a lower-cost model on the same kind of task before changing defaults.
+
+## Tag comparable tasks
+
+Use a separate thread for each run. On the machine where the thread ran,
+use its full ID from the local data store. Tags are case-sensitive, trimmed
+and limited to 64 characters. They are readable by anyone with data-query
+access to that machine, so keep secrets out of labels.
+
+```sh
+rc data tag THREAD_ID optimization
+rc data query "SELECT thread_id, tag FROM task_tags ORDER BY tag, thread_id"
+```
+
+Use the same filter in `rc data query` or MCP `query_data`. Membership
+keeps one row per thread even when several selected tags match.
+
+```sql
+SELECT harness, model, effort, COUNT(*) AS runs,
+       SUM(recorded_rate_limits) AS interruptions,
+       AVG(turn_ms) AS mean_ms, COUNT(turn_ms) AS timed_runs,
+       AVG(reported_cost_usd) AS mean_reported_usd,
+       COUNT(reported_cost_usd) AS priced_runs
+FROM thread_delivery
+WHERE thread_id IN (SELECT thread_id FROM task_tags WHERE tag IN ('optimization'))
+  AND harness IS NOT NULL AND model IS NOT NULL AND effort IS NOT NULL
+GROUP BY harness, model, effort
+```
+
+Averages exclude runs with incomplete measures. Remove one label with
+`rc data tag THREAD_ID optimization --remove`. Repeating either operation
+has no additional effect. Tags stay in the local data store and do not
+rename threads or modify transcripts.
 
 ## Pull request outcomes
 
