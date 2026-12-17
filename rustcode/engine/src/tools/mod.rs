@@ -92,8 +92,8 @@ pub(crate) use exec::{
     read_task_log, release_background_start, rememberable_command_forbid_prefix_for_call,
     rememberable_command_prefix_for_call,
     run_command_output_with_progress_cancellable_for_call_and_workspace,
-    run_command_output_with_workspace_for_call, task_event_to_tool_output,
-    timed_approval_covers_call, unix_now_secs,
+    run_command_output_with_workspace_for_call, run_machine_command_output,
+    task_event_to_tool_output, timed_approval_covers_call, unix_now_secs,
 };
 pub use exec::{has_foreground_command, move_foreground_commands_to_background};
 pub use schema::mcp_tool_display_name;

@@ -5,7 +5,8 @@
 //! so the target machine's `.rustcode/command-policy.toml` command guard,
 //! toolchain-aware PATH, bounded output and cancellation all apply unchanged.
 
-use std::path::PathBuf;
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -66,6 +67,20 @@ fn own_host_id() -> Option<String> {
     (!id.is_empty()).then_some(id)
 }
 
+fn machine_command_path(existing: &OsStr, home: Option<&Path>) -> OsString {
+    let Some(home) = home.filter(|home| home.is_absolute()) else {
+        return existing.to_owned();
+    };
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(existing).collect();
+    for suffix in [".rustcode/bin", ".local/bin"] {
+        let dir = home.join(suffix);
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    std::env::join_paths(dirs).unwrap_or_else(|_| existing.to_owned())
+}
+
 /// Execute `request` on this machine inside a blocking worker thread.
 pub(crate) async fn exec(
     request: MachineExecRequest,
@@ -84,6 +99,11 @@ pub(crate) async fn exec(
         .unwrap_or(DEFAULT_TIMEOUT_SECS)
         .clamp(1, MAX_TIMEOUT_SECS);
     let cwd_str = cwd.to_string_lossy().into_owned();
+    let existing_path = crate::platform::augmented_path();
+    let machine_path = machine_command_path(
+        OsStr::new(&existing_path),
+        crate::home::home_dir().as_deref(),
+    );
     let args = json!({
         "command": command,
         "cwd": cwd_str,
@@ -91,11 +111,11 @@ pub(crate) async fn exec(
     });
     let workspace = cwd.clone();
     let output = tokio::task::spawn_blocking(move || {
-        crate::tools::run_command_output_with_workspace_for_call(
+        crate::tools::run_machine_command_output(
             &args,
             Some(cancel),
-            None,
             Some(workspace),
+            &machine_path,
         )
     })
     .await
@@ -116,6 +136,74 @@ pub(crate) async fn exec(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn machine_commands_find_user_installs_after_the_existing_path() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("home with spaces");
+        let existing = temp.path().join("existing");
+        let rustcode_bin = home.join(".rustcode/bin");
+        let local_bin = home.join(".local/bin");
+        for dir in [&existing, &rustcode_bin, &local_bin] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let write_rc = |dir: &std::path::Path, value: &str| {
+            let program = dir.join("rc");
+            std::fs::write(&program, format!("#!/bin/sh\nprintf '%s' '{value}'\n")).unwrap();
+            std::fs::set_permissions(program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        let path = machine_command_path(existing.as_os_str(), Some(&home));
+        let run = || {
+            let args = json!({
+                "command": "rc --version",
+                "cwd": temp.path().to_string_lossy(),
+                "timeout_ms": 15_000,
+            });
+            let output = crate::tools::run_machine_command_output(
+                &args,
+                None,
+                Some(temp.path().to_path_buf()),
+                &path,
+            );
+            assert!(output.success, "{}", output.content);
+            output
+                .content
+                .lines()
+                .last()
+                .unwrap_or_default()
+                .trim()
+                .to_owned()
+        };
+        write_rc(&local_bin, "local");
+        assert_eq!(run(), "local");
+        write_rc(&rustcode_bin, "rustcode");
+        assert_eq!(run(), "rustcode");
+        write_rc(&existing, "existing");
+        assert_eq!(run(), "existing");
+    }
+
+    #[test]
+    fn machine_command_path_keeps_existing_entries_and_ignores_missing_home() {
+        let temp = tempfile::tempdir().unwrap();
+        let first = temp.path().join("first");
+        let second = temp.path().join("second");
+        let existing = std::env::join_paths([&first, &second]).unwrap();
+        assert_eq!(machine_command_path(&existing, None), existing);
+        let home = temp.path().join("home");
+        let path = machine_command_path(&existing, Some(&home));
+        assert_eq!(
+            std::env::split_paths(&path).collect::<Vec<_>>(),
+            vec![
+                first,
+                second,
+                home.join(".rustcode/bin"),
+                home.join(".local/bin"),
+            ]
+        );
+    }
 
     #[tokio::test]
     async fn runs_a_command_in_the_requested_directory() {
@@ -139,6 +227,36 @@ mod tests {
             "{answer}"
         );
         assert_eq!(answer["cwd"], json!(dir.path().to_string_lossy()));
+    }
+
+    #[tokio::test]
+    async fn machine_commands_still_obey_the_target_command_policy() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(".git")).unwrap();
+        std::fs::create_dir(dir.path().join(".rustcode")).unwrap();
+        std::fs::write(
+            dir.path().join(".rustcode/command-policy.toml"),
+            "[[rule]]\nname = \"deny-rc\"\naction = \"deny\"\nprogram = \"rc\"\nmessage = \"rc is not allowed here\"\n",
+        )
+        .unwrap();
+        let answer = exec(
+            MachineExecRequest {
+                command: "rc --version".to_owned(),
+                cwd: Some(dir.path().to_string_lossy().into_owned()),
+                timeout_secs: Some(15),
+            },
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(answer["success"], json!(false), "{answer}");
+        assert!(
+            answer["output"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("rc is not allowed here"),
+            "{answer}"
+        );
     }
 
     #[tokio::test]
