@@ -1182,6 +1182,10 @@
   animation: rc-in 180ms var(--ease-snappy);
 }
 
+.rc-command-palette[role="dialog"][data-state="open"] {
+  animation-name: rc-pop;
+}
+
 [role="dialog"][data-state="closed"] {
   animation: rc-out 120ms ease-in forwards;
   transform-origin: var(--radix-popper-transform-origin);

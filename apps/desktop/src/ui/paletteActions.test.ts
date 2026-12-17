@@ -399,7 +399,7 @@ describe("paletteCenterX", () => {
   });
 
   test("clamps within viewport margins on narrow windows", () => {
-    expect(paletteCenterX({ left: 288, width: 508 }, 800)).toBe(462);
+    expect(paletteCenterX({ left: 288, width: 508 }, 800)).toBe(484);
   });
 
   test("falls back to the viewport center when no main panel is found", () => {

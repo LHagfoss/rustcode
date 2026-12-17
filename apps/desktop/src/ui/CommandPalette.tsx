@@ -684,7 +684,7 @@ export function CommandPalette() {
       }}
     >
       <Dialog.Portal>
-        <div data-state={open ? "open" : "closed"} className="rc-overlay fixed inset-0 z-40 bg-bg/60" />
+        <div data-state={open ? "open" : "closed"} className="rc-overlay rc-scrim fixed inset-0 z-40" />
         <Dialog.Content
           aria-describedby={undefined}
           aria-modal
@@ -695,8 +695,13 @@ export function CommandPalette() {
             setPage(null);
             setQuery("");
           }}
-          style={centerX !== null ? { left: `${centerX}px` } : undefined}
-          className="elevated fixed top-[max(72px,14vh)] left-1/2 z-50 flex w-[min(620px,calc(100vw-56px))] -translate-x-1/2 flex-col overflow-hidden"
+          style={{
+            left: centerX ?? "50%",
+            top: "max(48px, 10vh, min(25vh, 90vh - 420px))",
+            width: "min(576px, 100vw - 56px)",
+            maxHeight: "min(420px, 80vh, 100vh - 64px)",
+          }}
+          className="rc-command-palette elevated fixed z-50 flex -translate-x-1/2 flex-col overflow-hidden"
           onKeyDown={(e) => {
             if (
               !(e.target instanceof HTMLElement) ||
@@ -724,7 +729,7 @@ export function CommandPalette() {
             onValueChange={setActiveValue}
             className="flex min-h-0 flex-col"
           >
-            <div className="flex h-13 items-center gap-3 border-b border-border px-5">
+            <div className="flex h-13 shrink-0 items-center gap-3 border-b border-border px-5">
               {page ? (
                 <>
                   <button
@@ -787,7 +792,7 @@ export function CommandPalette() {
             <Command.List
               aria-label="Results"
               className={cx(
-                "max-h-[440px] overflow-y-auto scroll-py-2 p-2",
+                "overflow-y-auto scroll-py-2 p-2",
                 results.length > 8 && "fade-bottom [--rc-fade:24px] pb-4",
               )}
             >
@@ -821,7 +826,7 @@ export function CommandPalette() {
                             onSelect={() => choose(r)}
                             className={cx(
                               "relative flex w-full cursor-pointer items-center gap-3 rounded-menu-item px-3 text-left outline-none",
-                              r.kind === "thread" ? "min-h-12 py-2" : "min-h-9 py-2",
+                              r.kind === "thread" ? "min-h-11 py-1.5" : "min-h-9 py-2",
                               disabled && "cursor-default opacity-45",
                             )}
                           >
@@ -829,7 +834,7 @@ export function CommandPalette() {
                               <SpringHighlight
                                 layoutId="palette-active-row"
                                 transition={SPRING_POINTER}
-                                className="rounded-menu-item bg-fill"
+                                className="rounded-menu-item bg-fg/8"
                               />
                             )}
                             {r.kind === "thread" ? (
@@ -952,7 +957,7 @@ export function CommandPalette() {
                 </LayoutGroup>
               </MotionRoot>
             </Command.List>
-            <div className="flex h-10 items-center gap-4 border-t border-border bg-fill-subtle px-5 text-caption leading-none text-fg-muted">
+            <div className="flex h-10 shrink-0 items-center gap-4 border-t border-border px-5 text-caption leading-none text-fg-muted">
               <span className="inline-flex items-center gap-1.5 leading-none">
                 <Kbd>↑↓</Kbd> move
               </span>
