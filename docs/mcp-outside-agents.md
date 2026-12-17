@@ -259,6 +259,24 @@ revoked, paused or unreachable peer never starts a local thread. If the
 connection drops after the request is sent, the peer may have started it:
 check that project's thread list before retrying.
 
+### Messaging a directly paired thread
+
+An outside agent can call `message_thread` with the exact machine selector
+from `list_machines` and a thread ID, or use a machine-qualified thread ID.
+The caller needs Threads access and any required approval on the source; the
+target must grant the source device Threads access. Both machines must allow
+agents to read across projects. Known hub members keep their hub route.
+
+Direct paired messages are one-way and only reach an idle Auto-edit thread.
+The target declines permission requests during the turn. Ask and Full-access
+threads, attachments, steering, reply links and retry keys are refused. A
+thread open in another RustCode process is also refused, to avoid opening a
+second copy. The target must support the paired message endpoint.
+
+A denied, revoked, paused or unreachable peer never receives a local fallback.
+If the connection drops after sending, the message may have arrived: inspect
+the remote thread before retrying.
+
 ### Comparing desktop sidebar counts with hosted MCP
 
 A desktop window renders threads from the computer it runs on and any paired

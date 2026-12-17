@@ -11,6 +11,16 @@ async fn paired_interrupt_obeys_live_device_access_and_revocation() {
 }
 
 #[tokio::test]
+async fn paired_message_obeys_live_device_access_and_revocation() {
+    paired_action_obeys_live_device_access_and_revocation(
+        "_rustcode/paired/message",
+        json!({"session_id":"thread", "message":"hi", "return_to":"none"}),
+        json!({"session_id":"thread", "preview":"hi", "return_to":"none"}),
+    )
+    .await;
+}
+
+#[tokio::test]
 async fn paired_start_obeys_live_device_access_and_revocation() {
     paired_action_obeys_live_device_access_and_revocation(
         "_rustcode/paired/start",
