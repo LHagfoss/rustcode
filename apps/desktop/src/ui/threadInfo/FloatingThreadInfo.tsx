@@ -220,7 +220,12 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
               >
                 <ListChecks size={13} className="shrink-0 text-fg-muted" />
                 <span className="shrink-0">To-dos</span>
-                <span className="flex flex-1 justify-end text-caption text-fg-muted tabular">
+                <span
+                  className={cx(
+                    "flex flex-1 justify-end text-caption tabular",
+                    doneTodos === info.plan.length ? "text-success" : "text-fg-muted",
+                  )}
+                >
                   {doneTodos}/{info.plan.length}
                 </span>
                 <ChevronRight size={13} className="shrink-0 text-fg-muted" />
