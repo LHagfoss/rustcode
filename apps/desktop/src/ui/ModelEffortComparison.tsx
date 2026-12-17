@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { UsageReport, UsageRow } from "../acp/rustcode";
 import { saveText } from "../lib/native";
 import { formatCost } from "../state/pricing";
@@ -5,6 +6,8 @@ import { type ComparisonExportContext, comparisonCsv, comparisonExport } from ".
 import { formatDuration } from "../state/threadFormat";
 import { toast } from "../state/toastActions";
 import { tokensLabel } from "./costText";
+import { HarnessIcon } from "./HarnessIcon";
+import { Segments } from "./primitives";
 import { Action, Group, Row } from "./settingsKit";
 import { modelName } from "./UsageTable";
 
@@ -46,15 +49,9 @@ export function ModelEffortComparison({
   machineNames: Record<string, string>;
   exportContext: Omit<ComparisonExportContext, "exportedAt">;
 }) {
-  const columns = [
-    "Input",
-    "Output",
-    "Cached input",
-    "Harness cost",
-    "Estimated API value",
-    "Turn time",
-    "Turns",
-  ];
+  const [view, setView] = useState<"Summary" | "Tokens">("Summary");
+  const columns =
+    view === "Summary" ? ["Activity", "Harness cost", "Est. API value"] : ["Input", "Output", "Cached input"];
   const save = async (format: "csv" | "json") => {
     const data = comparisonExport(report, { ...exportContext, exportedAt: new Date().toISOString() });
     const text = format === "csv" ? comparisonCsv(data) : JSON.stringify(data, null, 2);
@@ -110,42 +107,84 @@ export function ModelEffortComparison({
       }
     >
       {report.rows.length ? (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[700px] text-left text-body">
-            <thead className="text-caption text-fg-muted">
-              <tr>
-                <th scope="col" className="px-4 py-3 font-medium">
-                  Model · effort
-                </th>
-                {columns.map((column) => (
-                  <th scope="col" className="px-3 py-3 font-medium" key={column}>
-                    {column}
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
+            <Segments
+              label="Comparison metrics"
+              size="md"
+              options={[
+                { value: "Summary", label: "Summary" },
+                { value: "Tokens", label: "Tokens" },
+              ]}
+              value={view}
+              onChange={setView}
+            />
+            <span className="text-caption text-fg-muted">Exports include both views</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[490px] text-left text-body">
+              <thead className="text-caption text-fg-muted">
+                <tr>
+                  <th scope="col" className="px-4 py-3 font-medium">
+                    Model
                   </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {report.rows.map((row) => (
-                <tr
-                  key={JSON.stringify([row.harness, row.model, row.effort])}
-                  className="border-border border-t"
-                >
-                  <th scope="row" className="px-4 py-3 font-medium">
-                    <div>
-                      {row.model ? modelName(row.model) : "Unknown model"} · {row.effort ?? "Unknown effort"}
-                    </div>
-                    <div className="text-caption text-fg-muted">{names.get(row.harness) ?? row.harness}</div>
-                  </th>
-                  {comparisonValues(row).map((value, index) => (
-                    <td className="px-3 py-3 tabular-nums" key={columns[index]}>
-                      {value}
-                    </td>
+                  {columns.map((column) => (
+                    <th scope="col" className="px-4 py-3 text-right font-medium" key={column}>
+                      {column}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {report.rows.map((row) => {
+                  const name = names.get(row.harness) ?? row.harness;
+                  const [input, output, cached, cost, estimate, duration, turns] = comparisonValues(row);
+                  const metrics =
+                    view === "Summary"
+                      ? [
+                          <>
+                            {turns} {row.turns === 1 ? "turn" : "turns"}
+                            <div className="text-caption text-fg-muted">{duration}</div>
+                          </>,
+                          cost,
+                          estimate,
+                        ]
+                      : [input, output, cached];
+                  return (
+                    <tr
+                      key={JSON.stringify([row.harness, row.model, row.effort])}
+                      className="border-border border-t hover:bg-fill"
+                    >
+                      <th scope="row" className="w-2/5 px-4 py-3 font-medium">
+                        <div className="flex items-center gap-3">
+                          <HarnessIcon id={row.harness} name={name} size={16} />
+                          <div className="min-w-0 [overflow-wrap:anywhere]">
+                            {row.model ? modelName(row.model) : "Unknown model"}
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-caption text-fg-muted font-normal">
+                              {name}
+                              <span className="rounded-full bg-fill px-2">
+                                {row.effort ?? "Unknown effort"}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </th>
+                      {metrics.map((metric, index) => (
+                        <td key={columns[index]} className="px-4 py-3 text-right tabular-nums">
+                          {typeof metric === "string" && metric.startsWith("Not ") ? (
+                            <span className="text-caption text-fg-muted">{metric}</span>
+                          ) : (
+                            metric
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       ) : (
         <Row title="No usage recorded in this period" />
       )}
