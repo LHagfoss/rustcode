@@ -547,4 +547,22 @@ pub(super) const MIGRATIONS: &[(i64, &str, &str)] = &[
          WHERE event_type = 'computer_use.action' AND fields_json IS NOT NULL
          GROUP BY 1, 2, 3;",
     ),
+    (
+        21,
+        "quota_observations",
+        "CREATE TABLE quota_observations (
+            id INTEGER PRIMARY KEY,
+            recorded_at TEXT NOT NULL,
+            source_as_of INTEGER,
+            harness TEXT NOT NULL,
+            account TEXT NOT NULL,
+            plan TEXT,
+            window_label TEXT NOT NULL,
+            used_percent REAL NOT NULL,
+            window_minutes INTEGER,
+            resets_at INTEGER
+         );
+         CREATE INDEX quota_observations_account ON quota_observations(harness, account, window_label, window_minutes, id DESC);
+         CREATE INDEX quota_observations_time ON quota_observations(recorded_at);",
+    ),
 ];
