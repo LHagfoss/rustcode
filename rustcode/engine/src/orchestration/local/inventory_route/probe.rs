@@ -6,7 +6,7 @@ use rustcode_client::{Cause, ClientKind, Connector, Machine, MachineRegistry};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use crate::orchestration::{direct_threads, outside};
+use crate::orchestration::{direct_connections, direct_threads, outside};
 
 pub(super) enum Probe {
     Ready,
@@ -200,6 +200,9 @@ async fn paired(
     }
     let connected = match connector.connect_raced(&machine, tokens).await {
         Ok(connected) => connected,
+        Err(error) if direct_connections::missing_credential(&error) => {
+            return Probe::Unknown(error.to_string());
+        }
         Err(error) if Cause::of(&error) == Cause::RejectedToken => return Probe::Rejected,
         Err(error) => {
             return Probe::Unknown(format!(
@@ -284,8 +287,8 @@ pub(super) async fn collect(answer: &mut Value, caller: &str, cancel: &Cancellat
                     _ = cancel.cancelled() => Probe::Unknown("The paired probe was cancelled.".into()),
                     result = async {
                         let connection = connection.get_or_init(|| async {
-                            let tokens = rustcode_client::tokens::open_bounded(dir, rustcode_client::tokens::STORE_TIMEOUT)
-                                .await.map_err(|error| format!("The credential store is unavailable: {error:#}"))?;
+                            let tokens = direct_connections::open_store(dir)
+                                .await.map_err(|error| format!("{error:#}"))?;
                             let connector = Connector::new(dir, ClientKind::Desktop)
                                 .map_err(|error| format!("The paired connector could not start: {error:#}"))?;
                             Ok::<_, String>((connector, tokens))

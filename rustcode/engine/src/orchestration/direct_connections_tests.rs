@@ -374,3 +374,22 @@ async fn removed_pairing_and_target_denial_never_return_local_inventory() {
     drop(sender);
     task.await.unwrap();
 }
+
+#[tokio::test]
+async fn restoring_a_missing_local_credential_allows_an_empty_inventory_without_repairing() {
+    let (events, mut received) = mpsc::unbounded_channel();
+    let (peer, _frames, _) = peer(&events, vec![Ok(vec![])]);
+    let missing =
+        rustcode_client::PairingLost::new(&machine(), rustcode_client::PairingLostReason::NoToken);
+    let backend = fake_backend(&events, vec![Err(missing.into()), Ok(peer)]);
+    let (sender, task) = start(backend.clone());
+    let error = call(&sender).await.unwrap_err();
+    assert!(error.contains("initiating computer"));
+    assert_eq!(received.recv().await, Some(Event::Attempt(1, None)));
+    assert_eq!(received.recv().await, Some(Event::Backoff(0)));
+    backend.retry.notify_one();
+    wait_for(&mut received, Event::Attempt(2, None)).await;
+    assert!(call(&sender).await.unwrap().is_empty());
+    drop(sender);
+    task.await.unwrap();
+}

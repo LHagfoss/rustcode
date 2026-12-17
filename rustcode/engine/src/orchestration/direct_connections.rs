@@ -13,6 +13,17 @@ use serde_json::{Value, json};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 use tokio::time::Instant;
 
+pub(super) async fn open_store(dir: &Path) -> Result<rustcode_client::tokens::TokenStore> {
+    rustcode_client::tokens::open_bounded(dir, rustcode_client::tokens::STORE_TIMEOUT)
+        .await.with_context(|| format!("The initiating RustCode service on {} could not open its machine credential store. Check the service account, profile and RUSTCODE_MACHINE_TOKEN_STORE in the service environment, then restart that service after any change", super::local::local_name()))
+}
+
+pub(super) fn missing_credential(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<rustcode_client::PairingLost>()
+        .is_some_and(|lost| lost.reason == rustcode_client::PairingLostReason::NoToken)
+}
+
 const MAX_PEERS: usize = 64;
 const INVENTORY_TIMEOUT: Duration = Duration::from_secs(120);
 struct Job {
@@ -92,11 +103,7 @@ impl Backend for DirectBackend {
         preferred: Option<String>,
     ) -> Result<(AcpChannel, Route)> {
         machine.routes = reconnect::prefer_last_working(&machine.routes, preferred.as_deref());
-        let tokens = rustcode_client::tokens::open_bounded(
-            &self.dir,
-            rustcode_client::tokens::STORE_TIMEOUT,
-        )
-        .await?;
+        let tokens = open_store(&self.dir).await?;
         let connector = Connector::new(&self.dir, ClientKind::Desktop)?;
         let connected = connector.connect_raced(&machine, &tokens).await?;
         let mut channel = connected.session.acp().await?;
@@ -349,7 +356,7 @@ async fn supervise<B: Backend>(backend: B, mut inbox: mpsc::Receiver<Job>) {
             End::Failed(error) => {
                 let message = format!("{error:#}");
                 fail_waiting(&mut inbox, &message);
-                if Cause::of(&error) == Cause::RejectedToken {
+                if !missing_credential(&error) && Cause::of(&error) == Cause::RejectedToken {
                     if !await_repair(&backend, &mut inbox, &machine, &message).await {
                         return;
                     }

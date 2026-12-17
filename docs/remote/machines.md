@@ -308,6 +308,54 @@ it.
 - Like every pairing, the code crosses a LAN in clear text; an overlay
   (NetBird, Tailscale) encrypts it.
 
+### Headless MCP reads from a paired computer
+
+For a direct paired read, the RustCode engine serving MCP opens **its own**
+credential store. For example, when a Debian connector lists a Mac's threads
+or projects, configure the Debian service. A saved machine and a successful
+TCP probe establish neither authentication nor read permission. A hub link,
+when available, takes a separate path.
+
+If the pairing used file storage, run these commands as the account running
+the standard Linux user service. A shell export or a wrapper used by the
+pairing command does not configure an independently started service.
+
+```sh
+systemctl --user edit rustcode-server.service
+```
+
+Save this drop-in above the editor's cutoff line.
+
+```ini
+[Service]
+Environment="RUSTCODE_MACHINE_TOKEN_STORE=file"
+```
+
+```sh
+systemctl --user daemon-reload
+systemctl --user restart rustcode-server.service
+```
+
+For a custom MCP unit, use the unit that runs the initiating engine instead.
+Use the same account, configuration directory (including any
+`RUSTCODE_CONFIG_DIR` override) and store for interactive commands. Keep
+`machines/` at `0700` and `machines/tokens.json` at `0600`. Never put a
+token in the unit. Retry both lists and check the returned machine and rows.
+A successful empty list means the query ran. An error says nothing about
+the number of threads or projects.
+
+- **Store unavailable** means the engine could not open the selected backend.
+  Restore access to the original store. File storage is an explicit choice
+  for hosts without Secret Service. Changing backends does not migrate secrets.
+- **Credential missing** means the selected store lacks the pairing token or
+  signing key. Reusing the original profile and store with a valid credential
+  needs no new pairing. Check those before requesting another handshake.
+- **Credential rejected** means the peer answered. A revoked pairing or an
+  irrecoverably lost credential requires a new pairing. For a read permission
+  denial, check the device's access on the peer.
+- **No route** means no usable connection was established. Check the saved
+  addresses, network and gateway before changing credentials.
+
 ### One command for a headless machine
 
 `rc up` makes the computer it runs on one another can pair with:
