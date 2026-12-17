@@ -54,6 +54,8 @@ function rowKey(row: UsageRow, groupBy: string): string {
       return `p\n${row.project ?? ""}`;
     case "model":
       return `m\n${row.harness}\n${row.model ?? ""}`;
+    case "model_effort":
+      return JSON.stringify([groupBy, row.harness, row.model ?? "", row.effort ?? ""]);
     default:
       return `h\n${row.harness}`;
   }
