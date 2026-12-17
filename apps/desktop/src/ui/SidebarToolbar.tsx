@@ -31,7 +31,7 @@ const TOOL_BUTTON =
 
 /** A row in the nav block over the search: New thread and the destinations beside the threads. */
 const NAV_ROW = cx(
-  "relative flex h-7 w-full shrink-0 items-center gap-2 px-2 text-callout text-fg/80 hover:text-fg",
+  "relative flex h-8 w-full shrink-0 items-center gap-2 px-2 text-callout text-fg/80 hover:text-fg",
   SIDEBAR_ROW_RADIUS,
 );
 
