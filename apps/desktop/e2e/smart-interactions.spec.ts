@@ -12,7 +12,13 @@ test("Smart UI previews edits and sources and scrubs bounded number fields", asy
     "preview",
     pageTheme("dark", () => ""),
   );
-  await page.setContent('<iframe width="360" height="600" sandbox="allow-scripts allow-forms"></iframe>');
+  await page.route("/smart-ui-host", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<!doctype html><iframe width="360" height="600" sandbox="allow-scripts allow-forms"></iframe>',
+    }),
+  );
+  await page.goto("/smart-ui-host");
   await page.locator("iframe").evaluate((frame: HTMLIFrameElement, src) => {
     frame.srcdoc = src;
   }, html);
