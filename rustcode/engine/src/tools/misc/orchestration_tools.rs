@@ -241,7 +241,7 @@ pub const SEARCH_SESSIONS: Tool = Tool {
 
 pub const LIST_WORKTREES: Tool = Tool {
     name: crate::orchestration::LIST_WORKTREES,
-    description: "List the threads that work in their own git worktree: session_id, title, project, branch and path. This project's by default, every project's with all_projects.",
+    description: "List worktree threads (session_id, title, project, branch, path) here or across all_projects.",
     arguments: r#"{"all_projects": false}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -262,7 +262,7 @@ pub const LIST_WORKTREES: Tool = Tool {
 
 pub const COMPACT_SESSION: Tool = Tool {
     name: crate::orchestration::COMPACT_SESSION,
-    description: "Request native context compaction in the app. Omit session_id to compact yourself. Other threads require permission. Runs after the active turn. Set resume: true to continue the task afterward.",
+    description: "Compact after the turn. Omit session_id for self. Others need permission. Set resume=true to continue.",
     arguments: r#"{"resume": false}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -419,7 +419,7 @@ pub const ANSWER_REQUEST: Tool = Tool {
 
 pub const ORGANIZE_THREADS: Tool = Tool {
     name: crate::orchestration::ORGANIZE_THREADS,
-    description: "Set the title, pin, unread or archived (settled) state of several threads, or list them in one computer's sidebar. The user approves once; threads outside this project are skipped with the reason. A computer lists only its own threads: for another's, pass ids from list_sessions with machine, and show_on or hide_on alone.",
+    description: "Desktop folder_action: give folder except for list. Move session_ids across projects in order (position starts at 1) without changing cwd. Unassigned clears membership. Delete keeps threads. Separately, set title, pin, unread or archived for this project's threads with one approval, or use show_on/hide_on alone with that machine's list_sessions ids.",
     arguments: r#"{"session_ids": ["id from list_sessions"], "pinned": true, "archived": false}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -438,9 +438,11 @@ pub const ORGANIZE_THREADS: Tool = Tool {
                 "unread": {"type": "boolean"},
                 "archived": {"type": "boolean", "description": "true settles them"},
                 "show_on": {"type": "string", "description": "Machine id or name whose sidebar lists them"},
-                "hide_on": {"type": "string"}
+                "hide_on": {"type": "string"},
+                "folder_action":{"type":"string","enum":["list","create","delete","reorder","move"]},
+                "folder":{"type":"string","maxLength":80},
+                "position":{"type":"integer","minimum":1}
             },
-            "required": ["session_ids"],
             "additionalProperties": false
         })
     },
@@ -583,7 +585,7 @@ pub const CLEANUP_WORKTREE: Tool = Tool {
 /// the scheduler daemon's work (`docs/daemon.md`).
 pub const READ_PROJECT: Tool = Tool {
     name: crate::orchestration::READ_PROJECT,
-    description: "Read one of the user's projects: path, name, whether it is a git repository, its remote and branch, the branch it calls default, its threads, and its display name and default harness/model. Reads any project while \"Let agents read threads in other projects\" is on, else only this thread's.",
+    description: "Read project path, name, Git remote and branches (current/default), threads, display name and harness/model defaults. Other projects require cross-project read access.",
     arguments: r#"{"path": "/abs/project"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,

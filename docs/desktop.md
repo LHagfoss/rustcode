@@ -23,6 +23,18 @@ the SwiftUI app had are not ported yet; see [Not yet ported](desktop/release.md#
 - [Performance](desktop/performance.md) — browser/native frame-rate harnesses, budgets and [Native frame rate](desktop/performance.md#native-frame-rate)
 - [Release and remaining ports](desktop/release.md) — sidecar bundling, signing, notarization, [Updater](desktop/release.md#updater) and [Not yet ported](desktop/release.md#not-yet-ported)
 
+## Custom thread folders
+
+Choose **Sort threads → Custom folders**, then **New folder**. Drag headings to reorder folders
+and rows to file threads. New threads start in **Unassigned**. Deleting a folder returns its
+threads there. Switching sorts keeps the arrangement. These folders belong to this desktop,
+including its view of paired computers. They never change the working directory or machine.
+**Group by project** still groups by working folder and dropping there changes where a thread runs.
+
+Agents connected to this desktop can use `organize_threads` with `folder_action` set to
+`list`, `create`, `reorder`, `move` or `delete`. Give the `folder` name except for list,
+`thread_ids` in order for move, and an optional one-based `position` (defaults to first).
+
 ## Status and roadmap
 
 Where the desktop work stands, so the next session (in any harness) can pick

@@ -1,4 +1,5 @@
 import { isLoaded } from "./thread";
+import { readFolders, showFolders } from "./threadFolders";
 // The v10 tools: answering what a thread waits on (`answer_request`) and
 // organizing several at once (`organize_threads`), plus the files
 // `message_session` carries. The rules they share with `update_session` —
@@ -449,6 +450,27 @@ describe("an agent names its own thread (issue 3599)", () => {
 });
 
 describe("organize_threads", () => {
+  test("files threads in a custom order without changing their workspace", async () => {
+    const { parent, child } = await staged();
+    fullAccess(parent);
+    const cwd = useApp.getState().threads[child]?.cwd;
+    const run = (folder_action: string, args: JsonObject = {}) =>
+      answerOrchestration({
+        sessionId: parent,
+        tool: "organize_threads",
+        args: { folder_action, folder: "Launch", ...args },
+      });
+    expect(errorOf(await run("create"))).toEqual({});
+    expect(errorOf(await run("move", { session_ids: [child, parent] }))).toEqual({});
+    expect(readFolders()[0]?.ids).toEqual([child, parent]);
+    expect(errorOf(await run("reorder", { position: 2 }))).toEqual({});
+    expect(readFolders()[1]?.label).toBe("Launch");
+    expect(errorOf(await run("delete"))).toEqual({});
+    expect(readFolders().some((f) => f.label === "Launch")).toBe(false);
+    expect(useApp.getState().threads[child]?.cwd).toBe(cwd);
+    showFolders(false);
+  });
+
   test("changes several threads once, and says what it skipped", async () => {
     const { parent, child } = await staged();
     // Full access answers the management card itself, so the batch reaches the store.

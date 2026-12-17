@@ -46,6 +46,14 @@ const DONE_TURN = {
 
 export const CASES: Case[] = [
   {
+    id: "create-sidebar-folder",
+    source: "Custom sidebar folders are independent of disk folders",
+    prompt: "Create an empty custom thread folder called Launch in this desktop sidebar.",
+    checks: {
+      calls: [{ tool: "organize_threads", args: { folder_action: "create", folder: "Launch" } }],
+    },
+  },
+  {
     id: "smart-ui-export-5202",
     source: "Issue 5202, a chart for sharing needs a file",
     smartUi: true,
