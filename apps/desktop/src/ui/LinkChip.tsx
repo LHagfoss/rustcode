@@ -73,7 +73,7 @@ export function LinkChip({
           // padding, so it sits on the first line and not above it.
           "group/link inline-flex max-w-[340px] shrink-0 items-center gap-1 text-callout leading-none select-text hover:brightness-125",
           // Reply chips are round and composer chips match the field's other tokens.
-          inline ? "h-[18px] rounded-full align-middle" : "h-[21px] rounded-sm",
+          inline ? "relative -top-0.5 h-[18px] rounded-full align-middle" : "h-[21px] rounded-sm",
           onRemove && padding,
           "bg-fill",
           className,
