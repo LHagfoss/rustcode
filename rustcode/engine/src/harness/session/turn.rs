@@ -16,8 +16,37 @@ impl ExternalSession {
         self: &Arc<Self>,
         prompt: Vec<ContentBlock>,
     ) -> Result<StopReason, String> {
+        self.prompt_with_question_policy(prompt, true).await
+    }
+
+    pub(crate) async fn prompt_follow_up(
+        self: &Arc<Self>,
+        prompt: Vec<ContentBlock>,
+    ) -> Result<StopReason, String> {
+        self.prompt_with_question_policy(prompt, false).await
+    }
+
+    async fn prompt_with_question_policy(
+        self: &Arc<Self>,
+        prompt: Vec<ContentBlock>,
+        dismiss_questions: bool,
+    ) -> Result<StopReason, String> {
         let held = Arc::clone(&self.turn).lock_owned().await;
         let compacting = compact_noop::is_compact_command(&prompt);
+        if self.persist
+            && !compacting
+            && dismiss_questions
+            && let Ok(store) = crate::harness::follow_up::Store::for_session(&self.id)
+            && let Ok(records) = store.recovered()
+        {
+            for record in records {
+                if let Ok(Some(record)) = store.dismiss_unanswered(&record.delivery_id)
+                    && let Some(update) = record.update()
+                {
+                    let _ = self.out.send(Output::Update(update));
+                }
+            }
+        }
         let result = self.prompt_holding_turn(prompt).await;
         if !compacting && matches!(result, Ok(StopReason::EndTurn)) && self.compacts_itself() {
             let session = Arc::clone(self);
@@ -35,6 +64,21 @@ impl ExternalSession {
     /// no app is attached to do it.
     fn compacts_itself(&self) -> bool {
         if !self.persist {
+            return false;
+        }
+        if crate::harness::follow_up::Store::for_session(&self.id)
+            .ok()
+            .and_then(|store| store.recovered().ok())
+            .is_some_and(|records| {
+                records.iter().any(|record| {
+                    matches!(
+                        record.phase,
+                        crate::harness::follow_up::Phase::FollowUp
+                            | crate::harness::follow_up::Phase::Unconfirmed
+                    )
+                })
+            })
+        {
             return false;
         }
         let Some(threshold) = auto_compact::threshold(&self.id) else {

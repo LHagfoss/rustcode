@@ -3,7 +3,7 @@
 use super::checkpoint;
 use super::helpers::{compaction_error_kind, guard_refusal, without_harness_title};
 use super::reaper::IdleState;
-use super::{ClientSink, ExternalSession, Output};
+use super::{ClientSink, ExternalSession, Output, PermissionFuture};
 use crate::harness::store::{self, HarnessRecord};
 use crate::harness::transcript::Transcript;
 use crate::harness::watchdog;
@@ -82,6 +82,60 @@ fn note_output(progress: &watchdog::Progress, output: &Output) {
         | Output::Flush(_)
         | Output::TurnStarted(_)
         | Output::TurnEnded => {}
+    }
+}
+
+async fn forward_permission(
+    mut reply: tokio::sync::oneshot::Sender<
+        agent_client_protocol::schema::v1::RequestPermissionResponse,
+    >,
+    asked: PermissionFuture,
+    cancel: Option<tokio_util::sync::CancellationToken>,
+) {
+    let cancelled = async move {
+        match cancel {
+            Some(cancel) => cancel.cancelled().await,
+            None => std::future::pending().await,
+        }
+    };
+    tokio::select! {
+        biased;
+        answer = asked => { let _ = reply.send(answer); }
+        () = cancelled => {},
+        () = reply.closed() => {},
+    }
+}
+
+#[cfg(test)]
+mod permission_tests {
+    use super::*;
+    use agent_client_protocol::schema::v1::{
+        RequestPermissionOutcome, RequestPermissionResponse, SelectedPermissionOutcome,
+    };
+
+    #[tokio::test]
+    async fn a_ready_answer_wins_over_permission_cancellation() {
+        let cancel = tokio_util::sync::CancellationToken::new();
+        cancel.cancel();
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        let asked: PermissionFuture = Box::pin(async {
+            RequestPermissionResponse::new(RequestPermissionOutcome::Selected(
+                SelectedPermissionOutcome::new("accepted"),
+            ))
+        });
+        forward_permission(reply, asked, Some(cancel)).await;
+        assert!(matches!(answer.await.unwrap().outcome,
+            RequestPermissionOutcome::Selected(selected) if selected.option_id.0.as_ref() == "accepted"));
+    }
+
+    #[tokio::test]
+    async fn cancellation_releases_a_permission_without_an_answer() {
+        let cancel = tokio_util::sync::CancellationToken::new();
+        cancel.cancel();
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        let asked: PermissionFuture = Box::pin(std::future::pending());
+        forward_permission(reply, asked, Some(cancel)).await;
+        assert!(answer.await.is_err());
     }
 }
 
@@ -190,7 +244,19 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
                     }
                 }
                 Output::Marker(update) => sink.update(update),
-                Output::Permission { request, reply } => {
+                Output::Permission {
+                    request,
+                    reply,
+                    cancellation,
+                } => {
+                    let cancel = if let Some(cancellation) = cancellation {
+                        if cancellation.registered.send(()).is_err() {
+                            continue;
+                        }
+                        Some(cancellation.cancel)
+                    } else {
+                        None
+                    };
                     // A command the project's policy refuses is
                     // answered here, without asking the user.
                     if let Some(refused) =
@@ -203,7 +269,7 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
                     let asked = sink.request_permission(request);
                     let answered = Arc::clone(&idle);
                     tokio::spawn(async move {
-                        let _ = reply.send(asked.await);
+                        forward_permission(reply, asked, cancel).await;
                         // The user answered: the thread is in use again.
                         answered.touch();
                         drop(waiting);

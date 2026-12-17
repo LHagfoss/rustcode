@@ -14,7 +14,7 @@ import type {
   ToolStatus,
 } from "../acp/types";
 import type { McpApp } from "../lib/mcpApp";
-import type { ComposeExtras, SentAttachment } from "./compose";
+import type { Attachment, ComposeExtras, SentAttachment } from "./compose";
 import { activeStep, advancePlanClocks, type PlanClocks, type SteerNote } from "./steer";
 import { subagentOf, type ToolItem } from "./threadFormat";
 import { keptTitle, orchestrationTool, unwrapCallTool } from "./toolNames";
@@ -286,6 +286,7 @@ export function questionItem(
 export interface QueuedPrompt {
   id: string;
   dispatchPending?: boolean;
+  followUpDelivery?: boolean;
   /** A steer for this queued row is in flight (`sendQueuedNow`), so it cannot run or steer again. */
   steering?: boolean;
   text: string;
@@ -424,6 +425,18 @@ export interface ThreadState {
   usage?: SessionUsage;
   configOptions: ConfigOption[];
   permissions: PermissionRequest[];
+  /** A question left open when a turn completed normally; answering it sends a follow-up prompt. */
+  followUpQuestion?: PermissionRequest;
+  completedQuestionCalls?: string[];
+  followUpBatch?: FollowUpQuestion[];
+  followUpDeliveryId?: string;
+  followUpBacklog?: { deliveryId: string; batch: FollowUpQuestion[] }[];
+  followUpRevision?: number;
+  followUpRevisions?: Record<string, number>;
+  followUpReceiptHold?: string;
+  followUpResolvedDeliveryId?: string;
+  followUpResolvedDeliveryIds?: string[];
+  questionAnswers?: Record<string, FollowUpAnswer>;
   queue: QueuedPrompt[];
   queueDispatch?: QueuedPrompt;
   /** A stopped or failed turn left the queue waiting: it keeps its order until Resume starts it. */
@@ -462,6 +475,18 @@ export interface ThreadState {
   errorDetail?: string;
   /** Turn timing seen on replayed replies, closed into a `turnEnd` row at the next user message. */
   pendingTurn?: { id?: string; elapsedMs?: number; at?: number; outcome?: string };
+}
+
+export interface FollowUpAnswer {
+  text: string;
+  attachments: Attachment[];
+  dismissed?: boolean;
+}
+
+export interface FollowUpQuestion {
+  id: string;
+  request: PermissionRequest;
+  answer?: FollowUpAnswer;
 }
 
 export type ThreadLoad =
@@ -905,6 +930,15 @@ function startTurn(state: ThreadState, kind: TurnKind, now: number, usage: TurnU
     turn: { kind, startedAt: now, usage },
     // A turn starts the queue: what a stopped turn held is running again.
     queueHeld: undefined,
+    followUpReceiptHold: undefined,
+    ...(kind === "rejoined" || state.followUpDeliveryId
+      ? {}
+      : {
+          followUpQuestion: undefined,
+          followUpBatch: undefined,
+          followUpDeliveryId: undefined,
+          questionAnswers: undefined,
+        }),
     error: undefined,
     errorDetail: undefined,
   };
@@ -1091,14 +1125,27 @@ export function finishTurn(
       : outcome === "cancelled" || !quiet
         ? settleCompaction({ ...state, items }, null).items
         : items;
+  const keepFollowUp = !!state.followUpDeliveryId || (outcome === "completed" && !quiet);
+  const followUpQuestion = keepFollowUp
+    ? (state.followUpQuestion ?? state.permissions.find((p) => p.question && p.asyncFollowUp))
+    : undefined;
+  const permissions =
+    outcome === "completed" && state.waiting
+      ? state.permissions.filter((request) => !request.asyncFollowUp)
+      : [];
   return {
     ...endTurn(state),
     // A turn that completed runs the queue on (store.ts `runPrompt`); one the user stopped, or that
     // failed, leaves its messages in order for Resume. A message that stopped the turn (`restart`)
     // starts as soon as the stop lands.
     queueHeld: holdsQueue(outcome) && state.queue.length && !state.queue[0]?.restart ? true : undefined,
+    followUpReceiptHold: undefined,
     pendingTurn: undefined,
-    permissions: [],
+    permissions,
+    followUpQuestion,
+    followUpBatch: keepFollowUp ? state.followUpBatch : undefined,
+    followUpDeliveryId: keepFollowUp ? state.followUpDeliveryId : undefined,
+    questionAnswers: undefined,
     error,
     errorDetail: undefined,
     items: quiet

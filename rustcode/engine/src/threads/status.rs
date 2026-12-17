@@ -283,6 +283,14 @@ pub(crate) fn is_active(session_id: &str) -> bool {
     live.turns > 0 || live.waits > 0
 }
 
+pub(crate) fn has_turn(session_id: &str) -> bool {
+    live()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .get(session_id)
+        .is_some_and(|live| live.turns > 0)
+}
+
 /// How many threads have a turn running here now, read from memory only.
 pub(crate) fn running_count() -> usize {
     live()
@@ -664,6 +672,19 @@ pub(crate) fn on_pull_events(session_id: &str, events: &[crate::pull::watch::Wat
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_permission_draining_after_a_turn_is_not_an_active_turn() {
+        let id = "follow-up-draining-permission";
+        let turn = turn(id);
+        let wait = waiting(id);
+        assert!(has_turn(id));
+        drop(turn);
+        assert!(is_active(id));
+        assert!(!has_turn(id));
+        drop(wait);
+        assert!(!is_active(id));
+    }
 
     #[test]
     fn live_state_wins_over_the_stored_one() {

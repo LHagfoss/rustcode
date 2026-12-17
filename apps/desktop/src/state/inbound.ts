@@ -16,7 +16,7 @@ import {
 import { parseShownOn, parseWorktree, statusInUpdate, V2Method } from "../acp/v2";
 import { WorkflowMethod } from "../acp/workflows";
 import { ThemeMethod } from "../lib/themes";
-import { permissionModeOf } from "./approvals";
+import { permissionModeOf, receiveFollowUpUpdate } from "./approvals";
 import { type AppState, STORAGE, store } from "./appState";
 import { automaticCompactionText } from "./autoCompact";
 import { noteCompactionCard, runRequestedCompaction, scheduleAutoCompact } from "./autoCompactRun";
@@ -106,7 +106,8 @@ export function onSessionActivity(params: unknown) {
   const wokenEnd = state !== "running" && isRunning(before) && isWoken(before);
   updateThread(id, (t) => {
     if (state === "running") return { ...wakeTurn(t), waiting: background || undefined };
-    const ended = isRunning(t) && isWoken(t) ? finishTurn(t, "completed") : t;
+    const waiting = state === "waiting" ? background || undefined : undefined;
+    const ended = isRunning(t) && isWoken(t) ? finishTurn({ ...t, waiting }, "completed") : t;
     if (state === "waiting") return { ...ended, waiting: background || undefined };
     return { ...ended, waiting: undefined };
   });
@@ -239,6 +240,15 @@ export async function handleInbound(
         // started it, and both answer it through the same card.
         if (!isLoaded(get().threads[parsed.sessionId])) await openThread(parsed.sessionId);
         const request = { ...parsed, at: Date.now() };
+        const known = get().threads[request.sessionId];
+        if (
+          known?.completedQuestionCalls?.includes(request.toolCallId) ||
+          (!!request.followUpDeliveryId &&
+            known?.followUpResolvedDeliveryIds?.includes(request.followUpDeliveryId))
+        ) {
+          conn?.respond(message.id, permissionCancelled);
+          return;
+        }
         if (!get().threads[request.sessionId]) {
           conn?.respond(message.id, permissionCancelled);
           return;
@@ -297,6 +307,7 @@ function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: s
   const sessionId = str(params.sessionId);
   if (!sessionId) return;
   const metadata = obj(obj(obj(params.update)?._meta)?.rustcode);
+  if (metadata && receiveFollowUpUpdate(sessionId, metadata)) return;
   if (metadata?.snoozedUntil === null || typeof metadata?.snoozedUntil === "number") {
     const until = metadata.snoozedUntil as number | null;
     const value = until !== null && until > Date.now() ? until : null;

@@ -69,6 +69,11 @@ pub(crate) const DEFAULT_MAX_LIVE: usize = 12;
 /// comes back soon.
 pub(crate) const CAP_MIN_IDLE: Duration = Duration::from_secs(30 * 60);
 
+pub(crate) struct PermissionCancellation {
+    pub(crate) cancel: tokio_util::sync::CancellationToken,
+    pub(crate) registered: oneshot::Sender<()>,
+}
+
 /// What an adapter hands the client side.
 pub(crate) enum Output {
     /// Shown to the client but not part of the reply; the history already has it.
@@ -79,6 +84,7 @@ pub(crate) enum Output {
         /// The client's whole answer: a question's free-text or several
         /// options ride in its `_meta`.
         reply: oneshot::Sender<RequestPermissionResponse>,
+        cancellation: Option<PermissionCancellation>,
     },
     /// Answered once everything sent before it was handled.
     Flush(oneshot::Sender<()>),
@@ -291,9 +297,14 @@ impl ExternalSession {
         let out = self.out.downgrade();
         Arc::new(move |request| {
             let (reply, answer) = oneshot::channel();
-            let sent = out
-                .upgrade()
-                .is_some_and(|out| out.send(Output::Permission { request, reply }).is_ok());
+            let sent = out.upgrade().is_some_and(|out| {
+                out.send(Output::Permission {
+                    request,
+                    reply,
+                    cancellation: None,
+                })
+                .is_ok()
+            });
             Box::pin(async move { if sent { answer.await.ok() } else { None } })
         })
     }

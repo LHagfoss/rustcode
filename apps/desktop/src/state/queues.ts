@@ -28,6 +28,7 @@ export const MAX_ACKED = 200;
 export interface QueueRow {
   id: string;
   dispatch_pending?: boolean;
+  follow_up_delivery?: boolean;
   text: string;
   /** `wake` is the app's own turn for its children; `user` is everything else, a link message too. */
   kind: "user" | "wake";
@@ -115,6 +116,7 @@ export function readQueueBook(value: unknown, keepAttachments = true): QueueBook
           // A row an older build wrote has no owner, so no caller may touch it.
           from: typeof row.from === "string" && row.from ? row.from : undefined,
           dispatch_pending: row.dispatch_pending === true ? true : undefined,
+          follow_up_delivery: row.follow_up_delivery === true ? true : undefined,
           wakeLinks: strings(row.wakeLinks),
           wakeAsking: strings(row.wakeAsking),
           resume: strings(row.resume),
@@ -142,6 +144,7 @@ export function rowOf(
     created_at: created ?? item.queuedAt ?? now,
   };
   if (item.dispatchPending) row.dispatch_pending = true;
+  if (item.followUpDelivery) row.follow_up_delivery = true;
   if (item.extras) {
     if (keepAttachments || JSON.stringify(item.extras).length <= MAX_ROW_EXTRAS) row.extras = item.extras;
     else row.extrasLost = true;
@@ -180,6 +183,7 @@ export function queueOf(rows: readonly QueueRow[], acked: readonly string[] = []
     if (sent.has(row.id)) continue;
     const item: QueuedPrompt = { id: row.id, text: row.text };
     if (row.dispatch_pending) item.dispatchPending = true;
+    if (row.follow_up_delivery) item.followUpDelivery = true;
     if (row.extras) item.extras = row.extras;
     if (row.fromView) item.fromView = true;
     if (row.link) item.link = row.link;

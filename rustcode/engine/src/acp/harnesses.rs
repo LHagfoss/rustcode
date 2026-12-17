@@ -271,6 +271,7 @@ pub(crate) async fn complete_onboarding() -> Result<Value, agent_client_protocol
 /// clients that have it, under the thread's own session id.
 struct AcpClientSink {
     clients: SessionClients,
+    background: std::sync::atomic::AtomicUsize,
     /// The turn running, kept for a client that opens the thread mid-turn.
     turn: std::sync::Mutex<Option<super::clients::LiveTurn>>,
 }
@@ -279,6 +280,7 @@ impl AcpClientSink {
     fn new(clients: SessionClients) -> Self {
         Self {
             clients,
+            background: std::sync::atomic::AtomicUsize::new(0),
             turn: std::sync::Mutex::new(None),
         }
     }
@@ -300,9 +302,26 @@ impl ClientSink for AcpClientSink {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
+        if self.background.load(std::sync::atomic::Ordering::Acquire) == 0 {
+            self.clients.cancel_approvals();
+        }
     }
 
     fn activity(&self, activity: harness::background::Activity) {
+        let previous = self
+            .background
+            .swap(activity.background, std::sync::atomic::Ordering::AcqRel);
+        if previous > 0
+            && activity.background == 0
+            && activity.state == "idle"
+            && self
+                .turn
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .is_none()
+        {
+            self.clients.cancel_approvals();
+        }
         let _ = self.clients.activity(activity.state, activity.background);
     }
 
@@ -623,6 +642,7 @@ pub(crate) async fn load_session(
     super::mark_acp_session(&session_id);
     let mut updates = harness::transcript::replay(&history, Some(&cwd));
     updates.extend(super::thread_todos::snapshot(&session_id));
+    updates.extend(harness::follow_up::snapshot(&session_id));
     updates.extend(usage);
     if let Some(title) = title.filter(|title| !title.trim().is_empty()) {
         updates.push(SessionUpdate::SessionInfoUpdate(
@@ -685,12 +705,16 @@ pub(crate) async fn attach_open(
         |history| {
             let mut updates = harness::transcript::replay(history, Some(&cwd));
             updates.extend(super::thread_todos::snapshot(&session_id));
+            updates.extend(harness::follow_up::snapshot(&session_id));
             updates
         },
     )
     .await?;
     let record = session.record();
     let mut updates = Vec::new();
+    if position.resumed {
+        updates.extend(harness::follow_up::snapshot(&session_id));
+    }
     // A resumed client has these already: changes to them were updates.
     if !position.resumed
         && let Some(usage) = record
@@ -1121,5 +1145,120 @@ mod tests {
             );
         }
         assert_eq!(switch_refusal(id), None, "an idle thread may switch");
+    }
+
+    #[tokio::test]
+    async fn turn_ended_cancels_pending_permission_and_clears_waiting_status() {
+        let id = "turn-ended-cancels-permission";
+        let clients = super::super::clients::Clients::default();
+        let sink = AcpClientSink::new(clients.session(id));
+        let request = crate::acp::questions::question_permission_request(
+            id,
+            "q1",
+            &crate::controller::QuestionPrompt {
+                header: "Scope".to_owned(),
+                text: "What should MR 5 cover?".to_owned(),
+                options: vec!["Option A".to_owned(), "Option B".to_owned()],
+                descriptions: vec![String::new(), String::new()],
+                multiple: false,
+            },
+        );
+        let mut asked = sink.request_permission(request);
+        std::future::poll_fn(|cx| {
+            assert!(std::future::Future::poll(asked.as_mut(), cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
+        assert_eq!(
+            crate::threads::status::current(id),
+            crate::threads::status::Status::NeedsInput
+        );
+        sink.turn_ended();
+        let response = asked.await;
+        assert_eq!(response.outcome, RequestPermissionOutcome::Cancelled);
+        assert_eq!(
+            crate::threads::status::current(id),
+            crate::threads::status::Status::Idle
+        );
+        assert!(!crate::threads::status::is_active(id));
+    }
+
+    #[tokio::test]
+    async fn turn_ended_keeps_a_background_permission_until_background_work_ends() {
+        let id = "background-permission-survives-turn";
+        let clients = super::super::clients::Clients::default();
+        let sink = AcpClientSink::new(clients.session(id));
+        let request = crate::acp::questions::question_permission_request(
+            id,
+            "q1",
+            &crate::controller::QuestionPrompt {
+                header: "Scope".to_owned(),
+                text: "Which?".to_owned(),
+                options: vec!["A".to_owned()],
+                descriptions: vec![String::new()],
+                multiple: false,
+            },
+        );
+        let mut asked = sink.request_permission(request);
+        std::future::poll_fn(|cx| {
+            assert!(std::future::Future::poll(asked.as_mut(), cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
+        sink.activity(harness::background::Activity {
+            state: "waiting",
+            background: 1,
+        });
+        sink.turn_ended();
+        std::future::poll_fn(|cx| {
+            assert!(std::future::Future::poll(asked.as_mut(), cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
+        sink.activity(harness::background::Activity {
+            state: "idle",
+            background: 0,
+        });
+        assert_eq!(asked.await.outcome, RequestPermissionOutcome::Cancelled);
+    }
+
+    #[tokio::test]
+    async fn background_work_ending_does_not_cancel_a_foreground_permission() {
+        let id = "foreground-permission-survives-background-end";
+        let clients = super::super::clients::Clients::default();
+        let sink = AcpClientSink::new(clients.session(id));
+        sink.turn_started(0, String::new());
+        sink.activity(harness::background::Activity {
+            state: "waiting",
+            background: 1,
+        });
+        let request = crate::acp::questions::question_permission_request(
+            id,
+            "q1",
+            &crate::controller::QuestionPrompt {
+                header: "Scope".to_owned(),
+                text: "Which?".to_owned(),
+                options: vec!["A".to_owned()],
+                descriptions: vec![String::new()],
+                multiple: false,
+            },
+        );
+        let mut asked = sink.request_permission(request);
+        std::future::poll_fn(|cx| {
+            assert!(std::future::Future::poll(asked.as_mut(), cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
+        sink.activity(harness::background::Activity {
+            state: "idle",
+            background: 0,
+        });
+        std::future::poll_fn(|cx| {
+            assert!(std::future::Future::poll(asked.as_mut(), cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
+        sink.turn_ended();
+        assert_eq!(asked.await.outcome, RequestPermissionOutcome::Cancelled);
     }
 }

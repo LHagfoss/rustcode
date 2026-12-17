@@ -134,7 +134,11 @@ export async function reconcileQueuedPrompt(id: string, item: QueuedPrompt): Pro
 export async function startQueuedPrompt(id: string, resumeHeld = false): Promise<boolean> {
   const thread = useApp.getState().threads[id];
   if (!thread || thread.queueDispatch) return false;
-  let next = nextQueued(thread.queue, { turn: thread.turn, queueHeld: !resumeHeld && thread.queueHeld });
+  let next = nextQueued(thread.queue, {
+    turn: thread.turn,
+    queueHeld: !resumeHeld && thread.queueHeld,
+    followUpQuestion: thread.followUpQuestion,
+  });
   if (!next || checkingQueuedPrompt.has(id)) return false;
   if (next.wake) {
     const now = currentWake(next, id, threadName(id), book(), wakeContext(Date.now()));
@@ -171,8 +175,13 @@ export async function startQueuedPrompt(id: string, resumeHeld = false): Promise
       const head = nextQueued(current.queue, {
         turn: current.turn,
         queueHeld: !resumeHeld && current.queueHeld,
+        followUpQuestion: current.followUpQuestion,
       });
       if (head !== next) {
+        if (next.followUpDelivery && !current.queue.some((item) => item.id === next.id)) {
+          if (head) queueMicrotask(() => void startQueuedPrompt(id, resumeHeld));
+          return true;
+        }
         if (head) updateThread(id, (t) => ({ ...t, queueHeld: true }));
         return false;
       }
@@ -184,7 +193,11 @@ export async function startQueuedPrompt(id: string, resumeHeld = false): Promise
       if (status === "ready") {
         dispatch = { ...next, dispatchPending: true };
       } else if (status !== "unsupported" || next.dispatchPending) {
-        updateThread(id, (t) => ({ ...t, queueHeld: true }));
+        updateThread(id, (t) => ({
+          ...t,
+          queueHeld: true,
+          followUpReceiptHold: next.followUpDelivery && status === "claimed" ? next.id : undefined,
+        }));
         toast("Delivery is unconfirmed. Check the transcript before sending this message again.", "info");
         return false;
       }
@@ -484,6 +497,21 @@ export async function runPrompt(
     failure = readableTurnError(failure, contextPercent(useApp.getState().threads[id]?.usage));
   // A Stop in flight ends with the turn it stopped, and says how it ended.
   settleStop(id, "ended", outcome);
+  const endingThread = useApp.getState().threads[id];
+  const pendingPermissions = (endingThread?.permissions ?? []).filter(
+    (request) => outcome !== "completed" || !endingThread?.waiting || request.asyncFollowUp,
+  );
+  if (pendingPermissions.length) {
+    const activeConn = connectionForThread(id);
+    if (activeConn) {
+      for (const request of pendingPermissions) {
+        try {
+          activeConn.respond(request.rpcId, permissionCancelled);
+        } catch {}
+      }
+    }
+    if (pendingPermissions.length === endingThread?.permissions.length) linkWaitEnded(id);
+  }
   const finishedAt = Date.now();
   updateThread(id, (t) => ({
     ...requeueSteers(finishTurn(t, outcome, finishedAt, failure, options.autoCompact), unused),

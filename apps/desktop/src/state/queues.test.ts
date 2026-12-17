@@ -119,6 +119,12 @@ describe("the queue as it is kept", () => {
     expect(queueOf(book.threads.t1!)).toEqual([{ id: "pic", text: "", extras: pic }]);
   });
 
+  test("a queued question delivery keeps its identity across a restart", () => {
+    const queued = item("question-delivery", { followUpDelivery: true });
+    const book = roundTrip(withQueue({ threads: {}, acked: [] }, "t1", [queued], now));
+    expect(queueOf(book.threads.t1!)).toEqual([queued]);
+  });
+
   test("a book is bounded: rows per thread, threads kept, and ids remembered", () => {
     const many = Array.from({ length: MAX_ROWS + 3 }, (_, i) => item(`q${i}`));
     const kept = persistable(withQueue({ threads: {}, acked: [] }, "t1", many, now));
