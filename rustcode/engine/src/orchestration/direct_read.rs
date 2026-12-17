@@ -200,12 +200,16 @@ pub(super) fn preflight(tool: &str, args: &Value) -> Option<CallAnswer> {
             | super::INTERRUPT_SESSION
             | super::START_SESSION
             | super::MESSAGE_SESSION
+            | super::UPDATE_SESSION
     ) {
         return None;
     }
     if matches!(
         tool,
-        super::INTERRUPT_SESSION | super::START_SESSION | super::MESSAGE_SESSION
+        super::INTERRUPT_SESSION
+            | super::START_SESSION
+            | super::MESSAGE_SESSION
+            | super::UPDATE_SESSION
     ) && args.get("machine").is_some_and(|value| {
         !value.is_null()
             && value
@@ -218,9 +222,25 @@ pub(super) fn preflight(tool: &str, args: &Value) -> Option<CallAnswer> {
                 "Pass a valid machine selector. Nothing was started."
             } else if tool == super::INTERRUPT_SESSION {
                 "Pass a valid machine selector. Nothing was stopped."
+            } else if tool == super::UPDATE_SESSION {
+                "Pass a valid machine selector. Nothing was changed."
             } else {
                 "Pass a valid machine selector. Nothing was sent."
             },
+        ));
+    }
+    if tool == super::UPDATE_SESSION
+        && let Some(machine) = args.get("machine").and_then(Value::as_str)
+        && super::local::is_local_machine_name(machine)
+        && let Some(host) = args
+            .get("session_id")
+            .and_then(Value::as_str)
+            .and_then(|id| id.trim().split_once('/').map(|(host, _)| host))
+        && !super::local::is_local_machine_name(host)
+    {
+        return Some(failure(
+            "INVALID_MACHINE",
+            "The thread's machine does not match the selected local machine. Nothing was changed.",
         ));
     }
     let dir = crate::config::get_config_dir()?;

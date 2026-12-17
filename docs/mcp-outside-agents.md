@@ -125,7 +125,7 @@ the ceiling and the calls waiting. Starting or messaging a thread on an
 offline member waits on the hub and the answer says so (`"queued": true`);
 other calls for it fail at once. Without a hub, `list_projects`,
 `list_harnesses`, `list_threads`, `read_thread`, `thread_usage` and
-`interrupt_thread`, `start_thread` and `message_thread` can reach a paired computer directly as described below;
+`interrupt_thread`, `start_thread`, `message_thread` and status changes via `update_thread` can reach a paired computer directly as described below;
 other remote calls still need a hub or an attached app.
 
 ### Checking a paired connection
@@ -294,6 +294,24 @@ second copy. The target must support the paired message endpoint.
 A denied, revoked, paused or unreachable peer never receives a local fallback.
 If the connection drops after sending, the message may have arrived: inspect
 the remote thread before retrying.
+
+### Change a directly paired thread's status
+
+An outside agent can call `update_thread` with a machine-qualified `thread_id`
+from a remote thread read and `status` set to `active`, `review` or `settled`.
+Alternatively, pass the exact selector from `list_machines` as `machine` and a
+thread ID. The caller needs Manage access and any required approval on the
+source. The target must grant the source device Threads access, and both
+machines must allow cross-project access. The target must support the paired
+status endpoint. Known hub members keep their existing hub route and membership
+limits.
+
+Direct paired updates support status alone: requests with a title, pin, unread
+or snooze change are refused before changing the thread. A denied, revoked,
+paused or unreachable peer never changes a local thread. If the connection
+drops after sending, the status may have changed: inspect the target before
+retrying. A peer with Read access cannot change status through the desktop
+status endpoint either.
 
 ### Comparing desktop sidebar counts with hosted MCP
 

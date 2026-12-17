@@ -10,6 +10,9 @@ pub(super) async fn dispatch_request(
 ) -> Result<(), agent_client_protocol::Error> {
     let (method, params) = message.into_parts();
     match method.as_str() {
+        "_rustcode/paired/status" => {
+            paired_lifecycle::dispatch_status(params, responder, connection)
+        }
         "_rustcode/paired/start" => paired_lifecycle::dispatch_start(params, responder, connection),
         "_rustcode/paired/message" => {
             paired_lifecycle::dispatch_message(params, responder, connection)

@@ -1382,6 +1382,9 @@ pub fn tools_for(scope: Scope) -> Vec<Value> {
         if name == super::MERGE_WHEN_GREEN {
             super::outside_manage::outside_merge_entry(&mut entry);
         }
+        if name == super::UPDATE_SESSION {
+            super::direct_status::describe_outside(&mut entry);
+        }
         if name == super::CREATE_LOOP {
             let schema = &mut entry["inputSchema"];
             if let Some(properties) = schema["properties"].as_object_mut() {

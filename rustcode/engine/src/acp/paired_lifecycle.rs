@@ -2,6 +2,45 @@ use std::future::Future;
 
 use serde_json::{Value, json};
 
+async fn status_with<F, Fut>(args: Value, allow_across_projects: bool, run: F) -> Value
+where
+    F: FnOnce(Value) -> Fut,
+    Fut: Future<Output = Value>,
+{
+    let args = match crate::orchestration::direct_status::prepare_target(&args) {
+        Ok(args) => args,
+        Err(message) => return json!({"error":{"code":"invalid","message":message}}),
+    };
+    if !allow_across_projects {
+        return json!({"error":{"code":"not_allowed","message":"Cross-project access is disabled on this machine"}});
+    }
+    run(args).await
+}
+
+pub(super) fn dispatch_status(
+    params: Value,
+    responder: agent_client_protocol::Responder,
+    connection: agent_client_protocol::ConnectionTo<agent_client_protocol::Client>,
+) -> Result<(), agent_client_protocol::Error> {
+    let args: Value = super::parse_params(params)?;
+    connection.spawn(async move {
+        let answer = status_with(args, crate::orchestration::local::read_across_projects(), |args| async move {
+            let target = args["session_id"].as_str().unwrap_or("");
+            if crate::sessions::session_meta_by_id(target).is_none() {
+                return json!({"error":{"code":"not_found","message":"no thread has that id; use list_threads"}});
+            }
+            let status = args["status"].as_str().unwrap_or("");
+            let stored = match status { "settled" => "done", "review" => "review", _ => "idle" };
+            match crate::threads::status::set(target, stored) {
+                Ok(()) => json!({"session_id":target, "status":status}),
+                Err(reason) => json!({"error":{"code":"failed","message":format!("The status may have changed; check the thread: {reason}")}}),
+            }
+        }).await;
+        responder.respond(answer)?;
+        Ok(())
+    })
+}
+
 async fn message_with<F, Fut>(args: Value, allow_across_projects: bool, run: F) -> Value
 where
     F: FnOnce(Value) -> Fut,
@@ -136,8 +175,41 @@ async fn stop_thread(server: &super::AcpServer, args: &Value) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::{interrupt_with, message_with, start_with};
+    use super::{interrupt_with, message_with, start_with, status_with};
     use serde_json::json;
+
+    #[tokio::test]
+    async fn paired_status_checks_scope_and_all_arguments_before_changing() {
+        for args in [
+            json!({}),
+            json!({"session_id":"../thread", "status":"settled"}),
+            json!({"session_id":"host/thread", "status":"settled"}),
+            json!({"session_id":"thread", "status":"running"}),
+            json!({"session_id":"thread", "status":"settled", "title":"changed"}),
+            json!({"session_id":"thread", "status":"settled", "machine":"local"}),
+        ] {
+            let answer = status_with(args, true, |_| async {
+                panic!("invalid arguments must not change a thread")
+            })
+            .await;
+            assert_eq!(answer["error"]["code"], "invalid");
+        }
+        let args = json!({"session_id":"thread", "status":"settled"});
+        let denied = status_with(args.clone(), false, |_| async {
+            panic!("a target scope denial must not change a thread")
+        })
+        .await;
+        assert_eq!(denied["error"]["code"], "not_allowed");
+        for status in ["active", "review", "settled"] {
+            let allowed = status_with(
+                json!({"session_id":"thread", "status":status}),
+                true,
+                |args| async move { args },
+            )
+            .await;
+            assert_eq!(allowed["status"], status);
+        }
+    }
 
     #[tokio::test]
     async fn paired_message_checks_target_scope_and_options_before_delivery() {
