@@ -12,6 +12,8 @@ export const PREF = {
   folded: "rustcode.sidebar.folded",
   density: "rustcode.sidebar.rows",
   toolbar: "rustcode.sidebar.toolbar",
+  banner: "rustcode.sidebar.banner",
+  bannerImage: "rustcode.sidebar.bannerImage",
   settleAfterDays: "rustcode.sidebar.settleAfterDays",
   hiddenThreads: "rustcode.sidebar.hiddenThreads",
   hiddenFolders: "rustcode.sidebar.hiddenFolders",

@@ -459,6 +459,12 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   },
   {
     section: "appearance",
+    title: "Sidebar banner",
+    keywords: "header image custom picture mountains off",
+    subpage: "Effects & layout",
+  },
+  {
+    section: "appearance",
     title: "Sidebar toolbar",
     keywords: "sidebar search filter sort new thread button header",
     subpage: "Effects & layout",

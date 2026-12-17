@@ -180,11 +180,8 @@ function RowModelLabel({
   model?: string;
 }) {
   return (
-    <span className="flex min-w-0 max-w-[48%] items-center gap-1">
-      <span className="shrink-0 opacity-85" role="img" aria-label={harnessName || "RustCode"}>
-        <HarnessIcon id={harnessId || "rustcode"} name={harnessIconName} size={14} />
-      </span>
-      <span className="truncate">{model || harnessName || "RustCode"}</span>
+    <span className="shrink-0 opacity-85" role="img" aria-label={model || harnessName || "RustCode"}>
+      <HarnessIcon id={harnessId || "rustcode"} name={harnessIconName} size={14} />
     </span>
   );
 }
@@ -307,7 +304,7 @@ export const ThreadRow = memo(function ThreadRow({
   parent?: boolean;
   /** A row of the Snoozed or Settled shelf: quiet until hovered. */
   dim?: boolean;
-  /** Every listed thread runs on one machine: the detailed row does not name it. */
+  /** When a branch is present, omit the machine shared by every row. */
   oneMachine?: boolean;
 }) {
   const host = useMachines((s) => s.machines.find((m) => m.id === session.host));
@@ -407,7 +404,7 @@ export const ThreadRow = memo(function ThreadRow({
   // The open thread is a delegated one with no row of its own: its parent stands in as the context.
   const lit = selected || !!context;
   const recedes = !lit && !picked && rowRecedes(chip);
-  const titleTint = rowTitleTint({ recedes, nested: depth > 0 });
+  const titleTint = rowTitleTint({ recedes, nested: depth > 0, compact });
   const fromText = from ? originText(from) : undefined;
   const marks = (
     <>
@@ -428,14 +425,15 @@ export const ThreadRow = memo(function ThreadRow({
     </>
   );
   const meta =
-    unsynced || (!oneMachine && variant !== "outline") ? (
+    unsynced || ((!oneMachine || !worktree?.branch) && variant !== "outline") ? (
       <RowMachine hostId={session.host} unsynced={unsynced} />
-    ) : worktree?.branch && variant === "folder" ? (
-      <span className="flex min-w-0 items-center gap-1">
-        <GitBranch size={12} className="shrink-0" />
-        <span className="min-w-0 truncate">{worktree.branch}</span>
-      </span>
     ) : undefined;
+  const worktreeLabel = worktree?.branch ? (
+    <span className="flex min-w-0 items-center gap-1">
+      <GitBranch size={12} className="shrink-0" />
+      <span className="min-w-0 truncate">{worktree.branch}</span>
+    </span>
+  ) : undefined;
   const modelLabel = (
     <RowModelLabel
       harnessId={choice.harness}
@@ -589,6 +587,7 @@ export const ThreadRow = memo(function ThreadRow({
                   status={renaming ? null : rowState}
                   actionRoom={rowActionRoom({ pinned, canSnooze })}
                   acting={showActions}
+                  branch={worktreeLabel}
                   meta={meta}
                   end={end}
                 />
@@ -715,7 +714,9 @@ export const PendingRow = memo(function PendingRow({
               project={project}
               model={modelLabel}
               title={
-                <span className={rowTitleTint({ recedes: !selected && !failure })}>{pending.title}</span>
+                <span className={rowTitleTint({ recedes: !selected && !failure, compact })}>
+                  {pending.title}
+                </span>
               }
               status={
                 failure ? (

@@ -881,23 +881,22 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   the chevron.
 - **Sidebar rows:** T3 Code's (MIT), in this app's colours (`ui/SidebarRowLayout.tsx`
   `RowLayout`, `state/sidebarRows.ts` `rowVariant`). Where a row is drawn picks its layout:
-  - A **card** in the flat list, Snoozed and Settled starts with the title. The state or age
-    sits on the right. The harness icon and model appear below, followed by the project,
-    machine when relevant, and any delegate count or pull request.
-  - A **folder** row uses the same layout. The header names the project, leaving room for
-    the branch when the machine is implicit.
+  - A **card** in the flat list, Snoozed and Settled reserves two lines for the title
+    between the project mark and status. The footer shows the machine or branch on the left,
+    with delegates, pull request and harness icon on the right. Hover for the full model.
+  - A **folder** row uses the same layout under its project header.
   - An **outline** row sits under the thread that started it, joined by a rail
     (`ui/SidebarFolds.tsx`).
   - A **slim** row keeps the project mark beside the status in the compact flat list and shelves.
-  Detailed rows are 50px high. Compact and nested rows keep just the title line at 28px.
+  Detailed rows are 70px high. Compact and nested rows keep just the title line at 28px.
   The status slot says one thing: the state by `rowStatus` as an icon and a word in its tone
   (`Working` with its clock, `Waiting`, `Approval`, `Input`, `Failed`, `Done` until the thread is
-  opened, `Woke`, `Review`), else the hour a snoozed thread wakes, else its age. Hovering swaps it
-  for the row's buttons: Snooze and Settle; Wake now or Unsettle in
+  opened, `Woke`, `Review`), else the hour a snoozed thread wakes, else its age. Hovering replaces the end of the title line
+  with buttons for Snooze and Settle; Wake now or Unsettle in
   a shelf; and Unpin on a pinned row. The slot widens to their room and the title gives it up, so
   nothing is drawn over text. Everything else is in the row's menu (right-click, Shift+F10).
   A row that works, waits, only has a call to approve, or has been read recedes (`rowRecedes`):
-  its title at weight 400 and 80%, back to full on hover. A
+  its title at weight 400 and 90%, back to full on hover. A
   question, a failure, an unseen finish, the open row and a picked one read at weight 500.
   Renaming edits the title in place at the row's height, its status and marks hidden under the
   field (`titleFieldClass`), with the selected title in the `selection` tint rather than the
@@ -909,7 +908,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   by the row `session/new` adds), so a thread being spawned never shows as a
   row of its own in between. The tree is resolved against every session, so a
   project filter or a search never turns a delegate into a top-level row. Its
-  parent's second line counts them (see Line 2); a group card in the chat draws a stack of at
+  parent's footer counts them; a group card in the chat draws a stack of at
   most three 16px circles (`ui/AgentStack.tsx`), each with a 1.5px ring in the sidebar's surface so the
   overlapping marks stay apart, the harness glyph filling 60% of the circle,
   the circles overlapping by 30% of the diameter, then `+N` past the third.

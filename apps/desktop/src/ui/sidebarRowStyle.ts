@@ -4,7 +4,7 @@ import { cx } from "./primitives";
  * The shape and fills every sidebar row shares: the nav rows (New thread, Dashboard, Jobs), the
  * project headers and the thread rows, so hovering or opening any of them reads the same.
  */
-export const SIDEBAR_ROW_RADIUS = "rounded-sm";
+export const SIDEBAR_ROW_RADIUS = "rounded-md";
 
 /** The fill of the row that is open: the current view or the selected thread. */
 export const SIDEBAR_ROW_CURRENT = "bg-fill-strong glass-filter";
@@ -50,10 +50,18 @@ export const rowPad = (compact: boolean | undefined) => (compact ? 4 : 6);
  * How strong a row's title reads, the same in every list: a thread with something new, the open one
  * and a picked one stand out, and the rest are one step under their project's name.
  */
-export function rowTitleTint({ recedes, nested }: { recedes: boolean; nested?: boolean }): string {
+export function rowTitleTint({
+  recedes,
+  nested,
+  compact,
+}: {
+  recedes: boolean;
+  nested?: boolean;
+  compact?: boolean;
+}): string {
   return cx(
-    "min-w-0 flex-1 truncate",
-    nested ? "text-callout" : "text-body",
-    recedes ? "text-fg/80 group-hover:text-fg" : "font-medium text-fg",
+    "min-w-0 flex-1",
+    nested || compact ? "truncate text-callout" : "line-clamp-2 break-words text-body leading-5",
+    recedes ? "text-fg/90 group-hover:text-fg" : "font-medium text-fg",
   );
 }

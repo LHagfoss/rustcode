@@ -211,7 +211,7 @@ export async function chooseBanner(): Promise<string | null> {
     if (typeof picked !== "string") return null;
     name = await shellCall<string>("banner_save", { source: picked, replacing: old || null });
   } else {
-    const data = await pickInBrowser();
+    const data = await pickBannerImage();
     if (!data) return null;
     write(DATA_KEY, data);
     name = BROWSER_NAME;
@@ -234,11 +234,12 @@ export async function removeBanner() {
   publish();
 }
 
-function pickInBrowser(): Promise<string | null> {
+export function pickBannerImage(): Promise<string | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = "image/png,image/jpeg,image/gif,image/webp";
+    input.oncancel = () => resolve(null);
     input.onchange = () => {
       const file = input.files?.[0];
       if (!file) return resolve(null);
@@ -246,7 +247,7 @@ function pickInBrowser(): Promise<string | null> {
       const img = new Image();
       img.onload = () => {
         // Small enough for localStorage; a banner never needs more.
-        const scale = Math.min(1, 1600 / img.naturalWidth);
+        const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
         canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -254,7 +255,10 @@ function pickInBrowser(): Promise<string | null> {
         URL.revokeObjectURL(url);
         resolve(canvas.toDataURL("image/jpeg", 0.85));
       };
-      img.onerror = () => resolve(null);
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(null);
+      };
       img.src = url;
     };
     input.click();

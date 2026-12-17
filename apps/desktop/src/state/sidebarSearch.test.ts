@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
-import { contentHitsFor, NO_HITS, SEARCH_LIMIT, searchSessions } from "./sidebarSearch";
+import { contentHitsFor, NO_HITS, rememberSearch, SEARCH_LIMIT, searchSessions } from "./sidebarSearch";
 
 const session = (id: string, title: string, rest: Partial<SessionSummary> = {}) =>
   ({ id, title, cwd: "/code/rustcode", updatedAt: 0, ...rest }) as SessionSummary;
@@ -68,4 +68,11 @@ describe("the content hits a search shows", () => {
     expect(ids(searchSessions(sessions, "composer", contentHitsFor(stale, "composer")))).toEqual(["a"]);
     expect(ids(searchSessions(sessions, "tests", contentHitsFor(stale, "tests")))).toEqual(["b"]);
   });
+});
+
+test("recent searches keep five distinct queries in most recently opened order", () => {
+  const history = ["one", "two", "three", "four", "five"];
+  expect(rememberSearch(history, "  TWO ")).toEqual(["TWO", "one", "three", "four", "five"]);
+  expect(rememberSearch(history, "six")).toEqual(["six", "one", "two", "three", "four"]);
+  expect(rememberSearch(history, " ")).toBe(history);
 });

@@ -27,11 +27,11 @@ import { HiddenThreadItems } from "./SidebarMachineFilter";
 import { SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_RADIUS, SIDEBAR_RULE } from "./sidebarRowStyle";
 
 const TOOL_BUTTON =
-  "relative inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill data-[state=open]:text-fg";
+  "relative inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill data-[state=open]:text-fg";
 
 /** A row in the nav block over the search: New thread and the destinations beside the threads. */
 const NAV_ROW = cx(
-  "relative flex h-8 w-full shrink-0 items-center gap-2 px-2 text-body text-fg-muted hover:text-fg",
+  "relative flex h-7 w-full shrink-0 items-center gap-2 px-2 text-callout text-fg/80 hover:text-fg",
   SIDEBAR_ROW_RADIUS,
 );
 
@@ -113,14 +113,14 @@ export function SidebarToolbar() {
     <div className="relative flex shrink-0 flex-col gap-2 px-3 pb-2">
       <nav aria-label="Sidebar" className="flex flex-col gap-0.5">
         <NavRow label="New thread" current={composing} onClick={() => startNewThreadFromContext()}>
-          <SquarePen size={14} />
+          <SquarePen size={16} />
         </NavRow>
         <NavRow
           label="Dashboard"
           current={view === "dashboard"}
           onClick={() => setView({ kind: "dashboard" })}
         >
-          <LayoutGrid size={14} />
+          <LayoutGrid size={16} />
         </NavRow>
         <NavRow
           label="Autopilots"
@@ -128,7 +128,7 @@ export function SidebarToolbar() {
           trailing={<LoopsNavStatus />}
           onClick={() => setView({ kind: "loops" })}
         >
-          <RefreshDot size={14} />
+          <RefreshDot size={16} />
         </NavRow>
         <NavRow
           label="Machines"
@@ -136,7 +136,7 @@ export function SidebarToolbar() {
           trailing={<MachinesNavStatus />}
           onClick={() => setView({ kind: "machines" })}
         >
-          <Server size={14} />
+          <Server size={16} />
         </NavRow>
       </nav>
       {/* A hairline sets the actions apart from the list under them. */}
@@ -171,7 +171,7 @@ export function SortMenu() {
       <Tooltip label="Sort threads">
         <DropdownMenu.Trigger asChild>
           <button type="button" aria-label="Sort threads" className={TOOL_BUTTON}>
-            <ArrowDownUp size={14} />
+            <ArrowDownUp size={16} />
             {sort !== DEFAULT_SIDEBAR_SORT && (
               <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" />
             )}
@@ -182,7 +182,7 @@ export function SortMenu() {
         <DropdownMenu.Label className={menuLabel}>Sort by</DropdownMenu.Label>
         <DropdownMenu.RadioGroup value={folders ? "folders" : sort}>
           <DropdownMenu.RadioItem value="folders" className={menuItem} onSelect={() => showFolders(true)}>
-            Custom folders {folders && <Check size={14} className="ms-auto text-accent" />}
+            Custom folders {folders && <Check size={16} className="ms-auto text-accent" />}
           </DropdownMenu.RadioItem>
           {SIDEBAR_SORTS.map((option) => (
             <DropdownMenu.RadioItem
@@ -195,7 +195,7 @@ export function SortMenu() {
               }}
             >
               {option.label}
-              {!folders && sort === option.id && <Check size={14} className="ms-auto shrink-0 text-accent" />}
+              {!folders && sort === option.id && <Check size={16} className="ms-auto shrink-0 text-accent" />}
             </DropdownMenu.RadioItem>
           ))}
         </DropdownMenu.RadioGroup>
@@ -212,13 +212,13 @@ export function FilterMenu({ filtering }: { filtering: boolean }) {
   const [working, setWorking] = usePref(PREF.workingSection, true);
   const [density, setDensity] = useSidebarDensity();
   const [, setToolbar] = usePref(PREF.toolbar, true);
-  const check = (on: boolean) => (on ? <Check size={14} className="ms-auto shrink-0 text-accent" /> : null);
+  const check = (on: boolean) => (on ? <Check size={16} className="ms-auto shrink-0 text-accent" /> : null);
   return (
     <DropdownMenu.Root>
       <Tooltip label="Filter threads">
         <DropdownMenu.Trigger asChild>
           <button type="button" aria-label="Filter threads" className={TOOL_BUTTON}>
-            <ListFilter size={14} />
+            <ListFilter size={16} />
             {/* Something other than the default is on: the button says so. */}
             {filtering && (
               <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" />
