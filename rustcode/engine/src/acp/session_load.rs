@@ -72,6 +72,8 @@ pub(super) fn session_info(
     // Orchestrator v2: the thread's status and worktree (`docs/orchestrator.md`).
     let status = crate::threads::status::current(&session_id).as_str();
     extra = crate::worktrees::merge_rustcode_meta(Some(extra), "status", status.into());
+    let execution = crate::threads::status::execution(&session_id).as_str();
+    extra = crate::worktrees::merge_rustcode_meta(Some(extra), "execution", execution.into());
     extra = crate::worktrees::merge_rustcode_meta(
         Some(extra),
         "snoozedUntil",
@@ -854,4 +856,25 @@ where
     }
     Err(agent_client_protocol::Error::internal_error()
         .data("session changed repeatedly while loading; retry session/load"))
+}
+
+#[cfg(test)]
+mod execution_tests {
+    #[test]
+    fn list_reports_execution_independently_of_lifecycle() {
+        let id = "acp-list-execution-test";
+        let meta = crate::sessions::SessionMeta {
+            path: std::path::PathBuf::from(format!("sessions/{id}/history.json")),
+            title: String::new(),
+            when: String::new(),
+            message_count: 0,
+            workspace_cwd: None,
+        };
+        let waiting = crate::threads::status::waiting(id);
+        let info = serde_json::to_value(super::session_info(&meta, None)).unwrap();
+        assert_eq!(info["_meta"]["rustcode"]["execution"], "needs_input");
+        drop(waiting);
+        let info = serde_json::to_value(super::session_info(&meta, None)).unwrap();
+        assert_eq!(info["_meta"]["rustcode"]["execution"], "idle");
+    }
 }

@@ -265,6 +265,10 @@ worktree thread); a status or pin change is sent as `session/update`
 `session_info_update` with `_meta.rustcode.status` or
 `_meta.rustcode.pinned`.
 
+`session/list` also carries `_meta.rustcode.execution` (`idle`, `running`,
+`needs_input` or `stalled`), independent of the thread's settled status.
+Older engines omit it; clients must treat its absence as unknown.
+
 The engine also broadcasts snooze deadlines and folder moves as
 `session_info_update` metadata. Folder moves include the current worktree
 descriptor, or null when the thread has left its worktree. Status, snooze and folder notifications carry
