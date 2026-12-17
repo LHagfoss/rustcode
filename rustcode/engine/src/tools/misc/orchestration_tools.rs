@@ -95,7 +95,7 @@ pub const WAIT_SESSION: Tool = Tool {
 /// clients that advertise `_meta.rustcode.orchestration >= 2`.
 pub const READ_SESSION: Tool = Tool {
     name: crate::orchestration::READ_SESSION,
-    description: "Read the last turns of one thread by id as text: title, status, project, and each turn's request, answer and changed files. Given a thread id, read it before answering about it. Long answers are paged: the answer carries text, offset and next_offset; pass next_offset as offset to continue. Pages join with nothing lost or repeated.",
+    description: "Given a thread id, read it before answering about it. Returns title, status, project, and recent requests, answers and changed files. For a peer pass machine from list_machines or a machine-qualified session_id. Denied or unreachable peers return an error. For another page pass next_offset as offset; keep last_turns unchanged.",
     arguments: r#"{"session_id": "id from list_sessions", "last_turns": 3, "offset": 0}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -106,7 +106,7 @@ pub const READ_SESSION: Tool = Tool {
                 "session_id": {"type": "string", "minLength": 1},
                 "last_turns": {"type": "integer", "minimum": 1, "maximum": crate::orchestration::MAX_LAST_TURNS, "default": crate::orchestration::DEFAULT_LAST_TURNS},
                 "machine": {"type": "string"},
-                "offset": {"type": "integer", "minimum": 0, "description": "Bytes into the rendered answer to start from; pass the previous page's next_offset"}
+                "offset": {"type": "integer", "minimum": 0, "description": "Byte offset; use the previous page's next_offset"}
             },
             "required": ["session_id"],
             "additionalProperties": false

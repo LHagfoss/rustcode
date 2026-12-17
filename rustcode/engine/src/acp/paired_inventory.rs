@@ -39,3 +39,24 @@ pub(super) fn dispatch(
         Ok(())
     })
 }
+
+pub(super) fn dispatch_read(
+    params: Value,
+    responder: agent_client_protocol::Responder,
+    connection: agent_client_protocol::ConnectionTo<agent_client_protocol::Client>,
+) -> Result<(), agent_client_protocol::Error> {
+    let args: Value = super::parse_params(params)?;
+    connection.spawn(async move {
+        match tokio::task::spawn_blocking(move || {
+            crate::orchestration::local::paired_read::answer(&args)
+        })
+        .await
+        {
+            Ok(answer) => responder.respond(answer)?,
+            Err(error) => responder.respond_with_error(
+                agent_client_protocol::Error::internal_error().data(error.to_string()),
+            )?,
+        }
+        Ok(())
+    })
+}

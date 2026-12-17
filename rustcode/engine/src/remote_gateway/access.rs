@@ -58,6 +58,7 @@ pub(super) const READ: &[&str] = &[
     "_rustcode/session/replay",
     "_rustcode/threads/search",
     "_rustcode/paired/thread_inventory",
+    "_rustcode/paired/read_thread",
     "_rustcode/data/activity",
     "_rustcode/data/usage",
     "_rustcode/project/read",

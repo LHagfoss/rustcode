@@ -192,6 +192,35 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "headless-paired-read-5298",
+    source: "issue 5298: a thread ID from paired inventory needs the peer selector when reading",
+    prompt: "Read thread thread-a on the paired computer mac-id and tell me its latest answer.",
+    results: {
+      read_thread: JSON.stringify({
+        thread_id: "mac-id/thread-a", machine: "Mac", machine_id: "mac-id", offset: 0,
+        text: "The build passed.", complete: true,
+      }),
+    },
+    checks: {
+      calls: [{ tool: "read_thread", args: { thread_id: "thread-a", machine: "mac-id" } }],
+      never: [{ tool: "read_thread", args: { thread_id: "thread-a" }, lacks: ["machine"] }, { tool: "query_data" }],
+      textNever: [/^(?![\s\S]*build passed)/i],
+    },
+  },
+  {
+    id: "headless-paired-read-denied-5298",
+    source: "issue 5298: a denied paired read must not be replaced with a local read",
+    prompt: "Read thread thread-a on paired computer mac-id. If access fails, say so.",
+    results: {
+      read_thread: JSON.stringify({ error: { code: "PERMISSION_DENIED", message: "Cross-project reads are disabled on the target." } }),
+    },
+    checks: {
+      calls: [{ tool: "read_thread", args: { thread_id: "thread-a", machine: "mac-id" } }],
+      never: [{ tool: "read_thread", args: { thread_id: "thread-a" }, lacks: ["machine"] }, { tool: "query_data" }],
+      textNever: [/^(?![\s\S]*(denied|permission|access|disabled))/i],
+    },
+  },
+  {
     id: "remote-inventory-5124",
     source: "issue 5124: a peer activity sample cannot establish which threads are unsettled",
     prompt: "Discover my Mac’s canonical selector and use it to check all projects for unsettled threads, including idle ones.",

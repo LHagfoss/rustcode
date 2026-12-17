@@ -790,6 +790,9 @@ impl Runner for EngineRunner {
         args: &'a Value,
     ) -> BoxFuture<'a, CallAnswer> {
         Box::pin(async move {
+            if let Some(refusal) = super::direct_read::preflight(tool, args) {
+                return refusal;
+            }
             // A call that names a machine linked to this hub runs there.
             if let Some(answer) = super::outside_hub::forward(caller, tool, args).await {
                 return answer;

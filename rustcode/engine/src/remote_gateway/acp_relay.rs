@@ -202,6 +202,7 @@ const EXACT_METHODS: &[&str] = &[
     // facts and a clone, and the worktrees' git state.
     "_rustcode/threads/search",
     "_rustcode/paired/thread_inventory",
+    "_rustcode/paired/read_thread",
     "_rustcode/data/activity",
     "_rustcode/project/read",
     "_rustcode/project/clone",
@@ -926,6 +927,7 @@ mod tests {
                 "_rustcode/config/files/prune",
                 "_rustcode/threads/search",
                 "_rustcode/paired/thread_inventory",
+                "_rustcode/paired/read_thread",
                 "_rustcode/data/activity",
                 "_rustcode/project/read",
                 "_rustcode/project/clone",
@@ -1003,6 +1005,7 @@ mod tests {
             "_rustcode/capabilities/mcp/logout",
             "_rustcode/threads/search",
             "_rustcode/paired/thread_inventory",
+            "_rustcode/paired/read_thread",
             "_rustcode/data/activity",
             "_rustcode/project/read",
             "_rustcode/project/clone",

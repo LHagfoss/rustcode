@@ -16,8 +16,10 @@ pub(crate) fn failure(code: &str, message: &str) -> CallAnswer {
 }
 
 pub(crate) fn structured_error(tool: &str, answer: &CallAnswer) -> Option<Value> {
-    if crate::orchestration::mcp_names::internal_tool(tool) != crate::orchestration::LIST_SESSIONS
-        || answer.success
+    if !matches!(
+        crate::orchestration::mcp_names::internal_tool(tool),
+        crate::orchestration::LIST_SESSIONS | crate::orchestration::READ_SESSION
+    ) || answer.success
     {
         return None;
     }
@@ -185,6 +187,14 @@ mod tests {
         );
         assert_eq!(
             structured_error("list_threads", &err).unwrap()["error"]["code"],
+            "NO_ROUTE"
+        );
+        assert_eq!(
+            structured_error("read_thread", &err).unwrap()["error"]["code"],
+            "NO_ROUTE"
+        );
+        assert_eq!(
+            structured_error("read_session", &err).unwrap()["error"]["code"],
             "NO_ROUTE"
         );
         assert!(structured_error("list_machines", &err).is_none());

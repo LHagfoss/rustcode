@@ -28,6 +28,9 @@ use rustcode_core::ChatMessage;
 
 pub(super) mod inventory_route;
 pub(super) mod machines;
+pub(crate) mod paired_read;
+#[cfg(test)]
+mod paired_read_tests;
 pub(crate) mod thread_reads;
 
 /// One `read_session` page, as the app pages it.
@@ -80,6 +83,10 @@ pub(crate) async fn answer_json_with_asker(
     }
     if let Err(reason) = super::validate(name, args) {
         return error("invalid", format!("invalid {name} call: {reason}"));
+    }
+    if let Some(refusal) = super::direct_read::preflight(name, args) {
+        return serde_json::from_str(&refusal.content)
+            .unwrap_or_else(|_| error("invalid", "Invalid machine selector"));
     }
     // On a hub, a thread's call that targets a linked member forwards over the
     // hub link just as an outside agent's call does, gated by the caller's
@@ -650,38 +657,7 @@ fn read_session(caller: &str, args: &Value) -> Value {
             ),
         );
     }
-    let title = meta.title.clone();
-    let status = crate::threads::status::current(target).as_str().to_owned();
-    let project = project_of(target, &meta);
-    let history = crate::sessions::load_session_file(&meta.path);
-    let last_turns = args
-        .get("last_turns")
-        .and_then(Value::as_u64)
-        .unwrap_or(super::DEFAULT_LAST_TURNS)
-        .clamp(1, super::MAX_LAST_TURNS) as usize;
-    let all = turns(&history);
-    let start = all.len().saturating_sub(last_turns);
-    let rendered = render_read(&title, target, &status, &project, &all[start..]);
-    let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
-    let (text, next) = match page_of(&rendered, offset) {
-        Ok(page) => page,
-        Err(reason) => return error("invalid", reason),
-    };
-    let mut answer = json!({
-        "session_id": target,
-        "title": title,
-        "status": status,
-        "project": project,
-        "offset": offset,
-        "text": text,
-        "machine": local_name(),
-        "machine_id": LOCAL_MACHINE_ID,
-    });
-    match next {
-        Some(next) => answer["next_offset"] = json!(next),
-        None => answer["complete"] = json!(true),
-    }
-    answer
+    paired_read::render(target, &meta, args)
 }
 
 /// A thread's turns as `read_session` gives them: the request, its replies,

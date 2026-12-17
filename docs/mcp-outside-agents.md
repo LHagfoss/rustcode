@@ -124,7 +124,7 @@ the ceiling that member granted the hub, asking in the app there when it asks.
 the ceiling and the calls waiting. Starting or messaging a thread on an
 offline member waits on the hub and the answer says so (`"queued": true`);
 other calls for it fail at once. Without a hub, `list_projects`,
-`list_harnesses` and `list_threads` can also read a paired computer directly as
+`list_harnesses`, `list_threads` and `read_thread` can also read a paired computer directly as
 described below; other remote calls still need a hub or an attached app.
 
 ### Remote project inventory without an app
@@ -193,6 +193,18 @@ with `rc machines hub on` and start its gateway with `rc remote start`. For
 `PERMISSION_DENIED`, have the owner review cross-project access on both
 machines and the member's membership or paired-device permissions. For `REMOTE_ERROR`, check the paired
 connection and update the peer if it does not support scoped thread inventory.
+
+### Read a remote thread without an app
+
+Use `read_thread({"machine":"<selector>","thread_id":"<thread id>"})` with
+an ID from that machine's inventory. The returned `thread_id` is qualified as
+`<machine id>/<thread id>`, so subsequent calls can use it without `machine`.
+Follow `next_offset` to read another page, keeping `last_turns` unchanged.
+The caller grant, peer Read access and cross-project setting on both machines
+are checked for each request. Thread callers in Ask mode still need an app to
+approve the read. A known hub member keeps its existing hub route and access
+ceiling. A denied, revoked, paused or unreachable peer returns an error; no
+local thread is substituted. Both peers need a version supporting this endpoint.
 
 ### Comparing desktop sidebar counts with hosted MCP
 
