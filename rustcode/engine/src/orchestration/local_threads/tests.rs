@@ -379,6 +379,12 @@ fn the_engine_answers_approvals_itself_only_for_a_turn_it_runs_at_full() {
 
 #[test]
 fn account_approval_does_not_authorize_a_fallback() {
+    let default = json!(["delegate-account", "local", "codex", null]).to_string();
+    let scoped = json!({"grants": {"parent": [default], "other": ["start"]}});
+    assert!(authorize_account(&scoped, "parent", "codex", None).is_ok());
+    assert!(authorize_account(&scoped, "parent", "codex", Some("work")).is_err());
+    assert!(authorize_account(&scoped, "parent", "claude-code", None).is_err());
+    assert!(authorize_account(&scoped, "other", "codex", None).is_err());
     let key = json!(["delegate-account", "local", "claude-code", "paral-2"]).to_string();
     let book = json!({"grants": {"parent": ["start", key]}});
     assert!(authorize_account(&book, "parent", "claude-code", Some("paral-2")).is_ok());

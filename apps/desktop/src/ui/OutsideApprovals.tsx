@@ -17,25 +17,43 @@ import { Action } from "./settingsKit";
 /** At most this many cards at once. */
 const SHOWN = 3;
 
-export function OutsideApprovals() {
+export function OutsideApprovals({ inline = false }: { inline?: boolean } = {}) {
   const machines = useScopeMachines();
   const byHost = useOutside((s) => s.byHost);
   // Settings › Outside agents shows the same items in place; the corner would repeat them.
   const onPage = useApp((s) => s.settings === "outside");
+  const inbox = useApp((s) => s.view.kind === "inbox");
   const online = useMemo(() => machines.filter((m) => m.online), [machines]);
 
   const names = new Map(online.map((m) => [m.host, m.name]));
   const cards = Object.entries(byHost).flatMap(([host, status]) => {
     const machine = host === LOCAL_HOST ? null : (names.get(host) ?? status.machineName);
     return [
-      ...status.signIns.map((signIn) => ({ kind: "signIn" as const, host, machine, status, signIn })),
-      ...status.pending.map((item) => ({ kind: "call" as const, host, machine, item })),
+      ...(inline ? [] : status.signIns).map((signIn) => ({
+        kind: "signIn" as const,
+        host,
+        machine,
+        status,
+        signIn,
+      })),
+      ...(!inline && inbox ? [] : status.pending).map((item) => ({
+        kind: "call" as const,
+        host,
+        machine,
+        item,
+      })),
     ];
   });
   if (cards.length === 0 || onPage) return null;
   return (
-    <div className="pointer-events-none fixed right-4 bottom-4 z-[80] flex w-[360px] flex-col gap-2">
-      {cards.slice(0, SHOWN).map((card) =>
+    <div
+      className={
+        inline
+          ? "flex flex-col gap-2"
+          : "pointer-events-none fixed right-4 bottom-4 z-[80] flex w-[360px] flex-col gap-2"
+      }
+    >
+      {cards.slice(0, inline ? undefined : SHOWN).map((card) =>
         card.kind === "signIn" ? (
           <SignInCard
             key={`${card.host}/${card.signIn.id}`}
@@ -50,17 +68,23 @@ export function OutsideApprovals() {
             key={`${card.host}/${card.item.id}`}
             role="alertdialog"
             aria-label={`${card.item.clientName} asks to run ${card.item.tool}`}
-            className="elevated pointer-events-auto flex flex-col gap-2 rounded-2xl p-4 rc-in"
+            className={
+              inline
+                ? "flex flex-col gap-2 rounded-2xl border border-separator p-4"
+                : "elevated pointer-events-auto flex flex-col gap-2 rounded-2xl p-4 rc-in"
+            }
           >
             <div className="font-medium text-body text-fg">
               {card.item.clientName} wants to run {card.item.tool}
             </div>
             {card.machine && <div className="text-caption text-fg-faint">On {card.machine}</div>}
             <div className="selectable break-words text-callout text-fg-muted">{card.item.summary}</div>
-            <div className="text-caption text-fg-faint">
-              An outside app is not one of your threads, so their access, Full access included, does not cover
-              it.
-            </div>
+            {!inline && (
+              <div className="text-caption text-fg-faint">
+                An outside app is not one of your threads, so their access, Full access included, does not
+                cover it.
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <Action danger onClick={() => void answerOutsideCall(card.item.id, false, card.host)}>
                 Decline

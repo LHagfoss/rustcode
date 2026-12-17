@@ -88,6 +88,17 @@ two minutes for nobody, and the agent is told to open the app or run
 `rc outside update <id> --ask false` there. A paired app that has the
 machine online counts as connected.
 
+A local `start_thread` can also need permission to spend a login’s usage.
+An outside app has no thread login of its own. When a harness has named
+accounts, even its default sign-in can need this separate approval at Full
+access. Open **Needs you** on a desktop authorized to manage the machine, or
+**Settings › Outside agents**. Check the app, machine, project and login.
+Allow resumes just that launch. Declining, cancelling, or leaving the card
+unanswered for two minutes ends the call before a thread is created.
+The login card can wait for a desktop to connect. No originating thread
+needs to be open. For safe retries, reuse the same `client_request_id`
+and arguments. A pending response means the original call is still waiting.
+
 ## What the agent is told
 
 The server instructions say what RustCode is, the app's name and level, and

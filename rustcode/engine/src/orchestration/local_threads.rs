@@ -357,7 +357,15 @@ async fn start_one(
         && !(crate::acp::settings::value("trust-delegate-accounts") == Some(json!(true))
             && (account.is_some() || caller_approves(caller, caller)))
     {
-        approve_account(caller, &harness.id, account.as_deref(), asker, cancel).await?;
+        approve_account(
+            caller,
+            &harness.id,
+            account.as_deref(),
+            &project,
+            asker,
+            cancel,
+        )
+        .await?;
     }
     let title = title_of(ask);
 
