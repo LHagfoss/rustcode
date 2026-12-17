@@ -76,10 +76,12 @@ pub(in crate::orchestration) fn fleet(rows: &[Value]) -> Value {
     json!({
         "machines": rows.len(),
         "included": count("included"),
+        "partial": count("partial"),
         "unreachable": count("unreachable"),
         "unauthenticated": count("unauthenticated"),
         "unauthorized": count("unauthorized"),
-        "note": "a figure covers the included machines only: an unreachable, unauthenticated or unauthorized machine is uncovered, and its usage is unknown rather than 0",
+        "unknown": count("unknown"),
+        "note": "included machines were read for all four figures; partial machines have only some. Uncovered figures are unknown rather than 0. See fleet_usage for usage coverage.",
     })
 }
 
