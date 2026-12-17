@@ -1,3 +1,11 @@
+## [v1.71.9](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.9) - 2026-12-17
+
+### Features
+- Compare usage, delivery costs, account quotas, and response times across models, projects, and machines; inspect detailed per-turn statistics.
+- Schedule Autopilots with multiple schedules, pinned memory, and configurable results.
+- Access and manage paired machines, threads, projects, and usage headlessly through MCP.
+- Organize sidebar threads in folders and improve chat, composer, command palette, and Smart UI interactions.
+- Fix usage accounting, thread renaming, queued message actions, and several desktop interaction issues.
 ## [v1.71.8](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.8) - 2026-12-15
 
 ### Features
