@@ -1447,6 +1447,17 @@ pub enum ConnectionCommands {
 
 #[derive(clap::Subcommand, Debug)]
 pub enum OutsideCommands {
+    /// Apply Read-only or Ask me first restrictions once to selected paired machines
+    Share {
+        /// Local outside-agent grant ID
+        id: String,
+        /// Exact paired host ID and existing target grant ID, repeat for each target
+        #[arg(long, value_name = "HOST_ID:GRANT_ID", conflicts_with = "local_only")]
+        to: Vec<String>,
+        /// Keep this policy local (default). No past restrictions are undone
+        #[arg(long)]
+        local_only: bool,
+    },
     /// The connected apps, their access and when each last called
     #[command(alias = "ls")]
     List {

@@ -117,6 +117,7 @@ Not available to agents: an agent never adds, signs out or mints a credential.
 | `rc config connections logout github <login>` / `<provider> <account>` | Sign one out (**asks**) | The sign-in | |
 | `rc outside list` | Connected outside agents and their access | — | |
 | `rc outside create <name> [--platform] [--access] [--ask]` | Connect an app; prints its token and snippet once (**asks** above read-only) | `outside-agents.json` | |
+| `rc outside share <id> [--local-only or --to HOST_ID:GRANT_ID …]` | [Apply restrictions once](mcp-outside-agents.md#share-restrictions-once) to existing paired grants | Target `outside-agents.json` | |
 | `rc outside update <id> [--access] [--ask]` | Change its access or whether it asks | `outside-agents.json` | |
 | `rc outside code [--access] [--ask]` | A one-time code (10 minutes) that approves one sign-in on the public sign-in page, at most at `--access` (`docs/mcp-outside-agents.md` › Hosted agents) | `outside-codes.json` | |
 | `rc outside revoke <id>` | Its token stops working at once (**asks**) | `outside-agents.json` | |
