@@ -199,8 +199,11 @@ build and sharing a public mock link are in the `desktop-check` skill
 
 ## Pull requests
 
-- One task per branch and PR, but issues that change the same code path go in
-  one PR: separate PRs there conflict and each needs another CI run.
+- Default to one branch and one PR per issue. Include the implementation,
+  tests, documentation and all affected surfaces. Split only when technically
+  necessary or when the user explicitly requests it.
+- Combine issues that change the same code path in one PR to avoid conflicts
+  and repeated CI runs.
 - Before starting the next issue in files a queued PR touches, wait for that
   PR to merge and branch from the new `main`.
 - Avoid stacked PRs. When an engine change and its client change depend on
