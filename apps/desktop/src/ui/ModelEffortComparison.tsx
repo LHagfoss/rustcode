@@ -24,6 +24,9 @@ export function comparisonValues(row: UsageRow): string[] {
     amount(row.output, row.turnsWithoutOutputTokens),
     amount(row.cached, row.turnsWithoutCachedTokens),
     cost,
+    row.apiEquivalent === undefined
+      ? "Not available"
+      : `${formatCost(row.apiEquivalent)}${row.apiPricedTurns !== row.turns || row.apiCounterGaps === undefined || row.apiCounterGaps > 0 ? " · partial" : ""}`,
     duration,
     row.turns.toLocaleString(),
   ];
@@ -32,15 +35,41 @@ export function comparisonValues(row: UsageRow): string[] {
 export function ModelEffortComparison({
   report,
   names,
+  machineNames,
 }: {
   report: UsageReport;
   names: Map<string, string>;
+  machineNames: Record<string, string>;
 }) {
-  const columns = ["Input", "Output", "Cached input", "Harness cost", "Turn time", "Turns"];
+  const columns = [
+    "Input",
+    "Output",
+    "Cached input",
+    "Harness cost",
+    "Estimated API value",
+    "Turn time",
+    "Turns",
+  ];
   return (
     <Group
       title="Model and effort"
-      footer="Input and cached input follow each harness's reporting and may overlap. Costs are reported by harnesses, not necessarily bills. Missing values are not zero; partial values omit turns without a report. Turn time is summed wall time and can overlap across threads. Quota utilization and completed tasks are not attributed to these rows."
+      footer={
+        <>
+          <p>
+            Input and cached input follow each harness's reporting and may overlap. Harness cost is reported,
+            not necessarily billed. API equivalent applies catalog rates to normalized reported tokens; it is
+            an estimate, not a charge. Partial estimates omit unreported counters or unpriced turns. Turn time
+            is summed wall time and can overlap. Quota utilization and completed tasks are not attributed to
+            these rows.
+          </p>
+          {report.priceCatalogs?.map((catalog) => (
+            <p key={JSON.stringify([catalog.host, catalog.source, catalog.asOf])}>
+              {catalog.host ? (machineNames[catalog.host] ?? catalog.host) : "This computer"}:{" "}
+              {catalog.source} · rates read {catalog.asOf}
+            </p>
+          ))}
+        </>
+      }
     >
       {report.rows.length ? (
         <div className="overflow-x-auto">
