@@ -17,16 +17,18 @@ export function showFolders(on: boolean) {
 }
 export function folderGroups(folders: Folder[], items: SessionSummary[]): ProjectGroup[] {
   const remaining = new Map(items.map((item) => [item.id, item]));
-  const groups = folders.map(({ key, label, ids }) => ({
-    key,
-    label,
-    items: ids.flatMap((id) => {
+  const take = (ids: string[]) =>
+    ids.flatMap((id) => {
       const item = remaining.get(id);
       remaining.delete(id);
       return item ? [item] : [];
-    }),
-  }));
-  groups.find((g) => g.key === "unassigned")?.items.unshift(...remaining.values());
+    });
+  const groups = folders
+    .filter((f) => f.key !== "unassigned")
+    .map(({ key, label, ids }) => ({ key, label, items: take(ids) }));
+  const loose = folders.find((f) => f.key === "unassigned") ?? initial[0]!;
+  const ordered = take(loose.ids);
+  groups.push({ key: loose.key, label: loose.label, items: [...remaining.values(), ...ordered] });
   return groups;
 }
 export function fileThreads(folders: Folder[], key: string, ids: string[], index = 0) {
@@ -50,7 +52,8 @@ export function changeFolder(action: string, name: string, ids: string[] = [], p
     if (!label || label.length > 80 || folder) return "Choose a unique folder name of 1–80 characters.";
     next.splice(position - 1, 0, { key: `folder-${crypto.randomUUID()}`, label, ids: [] });
   } else {
-    if (!folder) return "Folder not found.";
+    if (!folder)
+      return "Custom sidebar folder not found. Projects are separate. List or create a folder first.";
     if (action === "move") {
       saveFolders(fileThreads(folders, folder.key, ids, position - 1));
       return;

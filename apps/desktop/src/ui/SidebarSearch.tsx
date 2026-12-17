@@ -60,6 +60,7 @@ export function SidebarSearch({
   clearHistory,
   onDown,
   onOpenFirst,
+  folderAction,
   filtering,
 }: {
   query: string;
@@ -68,6 +69,7 @@ export function SidebarSearch({
   clearHistory: () => void;
   onDown: () => void;
   onOpenFirst: () => void;
+  folderAction?: React.ReactNode;
   filtering: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -147,6 +149,7 @@ export function SidebarSearch({
           </DropdownMenu.Root>
         )}
       </div>
+      {folderAction}
       <SortMenu />
       <FilterMenu filtering={filtering} />
     </div>

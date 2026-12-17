@@ -485,7 +485,13 @@ describe("organize_threads", () => {
         args: { folder_action, folder: "Launch", ...args },
       });
     expect(errorOf(await run("create"))).toEqual({});
-    expect(errorOf(await run("move", { session_ids: [child, parent] }))).toEqual({});
+    expect(await run("move", { session_ids: [child, parent] })).toMatchObject({
+      moved: 2,
+      session_ids: [child, parent],
+    });
+    expect(await run("list")).toMatchObject({
+      folders: expect.arrayContaining([{ name: "Launch", count: 2, session_ids: [child, parent] }]),
+    });
     expect(readFolders()[0]?.ids).toEqual([child, parent]);
     expect(errorOf(await run("reorder", { position: 2 }))).toEqual({});
     expect(readFolders()[1]?.label).toBe("Launch");

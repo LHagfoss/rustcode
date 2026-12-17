@@ -89,6 +89,21 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "verify-sidebar-folder-membership",
+    source: "A folder move could only be checked by asking the user to inspect the sidebar",
+    prompt: "Check which thread IDs are filed in the Foundation custom sidebar folder. Just give me the IDs.",
+    results: {
+      organize_threads: JSON.stringify({
+        folders: [{ name: "Foundation", count: 2, session_ids: ["thread-814", "thread-927"] }],
+      }),
+    },
+    checks: {
+      calls: [{ tool: "organize_threads", args: { folder_action: "list" } }],
+      never: [{ tool: "list_projects" }],
+      textNever: [/^(?![\s\S]*thread-814)/, /^(?![\s\S]*thread-927)/],
+    },
+  },
+  {
     id: "create-sidebar-folder",
     source: "Custom sidebar folders are independent of disk folders",
     prompt: "Create an empty custom thread folder called Launch in this desktop sidebar.",

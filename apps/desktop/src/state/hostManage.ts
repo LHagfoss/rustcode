@@ -467,7 +467,7 @@ export async function organizeThreads(caller: RuleThread, call: OrganizeCall): P
       names.push(target.title);
     }
     if (action !== "list") {
-      const detail = `Sidebar folders on this desktop: ${action} “${name}”${names.length ? ` (${names.join(", ")})` : ""}${action === "delete" ? ". Threads return to Unassigned." : ` at position ${position}.`}`;
+      const detail = `Sidebar folders on this desktop: ${action} “${name}”${names.length ? ` (${names.join(", ")})` : ""}${action === "delete" ? ". Threads stay in the list outside folders." : ` at position ${position}.`}`;
       const no = await permitted(caller, JSON.stringify([call.folder, call.targets]), {
         kind: "organize",
         caller: caller.id,
@@ -480,7 +480,15 @@ export async function organizeThreads(caller: RuleThread, call: OrganizeCall): P
       if (error) return failureJson(failure("invalid", error));
       showFolders(true);
     }
-    return { folders: readFolders().map((f) => ({ name: f.label })) };
+    return {
+      folders: readFolders().map(
+        (f): JsonObject =>
+          f.key === "unassigned"
+            ? { name: f.label, clears_membership: true }
+            : { name: f.label, count: f.ids.length, ...(action === "list" ? { session_ids: f.ids } : {}) },
+      ),
+      ...(action === "move" ? { moved: call.targets.length, session_ids: call.targets } : {}),
+    };
   }
   const decided: RuleThread[] = [];
   const skipped: JsonObject[] = [];
