@@ -32,8 +32,8 @@ import { ProjectMark } from "./ProjectMark";
 import { cx, Skeleton, Tooltip } from "./primitives";
 import { nestInset, railX, rowPad, SIDEBAR_RAIL } from "./sidebarRowStyle";
 
-/** A detailed row of two lines: the title's, then where it runs. */
-export const ROW_HEIGHT = 50;
+/** A detailed row reserves two lines for its title and one for metadata. */
+export const ROW_HEIGHT = 70;
 
 /** The room a row's hover buttons need: Unpin when pinned, then Wake or Unsettle alone, or Snooze and Settle. */
 export function rowActionRoom({ pinned, canSnooze }: { pinned: boolean; canSnooze: boolean }): string {
@@ -49,7 +49,7 @@ export function RowActions({ compact, children }: { compact?: boolean; children:
   return (
     <div
       data-row-actions
-      className="absolute right-1 z-1 flex h-6 animate-[rc-fade_120ms_ease-out] items-center"
+      className="absolute right-1 z-1 flex h-6 animate-[rc-fade_120ms_ease-out] items-center rounded-md bg-fill"
       style={{ top: rowPad(compact) - 2 }}
     >
       {children}
@@ -226,6 +226,7 @@ export function RowLayout({
   marks,
   title,
   status,
+  branch,
   actionRoom,
   acting,
   meta,
@@ -246,16 +247,17 @@ export function RowLayout({
   marks?: ReactNode;
   title: ReactNode;
   status: ReactNode;
+  branch?: ReactNode;
   /** The room the first line's end keeps for the hover buttons. */
   actionRoom?: string;
   /** The hover buttons show, in place of the first line's end. */
   acting?: boolean;
-  /** Where it runs, for the second line. */
+  /** Where it runs, for the footer. */
   meta?: ReactNode;
   end?: ReactNode;
 }) {
-  const named = variant === "card";
-  const second = !compact && (named || variant === "folder");
+  const detailed = !compact && (variant === "card" || variant === "folder");
+
   return (
     <span
       className="relative flex w-full items-start gap-2 px-2"
@@ -265,16 +267,26 @@ export function RowLayout({
         <span
           aria-hidden
           className={cx(SIDEBAR_RAIL, "bottom-0")}
-          style={{ left: railX(depth), top: rowPad(compact) + (second ? 38 : 20) }}
+          style={{ left: railX(depth), top: rowPad(compact) + (detailed ? 58 : 20) }}
         />
       )}
       <span className="min-w-0 flex-1">
-        <span className="flex h-5 min-w-0 items-center gap-1.5">
+        <span className={cx("flex min-w-0 gap-1.5", detailed ? "h-10 items-start" : "h-5 items-center")}>
+          {detailed && (
+            <span
+              className={cx(
+                "flex h-5 shrink-0 items-center",
+                dim && "opacity-50 grayscale group-hover:opacity-100 group-hover:grayscale-0",
+              )}
+            >
+              <ProjectMark name={project} size={14} radius="rounded-inline" />
+            </span>
+          )}
           {title}
           {marks}
           <span
             className={cx(
-              "ml-auto flex shrink-0 items-center justify-end gap-1.5 transition-opacity duration-120",
+              "ml-auto flex h-5 shrink-0 items-center justify-end gap-1.5 transition-opacity duration-120",
               actionRoom,
               acting && "opacity-0",
             )}
@@ -286,18 +298,19 @@ export function RowLayout({
                 <ProjectMark name={project} size={14} radius="rounded-inline" />
               </span>
             )}
-            {!second && end}
+            {!detailed && end}
             <span className={STATUS_SLOT}>{status}</span>
           </span>
         </span>
-        {second && (
-          <span className="mt-0.5 flex h-4 min-w-0 items-center gap-1.5 text-fg-muted text-sub">
-            {model}
-            {model && (named || meta) && <span aria-hidden>·</span>}
-            {named && <span className="min-w-0 truncate">{project}</span>}
-            {named && meta && <span aria-hidden>·</span>}
+        {detailed && (
+          <span className="mt-0.5 flex h-4 min-w-0 items-center gap-1.5 text-caption text-fg-muted">
             {meta}
-            {end && <span className="ml-auto shrink-0">{end}</span>}
+            {meta && branch && <span aria-hidden>·</span>}
+            {branch}
+            <span className="ml-auto flex shrink-0 items-center gap-1.5">
+              {end}
+              {model}
+            </span>
           </span>
         )}
       </span>
@@ -337,3 +350,19 @@ export function RowButton({
 
 export const ROW_BUTTON =
   "flex size-6 items-center justify-center rounded-xs text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong data-[state=open]:bg-fill data-[state=open]:text-fg";
+
+/** Where the thread list will be: a section's label, then rows at a thread row's height. */
+const SKELETON_ROWS = [72, 56, 84, 64, 48, 76, 60];
+export function ThreadRowsSkeleton() {
+  return (
+    <div className="flex flex-col pt-1" role="status" aria-label="Loading threads">
+      <Skeleton className="mx-2 mt-2 mb-3 h-2.5 w-16" />
+      {SKELETON_ROWS.map((w, i) => (
+        <div key={i} className="flex flex-col justify-center gap-2 pr-2 pl-9" style={{ height: ROW_HEIGHT }}>
+          <Skeleton className="h-3" style={{ width: `${w}%` }} />
+          <Skeleton className="h-2" style={{ width: `${Math.round(w * 0.45)}%` }} />
+        </div>
+      ))}
+    </div>
+  );
+}

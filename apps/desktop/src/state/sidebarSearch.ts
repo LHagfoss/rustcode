@@ -43,3 +43,9 @@ export function searchSessions(
   const newest = (a: SessionSummary, b: SessionSummary) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
   return [...named.sort(newest), ...said.sort(newest)].slice(0, SEARCH_LIMIT);
 }
+
+export function rememberSearch(history: string[], query: string) {
+  const term = query.trim();
+  if (!term) return history;
+  return [term, ...history.filter((item) => item.toLowerCase() !== term.toLowerCase())].slice(0, 5);
+}

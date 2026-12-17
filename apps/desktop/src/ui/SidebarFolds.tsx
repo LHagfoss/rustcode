@@ -48,7 +48,7 @@ export function ShelfHeader({
       aria-expanded={open}
       data-glide-row
       className={cx(
-        "relative flex h-8 w-full items-center gap-2 px-2 text-left text-body text-fg-muted hover:text-fg",
+        "relative flex h-8 w-full items-center gap-2 px-2 text-left font-medium text-callout text-fg-muted hover:text-fg",
         SIDEBAR_ROW_RADIUS,
       )}
     >
@@ -57,7 +57,9 @@ export function ShelfHeader({
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <HiddenDot kind={open ? undefined : hidden} />
-      <span className="shrink-0 text-fg-muted text-sub tabular">{count}</span>
+      <span className="shrink-0 rounded-full bg-fill px-1.5 text-center text-caption text-fg-muted tabular">
+        {count}
+      </span>
       <ChevronDown
         size={12}
         className={cx("shrink-0 transition-transform duration-150", !open && "-rotate-90")}
@@ -75,7 +77,7 @@ export function ShelfMore({ left, onMore }: { left: number; onMore: () => void }
       onClick={onMore}
       data-glide-row
       className={cx(
-        "relative flex h-8 w-full items-center gap-2 px-2 text-left text-body text-fg-muted hover:text-fg",
+        "relative flex h-8 w-full items-center gap-2 px-2 text-left font-medium text-callout text-fg-muted hover:text-fg",
         SIDEBAR_ROW_RADIUS,
       )}
     >

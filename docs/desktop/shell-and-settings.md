@@ -456,9 +456,13 @@ Part of [docs/desktop.md](../desktop.md).
   `state/store.ts` `wakeSnoozed`, `state/sidebarRows.ts` `placeThread`).
   The inbox counts distinct threads across every project. Approval and question
   rows keep their sort position. Thread rows are
-  title first, with the state or age on the right (`docs/design.md` › Sidebar rows).
-  The second line shows the harness and model, project or branch, and when relevant the
-  machine, delegates and pull request. Grouping by project moves the project into the header.
+  title first, with the status or age on the right (`docs/design.md` › Sidebar rows).
+  Detailed titles wrap to two lines next to the project mark. The footer shows the
+  machine or branch, delegates, pull request and harness icon. Hover for the model.
+  Settings › Appearance › Effects & layout › Sidebar banner lets you choose the
+  default mountains, a custom image stored on this device, or Off. This is separate
+  from the chat background. The search field remembers up to five searches that
+  opened a result in this window. Open Recent searches to reuse or clear them.
   *Sidebar rows: Compact* (Settings › Appearance, or ⌘K *Sidebar: Compact rows*,
   `rustcode.sidebar.rows`) keeps just the title line, with a project mark in the flat list.
   A thread parked on background work reads **Waiting**, including before you open it.

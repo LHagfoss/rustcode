@@ -1,10 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
+import { DropdownMenu } from "radix-ui";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionSummary } from "../acp/types";
 import { isImeEvent } from "../lib/ime";
-import { type ContentHits, contentHitsFor, NO_HITS, searchSessions } from "../state/sidebarSearch";
+import {
+  type ContentHits,
+  contentHitsFor,
+  NO_HITS,
+  rememberSearch,
+  searchSessions,
+} from "../state/sidebarSearch";
 import { searchThreads } from "../state/store";
-import { Search, X } from "./icons";
-import { noTextHelpers } from "./primitives";
+import { Clock, Search, X } from "./icons";
+import { MenuContent, menuItem, menuSeparator, noTextHelpers } from "./primitives";
 import { FilterMenu, SortMenu } from "./SidebarToolbar";
 
 const SEARCH_DELAY_MS = 200;
@@ -33,7 +40,12 @@ export function useSidebarSearch(sessions: readonly SessionSummary[]) {
     () => (words ? searchSessions(sessions, words, contentHitsFor(said, words)) : null),
     [sessions, words, said],
   );
-  return { query, setQuery, results };
+  const [history, setHistory] = useState<string[]>([]);
+  function finish() {
+    setHistory((previous) => rememberSearch(previous, query));
+    setQuery("");
+  }
+  return { query, setQuery, results, history, finish, clearHistory: () => setHistory([]) };
 }
 
 /**
@@ -44,26 +56,32 @@ export function useSidebarSearch(sessions: readonly SessionSummary[]) {
 export function SidebarSearch({
   query,
   onQuery,
+  history,
+  clearHistory,
   onDown,
   onOpenFirst,
   filtering,
 }: {
   query: string;
   onQuery: (query: string) => void;
+  history: string[];
+  clearHistory: () => void;
   onDown: () => void;
   onOpenFirst: () => void;
   filtering: boolean;
 }) {
+  const input = useRef<HTMLInputElement>(null);
   return (
     <div className="flex shrink-0 items-center gap-1 px-3 pb-2">
-      <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-sm px-2 text-body text-fg-muted focus-within:bg-fill focus-within:text-fg hover:bg-fill">
+      <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 text-callout text-fg-muted focus-within:text-fg focus-within:bg-fill">
         <span className="flex size-5 shrink-0 items-center justify-center">
           <Search size={14} aria-hidden />
         </span>
         <input
+          ref={input}
           type="text"
           value={query}
-          placeholder="Search"
+          placeholder="Search threads"
           aria-label="Search threads"
           {...noTextHelpers}
           onChange={(e) => onQuery(e.target.value)}
@@ -94,7 +112,41 @@ export function SidebarSearch({
             <X size={12} />
           </button>
         )}
-      </label>
+        {!query && history.length > 0 && (
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <button
+                type="button"
+                aria-label="Recent searches"
+                className="flex size-5 shrink-0 items-center justify-center rounded-xs hover:bg-fill hover:text-fg"
+              >
+                <Clock size={14} />
+              </button>
+            </DropdownMenu.Trigger>
+            <MenuContent
+              align="end"
+              className="w-56"
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                input.current?.focus();
+              }}
+            >
+              {history.map((term) => (
+                <DropdownMenu.Item key={term} className={menuItem} onSelect={() => onQuery(term)}>
+                  <Clock size={14} />
+                  <span dir="auto" className="truncate">
+                    {term}
+                  </span>
+                </DropdownMenu.Item>
+              ))}
+              <DropdownMenu.Separator className={menuSeparator} />
+              <DropdownMenu.Item className={menuItem} onSelect={clearHistory}>
+                Clear search history
+              </DropdownMenu.Item>
+            </MenuContent>
+          </DropdownMenu.Root>
+        )}
+      </div>
       <SortMenu />
       <FilterMenu filtering={filtering} />
     </div>

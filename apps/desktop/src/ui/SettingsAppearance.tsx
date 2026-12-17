@@ -29,12 +29,15 @@ import {
   useApp,
 } from "../state/store";
 import { ChatBackgroundGroup } from "./ChatBackgroundGroup";
+import { HarnessIcon } from "./HarnessIcon";
 import { Check, Minus, Plus } from "./icons";
 import { LiveBackgroundGroup } from "./LiveBackgroundGroup";
 import { cx, noTextHelpers, Switch } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
-import { SidebarDensitySetting, SidebarToolbarSetting } from "./SidebarDensitySetting";
+import { SidebarBannerSetting, SidebarDensitySetting, SidebarToolbarSetting } from "./SidebarDensitySetting";
+import { RowLayout } from "./SidebarRowLayout";
 import { Action, Choice, fieldClass, Group, Row, Slider } from "./settingsKit";
+import { rowTitleTint } from "./sidebarRowStyle";
 
 /** A small picture of the app in a theme's own colours: sidebar, rows, a reply and the composer. */
 function ThemePreview({ theme }: { theme: Theme }) {
@@ -366,20 +369,26 @@ export function AppearancePage() {
               <SidebarDensitySetting />
               <div aria-hidden="true" className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <span className="text-sub text-fg-muted">Sidebar preview</span>
-                <div className="w-full max-w-72 rounded-lg bg-fill px-3 py-2">
-                  {sidebarDensity === "detailed" && (
-                    <div className="mb-1 flex justify-between text-sub text-fg-muted">
-                      <span>rustcode</span>
-                      <span>Local</span>
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between gap-2 text-callout">
-                    <span className="truncate">Update the app icon</span>
-                    <span className="text-sub text-fg-muted">2m</span>
-                  </div>
+                <div className="w-full max-w-72 rounded-lg bg-fill">
+                  <RowLayout
+                    variant={sidebarDensity === "compact" ? "slim" : "card"}
+                    compact={sidebarDensity === "compact"}
+                    project="rustcode"
+                    title={
+                      <span
+                        className={rowTitleTint({ recedes: false, compact: sidebarDensity === "compact" })}
+                      >
+                        Update the app icon
+                      </span>
+                    }
+                    status="2m"
+                    branch="feat/app-icon"
+                    model={<HarnessIcon id="codex" size={14} />}
+                  />
                 </div>
               </div>
               <SidebarToolbarSetting />
+              <SidebarBannerSetting />
               {!isTauri() && <WebLayoutSetting />}
             </Group>
           ),

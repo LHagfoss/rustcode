@@ -113,8 +113,9 @@ import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
 import { GlideHighlight } from "./GlideHighlight";
 import { AlarmClock, CircleCheck, CircleDashed, FolderPlus, PanelLeft } from "./icons";
 import { ProjectHeader } from "./ProjectHeader";
-import { ClusterButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
+import { ClusterButton, cx, Pill, Tooltip } from "./primitives";
 import { countOpenPulls } from "./projectPullCount";
+import { SidebarBackdrop, useSidebarBanner } from "./SidebarBackdrop";
 import {
   BranchRows,
   MAX_BRANCH_ROWS,
@@ -125,7 +126,7 @@ import {
   ShelfMore,
 } from "./SidebarFolds";
 import { SidebarFooter } from "./SidebarFooter";
-import { ROW_HEIGHT } from "./SidebarRowLayout";
+import { ThreadRowsSkeleton } from "./SidebarRowLayout";
 import { SidebarRowMotion } from "./SidebarRowMotion";
 import { SidebarSearch, useSidebarSearch } from "./SidebarSearch";
 import { PendingRow, ThreadRow } from "./SidebarThreadRow";
@@ -343,7 +344,7 @@ export function Sidebar() {
   // off: the layout the sidebar had before it put running work first (state/sidebarRows.ts
   // `SidebarLayout`).
   const [showWorking] = usePref(PREF.workingSection, true);
-  // One line per thread, or the two-line row (Settings › Appearance, ⌘K).
+  // One line per thread, or the detailed row (Settings › Appearance, ⌘K).
   const compact = useSidebarDensity()[0] === "compact";
   const layoutMode: SidebarLayout = showWorking ? "top" : "shelf";
   const snoozed = useApp((s) => s.snoozed);
@@ -356,6 +357,7 @@ export function Sidebar() {
   // The toolbar over the list (ui/SidebarToolbar.tsx), the order it chose, and when an idle
   // thread settles on its own (Settings › Appearance).
   const [toolbarOn] = usePref(PREF.toolbar, true);
+  const banner = useSidebarBanner(settingsOpen);
   const [sort] = useSidebarSort();
   const [settleDays] = usePref<number>(PREF.settleAfterDays, SETTLE_AFTER_DEFAULT_DAYS);
   const settleMs = settleAfterMs(settleAfterDays(settleDays));
@@ -1019,7 +1021,10 @@ export function Sidebar() {
       return;
     }
     if (action?.kind === "open") {
-      if (currentId) selectThread(rowIdOf(currentId));
+      if (currentId) {
+        selectThread(rowIdOf(currentId));
+        if (search.results) search.finish();
+      }
       clearSelection();
       return;
     }
@@ -1205,17 +1210,28 @@ export function Sidebar() {
           </div>
         )}
         {/* macOS puts the control after its lights; other platforms leave a drag gap. */}
-        <TitlebarRow className="mt-2 pr-3">
-          <div className={mac ? "ml-auto shrink-0" : "contents"}>
+        {banner && <SidebarBackdrop src={banner} />}
+        <TitlebarRow className={cx("relative mt-2 pr-3", banner && "mb-4")}>
+          {banner && (
+            <span
+              aria-hidden
+              className="pointer-events-none ml-4 truncate font-semibold text-body tracking-tight"
+              style={{ color: "var(--rc-knob)" }}
+            >
+              Rust<span className="font-medium opacity-80">Code</span>
+            </span>
+          )}
+          <div className={mac || banner ? "ml-auto shrink-0" : "contents"}>
             <ClusterButton
               size="lg"
+              className={banner ? "bg-surface text-fg" : undefined}
               label={hidden ? "Pin sidebar open" : "Hide sidebar"}
               tooltip={`${hidden ? "Pin sidebar open" : "Hide sidebar"} (${toggleKey})`}
               onClick={toggleSidebar}
             >
               <PanelLeft size={18} />
             </ClusterButton>
-            {!mac && <div data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />}
+            {!mac && !banner && <div data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />}
           </div>
         </TitlebarRow>
         <div className="relative flex min-h-0 flex-1 flex-col">
@@ -1232,6 +1248,8 @@ export function Sidebar() {
               <SidebarSearch
                 query={search.query}
                 onQuery={search.setQuery}
+                history={search.history}
+                clearHistory={search.clearHistory}
                 onDown={() => {
                   const first = orderIds[0];
                   if (first && focusRow(first)) setActiveId(first);
@@ -1240,7 +1258,7 @@ export function Sidebar() {
                   const first = search.results?.[0];
                   if (!first) return;
                   selectThread(first.id);
-                  search.setQuery("");
+                  search.finish();
                 }}
                 filtering={onlyProject && !!projectCwd}
               />
@@ -1269,7 +1287,7 @@ export function Sidebar() {
                   <section
                     aria-label="Search results"
                     onClick={(e) => {
-                      if ((e.target as Element).closest("[data-row-id]")) search.setQuery("");
+                      if ((e.target as Element).closest("[data-row-id]")) search.finish();
                     }}
                   >
                     {rows(search.results)}
@@ -1463,21 +1481,5 @@ export function Sidebar() {
         </Tooltip>
       )}
     </aside>
-  );
-}
-
-/** Where the thread list will be: a section's label, then rows at a thread row's height. */
-const SKELETON_ROWS = [72, 56, 84, 64, 48, 76, 60];
-function ThreadRowsSkeleton() {
-  return (
-    <div className="flex flex-col pt-1" role="status" aria-label="Loading threads">
-      <Skeleton className="mx-2 mt-2 mb-3 h-2.5 w-16" />
-      {SKELETON_ROWS.map((w, i) => (
-        <div key={i} className="flex flex-col justify-center gap-2 pr-2 pl-9" style={{ height: ROW_HEIGHT }}>
-          <Skeleton className="h-3" style={{ width: `${w}%` }} />
-          <Skeleton className="h-2" style={{ width: `${Math.round(w * 0.45)}%` }} />
-        </div>
-      ))}
-    </div>
   );
 }
