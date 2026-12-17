@@ -5,7 +5,7 @@ import { measuredFieldHeight } from "../lib/fieldHeight";
 import { observeSize } from "../lib/resize";
 import { onRichComposerChange, richComposerEnabled } from "../lib/richText";
 import type { Mention } from "../state/compose";
-import { noTextHelpers } from "./primitives";
+import { cx, noTextHelpers } from "./primitives";
 import type { RichFieldProps } from "./RichField";
 
 /** 14px at 1.625 (`leading-relaxed`), as in T3 Code's composer. */
@@ -123,7 +123,7 @@ export function ComposerField({
   return (
     <div
       ref={box}
-      className="rc-field-fade relative text-body text-fg leading-relaxed"
+      className={cx("rc-field-fade relative text-body text-fg leading-relaxed", Field && "-mx-1")}
       style={
         {
           "--rc-fade-top": fade === "top" || fade === "both" ? `${FIELD_FADE}px` : "0px",
