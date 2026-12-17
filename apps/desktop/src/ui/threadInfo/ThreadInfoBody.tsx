@@ -25,6 +25,7 @@ import { ThreadPortsSection } from "../ThreadPorts";
 import { PlanWindow } from "../ThreadUsage";
 import { rateValue } from "../threadRates";
 import { WorktreeScriptsSection } from "../WorktreeScriptsSection";
+import { ContextBreakdown, contextCategories } from "./ContextBreakdown";
 import { MachineProperty, ProjectProperty } from "./PlaceRows";
 import { contextOf, costOf, fmt, percent, Ring, TextAction, usePlan } from "./parts";
 import { type SubScreen, type SubScreenRow, shownScreen, subScreenRows } from "./subScreens";
@@ -131,7 +132,7 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
       </div>
       {info.plan.length > 0 && <TodosSection info={info} folded={isFolded("todos")} onToggle={toggle} />}
       <SubScreenLinks rows={rows} info={info} pull={pulls.rows[0]} onOpen={setOpen} />
-      <ActivitySection info={info} folded={isFolded("activity")} onToggle={toggle} />
+      <ActivitySection key={info.id} info={info} folded={isFolded("activity")} onToggle={toggle} />
       <PlanLimitsSection threadId={info.id} folded={isFolded("limits")} onToggle={toggle} />
       <WorktreeScriptsSection cwd={local ? info.cwd : undefined} />
       <ThreadPortsSection cwd={local ? info.cwd : undefined} />
@@ -309,6 +310,8 @@ function ChangesSection({ info, folded, onToggle, onBack }: SectionProps) {
 
 function ActivitySection({ info, folded, onToggle }: SectionProps) {
   const ctx = contextOf(info);
+  const [expanded, setExpanded] = useState(false);
+  const categories = contextCategories(info.usage?.context);
   const rates = useThreadRates(info);
   const autoAt = useApp((s) => autoCompactThresholdFor(s, info.id));
   const compactAt = [ctx?.compactAt, autoAt]
@@ -364,7 +367,19 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-callout text-fg">Context</span>
+                {categories.length ? (
+                  <button
+                    type="button"
+                    className="flex items-center gap-1 rounded-sm font-medium text-callout text-fg hover:text-accent"
+                    aria-expanded={expanded}
+                    onClick={() => setExpanded(!expanded)}
+                  >
+                    Context
+                    <ChevronRight size={12} className={cx("text-fg-muted", expanded && "rotate-90")} />
+                  </button>
+                ) : (
+                  <span className="font-medium text-callout text-fg">Context</span>
+                )}
                 <Tooltip label={info.running ? "Available when this turn ends" : "Compact the conversation"}>
                   <Pill
                     size="sm"
@@ -388,6 +403,7 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
             </div>
           </div>
         )}
+        {ctx && expanded && categories.length > 0 && <ContextBreakdown categories={categories} />}
         <StatGrid stats={totals} />
         {pace.some(([, value]) => value !== "–") && <StatGrid stats={pace} quiet />}
         <p className="px-3 pb-1 text-caption text-fg-muted tabular">{facts.join(" · ")}</p>
