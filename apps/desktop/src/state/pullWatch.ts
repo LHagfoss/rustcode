@@ -35,7 +35,11 @@ export async function deliverPullWatch(conn: AcpConnection, params: JsonObject, 
   // Load before claiming: a failed load leaves the durable events pending.
   await openThread(id);
   if (!isLoaded(useApp.getState().threads[id]) || settled()) return;
-  const answer = obj(await conn.request(PULL_WATCHES, { sessionId, take: number }, 15_000));
+  const url = str(watch.url) ?? "";
+  const repo = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/\d+$/.exec(url)?.[1] || str(watch.repo);
+  const answer = obj(
+    await conn.request(PULL_WATCHES, { sessionId, take: number, ...(repo ? { repo } : {}) }, 15_000),
+  );
   const said = arr(answer?.events).flatMap((event) => {
     const message = str(obj(event)?.message);
     return message ? [message] : [];

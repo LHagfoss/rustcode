@@ -61,6 +61,8 @@ pub(crate) struct PullWatchesRequest {
     #[serde(default)]
     pub take: Option<u64>,
     #[serde(default)]
+    pub repo: Option<String>,
+    #[serde(default)]
     pub session_id: Option<String>,
 }
 

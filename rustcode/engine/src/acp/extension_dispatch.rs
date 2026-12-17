@@ -1634,12 +1634,16 @@ pub(super) async fn dispatch_request(
                         let announced = match (outcome.merged, request.session_id) {
                             (true, Some(session_id)) => {
                                 let number = outcome.number;
+                                let repo = crate::pull::requests::repository_of(&outcome.url);
                                 tokio::task::spawn_blocking(move || {
-                                    crate::pull::watch::WatchStore::default_store()
-                                        .and_then(|store| {
-                                            store.claim_merge(&session_id, number).ok()
-                                        })
-                                        .unwrap_or(false)
+                                    repo.and_then(|repo| {
+                                        crate::pull::watch::WatchStore::default_store().and_then(
+                                            |store| {
+                                                store.claim_merge(&session_id, &repo, number).ok()
+                                            },
+                                        )
+                                    })
+                                    .unwrap_or(false)
                                 })
                                 .await
                                 .unwrap_or(false)
@@ -1815,7 +1819,7 @@ pub(super) async fn dispatch_request(
             if let (Some(number), Some(session_id)) = (request.take, request.session_id.as_deref())
             {
                 let taken = crate::pull::watch::WatchStore::default_store()
-                    .map(|store| store.take(session_id, number))
+                    .map(|store| store.take_in_repo(session_id, number, request.repo.as_deref()))
                     .transpose();
                 return responder.respond(match taken {
                     Ok(Some(Some((watch, events)))) => {

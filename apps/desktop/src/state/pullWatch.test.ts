@@ -4,7 +4,7 @@ import { deliverPullWatch, PULL_WATCHES, subscribePullWatches } from "./pullWatc
 import { resetForTests, useApp, watchMachineConnection } from "./store";
 import { emptyThread, isContinueMessage, isRunning, PULL_MARK, wakeLine } from "./thread";
 
-const watch = { sessionId: "pr-thread", number: 7, link: true };
+const watch = { sessionId: "pr-thread", number: 7, link: true, url: "https://github.com/o/r/pull/7" };
 afterEach(() => resetForTests());
 
 test("subscribes and claims events once across notifications and reconnects", async () => {
@@ -32,6 +32,7 @@ test("subscribes and claims events once across notifications and reconnects", as
   await deliverPullWatch(conn, { watch });
   await subscribePullWatches(conn);
   expect(calls[0]?.method).toBe(PULL_WATCHES);
+  expect(calls[1]?.params).toEqual({ sessionId: "pr-thread", take: 7, repo: "o/r" });
   // One message for the batch, marked as the app's: a notice row, never the user's own words.
   const queued = useApp.getState().threads[t.id]?.queue.map((q) => q.text) ?? [];
   expect(queued).toEqual([`Pull request #7: CI failed · Review requested\n\n${PULL_MARK}`]);
