@@ -444,6 +444,16 @@ paired thread through that transport when the peer grants Threads access and
 both machines allow cross-project access. A lost response leaves the stop's
 outcome uncertain; check the thread before retrying.
 
+After the first headless `list_projects` call to a paired machine, the engine
+keeps its authenticated inventory connection open and reconnects through the
+saved routes with backoff if it drops. After an engine restart, the next call
+opens it again. A request during reconnect or another inventory returns an
+error to retry, never this computer's inventory. The caller's scope and any
+approval are checked for each call, and the peer's permission is checked for
+each request. If the peer disables access, its owner can allow it again; a
+revoked pairing must be paired again. Other headless operations still connect
+for each call.
+
 For a headless `list_machines(stats: true)`, each machine's `usage` reports a
 live read or a reason it could not be included. `fleet_usage` sums recorded
 turns and reported cost over included machines only, and counts incomplete and

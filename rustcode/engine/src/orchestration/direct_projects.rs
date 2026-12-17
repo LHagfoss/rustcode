@@ -192,10 +192,7 @@ pub(super) async fn channel(
 }
 
 async fn fetch(dir: &Path, machine: Machine) -> Result<Vec<Value>, String> {
-    let mut channel = channel(dir, &machine).await?;
-    rustcode_client::inventory::sessions(&mut channel)
-        .await
-        .map_err(|error| format!("{error:#}"))
+    super::direct_connections::projects(dir, &machine).await
 }
 
 pub(super) fn handles(tool: &str, args: &Value) -> bool {

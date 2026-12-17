@@ -80,6 +80,11 @@ pub async fn sessions(channel: &mut AcpChannel) -> Result<Vec<Value>> {
         .request(1, "initialize", json!({"protocolVersion": 1}))
         .await
         .context("the machine refused the ACP handshake")?;
+    sessions_initialized(channel).await
+}
+
+/// List every page on an already initialized ACP channel.
+pub async fn sessions_initialized(channel: &mut AcpChannel) -> Result<Vec<Value>> {
     let mut sessions = Vec::new();
     let mut cursor: Option<String> = None;
     let mut seen = HashSet::new();
