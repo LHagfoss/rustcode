@@ -182,6 +182,20 @@ login while named accounts exist.
   Autopilots page shows each run's note under its result. Autopilots that reuse one
   thread already keep their history there, and hub Autopilots run on another
   machine, so neither gets notes.
+- **Pinned memory and improvements.** Open a task and choose *Memory*. Pin a
+  run note or enter feedback and save. This context (up to 8,192 bytes) is
+  included with each agent run, including runs in a shared thread. Clear and
+  save to remove it from future prompts. Earlier thread messages and run notes
+  remain. Under *Improvements*, opt into suggestions during ordinary runs.
+  Review the proposed addition in the runbook, edit it and save, or discard
+  the draft. Previous runbooks can be restored as drafts (up to five, 32 KiB
+  total). History covers instructions only. Workflows and hub dispatch do
+  not use these features. Upgrade the scheduler alongside the app.
+  `rc autopilots edit ID --memory "Use Bun" --suggest true` sets both options.
+  Use `--memory ""` to clear, `--suggest false` to turn suggestions off,
+  `show ID` to inspect versions and `edit ID --restore 1` to restore the
+  previous runbook. The raw run output in `history ID --json` includes
+  proposals under `suggestion`.
 - **Transient retries before pausing.** Transient failures (timeouts, rate
   limits, 502/503/504, connection resets) retry with backoff according to the
   job's `retry_policy` before counting toward the three-failure auto-pause.

@@ -43,6 +43,7 @@ export interface LoopRun {
   outcome?: LoopRunOutcome;
   /** The run's "Loop note:" line: what it covered, which later runs are given. */
   note?: string;
+  suggestion?: string;
   /** The run found nothing for the user, and its thread was archived. */
   quiet?: boolean;
   /** Why the run started nothing: the app was closed, or the loop's thread was busy. */
@@ -89,6 +90,9 @@ export interface PausedLoopSummary {
 }
 
 export interface Loop {
+  pinnedMemory?: string;
+  suggestImprovements?: boolean;
+  runbookHistory?: string[];
   id: string;
   /** The machine whose scheduler owns this job (`""` for this computer, else a paired machine id). */
   host: string;
@@ -216,6 +220,7 @@ function runOf(value: Json): LoopRun | null {
     threadId: str(raw.threadId),
     verdict,
     outcome: outcomeOf(raw.outcome),
+    suggestion: str(raw.suggestion),
     note: str(raw.note) || undefined,
     quiet: bool(raw.quiet) ?? false,
     skipped: str(raw.skipped),
@@ -243,6 +248,9 @@ function loopOf(value: Json, host = LOCAL_HOST): Loop | null {
     autoRetryAt: time(raw.autoRetryAt),
     schedule: scheduleOf(raw.schedule),
     workspace: str(raw.workspace) ?? "",
+    pinnedMemory: str(raw.pinnedMemory),
+    suggestImprovements: bool(raw.suggestImprovements),
+    runbookHistory: arr(raw.runbookHistory).filter((value): value is string => typeof value === "string"),
     prompt: str(raw.prompt) ?? "",
     harness: str(raw.harness),
     account: str(raw.account),
@@ -942,6 +950,8 @@ export function saveReviewed(ids: ReadonlySet<string>): void {
 // ---------------------------------------------------------------- engine calls
 
 export interface LoopDraft {
+  pinnedMemory?: string;
+  suggestImprovements?: boolean;
   id?: string;
   name: string;
   workspace: string;
@@ -1080,6 +1090,10 @@ export function saveParams(draft: LoopDraft, timezone = draft.timezone ?? userTi
     readOnly: draft.readOnly,
   };
   if (draft.id) params.id = draft.id;
+  if (!draft.machine && !draft.workflow) {
+    if (draft.pinnedMemory !== undefined) params.pinnedMemory = draft.pinnedMemory.trim();
+    if (draft.suggestImprovements !== undefined) params.suggestImprovements = draft.suggestImprovements;
+  }
   if (draft.priority !== undefined) params.priority = normalizePriority(draft.priority);
   if (draft.webhook) params.webhook = true;
   if (draft.webhook && draft.rotateWebhook) params.rotateWebhook = true;

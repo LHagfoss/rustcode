@@ -3,7 +3,7 @@
 // the daemon paused after three failed runs, one in script mode whose last run printed nothing; one
 // more runs only from its webhook.
 
-import { type JsonObject, str } from "./jsonrpc";
+import { arr, type JsonObject, str } from "./jsonrpc";
 
 const HOUR = 3_600_000;
 const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString();
@@ -52,6 +52,9 @@ function seed(): JsonObject[] {
       priority: 1,
       schedule: cron("0 */4 * * *"),
       workspace: "/Users/me/code/rustcode",
+      suggestImprovements: true,
+      pinnedMemory: "Use Bun for desktop checks. Treat the Windows portability job as advisory.",
+      runbookHistory: ["Check CI on main."],
       prompt: "Check CI on main. Tell me only if something broke, with the failing job and its first error.",
       harness: "codex",
       model: null,
@@ -63,6 +66,7 @@ function seed(): JsonObject[] {
           ...done("run-ci-3", 2.5, "mock-loop-ci-3"),
           outcome: "attention",
           verdict: "CI on main failed in desktop-tests (missing snapshot)",
+          suggestion: "Group repeated failures by test name and report only new failures.",
           note: "Checked runs since PR 4730; desktop-tests fails on a missing snapshot",
           tokens: 42_300,
           costUsd: 0.18,
@@ -266,6 +270,12 @@ export class MockLoops {
       name: str(params.name) ?? "Loop",
       workspace: str(params.workspace) ?? "",
       prompt: str(params.prompt) ?? "",
+      pinnedMemory: params.pinnedMemory ?? existing?.pinnedMemory ?? "",
+      suggestImprovements: params.suggestImprovements ?? existing?.suggestImprovements ?? false,
+      runbookHistory:
+        existing?.prompt && existing.prompt !== params.prompt
+          ? [existing.prompt, ...arr(existing.runbookHistory)].slice(0, 5)
+          : arr(existing?.runbookHistory),
       schedule: { ...(schedule as JsonObject), misfire_policy: "run_once" },
       harness: str(params.harness) ?? null,
       account: str(params.account) ?? null,

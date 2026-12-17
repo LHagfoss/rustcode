@@ -394,6 +394,9 @@ mod tests {
             priority: None,
             auto_retry_at: None,
             auto_retry_count: 0,
+            pinned_memory: None,
+            suggest_improvements: None,
+            runbook_history: Vec::new(),
         }
     }
 

@@ -344,6 +344,31 @@ describe("reviewItems", () => {
 });
 
 describe("parseLoops", () => {
+  test("memory changes are explicit and suggestions never rewrite the runbook", () => {
+    const task = parseLoops({
+      loops: [
+        {
+          id: "a",
+          prompt: "Review CI",
+          pinnedMemory: "Use Bun",
+          suggestImprovements: true,
+          runbookHistory: ["Review"],
+          runs: [{ id: "r", state: "succeeded", suggestion: "Ignore retries" }],
+        },
+      ],
+    }).loops[0]!;
+    expect(task.pinnedMemory).toBe("Use Bun");
+    expect(task.runbookHistory).toEqual(["Review"]);
+    expect(task.runs[0]?.suggestion).toBe("Ignore retries");
+    const draft = loopToDraft(task);
+    expect(saveParams(draft).prompt).toBe("Review CI");
+    expect(saveParams(draft).pinnedMemory).toBeUndefined();
+    expect(saveParams({ ...draft, pinnedMemory: "", suggestImprovements: false })).toMatchObject({
+      pinnedMemory: "",
+      suggestImprovements: false,
+    });
+    expect(saveParams({ ...draft, pinnedMemory: "private", machine: "remote" }).pinnedMemory).toBeUndefined();
+  });
   test("reads the engine's answer and fills what it left out", () => {
     const snapshot = parseLoops({
       daemonRunning: true,

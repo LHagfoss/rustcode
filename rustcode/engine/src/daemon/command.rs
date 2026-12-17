@@ -75,6 +75,9 @@ pub fn create_job(
         priority: None,
         auto_retry_at: None,
         auto_retry_count: 0,
+        pinned_memory: None,
+        suggest_improvements: None,
+        runbook_history: Vec::new(),
     };
     job.validate().map_err(|error| invalid(error.to_string()))?;
     Ok(job)

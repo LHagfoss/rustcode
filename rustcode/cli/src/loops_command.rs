@@ -104,6 +104,12 @@ pub struct LoopAddArgs {
         required = true
     )]
     pub prompt: Option<String>,
+    /// Persistent context for future runs. Pass an empty string to forget it.
+    #[arg(long)]
+    pub memory: Option<String>,
+    /// Ask for runbook suggestions during normal runs
+    #[arg(long)]
+    pub suggest: Option<bool>,
     /// Raw action JSON (legacy/advanced)
     #[arg(long, group = "action_spec")]
     pub action: Option<String>,
@@ -173,9 +179,18 @@ pub struct LoopEditArgs {
     /// New project directory
     #[arg(long)]
     pub workspace: Option<String>,
+    /// Restore a previous runbook by number from show (1 is most recent)
+    #[arg(long, conflicts_with = "prompt")]
+    pub restore: Option<usize>,
     /// New runbook text
     #[arg(long, visible_alias = "runbook")]
     pub prompt: Option<String>,
+    /// Persistent context for future runs. Pass an empty string to forget it.
+    #[arg(long)]
+    pub memory: Option<String>,
+    /// Ask for runbook suggestions during normal runs
+    #[arg(long)]
+    pub suggest: Option<bool>,
     /// New 5-field cron expression
     #[arg(long, group = "edit_schedule")]
     pub cron: Option<String>,
@@ -427,10 +442,24 @@ pub fn build_new_job(args: &LoopAddArgs) -> Result<JobRecord, String> {
     .map_err(|error| error.to_string())?;
     job.priority = args.priority;
     job.paused = args.paused;
+    job.pinned_memory = args.memory.clone();
+    job.suggest_improvements = args.suggest;
     Ok(job)
 }
 
 pub fn apply_edit(mut job: JobRecord, args: &LoopEditArgs) -> Result<JobRecord, String> {
+    job.pinned_memory = args.memory.clone();
+    job.suggest_improvements = args.suggest;
+    if let Some(number) = args.restore {
+        let JobAction::Loop { prompt, .. } = &mut job.action else {
+            return Err("only agent tasks have runbooks".into());
+        };
+        *prompt = number
+            .checked_sub(1)
+            .and_then(|i| job.runbook_history.get(i))
+            .ok_or_else(|| "unknown runbook version".to_owned())?
+            .clone();
+    }
     let has_schedule_change = args.cron.is_some()
         || args.daily.is_some()
         || args.once.is_some()
@@ -708,7 +737,17 @@ pub fn format_loop_details(job: &JobRecord, json: bool) -> Result<String, String
         if webhook.is_some() {
             lines.push("Webhook: enabled".to_owned());
         }
-        lines.push(format!("Prompt:\n{prompt}"));
+        lines.push(format!("Runbook:\n{prompt}"));
+        if let Some(memory) = &job.pinned_memory {
+            lines.push(format!("Memory:\n{memory}"));
+        }
+        lines.push(format!(
+            "Suggestions: {}",
+            job.suggest_improvements.unwrap_or(false)
+        ));
+        for (i, previous) in job.runbook_history.iter().enumerate() {
+            lines.push(format!("Previous runbook {}:\n{previous}", i + 1));
+        }
     }
     Ok(lines.join("\n"))
 }
@@ -903,6 +942,8 @@ mod tests {
             id: None,
             name: "CI watch".to_owned(),
             workspace: Some("/work/rustcode".to_owned()),
+            memory: None,
+            suggest: None,
             prompt: Some("Check CI on main".to_owned()),
             action: None,
             cron: Some("0 */4 * * *".to_owned()),
@@ -955,6 +996,9 @@ mod tests {
                 loop_id: "ci-watch".to_owned(),
                 name: Some("CI watch v2".to_owned()),
                 workspace: None,
+                restore: None,
+                memory: None,
+                suggest: None,
                 prompt: None,
                 cron: None,
                 daily: Some("08:30".to_owned()),

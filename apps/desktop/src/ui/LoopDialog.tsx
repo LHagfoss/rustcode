@@ -1044,6 +1044,33 @@ export function LoopDialog({
                         </div>
                       )}
                     </Section>
+                    {!isWorkflow && !isHubDispatch && (
+                      <details>
+                        <summary className="cursor-pointer font-medium text-callout text-fg">
+                          Memory and improvements
+                        </summary>
+                        <div className="mt-3 flex flex-col gap-3">
+                          <Field label="Pinned memory">
+                            <textarea
+                              aria-label="Pinned memory"
+                              rows={3}
+                              value={draft.pinnedMemory ?? (duplicate ? "" : loop?.pinnedMemory) ?? ""}
+                              onChange={(e) => patch({ pinnedMemory: e.target.value })}
+                              placeholder="Preferences and facts to include on every run"
+                              className="resize-y rounded-lg bg-fill-subtle px-3 py-2 text-callout text-fg"
+                            />
+                          </Field>
+                          <ToggleRow
+                            label="Suggest improvements"
+                            hint="Propose changes during normal runs. You review each change before saving."
+                            checked={
+                              draft.suggestImprovements ?? (!duplicate && loop?.suggestImprovements === true)
+                            }
+                            onChange={(suggestImprovements) => patch({ suggestImprovements })}
+                          />
+                        </div>
+                      </details>
+                    )}
                     <Section title="Agent and access">
                       {!isHubDispatch && !isWorkflow && (
                         <Field label="Each run">

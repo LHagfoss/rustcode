@@ -64,8 +64,12 @@ pub(crate) fn loop_outcome(end: crate::orchestration::local_threads::LoopRunEnd)
             verdict,
             outcome,
             note,
+            suggestion,
         } => {
             let mut body = serde_json::json!({ "thread_id": thread_id });
+            if let Some(suggestion) = suggestion {
+                body["suggestion"] = serde_json::json!(suggestion);
+            }
             if let Some(note) = note {
                 body["note"] = serde_json::json!(note);
             }
@@ -245,6 +249,25 @@ impl JobExecutor for ActionExecutor {
                 // own 30-minute bound still applies above this one.
                 // A run its webhook started carries the request body.
                 mut action @ JobAction::Loop { .. } => {
+                    if let JobAction::Loop {
+                        prompt,
+                        machine: None,
+                        ..
+                    } = &mut action
+                    {
+                        if let Some(memory) = context
+                            .job
+                            .pinned_memory
+                            .as_deref()
+                            .filter(|s| !s.trim().is_empty())
+                        {
+                            prompt.push_str("\n\nUser-pinned memory for this autopilot:\n");
+                            prompt.push_str(memory);
+                        }
+                        if context.job.suggest_improvements == Some(true) {
+                            prompt.push_str("\n\nWhen feedback or repeated evidence supports a specific improvement, propose one short instruction to add to this runbook on a line starting with ‘Runbook suggestion:’ before any final Loop note. Otherwise omit it. Never apply the suggestion yourself or propose expanding access.");
+                        }
+                    }
                     if let (JobAction::Loop { prompt, .. }, Some(input)) =
                         (&mut action, context.run.input.as_deref())
                     {
