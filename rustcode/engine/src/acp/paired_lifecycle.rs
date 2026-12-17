@@ -2,6 +2,39 @@ use std::future::Future;
 
 use serde_json::{Value, json};
 
+async fn message_with<F, Fut>(args: Value, allow_across_projects: bool, run: F) -> Value
+where
+    F: FnOnce(Value) -> Fut,
+    Fut: Future<Output = Value>,
+{
+    let args = match crate::orchestration::direct_message::prepare_target(&args) {
+        Ok(args) => args,
+        Err(message) => return json!({"error":{"code":"invalid","message":message}}),
+    };
+    if !allow_across_projects {
+        return json!({"error":{"code":"not_allowed","message":"Cross-project access is disabled on this machine"}});
+    }
+    run(args).await
+}
+
+pub(super) fn dispatch_message(
+    params: Value,
+    responder: agent_client_protocol::Responder,
+    connection: agent_client_protocol::ConnectionTo<agent_client_protocol::Client>,
+) -> Result<(), agent_client_protocol::Error> {
+    let args: Value = super::parse_params(params)?;
+    connection.spawn(async move {
+        let answer = message_with(
+            args,
+            crate::orchestration::local::read_across_projects(),
+            |args| async move { crate::orchestration::local_threads::message_paired(&args).await },
+        )
+        .await;
+        responder.respond(answer)?;
+        Ok(())
+    })
+}
+
 async fn start_with<F, Fut>(args: Value, allow_across_projects: bool, run: F) -> Value
 where
     F: FnOnce(Value) -> Fut,
@@ -103,8 +136,38 @@ async fn stop_thread(server: &super::AcpServer, args: &Value) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::{interrupt_with, start_with};
+    use super::{interrupt_with, message_with, start_with};
     use serde_json::json;
+
+    #[tokio::test]
+    async fn paired_message_checks_target_scope_and_options_before_delivery() {
+        for args in [
+            json!({}),
+            json!({"session_id":"../thread", "message":"hi"}),
+            json!({"session_id":"thread", "message":"hi", "machine":"another"}),
+            json!({"session_id":"thread", "message":"hi", "return_to":"me"}),
+            json!({"session_id":"thread", "message":"hi", "steer":true}),
+            json!({"session_id":"thread", "message":"hi", "client_request_id":"retry"}),
+        ] {
+            let answer = message_with(args, true, |_| async {
+                panic!("invalid arguments must not deliver a message")
+            })
+            .await;
+            assert_eq!(answer["error"]["code"], "invalid");
+        }
+        let args = json!({"session_id":"thread", "message":"hi"});
+        let denied = message_with(args.clone(), false, |_| async {
+            panic!("a target scope denial must not deliver a message")
+        })
+        .await;
+        assert_eq!(denied["error"]["code"], "not_allowed");
+        let allowed = message_with(args, true, |args| async move {
+            assert_eq!(args["return_to"], "none");
+            json!({"session_id":"thread", "preview":"hi", "return_to":"none"})
+        })
+        .await;
+        assert_eq!(allowed["return_to"], "none");
+    }
 
     #[tokio::test]
     async fn paired_start_checks_target_scope_and_never_accepts_wider_requests() {
