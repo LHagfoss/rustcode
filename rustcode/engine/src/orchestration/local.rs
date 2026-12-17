@@ -26,6 +26,9 @@ use tokio_util::sync::CancellationToken;
 
 use rustcode_core::ChatMessage;
 
+mod fleet_usage;
+#[cfg(test)]
+mod fleet_usage_tests;
 pub(super) mod inventory_route;
 pub(super) mod machines;
 pub(crate) mod paired_read;
@@ -151,7 +154,7 @@ pub(crate) async fn answer_json_with_asker(
         super::SEARCH_SESSIONS => search_sessions(session_id, args).await,
         super::LIST_PROJECTS => thread_reads::list_projects(args),
         super::LIST_HARNESSES => list_harnesses(args).await,
-        super::LIST_MACHINES => list_machines(args).await,
+        super::LIST_MACHINES => list_machines(session_id, cancel, args).await,
         super::RUN_MACHINE_COMMAND => run_machine_command(session_id, cancel, args).await,
         super::LIST_WORKTREES => list_worktrees(session_id, args),
         super::READ_PROJECT => read_project(session_id, args),
@@ -1016,12 +1019,10 @@ fn unknown_platform() -> String {
     "unknown".to_owned()
 }
 
-/// `list_machines`: this computer and every machine paired on disk. The app
-/// owns the live connections, so each route is tested here with a TCP connect
-/// (no token is sent): a machine with a route that answers is `reachable`,
-/// else `offline`. Reachable is not connected: pairing is only checked by the
-/// app.
-async fn list_machines(args: &Value) -> Value {
+/// `list_machines`: this computer and every machine paired on disk. Routes are
+/// tested by TCP without credentials; an optional usage read authenticates
+/// separately and reports only the figures it actually collected.
+async fn list_machines(caller: &str, cancel: &CancellationToken, args: &Value) -> Value {
     let with_stats = args.get("stats").and_then(Value::as_bool).unwrap_or(false);
     let mut local_row = json!({
         "id": LOCAL_MACHINE_ID,
@@ -1040,7 +1041,14 @@ async fn list_machines(args: &Value) -> Value {
     let now = chrono::Utc::now();
     machines::apply_local(&mut local_row, now);
     if with_stats {
-        local_row["stats"] = machines::local_stats();
+        local_row["stats"] = if read_across_projects() {
+            machines::local_stats()
+        } else {
+            machines::stats(
+                "unauthorized",
+                "Cross-project reads are disabled on this machine.",
+            )
+        };
     }
     let fleet = crate::config::get_config_dir()
         .map(|dir| crate::fleet::Fleet::load(&dir))
@@ -1135,13 +1143,16 @@ async fn list_machines(args: &Value) -> Value {
         "current": LOCAL_MACHINE_ID,
         "machines": machines,
         "probed": true,
-        "note": "The RustCode app is not attached: paired machines come from machines.json, and each route was tested now with a TCP connect. reachable means its gateway answers; paired project, harness and thread inventories can be requested directly, while other remote actions need the app or a hub link.",
+        "note": "The RustCode app is not attached: paired machines come from machines.json, and each route was tested now with a TCP connect. Reachability alone is not authorization; paired project, harness, thread and usage reads can be requested directly.",
     });
     add_peers(&mut answer, fleet, &host_id, now, with_stats);
     super::outside_hub::with_members_value(&mut answer).await;
     inventory_route::describe(&mut answer);
-    if with_stats && let Some(rows) = answer["machines"].as_array() {
-        answer["fleet"] = machines::fleet(rows);
+    if with_stats {
+        fleet_usage::collect(&mut answer, caller, cancel).await;
+        if let Some(rows) = answer["machines"].as_array() {
+            answer["fleet"] = machines::fleet(rows);
+        }
     }
     answer
 }

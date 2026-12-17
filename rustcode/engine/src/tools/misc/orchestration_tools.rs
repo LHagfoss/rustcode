@@ -473,7 +473,7 @@ pub const LIST_PROJECTS: Tool = Tool {
 /// paired, which `start_session` and the other machine-aware tools take.
 pub const LIST_MACHINES: Tool = Tool {
     name: crate::orchestration::LIST_MACHINES,
-    description: "List this computer, paired machines, hub members and peers: canonical `selector`, `inventory` route status, state, routes, `capacity` (peer activity only, not inventory access), harnesses, projects. Use `probe` to test routes, `stats` for counts (uncovered, never 0).",
+    description: "List machines: `selector`, `inventory` route, state, routes, `capacity` (activity only, not inventory access), harnesses and projects. `probe` tests routes; headless `stats` includes fleet usage coverage. Uncovered or unreported is unknown, never 0.",
     arguments: r#"{}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,

@@ -127,6 +127,26 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "headless-fleet-usage-5298",
+    source: "issue 5298: fleet totals must identify unavailable peers instead of counting them as zero",
+    prompt: "How many recorded turns are there across my paired fleet? Say what the result covers.",
+    results: {
+      list_machines: JSON.stringify({
+        machines: [
+          { id: "local", usage: { coverage: "included", turns: 4 } },
+          { id: "mac-id", usage: { coverage: "included", turns: 3 } },
+          { id: "offline-id", usage: { coverage: "unavailable", turns: null, reason: "unreachable" } },
+        ],
+        fleet_usage: { machines: 3, included: 2, incomplete: 0, unavailable: 1, turns: 7 },
+      }),
+    },
+    checks: {
+      calls: [{ tool: "list_machines", args: { stats: true } }],
+      never: [{ tool: "query_data" }],
+      textNever: [/^(?![\s\S]*\b7\b)/i, /^(?![\s\S]*(offline|unavailable|unreachable|unknown|partial))/i],
+    },
+  },
+  {
     id: "headless-paired-projects-5298",
     source: "issue 5298: headless paired project inventory must name the peer and its coverage",
     prompt: "Which projects have threads on the paired computer mac-id? List those and say what the list covers.",
