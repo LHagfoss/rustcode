@@ -51,6 +51,7 @@ import { ActivityProfile } from "./ActivityProfile";
 import { costExact, costNote, costParts, costValue, exact, exactUsd, tokensLabel } from "./costText";
 import { HarnessIcon } from "./HarnessIcon";
 import { ChevronDown, ChevronRight, RefreshCw } from "./icons";
+import { ModelEffortComparison } from "./ModelEffortComparison";
 import { cx, Skeleton, Spinner, Tooltip } from "./primitives";
 import {
   ChartSkeleton,
@@ -200,6 +201,12 @@ export function StatisticsPage() {
     { groupBy: "model" },
     { ...fleet, skip: tab !== "Activity" },
   );
+  const comparison = useEngineData(
+    Method.dataUsage,
+    parseUsageReport,
+    { groupBy: "model_effort", utcOffsetMinutes: offset, ...(range.since ? { since: range.since } : {}) },
+    { ...fleet, skip: tab !== "Compare" },
+  );
   const modelRows = useMemo(
     () =>
       harnessTotals(models.data?.rows ?? []).flatMap((group) =>
@@ -229,7 +236,14 @@ export function StatisticsPage() {
       ),
     [scope, paired],
   );
-  const report = tab === "Activity" ? lifetime.data : tab === "Threads" ? threads.data : current.data;
+  const report =
+    tab === "Activity"
+      ? lifetime.data
+      : tab === "Threads"
+        ? threads.data
+        : tab === "Compare"
+          ? comparison.data
+          : current.data;
   const coverage = coverageLine({
     covered: report?.coverage?.covered ?? hosts,
     missing: report?.coverage?.missing ?? [],
@@ -295,6 +309,7 @@ export function StatisticsPage() {
         threads.reload(),
         lifetime.reload(),
         models.reload(),
+        comparison.reload(),
       ]);
     } finally {
       setRefreshing(false);
@@ -326,7 +341,7 @@ export function StatisticsPage() {
     <Tabs.Root value={tab} onValueChange={setTab}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-border border-b">
         <Tabs.List aria-label="Statistics views" className="flex items-center gap-5">
-          {["Overview", "Activity", "Threads"].map((name) => (
+          {["Overview", "Compare", "Activity", "Threads"].map((name) => (
             <Tabs.Trigger
               key={name}
               value={name}
@@ -352,7 +367,7 @@ export function StatisticsPage() {
               onChange={setScope}
             />
           )}
-          {tab === "Overview" && (
+          {(tab === "Overview" || tab === "Compare") && (
             <Select
               label="Period"
               value={period}
@@ -515,6 +530,16 @@ export function StatisticsPage() {
         <div className="mt-2 max-w-[70ch] px-1 text-caption text-fg-muted">
           <UsageFootnote totals={totals} cost={usage.total} period={period === "all" ? undefined : compare} />
         </div>
+      </Tabs.Content>
+      <Tabs.Content value="Compare">
+        {comparison.data ? (
+          <ModelEffortComparison report={comparison.data} names={names} />
+        ) : (
+          <Loading error={comparison.error} onRetry={() => void comparison.reload()} />
+        )}
+        {comparison.data && comparison.error && (
+          <p className="text-caption text-warning">Could not refresh model comparison: {comparison.error}</p>
+        )}
       </Tabs.Content>
       <Tabs.Content value="Activity">
         {models.data ? (
