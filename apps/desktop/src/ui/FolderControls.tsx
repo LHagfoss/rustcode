@@ -3,7 +3,7 @@ import { useState } from "react";
 import { changeFolder } from "../state/threadFolders";
 import { FolderPlus, Trash2 } from "./icons";
 import { RowAction } from "./ProjectHeader";
-import { Tooltip } from "./primitives";
+import { cx, Tooltip } from "./primitives";
 import { TOOL_BUTTON } from "./SidebarToolbar";
 export function FolderControls({ label }: { label?: string }) {
   const [editing, setEditing] = useState(false);
@@ -83,5 +83,16 @@ export function FolderControls({ label }: { label?: string }) {
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+  );
+}
+
+export function LooseThreads({ divided, children }: { divided: boolean; children: React.ReactNode }) {
+  return (
+    <div
+      data-project-id="unassigned"
+      className={cx("min-h-8 data-[drop-into]:bg-accent/10", divided && "border-t border-border pt-2")}
+    >
+      {children}
+    </div>
   );
 }

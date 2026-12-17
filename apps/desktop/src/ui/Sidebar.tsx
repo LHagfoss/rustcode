@@ -110,7 +110,7 @@ import { showsPage } from "../state/viewActions";
 import { useWaitingMap } from "../state/waiting";
 import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
-import { FolderControls } from "./FolderControls";
+import { FolderControls, LooseThreads } from "./FolderControls";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
 import { GlideHighlight } from "./GlideHighlight";
 import { AlarmClock, CircleCheck, CircleDashed, FolderPlus, PanelLeft } from "./icons";
@@ -1339,16 +1339,9 @@ export function Sidebar() {
                               ? section.projects.map((p, index) => {
                                   if (custom && p.key === "unassigned") {
                                     return (
-                                      <div
-                                        key={p.key}
-                                        data-project-id={p.key}
-                                        className={cx(
-                                          "min-h-8 data-[drop-into]:bg-accent/10",
-                                          index > 0 && "border-t border-border pt-2",
-                                        )}
-                                      >
+                                      <LooseThreads key={p.key} divided={index > 0}>
                                         {rows(p.items)}
-                                      </div>
+                                      </LooseThreads>
                                     );
                                   }
                                   const projectOpen = isOpen(`project:${p.key}`);
