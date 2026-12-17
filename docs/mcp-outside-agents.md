@@ -114,7 +114,11 @@ reads them.
 | "needs Threads access" | Raise its access in Settings › Outside agents. |
 | "the user did not answer" | Open RustCode, then ask the agent to try again. |
 
-## Other machines through the hub
+## Other paired machines and the hub
+
+For pairing and private token storage on a server, see
+[headless machine setup](remote/machines.md#one-command-for-a-headless-machine)
+and [machine tokens](remote/machines.md#machines).
 
 On a machine that is the fleet's [hub](remote/hub-and-relay.md#the-hub), an outside agent
 passes `machine` (an id or name from `list_machines`) to act on a member. The
@@ -124,8 +128,9 @@ the ceiling that member granted the hub, asking in the app there when it asks.
 the ceiling and the calls waiting. Starting or messaging a thread on an
 offline member waits on the hub and the answer says so (`"queued": true`);
 other calls for it fail at once. Without a hub, `list_projects`,
-`list_harnesses`, `list_threads`, `read_thread`, `thread_usage` and
-`interrupt_thread`, `start_thread`, `message_thread` and status changes via `update_thread` can reach a paired computer directly as described below;
+`list_harnesses`, `list_threads`, `read_thread`, `thread_usage`, `query_data`,
+`interrupt_thread`, `start_thread`, `message_thread` and status changes via
+`update_thread` can reach a paired computer directly as described below;
 other remote calls still need a hub or an attached app.
 
 ### Checking a paired connection
@@ -158,10 +163,15 @@ existing hub route and membership permissions.
 
 The result names the peer in `machine_id` and says `freshness: "live"`.
 Its projects are derived from the peer's threads; folders registered in its
-app without threads are not included. It opens a connection for the request,
-and refuses incomplete inventories rather than returning partial counts.
-Passing `next` as `after` reads the next project page. This route does not
-enable remote SQL or other tools.
+app without threads are not included. It refuses incomplete inventories rather
+than returning partial counts. Passing `next` as `after` reads the next page.
+
+After the first request, the headless engine keeps the authenticated inventory
+connection open and reconnects over the saved routes with backoff if it drops.
+After an engine restart, the next request opens it again. A request during
+reconnection or another inventory returns an error to retry. Caller scope and
+the peer's permission are checked for every request. Other direct operations
+currently open their own connections.
 
 ### Remote harness inventory without an app
 
@@ -190,7 +200,38 @@ checks its setting for every request, including requests filtered to a project.
 A denied, revoked, paused, unreachable or older peer returns an error, never
 local usage or a zero for that peer. The peer must support the scoped paired
 usage endpoint. Known hub members retain their hub route and membership limits.
-Raw remote SQL remains denied.
+
+For a partial fleet total, call `list_machines({"stats":true})` and inspect
+each machine's `usage.coverage` and the `fleet_usage` counts alongside the
+totals. Offline, denied and incomplete machines are not counted as zero.
+
+### Query a paired machine's data without an app
+
+An outside agent can call `query_data` with the peer's selector and one
+read-only SQL statement, for example
+`query_data({"machine":"<selector>","sql":"SELECT COUNT(*) AS turns FROM turns"})`.
+The result names the peer in `machine_id`, says `freshness: "live"`, and
+reports whether its bounded result was truncated. It covers that machine's
+store only. SQL can read every project in that store; filtering a query does
+not reduce the permission required.
+
+The outside agent needs Read-only access, both machines must allow agents to
+read across projects, and the target must grant this paired device Read access
+and a separate data-query permission. That permission defaults to denied,
+including for existing pairings. On the target, `rc remote devices` lists the
+device IDs and query permission; its owner can grant or withdraw it with:
+
+```bash
+rc remote devices allow-data-queries <device-id>
+rc remote devices deny-data-queries <device-id>
+```
+
+The target checks both grants for every request. A denied, revoked, paused,
+unreachable or older peer returns an error, never local data. Known hub members
+do not use this route, even when also directly paired; it does not expand hub
+membership permissions. It requires the headless MCP query route; desktop
+clients at orchestration version 25 do not offer the `machine` argument for
+`query_data`.
 
 ### Remote thread inventory
 
