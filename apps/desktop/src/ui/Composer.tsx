@@ -52,6 +52,7 @@ import {
   type ComposeExtras,
   commandSubmission,
   commandSuggestions,
+  composerNavigation,
   emptyExtras,
   hasExtras,
   hashToken,
@@ -581,6 +582,7 @@ export const Composer = memo(function Composer({
     }
     update("");
     change(() => emptyExtras);
+    history.current = null;
     // The field comes back empty in a breath: the message has left for the transcript, not blinked.
     fadeClearedField(fieldBox.current);
     // The live background answers with a wave from the composer (lib/backdrop/events.ts).
@@ -858,23 +860,15 @@ export const Composer = memo(function Composer({
       return;
     }
     if (!el) return;
+    const navigation = composerNavigation(e, !!queuedEdit, running);
     if (e.key === "Escape") {
-      // The topmost thing goes first: an open popover, menu or dialog takes this Escape for
-      // itself, and the draft and the running turn stay as they are (issue 2804).
       if (overlayOpen()) return;
-      // A queued message open here goes back as it was, and the composer gets its own message back.
-      if (queuedEdit) {
+      if (navigation === "cancelQueue") {
         e.preventDefault();
         cancelQueuedEdit(key);
         return;
       }
-      if (draft || hasExtras(extras)) {
-        e.preventDefault();
-        update("");
-        change(() => emptyExtras);
-        return;
-      }
-      if (running) {
+      if (navigation === "stop") {
         e.preventDefault();
         if (escapeStop(stopArmedAt, Date.now()) === "stop") {
           disarmStop();
@@ -885,10 +879,7 @@ export const Composer = memo(function Composer({
       }
       return;
     }
-    // ↑ and ↓ walk what this thread was sent, newest first, a line at a time: ↑ at the first line
-    // goes back, ↓ at the last line comes forward, and past the newest the draft returns. What is
-    // queued here opens before the history does (it is edited, never sent again).
-    if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !hasExtras(extras) && thread && !queuedEdit) {
+    if ((navigation === "queue" || navigation === "history") && !hasExtras(extras) && thread && !queuedEdit) {
       if (el.selectionStart !== el.selectionEnd) return;
       // The first and last line, not the first and last character: a recalled message keeps ↑ and ↓
       // walking from its own ends, and a draft of several lines still moves its caret line by line.
@@ -898,14 +889,14 @@ export const Composer = memo(function Composer({
       const walking = history.current;
       if (e.key === "ArrowUp") {
         if (!atFirst) return;
-        if (!walking) {
-          if (draft) return;
+        if (draft && (!walking || navigation === "queue")) return;
+        if (navigation === "queue") {
           const queued = [...live.queue].reverse().find((q) => !q.link && !q.wake);
           if (queued) {
             e.preventDefault();
             startQueuedEdit(thread.id, queued.id);
-            return;
           }
+          return;
         }
         const sent = sentMessages(live.items ?? thread.items);
         if (!sent.length) return;
