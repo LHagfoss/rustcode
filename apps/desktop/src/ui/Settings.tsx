@@ -1034,7 +1034,7 @@ export function SettingsPage() {
                   "rc-in @container mx-auto w-full px-4 pb-24",
                   section === "usage" ? "max-w-[960px]" : "max-w-[840px]",
                 )}
-                style={{ paddingTop: HEADER_HEIGHT + 12 }}
+                style={{ paddingTop: HEADER_HEIGHT + 20 }}
               >
                 <div
                   ref={titleRef}
