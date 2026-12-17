@@ -26,7 +26,7 @@ import { cx, MenuContent, menuItem, menuLabel, menuSeparator, Tooltip } from "./
 import { HiddenThreadItems } from "./SidebarMachineFilter";
 import { SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_RADIUS, SIDEBAR_RULE } from "./sidebarRowStyle";
 
-const TOOL_BUTTON =
+export const TOOL_BUTTON =
   "relative inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill data-[state=open]:text-fg";
 
 /** A row in the nav block over the search: New thread and the destinations beside the threads. */

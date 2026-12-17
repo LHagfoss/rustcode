@@ -25,9 +25,9 @@ the SwiftUI app had are not ported yet; see [Not yet ported](desktop/release.md#
 
 ## Custom thread folders
 
-Choose **Sort threads → Custom folders**, then **New folder**. Drag headings to reorder folders
-and rows to file threads. New threads start in **Unassigned**. Deleting a folder returns its
-threads there. Switching sorts keeps the arrangement. These folders belong to this desktop,
+Choose **Sort threads → Custom folders**, then **New folder** beside the sort button. Drag headings to reorder folders
+and rows to file threads. New threads appear below the folders without a heading. Drag a thread there
+to remove it from a folder. Deleting a folder also returns its threads to this list. Switching sorts keeps the arrangement. These folders belong to this desktop,
 including its view of paired computers. They never change the working directory or machine.
 **Group by project** still groups by working folder and dropping there changes where a thread runs.
 

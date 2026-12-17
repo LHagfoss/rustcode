@@ -110,7 +110,7 @@ import { showsPage } from "../state/viewActions";
 import { useWaitingMap } from "../state/waiting";
 import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
-import { FolderControls } from "./FolderControls";
+import { FolderControls, LooseThreads } from "./FolderControls";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
 import { GlideHighlight } from "./GlideHighlight";
 import { AlarmClock, CircleCheck, CircleDashed, FolderPlus, PanelLeft } from "./icons";
@@ -898,7 +898,7 @@ export function Sidebar() {
             id: section.id,
             groups: section.projects.map((p) => ({
               key: p.key,
-              shut: folded.includes(`project:${p.key}`),
+              shut: p.key !== "unassigned" && folded.includes(`project:${p.key}`),
               rows: toOrder(p.items),
             })),
           }
@@ -1241,9 +1241,15 @@ export function Sidebar() {
             <div className="relative shrink-0">
               <GlideHighlight bloom radius={SIDEBAR_ROW_RADIUS} />
               {toolbarOn && <SidebarToolbar />}
+              {custom && !toolbarOn && (
+                <div className="flex justify-end px-3">
+                  <FolderControls />
+                </div>
+              )}
             </div>
             {toolbarOn && (
               <SidebarSearch
+                folderAction={custom && <FolderControls />}
                 query={search.query}
                 onQuery={search.setQuery}
                 history={search.history}
@@ -1329,9 +1335,15 @@ export function Sidebar() {
                             </div>
                           )}
                           <div className={cx(shelf && open && "pt-1 pb-2")}>
-                            {custom && section.id === "threads" && <FolderControls />}
                             {section.projects
-                              ? section.projects.map((p) => {
+                              ? section.projects.map((p, index) => {
+                                  if (custom && p.key === "unassigned") {
+                                    return (
+                                      <LooseThreads key={p.key} divided={index > 0}>
+                                        {rows(p.items)}
+                                      </LooseThreads>
+                                    );
+                                  }
                                   const projectOpen = isOpen(`project:${p.key}`);
                                   const onNew = p.project ? () => startNewThread(p.project) : undefined;
                                   return (
@@ -1371,13 +1383,11 @@ export function Sidebar() {
                                             dragging={projectDrag.draggedId === p.key}
                                           />
                                         </div>
-                                        {custom && p.key !== "unassigned" && (
-                                          <FolderControls label={p.label} />
-                                        )}
+                                        {custom && <FolderControls label={p.label} />}
                                       </div>
                                       {/* Only delegates are indented; project threads keep the full row width. */}
                                       <Fold open={projectOpen} className="pt-1">
-                                        {rows(p.items, { inProject: true })}
+                                        {rows(p.items, { inProject: !custom })}
                                       </Fold>
                                     </div>
                                   );
