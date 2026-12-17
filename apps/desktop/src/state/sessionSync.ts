@@ -13,7 +13,7 @@ import { refreshMachineThreads } from "./machines";
 import { reconcileRunState } from "./runStatePoll";
 import { captureUnorderedStatuses, resetSidebarEventsForTests } from "./sidebarEvents";
 import { connection, errorText, useApp } from "./store";
-import { isLoaded } from "./thread";
+import { isLoaded, isRunning } from "./thread";
 import { pruneSidebarOrder } from "./threadActions";
 import { isRemoteThread, LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import {
@@ -224,6 +224,7 @@ export async function refreshSessions(options: { quiet?: boolean } = {}): Promis
     return;
   }
   try {
+    const capturedThreads = get().threads;
     const guardStatus = guardListedStatus();
     const guardFolder = guardListedFolder();
     const guardSnooze = guardListedSnooze();
@@ -252,7 +253,11 @@ export async function refreshSessions(options: { quiet?: boolean } = {}): Promis
         );
     // Another computer's list is its own read: ask each connected machine again, too. The poll
     // (`startRunStatePoll`) reads this computer's engine only: a machine reports its own turns.
-    if (!options.quiet) void refreshMachineThreads();
+    if (
+      !options.quiet ||
+      Object.values(get().threads).some((t) => isRemoteThread(t.id) && (isRunning(t) || t.permissions.length))
+    )
+      void refreshMachineThreads();
     // A thread the engine does not list yet stays while the app keeps it; one it names now (or
     // one whose keep expired) needs nothing kept.
     const listed = new Set(all.map((x) => x.id));
@@ -282,7 +287,7 @@ export async function refreshSessions(options: { quiet?: boolean } = {}): Promis
     // the whole list, so it prunes nothing: the rows of the rest are still there.
     if (!capped) pruneSidebarOrder(get().sessions.map((x) => x.id));
     // The window's run flags give way to the engine's list where they have drifted (issue 3652).
-    reconcileRunState(all);
+    reconcileRunState(all, capturedThreads);
     // A link still Working beside a thread the engine says is idle is settled (issue 3541).
     reconcileLinks();
   } catch (error) {

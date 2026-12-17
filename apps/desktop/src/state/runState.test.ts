@@ -15,9 +15,14 @@ const old = NOW - DRIFT_GRACE_MS - 1;
 describe("reconcileRuns", () => {
   test("a running turn the engine calls idle is settled on the second read, not the first", () => {
     const local = [{ id: "a", running: true, startedAt: old }];
-    const first = reconcileRuns(local, [{ id: "a", status: "idle" }], noDrift, NOW);
+    const first = reconcileRuns(local, [{ id: "a", status: "idle", execution: "idle" }], noDrift, NOW);
     expect(first.settle).toEqual([]);
-    const second = reconcileRuns(local, [{ id: "a", status: "done" }], first.reads, NOW + 5_000);
+    const second = reconcileRuns(
+      local,
+      [{ id: "a", status: "done", execution: "idle" }],
+      first.reads,
+      NOW + 5_000,
+    );
     expect(second.settle).toEqual(["a"]);
   });
 
@@ -25,7 +30,7 @@ describe("reconcileRuns", () => {
     const local = [{ id: "a", running: true, startedAt: NOW - 1_000 }];
     let reads = noDrift;
     for (let i = 0; i < 4; i++) {
-      const result = reconcileRuns(local, [{ id: "a", status: "idle" }], reads, NOW);
+      const result = reconcileRuns(local, [{ id: "a", status: "idle", execution: "idle" }], reads, NOW);
       expect(result.settle).toEqual([]);
       reads = result.reads;
     }
@@ -33,17 +38,17 @@ describe("reconcileRuns", () => {
 
   test("a turn with no recorded start counts as old", () => {
     const local = [{ id: "a", running: true }];
-    const first = reconcileRuns(local, [{ id: "a", status: "review" }], noDrift, NOW);
-    const second = reconcileRuns(local, [{ id: "a", status: "review" }], first.reads, NOW);
+    const first = reconcileRuns(local, [{ id: "a", status: "review", execution: "idle" }], noDrift, NOW);
+    const second = reconcileRuns(local, [{ id: "a", status: "review", execution: "idle" }], first.reads, NOW);
     expect(second.settle).toEqual(["a"]);
   });
 
   test("one read that agrees again clears the count", () => {
     const local = [{ id: "a", running: true, startedAt: old }];
-    const first = reconcileRuns(local, [{ id: "a", status: "idle" }], noDrift, NOW);
+    const first = reconcileRuns(local, [{ id: "a", status: "idle", execution: "idle" }], noDrift, NOW);
     const agreed = reconcileRuns(local, [{ id: "a", status: "running" }], first.reads, NOW);
     expect(agreed.reads.stale).toEqual({});
-    const again = reconcileRuns(local, [{ id: "a", status: "idle" }], agreed.reads, NOW);
+    const again = reconcileRuns(local, [{ id: "a", status: "idle", execution: "idle" }], agreed.reads, NOW);
     expect(again.settle).toEqual([]);
   });
 
@@ -68,7 +73,7 @@ describe("reconcileRuns", () => {
     const local = [{ id: "a", running: false }];
     const one = reconcileRuns(local, [{ id: "a", status: "running" }], noDrift, NOW);
     const two = reconcileRuns(local, [{ id: "a", status: "running" }], one.reads, NOW);
-    const over = reconcileRuns(local, [{ id: "a", status: "idle" }], two.reads, NOW);
+    const over = reconcileRuns(local, [{ id: "a", status: "idle", execution: "idle" }], two.reads, NOW);
     expect(over.adopt).toEqual([]);
     expect(over.reads.missed).toEqual({});
   });
@@ -85,7 +90,7 @@ describe("reconcileRuns", () => {
 
   test("a thread that drops out of the list loses its count", () => {
     const local = [{ id: "a", running: true, startedAt: old }];
-    const first = reconcileRuns(local, [{ id: "a", status: "idle" }], noDrift, NOW);
+    const first = reconcileRuns(local, [{ id: "a", status: "idle", execution: "idle" }], noDrift, NOW);
     const gone = reconcileRuns(local, [], first.reads, NOW);
     expect(gone.reads).toEqual(noDrift);
   });

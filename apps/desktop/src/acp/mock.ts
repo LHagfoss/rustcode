@@ -98,6 +98,7 @@ export class MockEngine {
   private running = new Map<string, { cancelled: boolean; steers: string[] }>();
   private nextRpcId = 1000;
   private waiting = new Map<number, (result: JsonObject) => void>();
+  private waitingPermissions = new Map<number, string>();
   private counter = 0;
   private loops = new MockLoops();
   private memory = new MockMemory();
@@ -501,6 +502,8 @@ export class MockEngine {
   /** Ask the client something and wait for its answer. */
   private ask(method: string, params: JsonObject): Promise<JsonObject> {
     const id = this.nextRpcId++;
+    const sessionId = str(params.sessionId);
+    if (method === "session/request_permission" && sessionId) this.waitingPermissions.set(id, sessionId);
     return new Promise((resolve) => {
       this.waiting.set(id, resolve);
       this.send({ id, method, params });
@@ -520,6 +523,7 @@ export class MockEngine {
       if (typeof id === "number") {
         const waiter = this.waiting.get(id);
         this.waiting.delete(id);
+        this.waitingPermissions.delete(id);
         waiter?.(obj(message.result) ?? {});
       }
       return;
@@ -659,6 +663,11 @@ export class MockEngine {
                 model: t.model,
                 rustcode: {
                   harness: { id: t.harness },
+                  execution: [...this.waitingPermissions.values()].includes(t.id)
+                    ? "needs_input"
+                    : this.running.has(t.id)
+                      ? "running"
+                      : "idle",
                   ...(t.account ? { account: t.account } : {}),
                   ...(t.status ? { status: t.status } : {}),
                   ...(t.pinned ? { pinned: true } : {}),
