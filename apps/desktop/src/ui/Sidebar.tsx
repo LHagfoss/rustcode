@@ -115,7 +115,6 @@ import { AlarmClock, CircleCheck, CircleDashed, FolderPlus, PanelLeft } from "./
 import { ProjectHeader } from "./ProjectHeader";
 import { ClusterButton, cx, Pill, Tooltip } from "./primitives";
 import { countOpenPulls } from "./projectPullCount";
-import { SidebarBackdrop, useSidebarBanner } from "./SidebarBackdrop";
 import {
   BranchRows,
   MAX_BRANCH_ROWS,
@@ -357,7 +356,6 @@ export function Sidebar() {
   // The toolbar over the list (ui/SidebarToolbar.tsx), the order it chose, and when an idle
   // thread settles on its own (Settings › Appearance).
   const [toolbarOn] = usePref(PREF.toolbar, true);
-  const banner = useSidebarBanner(settingsOpen);
   const [sort] = useSidebarSort();
   const [settleDays] = usePref<number>(PREF.settleAfterDays, SETTLE_AFTER_DEFAULT_DAYS);
   const settleMs = settleAfterMs(settleAfterDays(settleDays));
@@ -1210,28 +1208,17 @@ export function Sidebar() {
           </div>
         )}
         {/* macOS puts the control after its lights; other platforms leave a drag gap. */}
-        {banner && <SidebarBackdrop src={banner} />}
-        <TitlebarRow className={cx("relative mt-2 pr-3", banner && "mb-4")}>
-          {banner && (
-            <span
-              aria-hidden
-              className="pointer-events-none ml-4 truncate font-semibold text-body tracking-tight"
-              style={{ color: "var(--rc-knob)" }}
-            >
-              Rust<span className="font-medium opacity-80">Code</span>
-            </span>
-          )}
-          <div className={mac || banner ? "ml-auto shrink-0" : "contents"}>
+        <TitlebarRow className="mt-2 pr-3">
+          <div className={mac ? "ml-auto shrink-0" : "contents"}>
             <ClusterButton
               size="lg"
-              className={banner ? "bg-surface text-fg" : undefined}
               label={hidden ? "Pin sidebar open" : "Hide sidebar"}
               tooltip={`${hidden ? "Pin sidebar open" : "Hide sidebar"} (${toggleKey})`}
               onClick={toggleSidebar}
             >
               <PanelLeft size={18} />
             </ClusterButton>
-            {!mac && !banner && <div data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />}
+            {!mac && <div data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />}
           </div>
         </TitlebarRow>
         <div className="relative flex min-h-0 flex-1 flex-col">
@@ -1282,7 +1269,7 @@ export function Sidebar() {
             >
               <div className="relative flex min-h-full flex-col">
                 <GlideHighlight clip radius={SIDEBAR_ROW_RADIUS} />
-                {listing && <ThreadRowsSkeleton />}
+                {listing && <ThreadRowsSkeleton compact={compact} />}
                 {search.results && (
                   <section
                     aria-label="Search results"

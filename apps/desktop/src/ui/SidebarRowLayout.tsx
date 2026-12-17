@@ -30,20 +30,20 @@ import {
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { ProjectMark } from "./ProjectMark";
 import { cx, Skeleton, Tooltip } from "./primitives";
-import { nestInset, railX, rowPad, SIDEBAR_RAIL } from "./sidebarRowStyle";
+import { nestInset, railX, rowPad, SIDEBAR_RAIL, SIDEBAR_TEXT_X } from "./sidebarRowStyle";
 
-/** A detailed row reserves two lines for its title and one for metadata. */
-export const ROW_HEIGHT = 70;
+/** A detailed row has a title line and a metadata line. */
+const rowHeight = (compact: boolean) => rowPad(compact) * 2 + (compact ? 20 : 38);
 
 /** The room a row's hover buttons need: Unpin when pinned, then Wake or Unsettle alone, or Snooze and Settle. */
 export function rowActionRoom({ pinned, canSnooze }: { pinned: boolean; canSnooze: boolean }): string {
-  if (!canSnooze) return pinned ? "min-w-12" : "min-w-7";
+  if (!canSnooze) return pinned ? "min-w-12" : "min-w-8";
   return pinned ? "min-w-18" : "min-w-12";
 }
 
 /**
  * Where a row's hover buttons sit: over the end of its first line, whose marks and status fade out
- * under them. That end always has their room, so nothing in the row moves as they come and go.
+ * under them. The title yields space to the buttons on hover.
  */
 export function RowActions({ compact, children }: { compact?: boolean; children: ReactNode }) {
   return (
@@ -213,7 +213,7 @@ export function RowMachine({ hostId, unsynced }: { hostId?: string; unsynced?: b
 }
 
 const STATUS_SLOT =
-  "flex min-w-7 shrink-0 items-center justify-end gap-1 whitespace-nowrap text-sub text-fg-muted tabular";
+  "flex min-w-8 shrink-0 items-center justify-end gap-1 whitespace-nowrap text-sub text-fg-muted tabular";
 
 export function RowLayout({
   variant,
@@ -260,26 +260,29 @@ export function RowLayout({
 
   return (
     <span
-      className="relative flex w-full items-start gap-2 px-2"
-      style={{ paddingBlock: rowPad(compact), paddingLeft: nestInset(depth) + 8 }}
+      className="relative flex w-full items-start gap-2 pr-2"
+      style={{
+        paddingBlock: rowPad(compact),
+        paddingLeft: nestInset(depth) + (variant === "folder" ? SIDEBAR_TEXT_X : 8),
+      }}
     >
       {parent && (
         <span
           aria-hidden
           className={cx(SIDEBAR_RAIL, "bottom-0")}
-          style={{ left: railX(depth), top: rowPad(compact) + (detailed ? 58 : 20) }}
+          style={{ left: railX(depth), top: rowPad(compact) + (detailed ? 38 : 20) }}
         />
       )}
       <span className="min-w-0 flex-1">
-        <span className={cx("flex min-w-0 gap-1.5", detailed ? "h-10 items-start" : "h-5 items-center")}>
-          {detailed && (
+        <span className="flex h-5 min-w-0 items-center gap-2">
+          {(variant === "card" || variant === "slim") && (
             <span
               className={cx(
                 "flex h-5 shrink-0 items-center",
                 dim && "opacity-50 grayscale group-hover:opacity-100 group-hover:grayscale-0",
               )}
             >
-              <ProjectMark name={project} size={14} radius="rounded-inline" />
+              <ProjectMark name={project} size={16} radius="rounded-inline" />
             </span>
           )}
           {title}
@@ -287,17 +290,10 @@ export function RowLayout({
           <span
             className={cx(
               "ml-auto flex h-5 shrink-0 items-center justify-end gap-1.5 transition-opacity duration-120",
-              actionRoom,
+              acting && actionRoom,
               acting && "opacity-0",
             )}
           >
-            {variant === "slim" && (
-              <span
-                className={cx(dim && "opacity-50 grayscale group-hover:opacity-100 group-hover:grayscale-0")}
-              >
-                <ProjectMark name={project} size={14} radius="rounded-inline" />
-              </span>
-            )}
             {!detailed && end}
             <span className={STATUS_SLOT}>{status}</span>
           </span>
@@ -353,14 +349,18 @@ export const ROW_BUTTON =
 
 /** Where the thread list will be: a section's label, then rows at a thread row's height. */
 const SKELETON_ROWS = [72, 56, 84, 64, 48, 76, 60];
-export function ThreadRowsSkeleton() {
+export function ThreadRowsSkeleton({ compact }: { compact: boolean }) {
   return (
     <div className="flex flex-col pt-1" role="status" aria-label="Loading threads">
       <Skeleton className="mx-2 mt-2 mb-3 h-2.5 w-16" />
       {SKELETON_ROWS.map((w, i) => (
-        <div key={i} className="flex flex-col justify-center gap-2 pr-2 pl-9" style={{ height: ROW_HEIGHT }}>
+        <div
+          key={i}
+          className="flex flex-col justify-center gap-2 pr-2 pl-9"
+          style={{ height: rowHeight(compact) }}
+        >
           <Skeleton className="h-3" style={{ width: `${w}%` }} />
-          <Skeleton className="h-2" style={{ width: `${Math.round(w * 0.45)}%` }} />
+          {!compact && <Skeleton className="h-2" style={{ width: `${Math.round(w * 0.45)}%` }} />}
         </div>
       ))}
     </div>

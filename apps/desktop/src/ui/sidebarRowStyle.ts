@@ -44,7 +44,7 @@ export const railX = (depth: number) => (depth > 0 ? nestInset(depth) + 15 : 18)
 export const SIDEBAR_RAIL = "pointer-events-none absolute w-px bg-fg/15";
 
 /** The space over and under a thread row's lines, 20px for the first. */
-export const rowPad = (compact: boolean | undefined) => (compact ? 4 : 6);
+export const rowPad = (compact: boolean | undefined) => (compact ? 8 : 6);
 
 /**
  * How strong a row's title reads, the same in every list: a thread with something new, the open one
@@ -61,7 +61,7 @@ export function rowTitleTint({
 }): string {
   return cx(
     "min-w-0 flex-1",
-    nested || compact ? "truncate text-callout" : "line-clamp-2 break-words text-body leading-5",
+    nested || compact ? "truncate text-callout" : "truncate text-body leading-5",
     recedes ? "text-fg/90 group-hover:text-fg" : "font-medium text-fg",
   );
 }

@@ -881,14 +881,14 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   the chevron.
 - **Sidebar rows:** T3 Code's (MIT), in this app's colours (`ui/SidebarRowLayout.tsx`
   `RowLayout`, `state/sidebarRows.ts` `rowVariant`). Where a row is drawn picks its layout:
-  - A **card** in the flat list, Snoozed and Settled reserves two lines for the title
+  - A **card** in the flat list, Snoozed and Settled has a single-line title
     between the project mark and status. The footer shows the machine or branch on the left,
     with delegates, pull request and harness icon on the right. Hover for the full model.
-  - A **folder** row uses the same layout under its project header.
+  - A **folder** row aligns with the project name and omits the repeated mark.
   - An **outline** row sits under the thread that started it, joined by a rail
     (`ui/SidebarFolds.tsx`).
-  - A **slim** row keeps the project mark beside the status in the compact flat list and shelves.
-  Detailed rows are 70px high. Compact and nested rows keep just the title line at 28px.
+  - A **slim** row keeps the project mark before the title in the compact flat list and shelves.
+  Detailed rows are 50px high. Compact (default) and nested rows are 36px high. Long titles truncate.
   The status slot says one thing: the state by `rowStatus` as an icon and a word in its tone
   (`Working` with its clock, `Waiting`, `Approval`, `Input`, `Failed`, `Done` until the thread is
   opened, `Woke`, `Review`), else the hour a snoozed thread wakes, else its age. Hovering replaces the end of the title line

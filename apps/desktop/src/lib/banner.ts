@@ -211,7 +211,7 @@ export async function chooseBanner(): Promise<string | null> {
     if (typeof picked !== "string") return null;
     name = await shellCall<string>("banner_save", { source: picked, replacing: old || null });
   } else {
-    const data = await pickBannerImage();
+    const data = await pickInBrowser();
     if (!data) return null;
     write(DATA_KEY, data);
     name = BROWSER_NAME;
@@ -234,7 +234,7 @@ export async function removeBanner() {
   publish();
 }
 
-export function pickBannerImage(): Promise<string | null> {
+function pickInBrowser(): Promise<string | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
