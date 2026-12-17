@@ -92,6 +92,7 @@ pub(super) const THREADS: &[&str] = &[
     "_rustcode/session/todos",
     "_rustcode/session/show",
     "_rustcode/session/queuedPromptReceipt",
+    "_rustcode/session/followUpAnswer",
     "_rustcode/steer",
     "_rustcode/attachments/upload",
     "_rustcode/project/browse",

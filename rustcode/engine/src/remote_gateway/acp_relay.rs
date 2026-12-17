@@ -181,6 +181,7 @@ const EXACT_METHODS: &[&str] = &[
     "_rustcode/session/todos",
     "_rustcode/session/show",
     "_rustcode/session/queuedPromptReceipt",
+    "_rustcode/session/followUpAnswer",
     "_rustcode/steer",
     "_rustcode/harnesses",
     // A harness's models, listed by starting it briefly when it never ran
@@ -939,6 +940,7 @@ mod tests {
                 "_rustcode/session/todos",
                 "_rustcode/session/show",
                 "_rustcode/session/queuedPromptReceipt",
+                "_rustcode/session/followUpAnswer",
                 "_rustcode/steer",
                 "_rustcode/harnesses",
                 "_rustcode/harnesses/models",
@@ -1248,6 +1250,10 @@ mod tests {
         use super::super::access::{Access, needed};
         for (method, params) in [
             (
+                "_rustcode/session/followUpAnswer",
+                json!({"sessionId": "thread", "deliveryId": "delivery", "toolCallId": "question", "response": {}}),
+            ),
+            (
                 "_rustcode/session/queuedPromptReceipt",
                 json!({"sessionId": "thread", "deliveryId": "queued-1", "prepare": true}),
             ),
@@ -1267,6 +1273,7 @@ mod tests {
             let frame = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
             assert_eq!(needed(method), Access::Threads, "{method}");
             assert!(remote_frame_refusal(Access::Threads, &frame, method).is_none());
+            assert!(remote_frame_refusal(Access::Read, &frame, method).is_some());
             assert!(matches!(
                 evaluate_inbound_value(Access::Threads, &PendingRequests::default(), frame),
                 InboundDecision::Forward(_)
