@@ -143,6 +143,9 @@ async fn fleet_accepts_the_actual_store_report_with_missing_costs() {
         ('thread-a', '2026-11-20T12:00:00Z', 'pi', 'completed', 0.5);",
         )
         .unwrap();
+    connection
+        .execute_batch("UPDATE turns SET input_tokens=12, output_tokens=0 WHERE harness='codex'")
+        .unwrap();
     let report = usage_at(&path, None, GroupBy::Harness, None).unwrap();
     let mut answer =
         json!({"machines":[{"id":"local", "current":true, "stats":{"coverage":"included"}}]});
@@ -157,6 +160,14 @@ async fn fleet_accepts_the_actual_store_report_with_missing_costs() {
     })
     .await;
     assert_eq!(answer["fleet_usage"]["included"], 1);
+    let fleet = &answer["fleet_usage"];
+    assert_eq!(fleet["input_tokens"], 24);
+    assert_eq!(fleet["output_tokens"], 0);
+    assert!(fleet["cached_tokens"].is_null());
+    assert_eq!(fleet["counter_machines"]["cached_tokens"], 0);
+    assert_eq!(fleet["counter_machines"]["input_tokens"], 1);
+    assert_eq!(fleet["turns_without_input_tokens"], 1);
+    assert_eq!(fleet["turns_without_cost"], 1);
     assert_eq!(answer["fleet_usage"]["turns"].as_f64(), Some(3.0));
     assert_eq!(
         answer["fleet_usage"]["reported_cost_usd"].as_f64(),
@@ -218,4 +229,37 @@ async fn fleet_reads_use_the_scoped_paired_route_for_allowed_denied_and_revoked_
     assert_eq!(answer["machines"][2]["usage"]["coverage"], "unavailable");
     assert_eq!(answer["fleet_usage"]["included"], 1);
     assert_eq!(answer["fleet_usage"]["turns"].as_f64(), Some(3.0));
+}
+
+#[tokio::test]
+async fn fleet_counters_exclude_missing_or_inconsistent_fields_independently() {
+    let mut answer = machines();
+    collect_with(&mut answer, true, false, |id| async move {
+        let mut response = report(2, None);
+        if id == "offline" {
+            return response;
+        }
+        let mut body: Value = serde_json::from_str(&response.content).unwrap();
+        let input = if id == "local" { 5 } else { 8 };
+        body["rows"][0]["input_tokens"] = json!(input);
+        body["totals"]["input_tokens"] = if id == "denied" {
+            json!(99)
+        } else {
+            json!(input)
+        };
+        for key in ["turns_without_input_tokens", "output_tokens"] {
+            body["rows"][0][key] = json!(3);
+            body["totals"][key] = json!(3);
+        }
+        response.content = body.to_string();
+        response
+    })
+    .await;
+    let fleet = &answer["fleet_usage"];
+    assert_eq!(fleet["included"], 4);
+    assert_eq!(fleet["input_tokens"], 13);
+    assert_eq!(fleet["counter_machines"]["input_tokens"], 2);
+    assert_eq!(fleet["output_tokens"], 9);
+    assert!(fleet["turns_without_input_tokens"].is_null());
+    assert!(answer["machines"][3]["usage"]["input_tokens"].is_null());
 }
