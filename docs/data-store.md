@@ -392,6 +392,15 @@ may track the same PR. Export saves this view as CSV or JSON with coverage,
 truncation and the selected period. A missing cost stays blank in CSV and
 null in JSON. Summary and Tokens keep their combined comparison export.
 
+Use **Copy SQL** in Delivery or Account quota to run the same filter with
+`rc data query` or MCP `query_data` on each selected machine (limit 1,000).
+Delivery includes the selected tag and counts closed attempts alongside
+merges. Input, output, summed turn milliseconds and reported USD each require
+complete coverage independently. Summed durations can overlap. Account quota
+uses the period but ignores task tags because other tasks and external clients
+can share the same pool. Use Summary for versioned API estimates across turns
+in the period, which can include threads outside the delivery cohort.
+
 For a narrower comparison, use `thread_delivery` with `rc data query` or MCP
 `query_data`. This example groups whole threads by first turn date, raw
 harness model and effort. It counts a merged PR as a delivery outcome.

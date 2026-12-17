@@ -158,7 +158,7 @@ export function ModelEffortComparison({
       }
       footer={
         isDelivery ? (
-          "Includes threads started in this period with one merged or closed PR, one linked thread per PR and a consistent harness, model and effort. Cost per merge includes closed attempts and requires all turns to report cost. Harness cost may differ from billed spend. Rate limits count recorded errors. Machines are shown separately."
+          "Includes threads started in this period with one merged or closed PR, one linked thread per PR and a consistent harness, model and effort. Totals include closed attempts. A dash means some turns lack that reading. Turn time adds durations even when work overlaps. Harness cost may differ from billed spend. Rate limits count recorded errors. Machines are shown separately."
         ) : (
           <>
             {breakdown && (
