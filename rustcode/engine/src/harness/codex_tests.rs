@@ -1984,3 +1984,15 @@ async fn dismissal_queued_before_completion_is_not_reopened() {
     task.await.unwrap();
     assert!(lock(&state).pending_async_questions.is_empty());
 }
+
+#[test]
+fn missing_session_counters_stay_unknown_beside_reported_zero() {
+    let update =
+        usage_for(&json!({"tokenUsage":{"last":{"inputTokens":12},"total":{"outputTokens":0}}}))
+            .unwrap();
+    let value = serde_json::to_value(update).unwrap();
+    let totals = crate::data_store::totals(&value).unwrap();
+    assert_eq!(totals.output, Some(0));
+    assert_eq!(totals.input, None);
+    assert_eq!(totals.cached, None);
+}

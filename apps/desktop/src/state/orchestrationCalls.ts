@@ -134,6 +134,7 @@ export type Call =
       tool: "update_session";
       target?: string;
       title?: string;
+      requestedByUser?: boolean;
       pinned?: boolean;
       unread?: boolean;
       status?: SessionStatusChoice;
@@ -773,6 +774,7 @@ export function parseCall(params: JsonObject): Call | Failure {
         tool: "update_session",
         target: sessionReference(args.session_id),
         title,
+        requestedByUser: args.requested_by_user === true,
         pinned,
         unread,
         status: status as SessionStatusChoice | undefined,

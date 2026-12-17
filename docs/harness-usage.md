@@ -22,9 +22,9 @@ it.
 | Harness | Where the numbers come from | `input` counts | `cached_read` | `cache_write` | `reasoning` | `cost_usd` |
 | --- | --- | --- | --- | --- | --- | --- |
 | `rustcode` (this app's own network harness) | the provider's `usage` on each answer, normalized into one prompt total | uncached input **+ cache reads + cache writes** | reported | reported | reported when the provider splits it out of `completion_tokens` | only when the provider sends a USD amount |
-| `codex` | Codex's `tokenUsage.total` | uncached input **+ cache reads** | reported | none: Codex has no such counter | not read | never |
+| `codex` | Codex's `tokenUsage.total` (missing counters stay unknown) | uncached input **+ cache reads** | reported | none: Codex has no such counter | not read | never |
 | `claude-code` | the harness's own session log, one `message.usage` per assistant line, deduplicated by `message.id` | uncached input only | reported | reported | not in the log | `costUSD` when the log carries it |
-| `pi` | the harness's own session log, one `usage` per response | uncached input only | reported | reported | not in the log | `cost.total` when the log carries it |
+| `pi` | the harness's own session log, one `usage` per response, deduplicated by nonempty entry ID within the file | uncached input only | reported | reported | not in the log | `cost.total` when the log carries it |
 | `antigravity` | the agent's `usage` on its `session/prompt` answer | uncached input only: its turns often cache more than their whole input | reported when sent | reported when sent | not read | never |
 | `gemini-cli`, `opencode` | the agent's `usage` on its `session/prompt` answer | unverified: the agent passes its provider's counters through and does not say | reported when sent | reported when sent | not read | never |
 | any other ACP agent | the same | unverified | reported when sent | reported when sent | not read | never |
@@ -69,7 +69,7 @@ priced as the closest version of its tier.
 group that are never merged:
 
 - `cost_usd` — what the harnesses themselves reported, blank (`"unknown"`)
-  when they reported none. This is the only figure that is a fact about a bill.
+  when they reported none. This amount alone does not establish a billed charge.
 - `estimated_api_equivalent_usd` — the catalog's rates applied to the
   normalized counters, per turn, so a tier is chosen on that turn's prompt
   rather than on a group's total. `"unknown"` with `unpriced_models` naming

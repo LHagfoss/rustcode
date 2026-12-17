@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseUsageReport } from "../acp/rustcode";
+import { mergeUsageReports } from "./fleetUsage";
 import { comparisonCsv, comparisonExport } from "./statisticsExport";
 
 const report = parseUsageReport({
@@ -98,4 +99,43 @@ describe("model comparison export", () => {
     expect(csv).toContain("11:59:30.000Z");
     expect(csv).not.toContain("secret");
   });
+});
+
+test("comparison groups keep each source and pair prices by label across reordered rows", () => {
+  for (const group of ["project", "account", "machine"]) {
+    const read = parseUsageReport({
+      group_by: group,
+      rows: [
+        { [group]: "work", turns: 1 },
+        { [group]: "", turns: 1 },
+      ],
+      tokens: {
+        rows: [
+          { [group]: "", estimated_api_equivalent_usd: 0 },
+          { [group]: "work", estimated_api_equivalent_usd: 2 },
+        ],
+      },
+    });
+    const merged = mergeUsageReports([
+      { host: "", report: read },
+      { host: "peer", report: read },
+    ]);
+    const result = comparisonExport(merged, {
+      period: "all",
+      scope: "all",
+      coverage: null,
+      utcOffsetMinutes: 0,
+      exportedAt: "2026-01-01",
+    });
+    expect(result.view).toBe(group);
+    expect(result.rows.map((r) => [r.source_machine, r.group_label, r.estimated_api_equivalent_usd])).toEqual(
+      [
+        ["This computer", "work", 2],
+        ["This computer", null, 0],
+        ["peer", "work", 2],
+        ["peer", null, 0],
+      ],
+    );
+    expect(comparisonCsv(result)).toContain("work,peer");
+  }
 });

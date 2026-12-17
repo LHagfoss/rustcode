@@ -409,6 +409,14 @@ export function mockUsage(threads: MockThread[], groupBy: string, since?: string
     let key: string;
     let keys: JsonObject;
     switch (groupBy) {
+      case "account":
+        key = index % 2 ? "Personal" : "Work";
+        keys = { account: key };
+        break;
+      case "machine":
+        key = "Laptop";
+        keys = { machine: key };
+        break;
       case "model_effort":
         key = JSON.stringify([thread.harness, thread.model, thread.effort]);
         keys = { harness: thread.harness, model: thread.model, effort: thread.effort };

@@ -379,7 +379,7 @@
 7 apps/desktop/src/state/schedule.test.ts
 8 apps/desktop/src/state/schedule.ts
 12 apps/desktop/src/state/scheduledSends.ts
-36 apps/desktop/src/state/sendActions.ts
+35 apps/desktop/src/state/sendActions.ts
 19 apps/desktop/src/state/sessionSync.ts
 3 apps/desktop/src/state/settingsActions.ts
 10 apps/desktop/src/state/settingsAttention.ts
@@ -939,7 +939,7 @@
 22 rustcode/engine/src/network/verification.rs
 32 rustcode/engine/src/orchestration.rs
 2 rustcode/engine/src/orchestration/ask_user.rs
-31 rustcode/engine/src/orchestration/local.rs
+29 rustcode/engine/src/orchestration/local.rs
 2 rustcode/engine/src/orchestration/local_merge.rs
 33 rustcode/engine/src/orchestration/local_threads.rs
 1 rustcode/engine/src/orchestration/local_threads/configure.rs
@@ -949,7 +949,7 @@
 4 rustcode/engine/src/orchestration/local_threads/resolve.rs
 11 rustcode/engine/src/orchestration/local_threads/tests.rs
 3 rustcode/engine/src/orchestration/mcp_names.rs
-79 rustcode/engine/src/orchestration/mcp_server.rs
+77 rustcode/engine/src/orchestration/mcp_server.rs
 33 rustcode/engine/src/orchestration/outside.rs
 25 rustcode/engine/src/orchestration/outside_http.rs
 40 rustcode/engine/src/orchestration/outside_http_interop.rs

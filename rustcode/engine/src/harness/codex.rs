@@ -1396,7 +1396,6 @@ fn usage_for(params: &Value) -> Option<UsageUpdate> {
             .get(breakdown)
             .and_then(|breakdown| breakdown.get(field))
             .and_then(Value::as_u64)
-            .unwrap_or(0)
     };
     let size = usage
         .get("modelContextWindow")
@@ -1414,7 +1413,7 @@ fn usage_for(params: &Value) -> Option<UsageUpdate> {
             "cachedTokens": count("total", "cachedInputTokens"),
         }),
     );
-    Some(UsageUpdate::new(count("last", "inputTokens"), size).meta(meta))
+    Some(UsageUpdate::new(count("last", "inputTokens").unwrap_or(0), size).meta(meta))
 }
 
 /// The row for one completed `contextCompaction` item. Codex's own item id is

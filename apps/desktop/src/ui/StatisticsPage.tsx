@@ -54,6 +54,7 @@ import { HarnessIcon } from "./HarnessIcon";
 import { ChevronDown, ChevronRight, RefreshCw } from "./icons";
 import { ModelEffortComparison } from "./ModelEffortComparison";
 import { cx, Skeleton, Spinner, Tooltip } from "./primitives";
+import { QuotaComparison, useQuotaComparison } from "./QuotaComparison";
 import {
   ChartSkeleton,
   CostShare,
@@ -203,11 +204,14 @@ export function StatisticsPage() {
     { groupBy: "model" },
     { ...fleet, skip: tab !== "Activity" },
   );
+  const [showQuota, setShowQuota] = useState(false);
+  const quota = useQuotaComparison(hosts, range.since, offset, tab !== "Compare" || !showQuota);
+  const [grouping, setGrouping] = useState("model_effort");
   const comparison = useEngineData<UsageReport>(
     Method.dataUsage,
     (value) => ({ ...parseUsageReport(value), received: [{ host: "", at: Date.now() }] }),
     {
-      groupBy: "model_effort",
+      groupBy: grouping,
       sections: ["tokens"],
       utcOffsetMinutes: offset,
       ...(range.since ? { since: range.since } : {}),
@@ -329,6 +333,7 @@ export function StatisticsPage() {
         lifetime.reload(),
         models.reload(),
         comparison.reload(),
+        quota.reload(),
         delivery.reload(),
       ]);
     } finally {
@@ -552,6 +557,37 @@ export function StatisticsPage() {
         </div>
       </Tabs.Content>
       <Tabs.Content value="Compare">
+        <div className="mb-4 flex items-center gap-2 text-caption text-fg-muted">
+          Group by
+          <Select
+            label="Comparison grouping"
+            value={grouping}
+            options={[
+              { value: "model_effort", label: "Model and effort" },
+              { value: "account", label: "Account" },
+              { value: "project", label: "Project" },
+              { value: "machine", label: "Recorded machine" },
+            ]}
+            onChange={(value) => {
+              setGrouping(value);
+              if (metrics === "Delivery") setMetrics("Summary");
+            }}
+          />
+          <Action quiet size="sm" onClick={() => setShowQuota(!showQuota)}>
+            {showQuota ? "Hide quota" : "Show quota"}
+          </Action>
+        </div>
+        {showQuota && (
+          <div className="mb-4">
+            <QuotaComparison
+              result={quota}
+              names={machineNames}
+              paired={scopeMachines}
+              since={range.since}
+              offset={offset}
+            />
+          </div>
+        )}
         {comparison.data ? (
           <ModelEffortComparison
             delivery={delivery}
@@ -577,7 +613,7 @@ export function StatisticsPage() {
           <Loading error={comparison.error} onRetry={() => void comparison.reload()} />
         )}
         {comparison.data && comparison.error && (
-          <p className="text-caption text-warning">Could not refresh model comparison: {comparison.error}</p>
+          <p className="text-caption text-warning">Could not refresh comparison: {comparison.error}</p>
         )}
       </Tabs.Content>
       <Tabs.Content value="Activity">

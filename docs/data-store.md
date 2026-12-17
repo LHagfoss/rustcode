@@ -89,6 +89,17 @@ new turn in the interval. External activity, aliases and other machines
 can affect the account. Never assign the increase to those threads or sum
 across windows or machines that may share an allowance.
 
+In Settings › Statistics › Compare, **Show quota** reads the selected
+machines for the comparison period. Each row shows the latest and peak
+recorded percent for a harness, account, reported plan and window on one
+computer. The period uses the provider timestamp when available and store
+time otherwise. The latest reset belongs to the latest observation. A peak
+can precede a reset. Readings are snapshots and can miss the true peak.
+The panel has its own coverage, refresh timestamps and CSV and JSON exports
+because a machine can answer usage while lacking quota history. Exports
+include reported account labels. Shared windows can overlap and percentages
+cannot be assigned to a specific model. **Hide quota** closes the panel.
+
 In Quota history, choose **Plan details** on a window to enter a current
 plan name, billing period and price with a three-letter currency code.
 Blank means unknown. Zero is explicit. Mark the window independent or
@@ -1003,8 +1014,17 @@ an average over both means nothing.
 
 `group_by: "model_effort"` groups turns by harness, resolved model and recorded effort; an empty effort means it was not recorded. Pull requests cannot be attributed to one turn's effort, so delivery is not grouped this way.
 
-Settings › Statistics › Compare uses this grouping for the selected period and
-machine scope. It shows provider-reported input, output and cached input,
+Settings › Statistics › Compare defaults to this grouping. Use **Group by**
+to switch Summary and Tokens to account, project or recorded machine for
+the same period and machine scope. These match the corresponding
+`thread_usage` groups on each source computer. Identical labels on different
+computers stay separate. A single label on one computer can span harnesses.
+Recorded machine is turn metadata and may differ from the computer that
+answered. CSV and JSON include the selected label and source computer, so
+review account names and project paths before sharing. Switch back to
+**Model and effort** for Delivery.
+
+Compare shows provider-reported input, output and cached input,
 harness-reported cost, estimated API-equivalent value, summed turn time and
 turn counts. The estimate uses each machine's versioned catalog and normalized
 counters, shows the catalog source and date, and marks missing counters or
