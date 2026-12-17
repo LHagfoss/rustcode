@@ -159,7 +159,7 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
       }
       if (String(obj(params)?.sql ?? "").includes("quota_observations")) {
         const now = Math.floor(Date.now() / 1000);
-        return {
+        const history = {
           columns: [
             "id",
             "recorded_at",
@@ -212,6 +212,13 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
           ],
           truncated: false,
         };
+        if (String(obj(params)?.sql).includes("peak_percent"))
+          return {
+            ...history,
+            columns: [...history.columns, "peak_percent"],
+            rows: history.rows.slice(0, 2).map((row) => ({ ...row, peak_percent: row.id === 3 ? 87 : 0 })),
+          };
+        return history;
       }
       if (String(obj(params)?.sql ?? "").includes("operational_events")) {
         const at = (ago: number) => new Date(Date.now() - ago).toISOString();

@@ -25,6 +25,7 @@ interface Observation {
   plan?: string;
   window: string;
   used: number;
+  peak?: number;
   minutes?: number;
   resetsAt?: number;
 }
@@ -68,6 +69,7 @@ export function parseQuotaHistory(value: Json): History {
           plan: str(row?.plan),
           window,
           used,
+          peak: num(row?.peak_percent),
           minutes: num(row?.window_minutes),
           resetsAt: num(row?.resets_at),
         },
