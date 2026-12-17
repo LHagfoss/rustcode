@@ -101,8 +101,29 @@ Notes do not change provider observations, historical spend, exports,
 CLI or MCP results and are not synced to paired machines.
 
 Tokens and cost are `NULL` when a harness did not report them, and are never
-guessed. A cost is kept only when the harness reports it in USD; another
-currency is not converted. Timestamps are RFC 3339 in UTC. Migrations are numbered and recorded with their
+guessed. Only reported USD amounts feed `cost_usd`. Migration 26 preserves
+the latest cost reading received during each external harness turn in
+`turns.observed_cost_amount` and `observed_cost_currency`. The latter accepts
+three-letter currency labels or CREDITS. These are session readings.
+**Never sum them across turns.** A reading can repeat or reset after a
+restart. No conversion or invoice reconciliation is performed.
+
+`cost_usd_source` records the source of the current USD reading used for
+the turn delta. `usage_update` identifies an explicit USD usage update.
+`harness_log` identifies a log fallback, which can include a harness’s own
+pricing calculation. A non-USD update and a USD log reading can coexist.
+Neither establishes an actual debit. The source is blank in grouped turn
+reports and NULL in SQL when unknown, including for historical rows.
+Use `rc data query` or MCP `query_data` to inspect original readings.
+
+```sql
+SELECT thread_id, started_at, harness, observed_cost_amount,
+       observed_cost_currency, cost_usd, cost_usd_source
+FROM turns WHERE observed_cost_amount IS NOT NULL OR cost_usd IS NOT NULL
+ORDER BY started_at DESC LIMIT 50
+```
+
+Timestamps are RFC 3339 in UTC. Migrations are numbered and recorded with their
 names, like the thread index: a recorded name that does not match refuses to
 open instead of skipping a step.
 
