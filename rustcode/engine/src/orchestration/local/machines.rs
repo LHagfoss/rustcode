@@ -264,8 +264,8 @@ fn actionable(facts: &MachineFacts<'_>) -> Value {
         }),
         Listed::Paired => json!({
             "state": null,
-            "reason": "the RustCode app owns the connection, and this engine answers without it",
-            "needs": "the RustCode app attached to that machine, or a hub link",
+            "reason": "paired inventories can be requested directly; availability and permissions are unverified",
+            "needs": "for other remote actions, the RustCode app attached to that machine or a hub link",
         }),
     }
 }

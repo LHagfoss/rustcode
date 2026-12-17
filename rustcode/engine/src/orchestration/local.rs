@@ -28,7 +28,7 @@ use rustcode_core::ChatMessage;
 
 pub(super) mod inventory_route;
 pub(super) mod machines;
-pub(super) mod thread_reads;
+pub(crate) mod thread_reads;
 
 /// One `read_session` page, as the app pages it.
 const READ_BYTES: usize = 16 * 1024;
@@ -102,6 +102,14 @@ pub(crate) async fn answer_json_with_asker(
             super::outside_hub::forward_from_thread(session_id, name, args).await
         {
             return forwarded;
+        }
+        if let Some(answer) = super::direct_inventory::forward(name, args, cancel).await {
+            return serde_json::from_str(&answer.content).unwrap_or_else(|_| {
+                error(
+                    "unavailable",
+                    "The paired machine returned an invalid answer",
+                )
+            });
         }
     }
     if name == super::START_SESSION {
@@ -1151,7 +1159,7 @@ async fn list_machines(args: &Value) -> Value {
         "current": LOCAL_MACHINE_ID,
         "machines": machines,
         "probed": true,
-        "note": "The RustCode app is not attached: paired machines come from machines.json, and each route was tested now with a TCP connect. reachable means its gateway answers; acting on a remote machine needs the RustCode app attached or a hub link.",
+        "note": "The RustCode app is not attached: paired machines come from machines.json, and each route was tested now with a TCP connect. reachable means its gateway answers; paired project, harness and thread inventories can be requested directly, while other remote actions need the app or a hub link.",
     });
     add_peers(&mut answer, fleet, &host_id, now, with_stats);
     super::outside_hub::with_members_value(&mut answer).await;

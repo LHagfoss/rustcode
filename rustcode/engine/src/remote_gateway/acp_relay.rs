@@ -201,6 +201,7 @@ const EXACT_METHODS: &[&str] = &[
     // version 16): search, one thread's recorded activity, a project's git
     // facts and a clone, and the worktrees' git state.
     "_rustcode/threads/search",
+    "_rustcode/paired/thread_inventory",
     "_rustcode/data/activity",
     "_rustcode/project/read",
     "_rustcode/project/clone",
@@ -924,6 +925,7 @@ mod tests {
                 "_rustcode/config/files/put",
                 "_rustcode/config/files/prune",
                 "_rustcode/threads/search",
+                "_rustcode/paired/thread_inventory",
                 "_rustcode/data/activity",
                 "_rustcode/project/read",
                 "_rustcode/project/clone",
@@ -1000,6 +1002,7 @@ mod tests {
             "_rustcode/capabilities/mcp/restart",
             "_rustcode/capabilities/mcp/logout",
             "_rustcode/threads/search",
+            "_rustcode/paired/thread_inventory",
             "_rustcode/data/activity",
             "_rustcode/project/read",
             "_rustcode/project/clone",

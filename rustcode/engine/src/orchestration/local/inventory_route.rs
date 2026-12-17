@@ -57,12 +57,14 @@ pub(crate) fn describe(answer: &mut Value) {
             "offline"
         } else if row.get("hub").is_some() {
             "hub_unavailable"
+        } else if row["registration"]["state"] == "paired" {
+            "paired_permission_unverified"
         } else {
             "no_route"
         });
     }
     answer["inventory_note"] = json!(
-        "Pass selector as machine to list_threads. Unique names and display names also work. Capacity is sampled activity only. A hub link still requires permission to read inventory."
+        "Pass selector as machine to list_threads. Unique names and display names also work. Capacity is sampled activity only. Hub and paired routes require permission to read inventory."
     );
 }
 
@@ -78,11 +80,8 @@ pub(crate) async fn route(
     if selector.eq_ignore_ascii_case(LOCAL_MACHINE_ID) || selector == own && !own.is_empty() {
         return None;
     }
-    let members = if HubConfig::load(dir).hub {
-        Members::new(dir).list()
-    } else {
-        Vec::new()
-    };
+    let hub_enabled = HubConfig::load(dir).hub;
+    let members = Members::new(dir).list();
     let mut names = std::collections::BTreeSet::new();
     let mut exact = false;
     let mut consider = |id: &str, name: &str| {
@@ -97,10 +96,11 @@ pub(crate) async fn route(
     for peer in crate::fleet::Fleet::load(dir).entries {
         consider(&peer.host_id, &peer.name);
     }
-    for machine in saved(dir).machines {
+    let paired = saved(dir);
+    for machine in &paired.machines {
         consider(&machine.host_id, &machine.name);
-        if let Some(display) = machine.display_name {
-            consider(&machine.host_id, &display);
+        if let Some(display) = &machine.display_name {
+            consider(&machine.host_id, display);
         }
     }
     for member in &members {
@@ -121,7 +121,17 @@ pub(crate) async fn route(
         return Some(invalid());
     };
     if !members.iter().any(|member| member.host_id == id) {
-        return Some(no_route());
+        return if paired.machines.iter().any(|machine| machine.host_id == id) {
+            None
+        } else {
+            Some(no_route())
+        };
+    }
+    if !hub_enabled {
+        return Some(failure(
+            "HUB_UNAVAILABLE",
+            "This machine is a remembered hub member, but the hub is disabled. Enable the hub and its gateway before retrying.",
+        ));
     }
     let mut arguments = args.clone();
     let Some(fields) = arguments.as_object_mut() else {
@@ -188,5 +198,79 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn discovery_describes_paired_inventory_without_claiming_permission() {
+        let mut answer = json!({"machines":[
+            {"id":"local", "current":true},
+            {"id":"paired", "registration":{"state":"paired"}},
+            {"id":"hub", "registration":{"state":"paired"}, "hub":{"linked":false}},
+            {"id":"fleet", "registration":{"state":"listed_elsewhere"}}
+        ]});
+        describe(&mut answer);
+        assert_eq!(answer["machines"][0]["inventory"], "local");
+        assert_eq!(
+            answer["machines"][1]["inventory"],
+            "paired_permission_unverified"
+        );
+        assert_eq!(answer["machines"][2]["inventory"], "offline");
+        assert_eq!(answer["machines"][3]["inventory"], "no_route");
+    }
+
+    #[tokio::test]
+    async fn paired_route_is_available_only_for_nonmembers() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut registry = rustcode_client::MachineRegistry::load(dir.path()).unwrap();
+        registry
+            .insert(rustcode_client::Machine::new(
+                "peer-id",
+                "Laptop",
+                "macos",
+                "device-id",
+                rustcode_client::Route::new("127.0.0.1:17879"),
+                chrono::Utc::now(),
+            ))
+            .unwrap();
+        let args = json!({"machine":"Laptop"});
+        let direct = route(dir.path(), "Laptop", &args, false, async |_, _| {
+            panic!("a nonmember must use the paired route")
+        })
+        .await;
+        assert!(direct.is_none());
+
+        HubConfig {
+            hub: true,
+            ..Default::default()
+        }
+        .save(dir.path())
+        .unwrap();
+        crate::daemon::private_files::publish_private_json(
+            &dir.path().join("remote/hub-members.json"),
+            &json!([{"host_id":"peer-id", "name":"Laptop", "access":"read_only", "last_seen_at":chrono::Utc::now()}]),
+        ).unwrap();
+        HubConfig::default().save(dir.path()).unwrap();
+        let disabled = route(dir.path(), "Laptop", &args, false, async |_, _| {
+            panic!("a remembered member must not bypass a disabled hub")
+        })
+        .await
+        .expect("remembered hub members never use the paired route");
+        assert!(disabled.content.contains("HUB_UNAVAILABLE"));
+        HubConfig {
+            hub: true,
+            ..Default::default()
+        }
+        .save(dir.path())
+        .unwrap();
+        for code in ["PERMISSION_DENIED", "MACHINE_OFFLINE"] {
+            let answer = route(dir.path(), "Laptop", &args, false, async |id, _| {
+                assert_eq!(id, "peer-id");
+                Some(failure(code, "hub refused"))
+            })
+            .await
+            .expect("remembered hub members never fall through to direct access");
+            assert!(!answer.success);
+            assert!(answer.content.contains(code));
+        }
     }
 }
