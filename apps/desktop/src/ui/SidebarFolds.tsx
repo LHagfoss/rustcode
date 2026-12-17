@@ -7,8 +7,8 @@ import { HiddenDot } from "./ProjectHeader";
 import { cx } from "./primitives";
 import {
   nestInset,
+  ROW_PAD,
   railX,
-  rowPad,
   SIDEBAR_MARK_COLUMN,
   SIDEBAR_RAIL,
   SIDEBAR_ROW_RADIUS,
@@ -95,7 +95,7 @@ export const ROW_GAP = 2;
 /** How round the hook's corner is. */
 const HOOK_RADIUS = 6;
 /** From a nested row's top, always one compact line, to the middle of its title. */
-const TITLE_MIDDLE = rowPad(true) + 10;
+const TITLE_MIDDLE = ROW_PAD + 10;
 
 /**
  * The lines beside one nested row: a hook from its parent's rail into the row, ending where the

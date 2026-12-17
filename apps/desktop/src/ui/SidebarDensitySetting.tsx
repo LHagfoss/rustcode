@@ -1,7 +1,6 @@
 // Settings › Appearance › Sidebar rows: the sidebar's density, the same stored preference ⌘K's
 // "Sidebar: Compact rows" toggles (state/sidebarPrefs.ts), so both stay in step.
 
-import { pickBannerImage } from "../lib/banner";
 import {
   PREF,
   SETTLE_AFTER_CHOICES,
@@ -12,7 +11,7 @@ import {
   useSidebarDensity,
 } from "../state/sidebarPrefs";
 import { Switch } from "./primitives";
-import { Action, Choice, Row } from "./settingsKit";
+import { Choice, Row } from "./settingsKit";
 
 export function SidebarDensitySetting() {
   const [density, setDensity] = useSidebarDensity();
@@ -63,49 +62,5 @@ export function SettleAfterSetting() {
         options={SETTLE_AFTER_CHOICES.map((c) => ({ value: String(c.days), label: c.label }))}
       />
     </Row>
-  );
-}
-
-export function SidebarBannerSetting() {
-  const [mode, setMode] = usePref<string>(PREF.banner, "default");
-  const [image, setImage] = usePref(PREF.bannerImage, "");
-  const choose = async () => {
-    const data = await pickBannerImage();
-    if (!data) return;
-    setImage(data);
-    setMode("custom");
-  };
-  return (
-    <>
-      <Row
-        title="Sidebar banner"
-        subtitle="Show a picture above the thread list."
-        reset={mode === "default" ? undefined : () => setMode("default")}
-      >
-        <Choice
-          label="Sidebar banner"
-          value={mode}
-          options={[
-            { value: "default", label: "Default" },
-            { value: "custom", label: "Custom" },
-            { value: "off", label: "Off" },
-          ]}
-          onChange={(value) => (value === "custom" && !image ? void choose() : setMode(value))}
-        />
-      </Row>
-      {image && (
-        <Row title="Custom sidebar image">
-          <Action
-            onClick={() => {
-              setImage("");
-              if (mode === "custom") setMode("default");
-            }}
-          >
-            Remove
-          </Action>
-          <Action onClick={() => void choose()}>Change image</Action>
-        </Row>
-      )}
-    </>
   );
 }

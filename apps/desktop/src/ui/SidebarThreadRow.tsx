@@ -380,7 +380,7 @@ export const ThreadRow = memo(function ThreadRow({
   // Renaming edits the title in place, over the row's first line: the row keeps its height and
   // its other lines, so the list does not jump while you type.
   const renameBox = renaming && (
-    <div className="absolute z-10" style={renamePlace({ compact, depth })}>
+    <div className="absolute z-10" style={renamePlace({ variant, depth })}>
       <input
         dir="auto"
         autoFocus
@@ -596,7 +596,7 @@ export const ThreadRow = memo(function ThreadRow({
           </ThreadHoverCard>
           {renameBox}
           {showActions && (
-            <RowActions compact={compact}>
+            <RowActions>
               {pinned && (
                 <RowButton label="Unpin" hint={pinKey} onClick={() => togglePin(session.id)}>
                   <PinOff size={13} />
@@ -733,7 +733,7 @@ export const PendingRow = memo(function PendingRow({
         </button>
       </Tooltip>
       {failure && (
-        <RowActions compact={compact}>
+        <RowActions>
           <RowButton label="Dismiss" onClick={() => dismissPendingSetup(pending.id)}>
             <X size={12} />
           </RowButton>

@@ -455,13 +455,11 @@ Part of [docs/desktop.md](../desktop.md).
   reached then and one notification at most (`snoozed` in the store;
   `state/store.ts` `wakeSnoozed`, `state/sidebarRows.ts` `placeThread`).
   The inbox counts distinct threads across every project. Approval and question
-  rows keep their sort position. Thread rows are
-  title first, with the status or age on the right (`docs/design.md` › Sidebar rows).
-  Detailed titles wrap to two lines next to the project mark. The footer shows the
+  rows keep their sort position. Thread rows show
+  the status or age on the right (`docs/design.md` › Sidebar rows).
+  Titles always truncate on one line. Cards show the project and status above the title by default. The footer shows the
   machine or branch, delegates, pull request and harness icon. Hover for the model.
-  Settings › Appearance › Effects & layout › Sidebar banner lets you choose the
-  default mountains, a custom image stored on this device, or Off. This is separate
-  from the chat background. The search field remembers up to five searches that
+  The search field remembers up to five searches that
   opened a result in this window. Open Recent searches to reuse or clear them.
   *Sidebar rows: Compact* (Settings › Appearance, or ⌘K *Sidebar: Compact rows*,
   `rustcode.sidebar.rows`) keeps just the title line, with a project mark in the flat list.

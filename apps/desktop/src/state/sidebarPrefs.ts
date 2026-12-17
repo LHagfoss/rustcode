@@ -12,8 +12,6 @@ export const PREF = {
   folded: "rustcode.sidebar.folded",
   density: "rustcode.sidebar.rows",
   toolbar: "rustcode.sidebar.toolbar",
-  banner: "rustcode.sidebar.banner",
-  bannerImage: "rustcode.sidebar.bannerImage",
   settleAfterDays: "rustcode.sidebar.settleAfterDays",
   hiddenThreads: "rustcode.sidebar.hiddenThreads",
   hiddenFolders: "rustcode.sidebar.hiddenFolders",
@@ -72,8 +70,7 @@ export function settleAfterMs(days: number): number {
 
 /**
  * How much a thread row says: `detailed` is T3 Code's card (project, title, where it runs), and
- * `compact` one line with the rest on its hover card. Kept under a key of its own, so the cards
- * reach everyone who had the older one-line rows.
+ * `compact` one line with the rest on its hover card.
  */
 export type SidebarDensity = "detailed" | "compact";
 
@@ -82,7 +79,7 @@ export const SIDEBAR_DENSITIES: readonly { id: SidebarDensity; label: string }[]
   { id: "compact", label: "Compact" },
 ];
 
-/** A stored density, read leniently: anything but `compact` is the default, `detailed`. */
+/** A stored density, read leniently: only an explicit `compact` selects slim rows. */
 export function sidebarDensity(raw: unknown): SidebarDensity {
   return raw === "compact" ? "compact" : "detailed";
 }

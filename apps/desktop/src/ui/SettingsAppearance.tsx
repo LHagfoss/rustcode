@@ -34,7 +34,7 @@ import { Check, Minus, Plus } from "./icons";
 import { LiveBackgroundGroup } from "./LiveBackgroundGroup";
 import { cx, noTextHelpers, Switch } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
-import { SidebarBannerSetting, SidebarDensitySetting, SidebarToolbarSetting } from "./SidebarDensitySetting";
+import { SidebarDensitySetting, SidebarToolbarSetting } from "./SidebarDensitySetting";
 import { RowLayout } from "./SidebarRowLayout";
 import { Action, Choice, fieldClass, Group, Row, Slider } from "./settingsKit";
 import { rowTitleTint } from "./sidebarRowStyle";
@@ -388,7 +388,6 @@ export function AppearancePage() {
                 </div>
               </div>
               <SidebarToolbarSetting />
-              <SidebarBannerSetting />
               {!isTauri() && <WebLayoutSetting />}
             </Group>
           ),
