@@ -6,11 +6,17 @@ import { formatDuration } from "../state/threadFormat";
 import { splitThreadKey } from "../state/threadKeys";
 import { Action, Loading, useEngineData } from "./settingsKit";
 
-export function threadTurnsSql(id: string, before?: string, includeReadings = true) {
+export function threadTurnsSql(
+  id: string,
+  before?: string,
+  includeReadings = true,
+  events = includeReadings,
+) {
   const quote = (s: string) => s.replaceAll("'", "''");
   return `SELECT started_at, harness, model, requested_model, effort, requested_service_tier,
  status, duration_ms, tool_calls, input_tokens, cached_tokens, cache_write_tokens,
- output_tokens, reasoning_tokens, cost_usd${includeReadings ? ", cost_usd_source, observed_cost_amount, observed_cost_currency" : ""} FROM turns
+ output_tokens, reasoning_tokens, cost_usd${includeReadings ? ", cost_usd_source, observed_cost_amount, observed_cost_currency" : ""}${events ? ", observed_http_retries, observed_stream_retries, observed_compactions" : ""} FROM turns
+ ${events ? "JOIN (SELECT turn_id, observed_http_retries, observed_stream_retries, observed_compactions FROM turn_activity) activity ON activity.turn_id = turns.id" : ""}
  WHERE thread_id = '${quote(id)}'${before ? ` AND started_at < '${quote(before)}'` : ""} ORDER BY started_at DESC`;
 }
 
@@ -30,6 +36,9 @@ export function parseTurnDetails(value: Json) {
       status: str(r?.status),
       ms: num(r?.duration_ms),
       tools: num(r?.tool_calls),
+      http: num(r?.observed_http_retries),
+      stream: num(r?.observed_stream_retries),
+      compactions: num(r?.observed_compactions),
       input: num(r?.input_tokens),
       cached: num(r?.cached_tokens),
       writes: num(r?.cache_write_tokens),
@@ -45,23 +54,32 @@ export function parseTurnDetails(value: Json) {
 }
 const count = (n: number | undefined) => n?.toLocaleString() ?? "—";
 
+function useTurnPage(
+  host: string,
+  id: string,
+  before: string | undefined,
+  readings: boolean,
+  events: boolean,
+  skip: boolean,
+) {
+  return useEngineData(
+    Method.dataQuery,
+    parseTurnDetails,
+    { sql: threadTurnsSql(id, before, readings, events), limit: 5 },
+    { hosts: [host], combine: (parts) => parts[0]!.data, skip },
+  );
+}
+
 export function ThreadTurnDetails({ thread }: { thread: string }) {
   const { host, id } = splitThreadKey(thread);
   const [pages, setPages] = useState<string[]>([]);
-  const current = useEngineData(
-    Method.dataQuery,
-    parseTurnDetails,
-    { sql: threadTurnsSql(id, pages.at(-1)), limit: 5 },
-    { hosts: [host], combine: (parts) => parts[0]!.data },
-  );
+  const before = pages.at(-1);
+  const current = useTurnPage(host, id, before, true, true, false);
   const fallback = !current.data && !!current.error;
-  const legacy = useEngineData(
-    Method.dataQuery,
-    parseTurnDetails,
-    { sql: threadTurnsSql(id, pages.at(-1), false), limit: 5 },
-    { hosts: [host], combine: (parts) => parts[0]!.data, skip: !fallback },
-  );
-  const { data, error, reload } = fallback ? legacy : current;
+  const readings = useTurnPage(host, id, before, true, false, !fallback);
+  const legacy = fallback && !readings.data && !!readings.error;
+  const basic = useTurnPage(host, id, before, false, false, !legacy);
+  const { data, error, reload } = legacy ? basic : fallback ? readings : current;
   if (!data) return <Loading error={error} onRetry={() => void reload()} />;
   const last = data.rows.at(-1)?.start;
   return (
@@ -85,6 +103,9 @@ export function ThreadTurnDetails({ thread }: { thread: string }) {
         </div>
       </div>
       {fallback && (
+        <p className="text-warning">Retry and compaction counts are unavailable on this machine.</p>
+      )}
+      {legacy && (
         <p className="text-warning">Cost sources and session readings are unavailable on this machine.</p>
       )}
       {error && <p className="text-warning">{error}</p>}
@@ -94,7 +115,15 @@ export function ThreadTurnDetails({ thread }: { thread: string }) {
         <table className="w-full text-left tabular-nums">
           <thead className="text-fg-muted">
             <tr>
-              {["Started", "Model · effort", "Input", "Output", "Time", "Reported cost"].map((label) => (
+              {[
+                "Started",
+                "Model · effort",
+                "Input",
+                "Output",
+                "Time",
+                ...(!fallback ? ["Observed events"] : []),
+                "Reported cost",
+              ].map((label) => (
                 <th key={label} scope="col" className="py-2 font-medium">
                   {label}
                 </th>
@@ -131,6 +160,16 @@ export function ThreadTurnDetails({ thread }: { thread: string }) {
                   {r.ms === undefined ? "—" : formatDuration(r.ms)}
                   <div className="text-fg-muted">Tools {count(r.tools)}</div>
                 </td>
+                {!fallback && (
+                  <td className="py-2 pr-2">
+                    HTTP retries {count(r.http)}
+                    <div className="text-fg-muted">
+                      Stream retries {count(r.stream)}
+                      <br />
+                      Compactions {count(r.compactions)}
+                    </div>
+                  </td>
+                )}
                 <td className="py-2">
                   {r.cost === undefined ? "—" : formatCost(r.cost)}
                   {r.cost !== undefined && (
@@ -159,6 +198,8 @@ export function ThreadTurnDetails({ thread }: { thread: string }) {
         requested. Session readings are cumulative and may reset. Do not add them across turns. Harness costs
         may differ from charges. Cache and reasoning counts can overlap input and output. A dash means
         unavailable.
+        {!fallback &&
+          " Events are recorded during the turn. Zero means none recorded. Retry types can overlap."}
       </p>
     </div>
   );

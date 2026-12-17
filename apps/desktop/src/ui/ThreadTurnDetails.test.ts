@@ -6,7 +6,7 @@ test("turn pages stay on one thread and preserve missing counters and reported z
   const db = new Database(":memory:");
   try {
     db.run(
-      `CREATE TABLE turns(thread_id TEXT,started_at TEXT,harness TEXT,model TEXT,requested_model TEXT,effort TEXT,requested_service_tier TEXT,status TEXT,duration_ms INTEGER,tool_calls INTEGER,input_tokens INTEGER,cached_tokens INTEGER,cache_write_tokens INTEGER,output_tokens INTEGER,reasoning_tokens INTEGER,cost_usd REAL,prompt TEXT)`,
+      `CREATE TABLE turns(id INTEGER PRIMARY KEY,thread_id TEXT,started_at TEXT,harness TEXT,model TEXT,requested_model TEXT,effort TEXT,requested_service_tier TEXT,status TEXT,duration_ms INTEGER,tool_calls INTEGER,input_tokens INTEGER,cached_tokens INTEGER,cache_write_tokens INTEGER,output_tokens INTEGER,reasoning_tokens INTEGER,cost_usd REAL,prompt TEXT)`,
     );
     for (let i = 0; i < 8; i++)
       db.run(
@@ -20,6 +20,10 @@ test("turn pages stay on one thread and preserve missing counters and reported z
     db.run(
       "UPDATE turns SET cost_usd_source='harness_log', observed_cost_amount=0, observed_cost_currency='EUR' WHERE reasoning_tokens=7",
     );
+    expect(db.query(threadTurnsSql("a'b", undefined, true, false)).all()).toHaveLength(7);
+    db.run(
+      "CREATE VIEW turn_activity AS SELECT id AS turn_id, 0 AS observed_http_retries, reasoning_tokens AS observed_stream_retries, NULL AS observed_compactions FROM turns",
+    );
     const read = (before?: string) =>
       parseTurnDetails({
         rows: db.query(`${threadTurnsSql("a'b", before)} LIMIT 5`).all() as Record<
@@ -29,6 +33,9 @@ test("turn pages stay on one thread and preserve missing counters and reported z
       }).rows;
     const first = read();
     expect(first[0]?.tier).toBe("priority");
+    expect(first[0]?.http).toBe(0);
+    expect(first[0]?.stream).toBe(7);
+    expect(first[0]?.compactions).toBeUndefined();
     expect(first[0]?.input).toBeUndefined();
     expect(first[0]?.cost).toBe(0);
     expect(first[0]).toMatchObject({ source: "harness_log", sessionAmount: 0, currency: "EUR" });
