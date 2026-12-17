@@ -13,9 +13,16 @@ test("turn pages stay on one thread and preserve missing counters and reported z
         "INSERT INTO turns(thread_id,started_at,requested_service_tier,reasoning_tokens,cost_usd,prompt) VALUES (?,?,?,?,?,?)",
         [i === 5 ? "other" : "a'b", `2026-01-01T10:00:0${i}Z`, i === 7 ? "priority" : null, i, 0, "private"],
       );
+    expect(db.query(threadTurnsSql("a'b", undefined, false)).all()).toHaveLength(7);
+    db.run("ALTER TABLE turns ADD COLUMN cost_usd_source TEXT");
+    db.run("ALTER TABLE turns ADD COLUMN observed_cost_amount REAL");
+    db.run("ALTER TABLE turns ADD COLUMN observed_cost_currency TEXT");
+    db.run(
+      "UPDATE turns SET cost_usd_source='harness_log', observed_cost_amount=0, observed_cost_currency='EUR' WHERE reasoning_tokens=7",
+    );
     const read = (before?: string) =>
       parseTurnDetails({
-        rows: db.query(threadTurnsSql("a'b", before) + " LIMIT 5").all() as Record<
+        rows: db.query(`${threadTurnsSql("a'b", before)} LIMIT 5`).all() as Record<
           string,
           string | number | null
         >[],
@@ -24,6 +31,8 @@ test("turn pages stay on one thread and preserve missing counters and reported z
     expect(first[0]?.tier).toBe("priority");
     expect(first[0]?.input).toBeUndefined();
     expect(first[0]?.cost).toBe(0);
+    expect(first[0]).toMatchObject({ source: "harness_log", sessionAmount: 0, currency: "EUR" });
+    expect(first[1]?.sessionAmount).toBeUndefined();
     expect([...first, ...read(first.at(-1)?.start)].map((r) => r.reasoning)).toEqual([7, 6, 4, 3, 2, 1, 0]);
     expect(threadTurnsSql("a'b")).not.toContain("prompt");
     expect(db.query(threadTurnsSql("a'b", "' OR 1=1 --")).all()).toEqual([]);

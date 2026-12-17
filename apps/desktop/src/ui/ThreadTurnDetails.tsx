@@ -6,11 +6,11 @@ import { formatDuration } from "../state/threadFormat";
 import { splitThreadKey } from "../state/threadKeys";
 import { Action, Loading, useEngineData } from "./settingsKit";
 
-export function threadTurnsSql(id: string, before?: string) {
+export function threadTurnsSql(id: string, before?: string, includeReadings = true) {
   const quote = (s: string) => s.replaceAll("'", "''");
   return `SELECT started_at, harness, model, requested_model, effort, requested_service_tier,
  status, duration_ms, tool_calls, input_tokens, cached_tokens, cache_write_tokens,
- output_tokens, reasoning_tokens, cost_usd FROM turns
+ output_tokens, reasoning_tokens, cost_usd${includeReadings ? ", cost_usd_source, observed_cost_amount, observed_cost_currency" : ""} FROM turns
  WHERE thread_id = '${quote(id)}'${before ? ` AND started_at < '${quote(before)}'` : ""} ORDER BY started_at DESC`;
 }
 
@@ -36,6 +36,9 @@ export function parseTurnDetails(value: Json) {
       output: num(r?.output_tokens),
       reasoning: num(r?.reasoning_tokens),
       cost: num(r?.cost_usd),
+      source: str(r?.cost_usd_source),
+      sessionAmount: num(r?.observed_cost_amount),
+      currency: str(r?.observed_cost_currency),
     };
   });
   return { rows, truncated: data?.truncated === true };
@@ -45,12 +48,20 @@ const count = (n: number | undefined) => n?.toLocaleString() ?? "—";
 export function ThreadTurnDetails({ thread }: { thread: string }) {
   const { host, id } = splitThreadKey(thread);
   const [pages, setPages] = useState<string[]>([]);
-  const { data, error, reload } = useEngineData(
+  const current = useEngineData(
     Method.dataQuery,
     parseTurnDetails,
     { sql: threadTurnsSql(id, pages.at(-1)), limit: 5 },
     { hosts: [host], combine: (parts) => parts[0]!.data },
   );
+  const fallback = !current.data && !!current.error;
+  const legacy = useEngineData(
+    Method.dataQuery,
+    parseTurnDetails,
+    { sql: threadTurnsSql(id, pages.at(-1), false), limit: 5 },
+    { hosts: [host], combine: (parts) => parts[0]!.data, skip: !fallback },
+  );
+  const { data, error, reload } = fallback ? legacy : current;
   if (!data) return <Loading error={error} onRetry={() => void reload()} />;
   const last = data.rows.at(-1)?.start;
   return (
@@ -73,6 +84,9 @@ export function ThreadTurnDetails({ thread }: { thread: string }) {
           </Action>
         </div>
       </div>
+      {fallback && (
+        <p className="text-warning">Cost sources and session readings are unavailable on this machine.</p>
+      )}
       {error && <p className="text-warning">{error}</p>}
       {!data.rows.length ? (
         <p>No recorded turns for this thread.</p>
@@ -117,7 +131,24 @@ export function ThreadTurnDetails({ thread }: { thread: string }) {
                   {r.ms === undefined ? "—" : formatDuration(r.ms)}
                   <div className="text-fg-muted">Tools {count(r.tools)}</div>
                 </td>
-                <td className="py-2">{r.cost === undefined ? "—" : formatCost(r.cost)}</td>
+                <td className="py-2">
+                  {r.cost === undefined ? "—" : formatCost(r.cost)}
+                  {r.cost !== undefined && (
+                    <div className="text-fg-muted">
+                      {r.source === "usage_update"
+                        ? "Usage update"
+                        : r.source === "harness_log"
+                          ? "Harness log"
+                          : "Source unknown"}
+                    </div>
+                  )}
+                  {r.sessionAmount !== undefined && r.currency && (
+                    <div>
+                      Session {r.sessionAmount.toLocaleString(undefined, { maximumSignificantDigits: 15 })}{" "}
+                      {r.currency}
+                    </div>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -125,8 +156,9 @@ export function ThreadTurnDetails({ thread }: { thread: string }) {
       )}
       <p className="text-fg-muted">
         Thread totals can include delegates and estimated costs. These rows exclude delegates. Tier is
-        requested. Harness costs may differ from charges. Cache and reasoning counts can overlap input and
-        output. A dash means unavailable.
+        requested. Session readings are cumulative and may reset. Do not add them across turns. Harness costs
+        may differ from charges. Cache and reasoning counts can overlap input and output. A dash means
+        unavailable.
       </p>
     </div>
   );
