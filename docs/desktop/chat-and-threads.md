@@ -4,10 +4,14 @@ Part of [docs/desktop.md](../desktop.md).
 
 ## Chat, composer, and thread features
 
+- **Context usage.** Open Thread info and select **Context** under **This thread**
+  to see estimated token counts when the harness reports categories. Each bar
+  shows that category’s share of the listed estimates. Expand a category to
+  inspect individual items when available. Select **Context** again to collapse.
 - **Composer.** One glass card: the field, then a single footer row inside
   it, **+** (attaching and new threads), the project folder, *Worktree*
-  (new threads) and the branch, the permissions mode, the plan meter, the
-  context ring, the model pill, agents working, and send/queue/stop. A
+  (new threads) and the branch, the permissions mode,
+  the model pill, agents working, and send/queue/stop. A
   narrow window shortens the labels and then drops them (the permission
   label, the branch chip, the agents pill); controls stay. A slash command
   from `available_commands_update` that
