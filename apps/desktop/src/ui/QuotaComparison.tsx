@@ -5,6 +5,7 @@ import { saveText } from "../lib/native";
 import { coverageLine } from "../state/fleetUsage";
 import { comparisonCell, responseTimes } from "../state/statisticsExport";
 import { toast } from "../state/toastActions";
+import { CopyButton } from "./CopyButton";
 import { ResponseTimes } from "./ModelEffortComparison";
 import { parseQuotaHistory } from "./QuotaHistory";
 import { Action, type FleetGap, Group, Loading, Row, useEngineData } from "./settingsKit";
@@ -131,6 +132,7 @@ export function QuotaComparison({
       title="Account quota"
       action={
         <div className="flex gap-2">
+          <CopyButton label="Copy SQL" text={quotaComparisonSql(since, offset)} />
           {(["csv", "json"] as const).map((format) => (
             <Action
               key={format}
