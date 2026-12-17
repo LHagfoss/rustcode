@@ -124,6 +124,10 @@ export class MockEngine {
         state: "v1.0.0 · 4.2m tokens recorded",
         imageText: "RustCode — GitHub repository",
         button: { label: "Visit repo", url: "https://github.com/LHagfoss/rustcode" },
+        buttons: [
+          { label: "Visit repo", url: "https://github.com/LHagfoss/rustcode" },
+          { label: "Install", url: "https://github.com/LHagfoss/rustcode#install" },
+        ],
         startedAt: this.presence ? this.presenceStartedAt : null,
         live: this.presence,
         user: { id: "1", username: "lagos", displayName: "Lagos", avatarUrl: null },
