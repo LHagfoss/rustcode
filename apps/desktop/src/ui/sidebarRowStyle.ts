@@ -44,7 +44,7 @@ export const railX = (depth: number) => (depth > 0 ? nestInset(depth) + 15 : 18)
 export const SIDEBAR_RAIL = "pointer-events-none absolute w-px bg-fg/15";
 
 /** The space over and under a thread row's lines, 20px for the first. */
-export const rowPad = (compact: boolean | undefined) => (compact ? 8 : 6);
+export const ROW_PAD = 8;
 
 /**
  * How strong a row's title reads, the same in every list: a thread with something new, the open one

@@ -30,10 +30,12 @@ import {
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { ProjectMark } from "./ProjectMark";
 import { cx, Skeleton, Tooltip } from "./primitives";
-import { nestInset, railX, rowPad, SIDEBAR_RAIL, SIDEBAR_TEXT_X } from "./sidebarRowStyle";
+import { nestInset, ROW_PAD, railX, SIDEBAR_RAIL, SIDEBAR_TEXT_X } from "./sidebarRowStyle";
 
-/** A detailed row has a title line and a metadata line. */
-const rowHeight = (compact: boolean) => rowPad(compact) * 2 + (compact ? 20 : 38);
+/** A detailed row has a project line, a title and a metadata line. */
+const TITLE_OFFSET = 24;
+const rowHeight = (variant: RowVariant) =>
+  ROW_PAD * 2 + (variant === "card" ? TITLE_OFFSET + 38 : variant === "folder" ? 38 : 20);
 
 /** The room a row's hover buttons need: Unpin when pinned, then Wake or Unsettle alone, or Snooze and Settle. */
 export function rowActionRoom({ pinned, canSnooze }: { pinned: boolean; canSnooze: boolean }): string {
@@ -45,12 +47,12 @@ export function rowActionRoom({ pinned, canSnooze }: { pinned: boolean; canSnooz
  * Where a row's hover buttons sit: over the end of its first line, whose marks and status fade out
  * under them. The title yields space to the buttons on hover.
  */
-export function RowActions({ compact, children }: { compact?: boolean; children: ReactNode }) {
+export function RowActions({ children }: { children: ReactNode }) {
   return (
     <div
       data-row-actions
       className="absolute right-1 z-1 flex h-6 animate-[rc-fade_120ms_ease-out] items-center rounded-md bg-fill"
-      style={{ top: rowPad(compact) - 2 }}
+      style={{ top: ROW_PAD - 2 }}
     >
       {children}
     </div>
@@ -58,8 +60,8 @@ export function RowActions({ compact, children }: { compact?: boolean; children:
 }
 
 /** Where the rename field sits: over the title, so the row keeps its height while you type. */
-export function renamePlace({ compact, depth = 0 }: { compact?: boolean; depth?: number }) {
-  return { top: rowPad(compact) - 2, left: nestInset(depth) + 2, right: 4 };
+export function renamePlace({ variant, depth = 0 }: { variant: RowVariant; depth?: number }) {
+  return { top: ROW_PAD - 2 + (variant === "card" ? TITLE_OFFSET : 0), left: nestInset(depth) + 2, right: 4 };
 }
 
 /** A running turn's clock, ticking on its own so the row does not re-render every second. */
@@ -262,7 +264,7 @@ export function RowLayout({
     <span
       className="relative flex w-full items-start gap-2 pr-2"
       style={{
-        paddingBlock: rowPad(compact),
+        paddingBlock: ROW_PAD,
         paddingLeft: nestInset(depth) + (variant === "folder" ? SIDEBAR_TEXT_X : 8),
       }}
     >
@@ -270,11 +272,11 @@ export function RowLayout({
         <span
           aria-hidden
           className={cx(SIDEBAR_RAIL, "bottom-0")}
-          style={{ left: railX(depth), top: rowPad(compact) + (detailed ? 38 : 20) }}
+          style={{ left: railX(depth), top: rowHeight(compact ? "slim" : variant) - ROW_PAD }}
         />
       )}
       <span className="min-w-0 flex-1">
-        <span className="flex h-5 min-w-0 items-center gap-2">
+        <span className="flex h-5 min-w-0 items-center gap-1.5">
           {(variant === "card" || variant === "slim") && (
             <span
               className={cx(
@@ -285,7 +287,13 @@ export function RowLayout({
               <ProjectMark name={project} size={16} radius="rounded-inline" />
             </span>
           )}
-          {title}
+          {variant === "card" ? (
+            <span dir="auto" className="min-w-0 truncate text-sub text-fg-muted">
+              {project}
+            </span>
+          ) : (
+            title
+          )}
           {marks}
           <span
             className={cx(
@@ -298,6 +306,9 @@ export function RowLayout({
             <span className={STATUS_SLOT}>{status}</span>
           </span>
         </span>
+        {variant === "card" && (
+          <span className="mt-1 flex h-5 min-w-0 items-center gap-1.5 overflow-x-clip">{title}</span>
+        )}
         {detailed && (
           <span className="mt-0.5 flex h-4 min-w-0 items-center gap-1.5 text-caption text-fg-muted">
             {meta}
@@ -357,8 +368,9 @@ export function ThreadRowsSkeleton({ compact }: { compact: boolean }) {
         <div
           key={i}
           className="flex flex-col justify-center gap-2 pr-2 pl-9"
-          style={{ height: rowHeight(compact) }}
+          style={{ height: rowHeight(compact ? "slim" : "card") }}
         >
+          {!compact && <Skeleton className="h-2 w-14" />}
           <Skeleton className="h-3" style={{ width: `${w}%` }} />
           {!compact && <Skeleton className="h-2" style={{ width: `${Math.round(w * 0.45)}%` }} />}
         </div>
