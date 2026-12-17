@@ -93,7 +93,9 @@ In Quota history, choose **Plan details** on a window to enter a current
 plan name, billing period and price with a three-letter currency code.
 Blank means unknown. Zero is explicit. Mark the window independent or
 give shared windows the same pool name. Clear the fields and choose
-Unknown to remove the plan and that window’s pool setting.
+Unknown to remove the plan and that window’s pool setting, including
+their respective histories. Expand the save lists to see changes. Dates
+show local edits, not billing dates. Older entries can have unknown dates.
 These manual notes live in desktop local storage keyed by harness,
 login label and reported plan, with pool settings also keyed by window
 label and duration. Reused login labels can refer to different accounts.
