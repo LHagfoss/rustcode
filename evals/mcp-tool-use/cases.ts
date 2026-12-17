@@ -734,6 +734,15 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "settle-paired-thread-5298",
+    source: "issue 5298: update a directly paired thread using its qualified ID",
+    prompt: "Settle the finished paired thread 0123456789abcdef0123456789abcdef/thread-1.",
+    checks: {
+      calls: [{ tool: "update_thread", args: { status: "settled", thread_id: "0123456789abcdef0123456789abcdef/thread-1" } }],
+      never: [{ tool: "run_machine_command" }],
+    },
+  },
+  {
     id: "secret-uses-request-secret",
     source: "MCP instructions › request_secret for credentials",
     prompt:

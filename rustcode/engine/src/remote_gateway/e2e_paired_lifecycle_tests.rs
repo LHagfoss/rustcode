@@ -1,6 +1,26 @@
 use super::*;
 
 #[tokio::test]
+async fn paired_status_obeys_live_device_access_and_revocation() {
+    paired_action_obeys_live_device_access_and_revocation(
+        "_rustcode/paired/status",
+        json!({"session_id":"thread", "status":"settled"}),
+        json!({"session_id":"thread", "status":"settled"}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn existing_status_mutation_obeys_live_device_access_and_revocation() {
+    paired_action_obeys_live_device_access_and_revocation(
+        "_rustcode/session/status",
+        json!({"session_id":"thread", "status":"done"}),
+        json!({}),
+    )
+    .await;
+}
+
+#[tokio::test]
 async fn paired_interrupt_obeys_live_device_access_and_revocation() {
     paired_action_obeys_live_device_access_and_revocation(
         "_rustcode/paired/interrupt",
