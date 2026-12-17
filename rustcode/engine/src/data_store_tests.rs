@@ -125,6 +125,7 @@ fn model_groups_strip_provider_namespaces_and_keep_raw_labels() {
             (10, 1),
             "completed",
         );
+        row.duration_ms = Some(100 + index as i64);
         row.model = Some((*model).to_owned());
         write_turn(&connection, &row).unwrap();
     }
@@ -132,6 +133,8 @@ fn model_groups_strip_provider_namespaces_and_keep_raw_labels() {
     assert_eq!(result["rows"].as_array().unwrap().len(), 1);
     assert_eq!(result["rows"][0]["model"], "gpt-6-luna");
     assert_eq!(result["rows"][0]["turns"], 4);
+    assert_eq!(result["rows"][0]["total_turn_ms"], 406);
+    assert_eq!(result["rows"][0]["timed_turns"], 4);
     assert!(
         result["rows"][0]["raw_models"]
             .as_str()

@@ -419,6 +419,7 @@ pub fn usage_in(
                 SUM(CASE WHEN {no_cache_write} THEN 1 ELSE 0 END) \
                     AS turns_without_cache_write_tokens, \
                 SUM(CASE WHEN t.cost_usd IS NULL THEN 1 ELSE 0 END) AS turns_without_cost, \
+                SUM(t.duration_ms) AS total_turn_ms, COUNT(t.duration_ms) AS timed_turns, \
                 MAX(t.duration_ms) AS longest_turn_ms, json_group_array(t.id) AS turn_ids \
          FROM turns t{threads_join}"
     );
@@ -472,6 +473,8 @@ pub fn usage_in(
         "cached_tokens": sum_optional("cached_tokens"),
         "cache_write_tokens": sum_optional("cache_write_tokens"),
         "cost_usd": sum_optional("cost_usd"),
+        "total_turn_ms": sum_optional("total_turn_ms"),
+        "timed_turns": sum("timed_turns"),
         "turns": sum("turns"),
         "turns_without_tokens": sum("turns_without_tokens"),
         "turns_without_any_tokens": sum("turns_without_any_tokens"),

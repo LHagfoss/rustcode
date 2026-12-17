@@ -157,8 +157,24 @@ describe("thread totals including delegates", () => {
     parseUsageReport({
       group_by: "thread",
       rows: [
-        row({ thread: "parent", title: "Parent", input_tokens: 100, output_tokens: 10, turns: 3 }),
-        row({ thread: "child", title: "Child", input_tokens: 50, output_tokens: 5, turns: 2 }),
+        row({
+          thread: "parent",
+          title: "Parent",
+          total_turn_ms: 800,
+          timed_turns: 3,
+          input_tokens: 100,
+          output_tokens: 10,
+          turns: 3,
+        }),
+        row({
+          thread: "child",
+          title: "Child",
+          total_turn_ms: 400,
+          timed_turns: 2,
+          input_tokens: 50,
+          output_tokens: 5,
+          turns: 2,
+        }),
         row({ thread: "grandchild", title: "Grandchild", input_tokens: 25, output_tokens: 2, turns: 1 }),
         row({ thread: "sibling", title: "Sibling", input_tokens: 10, output_tokens: 1, turns: 1 }),
       ],
@@ -180,6 +196,8 @@ describe("thread totals including delegates", () => {
     const parent = answer.threads[0]!;
     expect(parent.own).toMatchObject({ input: 100, output: 10, turns: 3 });
     expect(parent.total).toMatchObject({ input: 175, output: 17, turns: 6 });
+    expect(parent.total).toMatchObject({ totalTurnMs: 1200, timedTurns: 5 });
+    expect(answer.threads[1]!.total.totalTurnMs).toBeUndefined();
     expect(parent.delegateCount).toBe(2);
     // No thread is counted in two top-level rows.
     const shown = answer.threads.reduce((sum, thread) => sum + usedTokens(thread.total), 0);

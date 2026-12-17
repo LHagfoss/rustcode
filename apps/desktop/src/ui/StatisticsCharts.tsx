@@ -20,7 +20,7 @@ import {
 } from "../state/period";
 import { ArrowUp, ChevronDown } from "./icons";
 import { ArrowDown } from "./iconsExtra";
-import { cardSurface, cx, Tooltip } from "./primitives";
+import { cardSurface, cx, Pill, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
 import { Choice } from "./settingsKit";
 
@@ -246,6 +246,13 @@ export const DAILY_METRICS: { value: DailyMetric; label: string }[] = [
   { value: "cost", label: "Cost" },
 ];
 
+function modelColor(rank: number) {
+  return (
+    ["var(--rc-accent)", "var(--rc-warning)", "var(--rc-chart-violet)", "var(--rc-danger)"][rank] ??
+    "var(--rc-text-muted)"
+  );
+}
+
 /**
  * One bar per day, one measure at a time. The tooltip follows the pointer and
  * the bar under it lights; the plot is one tab stop, and ↑ ↓ ← → walk the days
@@ -364,7 +371,8 @@ export function DailyChart({
             </span>
           ) : (
             <span>
-              {count(points.length, "day")} · peak {format(peak || undefined)}
+              {count(points.length, "day")} · peak {format(peak)}
+              {metric === "cost" ? "" : ` ${metric}`}
             </span>
           )}
         </span>
@@ -428,7 +436,7 @@ export function DailyChart({
                         className="block min-h-[2px] w-full"
                         style={{
                           flexGrow: part.amount,
-                          background: shareShade(part.rank),
+                          background: modelColor(part.rank),
                           opacity: dimmed ? 0.35 : 1,
                         }}
                       />
@@ -474,7 +482,7 @@ export function DailyChart({
                       <span
                         aria-hidden
                         className="size-1.5 shrink-0 rounded-full"
-                        style={{ background: shareShade(segment.rank) }}
+                        style={{ background: modelColor(segment.rank) }}
                       />
                       <span className="truncate">{segment.model.label}</span>
                     </span>
@@ -494,7 +502,16 @@ export function DailyChart({
         <span>{points.length ? shortDay(points[points.length - 1]!.day) : ""}</span>
       </div>
       {models.length > 0 && (
-        <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-border border-t pt-3">
+        <div className="flex flex-wrap gap-2 border-border border-t pt-3">
+          {hiddenModels.size > 0 && (
+            <button
+              type="button"
+              className="text-caption text-accent"
+              onClick={() => setHiddenModels(new Set())}
+            >
+              Show all
+            </button>
+          )}
           {models.map((model, index) => {
             const off = hiddenModels.has(model.key);
             return (
@@ -506,7 +523,8 @@ export function DailyChart({
                     : `${model.label}: ${format(model.total)} (${percentLabel(model.total, totalOfVisible)}). Click to toggle`
                 }
               >
-                <button
+                <Pill
+                  size="sm"
                   type="button"
                   aria-pressed={!off}
                   onClick={() => toggleModel(model.key)}
@@ -515,18 +533,19 @@ export function DailyChart({
                   onFocus={() => setHoveredModel(model.key)}
                   onBlur={() => setHoveredModel(null)}
                   className={cx(
-                    "flex min-w-0 items-center gap-1.5 rounded-sm text-caption",
+                    "min-w-0 max-w-full text-caption",
                     off ? "text-fg-faint line-through" : "text-fg-muted hover:text-fg",
                   )}
                 >
                   <span
                     aria-hidden
                     className="size-2 shrink-0 rounded-xs"
-                    style={{ background: shareShade(index), opacity: off ? 0.35 : 1 }}
+                    style={{ background: modelColor(index), opacity: off ? 0.35 : 1 }}
                   />
                   <span className="truncate">{model.label}</span>
-                  <span className="tabular">{format(model.total)}</span>
-                </button>
+                  <span className="tabular text-fg">{format(model.total)}</span>
+                  {!off && <span className="tabular">{percentLabel(model.total, totalOfVisible)}</span>}
+                </Pill>
               </Tooltip>
             );
           })}

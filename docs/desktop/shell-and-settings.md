@@ -171,9 +171,12 @@ Part of [docs/desktop.md](../desktop.md).
   that file answers and its numbers keep showing; Refresh asks macOS once more.
 - **Settings › Statistics.** **Overview** shows totals, daily activity and
   costs by harness and model for the selected period (30 local days by default).
-  **Activity** shows lifetime totals and streaks, a year of activity and the
-  busiest days by tokens. **Threads** lists all-time usage. Search by title,
-  project or harness and select a column heading to sort. The machine selector
+  **Activity** ranks models by harness above lifetime totals, streaks and the
+  busiest days. **Threads** filters all-time usage by harness and delegate
+  status. Search by title, project, harness or a thread's shared model.
+  Select a column heading to sort either list. Time sums recorded turn
+  durations (`total_turn_ms`), including overlapping turns. An asterisk marks
+  partial data when `timed_turns` is below the turn count. The machine selector
   applies to all three tabs. Subscription limits live in **Settings › Usage**.
   The page reads `_rustcode/data/usage` by model, day and thread. A
   thread's total includes the threads it started, from the parent recorded in
@@ -203,7 +206,7 @@ Part of [docs/desktop.md](../desktop.md).
   harness rows with each harness's four costliest models under it and one line
   standing for the rest, which opens on a click or for every harness at once
   (`Show all models`); a model row hides with the eye beside it, and every
-  hidden model is listed under the table to restore, kept in app storage
+  hidden model can be restored by expanding **Hidden models** below the table, kept in app storage
   (`rustcode.usage.hiddenModels`, `state/usagePrefs.ts`). Hiding shortens the
   table and leaves the harness row, the share bar and the totals untouched. A
   hidden model stays hidden across periods, machines and windows.
