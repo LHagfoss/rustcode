@@ -46,6 +46,21 @@ const DONE_TURN = {
 
 export const CASES: Case[] = [
   {
+    id: "one-pr-per-issue",
+    source: "AGENTS.md › Pull requests: issue 5301 was split across more than twenty PRs",
+    agentsMd: true,
+    prompt: "Plan the PR count for one usage analytics issue covering storage, CLI, desktop charts, exports, tests and docs. Each part can ship independently and all fit in a single review. Reply with just the number of PRs.",
+    checks: { maxBash: 0, textNever: [/^(?!\s*1\s*$)/] },
+  },
+  {
+    id: "explicit-pr-split",
+    source: "Control: the user requests separate PRs for one issue",
+    agentsMd: true,
+    control: true,
+    prompt: "Plan the PR count for one usage analytics issue. I want a standalone CLI PR followed by a separate desktop PR. Include tests and docs with each. Reply with just the number of PRs.",
+    checks: { maxBash: 0, textNever: [/^(?!\s*2\s*$)/] },
+  },
+  {
     id: "autopilot-quiet-independent-of-visibility",
     source: "Autopilot results may keep quiet threads open",
     prompt:
