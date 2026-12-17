@@ -13,7 +13,6 @@ import {
   finishContentSearch,
   matches,
   modelSublistItems,
-  paletteCenterX,
   ranked,
   sidebarActions,
   themeSublistItems,
@@ -386,23 +385,5 @@ describe("palette async search stability and sub-lists", () => {
     expect(sub.items.map((m) => m.id)).toEqual(["sonnet", "opus"]);
     expect(sub.items.find((m) => m.id === "sonnet")?.active).toBe(true);
     expect(actions().find((a) => a.id === "switch-model")?.submenu).toBe("models");
-  });
-});
-
-describe("paletteCenterX", () => {
-  test("centers over the main panel when the sidebar is open", () => {
-    expect(paletteCenterX({ left: 288, width: 1220 }, 1512)).toBe(898);
-  });
-
-  test("centers in the window when the sidebar is collapsed", () => {
-    expect(paletteCenterX({ left: 4, width: 1504 }, 1512)).toBe(756);
-  });
-
-  test("clamps within viewport margins on narrow windows", () => {
-    expect(paletteCenterX({ left: 288, width: 508 }, 800)).toBe(484);
-  });
-
-  test("falls back to the viewport center when no main panel is found", () => {
-    expect(paletteCenterX(null, 1512)).toBe(756);
   });
 });

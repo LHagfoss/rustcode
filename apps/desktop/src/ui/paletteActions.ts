@@ -602,21 +602,3 @@ function snoozeActions(id: string, asleep: number | undefined, now: number): Pal
       : []),
   ];
 }
-
-/**
- * Horizontal center for the command palette: centered over the main panel when one is visible so
- * an open sidebar does not pull the palette off-axis from the workspace and composer, clamped so
- * the palette always stays within the viewport margin on narrow windows.
- */
-export function paletteCenterX(
-  panel: { left: number; width: number } | null,
-  viewportWidth: number,
-  paletteWidth = 576,
-  margin = 28,
-): number {
-  const fallback = viewportWidth / 2;
-  if (!panel || panel.width <= 0 || viewportWidth <= 0) return fallback;
-  const half = Math.min(paletteWidth, Math.max(0, viewportWidth - margin * 2)) / 2;
-  const ideal = panel.left + panel.width / 2;
-  return Math.min(viewportWidth - margin - half, Math.max(margin + half, ideal));
-}
