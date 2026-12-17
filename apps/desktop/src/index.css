@@ -1056,9 +1056,8 @@
 }
 
 /*
- * Motion (docs/design.md): controls answer hover and press with colour
- * only, 120–150 ms ease-out; nothing scales on press. Popovers, menus,
- * dialogs and toasts fade in and out. All of it collapses under
+ * Motion (docs/design.md): controls answer hover and press with colour and scale.
+ * Popovers, menus, dialogs and toasts fade in and out. All of it collapses under
  * prefers-reduced-motion (above).
  */
 @keyframes rc-out {
@@ -1117,24 +1116,41 @@
     }
   }
 
+  button[aria-label]:has(> svg:only-child) {
+    @apply rounded-full;
+  }
+
   @media (prefers-reduced-motion: no-preference) {
-    button:enabled:where(.rc-icon-button, .rc-pill, [aria-label]:has(> svg:only-child)):not(
+    :is(button:enabled, summary, a[href].rounded-full):not(
         [aria-disabled="true"],
         [aria-busy="true"],
-        [role="switch"],
+        [role]:not([role="tab"], [role="button"]),
         [draggable="true"],
-        [data-glide-row]
+        [data-glide-row],
+        .cursor-grab,
+        .cursor-move,
+        [class*="resize"],
+        .inset-0,
+        :has(button, input, textarea, select)
       ) {
-      --rc-lift: 1.055;
-      --rc-press: 0.93;
-      transition-property: scale, background-color, color, opacity, box-shadow;
-      transition-duration:
-        210ms, var(--rc-feedback), var(--rc-feedback), var(--rc-feedback), var(--rc-feedback);
-      transition-timing-function: cubic-bezier(0.25, 1.5, 0.45, 1), ease-out, ease-out, ease-out, ease-out;
+      --rc-lift: 1.006;
+      --rc-press: 0.988;
+      --rc-color-transition: var(--rc-feedback) ease-out;
+      transition:
+        scale 210ms cubic-bezier(0.25, 1.5, 0.45, 1),
+        background-color var(--rc-color-transition),
+        color var(--rc-color-transition),
+        opacity var(--rc-color-transition),
+        box-shadow var(--rc-color-transition);
 
-      &.rc-pill {
+      &.rounded-full:not(.w-full, .flex-1) {
         --rc-lift: 1.015;
         --rc-press: 0.975;
+      }
+
+      &:is(.rc-icon-button, [aria-label]:has(> svg:only-child)):not(.rc-pill, .w-full, .flex-1) {
+        --rc-lift: 1.055;
+        --rc-press: 0.93;
       }
 
       @media (hover: hover) and (pointer: fine) {
@@ -1319,38 +1335,6 @@
 }
 .rc-dash-still .rc-dash-bar {
   animation: none;
-}
-@keyframes rc-stack-turn {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.985);
-  }
-}
-@keyframes rc-stack-fade {
-  from {
-    opacity: 0;
-  }
-}
-.rc-overview-card.rc-stack-turn > .rc-overview-body {
-  animation: rc-stack-turn 320ms var(--ease-snappy);
-}
-@keyframes rc-stack-progress {
-  from {
-    height: 0;
-  }
-  to {
-    height: 100%;
-  }
-}
-.rc-stack-progress {
-  animation-name: rc-stack-progress;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
-}
-@media (prefers-reduced-motion: reduce) {
-  .rc-overview-card.rc-stack-turn > .rc-overview-body {
-    animation: rc-stack-fade 200ms ease-out;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .rc-dash-bar {

@@ -4,6 +4,7 @@
  * card; the fill pauses while the stack is held (pointer, focus, edit mode).
  */
 
+import "./WidgetStack.css";
 import { createContext, useContext } from "react";
 import { getWidgetLayout, STACK_INTERVAL_MS, type WidgetId, widgetName } from "../state/widgetLayout";
 import { cx, Tooltip } from "./primitives";

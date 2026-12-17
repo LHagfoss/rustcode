@@ -464,7 +464,9 @@ that change use `tabular`.
 - Compact buttons lift slightly under a fine pointer, compress over 65ms on press and
   settle over 210ms with a small overshoot. Use `.rc-icon-button` for quiet round
   actions and `Pill` for labels, which scale less to keep text readable. Single SVG
-  buttons share the icon motion. Keep rows still and skip scaling under Reduce motion.
+  buttons share the icon motion. Other buttons and disclosure summaries use a smaller
+  scale change so wide rows stay aligned. Keep glide rows, menu items, drag handles
+  and switches still. Skip scaling under Reduce motion.
 - The sidebar and Settings' section list share one gliding highlight (`ui/GlideHighlight.tsx`): one
   fill for the hovered row and one for the open row, moved by `translate` from row to row, instead
   of a fill per row. It starts on the row the pointer enters, fades when it leaves, hides while the
