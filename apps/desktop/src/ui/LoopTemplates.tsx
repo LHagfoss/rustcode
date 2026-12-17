@@ -188,7 +188,7 @@ export function LoopTemplatesView({
       <div className={cx("flex flex-wrap items-center justify-between gap-3 px-4 py-3", cardSurface)}>
         <div className="flex items-center gap-2 text-callout text-fg-muted">
           <Folder size={14} className="text-fg-muted" />
-          <span>Turn on a ready-made loop for</span>
+          <span>Turn on a ready-made autopilot for</span>
         </div>
         {projects.length > 0 ? (
           <Select
@@ -257,13 +257,13 @@ export function EmptyLoopsOverview({
         <div className="flex min-w-0 flex-1 flex-col gap-2 text-center sm:text-left">
           <h2 className="font-semibold text-title2 text-fg">Put your repo on autopilot</h2>
           <p className="max-w-lg text-callout text-fg-muted">
-            Loops run agents on a schedule or webhook in the background and surface only what needs you in
-            Review. Turn on a starter below or describe your own in chat.
+            Autopilots run agents on a schedule or webhook in the background and surface only what needs you
+            in Review. Turn on a starter below or describe your own in chat.
           </p>
           <div className="mt-2 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
             <Pill prominent onClick={onNewChat}>
               <Plus size={13} />
-              Describe a loop in chat
+              Describe an autopilot in chat
             </Pill>
             <Pill quiet onClick={onNewManual}>
               Configure manually

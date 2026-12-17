@@ -123,7 +123,7 @@ export function SidebarToolbar() {
           <LayoutGrid size={14} />
         </NavRow>
         <NavRow
-          label="Loops"
+          label="Autopilots"
           current={view === "loops"}
           trailing={<LoopsNavStatus />}
           onClick={() => setView({ kind: "loops" })}

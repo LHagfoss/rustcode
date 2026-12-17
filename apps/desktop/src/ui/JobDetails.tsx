@@ -224,7 +224,7 @@ export function JobDetails({
                 <Folder size={12} className="shrink-0" />
                 <span className="truncate">{projectName(loop.workspace) || "Project"}</span>
                 <span aria-hidden>/</span>
-                <span className="shrink-0">Loops</span>
+                <span className="shrink-0">Autopilots</span>
               </div>
               <Dialog.Title className="mt-2 break-words font-semibold text-[22px] leading-snug tracking-tight text-fg">
                 {loop.name}
@@ -251,16 +251,16 @@ export function JobDetails({
               ) : (
                 <>
                   <div className="mt-5 flex items-center gap-2 text-caption font-medium text-fg-muted">
-                    <span>Prompt</span>
+                    <span>Runbook</span>
                     <span aria-hidden className="h-px flex-1 bg-border" />
-                    {prompt && <CopyButton text={prompt} label="Copy prompt" />}
+                    {prompt && <CopyButton text={prompt} label="Copy runbook" />}
                   </div>
                   <textarea
                     value={prompt}
                     onChange={(event) => setPrompt(event.target.value)}
-                    aria-label="Loop prompt"
+                    aria-label="Runbook"
                     disabled={savingPrompt || running}
-                    placeholder="Describe what this loop should check…"
+                    placeholder="Describe what this autopilot should check…"
                     className="mt-2 min-h-36 flex-1 resize-none border-0 bg-transparent p-0 text-[14.5px] leading-relaxed text-fg outline-none placeholder:text-fg-faint disabled:opacity-70"
                   />
                   {loop.script && (
@@ -280,7 +280,9 @@ export function JobDetails({
                   <div className="mt-2 flex h-12 shrink-0 items-center gap-2 border-t border-border text-caption text-fg-muted">
                     {promptDirty || savingPrompt ? (
                       <>
-                        <span className="text-fg">{savingPrompt ? "Saving…" : "Unsaved prompt changes"}</span>
+                        <span className="text-fg">
+                          {savingPrompt ? "Saving…" : "Unsaved runbook changes"}
+                        </span>
                         <span className="flex-1" />
                         <Pill size="sm" quiet disabled={savingPrompt} onClick={() => setPrompt(loop.prompt)}>
                           Discard
@@ -302,7 +304,7 @@ export function JobDetails({
                         <span className="truncate">Settings apply right away</span>
                         <span className="flex-1" />
                         <Kbd>{SAVE_KEY}</Kbd>
-                        <span className="hidden sm:inline">saves prompt</span>
+                        <span className="hidden sm:inline">saves runbook</span>
                       </>
                     )}
                   </div>
@@ -325,7 +327,7 @@ export function JobDetails({
                   <DropdownMenu.Trigger asChild>
                     <button
                       type="button"
-                      aria-label="More loop actions"
+                      aria-label="More autopilot actions"
                       className="inline-flex size-7 rc-icon-button"
                     >
                       <Ellipsis size={14} />
@@ -352,7 +354,7 @@ export function JobDetails({
                     )}
                     <DropdownMenu.Separator className={menuSeparator} />
                     <DropdownMenu.Item className={cx(menuItem, menuItemDanger)} onSelect={onDelete}>
-                      <Trash2 size={13} /> Delete loop
+                      <Trash2 size={13} /> Delete autopilot
                     </DropdownMenu.Item>
                   </MenuContent>
                 </DropdownMenu.Root>

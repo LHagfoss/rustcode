@@ -187,11 +187,11 @@ export function baseActions(): PaletteAction[] {
     },
     {
       id: "loops",
-      label: s.view.kind === "loops" ? "Show the chat" : "Show Loops",
+      label: s.view.kind === "loops" ? "Show the chat" : "Show Autopilots",
       detail: "Scheduled, one-off and webhook runs",
       icon: RefreshDot,
       keys: shortcutHint("jobs") || undefined,
-      words: "jobs loops scheduled cron webhook repeat",
+      words: "autopilots jobs loops scheduled cron webhook repeat",
       run: () => setView(s.view.kind === "loops" ? { kind: "chat" } : { kind: "loops" }),
     },
     {
