@@ -7,6 +7,7 @@ import {
   accountTooltip,
   clampEffort,
   dedupeModels,
+  effortWriteQueue,
   modelDisplayName,
   modelProviderOf,
   modelThreadWrites,
@@ -523,4 +524,26 @@ describe("account display names", () => {
     expect(accountDisplayName("Original login")).toBe("Original login");
     expect(accountDisplayName("alice@paral.no")).toBe("alice@paral.no");
   });
+});
+
+test("rapid effort changes are saved in selection order", async () => {
+  const queue = effortWriteQueue();
+  const writes: string[] = [];
+  let releaseFirst!: () => void;
+  const firstStarted = Promise.withResolvers<void>();
+  const first = queue(async () => {
+    writes.push("high");
+    firstStarted.resolve();
+    await new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+  });
+  await firstStarted.promise;
+  const second = queue(async () => {
+    writes.push("low");
+  });
+  expect(writes).toEqual(["high"]);
+  releaseFirst();
+  await Promise.all([first, second]);
+  expect(writes).toEqual(["high", "low"]);
 });
