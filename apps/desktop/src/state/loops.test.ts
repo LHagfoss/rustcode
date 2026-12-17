@@ -344,6 +344,22 @@ describe("reviewItems", () => {
 });
 
 describe("parseLoops", () => {
+  test("additional schedules survive unrelated edits and paused times stay out of the summary", () => {
+    const additional = [
+      { expression: "0 17 * * MON-FRI", paused: false },
+      { expression: "0 22 * * *", paused: true },
+    ];
+    const task = parseLoops({
+      loops: [{ id: "l", schedule: { kind: "cron", expression: "0 9 * * *", timezone: "UTC", additional } }],
+    }).loops[0]!;
+    expect(scheduleInWords(task.schedule)).toContain("17:00");
+    expect(scheduleInWords(task.schedule)).not.toContain("22:00");
+    expect(saveParams(loopToDraft(task)).schedule).toMatchObject({
+      expression: "0 9 * * *",
+      timezone: "UTC",
+      additional,
+    });
+  });
   test("memory changes are explicit and suggestions never rewrite the runbook", () => {
     const task = parseLoops({
       loops: [

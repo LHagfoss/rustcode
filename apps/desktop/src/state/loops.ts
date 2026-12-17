@@ -17,8 +17,9 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+export type ExtraSchedule = { expression: string; paused: boolean };
 export type LoopSchedule =
-  | { kind: "cron"; expression: string; timezone?: string }
+  | { kind: "cron"; expression: string; timezone?: string; additional?: ExtraSchedule[] }
   | { kind: "daily"; hour: number; minute: number; timezone?: string }
   | { kind: "monthly"; day: number; hour: number; minute: number; timezone?: string }
   | { kind: "once"; at: string }
@@ -181,8 +182,19 @@ function scheduleOf(value: Json | undefined): LoopSchedule {
       return { kind: "once", at: str(raw.at) ?? "" };
     case "manual":
       return { kind: "manual" };
-    default:
-      return { kind: "cron", expression: str(raw.expression) ?? "", ...(timezone ? { timezone } : {}) };
+    default: {
+      const additional = arr(raw.additional).flatMap((value) => {
+        const trigger = obj(value);
+        const expression = str(trigger?.expression);
+        return expression ? [{ expression, paused: bool(trigger?.paused) ?? false }] : [];
+      });
+      return {
+        kind: "cron",
+        expression: str(raw.expression) ?? "",
+        ...(additional.length ? { additional } : {}),
+        ...(timezone ? { timezone } : {}),
+      };
+    }
   }
 }
 
@@ -355,7 +367,12 @@ export function cronInWords(expression: string): string | null {
 export function scheduleInWords(schedule: LoopSchedule): string {
   switch (schedule.kind) {
     case "cron":
-      return cronInWords(schedule.expression) ?? `Cron ${schedule.expression}`;
+      return [
+        schedule.expression,
+        ...(schedule.additional ?? []).filter((t) => !t.paused).map((t) => t.expression),
+      ]
+        .map((expr) => cronInWords(expr) ?? `Cron ${expr}`)
+        .join(" · ");
     case "daily":
       return `Every day at ${clock(schedule.hour, schedule.minute)}`;
     case "monthly":
@@ -950,6 +967,7 @@ export function saveReviewed(ids: ReadonlySet<string>): void {
 // ---------------------------------------------------------------- engine calls
 
 export interface LoopDraft {
+  additional?: ExtraSchedule[];
   pinnedMemory?: string;
   suggestImprovements?: boolean;
   id?: string;
@@ -1016,6 +1034,7 @@ export function loopToDraft(loop: Loop): LoopDraft {
     name: loop.name,
     workspace: loop.workspace,
     prompt: loop.prompt,
+    additional: schedule.kind === "cron" ? schedule.additional : undefined,
     cron,
     timezone,
     once,
@@ -1084,6 +1103,7 @@ export function saveParams(draft: LoopDraft, timezone = draft.timezone ?? userTi
         ? { kind: "at", at: draft.once.toISOString() }
         : {
             kind: "cron",
+            ...(draft.additional?.length ? { additional: draft.additional } : {}),
             expression: draft.cron.trim().split(/\s+/).join(" "),
             ...(timezone ? { timezone } : {}),
           },

@@ -163,10 +163,19 @@ impl JobAction {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CronTrigger {
+    pub expression: String,
+    #[serde(default)]
+    pub paused: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ScheduleSpec {
     Cron {
         expression: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        additional: Vec<CronTrigger>,
         timezone: String,
         #[serde(default)]
         misfire_policy: MisfirePolicy,
@@ -201,6 +210,7 @@ impl ScheduleSpec {
         misfire_policy: MisfirePolicy,
     ) -> Result<Self> {
         let schedule = Self::Cron {
+            additional: Vec::new(),
             expression: expression.into(),
             timezone: timezone.into(),
             misfire_policy,
