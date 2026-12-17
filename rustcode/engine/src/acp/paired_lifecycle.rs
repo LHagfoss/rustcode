@@ -2,6 +2,45 @@ use std::future::Future;
 
 use serde_json::{Value, json};
 
+async fn start_with<F, Fut>(args: Value, allow_across_projects: bool, run: F) -> Value
+where
+    F: FnOnce(Value) -> Fut,
+    Fut: Future<Output = Value>,
+{
+    let args = match crate::orchestration::direct_start::prepare_target(&args) {
+        Ok(args) => args,
+        Err(message) => return json!({"error":{"code":"invalid","message":message}}),
+    };
+    if !allow_across_projects {
+        return json!({"error":{"code":"not_allowed","message":"Cross-project access is disabled on this machine"}});
+    }
+    run(args).await
+}
+
+pub(super) fn dispatch_start(
+    params: Value,
+    responder: agent_client_protocol::Responder,
+    connection: agent_client_protocol::ConnectionTo<agent_client_protocol::Client>,
+) -> Result<(), agent_client_protocol::Error> {
+    let args: Value = super::parse_params(params)?;
+    connection.spawn(async move {
+        let answer = start_with(
+            args,
+            crate::orchestration::local::read_across_projects(),
+            |args| async move {
+                crate::orchestration::local_threads::start_paired(
+                    &args,
+                    &tokio_util::sync::CancellationToken::new(),
+                )
+                .await
+            },
+        )
+        .await;
+        responder.respond(answer)?;
+        Ok(())
+    })
+}
+
 async fn interrupt_with<F, Fut>(args: Value, allow_across_projects: bool, run: F) -> Value
 where
     F: FnOnce(Value) -> Fut,
@@ -64,8 +103,38 @@ async fn stop_thread(server: &super::AcpServer, args: &Value) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::interrupt_with;
+    use super::{interrupt_with, start_with};
     use serde_json::json;
+
+    #[tokio::test]
+    async fn paired_start_checks_target_scope_and_never_accepts_wider_requests() {
+        for args in [
+            json!({"prompt":"hi"}),
+            json!({"project":"/remote/work", "prompt":"hi", "machine":"another"}),
+            json!({"project":"/remote/work", "prompt":"hi", "client_request_id":"retry"}),
+            json!({"project":"/remote/work", "prompt":"hi", "access":"full"}),
+            json!({"project":"/remote/work", "prompt":"hi", "standalone":"yes"}),
+            json!({"project":"/remote/work", "prompt":"hi", "extra":true}),
+        ] {
+            let answer = start_with(args, true, |_| async {
+                panic!("invalid arguments must not start a thread")
+            })
+            .await;
+            assert_eq!(answer["error"]["code"], "invalid");
+        }
+        let args = json!({"project":"/remote/work", "prompt":"hi", "standalone":false});
+        let denied = start_with(args.clone(), false, |_| async {
+            panic!("target denial must not start a thread")
+        })
+        .await;
+        assert_eq!(denied["error"]["code"], "not_allowed");
+        let allowed = start_with(args, true, |args| async move {
+            assert_eq!(args["standalone"], true);
+            json!({"session_id":"remote-thread", "receipt":"started", "standalone":true, "access":"edits"})
+        })
+        .await;
+        assert_eq!(allowed["session_id"], "remote-thread");
+    }
 
     #[tokio::test]
     async fn target_scope_and_request_validation_precede_any_interrupt() {

@@ -252,6 +252,7 @@ fn a_name_shared_with_the_local_machine_never_falls_back_to_local_data() {
         |name: &str| name.eq_ignore_ascii_case("Laptop") || name.eq_ignore_ascii_case("local");
     for args in [
         json!({"machine":"Laptop", "session_id":"remote-thread"}),
+        json!({"machine":"Laptop", "project":"/remote/work", "prompt":"start"}),
         json!({"session_id":"Laptop/remote-thread"}),
         json!({"machine":"local", "session_id":format!("{PEER}/remote-thread")}),
     ] {

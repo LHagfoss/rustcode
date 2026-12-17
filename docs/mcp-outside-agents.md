@@ -125,7 +125,7 @@ the ceiling and the calls waiting. Starting or messaging a thread on an
 offline member waits on the hub and the answer says so (`"queued": true`);
 other calls for it fail at once. Without a hub, `list_projects`,
 `list_harnesses`, `list_threads`, `read_thread`, `thread_usage` and
-`interrupt_thread` can reach a paired computer directly as described below;
+`interrupt_thread` and `start_thread` can reach a paired computer directly as described below;
 other remote calls still need a hub or an attached app.
 
 ### Remote project inventory without an app
@@ -237,6 +237,27 @@ named thread's turn; it does not walk its descendants.
 A denied, revoked, paused or unreachable peer never stops a local thread. If
 the connection drops after the request is sent, the stop may have reached the
 peer: check the remote thread before retrying.
+
+### Start a remote thread without an app
+
+An outside agent can call `start_thread` with the exact `selector` from
+`list_machines` as a paired computer's `machine`,
+the absolute `project` path from that computer's inventory, and a `prompt`.
+The result identifies the machine and returns a machine-qualified thread ID.
+The caller needs Threads access and any required approval on the source. The
+target must grant the source device Threads access, and both machines must
+allow agents to read across projects. The target checks that it knows the
+project and that the selected harness and account are allowed there. This
+direct route cannot show a target-side account approval card, so an account
+that still needs one is refused.
+Known hub members keep their existing hub route and membership limits.
+
+The new thread is standalone and runs at Auto-edit or the requested Ask
+ceiling; commands requiring approval are declined. Direct paired starts do not
+support Full access, presets, or `client_request_id` retry keys. A denied,
+revoked, paused or unreachable peer never starts a local thread. If the
+connection drops after the request is sent, the peer may have started it:
+check that project's thread list before retrying.
 
 ### Comparing desktop sidebar counts with hosted MCP
 

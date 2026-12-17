@@ -39,6 +39,9 @@ mod direct_projects_tests;
 mod direct_read;
 #[cfg(test)]
 mod direct_read_tests;
+pub(crate) mod direct_start;
+#[cfg(test)]
+mod direct_start_tests;
 mod direct_threads;
 #[cfg(test)]
 mod direct_threads_tests;
