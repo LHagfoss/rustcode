@@ -1182,6 +1182,25 @@ fn parses_capability_commands() {
 
 #[test]
 fn parses_account_connection_and_outside_commands() {
+    assert!(Cli::try_parse_from(["rc", "outside", "share", "src", "--local-only"]).is_ok());
+    assert!(
+        Cli::try_parse_from([
+            "rc",
+            "outside",
+            "share",
+            "src",
+            "--local-only",
+            "--to",
+            "peer:dst"
+        ])
+        .is_err()
+    );
+    assert!(
+        Cli::try_parse_from([
+            "rc", "outside", "share", "src", "--to", "one:a", "--to", "two:b"
+        ])
+        .is_ok()
+    );
     assert!(matches!(
         Cli::try_parse_from(["rustcode", "account", "add", "claude-code", "work", "--name", "Work"])
             .unwrap()

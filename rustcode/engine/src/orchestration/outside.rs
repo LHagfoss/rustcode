@@ -592,7 +592,11 @@ pub fn snippet(platform: &str, command: &str, token: &str) -> Value {
 
 // --------------------------------------------------------------- approvals
 
+pub(super) mod approval;
+use approval::{Approval, ask_user};
+
 struct Pending {
+    request_key: Option<String>,
     id: String,
     client_id: String,
     client_name: String,
@@ -1185,6 +1189,11 @@ pub(super) async fn answer_granted(
         }
         match ask_user(settings, &grant, tool, args, cancel).await {
             Approval::Allowed => {}
+            Approval::Pending => {
+                return refusal(
+                    "A request with this client_request_id is pending in RustCode → Needs you. Wait for the original call.",
+                );
+            }
             Approval::Declined => {
                 record(settings, &grant, tool, "declined", started, None);
                 return refusal(format!(
@@ -1232,7 +1241,20 @@ pub(super) async fn answer_granted(
         }
     }
     touch_at(&settings.grants, &grant.id, tool);
-    let answer = runner.run(&caller, cancel, tool, args).await;
+    let call = runner.run(&caller, cancel, tool, args);
+    let answer = if tool == super::START_SESSION {
+        approval::run(
+            settings,
+            &grant,
+            args,
+            cancel,
+            || still_allowed(needed),
+            call,
+        )
+        .await
+    } else {
+        call.await
+    };
     record(
         settings,
         &grant,
@@ -1275,45 +1297,6 @@ fn no_approver(grant: &Grant, tool: &str) -> String {
         "error: {tool} needs the user's approval in the RustCode app, and no RustCode app is connected to this machine to ask. Nothing was sent. Tell the user: open the RustCode app (on this machine or one paired with it) and retry, or let “{}” act without asking by running `rc outside update {} --ask false` on this machine.",
         grant.name, grant.id
     )
-}
-
-enum Approval {
-    Allowed,
-    Declined,
-    Unanswered,
-    Cancelled,
-}
-
-async fn ask_user(
-    settings: &Settings,
-    grant: &Grant,
-    tool: &str,
-    args: &Value,
-    cancel: &CancellationToken,
-) -> Approval {
-    let id = format!("{:016x}", rand::random::<u64>());
-    let (sender, receiver) = oneshot::channel();
-    pending().push(Pending {
-        id: id.clone(),
-        client_id: grant.id.clone(),
-        client_name: grant.name.clone(),
-        tool: tool.to_owned(),
-        summary: summarize(tool, args),
-        asked_at: now(),
-        answer: Some(sender),
-    });
-    changed();
-    let outcome = tokio::select! {
-        biased;
-        _ = cancel.cancelled() => Approval::Cancelled,
-        answer = tokio::time::timeout(settings.approval_wait, receiver) => match answer {
-            Ok(Ok(true)) => Approval::Allowed,
-            Ok(Ok(false)) | Ok(Err(_)) => Approval::Declined,
-            Err(_) => Approval::Unanswered,
-        },
-    };
-    withdraw(&id);
-    outcome
 }
 
 // -------------------------------------------------- what the agent is told
@@ -2193,6 +2176,8 @@ mod tests {
         assert_eq!(fixture.ran(), 1);
     }
 
+    mod account;
+
     #[tokio::test]
     async fn a_change_waits_for_the_user_and_runs_only_when_allowed() {
         let fixture = std::sync::Arc::new(Fixture::new());
@@ -2671,6 +2656,7 @@ pub(super) async fn approve_connection(name: &str, destination: &str, scope: Sco
     let id = format!("{:032x}", rand::random::<u128>());
     let (sender, receiver) = oneshot::channel();
     pending().push(Pending {
+        request_key: None,
         id: id.clone(),
         client_id: id.clone(),
         client_name: name.chars().take(60).collect(),

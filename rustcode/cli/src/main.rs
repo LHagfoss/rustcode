@@ -8,6 +8,7 @@ mod machine_stats_command;
 mod machines;
 mod machines_revoke;
 mod manage_command;
+mod outside_share;
 mod pr_command;
 mod price_estimate;
 mod relay_command;

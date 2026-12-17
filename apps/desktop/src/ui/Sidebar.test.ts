@@ -67,3 +67,10 @@ describe("the Sidebar's shelves", () => {
     expect(shelves([idle], true).settled).toBe(true);
   });
 });
+
+test("remote standalone threads follow the working, snoozed and settled shelves", () => {
+  const row = { host: "vps", id: "vps/task", cwd: "/home/lucas/app" };
+  expect(place(row, { layout: "shelf", working: true }).section).toBe("working");
+  expect(place(row, { layout: "shelf", working: true, snoozed: true }).section).toBe("snoozed");
+  expect(place({ ...row, status: "done" }).section).toBe("settled");
+});

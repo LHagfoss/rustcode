@@ -88,6 +88,54 @@ two minutes for nobody, and the agent is told to open the app or run
 `rc outside update <id> --ask false` there. A paired app that has the
 machine online counts as connected.
 
+A local `start_thread` can also need permission to spend a login’s usage.
+An outside app has no thread login of its own. When a harness has named
+accounts, even its default sign-in can need this separate approval at Full
+access. Open **Needs you** on a desktop authorized to manage the machine, or
+**Settings › Outside agents**. Check the app, machine, project and login.
+Allow resumes just that launch. Declining, cancelling, or leaving the card
+unanswered for two minutes ends the call before a thread is created.
+The login card can wait for a desktop to connect. No originating thread
+needs to be open. For safe retries, reuse the same `client_request_id`
+and arguments. A pending response means the original call is still waiting.
+
+## Share restrictions once
+
+Outside-agent MCP grants live in each machine’s `outside-agents.json`.
+Sharing is local only by default. To tighten access for the same app on
+other machines, run `rc outside list` on each machine and check the app and
+grant ID yourself. Names can repeat. Get exact host IDs from
+`rc machines list --json` on the source. Each target needs its own grant
+and must give the paired source Full access.
+
+```sh
+rc outside share "$source_grant" --to "$host_id:$target_grant" --to "$other_host:$other_grant"
+rc outside share "$source_grant" --local-only
+```
+
+Each invocation takes one snapshot of the source. Only Read-only and
+Ask me first turned on can travel. For example, a Threads grant with Ask
+enabled only turns on Ask at the destination. A Read-only destination stays
+Read-only. No credentials, account consent, pairing keys or approvals are
+copied. The target applies the requested fields to its current grant.
+Its local restrictions and per-call checks still apply. Later manual edits
+on either machine stay local.
+
+Each selected pair shows pending, then the confirmed grant level and Ask
+setting or a failure. A grant does not prove that the app holds its token.
+Sign in or approve the app separately where needed. A lost reply can mean
+the update succeeded. Check the target before retrying. Offline, paused or
+unauthorized machines have no queued work. After reconnect, run the command
+again for the affected targets. Successful updates on other machines stand.
+
+There is no saved association, background sync or rollback. Local only
+sends nothing. Revoking a grant prevents future use there and leaves other
+machines’ grants intact. Revoke each separately to remove access everywhere.
+An in-flight snapshot can still apply. Sharing never creates a grant.
+Continuous sync would require durable grant mappings, versioned updates and
+revocation handling across disconnects. GitHub and model sign-ins, connector
+configuration, hub membership and thread discovery are outside this command.
+
 ## What the agent is told
 
 The server instructions say what RustCode is, the app's name and level, and
