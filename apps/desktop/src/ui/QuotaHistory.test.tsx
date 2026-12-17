@@ -94,3 +94,33 @@ test("plan details follow the login and plan while sharing follows each window",
   for (const raw of [null, "broken", '["Free","Monthly",0,"USD"]'])
     expect(readPlan(raw)).toEqual(["", "", "", ""]);
 });
+
+test("interval pages keep measured zero separate from missing changes and thread counts", () => {
+  const db = new Database(":memory:");
+  try {
+    db.run(
+      `CREATE TABLE quota_intervals (id INTEGER,interval_start TEXT,interval_end TEXT,harness TEXT,account TEXT,plan TEXT,window_label TEXT,used_percent REAL,previous_used REAL,window_minutes INTEGER,resets_at INTEGER,increase_points REAL,threads_starting_turns INTEGER)`,
+    );
+    for (const id of [1, 2, 3])
+      db.run(
+        "INSERT INTO quota_intervals VALUES (?, 'start','end','codex','work',NULL,'Weekly',21,21,NULL,NULL,?,?)",
+        [id, id === 1 ? null : 0, id === 1 ? null : 0],
+      );
+    const rows = db.query(quotaHistorySql(3, true)).all();
+    expect(
+      parseQuotaHistory({ rows: rows as Record<string, string | number | null>[] }).rows.map((r) => [
+        r.id,
+        r.start,
+        r.recordedAt,
+        r.previous,
+        r.increase,
+        r.threads,
+      ]),
+    ).toEqual([
+      [2, "start", "end", 21, 0, 0],
+      [1, "start", "end", 21, undefined, undefined],
+    ]);
+  } finally {
+    db.close();
+  }
+});

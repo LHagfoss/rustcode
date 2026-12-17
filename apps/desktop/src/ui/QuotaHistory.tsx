@@ -4,9 +4,11 @@ import { Method } from "../acp/types";
 import { QuotaPlan } from "./QuotaPlan";
 import { Action, Group, Loading, Row, useEngineData } from "./settingsKit";
 
-export function quotaHistorySql(before?: number): string {
+export function quotaHistorySql(before?: number, intervals = false): string {
   const where =
     before !== undefined && Number.isSafeInteger(before) && before > 0 ? ` WHERE id < ${before}` : "";
+  if (intervals)
+    return `SELECT id, interval_end AS recorded_at, interval_start, harness, account, plan, window_label, used_percent, previous_used, window_minutes, resets_at, increase_points, threads_starting_turns FROM quota_intervals${where} ORDER BY id DESC`;
   return `SELECT id, recorded_at, source_as_of, harness, account, plan, window_label, used_percent, window_minutes, resets_at FROM quota_observations${where} ORDER BY id DESC`;
 }
 
@@ -14,6 +16,10 @@ interface Observation {
   id: number;
   recordedAt: string;
   sourceAt?: number;
+  start?: string;
+  previous?: number;
+  increase?: number;
+  threads?: number;
   harness: string;
   account: string;
   plan?: string;
@@ -52,6 +58,10 @@ export function parseQuotaHistory(value: Json): History {
         {
           id,
           recordedAt,
+          start: str(row?.interval_start),
+          previous: num(row?.previous_used),
+          increase: num(row?.increase_points),
+          threads: num(row?.threads_starting_turns),
           sourceAt: num(row?.source_as_of),
           harness,
           account: str(row?.account) ?? "",
@@ -74,21 +84,39 @@ function date(value: number | string | undefined): string {
 }
 
 export function QuotaHistory() {
+  const [intervals, setIntervals] = useState(false);
   const [editing, setEditing] = useState<Observation>();
   const [pages, setPages] = useState<number[]>([]);
   const history = useEngineData(Method.dataQuery, parseQuotaHistory, {
-    sql: quotaHistorySql(pages.at(-1)),
+    sql: quotaHistorySql(pages.at(-1), intervals),
     limit: 50,
   });
   return (
     <Group
       title="Quota history · This computer"
       action={
-        <Action size="sm" onClick={() => void history.reload()}>
-          Refresh history
-        </Action>
+        <div className="flex gap-2">
+          <Action
+            size="sm"
+            aria-pressed={intervals}
+            onClick={() => {
+              setIntervals(!intervals);
+              setPages([]);
+              setEditing(undefined);
+            }}
+          >
+            {intervals ? "Show readings" : "Show intervals"}
+          </Action>
+          <Action size="sm" onClick={() => void history.reload()}>
+            Refresh history
+          </Action>
+        </div>
       }
-      footer="These are changes reported for an account window, not quota used by a particular thread. External activity and concurrent threads may contribute. Open Plan details to record current pricing and pool sharing manually. Clear the fields and choose Unknown to remove them."
+      footer={
+        intervals
+          ? "Intervals use provider times when available and local recording times otherwise. Threads shows how many threads started turns on this account. Changes are in percentage points. External activity can affect usage. A dash means the change or count is unknown."
+          : "These are changes reported for an account window, not quota used by a particular thread. External activity and concurrent threads may contribute. Open Plan details to record current pricing and pool sharing manually. Clear the fields and choose Unknown to remove them."
+      }
     >
       {editing && <QuotaPlan key={editing.id} row={editing} close={() => setEditing(undefined)} />}
       {!history.data ? (
@@ -98,7 +126,10 @@ export function QuotaHistory() {
           <table className="w-full min-w-[700px] text-left text-body">
             <thead className="text-caption text-fg-muted">
               <tr>
-                {["Recorded", "Account", "Window", "Used", "Resets", "Source read"].map((label) => (
+                {(intervals
+                  ? ["From", "To", "Account", "Window", "Used", "Resets", "Threads"]
+                  : ["Recorded", "Account", "Window", "Used", "Resets", "Source read"]
+                ).map((label) => (
                   <th key={label} scope="col" className="px-4 py-3 font-medium">
                     {label}
                   </th>
@@ -108,27 +139,49 @@ export function QuotaHistory() {
             <tbody>
               {history.data.rows.map((row) => (
                 <tr key={row.id} className="border-border border-t">
-                  <td className="px-4 py-3">{date(row.recordedAt)}</td>
+                  <td className="px-4 py-3">{date(intervals ? row.start : row.recordedAt)}</td>
+                  {intervals && <td className="px-4 py-3">{date(row.recordedAt)}</td>}
                   <td className="px-4 py-3">
                     {row.account || "Default login"}
                     <div className="text-caption text-fg-muted">
                       {row.harness}
                       {row.plan ? ` · ${row.plan}` : ""}
                     </div>
-                    <Action quiet size="sm" onClick={() => setEditing(row)}>
-                      Plan details
-                    </Action>
+                    {!intervals && (
+                      <Action quiet size="sm" onClick={() => setEditing(row)}>
+                        Plan details
+                      </Action>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     {row.window}
                     {row.minutes === undefined ? "" : ` · ${row.minutes.toLocaleString()} min`}
                   </td>
-                  <td className="px-4 py-3 tabular-nums">{row.used.toLocaleString()}%</td>
+                  <td className="px-4 py-3 tabular-nums">
+                    <span className="whitespace-nowrap">
+                      {intervals && row.previous !== undefined && (
+                        <span className="text-fg-muted">{row.previous.toLocaleString()}% → </span>
+                      )}
+                      {row.used.toLocaleString()}%
+                    </span>
+                    {intervals && (
+                      <>
+                        <div className="my-1 h-1 overflow-hidden rounded-full bg-fill-strong">
+                          <div className="h-full bg-accent" style={{ width: `${row.used}%` }} />
+                        </div>
+                        <div className="whitespace-nowrap text-caption text-fg-muted">
+                          {row.increase === undefined ? "—" : `+${row.increase.toLocaleString()} pp`}
+                        </div>
+                      </>
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     {date(row.resetsAt === undefined ? undefined : row.resetsAt * 1000)}
                   </td>
-                  <td className="px-4 py-3">
-                    {date(row.sourceAt === undefined ? undefined : row.sourceAt * 1000)}
+                  <td className="px-4 py-3 tabular-nums">
+                    {intervals
+                      ? (row.threads ?? "—")
+                      : date(row.sourceAt === undefined ? undefined : row.sourceAt * 1000)}
                   </td>
                 </tr>
               ))}
@@ -137,8 +190,12 @@ export function QuotaHistory() {
         </div>
       ) : (
         <Row
-          title="No quota changes recorded"
-          subtitle="History starts when a supported provider reports a usage window on this computer."
+          title={intervals ? "No intervals recorded" : "No quota changes recorded"}
+          subtitle={
+            intervals
+              ? "An interval needs two readings at different times for the same account window."
+              : "History starts when a supported provider reports a usage window on this computer."
+          }
         />
       )}
       {history.data && (pages.length > 0 || history.data.truncated) && (
