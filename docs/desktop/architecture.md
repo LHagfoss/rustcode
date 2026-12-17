@@ -186,8 +186,10 @@ React UI (webview)  ──Transport──▶  Tauri shell (src-tauri)  ──std
 Keys: ⌘N new thread, ⌘O the folder of the thread in front (a new thread starts there; an open one moves there through `_rustcode/session/move`, closed and reopened; also a click on the header's path), ⌘⇧O the default folder for new threads (also Settings › General; picking a folder for one new thread no longer changes it), ⌘K command palette (threads, and actions with `>`), ⌘, Settings, ⌘B sidebar, ⌘⇧B right panel, ⌘F find
 in thread, ⌘+ / ⌘- / ⌘0 text zoom, ⏎ send (or queue while a turn runs), ⌘⏎ steer the
 running turn, ⇧⏎ newline, ⌫ at the start of the field takes back the
-command token, Esc clears the draft, and with nothing left to clear it arms the stop: the
-composer shows "Esc again to stop" beside the Stop button while the two seconds count down, and a
+command token. In an empty composer, ↑ edits the latest queued message and
+Alt+↑ (Option+↑ on Mac) recalls a sent message. Alt+↓ moves forward again.
+Esc preserves the draft and attachments. During a turn it arms Stop.
+The composer shows "Esc again to stop" beside the Stop button while the two seconds count down, and a
 second Esc inside them stops the turn (a slower one only arms it again; ⌘. stops it at once),
 1–9 answer the visible approval or question.
 An agent's question is a panel over the composer that leaves its draft alone:

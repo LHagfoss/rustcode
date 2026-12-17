@@ -503,8 +503,19 @@ function relative(path: string, cwd: string): string {
 /** A message another thread delivered: the app writes it as `From thread “…” (agent): …`. */
 const DELIVERED = /^From thread “/;
 
+export function composerNavigation(
+  event: Pick<KeyboardEvent, "key" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey">,
+  queuedEdit: boolean,
+  running: boolean,
+) {
+  if (event.key === "Escape") return queuedEdit ? "cancelQueue" : running ? "stop" : null;
+  if (event.ctrlKey || event.metaKey || event.shiftKey) return null;
+  if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) return "history";
+  return event.key === "ArrowUp" ? "queue" : null;
+}
+
 /**
- * What ↑ walks in the composer: the user's own messages in this thread, oldest first. A wake is the
+ * What Alt+↑ walks in the composer: the user's own messages in this thread, oldest first. A wake is the
  * app's own turn, a message another thread delivered is not the user's to recall, and one with no
  * text (attachments only) has nothing to put back in the field.
  */

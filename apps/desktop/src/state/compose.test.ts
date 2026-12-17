@@ -4,6 +4,7 @@ import {
   commandSubmission,
   commandSuggestions,
   composedText,
+  composerNavigation,
   emptyExtras,
   hasExtras,
   hashToken,
@@ -720,4 +721,17 @@ describe("the mirror under the field", () => {
     // With no registrations, a `#` word is still the draft's own text.
     expect(mirrorText("#Ship the tree")).toBe("#Ship the tree");
   });
+});
+
+test("Escape leaves drafts alone and only deliberate history keys recall sent text", () => {
+  const up = { key: "ArrowUp", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false };
+  const escapeKey = { ...up, key: "Escape" };
+  expect(composerNavigation(escapeKey, false, false)).toBeNull();
+  expect(composerNavigation(escapeKey, false, true)).toBe("stop");
+  expect(composerNavigation(escapeKey, true, true)).toBe("cancelQueue");
+  expect(composerNavigation(up, false, false)).toBe("queue");
+  expect(composerNavigation({ ...up, shiftKey: true }, false, false)).toBeNull();
+  for (const key of ["ArrowUp", "ArrowDown"]) {
+    expect(composerNavigation({ ...up, key, altKey: true }, false, false)).toBe("history");
+  }
 });
