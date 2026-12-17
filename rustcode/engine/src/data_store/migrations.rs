@@ -605,4 +605,35 @@ pub(super) const MIGRATIONS: &[(i64, &str, &str)] = &[
                 ) END AS threads_starting_turns
          FROM pairs WHERE julianday(begin_time) < julianday(end_time);",
     ),
+    (
+        23,
+        "thread_delivery",
+        "CREATE VIEW thread_delivery AS
+         WITH links AS (
+             SELECT thread_id, repo, pr_number, state, merged_at, ci_failures, fix_rounds, reverted,
+                    COUNT(*) OVER (PARTITION BY thread_id) AS pulls,
+                    COUNT(*) OVER (PARTITION BY lower(repo), pr_number) AS contributors
+             FROM thread_outcomes
+         ), work AS (
+             SELECT thread_id, MIN(started_at) AS first_turn, MAX(started_at) AS last_turn,
+                    CASE WHEN COUNT(NULLIF(harness, '')) = COUNT(*) AND MIN(harness) = MAX(harness)
+                         THEN MIN(harness) END AS harness,
+                    CASE WHEN COUNT(NULLIF(model, '')) = COUNT(*) AND MIN(model) = MAX(model)
+                         THEN MIN(model) END AS model,
+                    CASE WHEN COUNT(NULLIF(effort, '')) = COUNT(*) AND MIN(effort) = MAX(effort)
+                         THEN MIN(effort) END AS effort,
+                    COUNT(*) AS turns, SUM(status = 'completed') AS completed_turns,
+                    SUM(status = 'failed') AS failed_turns,
+                    SUM(CASE WHEN error_kind = 'rate_limited' THEN 1 ELSE 0 END) AS recorded_rate_limits,
+                    COUNT(*) - COUNT(cost_usd) AS turns_without_cost,
+                    CASE WHEN COUNT(cost_usd) = COUNT(*) THEN SUM(cost_usd) END AS reported_cost_usd,
+                    CASE WHEN COUNT(duration_ms) = COUNT(*) THEN SUM(duration_ms) END AS turn_ms,
+                    CASE WHEN COUNT(input_tokens) = COUNT(*) THEN SUM(input_tokens) END AS input_tokens,
+                    CASE WHEN COUNT(output_tokens) = COUNT(*) THEN SUM(output_tokens) END AS output_tokens
+             FROM turns GROUP BY thread_id
+         )
+         SELECT w.*, l.repo, l.pr_number, l.state, l.merged_at, l.ci_failures, l.fix_rounds, l.reverted
+         FROM work w LEFT JOIN links l ON w.thread_id = l.thread_id
+             AND l.pulls = 1 AND l.contributors = 1;",
+    ),
 ];
