@@ -684,6 +684,8 @@ export interface UsageTotals extends UsageCounts {
 
 /** One row of `_rustcode/data/usage`, with the key its `group_by` chose. */
 export interface UsageRow extends UsageTotals {
+  groupLabel?: string;
+  sourceHost?: string;
   harness: string;
   model?: string;
   effort?: string;
@@ -776,15 +778,17 @@ export function parseUsageReport(result: Json | undefined): UsageReport {
   const root = obj(result);
   const raw = arr(root?.rows);
   const tokens = obj(root?.tokens);
-  const byModelEffort = new Map(
+  const group = str(root?.group_by) ?? "";
+  const breakdown = ["project", "account", "machine"].includes(group);
+  const tokenKey = (row: NonNullable<ReturnType<typeof obj>>) =>
+    breakdown
+      ? (str(row[group]) ?? "")
+      : JSON.stringify([str(row.harness) ?? "unknown", str(row.model) || "", str(row.effort) || ""]);
+  const byGroup = new Map(
     arr(tokens?.rows).flatMap((entry) => {
       const row = obj(entry);
       if (!row) return [];
-      const key = JSON.stringify([
-        str(row.harness) ?? "unknown",
-        str(row.model) || "",
-        str(row.effort) || "",
-      ]);
+      const key = tokenKey(row);
       const unknown = obj(row.unknown);
       const gaps = ["uncached_input", "cached_read", "cache_write", "output"];
       return [
@@ -824,11 +828,8 @@ export function parseUsageReport(result: Json | undefined): UsageReport {
           parentId: str(o.parent_id) || undefined,
           parentTitle: str(o.parent_title) || undefined,
           longestTurnMs: num(o.longest_turn_ms),
-          ...(root?.group_by === "model_effort"
-            ? byModelEffort.get(
-                JSON.stringify([str(o.harness) ?? "unknown", str(o.model) || "", str(o.effort) || ""]),
-              )
-            : undefined),
+          ...(breakdown ? { groupLabel: tokenKey(o) } : {}),
+          ...(breakdown || group === "model_effort" ? byGroup.get(tokenKey(o)) : undefined),
           ...parseTotals(o),
         },
       ];

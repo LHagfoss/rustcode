@@ -130,6 +130,10 @@ export function mergeUsageReports(
       const own = onHost(raw, host);
       const pricedAs = groupBy === "thread" ? own.modelHarness : own.harness;
       const row = priced ? withBestCost(own, pricedAs, pricedAs ? own.model : undefined) : own;
+      if (row.groupLabel !== undefined) {
+        rows.set(JSON.stringify([host, row.groupLabel]), { ...row, sourceHost: host });
+        continue;
+      }
       const key = rowKey(row, groupBy);
       const known = rows.get(key);
       if (!known) {

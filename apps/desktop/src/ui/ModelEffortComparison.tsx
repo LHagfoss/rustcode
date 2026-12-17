@@ -86,6 +86,9 @@ export function ModelEffortComparison({
   machineNames: Record<string, string>;
   exportContext: Omit<ComparisonExportContext, "exportedAt">;
 }) {
+  const breakdown = ["account", "project", "machine"].includes(report.groupBy);
+  const heading =
+    report.groupBy === "account" ? "Account" : report.groupBy === "project" ? "Project" : "Recorded machine";
   const isDelivery = view === "Delivery";
   const columns =
     view === "Summary" ? ["Activity", "Harness cost", "Est. API value"] : ["Input", "Output", "Cached input"];
@@ -101,7 +104,7 @@ export function ModelEffortComparison({
       const text = serialize();
       if (text === null) return;
       const saved = await saveText(
-        `rustcode-${isDelivery ? "delivery" : "model"}-comparison.${format}`,
+        `rustcode-${isDelivery ? "delivery" : breakdown ? report.groupBy : "model"}-comparison.${format}`,
         text,
       );
       if (saved) toast("Comparison exported", "success");
@@ -114,7 +117,7 @@ export function ModelEffortComparison({
   };
   return (
     <Group
-      title="Model and effort"
+      title={breakdown ? heading : "Model and effort"}
       action={
         <div className="flex items-center gap-2">
           <Segments
@@ -123,7 +126,7 @@ export function ModelEffortComparison({
             options={[
               { value: "Summary", label: "Summary" },
               { value: "Tokens", label: "Tokens" },
-              { value: "Delivery", label: "Delivery" },
+              ...(breakdown ? [] : [{ value: "Delivery" as const, label: "Delivery" }]),
             ]}
             value={view}
             onChange={setView}
@@ -158,6 +161,12 @@ export function ModelEffortComparison({
           "Includes threads started in this period with one merged or closed PR, one linked thread per PR and a consistent harness, model and effort. Cost per merge includes closed attempts and requires all turns to report cost. Harness cost may differ from billed spend. Rate limits count recorded errors. Machines are shown separately."
         ) : (
           <>
+            {breakdown && (
+              <p>
+                Rows are separate per source computer. A label can cover multiple harnesses. Delivery is
+                available under Model and effort.
+              </p>
+            )}
             <p>
               Input and cached input follow each harness's reporting and may overlap. Harness cost is
               reported, not necessarily billed. API equivalent applies catalog rates to normalized reported
@@ -184,7 +193,7 @@ export function ModelEffortComparison({
             <thead className="text-caption text-fg-muted">
               <tr>
                 <th scope="col" className="w-[36%] px-4 py-3 font-medium">
-                  Model
+                  {breakdown ? heading : "Model"}
                 </th>
                 {columns.map((column) => (
                   <th scope="col" className="px-4 py-3 text-right font-medium" key={column}>
@@ -210,21 +219,32 @@ export function ModelEffortComparison({
                     : [input, output, cached];
                 return (
                   <tr
-                    key={JSON.stringify([row.harness, row.model, row.effort])}
+                    key={JSON.stringify([row.sourceHost, row.groupLabel, row.harness, row.model, row.effort])}
                     className="border-border border-t hover:bg-fill"
                   >
                     <th scope="row" className="px-4 py-3 font-medium">
-                      <div className="flex items-center gap-3">
-                        <HarnessIcon id={row.harness} name={name} size={16} />
+                      {breakdown ? (
                         <div className="min-w-0 [overflow-wrap:anywhere]">
-                          {row.model ? modelName(row.model) : "Unknown model"}
-                          <div className="mt-1 flex flex-wrap items-center gap-1 text-caption text-fg-muted font-normal">
-                            {name}
-                            <span aria-hidden="true">·</span>
-                            <span>{row.effort ?? "Unknown effort"}</span>
+                          {row.groupLabel || "Not recorded"}
+                          <div className="mt-1 text-caption text-fg-muted">
+                            {row.sourceHost
+                              ? (machineNames[row.sourceHost] ?? row.sourceHost)
+                              : "This computer"}
                           </div>
                         </div>
-                      </div>
+                      ) : (
+                        <div className="flex items-center gap-3">
+                          <HarnessIcon id={row.harness} name={name} size={16} />
+                          <div className="min-w-0 [overflow-wrap:anywhere]">
+                            {row.model ? modelName(row.model) : "Unknown model"}
+                            <div className="mt-1 flex flex-wrap items-center gap-1 text-caption text-fg-muted font-normal">
+                              {name}
+                              <span aria-hidden="true">·</span>
+                              <span>{row.effort ?? "Unknown effort"}</span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </th>
                     {metrics.map((metric, index) => (
                       <td

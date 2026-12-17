@@ -23,7 +23,7 @@ export function responseTimes(received: UsageReport["received"], now: number) {
 export function comparisonExport(report: UsageReport, context: ComparisonExportContext) {
   return {
     version: 1,
-    view: "model_effort",
+    view: report.groupBy,
     period: context.period,
     since: context.since ?? null,
     utc_offset_minutes: context.utcOffsetMinutes,
@@ -37,7 +37,10 @@ export function comparisonExport(report: UsageReport, context: ComparisonExportC
       as_of: catalog.asOf,
     })),
     rows: report.rows.map((row) => ({
-      harness: row.harness,
+      ...(row.groupLabel !== undefined
+        ? { group_label: row.groupLabel || null, source_machine: row.sourceHost || "This computer" }
+        : {}),
+      harness: row.groupLabel === undefined ? row.harness : null,
       model: row.model ?? null,
       effort: row.effort ?? null,
       input_tokens: row.input ?? null,
@@ -70,6 +73,7 @@ export function comparisonCsv(report: ReturnType<typeof comparisonExport>): stri
     catalog_dates: JSON.stringify(catalog_dates),
   };
   const fields = [
+    ...(report.view === "model_effort" ? [] : ["group_label" as const, "source_machine" as const]),
     "harness",
     "model",
     "effort",
@@ -93,7 +97,7 @@ export function comparisonCsv(report: ReturnType<typeof comparisonExport>): stri
   return toCsv({
     header,
     rows: rows.map((row) =>
-      [...Object.values(flattened), ...fields.map((field) => row[field])].map(comparisonCell),
+      [...Object.values(flattened), ...fields.map((field) => row[field] ?? null)].map(comparisonCell),
     ),
   });
 }
