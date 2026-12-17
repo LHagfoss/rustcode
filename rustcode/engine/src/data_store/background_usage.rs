@@ -1,5 +1,15 @@
 use super::{Connection, SessionUsage, TurnRow, advance, write_turn_in};
 
+pub(super) fn turn_exists(connection: &Connection, thread: &str, at: &str) -> Result<bool, String> {
+    connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM turns WHERE thread_id=?1 AND started_at=?2)",
+            [thread, at],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())
+}
+
 pub(super) fn separate(
     connection: &Connection,
     turn: &TurnRow,
@@ -30,15 +40,7 @@ pub(super) fn separate(
             changed = true;
         }
     }
-    if !changed
-        || connection
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM turns WHERE thread_id=?1 AND started_at=?2)",
-                [&turn.thread_id, at],
-                |row| row.get::<_, bool>(0),
-            )
-            .map_err(|e| e.to_string())?
-    {
+    if !changed || turn_exists(connection, &turn.thread_id, at)? {
         return Ok(());
     }
     write_turn_in(
