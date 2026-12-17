@@ -227,6 +227,7 @@ pub struct TurnRow {
     /// The model the caller asked for, when it differs from the one the
     /// harness reports it ran (`model`).
     pub requested_model: Option<String>,
+    pub requested_service_tier: Option<String>,
     pub input_tokens: Option<i64>,
     pub output_tokens: Option<i64>,
     pub cached_tokens: Option<i64>,
@@ -959,10 +960,9 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
                     cost_usd, tool_calls, status, duration_ms, time_to_first_token_ms,
                     model_time_ms, tool_time_ms, context_tokens, context_window, stop_reason,
                     effort, account, machine, rustcode_version, diff_files, diff_added,
-                    diff_removed, error_kind, reasoning_tokens, requested_model)
+                    diff_removed, error_kind, reasoning_tokens, requested_model, requested_service_tier)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
-                     ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27,
-                     ?28, ?29)
+                     ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)
              ON CONFLICT(thread_id, started_at) DO UPDATE SET
                 finished_at = excluded.finished_at,
                 harness = COALESCE(excluded.harness, turns.harness),
@@ -973,12 +973,12 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
                 cache_write_tokens = excluded.cache_write_tokens,
                 reasoning_tokens = COALESCE(excluded.reasoning_tokens, turns.reasoning_tokens),
                 requested_model = COALESCE(excluded.requested_model, turns.requested_model),
+                requested_service_tier = COALESCE(excluded.requested_service_tier, turns.requested_service_tier),
                 cost_usd = excluded.cost_usd,
                 tool_calls = excluded.tool_calls,
                 status = excluded.status,
                 duration_ms = COALESCE(excluded.duration_ms, turns.duration_ms),
-                time_to_first_token_ms = COALESCE(
-                    excluded.time_to_first_token_ms, turns.time_to_first_token_ms),
+                time_to_first_token_ms = COALESCE(excluded.time_to_first_token_ms, turns.time_to_first_token_ms),
                 model_time_ms = COALESCE(excluded.model_time_ms, turns.model_time_ms),
                 tool_time_ms = COALESCE(excluded.tool_time_ms, turns.tool_time_ms),
                 context_tokens = COALESCE(excluded.context_tokens, turns.context_tokens),
@@ -1024,6 +1024,7 @@ fn write_turn_in(transaction: &Connection, turn: &TurnRow) -> Result<(), String>
             turn.error_kind,
             turn.reasoning_tokens,
             turn.requested_model,
+            turn.requested_service_tier,
         ])
         .map_err(|error| error.to_string())?;
     transaction

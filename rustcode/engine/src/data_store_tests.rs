@@ -1025,9 +1025,17 @@ fn a_turn_is_updated_in_place_and_its_calls_are_replaced() {
     let dir = tempfile::tempdir().unwrap();
     let connection = open(&dir.path().join(DATA_FILE)).unwrap();
     let started = "2026-11-04T10:00:00.000Z";
-    write_turn(&connection, &turn("t1", started, (100, 20), "completed")).unwrap();
+    let mut first = turn("t1", started, (100, 20), "completed");
+    first.requested_service_tier = Some("priority".into());
+    write_turn(&connection, &first).unwrap();
     write_turn(&connection, &turn("t1", started, (140, 30), "cancelled")).unwrap();
 
+    let tier: String = connection
+        .query_row("SELECT requested_service_tier FROM turns", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(tier, "priority");
     let (turns, status, input, calls): (i64, String, i64, i64) = connection
         .query_row(
             "SELECT (SELECT COUNT(*) FROM turns), status, input_tokens,
@@ -4249,7 +4257,7 @@ fn turn_usage_keeps_each_turn_and_its_normalized_coverage() {
     let dir = tempfile::tempdir().unwrap();
     let path = usage_norm_store(dir.path());
     let connection = open(&path).unwrap();
-    connection.execute("UPDATE turns SET requested_model = 'requested', effort = 'high', duration_ms = 250 WHERE started_at = '2026-11-01T10:00:00Z'", []).unwrap();
+    connection.execute("UPDATE turns SET requested_model = 'requested', requested_service_tier = 'default', effort = 'high', duration_ms = 250 WHERE started_at = '2026-11-01T10:00:00Z'", []).unwrap();
     let usage = usage_at(&path, None, GroupBy::Turn, None).unwrap();
     let rows = usage["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 3);
@@ -4275,6 +4283,13 @@ fn turn_usage_keeps_each_turn_and_its_normalized_coverage() {
     assert_eq!(codex["cached_read"], json!(400));
     assert_eq!(codex["cost_usd"], json!("unknown"));
     assert_eq!(codex["model_requested"], json!("requested"));
+    assert_eq!(codex["requested_service_tier"], json!("default"));
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row["requested_service_tier"] == json!(""))
+            .count(),
+        2
+    );
     assert_eq!(codex["effort"], json!("high"));
     let timing = sections["timing"]["rows"]
         .as_array()

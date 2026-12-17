@@ -156,7 +156,10 @@ impl ExternalSession {
         // about them until the turn ends, so the gauge is fed from the log.
         // Dropped when this function returns, whichever way the turn leaves.
         let _poll = self.spawn_live_usage();
-        let result = self.run_turn(prompt, &recorded, &cancel).await;
+        let mut requested_service_tier = None;
+        let result = self
+            .run_turn(prompt, &recorded, &cancel, &mut requested_service_tier)
+            .await;
         *self
             .cancel
             .lock()
@@ -198,8 +201,14 @@ impl ExternalSession {
             self.flush().await;
         }
         self.save_history();
-        self.record_turn_in_data_store(started_at, history_from, usage_revision, &result)
-            .await;
+        self.record_turn_in_data_store(
+            started_at,
+            history_from,
+            usage_revision,
+            requested_service_tier,
+            &result,
+        )
+        .await;
         result
     }
 
@@ -208,6 +217,7 @@ impl ExternalSession {
         prompt: Vec<ContentBlock>,
         recorded: &str,
         cancel: &Notify,
+        requested_service_tier: &mut Option<String>,
     ) -> Result<StopReason, String> {
         let adapter = self.ensure_started_for_turn().await?;
         // The first prompt after a switch carries the conversation so far.
@@ -246,7 +256,7 @@ impl ExternalSession {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner()),
         );
-        let turn = adapter.prompt(prompt);
+        let turn = adapter.prompt(prompt, requested_service_tier);
         tokio::pin!(turn);
         let silent = async {
             match silence {

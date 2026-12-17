@@ -472,7 +472,11 @@ impl CodexAdapter {
         lock(&self.state).full_access = Some(full);
     }
 
-    pub(crate) async fn prompt(&self, prompt: Vec<ContentBlock>) -> Result<StopReason, String> {
+    pub(crate) async fn prompt(
+        &self,
+        prompt: Vec<ContentBlock>,
+        requested_service_tier: &mut Option<String>,
+    ) -> Result<StopReason, String> {
         let (sender, receiver) = oneshot::channel();
         let (model, effort, service_tier, access) = {
             let mut state = lock(&self.state);
@@ -533,6 +537,7 @@ impl CodexAdapter {
             }
             ("turn/start", params)
         };
+        *requested_service_tier = str_field(&params, "serviceTier").map(str::to_owned);
         let started = match self.peer.request(method, params).await {
             Ok(started) => started,
             Err(error) => {

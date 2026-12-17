@@ -133,6 +133,7 @@ impl ExternalSession {
         started_at: chrono::DateTime<chrono::Utc>,
         history_from: usize,
         usage_revision: u64,
+        requested_service_tier: Option<String>,
         result: &Result<StopReason, String>,
     ) {
         if !self.persist {
@@ -280,6 +281,7 @@ impl ExternalSession {
                         .map(|model| crate::harness_usage::selected_model(&self.harness.id, model))
                 }),
                 requested_model: record.model.clone(),
+                requested_service_tier,
                 input_tokens: None,
                 output_tokens: None,
                 cached_tokens: None,

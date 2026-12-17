@@ -203,10 +203,14 @@ impl Adapter {
         }
     }
 
-    pub(crate) async fn prompt(&self, prompt: Vec<ContentBlock>) -> Result<StopReason, String> {
+    pub(crate) async fn prompt(
+        &self,
+        prompt: Vec<ContentBlock>,
+        requested_service_tier: &mut Option<String>,
+    ) -> Result<StopReason, String> {
         match self {
             Adapter::Acp(adapter) => adapter.prompt(prompt).await,
-            Adapter::Codex(adapter) => adapter.prompt(prompt).await,
+            Adapter::Codex(adapter) => adapter.prompt(prompt, requested_service_tier).await,
         }
     }
 

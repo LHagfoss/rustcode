@@ -646,4 +646,9 @@ pub(super) const MIGRATIONS: &[(i64, &str, &str)] = &[
          ) WITHOUT ROWID;
          CREATE INDEX task_tags_by_tag ON task_tags(tag, thread_id);",
     ),
+    (
+        25,
+        "requested_service_tier",
+        "ALTER TABLE turns ADD COLUMN requested_service_tier TEXT;",
+    ),
 ];
