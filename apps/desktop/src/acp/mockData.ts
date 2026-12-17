@@ -43,13 +43,20 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
       // The same shape engine/src/acp/data.rs answers with.
       const ask = params as { groupBy?: string; since?: string; sections?: string[] } | undefined;
       const answer = mockUsage(host.threads(), ask?.groupBy ?? "harness", ask?.since);
-      if (ask?.groupBy === "model_effort" && ask.sections?.includes("tokens")) {
+      if (
+        ask?.groupBy &&
+        ["model_effort", "account", "project", "machine"].includes(ask.groupBy) &&
+        ask.sections?.includes("tokens")
+      ) {
         answer.tokens = {
           pricing: { source: "Example catalog", as_of: "2026-01-01" },
           rows: arr(answer.rows).map((value) => {
             const row = obj(value);
             const turns = num(row?.turns) ?? 0;
             return {
+              account: row?.account ?? null,
+              project: row?.project ?? null,
+              machine: row?.machine ?? null,
               harness: row?.harness ?? null,
               model: row?.model ?? null,
               effort: row?.effort ?? null,
