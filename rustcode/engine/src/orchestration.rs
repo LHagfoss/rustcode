@@ -33,6 +33,9 @@ mod direct_inventory;
 mod direct_projects;
 #[cfg(test)]
 mod direct_projects_tests;
+mod direct_read;
+#[cfg(test)]
+mod direct_read_tests;
 mod direct_threads;
 #[cfg(test)]
 mod direct_threads_tests;

@@ -268,6 +268,10 @@ async fn acp_stub(config_dir: &Path) -> tokio::task::JoinHandle<()> {
                     "jsonrpc": "2.0", "id": frame["id"],
                     "result": {"scope":{"machine_id":"local"}, "sessions":[{"session_id":"remote-thread"}], "next":null, "has_more":false}
                 }),
+                Some("_rustcode/paired/read_thread") => serde_json::json!({
+                    "jsonrpc": "2.0", "id": frame["id"],
+                    "result": {"session_id":"remote-thread", "title":"Remote", "status":"idle", "project":"/work", "offset":0, "text":"hello", "complete":true}
+                }),
                 Some("_rustcode/harnesses") => serde_json::json!({
                     "jsonrpc": "2.0", "id": frame["id"],
                     "result": {"harnesses": [{"id":"codex", "name":"Codex"}]}
@@ -434,6 +438,62 @@ async fn paired_thread_inventory_requires_peer_read_and_stops_after_revocation()
         .set_access(&machine.device_id, PeerAccess::None)
         .await
         .unwrap();
+    let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
+    assert!(session.acp().await.is_err());
+    host.lifecycle.revoke(&machine.device_id).await.unwrap();
+    assert!(connector.connect(&machine, &tokens).await.is_err());
+    host.stop().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn paired_thread_reads_require_peer_read_and_stop_after_revocation() {
+    use rustcode::remote_gateway::access::Access as PeerAccess;
+    let host = Host::start().await;
+    let config = tempfile::tempdir().unwrap();
+    let connector = Connector::new(config.path(), ClientKind::Desktop).unwrap();
+    let (machine, tokens, paired) = pair(&host, &connector, config.path()).await;
+    drop(paired);
+    host.lifecycle
+        .set_access(&machine.device_id, PeerAccess::Read)
+        .await
+        .unwrap();
+    let server = acp_stub(host.config_dir()).await;
+    let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
+    let mut channel = session.acp().await.unwrap();
+    let page = rustcode_client::inventory::read_thread(
+        &mut channel,
+        serde_json::json!({"session_id":"remote-thread"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(page["text"], "hello");
+    assert!(
+        channel
+            .request(
+                99,
+                "_rustcode/data/query",
+                serde_json::json!({"sql":"SELECT 1"})
+            )
+            .await
+            .is_err()
+    );
+    host.lifecycle
+        .set_access(&machine.device_id, PeerAccess::None)
+        .await
+        .unwrap();
+    assert!(
+        channel
+            .request(
+                3,
+                "_rustcode/paired/read_thread",
+                serde_json::json!({"session_id":"remote-thread"})
+            )
+            .await
+            .is_err()
+    );
+    drop(channel);
+    server.await.unwrap();
     let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
     assert!(session.acp().await.is_err());
     host.lifecycle.revoke(&machine.device_id).await.unwrap();

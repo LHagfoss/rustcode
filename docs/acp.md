@@ -395,6 +395,17 @@ offer, then uses that key for provider idempotency. Only `status: "reset"`
 confirms success. Refresh plans after an attempt. The paired relay refuses
 this method.
 
+## Paired thread reads
+
+`_rustcode/paired/read_thread` reads one local thread through an authenticated
+paired ACP connection. It takes an unqualified `session_id`, optional
+`last_turns` and optional byte `offset`, and returns the bounded `read_session`
+page (`session_id`, `title`, `status`, `project`, `text`, `offset`, and either
+`next_offset` or `complete`). The remote gateway requires device `read` access,
+and the receiving machine checks its cross-project read setting before loading
+the thread. The calling machine separately checks the agent's scope and read
+approval. The endpoint does not expose raw queries or forward to another peer.
+
 ## Machine stats
 
 `_rustcode/machine/stats` (`{}`) returns a point-in-time sample of the host's

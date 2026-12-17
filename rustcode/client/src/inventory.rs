@@ -42,6 +42,22 @@ pub async fn thread_page(channel: &mut AcpChannel, params: Value) -> Result<Valu
         .clone())
 }
 
+/// Read a bounded thread excerpt after the ACP handshake.
+pub async fn read_thread(channel: &mut AcpChannel, params: Value) -> Result<Value> {
+    channel
+        .request(1, "initialize", json!({"protocolVersion": 1}))
+        .await
+        .context("the machine refused the ACP handshake")?;
+    let answer = channel
+        .request(2, "_rustcode/paired/read_thread", params)
+        .await
+        .context("the machine refused the scoped thread read")?;
+    Ok(answer
+        .get("result")
+        .context("thread read has no result")?
+        .clone())
+}
+
 /// List every page or return an error. A partial response is never an inventory.
 pub async fn sessions(channel: &mut AcpChannel) -> Result<Vec<Value>> {
     channel

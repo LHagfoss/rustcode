@@ -95,7 +95,7 @@ pub const WAIT_SESSION: Tool = Tool {
 /// clients that advertise `_meta.rustcode.orchestration >= 2`.
 pub const READ_SESSION: Tool = Tool {
     name: crate::orchestration::READ_SESSION,
-    description: "Read the last turns of one thread by id as text: title, status, project, and each turn's request, answer and changed files. Given a thread id, read it before answering about it. Long answers are paged: the answer carries text, offset and next_offset; pass next_offset as offset to continue. Pages join with nothing lost or repeated.",
+    description: "Read the last turns of one thread by id as text: title, status, project, and each turn's request, answer and changed files. Given a thread id, read it before answering about it. For a paired machine, pass machine from list_machines with the thread id; a direct paired read returns a machine-qualified id. A denied or unreachable machine is an error, never a local substitute. Long answers are paged: pass next_offset as offset and keep last_turns unchanged. Pages join with nothing lost or repeated.",
     arguments: r#"{"session_id": "id from list_sessions", "last_turns": 3, "offset": 0}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -105,7 +105,7 @@ pub const READ_SESSION: Tool = Tool {
             "properties": {
                 "session_id": {"type": "string", "minLength": 1},
                 "last_turns": {"type": "integer", "minimum": 1, "maximum": crate::orchestration::MAX_LAST_TURNS, "default": crate::orchestration::DEFAULT_LAST_TURNS},
-                "machine": {"type": "string"},
+                "machine": {"type": "string", "description": "Target from list_machines; omit for local or a machine-qualified session_id"},
                 "offset": {"type": "integer", "minimum": 0, "description": "Bytes into the rendered answer to start from; pass the previous page's next_offset"}
             },
             "required": ["session_id"],
