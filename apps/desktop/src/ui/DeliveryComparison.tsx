@@ -5,6 +5,9 @@ import { toCsv } from "../lib/markdownTable";
 import { coverageLine } from "../state/fleetUsage";
 import { formatCost } from "../state/pricing";
 import { type ComparisonExportContext, comparisonCell, responseTimes } from "../state/statisticsExport";
+import { formatDuration } from "../state/threadFormat";
+import { CopyButton } from "./CopyButton";
+import { tokensLabel } from "./costText";
 import { type FleetGap, Loading, Row, Select, useEngineData } from "./settingsKit";
 
 export function deliverySql(since: string | undefined, offset: number, tag = "") {
@@ -12,6 +15,10 @@ export function deliverySql(since: string | undefined, offset: number, tag = "")
   return `SELECT harness, model, effort, COUNT(*) AS decided,
 SUM(state = 'merged') AS merged, SUM(recorded_rate_limits) AS interruptions,
 SUM(turns_without_cost) AS missing_costs,
+CASE WHEN COUNT(input_tokens) = COUNT(*) THEN SUM(input_tokens) END AS input_tokens,
+CASE WHEN COUNT(output_tokens) = COUNT(*) THEN SUM(output_tokens) END AS output_tokens,
+CASE WHEN COUNT(turn_ms) = COUNT(*) THEN SUM(turn_ms) END AS turn_ms,
+CASE WHEN COUNT(reported_cost_usd) = COUNT(*) THEN SUM(reported_cost_usd) END AS reported_cost_usd,
 CASE WHEN COUNT(reported_cost_usd) = COUNT(*) THEN SUM(reported_cost_usd) * 1.0 / NULLIF(SUM(state = 'merged'), 0) END AS reported_usd_per_merge
 FROM thread_delivery
 WHERE state IN ('merged','closed') AND harness IS NOT NULL AND model IS NOT NULL AND effort IS NOT NULL
@@ -50,6 +57,10 @@ export function parseDelivery(value: Json) {
       merged,
       interruptions,
       missing_costs,
+      input_tokens: num(r?.input_tokens) ?? null,
+      output_tokens: num(r?.output_tokens) ?? null,
+      turn_ms: num(r?.turn_ms) ?? null,
+      reported_cost_usd: num(r?.reported_cost_usd) ?? null,
       reported_usd_per_merge: num(r?.reported_usd_per_merge) ?? null,
     };
   });
@@ -102,10 +113,11 @@ export function useDelivery(
       }),
     },
   );
+  const sql = deliverySql(since, offset, tag);
   const result = useEngineData(
     Method.dataQuery,
     parseDelivery,
-    { sql: deliverySql(since, offset, tag), limit: 1000 },
+    { sql, limit: 1000 },
     { hosts, combine: combineDelivery, skip },
   );
   const coverage = result.data
@@ -113,6 +125,7 @@ export function useDelivery(
     : null;
   return {
     ...result,
+    sql,
     coverage,
     tag,
     setTag,
@@ -174,6 +187,7 @@ export function DeliveryComparison({
           options={[{ value: "", label: "All tasks" }, ...labels.map((value) => ({ value, label: value }))]}
           disabled={!labels.length}
         />
+        <CopyButton label="Copy SQL" text={delivery.sql} />
         {tags.error || tags.data?.partial ? (
           <span className="text-caption text-warning">Some tags are unavailable.</span>
         ) : tags.data && !labels.length ? (
@@ -201,13 +215,18 @@ function DeliveryRows({ delivery, names }: { delivery: Delivery; names: Record<s
           <table className="w-full min-w-[700px] text-left text-body">
             <thead className="text-caption text-fg-muted">
               <tr>
-                {["Model and effort", "Machine", "Merged / decided", "Rate limits", "Cost per merge"].map(
-                  (label) => (
-                    <th key={label} scope="col" className="px-4 py-3 font-medium">
-                      {label}
-                    </th>
-                  ),
-                )}
+                {[
+                  "Model and effort",
+                  "Merged / decided",
+                  "Input / output",
+                  "Turn time",
+                  "Harness cost",
+                  "Cost per merge",
+                ].map((label) => (
+                  <th key={label} scope="col" className="px-4 py-3 font-medium">
+                    {label}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -221,12 +240,21 @@ function DeliveryRows({ delivery, names }: { delivery: Delivery; names: Record<s
                     <div className="text-caption text-fg-muted">
                       {r.harness} · {r.effort}
                     </div>
+                    <div className="text-caption text-fg-muted">{names[r.machine] ?? r.machine}</div>
                   </td>
-                  <td className="px-4 py-3">{names[r.machine] ?? r.machine}</td>
                   <td className="px-4 py-3 tabular-nums">
                     {r.merged} / {r.decided}
+                    <div className="text-caption text-fg-muted">Rate limits · {r.interruptions}</div>
                   </td>
-                  <td className="px-4 py-3 tabular-nums">{r.interruptions}</td>
+                  <td className="px-4 py-3 tabular-nums">
+                    {tokensLabel(r.input_tokens ?? undefined)} / {tokensLabel(r.output_tokens ?? undefined)}
+                  </td>
+                  <td className="px-4 py-3 tabular-nums">
+                    {r.turn_ms === null ? "—" : formatDuration(r.turn_ms)}
+                  </td>
+                  <td className="px-4 py-3 tabular-nums">
+                    {r.reported_cost_usd === null ? "—" : formatCost(r.reported_cost_usd)}
+                  </td>
                   <td className="px-4 py-3 tabular-nums">
                     {r.merged === 0
                       ? "No merges"

@@ -119,6 +119,10 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
             merged: 6,
             interruptions: 1,
             missing_costs: 10,
+            input_tokens: 140800,
+            output_tokens: 23000,
+            turn_ms: 540000,
+            reported_cost_usd: null,
             reported_usd_per_merge: null,
           },
           {
@@ -129,6 +133,10 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
             merged: 4,
             interruptions: 0,
             missing_costs: 0,
+            input_tokens: 98000,
+            output_tokens: 11200,
+            turn_ms: 340000,
+            reported_cost_usd: 11,
             reported_usd_per_merge: 2.75,
           },
         ];
