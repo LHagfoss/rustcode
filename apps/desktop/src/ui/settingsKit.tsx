@@ -927,7 +927,11 @@ export function useEngineData<T>(
   const status = useApp((s) => s.engine.phase);
   const fleet = hosts && combine && !(hosts.length === 1 && hosts[0] === "") ? hosts : undefined;
   const key = fleet ? `${pageKey(method, params)} @${fleet.join(",")}` : pageKey(method, params);
-  const [data, setDataState] = useState<T | null>(() => cachedPage<T>(key)?.data ?? null);
+  const [shown, setDataState] = useState<{ key: string; data: T | null }>(() => ({
+    key,
+    data: cachedPage<T>(key)?.data ?? null,
+  }));
+  const data = shown.key === key ? shown.data : (cachedPage<T>(key)?.data ?? null);
   const [error, setError] = useState<string | null>(null);
   // The latest render's ask: a stable `load` reads it, so an inline params
   // object or parser does not restart the effect on every render.
@@ -939,7 +943,9 @@ export function useEngineData<T>(
     const { key } = ask.current;
     if (value === null) forgetPage(key);
     else rememberPage(key, value);
-    setDataState((shown) => (sameValue(shown, value) ? shown : value));
+    setDataState((shown) =>
+      shown.key === key && sameValue(shown.data, value) ? shown : { key, data: value },
+    );
   }, []);
   const load = useCallback(async () => {
     if (skipped.current) return;
@@ -951,11 +957,13 @@ export function useEngineData<T>(
           ? await readFleet(fleet, method, params, parse, combine)
           : parse(await request(method, params));
       const stored = commitPage(key, token, answer);
-      if (!stored) return;
-      setDataState((shown) => (sameValue(shown, stored.data) ? shown : stored.data));
+      if (!stored || ask.current.key !== key) return;
+      setDataState((shown) =>
+        shown.key === key && sameValue(shown.data, stored.data) ? shown : { key, data: stored.data },
+      );
       setError(null);
     } catch (e) {
-      if (!isLatestPageRead(key, token)) return;
+      if (!isLatestPageRead(key, token) || ask.current.key !== key) return;
       setError(e instanceof Error ? e.message : String(e));
     }
   }, [key]);
@@ -963,7 +971,9 @@ export function useEngineData<T>(
   // the one the page had for another engine.
   useEffect(() => {
     const shown = status === "ready" ? (cachedPage<T>(key)?.data ?? null) : null;
-    setDataState((current) => (sameValue(current, shown) ? current : shown));
+    setDataState((current) =>
+      current.key === key && sameValue(current.data, shown) ? current : { key, data: shown },
+    );
     setError(null);
   }, [status, key]);
   useEffect(() => {
