@@ -149,6 +149,7 @@ function draftOf(loop: Loop | null, project: string, duplicate = false): LoopDra
     name: duplicate ? `${loop.name} (copy)` : loop.name,
     workspace: loop.workspace,
     prompt: loop.prompt,
+    results: loop.results,
     cron: loop.schedule.kind === "cron" ? loop.schedule.expression : "0 9 * * *",
     timezone: "timezone" in loop.schedule ? loop.schedule.timezone : undefined,
     harness: loop.harness,
@@ -1200,10 +1201,31 @@ export function LoopDialog({
                             ) : (
                               <p className="text-caption text-danger">This project has no threads yet.</p>
                             ))}
+                          {target === "one" && (
+                            <p className="text-caption text-fg-muted">
+                              Sends the runbook to this thread when it’s idle.
+                            </p>
+                          )}
+                        </Field>
+                      )}
+                      {!isHubDispatch && !isWorkflow && target === "fresh" && (
+                        <Field label="Results">
+                          <Segments
+                            label="Results"
+                            value={draft.results ?? "smart"}
+                            options={[
+                              { value: "smart", label: "Smart" },
+                              { value: "all", label: "Keep all" },
+                              { value: "history", label: "History" },
+                            ]}
+                            onChange={(results: "smart" | "all" | "history") => patch({ results })}
+                          />
                           <p className="text-caption text-fg-muted">
-                            {target === "one"
-                              ? "Sends the prompt to this thread when it’s idle."
-                              : "Each run reads recent notes and starts a fresh thread. Quiet results are archived."}
+                            {draft.results === "history"
+                              ? "Archive completed threads, even when they report findings. Blocked and failed runs stay visible."
+                              : draft.results === "all"
+                                ? "Keep every new thread open, including quiet checks."
+                                : "Archive threads that report nothing. Keep other results open."}
                           </p>
                         </Field>
                       )}

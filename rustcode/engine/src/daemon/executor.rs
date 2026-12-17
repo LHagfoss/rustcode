@@ -318,15 +318,18 @@ impl JobExecutor for ActionExecutor {
                 let child = cancellation.child_token();
                 // Dropping a future must also request cancellation of blocking adapters.
                 let _cancel_on_drop = child.clone().drop_guard();
-                let future = LOOP_MEMORY.scope(
-                    memory.clone(),
-                    WEBHOOK_SCRIPT_ENV.scope(
-                        script_env.clone(),
-                        backend.run_job(
-                            action.clone(),
-                            session.clone(),
-                            job_id.clone(),
-                            child.clone(),
+                let future = LOOP_RESULTS.scope(
+                    context.job.results.unwrap_or_default(),
+                    LOOP_MEMORY.scope(
+                        memory.clone(),
+                        WEBHOOK_SCRIPT_ENV.scope(
+                            script_env.clone(),
+                            backend.run_job(
+                                action.clone(),
+                                session.clone(),
+                                job_id.clone(),
+                                child.clone(),
+                            ),
                         ),
                     ),
                 );
@@ -670,6 +673,7 @@ impl ActionBackend for ProductionActions {
                         effort,
                         read_only,
                         thread_id,
+                        results: LOOP_RESULTS.try_with(|mode| *mode).unwrap_or_default(),
                         memory: LOOP_MEMORY.try_with(Clone::clone).unwrap_or_default(),
                     };
                     loop_outcome(
@@ -874,6 +878,7 @@ tokio::task_local! {
     /// The Loop notes of the job's past runs (`JobRunContext::memory`), set
     /// around each run so the Loop branch can put them in its prompt.
     pub(crate) static LOOP_MEMORY: Vec<String>;
+    static LOOP_RESULTS:super::model::RunVisibility;
 }
 
 /// [`webhook_prompt`] for a delivery, with the event and delivery it came

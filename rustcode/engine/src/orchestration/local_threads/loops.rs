@@ -9,6 +9,38 @@ use super::engine::{CREATE_TIMEOUT, Engine, LOAD_TIMEOUT};
 use super::policy::{Access, unavailable};
 use super::resolve::{account_for, harness_for, model_for};
 use super::{LoopRunEnd, LoopThread, VerdictKind};
+use crate::daemon::model::RunVisibility;
+
+fn archive_result(mode: RunVisibility, fresh: bool, kind: Option<VerdictKind>) -> bool {
+    fresh
+        && match mode {
+            RunVisibility::Smart => kind == Some(VerdictKind::Quiet),
+            RunVisibility::All => false,
+            RunVisibility::History => kind != Some(VerdictKind::Blocked),
+        }
+}
+
+#[test]
+fn visibility_preserves_existing_threads_and_blockers() {
+    use VerdictKind::{Attention, Blocked, Clear, Quiet};
+    for mode in [
+        RunVisibility::All,
+        RunVisibility::Smart,
+        RunVisibility::History,
+    ] {
+        assert!(!archive_result(mode, false, Some(Quiet)));
+        assert!(!archive_result(mode, true, Some(Blocked)));
+    }
+    assert!(archive_result(RunVisibility::Smart, true, Some(Quiet)));
+    assert!(!archive_result(RunVisibility::Smart, true, Some(Attention)));
+    assert!(!archive_result(RunVisibility::All, true, Some(Quiet)));
+    assert!(archive_result(
+        RunVisibility::History,
+        true,
+        Some(Attention)
+    ));
+    assert!(archive_result(RunVisibility::History, true, Some(Clear)));
+}
 
 /// Prefer the app's engine, then the shared server. A crash can leave a stale
 /// endpoint description, so try the connection before starting a server.
@@ -251,9 +283,11 @@ pub(crate) async fn run_loop_thread(
             let note = fresh
                 .then(|| reply.as_deref().and_then(super::memory::last_note))
                 .flatten();
-            let quiet = fresh
-                && matches!(classified, Some((VerdictKind::Quiet, _)))
-                && crate::threads::status::set(&thread_id, "done").is_ok();
+            let kind = classified.as_ref().map(|(kind, _)| *kind);
+            if archive_result(run.results, fresh, kind) {
+                let _ = crate::threads::status::set(&thread_id, "done");
+            }
+            let quiet = fresh && kind == Some(VerdictKind::Quiet);
             let (outcome, verdict) = if quiet {
                 (None, None)
             } else if let Some((kind, text)) = classified {

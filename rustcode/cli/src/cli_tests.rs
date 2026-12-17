@@ -905,12 +905,14 @@ fn parses_autopilot_runbook() {
         "0 9 * * *",
         "--cron",
         "0 17 * * 1-5",
+        "--results",
+        "history",
     ])
     .unwrap();
     assert!(matches!(
         cli.command,
         Some(Commands::Loops { command: crate::loops_command::LoopCommands::Add(args) })
-        if args.cron == ["0 9 * * *", "0 17 * * 1-5"]
+        if args.cron == ["0 9 * * *", "0 17 * * 1-5"] && args.results==Some(rustcode::daemon::model::RunVisibility::History)
     ));
 }
 

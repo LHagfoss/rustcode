@@ -275,6 +275,15 @@ fn is_zero_u8(value: &u8) -> bool {
     *value == 0
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunVisibility {
+    #[default]
+    Smart,
+    All,
+    History,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JobRecord {
     pub id: String,
@@ -306,6 +315,8 @@ pub struct JobRecord {
     pub pinned_memory: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggest_improvements: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub results: Option<RunVisibility>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub runbook_history: Vec<String>,
 }
@@ -316,6 +327,18 @@ impl JobRecord {
             return Err(DaemonError::InvalidInput(
                 "job id and name must not be empty".into(),
             ));
+        }
+        if self.results.is_some()
+            && !matches!(
+                &self.action,
+                JobAction::Loop {
+                    thread_id: None,
+                    machine: None,
+                    ..
+                }
+            )
+        {
+            return Err(DaemonError::InvalidInput("result visibility requires an agent task that starts a fresh thread on the scheduler machine".into()));
         }
         if self.pinned_memory.as_ref().is_some_and(|s| s.len() > 8192) {
             return Err(DaemonError::InvalidInput(

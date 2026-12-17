@@ -344,6 +344,33 @@ describe("reviewItems", () => {
 });
 
 describe("parseLoops", () => {
+  test("result choices round trip only for fresh threads and quiet threads stay out of review", () => {
+    const [task, legacy] = parseLoops({
+      loops: [
+        {
+          id: "l",
+          results: "all",
+          runs: [
+            {
+              id: "r",
+              state: "succeeded",
+              quiet: true,
+              threadId: "open",
+              scheduledAt: new Date(NOW).toISOString(),
+            },
+          ],
+        },
+        { id: "old" },
+      ],
+    }).loops;
+    expect(legacy?.results).toBe("smart");
+    const draft = loopToDraft(task!);
+    expect(saveParams(draft).results).toBe("all");
+    expect(saveParams({ ...draft, results: "history" }).results).toBe("history");
+    expect(saveParams({ ...draft, threadId: "existing" }).results).toBeUndefined();
+    expect(saveParams({ ...draft, machine: "member" }).results).toBeUndefined();
+    expect(reviewItems([task!], () => true, new Set(), NOW)).toEqual([]);
+  });
   test("additional schedules survive unrelated edits and paused times stay out of the summary", () => {
     const additional = [
       { expression: "0 17 * * MON-FRI", paused: false },

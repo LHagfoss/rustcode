@@ -174,6 +174,12 @@ login while named accounts exist.
   view's title when the reply opens with a fenced block) is captured as
   `verdict` in the run output and shown on the Autopilots page and Review tab. A
   job's own thread is never archived.
+- **Results.** For new threads choose *Smart* (the default above), *Keep all*
+  to leave even quiet threads open, or *History* to archive completed
+  threads including findings. Blocked and failed runs stay visible. Archived
+  results keep their verdict and thread link in run history. The CLI accepts
+  `--results smart|all|history` on create and edit. Existing-thread tasks,
+  workflows and hub dispatch do not use this setting.
 - **Autopilot memory.** A fresh-thread run's prompt ends by asking for one final
   line that starts with “Loop note:” and says what the run covered and found.
   The scheduler keeps that line as `note` in the run output, and the next
