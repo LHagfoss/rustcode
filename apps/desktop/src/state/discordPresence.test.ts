@@ -12,6 +12,10 @@ describe("Discord presence preview", () => {
         state: "v1.2.0 · 4.1m tokens recorded",
         imageText: "RustCode — GitHub repository",
         button: { label: "Visit repo", url: "https://github.com/LHagfoss/rustcode" },
+        buttons: [
+          { label: "Visit repo", url: "https://github.com/LHagfoss/rustcode" },
+          { label: "Install", url: "https://github.com/LHagfoss/rustcode#install" },
+        ],
         startedAt: 1_700_000_000,
         live: true,
         user: {
@@ -23,7 +27,7 @@ describe("Discord presence preview", () => {
       },
     });
     expect(status.preview?.live).toBe(true);
-    expect(status.preview?.button?.label).toBe("Visit repo");
+    expect(status.preview?.buttons.map((button) => button.label)).toEqual(["Visit repo", "Install"]);
     expect(status.preview?.user).toEqual({
       username: "nelly",
       displayName: "Nelly",

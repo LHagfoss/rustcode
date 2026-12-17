@@ -9,7 +9,8 @@ unavailable, RustCode silently retries in the background and the TUI remains
 usable. It does not open a Discord login flow and never reads or stores Discord
 passwords, account tokens, cookies, or browser profiles.
 
-The activity includes a `Visit repo` button that opens the RustCode repository:
+The activity includes an `Install` button linking to installation instructions
+and a `Visit repo` button that opens the RustCode repository:
 <https://github.com/LHagfoss/rustcode>. The large `rustcode_logo` image also
 shows `RustCode — GitHub repository` on hover. Discord does not make Rich
 Presence images clickable, so the button is the supported repository link.
@@ -61,7 +62,7 @@ engine reads the setting again at every turn, so a change made with
 quits, and the panel says so when Discord's desktop app is not running.
 
 Below the switch, a card shows how the activity looks on the user's Discord
-profile: the details, state, elapsed timer and `Visit repo` button, marked
+profile: the details, state, elapsed timer and activity buttons, marked
 Live once Discord has accepted it and Preview otherwise. The name, handle and
 avatar come from the `READY` reply to the IPC handshake, which names the
 account signed in to Discord's desktop app. That needs no OAuth scope and is

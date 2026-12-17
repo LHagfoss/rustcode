@@ -9,7 +9,7 @@ export type PresencePreview = {
   details: string;
   state: string;
   imageText: string;
-  button: { label: string; url: string } | null;
+  buttons: { label: string; url: string }[];
   /** Unix seconds the elapsed timer counts from; only while Discord shows the activity. */
   startedAt: number | null;
   live: boolean;
@@ -35,9 +35,13 @@ export function parsePresenceStatus(value: Json): PresenceStatus {
 function parsePreview(value: Json | undefined): PresencePreview | null {
   const root = obj(value ?? null);
   if (!root) return null;
-  const button = obj(root.button ?? null);
-  const label = text(button?.label);
-  const url = text(button?.url);
+  const rawButtons = Array.isArray(root.buttons) ? root.buttons : [root.button ?? null];
+  const buttons = rawButtons.flatMap((value) => {
+    const button = obj(value);
+    const label = text(button?.label);
+    const url = text(button?.url);
+    return label && url ? [{ label, url }] : [];
+  });
   const user = obj(root.user ?? null);
   const username = text(user?.username);
   const avatarUrl = text(user?.avatarUrl);
@@ -46,7 +50,7 @@ function parsePreview(value: Json | undefined): PresencePreview | null {
     details: text(root.details) ?? "",
     state: text(root.state) ?? "",
     imageText: text(root.imageText) ?? "",
-    button: label && url ? { label, url } : null,
+    buttons,
     startedAt: typeof root.startedAt === "number" && root.startedAt > 0 ? root.startedAt : null,
     live: root.live === true,
     user: username

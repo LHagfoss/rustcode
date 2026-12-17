@@ -44,14 +44,15 @@ export function DiscordPresenceCard({ preview, enabled }: { preview: PresencePre
             {enabled && preview.startedAt !== null && <Elapsed startedAt={preview.startedAt} />}
           </div>
         </div>
-        {preview.button && (
+        {preview.buttons.map((button) => (
           <span
+            key={button.url}
             aria-hidden
             className="flex h-7 items-center justify-center rounded-md bg-fill text-caption font-medium text-fg"
           >
-            {preview.button.label}
+            {button.label}
           </span>
-        )}
+        ))}
       </div>
     </figure>
   );

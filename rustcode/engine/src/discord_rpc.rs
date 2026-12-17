@@ -25,6 +25,7 @@ const DISCORD_LARGE_IMAGE: &str = "rustcode_logo";
 const DISCORD_LARGE_IMAGE_TEXT: &str = "RustCode — GitHub repository";
 const DISCORD_REPOSITORY_BUTTON_LABEL: &str = "Visit repo";
 const DISCORD_REPOSITORY_URL: &str = "https://github.com/LHagfoss/rustcode";
+const DISCORD_INSTALL_URL: &str = "https://github.com/LHagfoss/rustcode#install";
 const MAX_ACTIVITY_CHARS: usize = 128;
 const INITIAL_RETRY_DELAY: Duration = Duration::from_secs(5);
 const MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
@@ -168,6 +169,10 @@ impl DiscordPresenceView {
             "state": shown.state,
             "imageText": DISCORD_LARGE_IMAGE_TEXT,
             "button": { "label": DISCORD_REPOSITORY_BUTTON_LABEL, "url": DISCORD_REPOSITORY_URL },
+            "buttons": [
+                { "label": DISCORD_REPOSITORY_BUTTON_LABEL, "url": DISCORD_REPOSITORY_URL },
+                { "label": "Install", "url": DISCORD_INSTALL_URL },
+            ],
             "startedAt": (live && self.started_at > 0).then_some(self.started_at),
             "live": live,
             "user": self.user,
@@ -308,10 +313,10 @@ fn activity_payload<'a>(presence: &'a DiscordPresence, start_time: u64) -> activ
                 .large_image(DISCORD_LARGE_IMAGE)
                 .large_text(DISCORD_LARGE_IMAGE_TEXT),
         )
-        .buttons(vec![activity::Button::new(
-            DISCORD_REPOSITORY_BUTTON_LABEL,
-            DISCORD_REPOSITORY_URL,
-        )])
+        .buttons(vec![
+            activity::Button::new(DISCORD_REPOSITORY_BUTTON_LABEL, DISCORD_REPOSITORY_URL),
+            activity::Button::new("Install", DISCORD_INSTALL_URL),
+        ])
         .timestamps(activity::Timestamps::new().start(start_time as i64))
 }
 
@@ -700,6 +705,8 @@ mod tests {
             payload["buttons"][0]["url"],
             "https://github.com/LHagfoss/rustcode"
         );
+        assert_eq!(payload["buttons"][1]["label"], "Install");
+        assert_eq!(payload["buttons"][1]["url"], DISCORD_INSTALL_URL);
         assert!(!payload.to_string().contains("/Users/"));
         assert!(!payload.to_string().contains("token"));
     }
