@@ -6,7 +6,7 @@
 import { arr, type Json, type JsonObject, num, obj, str } from "./jsonrpc";
 import type { MockOptions } from "./mockFixtures";
 import { type MockThread, receiptKey } from "./mockSeeds";
-import { mockAntigravityPlan, mockSharedPlans, mockUsage } from "./mockUsage";
+import { mockAntigravityPlan, mockSharedPlans, mockUsage, spendOf } from "./mockUsage";
 
 export interface MockDataHost {
   readonly options: MockOptions;
@@ -63,6 +63,33 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
       return answer;
     }
     case "_rustcode/data/query":
+      if (String(obj(params)?.sql ?? "").includes("requested_service_tier")) {
+        const sql = String(obj(params)?.sql);
+        const index = host.threads().findIndex((t) => sql.includes(`thread_id = '${t.id}'`));
+        const thread = host.threads()[index];
+        if (!thread) return { columns: [], rows: [], truncated: false };
+        const spend = spendOf(thread, index);
+        const part = (n: number | null) => (n === null ? null : Math.round(n / spend.turns));
+        const rows = Array.from({ length: spend.turns }, (_, i) => ({
+          started_at: new Date(Date.UTC(2026, 11, 15, 12, -i * 10)).toISOString(),
+          model: thread.model,
+          harness: thread.harness,
+          effort: thread.effort ?? null,
+          requested_service_tier: thread.harness === "codex" ? "default" : null,
+          status: "completed",
+          duration_ms: 97000,
+          tool_calls: i + 1,
+          input_tokens: part(spend.input),
+          cached_tokens: part(spend.cached),
+          output_tokens: part(spend.output),
+          cost_usd: spend.cost === null ? null : spend.cost / spend.turns,
+        })).filter(
+          (row) =>
+            !sql.includes("started_at <") ||
+            row.started_at < (sql.split("started_at < '")[1]?.split("'")[0] ?? ""),
+        );
+        return { columns: Object.keys(rows[0] ?? {}), rows: rows.slice(0, 5), truncated: rows.length > 5 };
+      }
       if (String(obj(params)?.sql ?? "").includes("SELECT DISTINCT tag FROM task_tags")) {
         return { columns: ["tag"], rows: [{ tag: "optimization" }, { tag: "refactor" }], truncated: false };
       }

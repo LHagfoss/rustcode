@@ -64,6 +64,7 @@ import {
   trendSentence,
 } from "./StatisticsCharts";
 import { Action, Chip, fieldClass, Group, Loading, Row, Select, useEngineData } from "./settingsKit";
+import { ThreadTurnDetails } from "./ThreadTurnDetails";
 import { modelName, UsageTable } from "./UsageTable";
 
 /** How many top-level threads the page draws per page. */
@@ -731,6 +732,7 @@ function UsageRanking({
   names: Map<string, string>;
 }) {
   const title = report ? "Thread" : "Model";
+  const [expanded, setExpanded] = useState<string>();
   const initialLimit = report ? THREAD_LIMIT : 5;
   const noun = title.toLowerCase();
   const [provider, setProvider] = useState("");
@@ -856,7 +858,7 @@ function UsageRanking({
             </tr>
           </thead>
           <tbody>
-            {rows.slice(0, limit).map((t) => (
+            {rows.slice(0, limit).map((t) => [
               <tr key={t.id} className="border-border border-t hover:bg-fill">
                 <td className="px-3 py-3 text-left">
                   <div className="flex items-center gap-2">
@@ -876,7 +878,22 @@ function UsageRanking({
                     </div>
                   </div>
                 </td>
-                <td className="px-3">{t.total.turns}</td>
+                <td className="px-3">
+                  {report ? (
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 hover:text-accent"
+                      aria-expanded={expanded === t.id}
+                      aria-label={`Turns for ${t.title}`}
+                      onClick={() => setExpanded(expanded === t.id ? undefined : t.id)}
+                    >
+                      {t.total.turns}
+                      {expanded === t.id ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                    </button>
+                  ) : (
+                    t.total.turns
+                  )}
+                </td>
                 <td className="px-3">
                   <Tooltip
                     label={`${exact(used(t.total)) ?? "Unknown"} · ${t.own ? `${tokensLabel(used(t.own))} own · ` : ""}${count(t.total.turnsWithoutAnyTokens, "turn")} with missing counts`}
@@ -904,8 +921,15 @@ function UsageRanking({
                     <span>{costValue(t.cost)}</span>
                   </Tooltip>
                 </td>
-              </tr>
-            ))}
+              </tr>,
+              report && expanded === t.id && (
+                <tr key={`details:${t.id}`}>
+                  <td colSpan={5}>
+                    <ThreadTurnDetails thread={t.id} />
+                  </td>
+                </tr>
+              ),
+            ])}
           </tbody>
         </table>
         {!rows.length && (
