@@ -25,7 +25,7 @@ import { DRAWER_NAME, Marked } from "./drawerMarks";
 import { HarnessIcon } from "./HarnessIcon";
 import { ChevronDown, ChevronUp, Command, FileText } from "./icons";
 import { MachineMentionRow } from "./machineMentions";
-import { cx } from "./primitives";
+import { cx, Kbd } from "./primitives";
 
 /** What a thread's state says last in its row, in the sidebar's own words and tones. */
 const MENTION_WORD: Record<MentionState, string> = {
@@ -151,11 +151,19 @@ export function ComposerDrawer({
         const dir = entry.path.slice(0, cut);
         return (
           <button key={`f:${entry.path}`} {...row} onClick={() => reference(entry.path)}>
-            <FileText size={16} className="shrink-0 text-fg-muted" />
+            <FileText
+              size={16}
+              className={cx("shrink-0", i === selected ? "text-accent" : "text-fg-muted")}
+            />
             <span className={dir ? DRAWER_NAME : "min-w-0 flex-1 truncate font-medium text-fg text-sub"}>
-              {entry.path.slice(cut)}
+              <Marked text={entry.path.slice(cut)} query={drawerQuery} />
             </span>
-            {dir && <span className="min-w-0 flex-1 truncate text-fg-muted text-sub">{dir}</span>}
+            {dir && (
+              <span className="min-w-0 flex-1 truncate text-fg-muted text-sub">
+                <Marked text={dir} query={drawerQuery} />
+              </span>
+            )}
+            {i === selected && <Kbd>⏎</Kbd>}
           </button>
         );
       }

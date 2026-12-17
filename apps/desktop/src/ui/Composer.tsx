@@ -122,7 +122,7 @@ import {
 import { DeclineNotice, sendTip } from "./DeclineNotice";
 import { DictationButton, MicrophoneNotice, useDictation } from "./Dictation";
 import { overFolderDrop, overQuestionDrop } from "./folderDropTarget";
-import { Pencil, Sparkles, X } from "./icons";
+import { Paperclip, Pencil, Sparkles, X } from "./icons";
 import { LinkChip } from "./LinkChip";
 import { ModelPicker } from "./ModelPicker";
 import { useMachineMentions } from "./machineMentions";
@@ -1065,6 +1065,17 @@ export const Composer = memo(function Composer({
             void attachmentsFromFiles([...e.dataTransfer.files], images, harnessName).then(attach);
           }}
         >
+          {dropping && (
+            <div
+              role="status"
+              className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-2xl bg-bg/90"
+            >
+              <span className="flex items-center gap-2 font-medium text-accent text-body">
+                <Paperclip size={18} className="rc-icon-pop" />
+                Drop files to attach
+              </span>
+            </div>
+          )}
           {thread && <LimitWaitRow threadId={thread.id} />}
           {queuedEdit && (
             // A queued message is edited here, not in an input of its own: its text, command, links
