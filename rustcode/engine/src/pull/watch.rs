@@ -270,6 +270,8 @@ impl Watch {
     fn same(&self, other: &Watch) -> bool {
         self.session_id == other.session_id
             && self.number == other.number
+            && self.link == other.link
+            && self.key() == other.key()
             && self.created_at == other.created_at
     }
 
@@ -481,6 +483,16 @@ fn receipt_key(session_id: &str, watch: &Watch, event: &WatchEvent) -> std::io::
     .map_err(std::io::Error::other)
 }
 
+fn merge_receipt_key(session_id: &str, repo: &str, number: u64) -> std::io::Result<String> {
+    serde_json::to_string(&("merge", session_id, repo.to_ascii_lowercase(), number))
+        .map_err(std::io::Error::other)
+}
+
+fn watch_merge_repo(watch: &Watch) -> Option<String> {
+    crate::pull::requests::repository_of(&watch.url)
+        .or_else(|| crate::pull::requests::is_repository(&watch.repo).then(|| watch.repo.clone()))
+}
+
 /// The watch list on disk.
 #[derive(Debug, Clone)]
 pub struct WatchStore {
@@ -635,7 +647,11 @@ impl WatchStore {
         value: &Value,
         now: i64,
     ) -> Result<Watch, String> {
-        let repo = repo.trim().to_owned();
+        let repo = value
+            .get("url")
+            .and_then(Value::as_str)
+            .and_then(crate::pull::requests::repository_of)
+            .unwrap_or_else(|| repo.trim().to_owned());
         self.update(|watches| {
             // Linking again is not a new link: what the thread saw stays seen,
             // and a stopped link starts checking again. A manual watch of the
@@ -644,7 +660,7 @@ impl WatchStore {
                 watch.link
                     && watch.session_id == session_id
                     && watch.number == number
-                    && watch.repo == repo
+                    && watch_merge_repo(watch).is_some_and(|existing| existing.eq_ignore_ascii_case(&repo))
             }) {
                 if existing.is_watching() {
                     return Ok(existing.clone());
@@ -717,10 +733,25 @@ impl WatchStore {
         session_id: &str,
         number: u64,
     ) -> std::io::Result<Option<(Watch, Vec<WatchEvent>)>> {
+        self.take_in_repo(session_id, number, None)
+    }
+
+    /// Claim events for a specific repository when one is known.
+    pub fn take_in_repo(
+        &self,
+        session_id: &str,
+        number: u64,
+        repo: Option<&str>,
+    ) -> std::io::Result<Option<(Watch, Vec<WatchEvent>)>> {
         let settled = crate::threads::status::is_settled(session_id);
         self.update(|watches| {
             let Some(watch) = watches.iter_mut().find(|watch| {
-                watch.session_id == session_id && watch.number == number && watch.link
+                watch.session_id == session_id
+                    && watch.number == number
+                    && watch.link
+                    && repo.is_none_or(|repo| {
+                        watch_merge_repo(watch).is_some_and(|r| r.eq_ignore_ascii_case(repo))
+                    })
             }) else {
                 return Ok(None);
             };
@@ -735,9 +766,20 @@ impl WatchStore {
             // Write before handing news to the caller, so a restart or a stale
             // polling result cannot hand the same outcome to another client.
             let mut receipts = self.receipts()?;
+            let previous_receipts = receipts.clone();
             let mut events = Vec::new();
             for (index, event) in watch.events.iter().enumerate() {
-                let unseen = receipts.insert(receipt_key(session_id, watch, event)?);
+                let old_key = receipt_key(session_id, watch, event)?;
+                let unseen = if event.kind == "closed" && event.message == "Merged" {
+                    if let Some(repo) = watch_merge_repo(watch) {
+                        let already = previous_receipts.contains(&old_key);
+                        receipts.insert(merge_receipt_key(session_id, &repo, number)?) && !already
+                    } else {
+                        receipts.insert(old_key)
+                    }
+                } else {
+                    receipts.insert(old_key)
+                };
                 if unseen && index >= watch.delivered {
                     events.push(event.clone());
                 }
@@ -748,32 +790,12 @@ impl WatchStore {
         })?
     }
 
-    /// Claim the merge of `number` for the thread's link (#3851): a merge the
-    /// thread asked for answers it already, so the link's own "Merged" news
-    /// must not wake it a second time. Writes the receipt [`Self::take`] would
-    /// and stops the link, so a later check reports nothing new. Answers
-    /// whether the link had already told the thread, so the caller does not
-    /// tell it again; `false` when the thread has no link to `number`.
-    pub fn claim_merge(&self, session_id: &str, number: u64) -> std::io::Result<bool> {
-        self.update(|watches| {
-            let Some(watch) = watches.iter_mut().find(|watch| {
-                watch.session_id == session_id && watch.number == number && watch.link
-            }) else {
-                return Ok(false);
-            };
-            if let Some(snapshot) = watch.snapshot.as_mut() {
-                snapshot.state = "merged".to_owned();
-            }
-            if watch.is_watching() {
-                watch.stop("merged");
-            }
-            let merged = WatchEvent {
-                kind: "closed".to_owned(),
-                message: "Merged".to_owned(),
-                at: String::new(),
-            };
+    /// Claim a merged pull request for a recipient, whether or not it has a link.
+    /// Returns true if another delivery already claimed it.
+    pub fn claim_merge(&self, session_id: &str, repo: &str, number: u64) -> std::io::Result<bool> {
+        self.update(|_| {
             let mut receipts = self.receipts()?;
-            let announced = !receipts.insert(receipt_key(session_id, watch, &merged)?);
+            let announced = !receipts.insert(merge_receipt_key(session_id, repo, number)?);
             if !announced {
                 self.save_receipts(&receipts)?;
             }
@@ -1205,7 +1227,7 @@ pub async fn answer(args: &Value, session_id: &str, cwd: &Path) -> Result<String
                 })?;
             let linked = store.link(session_id, cwd, repo, number, &value, now)?;
             let handed = store
-                .take(session_id, number)
+                .take_in_repo(session_id, number, watch_merge_repo(&linked).as_deref())
                 .map_err(|error| error.to_string())?
                 .unwrap_or((linked, Vec::new()));
             let (watch, events) = handed;
@@ -1231,7 +1253,7 @@ pub async fn answer(args: &Value, session_id: &str, cwd: &Path) -> Result<String
                     for watch in store.links(session_id) {
                         let number = watch.number;
                         let handed = store
-                            .take(session_id, number)
+                            .take_in_repo(session_id, number, watch_merge_repo(&watch).as_deref())
                             .map_err(|error| error.to_string())?
                             .unwrap_or((watch, Vec::new()));
                         links.push(describe(&handed.0, &handed.1));
@@ -1572,6 +1594,8 @@ mod tests {
         });
         assert_eq!(claimed, 1);
     }
+
+    include!("watch_merge_tests.rs");
 
     #[test]
     fn restored_terminal_links_do_not_wake_the_thread() {

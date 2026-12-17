@@ -704,6 +704,9 @@ export interface UsageRow extends UsageTotals {
   parentTitle?: string;
   /** The wall time of the group's longest turn; absent from an older engine. */
   longestTurnMs?: number;
+  apiEquivalent?: number;
+  apiPricedTurns?: number;
+  apiCounterGaps?: number;
 }
 
 export interface UsageReport {
@@ -722,6 +725,7 @@ export interface UsageReport {
    * reason (`state/fleetUsage.ts`). Absent for one store's own answer.
    */
   coverage?: FleetCoverage;
+  priceCatalogs?: { host: string; source: string; asOf: string }[];
 }
 
 /** The machines a figure covers, and each machine it could not read. */
@@ -770,7 +774,38 @@ function parseTotals(o: { [key: string]: Json } | undefined): UsageTotals {
 export function parseUsageReport(result: Json | undefined): UsageReport {
   const root = obj(result);
   const raw = arr(root?.rows);
+  const tokens = obj(root?.tokens);
+  const byModelEffort = new Map(
+    arr(tokens?.rows).flatMap((entry) => {
+      const row = obj(entry);
+      if (!row) return [];
+      const key = JSON.stringify([
+        str(row.harness) ?? "unknown",
+        str(row.model) || "",
+        str(row.effort) || "",
+      ]);
+      const unknown = obj(row.unknown);
+      const gaps = ["uncached_input", "cached_read", "cache_write", "output"];
+      return [
+        [
+          key,
+          {
+            apiEquivalent: num(row.estimated_api_equivalent_usd),
+            apiPricedTurns: num(row.priced_turns),
+            apiCounterGaps:
+              unknown && gaps.every((field) => num(unknown[field]) !== undefined)
+                ? gaps.reduce((sum, field) => sum + (num(unknown[field]) ?? 0), 0)
+                : undefined,
+          },
+        ] as const,
+      ];
+    }),
+  );
+  const pricing = obj(tokens?.pricing);
+  const source = str(pricing?.source);
+  const asOf = str(pricing?.as_of);
   return {
+    priceCatalogs: source && asOf ? [{ host: "", source, asOf }] : undefined,
     groupBy: str(root?.group_by) ?? "",
     rows: raw.flatMap((entry) => {
       const o = obj(entry);
@@ -788,6 +823,11 @@ export function parseUsageReport(result: Json | undefined): UsageReport {
           parentId: str(o.parent_id) || undefined,
           parentTitle: str(o.parent_title) || undefined,
           longestTurnMs: num(o.longest_turn_ms),
+          ...(root?.group_by === "model_effort"
+            ? byModelEffort.get(
+                JSON.stringify([str(o.harness) ?? "unknown", str(o.model) || "", str(o.effort) || ""]),
+              )
+            : undefined),
           ...parseTotals(o),
         },
       ];

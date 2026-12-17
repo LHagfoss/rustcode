@@ -61,6 +61,8 @@ pub(crate) struct PullWatchesRequest {
     #[serde(default)]
     pub take: Option<u64>,
     #[serde(default)]
+    pub repo: Option<String>,
+    #[serde(default)]
     pub session_id: Option<String>,
 }
 
@@ -318,9 +320,8 @@ pub(crate) struct PullMergeRequest {
     /// with the same id ends it before it merges.
     #[serde(default)]
     pub merge_id: Option<String>,
-    /// The thread the result is handed to. A merge claims its link's
-    /// "Merged" news, so the thread hears about it once; the answer's
-    /// `announced` says the link told it first.
+    /// The thread the result is handed to. A merge claims its delivery,
+    /// and `announced` says another path told the thread first.
     #[serde(default)]
     pub session_id: Option<String>,
 }

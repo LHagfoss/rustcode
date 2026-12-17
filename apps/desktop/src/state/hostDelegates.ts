@@ -262,7 +262,7 @@ async function mergeTracked(
           timeoutMs: call.timeoutMs,
           ...(mergeId ? { mergeId } : {}),
           // The engine claims the caller's link news for this merge, so it hears once.
-          sessionId: caller.id,
+          sessionId: splitThreadKey(caller.id).host === host ? splitThreadKey(caller.id).id : caller.id,
         },
         call.timeoutMs + 120_000,
       );
