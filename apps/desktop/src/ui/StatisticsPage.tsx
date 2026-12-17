@@ -538,7 +538,23 @@ export function StatisticsPage() {
       </Tabs.Content>
       <Tabs.Content value="Compare">
         {comparison.data ? (
-          <ModelEffortComparison report={comparison.data} names={names} machineNames={machineNames} />
+          <ModelEffortComparison
+            report={comparison.data}
+            names={names}
+            machineNames={machineNames}
+            exportContext={{
+              period,
+              since: range.since,
+              utcOffsetMinutes: offset,
+              scope:
+                scope === "all"
+                  ? "All machines"
+                  : hosts[0]
+                    ? (machineNames[hosts[0]] ?? hosts[0])
+                    : "This computer",
+              coverage,
+            }}
+          />
         ) : (
           <Loading error={comparison.error} onRetry={() => void comparison.reload()} />
         )}
