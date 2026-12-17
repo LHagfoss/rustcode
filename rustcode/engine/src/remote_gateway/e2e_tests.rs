@@ -1503,6 +1503,8 @@ async fn remote_acp_idle_peer_closes_server_connection() {
 
 #[path = "e2e_paired_lifecycle_tests.rs"]
 mod paired_lifecycle_tests;
+#[path = "e2e_paired_query_tests.rs"]
+mod paired_query_tests;
 
 #[tokio::test]
 async fn remote_acp_grant_survives_gateway_restart() {

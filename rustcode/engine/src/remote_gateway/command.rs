@@ -431,8 +431,8 @@ fn format_devices_at(devices: &[DeviceRecord], now: chrono::DateTime<chrono::Utc
         return "No paired devices.".to_string();
     }
     let mut lines = vec![format!(
-        "{:<16}  {:<8}  {:<10}  {:<14}  {:<16}  {:<16}  NAME",
-        "DEVICE", "KIND", "PLATFORM", "LAST SEEN", "PAIRED (UTC)", "EXPIRES (UTC)"
+        "{:<16}  {:<8}  {:<10}  {:<14}  {:<16}  {:<16}  {:<7}  NAME",
+        "DEVICE", "KIND", "PLATFORM", "LAST SEEN", "PAIRED (UTC)", "EXPIRES (UTC)", "QUERIES"
     )];
     let idle = super::idle::limit();
     for device in devices {
@@ -445,13 +445,18 @@ fn format_devices_at(devices: &[DeviceRecord], now: chrono::DateTime<chrono::Utc
             Some(at) => at.format("%Y-%m-%d %H:%M").to_string(),
         };
         lines.push(format!(
-            "{:<16}  {:<8}  {:<10}  {:<14}  {:<16}  {:<16}  {}",
+            "{:<16}  {:<8}  {:<10}  {:<14}  {:<16}  {:<16}  {:<7}  {}",
             device.id,
             device.kind,
             device.platform,
             last_seen(device.last_seen_at, now),
             device.paired_at.format("%Y-%m-%d %H:%M"),
             expires,
+            if device.data_queries {
+                "allowed"
+            } else {
+                "denied"
+            },
             device.name
         ));
     }
@@ -485,6 +490,7 @@ pub fn devices_json(devices: &[DeviceRecord]) -> serde_json::Value {
                 "id": device.id,
                 "acp": device.acp,
                 "access": device.access_level().name(),
+                "data_queries": device.data_queries,
                 "name": device.name,
                 "paired_at": device.paired_at,
                 "last_seen_at": device.last_seen_at,
@@ -870,6 +876,17 @@ mod tests {
             assert!(!output.contains(digest), "{output}");
         }
         assert_eq!(format_devices(&[]), "No paired devices.");
+    }
+
+    #[test]
+    fn device_listings_show_the_separate_query_grant() {
+        let mut devices = Devices::default();
+        let (record, _) = devices.enroll("computer").unwrap();
+        assert!(format_devices(devices.list()).contains("denied"));
+        assert_eq!(devices_json(devices.list())[0]["data_queries"], false);
+        devices.set_data_queries(&record.id, true).unwrap();
+        assert!(format_devices(devices.list()).contains("allowed"));
+        assert_eq!(devices_json(devices.list())[0]["data_queries"], true);
     }
 
     #[test]

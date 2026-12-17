@@ -1742,6 +1742,15 @@ pub fn query(sql: &str, limit: usize) -> Result<QueryResult, String> {
     query_path(&path, sql, limit)
 }
 
+pub(crate) fn query_bounded(
+    sql: &str,
+    limit: usize,
+    max_bytes: usize,
+) -> Result<QueryResult, String> {
+    let path = data_path().ok_or_else(|| "no config directory".to_owned())?;
+    query_bounded_at(&path, sql, limit, max_bytes)
+}
+
 /// What `rc usage --pull-requests` prints (#3907): per harness and
 /// model, the pull requests its threads linked, how many merged, their CI
 /// failures and fix rounds, and the cost and tokens per merged one, as the
@@ -1841,6 +1850,24 @@ pub(crate) fn total_reported_tokens() -> Result<Option<u64>, String> {
 }
 
 fn query_path(path: &Path, sql: &str, limit: usize) -> Result<QueryResult, String> {
+    query_with_budget(path, sql, limit, None)
+}
+
+pub(crate) fn query_bounded_at(
+    path: &Path,
+    sql: &str,
+    limit: usize,
+    max_bytes: usize,
+) -> Result<QueryResult, String> {
+    query_with_budget(path, sql, limit, Some(max_bytes))
+}
+
+fn query_with_budget(
+    path: &Path,
+    sql: &str,
+    limit: usize,
+    max_bytes: Option<usize>,
+) -> Result<QueryResult, String> {
     if sql.trim().is_empty() {
         return Err("no SQL given".to_owned());
     }
@@ -1854,6 +1881,12 @@ fn query_path(path: &Path, sql: &str, limit: usize) -> Result<QueryResult, Strin
         ));
     }
     let connection = open_readonly(path)?;
+    if let Some(max_bytes) = max_bytes {
+        let _ = connection.set_limit(
+            Limit::SQLITE_LIMIT_LENGTH,
+            i32::try_from(max_bytes).unwrap_or(i32::MAX),
+        );
+    }
     let mut statement = connection
         .prepare(sql)
         .map_err(|error| format!("SQL: {error}"))?;
@@ -1863,6 +1896,13 @@ fn query_path(path: &Path, sql: &str, limit: usize) -> Result<QueryResult, Strin
         .map(str::to_owned)
         .collect();
     let cap = limit.clamp(1, MAX_ROWS);
+    let mut bytes = if max_bytes.is_some() {
+        serde_json::to_vec(&columns)
+            .map_err(|error| error.to_string())?
+            .len()
+    } else {
+        0
+    };
     let mut result = QueryResult {
         columns: columns.clone(),
         rows: Vec::new(),
@@ -1877,8 +1917,29 @@ fn query_path(path: &Path, sql: &str, limit: usize) -> Result<QueryResult, Strin
         let mut object = serde_json::Map::with_capacity(columns.len());
         for (index, name) in columns.iter().enumerate() {
             let value = row.get_ref(index).map_err(query_error)?;
-            object.insert(name.clone(), value_json(value));
+            let value = value_json(value);
+            if let Some(max_bytes) = max_bytes {
+                bytes = bytes
+                    .saturating_add(
+                        serde_json::to_vec(name)
+                            .map_err(|error| error.to_string())?
+                            .len(),
+                    )
+                    .saturating_add(
+                        serde_json::to_vec(&value)
+                            .map_err(|error| error.to_string())?
+                            .len(),
+                    )
+                    .saturating_add(3);
+                if bytes > max_bytes {
+                    return Err(
+                        "query result is too large; select fewer rows or columns".to_owned()
+                    );
+                }
+            }
+            object.insert(name.clone(), value);
         }
+        bytes = bytes.saturating_add(3);
         result.rows.push(Value::Object(object));
     }
     Ok(result)

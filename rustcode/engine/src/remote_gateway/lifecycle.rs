@@ -740,6 +740,38 @@ impl RemoteLifecycle {
         }
     }
 
+    /// Set a device's independent data-query grant under the owner lock.
+    pub async fn set_data_queries(&self, selector: &str, allow: bool) -> Result<()> {
+        match self.owner_lock() {
+            Ok(_lock) => {
+                let store = self.device_store();
+                let mut devices = store.load()?;
+                devices.set_data_queries(selector, allow)?;
+                store.save(&devices)
+            }
+            Err(error) if is_lock_busy(&error) => {
+                ensure!(
+                    self.status().await?.is_some(),
+                    "gateway holds the device store but did not answer; grant unchanged"
+                );
+                match control::request(
+                    &self.socket_path(),
+                    &ControlRequest::SetDataQueries {
+                        device: selector.to_owned(),
+                        allow,
+                    },
+                )
+                .await?
+                {
+                    ControlResponse::Ack => Ok(()),
+                    ControlResponse::Error { message } => bail!(message),
+                    response => bail!("unexpected data-query grant response: {response:?}"),
+                }
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     /// Revoke one device.
     ///
     /// The owner lock decides who writes. If this call gets it, no gateway is

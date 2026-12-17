@@ -1163,6 +1163,10 @@ pub enum RemoteDeviceCommands {
     },
     /// Deny ACP access and disconnect the device immediately
     Deny { device: String },
+    /// Allow a paired device to run read-only SQL against this data store
+    AllowDataQueries { device: String },
+    /// Withdraw a paired device's separate data-query grant
+    DenyDataQueries { device: String },
 }
 
 fn parse_log_lines(value: &str) -> Result<usize, String> {
@@ -1714,7 +1718,7 @@ mod remote_device_grant_tests {
     use clap::Parser;
     #[test]
     fn parses_device_grant_commands() {
-        for action in ["allow", "deny"] {
+        for action in ["allow", "deny", "allow-data-queries", "deny-data-queries"] {
             assert!(Cli::try_parse_from(["rustcode", "remote", "devices", action, "abcd"]).is_ok());
         }
     }
