@@ -75,6 +75,8 @@ struct State {
     /// The RustCode thread this Codex thread runs for, so a compaction it
     /// reports can be stored against it.
     thread_id: Option<String>,
+    question_store_session: Option<String>,
+    question_owner: Option<std::fs::File>,
     /// Codex’s thread id, distinct from RustCode’s id; child events name another thread.
     codex_thread_id: Option<String>,
     models: Vec<CodexModel>,
@@ -83,6 +85,9 @@ struct State {
     service_tier: Option<String>,
     turn_id: Option<String>,
     waiter: Option<oneshot::Sender<TurnEnd>>,
+    async_question_cancel: tokio_util::sync::CancellationToken,
+    pending_async_questions: Vec<questions::AsyncQuestionBatch>,
+    async_question_items: HashSet<String>,
     cancel_requested: bool,
     /// Items whose text streamed as deltas, so their completion is not sent
     /// again.
@@ -313,6 +318,7 @@ impl CodexAdapter {
     ) -> Result<Self, String> {
         let state = Arc::new(Mutex::new(State {
             thread_id: options.thread_id.clone(),
+            question_store_session: options.log_session.clone(),
             ..State::default()
         }));
         tokio::spawn(relay(incoming, Arc::clone(&peer), Arc::clone(&state), out));
@@ -470,6 +476,11 @@ impl CodexAdapter {
         let (sender, receiver) = oneshot::channel();
         let (model, effort, service_tier, access) = {
             let mut state = lock(&self.state);
+            state.async_question_cancel.cancel();
+            state.question_owner = None;
+            state.async_question_cancel = tokio_util::sync::CancellationToken::new();
+            state.pending_async_questions.clear();
+            state.async_question_items.clear();
             state.waiter = Some(sender);
             state.turn_id = None;
             // `cancel_requested` stays: a cancel can arrive before the turn
@@ -526,6 +537,7 @@ impl CodexAdapter {
             Ok(started) => started,
             Err(error) => {
                 let mut state = lock(&self.state);
+                state.async_question_cancel.cancel();
                 state.waiter = None;
                 state.cancel_requested = false;
                 return Err(format!("Codex: {}", error.describe()));
@@ -1645,6 +1657,7 @@ fn settle(state: &Mutex<State>, method: &str, params: &Value) {
                 ),
                 _ => TurnEnd::Completed,
             };
+            state.async_question_cancel.cancel();
             state.turn_id = None;
             state.cancel_requested = false;
             state.streamed.clear();
@@ -1789,6 +1802,7 @@ async fn relay(
     state: Arc<Mutex<State>>,
     out: OutputSender,
 ) {
+    let mut question_task: Option<tokio::task::JoinHandle<()>> = None;
     while let Some(message) = incoming.recv().await {
         match message {
             Incoming::Notification { method, params } => {
@@ -1800,13 +1814,28 @@ async fn relay(
                 for update in updates {
                     let _ = out.send(Output::Update(update));
                 }
-                if let Some(batch) = async_questions {
-                    tokio::spawn(questions::ask_async_user(
-                        Arc::clone(&peer),
-                        Arc::clone(&state),
-                        out.clone(),
-                        batch,
-                    ));
+                if let Some(mut batch) = async_questions {
+                    if let Some(cancel) = questions::register_batch(&state, &mut batch) {
+                        let previous = question_task.take();
+                        let peer = Arc::clone(&peer);
+                        let state = Arc::clone(&state);
+                        let out = out.clone();
+                        question_task = Some(tokio::spawn(async move {
+                            if let Some(previous) = previous {
+                                let _ = previous.await;
+                            }
+                            questions::ask_async_user(peer, state, out, batch, cancel).await;
+                        }));
+                    }
+                }
+                if method == "turn/completed" && !is_agent_thread(&state, &params) {
+                    lock(&state).async_question_cancel.cancel();
+                    if let Some(task) = question_task.take() {
+                        let _ = task.await;
+                    }
+                    if let Some(update) = questions::complete_batches(&state, &params) {
+                        let _ = out.send(Output::Update(update));
+                    }
                 }
                 settle(&state, &method, &params);
                 if !spoke {
@@ -1842,7 +1871,13 @@ async fn relay(
                     }
                     Elicitation::Ask(request) => {
                         let (reply, answer) = oneshot::channel();
-                        let asked = out.send(Output::Permission { request, reply }).is_ok();
+                        let asked = out
+                            .send(Output::Permission {
+                                request,
+                                reply,
+                                cancellation: None,
+                            })
+                            .is_ok();
                         let peer = Arc::clone(&peer);
                         tokio::spawn(async move {
                             let selected = match answer.await.map(|response| response.outcome) {
@@ -1862,7 +1897,13 @@ async fn relay(
                     continue;
                 };
                 let (reply, answer) = oneshot::channel();
-                let asked = out.send(Output::Permission { request, reply }).is_ok();
+                let asked = out
+                    .send(Output::Permission {
+                        request,
+                        reply,
+                        cancellation: None,
+                    })
+                    .is_ok();
                 let peer = Arc::clone(&peer);
                 tokio::spawn(async move {
                     let outcome = if asked {
@@ -1894,3 +1935,7 @@ async fn relay(
 #[cfg(test)]
 #[path = "codex_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "codex_question_tests.rs"]
+mod question_tests;

@@ -21,6 +21,7 @@ pub(crate) mod compaction;
 pub mod config;
 pub(crate) mod denial;
 pub(crate) mod detect;
+pub(crate) mod follow_up;
 pub(crate) mod handoff;
 pub(crate) mod npx;
 pub(crate) mod pi_mcp;

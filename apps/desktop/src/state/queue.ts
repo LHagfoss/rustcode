@@ -10,6 +10,7 @@ import {
   isRunning,
   type QueuedPrompt,
   queueHeld,
+  type ThreadState,
   type ThreadTurn,
   wakeLine,
 } from "./thread";
@@ -62,9 +63,9 @@ export function queueView(thread: {
  */
 export function nextQueued(
   queue: readonly QueuedPrompt[],
-  state: { turn?: ThreadTurn; queueHeld?: boolean },
+  state: { turn?: ThreadTurn; queueHeld?: boolean; followUpQuestion?: ThreadState["followUpQuestion"] },
 ): QueuedPrompt | undefined {
-  if (isRunning(state) || state.queueHeld || queue[0]?.steering) return undefined;
+  if (isRunning(state) || state.queueHeld || state.followUpQuestion || queue[0]?.steering) return undefined;
   return queue[0];
 }
 

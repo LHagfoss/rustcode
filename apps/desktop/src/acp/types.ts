@@ -7,6 +7,7 @@ import { basename, shortenHome } from "../lib/paths";
 import { stripOutputFence } from "../lib/toolOutput";
 import { type HandoffFields, handoffFields } from "./handoff";
 import { arr, bool, type Json, type JsonObject, num, obj, rustcodeMeta, str } from "./jsonrpc";
+import { questionShape } from "./questionShape";
 import { parseShownOn, parseStatus, parseWorktree, type ThreadStatus, type Worktree } from "./v2";
 
 export const ACP_PROTOCOL_VERSION = 1;
@@ -28,6 +29,7 @@ export const Method = {
   sessionTurnPhase: "_rustcode/session/turnPhase",
   sessionActivity: "_rustcode/session/activity",
   queuedPromptReceipt: "_rustcode/session/queuedPromptReceipt",
+  followUpAnswer: "_rustcode/session/followUpAnswer",
   /** What the processes a harness started do while its turn runs (CPU), sampled by the engine. */
   sessionChildActivity: "_rustcode/session/childActivity",
   /** A thread the engine started because a paired device asked for one. */
@@ -1013,6 +1015,8 @@ export interface PermissionRequest {
   input?: Json;
   options: PermissionOption[];
   question?: Question;
+  asyncFollowUp?: boolean;
+  followUpDeliveryId?: string;
   /** `destination` is the dotenv file the value is saved to; `env` passes it to the thread's later commands. */
   secret?: { name: string; reason: string; destination?: string; env: boolean; url?: string };
   diffs: FileDiff[];
@@ -1070,6 +1074,8 @@ export function parsePermissionRequest(rpcId: number | string, params: JsonObjec
           }
         : undefined,
     question,
+    asyncFollowUp: bool(meta?.asyncFollowUp),
+    followUpDeliveryId: str(meta?.followUpDeliveryId),
     diffs: parseDiffs(toolCall.content),
   };
 }
@@ -1077,22 +1083,6 @@ export function parsePermissionRequest(rpcId: number | string, params: JsonObjec
 /** Only an http(s) link reaches a secret card's "Get it" button. */
 export function webLink(url: string | undefined): string | undefined {
   return url && /^https?:\/\/\S+$/i.test(url) ? url : undefined;
-}
-
-/** What a question's `_meta.rustcode` says about its answer beyond the choices: files, and its place in a set. */
-function questionShape(
-  meta: JsonObject | undefined,
-): Pick<Question, "attachments" | "ownAnswer" | "step" | "steps"> {
-  const kinds = arr(meta?.answerKinds).map((k) => str(k));
-  const step = num(meta?.step);
-  const steps = num(meta?.steps);
-  const numbered = step !== undefined && steps !== undefined && steps > 1 && step >= 1 && step <= steps;
-  const ownAnswer = !kinds.length || kinds.includes("text");
-  return {
-    attachments: ownAnswer && kinds.includes("attachments"),
-    ownAnswer,
-    ...(numbered ? { step, steps } : {}),
-  };
 }
 
 export const isAllow = (kind?: PermissionKind) => kind === "allow_once" || kind === "allow_always";

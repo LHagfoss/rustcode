@@ -13,6 +13,100 @@ use crate::remote_gateway::control::{ConnectionSummary, DeviceSummary};
 use super::host::{connection_routes_json, device_json, devices_json};
 use super::*;
 
+#[tokio::test]
+async fn dropping_a_bridged_permission_removes_only_its_registration() {
+    use crate::controller::{ApprovalChoice, QuestionPrompt};
+    use crate::harness::session::{ClientSink, PermissionFuture};
+    use agent_client_protocol::schema::v1::{
+        PermissionOption, PermissionOptionKind, RequestPermissionOutcome, ToolCallUpdate,
+        ToolCallUpdateFields,
+    };
+
+    struct NeverAnswers;
+    impl ClientSink for NeverAnswers {
+        fn update(&self, _update: SessionUpdate) {}
+        fn request_permission(&self, _request: RequestPermissionRequest) -> PermissionFuture {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    let mirror = Arc::new(crate::remote::harness::HarnessMirror::new(
+        "bridge-drop".to_owned(),
+        "codex".to_owned(),
+        std::env::temp_dir(),
+        "model".to_owned(),
+        "A thread".to_owned(),
+        Vec::new(),
+        true,
+    ));
+    let question = || {
+        crate::acp::questions::question_permission_request(
+            "bridge-drop",
+            "q1",
+            &QuestionPrompt {
+                header: "Scope".to_owned(),
+                text: "Which?".to_owned(),
+                options: vec!["A".to_owned(), "B".to_owned()],
+                descriptions: vec![String::new(), String::new()],
+                multiple: false,
+            },
+        )
+    };
+    let approval = || {
+        RequestPermissionRequest::new(
+            "bridge-drop",
+            ToolCallUpdate::new("call-1", ToolCallUpdateFields::new().title("Edit")),
+            vec![PermissionOption::new(
+                "allow",
+                "Allow",
+                PermissionOptionKind::AllowOnce,
+            )],
+        )
+    };
+    let bridge = |request| {
+        super::sink::bridge_permission(Some(Arc::clone(&mirror)), Arc::new(NeverAnswers), request)
+    };
+
+    let unpolled = bridge(question());
+    drop(unpolled);
+    assert!(
+        mirror
+            .cancel_question("harness-question-question:q1")
+            .is_err()
+    );
+
+    let mut polled = bridge(approval());
+    std::future::poll_fn(|cx| {
+        assert!(std::future::Future::poll(polled.as_mut(), cx).is_pending());
+        std::task::Poll::Ready(())
+    })
+    .await;
+    drop(polled);
+    assert!(mirror.pending_approval_ids().is_empty());
+
+    let old = bridge(question());
+    let replacement = bridge(question());
+    drop(old);
+    mirror
+        .cancel_question("harness-question-question:q1")
+        .expect("replacement stays pending");
+    assert_eq!(
+        replacement.await.outcome,
+        RequestPermissionOutcome::Cancelled
+    );
+
+    let old = bridge(approval());
+    let replacement = bridge(approval());
+    drop(old);
+    mirror
+        .resolve_approval("harness-approval-call-1", ApprovalChoice::Approve)
+        .expect("replacement stays pending");
+    assert!(matches!(
+        replacement.await.outcome,
+        RequestPermissionOutcome::Selected(_)
+    ));
+}
+
 /// Every thread on an external harness talks to its clients through
 /// [`RemoteManager::wrap_sink`]: what the harness reports outside a prompt
 /// (a background command it waits on, a turn it woke for) must come out

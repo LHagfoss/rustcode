@@ -2,14 +2,16 @@
 
 use std::sync::Arc;
 
-use agent_client_protocol::schema::v1::{ContentBlock, SessionUpdate, TextContent};
+use agent_client_protocol::schema::v1::{
+    ContentBlock, RequestPermissionOutcome, RequestPermissionResponse, SessionUpdate, TextContent,
+};
 
 use crate::acp::clients::SessionClients;
 use crate::harness::session::ExternalSession;
 use crate::remote::harness::HarnessMirror;
 use crate::remote::{
-    PromptDisposition, RemoteError, RemoteErrorCode, RemoteOperation, RemoteRequest, RemoteResult,
-    SessionRegistration,
+    PromptDisposition, RemoteAnswer, RemoteError, RemoteErrorCode, RemoteOperation, RemoteRequest,
+    RemoteResult, SessionRegistration,
 };
 
 /// A thread on an external harness (`docs/harnesses.md`), shared from the
@@ -42,7 +44,31 @@ impl HarnessShare {
     /// Run one prompt on the harness, as the app's own prompt does, and then
     /// the next one a device queued while it ran.
     fn start_prompt(self: &Arc<Self>, text: String) {
-        if self.mirror.is_closed() {
+        self.start_prompt_with_receipt(text, None);
+    }
+
+    fn start_prompt_with_receipt(
+        self: &Arc<Self>,
+        text: String,
+        delivery: Option<crate::acp::queued_prompt::Delivery>,
+    ) {
+        let busy = if delivery
+            .as_ref()
+            .is_some_and(crate::acp::queued_prompt::Delivery::is_follow_up)
+        {
+            crate::threads::status::has_turn(&self.session_id)
+        } else {
+            crate::threads::status::is_active(&self.session_id)
+        };
+        if self.mirror.is_closed() || busy {
+            if let Some(delivery) = delivery
+                && let Some(update) = delivery.finish_failed()
+            {
+                self.mirror.observe(&update);
+                if let Some(clients) = &self.clients {
+                    let _ = clients.update(update);
+                }
+            }
             // Remote access ended while this prompt waited.
             return;
         }
@@ -54,7 +80,27 @@ impl HarnessShare {
         let share = Arc::clone(self);
         tokio::spawn(async move {
             let blocks = vec![ContentBlock::Text(TextContent::new(text))];
-            let result = share.external.prompt(blocks).await;
+            let result = if delivery
+                .as_ref()
+                .is_some_and(crate::acp::queued_prompt::Delivery::is_follow_up)
+            {
+                share.external.prompt_follow_up(blocks).await
+            } else {
+                share.external.prompt(blocks).await
+            };
+            if let Some(delivery) = delivery {
+                let update = if result.is_err() {
+                    delivery.finish_failed()
+                } else {
+                    delivery.finish()
+                };
+                if let Some(update) = update {
+                    share.mirror.observe(&update);
+                    if let Some(clients) = &share.clients {
+                        let _ = clients.update(update);
+                    }
+                }
+            }
             share.mirror.note_turn_returned();
             if let Err(error) = result {
                 share.mirror.note_error(&format!(
@@ -62,7 +108,9 @@ impl HarnessShare {
                     share.external.harness.name
                 ));
             }
-            share.start_queued();
+            if !share.start_stored_follow_up() {
+                share.start_queued();
+            }
         });
     }
 
@@ -71,10 +119,152 @@ impl HarnessShare {
         if crate::threads::status::is_active(&self.session_id) {
             return;
         }
+        if crate::harness::follow_up::Store::for_session(&self.session_id)
+            .ok()
+            .and_then(|store| store.recovered().ok())
+            .is_some_and(|records| {
+                records.iter().any(|record| {
+                    matches!(
+                        record.phase,
+                        crate::harness::follow_up::Phase::FollowUp
+                            | crate::harness::follow_up::Phase::Unconfirmed
+                    )
+                })
+            })
+        {
+            self.start_stored_follow_up();
+            return;
+        }
         let Some(text) = self.mirror.take_queue() else {
             return;
         };
         self.start_prompt(text);
+    }
+
+    pub(super) fn start_stored_follow_up(self: &Arc<Self>) -> bool {
+        if self.mirror.is_closed() {
+            return false;
+        }
+        let Some(records) = crate::harness::follow_up::Store::for_session(&self.session_id)
+            .ok()
+            .and_then(|store| store.recovered().ok())
+        else {
+            return false;
+        };
+        let mut waiting = records.iter().filter(|record| {
+            matches!(
+                record.phase,
+                crate::harness::follow_up::Phase::FollowUp
+                    | crate::harness::follow_up::Phase::Unconfirmed
+            )
+        });
+        if waiting.clone().next().is_none() {
+            return false;
+        }
+        if crate::threads::status::has_turn(&self.session_id) {
+            return true;
+        }
+        if waiting.clone().any(|record| {
+            record.phase == crate::harness::follow_up::Phase::Unconfirmed
+                || record
+                    .questions
+                    .iter()
+                    .any(|question| question.answer.is_none())
+        }) {
+            return true;
+        }
+        let Some(record) = waiting.find(|record| !record.questions.is_empty()) else {
+            return true;
+        };
+        let text = if record.questions.len() == 1 {
+            record.questions[0].answer.clone().unwrap_or_default()
+        } else {
+            record
+                .questions
+                .iter()
+                .map(|question| {
+                    format!(
+                        "{} [{}]: {}",
+                        question
+                            .request
+                            .pointer("/toolCall/rawInput/question")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or_default(),
+                        question.id,
+                        question.answer.as_deref().unwrap_or_default(),
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let Ok(Some((delivery, update))) = crate::acp::queued_prompt::claim_follow_up(
+            &self.session_id,
+            &record.delivery_id,
+            |update| {
+                self.mirror.observe(&update);
+                if let Some(clients) = &self.clients {
+                    let _ = clients.update(update);
+                }
+            },
+        ) else {
+            return true;
+        };
+        if let Some(update) = update {
+            self.mirror.observe(&update);
+            if let Some(clients) = &self.clients {
+                let _ = clients.update(update);
+            }
+        }
+        self.start_prompt_with_receipt(text, Some(delivery));
+        true
+    }
+
+    fn answer_stored(
+        &self,
+        question_id: &str,
+        response: RequestPermissionResponse,
+    ) -> Result<Option<crate::harness::follow_up::Record>, RemoteError> {
+        let Some(tool_call_id) = question_id.strip_prefix("harness-question-") else {
+            return Ok(None);
+        };
+        let store = crate::harness::follow_up::Store::for_session(&self.session_id)
+            .map_err(|error| RemoteError::new(RemoteErrorCode::Internal, error.to_string()))?;
+        store
+            .recover()
+            .map_err(|error| RemoteError::new(RemoteErrorCode::Internal, error.to_string()))?;
+        let recovery_id = tool_call_id.strip_prefix("question:recover:");
+        let lookup = match recovery_id {
+            Some(id) => store.delivery(id),
+            None => store.question(tool_call_id),
+        };
+        let Some(current) = lookup
+            .map_err(|error| RemoteError::new(RemoteErrorCode::Internal, error.to_string()))?
+        else {
+            return Ok(None);
+        };
+        let request = crate::acp::follow_up::AnswerRequest {
+            session_id: self.session_id.clone(),
+            delivery_id: recovery_id.unwrap_or(&current.delivery_id).to_owned(),
+            tool_call_id: tool_call_id.to_owned(),
+            response,
+        };
+        let (result, record) = crate::acp::follow_up::answer(&store, &request)
+            .map_err(|error| RemoteError::new(RemoteErrorCode::InvalidAnswer, error.to_string()))?;
+        if result == crate::harness::follow_up::AnswerResult::Conflict {
+            return Err(RemoteError::new(
+                RemoteErrorCode::StaleQuestion,
+                "the question was already answered",
+            ));
+        }
+        if result == crate::harness::follow_up::AnswerResult::Accepted
+            && let Some(update) = record.update()
+        {
+            self.mirror.observe(&update);
+            if let Some(clients) = &self.clients {
+                let _ = clients.update(update);
+            }
+        }
+        Ok(Some(record))
     }
 }
 
@@ -160,13 +350,40 @@ pub(super) async fn harness_mutation(
             question_id,
             answer,
         } => {
-            share.mirror.answer_question(question_id, answer)?;
+            let body = match answer {
+                RemoteAnswer::Selected { options } => serde_json::json!({"options": options}),
+                RemoteAnswer::Custom { text } => serde_json::json!({"text": text}),
+            };
+            let response = serde_json::from_value(serde_json::json!({
+                "outcome": {"outcome": "selected", "optionId": "question_custom"},
+                "_meta": {"rustcode": {"answer": body}},
+            }))
+            .map_err(|error: serde_json::Error| {
+                RemoteError::new(RemoteErrorCode::Internal, error.to_string())
+            })?;
+            match share.answer_stored(question_id, response)? {
+                Some(record) => {
+                    if record.phase == crate::harness::follow_up::Phase::Active {
+                        let _ = share.mirror.answer_question(question_id, answer);
+                    } else {
+                        share.start_stored_follow_up();
+                    }
+                }
+                None => share.mirror.answer_question(question_id, answer)?,
+            }
             Ok(RemoteResult::QuestionAnswered {
                 question_id: question_id.clone(),
             })
         }
         RemoteOperation::CancelQuestion { question_id } => {
-            share.mirror.cancel_question(question_id)?;
+            let response = RequestPermissionResponse::new(RequestPermissionOutcome::Cancelled);
+            match share.answer_stored(question_id, response)? {
+                Some(_) => {
+                    let _ = share.mirror.cancel_question(question_id);
+                    share.start_queued();
+                }
+                None => share.mirror.cancel_question(question_id)?,
+            }
             Ok(RemoteResult::QuestionCancelled {
                 question_id: question_id.clone(),
             })

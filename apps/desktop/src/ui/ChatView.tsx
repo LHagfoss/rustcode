@@ -679,7 +679,7 @@ export function ChatView() {
   const offSince = useMachines((s) =>
     thread ? offlineSinceLabel(s.offlineSince[splitThreadKey(thread.id).host]) : undefined,
   );
-  const ownRequest = thread?.permissions[0];
+  const ownRequest = thread?.permissions[0] ?? thread?.followUpQuestion;
   // The approval just answered, which stands where its card was for a moment.
   const resolved = useApp((s) => (thread ? s.resolvedApprovals[thread.id] : undefined));
   const report = useApp((s) => s.report);
