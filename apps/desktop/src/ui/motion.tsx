@@ -150,23 +150,31 @@ const SWAP_EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 const SWAP_TRANSITION: Transition = { duration: 0.18, ease: SWAP_EASE };
 
 export const EFFORT_TRANSITION: Transition = { duration: 0.3, ease: [0.22, 1, 0.36, 1] };
-export const EFFORT_TEXT_TRANSITION: Transition = { duration: 0.8, ease: [0.32, 0, 0.2, 1] };
+const WHEEL_TRANSITION: Transition = { duration: 0.5, ease: [0.22, 0.65, 0.25, 1] };
 
 export function AnimatedSwapText({
   value,
   direction = 1,
-  transition = SWAP_TRANSITION,
+  wheel = false,
+  transition = wheel ? WHEEL_TRANSITION : SWAP_TRANSITION,
   className,
   textClassName,
 }: {
   value: string;
   direction?: number;
+  wheel?: boolean;
   transition?: Transition;
   className?: string;
   textClassName?: string;
 }) {
   const reduce = useReducedMotion();
   const sign = direction < 0 ? -1 : 1;
+  const offset = (dir: number) => {
+    if (reduce) return "none";
+    return wheel
+      ? `perspective(160px) translateY(${dir * 100}%) rotateX(${-dir * 70}deg)`
+      : `translateY(${dir * 6}px)`;
+  };
   return (
     <span className={cx("relative inline-grid overflow-hidden align-middle", className)}>
       <AnimatePresence mode="popLayout" initial={false} custom={sign}>
@@ -176,21 +184,21 @@ export function AnimatedSwapText({
           variants={{
             enter: (dir: number) => ({
               opacity: 0,
-              transform: reduce ? "translateY(0px)" : `translateY(${dir * 6}px)`,
+              transform: offset(dir),
             }),
             center: {
               opacity: 1,
-              transform: "translateY(0px)",
+              transform: offset(0),
             },
             exit: (dir: number) => ({
               opacity: 0,
-              transform: reduce ? "translateY(0px)" : `translateY(${-dir * 6}px)`,
+              transform: offset(-dir),
             }),
           }}
           initial="enter"
           animate="center"
           exit="exit"
-          transition={reduce ? SWAP_TRANSITION : transition}
+          transition={reduce ? (wheel ? { duration: 0 } : SWAP_TRANSITION) : transition}
           className={cx("col-start-1 row-start-1", textClassName)}
         >
           {value}
