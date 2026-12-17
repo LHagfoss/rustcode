@@ -49,6 +49,7 @@ import { formatDuration } from "../state/threadFormat";
 import { useHiddenModels } from "../state/usagePrefs";
 import { ActivityProfile } from "./ActivityProfile";
 import { costExact, costNote, costParts, costValue, exact, exactUsd, tokensLabel } from "./costText";
+import { useDelivery } from "./DeliveryComparison";
 import { HarnessIcon } from "./HarnessIcon";
 import { ChevronDown, ChevronRight, RefreshCw } from "./icons";
 import { ModelEffortComparison } from "./ModelEffortComparison";
@@ -241,6 +242,15 @@ export function StatisticsPage() {
       ),
     [scope, paired],
   );
+  const [metrics, setMetrics] = useState<"Summary" | "Tokens" | "Delivery">("Summary");
+  const delivery = useDelivery(
+    hosts,
+    scopeMachines,
+    machineNames,
+    range.since,
+    offset,
+    tab !== "Compare" || metrics !== "Delivery",
+  );
   const report =
     tab === "Activity"
       ? lifetime.data
@@ -249,12 +259,15 @@ export function StatisticsPage() {
         : tab === "Compare"
           ? comparison.data
           : current.data;
-  const coverage = coverageLine({
-    covered: report?.coverage?.covered ?? hosts,
-    missing: report?.coverage?.missing ?? [],
-    paired: scopeMachines,
-    name: (host) => machineNames[host] ?? host,
-  });
+  const coverage =
+    tab === "Compare" && metrics === "Delivery"
+      ? delivery.coverage
+      : coverageLine({
+          covered: report?.coverage?.covered ?? hosts,
+          missing: report?.coverage?.missing ?? [],
+          paired: scopeMachines,
+          name: (host) => machineNames[host] ?? host,
+        });
 
   const sessions = useApp((s) => s.sessions);
   const sessionsCapped = useApp((s) => s.sessionsCapped);
@@ -315,6 +328,7 @@ export function StatisticsPage() {
         lifetime.reload(),
         models.reload(),
         comparison.reload(),
+        delivery.reload(),
       ]);
     } finally {
       setRefreshing(false);
@@ -539,6 +553,9 @@ export function StatisticsPage() {
       <Tabs.Content value="Compare">
         {comparison.data ? (
           <ModelEffortComparison
+            delivery={delivery}
+            view={metrics}
+            setView={setMetrics}
             report={comparison.data}
             names={names}
             machineNames={machineNames}

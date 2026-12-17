@@ -63,6 +63,31 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
       return answer;
     }
     case "_rustcode/data/query":
+      if (String(obj(params)?.sql ?? "").includes("thread_delivery")) {
+        const rows = [
+          {
+            harness: "codex",
+            model: "gpt-6-luna",
+            effort: "high",
+            decided: 7,
+            merged: 6,
+            interruptions: 1,
+            missing_costs: 10,
+            reported_usd_per_merge: null,
+          },
+          {
+            harness: "claude",
+            model: "claude-opus-5",
+            effort: "medium",
+            decided: 5,
+            merged: 4,
+            interruptions: 0,
+            missing_costs: 0,
+            reported_usd_per_merge: 2.75,
+          },
+        ];
+        return { columns: Object.keys(rows[0] ?? {}), rows, truncated: false };
+      }
       if (String(obj(params)?.sql ?? "").includes("quota_intervals")) {
         const now = Math.floor(Date.now() / 1000);
         const row = {
