@@ -93,6 +93,7 @@ export interface PausedLoopSummary {
 export interface Loop {
   pinnedMemory?: string;
   suggestImprovements?: boolean;
+  results?: "smart" | "all" | "history";
   runbookHistory?: string[];
   id: string;
   /** The machine whose scheduler owns this job (`""` for this computer, else a paired machine id). */
@@ -262,6 +263,7 @@ function loopOf(value: Json, host = LOCAL_HOST): Loop | null {
     workspace: str(raw.workspace) ?? "",
     pinnedMemory: str(raw.pinnedMemory),
     suggestImprovements: bool(raw.suggestImprovements),
+    results: raw.results === "all" || raw.results === "history" ? raw.results : "smart",
     runbookHistory: arr(raw.runbookHistory).filter((value): value is string => typeof value === "string"),
     prompt: str(raw.prompt) ?? "",
     harness: str(raw.harness),
@@ -824,7 +826,13 @@ export function reviewItems(
       if (at < since || reviewed.has(run.id) || isActive(run)) continue;
       if (isFailure(run)) items.push({ loop, run, kind: "failed" });
       else if (isBlockedRun(run)) items.push({ loop, run, kind: "blocked" });
-      else if (run.state === "succeeded" && run.outcome !== "clear" && run.threadId && !run.machine) {
+      else if (
+        run.state === "succeeded" &&
+        !run.quiet &&
+        run.outcome !== "clear" &&
+        run.threadId &&
+        !run.machine
+      ) {
         const key = threadKey(loop.host ?? LOCAL_HOST, run.threadId);
         if (isOpen(key)) items.push({ loop, run, kind: "open" });
       }
@@ -970,6 +978,7 @@ export interface LoopDraft {
   additional?: ExtraSchedule[];
   pinnedMemory?: string;
   suggestImprovements?: boolean;
+  results?: "smart" | "all" | "history";
   id?: string;
   name: string;
   workspace: string;
@@ -1034,6 +1043,7 @@ export function loopToDraft(loop: Loop): LoopDraft {
     name: loop.name,
     workspace: loop.workspace,
     prompt: loop.prompt,
+    results: loop.results,
     additional: schedule.kind === "cron" ? schedule.additional : undefined,
     cron,
     timezone,
@@ -1111,6 +1121,7 @@ export function saveParams(draft: LoopDraft, timezone = draft.timezone ?? userTi
   };
   if (draft.id) params.id = draft.id;
   if (!draft.machine && !draft.workflow) {
+    if (!draft.threadId && draft.results) params.results = draft.results;
     if (draft.pinnedMemory !== undefined) params.pinnedMemory = draft.pinnedMemory.trim();
     if (draft.suggestImprovements !== undefined) params.suggestImprovements = draft.suggestImprovements;
   }

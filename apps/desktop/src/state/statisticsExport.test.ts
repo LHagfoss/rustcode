@@ -1,0 +1,88 @@
+import { describe, expect, test } from "bun:test";
+import { parseUsageReport } from "../acp/rustcode";
+import { comparisonCsv, comparisonExport } from "./statisticsExport";
+
+const report = parseUsageReport({
+  group_by: "model_effort",
+  truncated: true,
+  rows: [
+    {
+      harness: "codex",
+      model: '=HYPERLINK("bad")',
+      effort: "high",
+      turns: 2,
+      input_tokens: 0,
+      output_tokens: null,
+      turns_without_output_tokens: 2,
+      cost_usd: 1.25,
+      turns_without_cost: 1,
+      total_turn_ms: 500,
+      timed_turns: 1,
+      prompt: "secret prompt",
+      source_code: "private source",
+    },
+  ],
+  tokens: {
+    pricing: { source: "secret catalog source", as_of: "2026-01-01" },
+    rows: [
+      {
+        harness: "codex",
+        model: '=HYPERLINK("bad")',
+        effort: "high",
+        priced_turns: 1,
+        estimated_api_equivalent_usd: 0.3,
+        unknown: { uncached_input: 1, cached_read: 0, cache_write: 0, output: 1 },
+      },
+    ],
+  },
+});
+const data = comparisonExport(report, {
+  period: "7d",
+  since: "2026-01-01",
+  utcOffsetMinutes: 60,
+  scope: "All machines",
+  coverage: "Covers this computer, server unavailable",
+  exportedAt: "2026-01-07T12:00:00Z",
+});
+
+describe("model comparison export", () => {
+  test("keeps numeric coverage and filters while excluding unrequested content", () => {
+    expect(data.period).toBe("7d");
+    expect(data.since).toBe("2026-01-01");
+    expect(data.truncated).toBe(true);
+    expect(data.coverage).toContain("server unavailable");
+    expect(data.freshness).toBe("Read time not recorded");
+    expect(data.catalog_dates).toEqual([{ machine: "This computer", as_of: "2026-01-01" }]);
+    expect(data.rows[0]).toMatchObject({
+      input_tokens: 0,
+      output_tokens: null,
+      output_missing_turns: 2,
+      harness_cost_usd: 1.25,
+      harness_cost_missing_turns: 1,
+      estimated_api_equivalent_usd: 0.3,
+      estimated_api_partial: true,
+      estimated_api_priced_turns: 1,
+      estimated_api_counter_gaps: 2,
+      turn_time_ms: 500,
+      timed_turns: 1,
+      turns: 2,
+    });
+    const json = JSON.stringify(data);
+    expect(json).not.toContain("secret prompt");
+    expect(json).not.toContain("private source");
+    expect(json).not.toContain("secret catalog source");
+  });
+
+  test("CSV escapes formulas and preserves the same values and partial coverage", () => {
+    const csv = comparisonCsv(data);
+    const [header, values] = csv.split("\r\n");
+    expect(header).toContain(
+      "estimated_api_equivalent_usd,estimated_api_partial,estimated_api_priced_turns,estimated_api_counter_gaps",
+    );
+    expect(values).toContain('"Covers this computer, server unavailable"');
+    expect(values).toContain('"\'=HYPERLINK(""bad"")"');
+    expect(values).toContain(",0,0,,2,");
+    expect(values).toEndWith(",1.25,1,0.3,true,1,2,500,1,2");
+    expect(csv).not.toContain("secret");
+  });
+});

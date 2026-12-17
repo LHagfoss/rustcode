@@ -158,6 +158,7 @@ async fn create_loop(caller: &str, args: &Value) -> Value {
     let request = crate::acp::loops::LoopsSaveRequest {
         pinned_memory: None,
         suggest_improvements: None,
+        results: None,
         id: None,
         workflow: None,
         args: serde_json::Value::Null,

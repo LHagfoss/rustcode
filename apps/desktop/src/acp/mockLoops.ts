@@ -271,6 +271,7 @@ export class MockLoops {
       workspace: str(params.workspace) ?? "",
       prompt: str(params.prompt) ?? "",
       pinnedMemory: params.pinnedMemory ?? existing?.pinnedMemory ?? "",
+      results: params.results ?? "smart",
       suggestImprovements: params.suggestImprovements ?? existing?.suggestImprovements ?? false,
       runbookHistory:
         existing?.prompt && existing.prompt !== params.prompt

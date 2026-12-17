@@ -21,13 +21,14 @@ pub(crate) struct LoopThread {
     /// The Loop notes of its past runs, newest first. A fresh-thread run's
     /// prompt carries them and asks for its own.
     pub memory: Vec<String>,
+    pub results: crate::daemon::model::RunVisibility,
 }
 
 /// How a Loop's run ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum LoopRunEnd {
-    /// The turn ended on its own. `quiet`: it found nothing for the user, so
-    /// its fresh thread was archived. `verdict`: the non-quiet opening line
+    /// The turn ended on its own. `quiet`: it found nothing for the user.
+    /// Visibility controls archiving. `verdict`: the non-quiet opening line
     /// shown on the Loops page and Review tab.
     Finished {
         thread_id: String,

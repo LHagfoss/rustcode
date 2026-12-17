@@ -491,6 +491,7 @@ mod tests {
             auto_retry_count: 0,
             pinned_memory: None,
             suggest_improvements: None,
+            results: None,
             runbook_history: Vec::new(),
         }
     }

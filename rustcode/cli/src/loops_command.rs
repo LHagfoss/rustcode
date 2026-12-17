@@ -6,7 +6,7 @@ use rustcode::daemon::{
     client::DaemonClient,
     create_job, format_response,
     lifecycle::DaemonLifecycle,
-    model::{CronTrigger, JobAction, JobRecord, MisfirePolicy, ScheduleSpec},
+    model::{CronTrigger, JobAction, JobRecord, MisfirePolicy, RunVisibility, ScheduleSpec},
     protocol::{DaemonRequest, DaemonResponse},
 };
 use std::path::Path;
@@ -110,6 +110,9 @@ pub struct LoopAddArgs {
     /// Ask for runbook suggestions during normal runs
     #[arg(long)]
     pub suggest: Option<bool>,
+    /// Fresh thread results: smart (archive quiet), all (keep open), history (archive except blocked)
+    #[arg(long,value_parser=parse_results)]
+    pub results: Option<RunVisibility>,
     /// Raw action JSON (legacy/advanced)
     #[arg(long, group = "action_spec")]
     pub action: Option<String>,
@@ -191,6 +194,9 @@ pub struct LoopEditArgs {
     /// Ask for runbook suggestions during normal runs
     #[arg(long)]
     pub suggest: Option<bool>,
+    /// Fresh thread results: smart (archive quiet), all (keep open), history (archive except blocked)
+    #[arg(long,value_parser=parse_results)]
+    pub results: Option<RunVisibility>,
     /// Replace all recurring schedules. Repeat for each five-field cron expression.
     #[arg(long, group = "edit_schedule")]
     pub cron: Vec<String>,
@@ -250,6 +256,15 @@ pub struct LoopEditArgs {
     pub clear_machine: bool,
     #[arg(long)]
     pub json: bool,
+}
+
+fn parse_results(raw: &str) -> Result<RunVisibility, String> {
+    match raw {
+        "smart" => Ok(RunVisibility::Smart),
+        "all" => Ok(RunVisibility::All),
+        "history" => Ok(RunVisibility::History),
+        _ => Err("expected smart, all or history".to_owned()),
+    }
 }
 
 fn parse_history_limit(value: &str) -> Result<usize, String> {
@@ -451,12 +466,15 @@ pub fn build_new_job(args: &LoopAddArgs) -> Result<JobRecord, String> {
     job.paused = args.paused;
     job.pinned_memory = args.memory.clone();
     job.suggest_improvements = args.suggest;
+    job.results = args.results;
+    job.validate().map_err(|error| error.to_string())?;
     Ok(job)
 }
 
 pub fn apply_edit(mut job: JobRecord, args: &LoopEditArgs) -> Result<JobRecord, String> {
     job.pinned_memory = args.memory.clone();
     job.suggest_improvements = args.suggest;
+    job.results = args.results;
     if let Some(number) = args.restore {
         let JobAction::Loop { prompt, .. } = &mut job.action else {
             return Err("only agent tasks have runbooks".into());
@@ -752,6 +770,16 @@ pub fn format_loop_details(job: &JobRecord, json: bool) -> Result<String, String
         if webhook.is_some() {
             lines.push("Webhook: enabled".to_owned());
         }
+        if thread_id.is_none() && machine.is_none() {
+            lines.push(format!(
+                "Results: {}",
+                match job.results.unwrap_or_default() {
+                    RunVisibility::Smart => "smart",
+                    RunVisibility::All => "all",
+                    RunVisibility::History => "history",
+                }
+            ));
+        }
         lines.push(format!("Runbook:\n{prompt}"));
         if let Some(memory) = &job.pinned_memory {
             lines.push(format!("Memory:\n{memory}"));
@@ -959,6 +987,7 @@ mod tests {
             workspace: Some("/work/rustcode".to_owned()),
             memory: None,
             suggest: None,
+            results: None,
             prompt: Some("Check CI on main".to_owned()),
             action: None,
             cron: vec!["0 */4 * * *".to_owned()],
@@ -1014,6 +1043,7 @@ mod tests {
                 restore: None,
                 memory: None,
                 suggest: None,
+                results: None,
                 prompt: None,
                 cron: vec![],
                 daily: Some("08:30".to_owned()),

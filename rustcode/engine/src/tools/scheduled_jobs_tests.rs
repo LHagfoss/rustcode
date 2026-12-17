@@ -157,6 +157,7 @@ fn list_and_history_are_compact_and_bounded() {
             auto_retry_count: 0,
             pinned_memory: None,
             suggest_improvements: None,
+            results: None,
             runbook_history: Vec::new(),
         })
         .collect();

@@ -1,7 +1,7 @@
 //! Classification and plain-text verdict extraction for scheduled job replies.
 
 /// How a Loop run's answer starts when it found nothing for the user; the
-/// run's fresh thread is then archived.
+/// result policy determines whether the thread is archived.
 pub(crate) const LOOP_QUIET_MARKER: &str = "Nothing to report";
 
 const MAX_VERDICT_CHARS: usize = 180;
@@ -217,7 +217,7 @@ pub(crate) fn loop_prompt(name: &str, prompt: &str, read_only: bool) -> String {
     let mut text = format!(
         "This is a scheduled run of the job “{name}”. Nobody is watching it run. \
          Start your first line in plain text (no Markdown) with one of: \
-         “{LOOP_QUIET_MARKER}” when nothing needs the user (the thread is archived); \
+         “{LOOP_QUIET_MARKER}” when nothing needs the user; \
          “All clear: <one-line summary>” when checks passed and nothing needs action; \
          “Blocked: <reason>” when a missing tool, MCP, path, or permission stopped the check; \
          or “Needs attention: <one-line verdict>” when something needs the user."

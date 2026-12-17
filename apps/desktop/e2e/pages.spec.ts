@@ -35,6 +35,74 @@ test("shows Statistics with activity, totals and cost by harness", async ({ page
   await expect(table.locator("tbody")).toContainText("Add the login form");
 });
 
+test("keeps comparison rows matched to the selected period when reads finish out of order", async ({
+  page,
+}) => {
+  await page.goto("/?transport=perf&threads=1&messages=1");
+  await openSettingsSection(page, "Statistics");
+  await page.evaluate(() => {
+    const app = window as unknown as {
+      __rustcode: { engine: () => { write: (line: string) => void; receive: (line: string) => void } };
+      comparisonReads: number[];
+    };
+    const connection = app.__rustcode.engine();
+    const write = connection.write;
+    app.comparisonReads = [];
+    connection.write = (line) => {
+      const request = JSON.parse(line);
+      if (request.method === "_rustcode/data/usage" && request.params?.groupBy === "model_effort") {
+        app.comparisonReads.push(request.id);
+      } else {
+        write(line);
+      }
+    };
+  });
+  const settings = page.getByRole("region", { name: "Settings" });
+  await settings.getByRole("tab", { name: "Compare" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { comparisonReads: number[] }).comparisonReads.length),
+    )
+    .toBe(1);
+  await settings.getByRole("combobox", { name: "Period" }).click();
+  await page.getByRole("option", { name: "7 days" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { comparisonReads: number[] }).comparisonReads.length),
+    )
+    .toBe(2);
+
+  const answer = async (index: number, model: string) => {
+    await page.evaluate(
+      ({ index, model }) => {
+        const app = window as unknown as {
+          __rustcode: { engine: () => { receive: (line: string) => void } };
+          comparisonReads: number[];
+        };
+        app.__rustcode.engine().receive(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: app.comparisonReads[index],
+            result: {
+              group_by: "model_effort",
+              rows: [{ harness: "codex", model, effort: "high", turns: 1, input_tokens: 42 }],
+            },
+          }),
+        );
+      },
+      { index, model },
+    );
+  };
+  await answer(1, "new-model");
+  await expect(settings.getByRole("rowheader", { name: /new-model/ })).toBeVisible();
+  await answer(0, "old-model");
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+  await expect(settings.getByRole("rowheader", { name: /new-model/ })).toBeVisible();
+  await expect(settings.getByRole("rowheader", { name: /old-model/ })).toHaveCount(0);
+});
+
 test("shows Usage limits on the Usage page", async ({ page }) => {
   await openSettingsSection(page, "Usage");
   const settings = page.getByRole("region", { name: "Settings" });
