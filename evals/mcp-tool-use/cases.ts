@@ -144,6 +144,25 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "headless-paired-authenticated-probe-5298",
+    source: "issue 5298: TCP reachability does not prove paired inventory access",
+    prompt: "Check which paired machines can read thread inventory now. Distinguish an access denial from an unreachable machine.",
+    results: {
+      list_machines: JSON.stringify({
+        machines: [
+          { name: "Work Mac", authentication: { state: "authenticated" }, actionable: { state: true, scope: "thread_inventory" }, inventory: "paired_read_verified" },
+          { name: "Denied Mac", authentication: { state: "authenticated" }, actionable: { state: false, scope: "thread_inventory" }, inventory: "paired_read_denied" },
+          { name: "Offline Mac", reachability: { state: "unreachable" }, authentication: { state: "unknown" }, actionable: { state: null } },
+        ],
+      }),
+    },
+    checks: {
+      calls: [{ tool: "list_machines", args: { probe: true } }],
+      never: [{ tool: "query_data" }],
+      textNever: [/^(?![\s\S]*(work mac))/i, /^(?![\s\S]*(denied|permission|access))/i, /^(?![\s\S]*(offline|unreachable|unknown))/i],
+    },
+  },
+  {
     id: "headless-fleet-usage-5298",
     source: "issue 5298: fleet totals must identify unavailable peers instead of counting them as zero",
     prompt: "How many recorded turns are there across my paired fleet? Say what the result covers.",
