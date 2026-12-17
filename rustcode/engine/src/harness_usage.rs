@@ -459,6 +459,7 @@ fn read_claude_log(
 
 /// Sums Pi's per-response usage; Pi prices its own requests in USD.
 fn read_pi(path: &Path) -> SessionUsage {
+    let mut seen = HashSet::new();
     let mut usage = SessionUsage::default();
     scan(path, |line| {
         if !line.contains("\"usage\"") {
@@ -476,6 +477,12 @@ fn read_pi(path: &Path) -> SessionUsage {
         let Some(entry) = message.get("usage") else {
             return;
         };
+        if let Some(id) = value.get("id").and_then(Value::as_str)
+            && !id.trim().is_empty()
+            && !seen.insert(id.to_owned())
+        {
+            return;
+        }
         latest(&mut usage.at, timestamp(message.get("timestamp")));
         usage.tokens.add(&TokenTotals {
             input: count(entry.get("input")),
@@ -763,6 +770,23 @@ mod tests {
         assert_eq!(usage.tokens.input, Some(3));
         assert_eq!(usage.tokens.output, None);
         assert_eq!(usage.cost_usd, Some(0.75));
+    }
+
+    #[test]
+    fn pi_replayed_entries_count_once_but_unidentified_messages_remain_distinct() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = r#"{"type":"message","id":"one","message":{"role":"assistant","usage":{"input":10,"output":2,"totalTokens":12,"cost":{"total":0.25}}}}"#;
+        let other = entry.replace("one", "two");
+        let anonymous = entry.replace(r#""id":"one","#, "");
+        let path = write(
+            dir.path(),
+            "replayed.jsonl",
+            &[entry, entry, &other, &anonymous, &anonymous],
+        );
+        let usage = read_pi(&path);
+        assert_eq!(usage.tokens.input, Some(40));
+        assert_eq!(usage.tokens.output, Some(8));
+        assert_eq!(usage.cost_usd, Some(1.0));
     }
 
     #[test]
