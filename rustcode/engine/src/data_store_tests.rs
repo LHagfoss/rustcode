@@ -4240,3 +4240,64 @@ fn usage_compares_recorded_effort_without_losing_filtered_turns() {
     }
     assert_eq!(sections["delivery"]["rows"], json!([]));
 }
+
+#[test]
+fn turn_usage_keeps_each_turn_and_its_normalized_coverage() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = usage_norm_store(dir.path());
+    let connection = open(&path).unwrap();
+    connection.execute("UPDATE turns SET requested_model = 'requested', effort = 'high', duration_ms = 250 WHERE started_at = '2026-11-01T10:00:00Z'", []).unwrap();
+    let usage = usage_at(&path, None, GroupBy::Turn, None).unwrap();
+    let rows = usage["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert!(
+        rows.iter()
+            .all(|row| row["thread"] == json!("t") && row["turns"] == json!(1))
+    );
+    assert!(
+        rows.iter().any(
+            |row| row["model_reported"] == json!("opus") && row["model_requested"] == json!("")
+        )
+    );
+    assert_eq!(usage["totals"]["turns_without_cost"], json!(2.0));
+    let wanted = ["timing", "tokens", "failures", "delivery"].map(str::to_owned);
+    let sections = turn_stats::sections(&path, None, GroupBy::Turn, None, 0, &wanted).unwrap();
+    let tokens = sections["tokens"]["rows"].as_array().unwrap();
+    assert_eq!(tokens.len(), 3);
+    let codex = tokens
+        .iter()
+        .find(|row| row["turn_started_at"] == json!("2026-11-01T10:00:00Z"))
+        .unwrap();
+    assert_eq!(codex["uncached_input"], json!(600));
+    assert_eq!(codex["cached_read"], json!(400));
+    assert_eq!(codex["cost_usd"], json!("unknown"));
+    assert_eq!(codex["model_requested"], json!("requested"));
+    assert_eq!(codex["effort"], json!("high"));
+    let timing = sections["timing"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["turn"] == codex["turn"])
+        .unwrap();
+    assert_eq!(timing["wall"]["sum_ms"], json!(250));
+    let missing = tokens
+        .iter()
+        .find(|row| row["turn_started_at"] == json!("2026-11-01T12:00:00Z"))
+        .unwrap();
+    assert_eq!(missing["uncached_input"], json!("unknown"));
+    assert_eq!(sections["timing"]["rows"].as_array().unwrap().len(), 3);
+    assert_eq!(sections["delivery"]["rows"], json!([]));
+    assert_eq!(GroupBy::parse("turn"), Some(GroupBy::Turn));
+}
+
+#[test]
+fn usage_reports_when_its_group_limit_excludes_a_turn() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(DATA_FILE);
+    let connection = open(&path).unwrap();
+    connection.execute_batch("WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM seq WHERE n < 1001) INSERT INTO turns(thread_id, started_at, status) SELECT 'a', printf('2026-11-01T00:%04dZ', n), 'completed' FROM seq").unwrap();
+    let answer = usage_at(&path, None, GroupBy::Turn, None).unwrap();
+    assert_eq!(answer["rows"].as_array().unwrap().len(), MAX_ROWS);
+    assert_eq!(answer["truncated"], json!(true));
+    assert_eq!(answer["totals"]["turns"], json!(1000.0));
+}

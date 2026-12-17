@@ -23,6 +23,19 @@ const TOOLS_PER_GROUP: usize = 12;
 
 pub(crate) const SECTIONS: [&str; 4] = ["timing", "failures", "delivery", "tokens"];
 
+pub(super) fn turn_key_columns() -> (String, &'static str) {
+    (
+        "CAST(t.id AS TEXT) AS turn, t.thread_id AS thread, \
+         t.started_at AS turn_started_at, COALESCE(t.finished_at, '') AS turn_finished_at, \
+         COALESCE(t.harness, 'unknown') AS harness, COALESCE(t.model, '') AS model_reported, \
+         COALESCE(t.requested_model, '') AS model_requested, COALESCE(t.effort, '') AS effort, \
+         COALESCE(t.account, '') AS account, COALESCE(t.machine, '') AS machine, \
+         COALESCE(t.status, '') AS turn_status"
+            .to_owned(),
+        "1",
+    )
+}
+
 /// The columns a section reads as values; every other column of its statement
 /// is part of the group's key.
 const TIMING_VALUES: [&str; 6] = [
@@ -503,11 +516,11 @@ fn delivery_section(
 ) -> Result<Value, String> {
     if matches!(
         group_by,
-        GroupBy::Day | GroupBy::DayModel | GroupBy::ModelEffort
+        GroupBy::Day | GroupBy::DayModel | GroupBy::ModelEffort | GroupBy::Turn
     ) {
         return Ok(json!({
             "rows": [],
-            "note": "a pull request has no day or turn effort of its own: group by thread, project, harness or model to read delivery",
+            "note": "a pull request has no day or individual turn of its own: group by thread, project, harness or model to read delivery",
         }));
     }
     let _ = offset;
