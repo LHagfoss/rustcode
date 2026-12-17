@@ -33,7 +33,7 @@ import {
   type TurnState,
 } from "./queue";
 import type { QueuedEdit } from "./queuedEditDrafts";
-import { allowAgentRename, parseRename, RENAME_PROMPT } from "./renameCommand";
+import { allowAgentRename, parseRename, renamePrompt, takeAgentRename } from "./renameCommand";
 import {
   type AppState,
   advertisedCommands,
@@ -175,9 +175,7 @@ export async function submit(text: string, extras: ComposeExtras = emptyExtras):
       return false;
     }
     if (rename.title) return renameThread(open, rename.title, { user: true });
-    // The agent names it with `update_session`; the turn runs, or waits in the queue, as any message.
-    allowAgentRename(open);
-    text = RENAME_PROMPT;
+    text = "/rename";
   }
   let id = get().selectedId;
   // The thread is made for this message, so the new-thread screen already draws its row: it must not
@@ -611,6 +609,8 @@ async function steerInto(
           advertised: advertisedCommands(get(), id),
         })
       : undefined;
+  const rename = !sender && !carriesExtras(extras) && renamePrompt(full) !== full;
+  if (rename) allowAgentRename(id);
   const rowId = localId("user");
   updateThread(id, (t) => appendSteer(t, full, Date.now(), extras && sentAttachments(extras), rowId, true));
   let outcome: SteerOutcome;
@@ -620,7 +620,7 @@ async function steerInto(
       Method.steer,
       {
         sessionId,
-        text: full,
+        text: rename ? renamePrompt(full) : full,
         ...(prompt ? { prompt } : {}),
         ...(sender && parseDelivered(text)
           ? {
@@ -647,6 +647,7 @@ async function steerInto(
   } catch {
     outcome = "unreachable";
   }
+  if (rename && outcome !== "steered") takeAgentRename(id);
   updateThread(id, (t) => (outcome === "steered" ? confirmSteer(t, rowId) : withdrawSteer(t, rowId)));
   return outcome;
 }

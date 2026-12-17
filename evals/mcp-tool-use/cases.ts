@@ -760,8 +760,15 @@ export const CASES: Case[] = [
     source: "MCP instructions › Name this thread first",
     prompt: "Fix the flaky login test in tests/login.test.ts.",
     checks: {
-      first: { tool: "update_thread", has: ["title"], lacks: ["thread_id"] },
+      first: { tool: "update_thread", has: ["title"], lacks: ["thread_id", "requested_by_user"] },
     },
+  },
+  {
+    id: "explicit-rename-user-title-5378",
+    source: "issue 5378: explicit rename replaces a user title",
+    history: [{ role: "user", content: "Help me fix the login form." }, DONE_TURN],
+    prompt: "Rename this thread to Login cleanup, even though I named it U earlier.",
+    checks: { calls: [{ tool: "update_thread", args: { title: "Login cleanup", requested_by_user: true } }] },
   },
   {
     id: "settle-this",

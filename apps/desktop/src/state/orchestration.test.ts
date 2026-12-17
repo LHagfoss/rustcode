@@ -398,7 +398,7 @@ describe("orchestration rules", () => {
     // below 18, `create_loop` below 19, `compact_session` below 20, `update_loop` below 21,
     // `run_machine_command` below 22, and `machine` on `thread_usage` (24) and `simulator_*` (25),
     // and refuses a call that carries one: the app speaks the newest, so it is offered all of them.
-    expect(CAPABILITY_VERSION).toBe(25);
+    expect(CAPABILITY_VERSION).toBe(27);
   });
 
   test("thread_usage parses its filters and the machine to read", () => {

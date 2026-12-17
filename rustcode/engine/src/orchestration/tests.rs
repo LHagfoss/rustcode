@@ -1978,3 +1978,28 @@ fn the_core_list_leaves_out_the_tools_few_threads_call() {
         bytes(&all)
     );
 }
+
+#[test]
+fn explicit_rename_argument_is_versioned_and_validated() {
+    let schema = (crate::tools::TOOLS
+        .iter()
+        .find(|tool| tool.name == UPDATE_SESSION)
+        .unwrap()
+        .schema)();
+    assert!(schema_for(UPDATE_SESSION, EXPLICIT_RENAME_VERSION - 1, schema.clone())["properties"]["requested_by_user"].is_null());
+    assert!(schema_for(UPDATE_SESSION, EXPLICIT_RENAME_VERSION, schema)["properties"]["requested_by_user"].is_object());
+    assert!(
+        validate(
+            UPDATE_SESSION,
+            &json!({"title": "Name", "requested_by_user": true})
+        )
+        .is_ok()
+    );
+    assert!(
+        validate(
+            UPDATE_SESSION,
+            &json!({"title": "Name", "requested_by_user": "yes"})
+        )
+        .is_err()
+    );
+}

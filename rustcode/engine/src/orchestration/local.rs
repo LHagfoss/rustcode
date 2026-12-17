@@ -126,9 +126,7 @@ pub(crate) async fn answer_json_with_asker(
     if name == super::START_SESSION {
         return super::local_threads::start(session_id, args, asker.as_ref(), cancel).await;
     }
-    // A retry key makes a call that must not happen twice safe to retry. The
-    // app keeps its receipts for a week; this server keeps them for its life,
-    // which is as long as the thread it serves.
+    // A retry key makes a call that must not happen twice safe to retry.
     let key = args
         .get(super::CLIENT_REQUEST_ID)
         .and_then(Value::as_str)
@@ -350,11 +348,16 @@ fn update_own_session(session_id: &str, args: &Value) -> Value {
     if !not_applied.is_empty() && !given("status") && !given("pinned") && new_title.is_none() {
         return app_only_fields(&not_applied);
     }
-    let title_kept = new_title.is_some() && user_titled(session_id);
+    let requested = args.get("requested_by_user").and_then(Value::as_bool) == Some(true);
+    let title_kept = new_title.is_some() && !requested && user_titled(session_id);
     if let Some(title) = new_title
         && !title_kept
     {
-        crate::sessions::save_session_title(session_id, title);
+        if requested {
+            crate::sessions::save_user_session_title(session_id, title);
+        } else {
+            crate::sessions::save_session_title(session_id, title);
+        }
         crate::threads::status::announce(
             session_id,
             agent_client_protocol::schema::v1::SessionUpdate::SessionInfoUpdate(
@@ -2016,6 +2019,17 @@ mod tests {
             crate::sessions::load_session_title(&caller).as_deref(),
             Some("Mine")
         );
+        let answer = answer_json(
+            &caller,
+            &CancellationToken::new(),
+            super::super::UPDATE_SESSION,
+            &json!({"title": "Requested", "requested_by_user": true}),
+        )
+        .await;
+        assert_eq!(answer["title"], "Requested", "{answer}");
+        let answer = rename("Automatic").await;
+        assert_eq!(answer["title"], "Requested", "{answer}");
+        assert!(answer["title_kept"].is_string(), "{answer}");
     }
 
     /// `thread_usage` and `query_data` read this machine's store without the

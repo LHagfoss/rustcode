@@ -838,8 +838,6 @@ async fn call_inside(
             content: format!("error: unknown tool '{tool}'"),
         };
     }
-    // Checked here too, so a bad call never leaves the harness's machine
-    // without a clear answer.
     if let Err(reason) = super::validate(tool, &args) {
         return CallAnswer {
             success: false,
@@ -866,6 +864,12 @@ async fn call_inside(
                 "error: message_session with steer needs a newer RustCode app. Nothing was sent."
                     .to_owned(),
         };
+    }
+    if version < super::EXPLICIT_RENAME_VERSION
+        && tool == super::UPDATE_SESSION
+        && args.get("requested_by_user").is_some()
+    {
+        return CallAnswer { success: false, content: "error: update_session with requested_by_user needs a newer RustCode app. Nothing was sent.".to_owned() };
     }
     if version < super::TRANSFER_CHOICE_VERSION && super::names_a_transfer_choice(tool, &args) {
         return CallAnswer {

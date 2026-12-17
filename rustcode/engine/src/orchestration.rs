@@ -195,7 +195,8 @@ pub const V12_TOOL_NAMES: [&str; 1] = [LIST_MACHINES];
 /// Added by version 13: where a thread's work stands, and handing it over.
 pub const V13_TOOL_NAMES: [&str; 2] = [WORKTREE_STATUS, HANDOFF_WORKTREE];
 /// The newest version this engine speaks.
-pub const VERSION: u8 = PAIRED_QUERY_VERSION;
+pub const VERSION: u8 = EXPLICIT_RENAME_VERSION;
+pub const EXPLICIT_RENAME_VERSION: u8 = 27;
 /// Version 26 lets headless clients name a directly paired machine on `query_data`.
 pub const PAIRED_QUERY_VERSION: u8 = 26;
 /// Version 25 adds `simulator_*` with `machine`: the app forwards a call
@@ -733,6 +734,11 @@ pub fn client_meta_engine_hosted(meta: Option<&serde_json::Map<String, Value>>) 
 /// version 5, so a client that advertised less is never told about `account`;
 /// [`execute_versioned`] refuses one it sends anyway.
 pub fn schema_for(name: &str, version: u8, mut schema: Value) -> Value {
+    if version < EXPLICIT_RENAME_VERSION && name == UPDATE_SESSION {
+        if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+            properties.remove("requested_by_user");
+        }
+    }
     if version < STEER_VERSION && name == MESSAGE_SESSION {
         if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
             properties.remove("steer");
@@ -1126,6 +1132,16 @@ pub async fn execute_versioned(
             format!("error: {name} needs a newer RustCode app. Nothing was sent."),
             ToolErrorKind::UnavailableDependency,
             false,
+        );
+    }
+    if client.is_some()
+        && version < EXPLICIT_RENAME_VERSION
+        && name == UPDATE_SESSION
+        && args.get("requested_by_user").is_some()
+    {
+        return ToolExecutionOutput::failure_with_kind(
+            "error: update_session with requested_by_user needs a newer RustCode app. Nothing was sent.".to_owned(),
+            ToolErrorKind::UnavailableDependency, false,
         );
     }
     // An older client ignores arguments it does not know, so a login it would

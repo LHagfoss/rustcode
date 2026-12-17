@@ -2,6 +2,10 @@
 
 Part of [docs/orchestrator.md](../orchestrator.md).
 
+## Explicit thread renames (v27)
+
+`update_session` accepts `requested_by_user: true` when the user explicitly asks for a rename. This replaces a user-set title and records the new title as theirs. Automatic naming omits the flag and preserves their title. Older apps do not receive the argument.
+
 ## Orchestration tools v3
 
 Built. Clients advertising `_meta.rustcode.orchestration >= 3` also get these,
@@ -112,8 +116,7 @@ device both Read access and the separate data-query permission. On the target,
 use `rc remote devices allow-data-queries <device-id>` to grant it and
 `rc remote devices deny-data-queries <device-id>` to revoke it. An offline,
 older or refusing target returns an error, never this computer's data. Hub
-membership does not grant this query route. Desktop clients at version 25 do
-not advertise the `machine` argument.
+membership does not grant this query route. Desktop clients before version 27 do not advertise the `machine` argument.
 
 The engine answers them itself, with or without an app attached
 (`orchestration::engine_answers`, `orchestration/local.rs`): it passes the

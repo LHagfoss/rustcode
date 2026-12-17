@@ -1,3 +1,4 @@
+import { renameDisplay } from "../state/renameCommand";
 // ACP v1 shapes the app uses, and parsers from raw JSON. Ported from the
 // SwiftUI app's RustCodeKit (ACPTypes.swift, FileDiff.swift, SessionUsage.swift).
 
@@ -825,7 +826,7 @@ export function parseSessionUpdate(params: JsonObject): SessionUpdate {
   const meta = rustcodeMeta(update);
   switch (type) {
     case "user_message_chunk":
-      return { kind: "user", text: contentText(update.content), at: parseDate(meta?.at) };
+      return { kind: "user", text: renameDisplay(contentText(update.content)), at: parseDate(meta?.at) };
     case "agent_message_chunk":
       if (str(meta?.kind) === "compaction") {
         const phase = str(meta?.phase);

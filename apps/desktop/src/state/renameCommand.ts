@@ -18,6 +18,14 @@ export const RENAME_PROMPT =
   "/rename: pick a short title (6 words or fewer) for what this thread is about, and set it with " +
   "RustCode's `update_session` tool (`title`). Reply with only the new title.";
 
+export function renamePrompt(text: string): string {
+  return text.trim().toLowerCase() === "/rename" ? RENAME_PROMPT : text;
+}
+
+export function renameDisplay(text: string): string {
+  return text === RENAME_PROMPT ? "/rename" : text;
+}
+
 /**
  * A `/rename` the user typed: `{}` for a bare one (the agent names the thread), `{ title }` for one
  * with a name (the app renames it at once, no turn). Null for any other text.
