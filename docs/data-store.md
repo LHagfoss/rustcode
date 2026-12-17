@@ -775,6 +775,10 @@ Two hooks, both chosen so no new code sits in a turn's critical path:
   the harness's native session id and the account it ran as. It is written in
   the same transaction as the turn, under `BEGIN IMMEDIATE` so a concurrent
   writer cannot leave it with a read snapshot it may no longer upgrade.
+  The first committed live turn for a thread and start time wins. Replaying
+  that completion leaves both the stored growth and the current cursor
+  unchanged, even after a session restart. Backfill summaries are replaced
+  on the first live write.
 
   The summed rows are not the baseline: after a restarted harness that sum
   stays above the running total, and every later turn would be recorded whole

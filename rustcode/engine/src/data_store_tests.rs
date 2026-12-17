@@ -1340,8 +1340,10 @@ fn a_restarted_harness_counts_each_turn_once() {
     };
     record("2026-11-04T11:00:00.000Z", "completed", 10.0, 1000);
     record("2026-11-04T11:05:00.000Z", "completed", 15.0, 1500);
+    record("2026-11-04T11:05:00.000Z", "completed", 15.0, 1500);
     // The harness restarted: its session counter starts again at 2.
     record("2026-11-05T09:00:00.000Z", "completed", 2.0, 200);
+    record("2026-11-04T11:05:00.000Z", "completed", 15.0, 1500);
     record("2026-11-05T09:05:00.000Z", "completed", 4.0, 400);
     // A failed turn reports the previous total again: no change, no row value.
     record("2026-11-05T09:06:00.000Z", "failed", 4.0, 400);

@@ -626,13 +626,13 @@ fn write_with_background(
 ) -> Result<(), String> {
     let harness = turn.harness.clone().unwrap_or_default();
     let series = series.unwrap_or_default();
-    // IMMEDIATE, not the default DEFERRED: the cursor is read before the turn
-    // is written, and a read snapshot another writer commits past cannot be
-    // upgraded — SQLite answers `SQLITE_BUSY_SNAPSHOT` without retrying it, so
-    // a concurrent turn would be lost instead of waiting its turn.
+    // IMMEDIATE prevents a concurrent writer from invalidating the cursor snapshot.
     let transaction = Transaction::new_unchecked(connection, TransactionBehavior::Immediate)
         .map_err(|error| error.to_string())?;
     remove_backfill(&transaction, &turn.thread_id)?;
+    if background_usage::turn_exists(&transaction, &turn.thread_id, &turn.started_at)? {
+        return Ok(());
+    }
     let baseline = baseline(&transaction, &turn.thread_id, &harness, series, &cumulative)?;
     let (mut spent, next) = advance(&cumulative, baseline.as_ref());
     if let (Some(before), Some(base)) = (before, baseline.as_ref()) {

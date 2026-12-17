@@ -827,7 +827,7 @@
 5 rustcode/engine/src/daemon/scheduler.rs
 15 rustcode/engine/src/daemon/server.rs
 10 rustcode/engine/src/daemon/store.rs
-22 rustcode/engine/src/data_store.rs
+19 rustcode/engine/src/data_store.rs
 1 rustcode/engine/src/data_store/activity.rs
 22 rustcode/engine/src/data_store/links.rs
 12 rustcode/engine/src/data_store/migrations.rs
