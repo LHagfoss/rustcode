@@ -12,6 +12,18 @@ import {
 } from "../state/thread";
 import { UserRow } from "./Rows";
 import { estimatedRowHeight, queueRows, type Row, rowGap, turnFoldHasRule } from "./Transcript";
+import { measuredRowHeight } from "./transcriptHeight";
+
+test("scrolling four fractional rows out of view preserves their combined height", () => {
+  const heights = [34.75, 100.75, 34.75, 100.75];
+  const sizes = heights.map((blockSize) =>
+    measuredRowHeight({
+      borderBoxSize: [{ blockSize, inlineSize: 800 }],
+      contentRect: { height: blockSize - 2 } as DOMRectReadOnly,
+    }),
+  );
+  expect(sizes.reduce((sum, size) => sum + size, 0)).toBe(271);
+});
 
 const user = (id: string, text = "hi"): Row => ({ key: id, item: { kind: "user", id, text } });
 const tool = (id: string): Row => ({

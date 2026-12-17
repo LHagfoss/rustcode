@@ -3,7 +3,7 @@ import { StatusGroupRow } from "./StatusGroupRow";
 // stays pinned to the bottom while the reply streams unless the reader has
 // scrolled up, and a "Latest" button brings them back.
 
-import { measureElement, useVirtualizer } from "@tanstack/react-virtual";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   memo,
   type ReactNode,
@@ -110,7 +110,14 @@ import { plainPreview, type RailNode, TimelineRail, type Turn, turnTitle } from 
 import { TurnChanges } from "./TurnChanges";
 import { TurnTrace } from "./TurnTrace";
 import { paintMatches, searchable, selecting } from "./transcriptFind";
-import { estimatedRowHeight, flowRow, isUserBubble, rowGap, turnFoldHasRule } from "./transcriptHeight";
+import {
+  estimatedRowHeight,
+  flowRow,
+  isUserBubble,
+  measuredRowHeight,
+  rowGap,
+  turnFoldHasRule,
+} from "./transcriptHeight";
 import { useNow, useTurnSettle } from "./transcriptTiming";
 import { UpdatesRow } from "./UpdatesRow";
 
@@ -710,7 +717,7 @@ function TranscriptInner({
       const index = instance.indexFromElement(element);
       const key = rows[index]?.key;
       if (!entry) return (key && rowSizes.get(key)) || instance.options.estimateSize(index);
-      const size = measureElement(element, entry, instance);
+      const size = measuredRowHeight(entry);
       if (key && key !== "working") rememberSize(key, size);
       return size;
     },
