@@ -169,7 +169,7 @@ function SubScreenLinks({
             key={row.id}
             type="button"
             onClick={() => onOpen(row.id)}
-            className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left text-callout text-fg hover:bg-fill"
+            className="flex min-h-8 w-full items-center gap-2 rounded-full px-2 text-left text-callout text-fg hover:bg-fill"
           >
             <Icon size={14} className="shrink-0 text-fg-muted" />
             <span className="shrink-0">{row.label}</span>
@@ -292,7 +292,7 @@ function ChangesSection({ info, folded, onToggle, onBack }: SectionProps) {
             <button
               type="button"
               onClick={openDiff}
-              className="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-left text-callout hover:bg-fill-subtle"
+              className="flex min-h-7 w-full items-center gap-2 rounded-full px-2 text-left text-callout hover:bg-fill-subtle"
             >
               <span className="w-3 shrink-0 font-mono text-caption text-fg-muted">
                 {file.status.slice(0, 1).toUpperCase()}
@@ -370,7 +370,7 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
                 {categories.length ? (
                   <button
                     type="button"
-                    className="flex items-center gap-1 rounded-sm font-medium text-callout text-fg hover:text-accent"
+                    className="flex items-center gap-1 rounded-full font-medium text-callout text-fg hover:text-accent"
                     aria-expanded={expanded}
                     onClick={() => setExpanded(!expanded)}
                   >

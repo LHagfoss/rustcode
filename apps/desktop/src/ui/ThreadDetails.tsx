@@ -294,7 +294,7 @@ export function TurnsSection({
               type="button"
               aria-haspopup="dialog"
               onClick={() => setOpen(turn.id)}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-fill-subtle"
+              className="flex w-full items-center gap-2 rounded-full px-2 py-1.5 text-left hover:bg-fill-subtle"
             >
               <span
                 role="img"
@@ -462,7 +462,7 @@ export function Property({
   wrap?: (body: ReactElement) => ReactNode;
 }) {
   const value =
-    "flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-callout text-fg";
+    "flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-full px-2 text-left text-callout text-fg";
   const body =
     onClick || wrap ? (
       <button type="button" onClick={onClick} className={cx(value, "hover:bg-fill")}>
