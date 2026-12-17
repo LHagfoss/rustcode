@@ -77,7 +77,7 @@ describe("quota history", () => {
   });
 });
 
-import { quotaKeys, readPlan } from "./QuotaPlan";
+import { quotaKeys, readPlan, recordChange, revisions } from "./QuotaPlan";
 
 test("plan details follow the login and plan while sharing follows each window", () => {
   const row = { harness: "codex", account: "work", plan: "Plus", window: "Weekly", minutes: 10080 };
@@ -122,5 +122,22 @@ test("interval pages keep measured zero separate from missing changes and thread
     ]);
   } finally {
     db.close();
+  }
+});
+
+test("manual history preserves undated values, skips unchanged saves and clears fully", () => {
+  for (const [old, value] of [
+    ['["Free","","0","USD"]', '["Pro","","20","USD"]'],
+    ["independent", "shared:Team"],
+  ] as const) {
+    const date = "2026-12-17T00:00:00Z";
+    const raw = recordChange(old, value, date);
+    expect(revisions(raw)).toEqual([
+      { savedAt: date, value },
+      { savedAt: null, value: old },
+    ]);
+    expect(recordChange(raw, value, "later")).toBe(raw);
+    expect(recordChange(raw, "", date)).toBeNull();
+    expect(revisions(recordChange(null, value, date))).toEqual([{ savedAt: date, value }]);
   }
 });
