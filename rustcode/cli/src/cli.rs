@@ -316,8 +316,16 @@ pub enum Commands {
         command: MachineCommands,
     },
 
-    /// Manage loops in the background scheduler daemon
-    #[command(alias = "loop", alias = "jobs", alias = "job", alias = "cron")]
+    /// Manage autopilots in the background scheduler daemon
+    #[command(
+        name = "autopilots",
+        alias = "autopilot",
+        alias = "loops",
+        alias = "loop",
+        alias = "jobs",
+        alias = "job",
+        alias = "cron"
+    )]
     Loops {
         #[command(subcommand)]
         command: crate::loops_command::LoopCommands,
@@ -503,7 +511,7 @@ const HELP_GROUPS: &[(&str, &[&str])] = &[
             "mcp-connect",
         ],
     ),
-    ("Server", &["server", "daemon", "loops"]),
+    ("Server", &["server", "daemon", "autopilots"]),
 ];
 
 /// The command lines of `rustcode --help`, grouped by [`HELP_GROUPS`].

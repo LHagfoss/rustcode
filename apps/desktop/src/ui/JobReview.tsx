@@ -149,7 +149,7 @@ function ReviewTimelineRow({
       </div>
       <div className="relative z-10 flex shrink-0 items-center gap-1">
         {item.status === "failed" && onEditJob && (
-          <Tooltip label="Edit loop">
+          <Tooltip label="Edit autopilot">
             <button
               type="button"
               aria-label={`Edit ${item.loop.name}`}
@@ -280,8 +280,8 @@ export function JobReview({
     return (
       <p className="py-12 text-center text-callout text-fg-muted">
         {filter === "to-review"
-          ? `All caught up. Failed runs, blocked checks, and threads loops left open in the last ${REVIEW_DAYS} days show here.`
-          : `No loop runs recorded in the last ${REVIEW_DAYS} days.`}
+          ? `All caught up. Failed runs, blocked checks, and threads autopilots left open in the last ${REVIEW_DAYS} days show here.`
+          : `No autopilot runs recorded in the last ${REVIEW_DAYS} days.`}
       </p>
     );
   }

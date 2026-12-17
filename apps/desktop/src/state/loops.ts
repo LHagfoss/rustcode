@@ -398,7 +398,7 @@ export function localDateTime(at: Date): string {
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${clock(at.getHours(), at.getMinutes())}`;
 }
 
-/** The form a new loop opens on: every 4 hours. */
+/** The form a new autopilot opens on: every 4 hours. */
 export function defaultForm(now = Date.now()): ScheduleForm {
   const soon = new Date(now + HOUR);
   soon.setMinutes(0, 0, 0);
@@ -744,14 +744,14 @@ export function crossPlatformPathWarning({
   if (isLinuxTarget) {
     const match = MACOS_PATH_RE.exec(combined);
     if (match?.[1]) {
-      return `This loop targets a Linux machine, but mentions macOS path ${match[1]}. Use a Linux path or a path relative to the project folder.`;
+      return `This autopilot targets a Linux machine, but mentions macOS path ${match[1]}. Use a Linux path or a path relative to the project folder.`;
     }
   }
   const isMacTarget = platform === "macos" || trimmedWorkspace.startsWith("/Users/");
   if (isMacTarget) {
     const match = LINUX_HOME_PATH_RE.exec(combined);
     if (match?.[1]) {
-      return `This loop targets a macOS machine, but mentions Linux path ${match[1]}. Use a macOS path or a path relative to the project folder.`;
+      return `This autopilot targets a macOS machine, but mentions Linux path ${match[1]}. Use a macOS path or a path relative to the project folder.`;
     }
   }
   return null;

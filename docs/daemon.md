@@ -104,23 +104,23 @@ using `list_loops`, `create_loop`, `update_loop`, `run_loop`, `delete_loop`,
 `schedule_task` keep working through `orchestration/mcp_names.rs` and
 `_rustcode/scheduled/*` (`engine/src/acp/scheduled.rs`). Nothing starts the
 daemon for them: when it is stopped, `list_jobs` says `daemon_running: false`
-with a `hint` (start it from Loops in the app, or `rc daemon start`), and
+with a `hint` (start it from Autopilots in the app, or `rc daemon start`), and
 the other calls refuse with the same reason.
 
-The user-facing name for all of this is **Loops** (it was **Jobs**): the
-app's page and its dialog say "loop". The CLI (`rc jobs`, alias `rc loops`),
-agent instructions and MCP tool names still use "job" (once, recurring,
-manual or webhook-triggered), with `loops` and `*_loop` aliases. Internal daemon persistence
+The app calls scheduled tasks **Autopilots**. Use `rc autopilots` (aliases
+`autopilot`, `loops`, `loop`, `jobs`, `job`, `cron`). The runbook is the prompt
+sent on each trigger. New desktop tasks default to daily at 09:00.
+Internal daemon persistence
 (`JobStore`, `daemon/jobs.sqlite`), wire action `"type": "loop"`, ACP
 `_rustcode/loops/*` routes and legacy tool/CLI aliases keep their names for
 existing callers.
 
-## Loops (the `loop` action)
+## Autopilots (the `loop` action)
 
 A job in the app is a daemon job whose action is `loop`: a prompt run once,
 on a schedule, manually, or from a webhook, each run in a fresh top-level
 thread on any harness, or every run in one thread the job names. The desktop
-app's Loops page creates, edits, pauses, resumes, runs, stops and deletes them
+app's Autopilots page creates, edits, pauses, resumes, runs, stops and deletes them
 through `_rustcode/loops/*` (`engine/src/acp/loops.rs`), so `rc jobs list`
 shows the same entries. Agents running in a RustCode thread can use
 `list_jobs`, `create_job`, `update_job`, `run_job` and `delete_job`. The
@@ -158,7 +158,7 @@ login while named accounts exist.
   publishes (`run/engine.json`, else a shared server's) and sends the same
   `session/new` and `session/prompt` the app does
   (`orchestration/local_threads.rs` › `run_loop_thread`). The thread is titled
-  with the Loop's name and runs in the project's own folder, no worktree. The
+  with the Autopilot's name and runs in the project's own folder, no worktree. The
   run's output records `{"thread_id": …}`, which the page links to.
 - **Or one thread every time.** With `thread_id` set, each run loads that
   thread (`session/load`) and sends the prompt as its next message; harness,
@@ -172,25 +172,25 @@ login while named accounts exist.
   `"quiet": true`; the page says "Nothing to report" and the review list
   leaves it out. For non-quiet runs, the opening prose line (or a Smart UI
   view's title when the reply opens with a fenced block) is captured as
-  `verdict` in the run output and shown on the Loops page and Review tab. A
+  `verdict` in the run output and shown on the Autopilots page and Review tab. A
   job's own thread is never archived.
-- **Loop memory.** A fresh-thread run's prompt ends by asking for one final
+- **Autopilot memory.** A fresh-thread run's prompt ends by asking for one final
   line that starts with “Loop note:” and says what the run covered and found.
   The scheduler keeps that line as `note` in the run output, and the next
   fresh run's prompt lists the newest 20 notes (newest first, up to 10,000
   bytes, from the last 100 runs) so it skips what earlier runs covered. The
-  Loops page shows each run's note under its result. Loops that reuse one
-  thread already keep their history there, and hub Loops run on another
+  Autopilots page shows each run's note under its result. Autopilots that reuse one
+  thread already keep their history there, and hub Autopilots run on another
   machine, so neither gets notes.
 - **Transient retries before pausing.** Transient failures (timeouts, rate
   limits, 502/503/504, connection resets) retry with backoff according to the
   job's `retry_policy` before counting toward the three-failure auto-pause.
-- **Stop an active run.** An in-flight run can be cancelled from the Loops page
+- **Stop an active run.** An in-flight run can be cancelled from the Autopilots page
   (`_rustcode/loops/cancel`) or `rc jobs stop <id>`.
 - **Run threads stay out of the thread list.** Each fresh thread a run starts
   carries its owning job's stable id in `scheduledJob` metadata
   (`_meta.rustcode.scheduledJob` in `session/list`); the sidebar leaves it to
-  the Loops page, which opens it from the run.
+  the Autopilots page, which opens it from the run.
 - **Script mode.** A job may carry a `script` (set in the app's editor; an
   agent's `create_loop` cannot). Each run executes it first in the project
   folder through the same sandbox as `shell_command`, read-only when the job
@@ -200,13 +200,13 @@ login while named accounts exist.
   appended to the prompt and the run continues as above. A script that exits
   non-zero fails the run ("The script failed: …"), which counts toward the
   three-failure pause.
-- **Once.** A Loop saved with `{ "kind": "at", "at": <RFC 3339> }` runs one
+- **Once.** An Autopilot saved with `{ "kind": "at", "at": <RFC 3339> }` runs one
   time; the dialog reads "in 2h", "in 30 min" or "at 09:00".
 - **Read-only by default.** A read-only run is prompted at Ask access and
   every permission request is declined, so edits, commands that ask, commits
   and pushes do not happen. Turned off, the run is at Full access, as a
   delegate is.
-- **Webhook.** A Loop with its webhook on also runs when
+- **Webhook.** An Autopilot with its webhook on also runs when
   `POST /hooks/<loop-id>/<secret>` (or `/hooks/<loop-id>` with
   `Authorization: Bearer <secret>`) reaches the outside-agent listener: on
   this computer's loopback port, and through the public address when
@@ -240,7 +240,7 @@ login while named accounts exist.
 - **Scheduled runs can start with the app closed.** While the scheduler
   daemon is running, it uses the app's engine when available and starts the
   shared RustCode server on demand otherwise. The run and its result appear
-  in Loops when the app reopens. Webhooks still require a running listener.
+  in Autopilots when the app reopens. Webhooks still require a running listener.
 - **A missed run fires once.** A job's cron uses the `run_once` misfire
   policy: runs missed while the computer slept coalesce into one.
 - **No overlapping runs.** The scheduler never claims a job with a run still
@@ -254,9 +254,9 @@ login while named accounts exist.
   it is not signed in fails with an error naming the login, its folder and
   the command that signs it in, and the job pauses after that one run without
   auto-retry until the user signs in.
-- **Priorities (P1–P4).** Each Loop carries a priority tier (`1` essential to
+- **Priorities (P1–P4).** Each Autopilot carries a priority tier (`1` essential to
   `4` niche, default `3`), persisted on the daemon job and editable from the
-  Loops page and unified loop dialog.
+  Autopilots page and autopilot editor.
 - A run's agent turn may take 25 minutes before it is stopped.
 
 ### Director
@@ -286,7 +286,7 @@ computer's app, which lists only this computer's threads.
 
 A job can run a saved workflow instead of a prompt (#4443): wire action
 `{"type": "workflow", "name", "workspace", "args"?, "harness"?, "account"?}`,
-or *Workflow* in the Loops page editor, which lists the project's
+or *Workflow* in the Autopilots page editor, which lists the project's
 `.rustcode/workflows/*.js` (`_rustcode/workflows/saved {workspace}` answers
 `{names}`). `_rustcode/loops/save` takes `workflow` and `args` in place of a
 prompt.
@@ -299,12 +299,12 @@ prompt.
   three-failure pause. Its output is `{thread_id, run_id, status}`, so the
   run row links both.
 - A name with no file fails the run with the path it looked for. A workflow
-  job runs on this computer only, and like a Loop run it may take 25 minutes.
+  job runs on this computer only, and like an Autopilot run it may take 25 minutes.
 
 ### Across paired machines (and optional hub fallback)
 
 Paired machines form one bidirectional network: the remote ACP relay exposes
-`_rustcode/loops/*`, so the Loops page reads and manages jobs directly on every
+`_rustcode/loops/*`, so the Autopilots page reads and manages jobs directly on every
 connected paired computer's own scheduler daemon—with full project browsing,
 that machine's harnesses and accounts, pre-check scripts, existing-thread runs
 and clickable run threads—without requiring a hub.

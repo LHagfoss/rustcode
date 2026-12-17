@@ -54,7 +54,7 @@ import { LoopDialog } from "./LoopDialog";
 import { LoopGroupDivider, LoopOrbit } from "./LoopOrbit";
 import { EmptyLoopsOverview, LoopTemplatesView } from "./LoopTemplates";
 import { ViewHeader } from "./MainHeader";
-import { Callout, cx, MenuContent, menuItem, menuSeparator, Pill, Segments, Spinner } from "./primitives";
+import { Callout, cx, MenuContent, menuItem, Pill, Segments, Spinner } from "./primitives";
 import { Select } from "./Select";
 import { Loading } from "./settingsKit";
 
@@ -70,22 +70,22 @@ const NEW_LOOP_CHAT_OPTIONS = [
   {
     label: "On a schedule",
     description: "Every hour, every weekday at 9…",
-    prompt: "Create a new loop that runs on a schedule to ",
+    prompt: "Create a new autopilot that runs on a schedule to ",
   },
   {
     label: "Once",
     description: "At a time, or in 30 minutes",
-    prompt: "Create a new loop that runs once to ",
+    prompt: "Create a new autopilot that runs once to ",
   },
   {
     label: "On a webhook",
     description: "Runs when a URL gets a POST",
-    prompt: "Create a new loop that runs on a webhook to ",
+    prompt: "Create a new autopilot that runs on a webhook to ",
   },
   {
     label: "Describe it in chat",
     description: "An agent sets it up for you",
-    prompt: "Create a new loop to ",
+    prompt: "Create a new autopilot to ",
   },
 ] as const;
 
@@ -442,7 +442,7 @@ export function Loops() {
       destructive: true,
       run: async () => {
         await deleteLoop(loop.id, loop.host);
-        toast("Loop deleted", "success");
+        toast("Autopilot deleted", "success");
         setNow(Date.now());
         onDeleted?.();
         void reload();
@@ -567,7 +567,7 @@ export function Loops() {
   };
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col" aria-label="Loops" data-focus-area="main">
+    <main className="flex min-h-0 flex-1 flex-col" aria-label="Autopilots" data-focus-area="main">
       <ViewHeader />
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-6 pt-2 pb-10">
@@ -577,7 +577,7 @@ export function Loops() {
                 label="View"
                 value={tab}
                 options={[
-                  { value: "jobs", label: hostLoops.length ? `Overview ${hostLoops.length}` : "Overview" },
+                  { value: "jobs", label: hostLoops.length ? `Tasks ${hostLoops.length}` : "Tasks" },
                   { value: "review", label: toReviewCount ? `Review ${toReviewCount}` : "Review" },
                   { value: "templates", label: "Templates" },
                 ]}
@@ -602,8 +602,8 @@ export function Loops() {
                     <input
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Search loops"
-                      aria-label="Search loops"
+                      placeholder="Search autopilots"
+                      aria-label="Search autopilots"
                       className="h-8 w-full rounded-full bg-fill-subtle pr-3 pl-8 text-callout text-fg outline-none placeholder:text-fg-faint focus:bg-fill"
                     />
                   </div>
@@ -612,7 +612,7 @@ export function Loops() {
                     value={sortMode}
                     options={[
                       { value: "next", label: "Next run" },
-                      { value: "alpha", label: "Loop name" },
+                      { value: "alpha", label: "Autopilot name" },
                       { value: "project", label: "Project" },
                     ]}
                     onChange={(v) => setSortMode(v as SortMode)}
@@ -648,38 +648,35 @@ export function Loops() {
                 </>
               )}
               {canCreate && (
-                <DropdownMenu.Root modal={false}>
-                  <DropdownMenu.Trigger asChild>
-                    <Pill prominent>
-                      <Plus size={13} />
-                      New
-                    </Pill>
-                  </DropdownMenu.Trigger>
-                  <MenuContent align="end" className="w-64">
-                    {NEW_LOOP_CHAT_OPTIONS.map((option) => (
-                      <DropdownMenu.Item
-                        key={option.label}
-                        className={cx(menuItem, "items-start py-2")}
-                        onSelect={() => openChatWithPrompt(option.prompt)}
-                      >
-                        {option.label === "On a webhook" ? (
-                          <Webhook size={13} className="mt-0.5 shrink-0 text-fg-muted" />
-                        ) : (
-                          <Clock size={13} className="mt-0.5 shrink-0 text-fg-muted" />
-                        )}
-                        <span className="flex min-w-0 flex-col">
-                          <span className="font-medium text-callout text-fg">{option.label}</span>
-                          <span className="text-caption text-fg-faint">{option.description}</span>
-                        </span>
-                      </DropdownMenu.Item>
-                    ))}
-                    <DropdownMenu.Separator className={menuSeparator} />
-                    <DropdownMenu.Item className={menuItem} onSelect={openNew}>
-                      <Plus size={13} className="text-fg-muted" />
-                      Configure manually…
-                    </DropdownMenu.Item>
-                  </MenuContent>
-                </DropdownMenu.Root>
+                <>
+                  <Pill prominent onClick={openNew}>
+                    <Plus size={13} /> New autopilot
+                  </Pill>
+                  <DropdownMenu.Root modal={false}>
+                    <DropdownMenu.Trigger asChild>
+                      <Pill quiet>Create in chat</Pill>
+                    </DropdownMenu.Trigger>
+                    <MenuContent align="end" className="w-64">
+                      {NEW_LOOP_CHAT_OPTIONS.map((option) => (
+                        <DropdownMenu.Item
+                          key={option.label}
+                          className={cx(menuItem, "items-start py-2")}
+                          onSelect={() => openChatWithPrompt(option.prompt)}
+                        >
+                          {option.label === "On a webhook" ? (
+                            <Webhook size={13} className="mt-0.5 shrink-0 text-fg-muted" />
+                          ) : (
+                            <Clock size={13} className="mt-0.5 shrink-0 text-fg-muted" />
+                          )}
+                          <span className="flex min-w-0 flex-col">
+                            <span className="font-medium text-callout text-fg">{option.label}</span>
+                            <span className="text-caption text-fg-faint">{option.description}</span>
+                          </span>
+                        </DropdownMenu.Item>
+                      ))}
+                    </MenuContent>
+                  </DropdownMenu.Root>
+                </>
               )}
             </div>
           )}
@@ -692,11 +689,11 @@ export function Loops() {
             )
           ) : scopeOffline && scopeMachine ? (
             <Callout tone="warning">
-              {machineName(scopeMachine)} is offline. Connect to it to view or edit its loops.
+              {machineName(scopeMachine)} is offline. Connect to it to view or edit its autopilots.
             </Callout>
           ) : scopeState?.unsupported && scopeMachine ? (
             <Callout tone="warning">
-              Update RustCode on {machineName(scopeMachine)} to view and manage its loops from here.
+              Update RustCode on {machineName(scopeMachine)} to view and manage its autopilots from here.
             </Callout>
           ) : (
             <>
@@ -719,13 +716,14 @@ export function Loops() {
                   >
                     {name ? (
                       <>
-                        The scheduler on <span className="font-medium">{name}</span> is stopped, so its loops
-                        cannot be listed or run.
+                        The scheduler on <span className="font-medium">{name}</span> is stopped, so its
+                        autopilots cannot be listed or run.
                       </>
                     ) : (
                       <>
-                        The scheduler is stopped, so loops cannot be listed or run. It runs in the background,
-                        apart from the app, as <span className="font-mono">rc daemon start</span> does.
+                        The scheduler is stopped, so autopilots cannot be listed or run. It runs in the
+                        background, apart from the app, as <span className="font-mono">rc daemon start</span>{" "}
+                        does.
                       </>
                     )}
                   </Callout>
@@ -764,7 +762,7 @@ export function Loops() {
                       void reload();
                     }}
                     onError={(e) => toast(errorText(e), "error")}
-                    onNewChat={() => openChatWithPrompt("Create a new loop to ")}
+                    onNewChat={() => openChatWithPrompt("Create a new autopilot to ")}
                     onNewManual={openNew}
                   />
                 )
@@ -837,7 +835,9 @@ export function Loops() {
                     {activeRepoScope === "off" ? (
                       offLoops.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-callout text-fg-muted">
-                          {normalizedQuery ? `No off loops match "${query}".` : "No loops are turned off."}
+                          {normalizedQuery
+                            ? `No off autopilots match "${query}".`
+                            : "No autopilots are turned off."}
                         </div>
                       ) : (
                         <section aria-label="Off" className="flex flex-col gap-2">
@@ -849,14 +849,22 @@ export function Loops() {
                       )
                     ) : (
                       <>
-                        <LoopOrbit
-                          activeLoops={activeLoops}
-                          allLoops={hostLoops}
-                          needsYou={needsYouTotal}
-                          failedToday={failedToday}
-                          now={now}
-                          onOpenReview={() => setTab("review")}
-                        />
+                        <details className="group rounded-xl border border-border px-4 py-3">
+                          <summary className="cursor-pointer text-callout text-fg-muted">
+                            <span className="mr-3 font-semibold text-fg">Autopilots</span>
+                            {activeLoops.length} active · {needsYouTotal}{" "}
+                            {needsYouTotal === 1 ? "needs" : "need"} attention
+                            <span className="float-right text-caption group-open:hidden">Show activity</span>
+                          </summary>
+                          <LoopOrbit
+                            activeLoops={activeLoops}
+                            allLoops={hostLoops}
+                            needsYou={needsYouTotal}
+                            failedToday={failedToday}
+                            now={now}
+                            onOpenReview={() => setTab("review")}
+                          />
+                        </details>
                         {pausedLoops.length > 0 && (
                           <section aria-label="Paused" className="flex flex-col gap-2">
                             <LoopGroupDivider label="Paused" count={pausedLoops.length} tone="danger" />
@@ -867,7 +875,9 @@ export function Loops() {
                         )}
                         {activeLoops.length === 0 ? (
                           <div className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-callout text-fg-muted">
-                            {normalizedQuery ? `No loops match "${query}".` : "No active loops in this view."}
+                            {normalizedQuery
+                              ? `No autopilots match "${query}".`
+                              : "No active autopilots in this view."}
                           </div>
                         ) : (
                           LOOP_PRIORITIES.map((priority) => {
@@ -960,7 +970,7 @@ export function Loops() {
             : undefined
         }
         onSaved={() => {
-          toast(editing && !duplicating ? "Loop saved" : "Loop created", "success");
+          toast(editing && !duplicating ? "Autopilot saved" : "Autopilot created", "success");
           void reload();
         }}
       />

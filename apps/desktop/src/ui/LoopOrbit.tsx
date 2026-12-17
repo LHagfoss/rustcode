@@ -306,7 +306,7 @@ export function LoopOrbit({
 
   return (
     <section
-      aria-label="Loops at a glance"
+      aria-label="Autopilots at a glance"
       className={cx("flex flex-col gap-5 px-6 py-5 sm:flex-row sm:items-center sm:gap-7", cardSurface)}
     >
       <div className="flex shrink-0 flex-col items-center gap-2">
@@ -332,7 +332,7 @@ export function LoopOrbit({
           {runningNow > 0 ? `${runningNow} RUNNING` : "SCHEDULER ON"}
         </div>
         <div className="mt-1 font-semibold text-title leading-tight tracking-tight text-fg">
-          {activeLoops.length} active {activeLoops.length === 1 ? "loop" : "loops"}
+          {activeLoops.length} active {activeLoops.length === 1 ? "autopilot" : "autopilots"}
         </div>
         <div className="mt-0.5 text-caption text-fg-muted">
           {localCount} on this computer
