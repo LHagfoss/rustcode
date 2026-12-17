@@ -396,7 +396,6 @@ const theme = EditorView.theme({
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: "inherit", lineHeight: "inherit", overflowX: "hidden" },
   ".cm-content": {
-    // 4px a side, which ComposerField's box gives back, so a token's fill at a line's edge is not cut.
     padding: "6px 4px",
     caretColor: "var(--color-fg)",
     userSelect: "text",
@@ -469,9 +468,6 @@ const theme = EditorView.theme({
     boxDecorationBreak: "clone",
     WebkitBoxDecorationBreak: "clone",
   },
-  // A token's fill reaches past its text by the padding a negative margin of the same width gives
-  // back (after Sable's composer pills), so the letters never jump sideways the moment a typed `@`
-  // query or a link turns into one.
   ".rc-md-pill, .rc-md-token": { paddingInline: "0.15em", marginInline: "-0.15em" },
   ".rc-md-url": {
     color: "var(--color-accent)",
