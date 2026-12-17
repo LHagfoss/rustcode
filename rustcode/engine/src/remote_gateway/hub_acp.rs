@@ -57,6 +57,7 @@ fn evaluate_hub_inbound(
             value["method"].as_str(),
             Some(
                 "_rustcode/paired/interrupt"
+                    | "_rustcode/paired/query"
                     | "_rustcode/paired/start"
                     | "_rustcode/paired/message"
                     | "_rustcode/paired/status"
@@ -439,6 +440,7 @@ mod tests {
         for method in [
             "_rustcode/paired/status",
             "_rustcode/paired/interrupt",
+            "_rustcode/paired/query",
             "_rustcode/paired/start",
             "_rustcode/paired/message",
         ] {

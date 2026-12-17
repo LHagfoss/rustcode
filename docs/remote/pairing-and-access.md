@@ -188,10 +188,21 @@ device unattended.
 | `rc remote off` | Stop the running gateway (alias of `stop`). |
 | `rc remote pair` | Ask the running gateway for a pairing challenge and show it: QR code, address, code and expiry time. In a terminal it then counts the challenge down until a device pairs or it ends (Ctrl-C leaves earlier); otherwise it prints and exits. |
 | `rc remote devices allow <id> [--access read\|threads\|full]` / `deny <id>` | Grant ACP access at a level (`full` by default), or deny it and immediately disconnect the device. |
-| `rc remote devices [--json]` | List paired devices: identifier, kind (phone, desktop or cli), platform, how long ago each was last seen, pairing time, expiry and name. JSON includes the host-controlled `acp` grant. Never a token. |
+| `rc remote devices allow-data-queries <id>` / `deny-data-queries <id>` | Grant or withdraw the separate permission for a paired device to run read-only SQL against this machine's data store. |
+| `rc remote devices [--json]` | List paired devices: identifier, kind (phone, desktop or cli), platform, last seen, pairing time, expiry, query grant and name. JSON includes the host-controlled ACP level. Never a token. |
 | `rc remote revoke <device>` | Revoke by identifier, identifier prefix (four characters or more) or unique name. |
 | `rc remote status` | The running gateway: every address the WebSocket listener is bound to, one line each with its interface and the kind of network it is on (so an `auto` bind shows its LAN and its overlay addresses), and the advertised address with whether each follows address changes; who started it (the RustCode server, the app or a terminal), the machine's current addresses with a recovery command when the gateway's address is gone, paired devices and which are connected (with the network each arrived over and whether it is encrypted), the state of pairing (time and wrong codes left, or the lockout), devices the gateway turned away recently with the reason, shared sessions and who is attached to each, session owners that run without being shared, and the paths of the gateway log and the session logs. |
 | `rc remote stop` | Stop the running gateway. |
+
+Data queries are denied for new and existing pairings until this machine's
+owner explicitly enables them. A device also needs at least Read ACP access,
+and the target's “Let agents read threads in other projects” setting must be
+enabled: SQL can see every project in the store. A query may read sensitive
+thread and usage data. Withdrawing the query grant takes effect on an open
+connection; denying ACP clears the query grant as well. A new pairing never
+inherits it. Queries run read-only with one statement, no `ATTACH`, a time and
+row limit, and a bounded response. They read the existing store without starting
+a backfill. Hub access and the older `_rustcode/data/query` method remain denied.
 
 One gateway runs per configuration directory. A second `remote serve` is
 refused while the first holds its lock; a gateway that died is detected by

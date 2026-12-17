@@ -47,6 +47,11 @@ pub enum ControlRequest {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         access: Option<super::access::Access>,
     },
+    /// Host owner separately grants or withdraws access to read-only SQL.
+    SetDataQueries {
+        device: String,
+        allow: bool,
+    },
     /// Issue a pairing challenge, replacing any outstanding one.
     Pair,
     /// Create a connect code for another computer, replacing an open one.

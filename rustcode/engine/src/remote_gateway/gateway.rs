@@ -34,6 +34,7 @@ use super::router::{ConnectionControl, DeviceContext, FrameQueue, FrameRouter, F
 use super::session_registry::{HubIdentity, SessionHub};
 use super::transport;
 mod admission;
+mod grants;
 mod hub_relay;
 mod relay_link;
 
@@ -1316,33 +1317,6 @@ impl Shared {
         }
     }
 
-    /// The ACP ceiling of device `id`; `none` for one that is not paired.
-    pub(super) fn acp_access(&self, id: &str) -> super::access::Access {
-        self.state()
-            .devices
-            .select(id)
-            .map_or(super::access::Access::None, |record| record.access_level())
-    }
-
-    /// Set a device's ACP ceiling. Its open connections take the new level
-    /// at their next frame; `none` closes them.
-    fn set_access(&self, selector: &str, level: super::access::Access) -> Result<()> {
-        let mut state = self.state();
-        let mut devices = state.devices.clone();
-        let record = devices.set_access(selector, level)?;
-        self.persist(&mut state, devices)?;
-        if level == super::access::Access::None {
-            close_device(&mut state, &record.id, ErrorCode::UnauthorizedAccess);
-        } else {
-            for live in state.live.values() {
-                if live.device_id == record.id {
-                    live.control.set_access(level);
-                }
-            }
-        }
-        Ok(())
-    }
-
     /// Who this gateway is, for a `describe`: nothing secret. `challenge` is
     /// the socket's own, for a device that signs in with its key.
     pub(super) fn describe(&self, challenge: &str) -> HandshakeResponse {
@@ -2146,6 +2120,14 @@ async fn serve_control(shared: Arc<Shared>, started: Instant, stream: LocalStrea
                 access,
             } => {
                 match shared.set_access(&device, super::control::requested_access(allow, access)) {
+                    Ok(()) => ControlResponse::Ack,
+                    Err(error) => ControlResponse::Error {
+                        message: format!("{error:#}"),
+                    },
+                }
+            }
+            ControlRequest::SetDataQueries { device, allow } => {
+                match shared.set_data_queries(&device, allow) {
                     Ok(()) => ControlResponse::Ack,
                     Err(error) => ControlResponse::Error {
                         message: format!("{error:#}"),

@@ -36,6 +36,7 @@ mod paired_inventory;
 #[cfg(test)]
 mod paired_inventory_tests;
 mod paired_lifecycle;
+mod paired_query;
 mod permissions;
 mod ports;
 mod presence;

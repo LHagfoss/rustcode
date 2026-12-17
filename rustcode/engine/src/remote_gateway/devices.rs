@@ -24,6 +24,7 @@ use rand::RngExt as _;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::path::{Path, PathBuf};
+mod grants;
 
 /// Upper bound on paired devices; pairing fails with `busy` beyond it.
 pub const MAX_DEVICES: usize = 32;
@@ -177,6 +178,8 @@ fn unknown_platform() -> String {
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceRecord {
+    #[serde(default)]
+    pub data_queries: bool,
     /// ACP access granted by the host owner; `access` says how much.
     #[serde(default)]
     pub acp: bool,
@@ -658,6 +661,7 @@ impl Devices {
             (Some(digest_hex), Some(token), None, None)
         };
         let record = DeviceRecord {
+            data_queries: false,
             acp: false,
             access: None,
             id: random_id(),
@@ -958,23 +962,6 @@ impl Devices {
     /// Change only the host-controlled grant, never client-supplied metadata.
     pub fn set_acp(&mut self, selector: &str, allow: bool) -> Result<DeviceRecord, DeviceError> {
         self.set_access(selector, super::control::requested_access(allow, None))
-    }
-
-    /// Set the device's ACP ceiling; `none` withdraws ACP access.
-    pub fn set_access(
-        &mut self,
-        selector: &str,
-        level: Access,
-    ) -> Result<DeviceRecord, DeviceError> {
-        let id = self.select(selector)?.id.clone();
-        let record = self
-            .devices
-            .iter_mut()
-            .find(|record| record.id == id)
-            .unwrap();
-        record.acp = level != Access::None;
-        record.access = record.acp.then_some(level);
-        Ok(record.clone())
     }
 
     pub fn remove(&mut self, device_id: &str) -> Option<DeviceRecord> {

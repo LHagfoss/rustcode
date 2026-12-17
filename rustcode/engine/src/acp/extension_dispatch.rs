@@ -24,6 +24,7 @@ pub(super) async fn dispatch_request(
             paired_inventory::dispatch_read(params, responder, connection)
         }
         "_rustcode/paired/usage" => paired_inventory::dispatch_usage(params, responder, connection),
+        "_rustcode/paired/query" => paired_query::dispatch(params, responder, connection),
         "_rustcode/paired/thread_inventory" => {
             paired_inventory::dispatch(params, responder, connection)
         }

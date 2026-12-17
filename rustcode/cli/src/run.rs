@@ -164,11 +164,26 @@ async fn run_remote_command(
             if let Some(command) = command {
                 use crate::cli::RemoteDeviceCommands;
                 use rustcode::remote_gateway::access::Access;
+                match command {
+                    RemoteDeviceCommands::AllowDataQueries { device }
+                    | RemoteDeviceCommands::DenyDataQueries { device } => {
+                        let allow =
+                            matches!(command, RemoteDeviceCommands::AllowDataQueries { .. });
+                        lifecycle.set_data_queries(device, allow).await?;
+                        println!(
+                            "Data queries {} for {device}.",
+                            if allow { "allowed" } else { "denied" }
+                        );
+                        return Ok(());
+                    }
+                    _ => {}
+                }
                 let (device, level) = match command {
                     RemoteDeviceCommands::Allow { device, access } => {
                         (device, Access::parse(access).unwrap_or(Access::Full))
                     }
                     RemoteDeviceCommands::Deny { device } => (device, Access::None),
+                    _ => unreachable!(),
                 };
                 lifecycle.set_access(device, level).await?;
                 match level {

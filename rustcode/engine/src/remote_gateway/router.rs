@@ -99,14 +99,18 @@ impl FrameSink {
 
 pub type FrameQueue = mpsc::Receiver<String>;
 
+#[derive(Clone, Copy)]
+pub(super) struct PeerPermissions {
+    pub(super) access: super::access::Access,
+    pub(super) data_queries: bool,
+}
+
 /// Close switch of one connection, shared by its task, its sink and the
 /// gateway's live registry.
 pub(super) struct ConnectionControl {
     pub(super) cancel: CancellationToken,
     reason: Mutex<Option<ErrorCode>>,
-    /// The device's ACP ceiling, read on every frame so a lowered grant
-    /// applies to an open connection.
-    access: Mutex<super::access::Access>,
+    permissions: Mutex<PeerPermissions>,
 }
 
 impl ConnectionControl {
@@ -114,20 +118,23 @@ impl ConnectionControl {
         Self {
             cancel,
             reason: Mutex::new(None),
-            access: Mutex::new(super::access::Access::Full),
+            permissions: Mutex::new(PeerPermissions {
+                access: super::access::Access::Full,
+                data_queries: false,
+            }),
         }
     }
 
-    pub(super) fn set_access(&self, level: super::access::Access) {
+    pub(super) fn set_permissions(&self, permissions: PeerPermissions) {
         *self
-            .access
+            .permissions
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = level;
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = permissions;
     }
 
-    pub(super) fn access(&self) -> super::access::Access {
+    pub(super) fn permissions(&self) -> PeerPermissions {
         *self
-            .access
+            .permissions
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }

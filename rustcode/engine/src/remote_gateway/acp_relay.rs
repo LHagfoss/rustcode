@@ -1,7 +1,7 @@
 //! A desktop's restricted ACP connection to the per-user server.
 use super::gateway::MAX_FRAME_BYTES;
 use super::handshake::ErrorCode;
-use super::router::ConnectionControl;
+use super::router::{ConnectionControl, PeerPermissions};
 use futures_util::{
     SinkExt, StreamExt,
     stream::{SplitSink, SplitStream},
@@ -204,6 +204,7 @@ const EXACT_METHODS: &[&str] = &[
     "_rustcode/paired/thread_inventory",
     "_rustcode/paired/read_thread",
     "_rustcode/paired/usage",
+    "_rustcode/paired/query",
     "_rustcode/paired/interrupt",
     "_rustcode/paired/start",
     "_rustcode/paired/message",
@@ -337,12 +338,32 @@ pub(super) fn evaluate_inbound_value(
     pending: &PendingRequests,
     value: Value,
 ) -> InboundDecision {
+    evaluate_inbound_with_permissions(
+        PeerPermissions {
+            access,
+            data_queries: false,
+        },
+        pending,
+        value,
+    )
+}
+
+fn evaluate_inbound_with_permissions(
+    permissions: PeerPermissions,
+    pending: &PendingRequests,
+    value: Value,
+) -> InboundDecision {
+    let access = permissions.access;
     if !value.is_object() || value["jsonrpc"] != "2.0" {
         return InboundDecision::Invalid;
     }
     if let Some(method) = value.get("method") {
         let refused = match method.as_str() {
-            Some(method) => remote_frame_refusal(access, &value, method),
+            Some(method) => remote_frame_refusal(access, &value, method).or_else(|| {
+                (method == "_rustcode/paired/query" && !permissions.data_queries).then(|| {
+                    "data queries require a separate grant from this machine's owner".to_owned()
+                })
+            }),
             None => Some("method is not permitted over remote ACP".to_owned()),
         };
         if let Some(message) = refused {
@@ -487,7 +508,8 @@ pub(super) async fn relay(
                     let Ok(value) = serde_json::from_str::<Value>(&text) else {
                         return Some(ErrorCode::InvalidFrame);
                     };
-                    match evaluate_inbound_value(control.access(), &pending, value) {
+                    match evaluate_inbound_with_permissions(control.permissions(), &pending, value)
+                    {
                         InboundDecision::Forward(value) => {
                             // Forward the same parsed object that was authorized, avoiding
                             // duplicate-key parser differences. Resume metadata is opaque.
@@ -934,6 +956,7 @@ mod tests {
                 "_rustcode/paired/thread_inventory",
                 "_rustcode/paired/read_thread",
                 "_rustcode/paired/usage",
+                "_rustcode/paired/query",
                 "_rustcode/paired/interrupt",
                 "_rustcode/paired/start",
                 "_rustcode/paired/message",
@@ -1017,6 +1040,7 @@ mod tests {
             "_rustcode/paired/thread_inventory",
             "_rustcode/paired/read_thread",
             "_rustcode/paired/usage",
+            "_rustcode/paired/query",
             "_rustcode/paired/interrupt",
             "_rustcode/paired/start",
             "_rustcode/paired/message",
@@ -1118,6 +1142,29 @@ mod tests {
             assert!(remote_frame_refusal(Access::Read, &frame, method).is_some());
             assert!(remote_frame_refusal(Access::Threads, &frame, method).is_some());
             assert!(remote_frame_refusal(Access::Full, &frame, method).is_none());
+        }
+    }
+
+    #[test]
+    fn query_requires_both_read_access_and_the_separate_grant() {
+        use super::super::access::Access;
+        let pending = PendingRequests::default();
+        let query = json!({"jsonrpc":"2.0", "id":1, "method":"_rustcode/paired/query", "params":{"sql":"SELECT 1"}});
+        for (access, data_queries, allowed) in [
+            (Access::None, true, false),
+            (Access::Read, false, false),
+            (Access::Full, false, false),
+            (Access::Read, true, true),
+        ] {
+            let decision = evaluate_inbound_with_permissions(
+                PeerPermissions {
+                    access,
+                    data_queries,
+                },
+                &pending,
+                query.clone(),
+            );
+            assert_eq!(matches!(decision, InboundDecision::Forward(_)), allowed);
         }
     }
 

@@ -298,7 +298,7 @@ The only allowed prefixes are `session/`, `_rustcode/pulls` and
 `_rustcode/capabilities` (which includes adding an MCP server, that is, running
 a command on this machine: consistent with "can see and run all threads").
 Everything else is denied, including provider credentials and login, pairing
-and remote management, `_rustcode/server/*`, data-store SQL,
+and remote management, `_rustcode/server/*`, the older `_rustcode/data/query` method,
 the full plans read (`_rustcode/usage/plans`, which can raise a Keychain prompt),
 and worktree handoff. Denied requests receive a JSON-RPC
 error with the same `id`, numeric code `-32601` and
@@ -307,6 +307,11 @@ JSON-RPC responses pass through only for an outstanding server request ID,
 once per request. Unknown or repeated answers are dropped. At most 1,024 server
 requests may be outstanding; exceeding this closes with `slow_consumer`.
 Batch messages are refused.
+
+The separate `_rustcode/paired/query` method is available only on a direct
+paired connection with an explicit per-device data-query grant and the target's
+cross-project read setting enabled. It remains denied through the hub. See
+[pairing and access](pairing-and-access.md) for granting and withdrawing it.
 
 `session/load` resume metadata (`_meta.rustcode.resume: {cursor}`) passes through
 without modification. The gateway translates WebSocket messages to the local
