@@ -1033,7 +1033,11 @@ A dash marks an unavailable value. The model can fall back to the selected
 model when the harness did not report one. The detail query requires a
 machine with migration 25. With migration 26 the cost column also shows
 the USD source and any original session reading. Session readings may
-repeat or reset and are excluded from turn totals.
+repeat or reset and are excluded from turn totals. Migration 27 adds
+observed HTTP retries, stream retries and compactions from `turn_activity`.
+Zero means no retained event matched. A dash indicates an unknown count,
+including when turns overlap in the same thread. Older machines show the
+available details without the event column.
 
 `group_by: "turn"` (also `rc usage --group-by turn`) returns one row per stored turn, including its thread, start and finish, harness, requested and harness-reported model, effort, account, machine and status. Empty metadata means it was not recorded. Migration 25 adds
 `requested_service_tier`, the value sent in Codex `turn/start` after model
