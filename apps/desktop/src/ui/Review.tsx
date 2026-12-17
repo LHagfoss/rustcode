@@ -976,7 +976,7 @@ export function Review({ threadId }: { threadId: string }) {
                     aria-expanded={!folded}
                     aria-label={folded ? `Expand ${file.path}` : `Collapse ${file.path}`}
                     onClick={() => setCollapsed(!folded)}
-                    className="-ml-1.5 flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+                    className="-ml-1.5 flex size-6 shrink-0 rc-icon-button"
                   >
                     {folded ? (
                       <ChevronRight size={13} strokeWidth={2.5} />

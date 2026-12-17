@@ -232,10 +232,7 @@ export const ChromeButton = forwardRef<HTMLButtonElement, ButtonProps>(function 
         ref={ref}
         type="button"
         aria-label={label}
-        className={cx(
-          "inline-flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-40 disabled:hover:bg-transparent",
-          className,
-        )}
+        className={cx("inline-flex size-7 rc-icon-button", className)}
         {...rest}
       >
         {children}
@@ -265,7 +262,7 @@ export const ClusterButton = forwardRef<
         aria-label={label}
         aria-pressed={on}
         className={cx(
-          "inline-flex items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-40",
+          "inline-flex rc-icon-button rounded-full",
           size === "lg" ? "size-8" : "h-6 w-8",
           on && "bg-fill-strong text-fg",
           className,
@@ -298,7 +295,7 @@ export const Pill = forwardRef<
       type="button"
       data-prominent={prominent ? "" : undefined}
       className={cx(
-        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-medium text-callout whitespace-nowrap disabled:opacity-40",
+        "rc-pill inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-medium text-callout whitespace-nowrap disabled:opacity-40",
         size === "lg"
           ? "h-[30px] px-4"
           : size === "sm"

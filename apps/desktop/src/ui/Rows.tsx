@@ -135,7 +135,7 @@ function messageMarkdown(text: string): string {
  * turn runs (`aria-disabled` keeps the tooltip that says why).
  */
 const MESSAGE_ACTION =
-  "inline-flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg aria-disabled:cursor-default aria-disabled:text-fg-faint aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-faint";
+  "inline-flex size-6 rc-icon-button aria-disabled:cursor-default aria-disabled:text-fg-faint aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-faint";
 
 export const UserRow = memo(function UserRow({
   item,
@@ -1378,7 +1378,7 @@ export function TurnEndRow({
                 <button
                   type="button"
                   aria-label="Send to main thread"
-                  className="inline-flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+                  className="inline-flex size-6 rc-icon-button"
                   onClick={() => sendSideChatToParent(threadId!, row.copy!)}
                 >
                   <ArrowRight size={12} />

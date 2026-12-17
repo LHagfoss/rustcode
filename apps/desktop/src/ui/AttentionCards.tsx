@@ -912,7 +912,7 @@ export function QuestionCard({
                   type="button"
                   aria-label="Attach files"
                   onClick={chooseFiles}
-                  className="inline-flex size-[30px] items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+                  className="inline-flex size-[30px] rc-icon-button"
                 >
                   <Paperclip size={14} />
                 </button>

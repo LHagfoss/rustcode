@@ -433,9 +433,7 @@ export function DictationButton({ dictation }: { dictation: Dictation }) {
         onKeyUp={(e) => {
           if (hold && (e.key === " " || e.key === "Enter")) dictation.release();
         }}
-        className={cx(
-          "flex size-8 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg disabled:opacity-60",
-        )}
+        className={cx("flex size-8 rc-icon-button disabled:opacity-60")}
       >
         {transcribing ? <Loader2 size={13} className="animate-spin" /> : <Mic size={14} />}
       </button>

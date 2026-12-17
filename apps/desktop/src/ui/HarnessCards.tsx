@@ -49,7 +49,7 @@ export function HarnessCards({
           data-hide-id={h.id}
           aria-label={`Hide ${h.name} from this list`}
           onClick={() => change(h, true)}
-          className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+          className="inline-flex size-7 shrink-0 rc-icon-button"
         >
           <EyeOff size={14} />
         </button>

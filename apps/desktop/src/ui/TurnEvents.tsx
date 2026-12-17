@@ -213,11 +213,7 @@ export function TurnEvents({
                 </div>
                 {trace}
                 <Dialog.Close asChild>
-                  <button
-                    type="button"
-                    aria-label="Close"
-                    className="flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
-                  >
+                  <button type="button" aria-label="Close" className="flex size-7 shrink-0 rc-icon-button">
                     <X size={14} />
                   </button>
                 </Dialog.Close>

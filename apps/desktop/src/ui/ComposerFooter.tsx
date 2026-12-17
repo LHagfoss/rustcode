@@ -330,7 +330,7 @@ export function PlusMenu({
         <button
           type="button"
           aria-label="Attach and more"
-          className="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong data-[state=open]:bg-fill data-[state=open]:text-fg"
+          className="flex size-8 shrink-0 rc-icon-button data-[state=open]:bg-fill data-[state=open]:text-fg"
         >
           <Paperclip size={16} />
         </button>

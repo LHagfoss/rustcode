@@ -1004,7 +1004,7 @@ function SkillRow({
               type="button"
               aria-label={`More for ${s.name}`}
               disabled={busy}
-              className="flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong disabled:opacity-50"
+              className="flex size-7 shrink-0 rc-icon-button disabled:opacity-50"
             >
               {busy ? <Spinner size={12} /> : <Ellipsis size={14} />}
             </button>
