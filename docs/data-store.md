@@ -988,8 +988,11 @@ that field; a missing value is not zero. The cost is not necessarily a bill,
 and concurrent turn durations can overlap. Account quota observations and
 completed tasks cannot be attributed to these model rows. The Compare view can
 export its displayed groups as CSV or JSON, with the selected period, machine
-scope, coverage, catalog dates, missing counts and truncation. Freshness of the
-underlying read is not recorded. Exports omit prompts, source content and the
+scope, coverage, catalog dates, missing counts and truncation. Each responding machine has a receipt time on the
+viewing computer. Compare flags responses at least 30 seconds old using
+the Settings cache threshold. Exports include UTC receipt times and stale
+flags at export time in `freshness`. A refresh failure leaves the prior
+receipt time intact. These times do not measure provider sync lag. Exports omit prompts, source content and the
 catalog source text. CSV prefixes spreadsheet formula-like text with an apostrophe.
 
 `thread_id` (also `rc usage --thread ID`) applies to both the usage rows and their sections before aggregation. Filtered requests do not return delivery, which is recorded on a thread rather than an individual turn. A paired reader rejects a response that does not confirm the requested thread, including from an older peer.

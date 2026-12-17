@@ -203,9 +203,9 @@ export function StatisticsPage() {
     { groupBy: "model" },
     { ...fleet, skip: tab !== "Activity" },
   );
-  const comparison = useEngineData(
+  const comparison = useEngineData<UsageReport>(
     Method.dataUsage,
-    parseUsageReport,
+    (value) => ({ ...parseUsageReport(value), received: [{ host: "", at: Date.now() }] }),
     {
       groupBy: "model_effort",
       sections: ["tokens"],

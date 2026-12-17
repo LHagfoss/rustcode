@@ -710,6 +710,7 @@ export interface UsageRow extends UsageTotals {
 }
 
 export interface UsageReport {
+  received?: { host: string; at: number | null }[];
   groupBy: string;
   rows: UsageRow[];
   totals: UsageTotals;

@@ -2,8 +2,14 @@ import { DropdownMenu } from "radix-ui";
 
 import type { UsageReport, UsageRow } from "../acp/rustcode";
 import { saveText } from "../lib/native";
+import { useNow } from "../lib/useNow";
 import { formatCost } from "../state/pricing";
-import { type ComparisonExportContext, comparisonCsv, comparisonExport } from "../state/statisticsExport";
+import {
+  type ComparisonExportContext,
+  comparisonCsv,
+  comparisonExport,
+  responseTimes,
+} from "../state/statisticsExport";
 import { formatDuration } from "../state/threadFormat";
 import { toast } from "../state/toastActions";
 import { tokensLabel } from "./costText";
@@ -39,6 +45,28 @@ export function comparisonValues(row: UsageRow): string[] {
     duration,
     row.turns.toLocaleString(),
   ];
+}
+
+function ResponseTimes({
+  received,
+  names,
+}: {
+  received: UsageReport["received"];
+  names: Record<string, string>;
+}) {
+  const now = useNow(Boolean(received?.length));
+  if (!received?.length) return null;
+  return (
+    <div className="px-4 py-3 text-caption text-fg-muted">
+      {responseTimes(received, now).map(({ machine, received_at, stale }, i) => (
+        <p key={received[i]?.host} className={stale ? "text-warning" : undefined}>
+          {names[received[i]?.host ?? ""] ?? machine} ·{" "}
+          {received_at ? `Received ${new Date(received_at).toLocaleString()}` : "Receipt time unknown"}
+          {stale && " · Over 30 seconds old. Refresh for current results."}
+        </p>
+      ))}
+    </div>
+  );
 }
 
 export function ModelEffortComparison({
@@ -147,6 +175,7 @@ export function ModelEffortComparison({
         )
       }
     >
+      <ResponseTimes received={isDelivery ? delivery.data?.received : report.received} names={machineNames} />
       {isDelivery ? (
         <DeliveryComparison delivery={delivery} names={machineNames} />
       ) : report.rows.length ? (

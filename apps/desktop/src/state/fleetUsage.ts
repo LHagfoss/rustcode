@@ -162,6 +162,7 @@ export function mergeUsageReports(
     totals,
     truncated: parts.some((part) => part.report.truncated),
     parentsReported: parts.some((part) => part.report.parentsReported),
+    received: parts.map(({ host, report }) => ({ host, at: report.received?.[0]?.at ?? null })),
     priceCatalogs: parts.flatMap(({ host, report }) =>
       (report.priceCatalogs ?? []).map((catalog) => ({ ...catalog, host })),
     ),

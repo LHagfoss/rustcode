@@ -36,14 +36,23 @@ const report = parseUsageReport({
     ],
   },
 });
-const data = comparisonExport(report, {
-  period: "7d",
-  since: "2026-01-01",
-  utcOffsetMinutes: 60,
-  scope: "All machines",
-  coverage: "Covers this computer, server unavailable",
-  exportedAt: "2026-01-07T12:00:00Z",
-});
+const data = comparisonExport(
+  {
+    ...report,
+    received: [
+      { host: "", at: Date.parse("2026-01-07T11:59:30Z") },
+      { host: "peer", at: null },
+    ],
+  },
+  {
+    period: "7d",
+    since: "2026-01-01",
+    utcOffsetMinutes: 60,
+    scope: "All machines",
+    coverage: "Covers this computer, server unavailable",
+    exportedAt: "2026-01-07T12:00:00Z",
+  },
+);
 
 describe("model comparison export", () => {
   test("keeps numeric coverage and filters while excluding unrequested content", () => {
@@ -51,7 +60,10 @@ describe("model comparison export", () => {
     expect(data.since).toBe("2026-01-01");
     expect(data.truncated).toBe(true);
     expect(data.coverage).toContain("server unavailable");
-    expect(data.freshness).toBe("Read time not recorded");
+    expect(data.freshness).toEqual([
+      { machine: "This computer", received_at: "2026-01-07T11:59:30.000Z", stale: true },
+      { machine: "peer", received_at: null, stale: null },
+    ]);
     expect(data.catalog_dates).toEqual([{ machine: "This computer", as_of: "2026-01-01" }]);
     expect(data.rows[0]).toMatchObject({
       input_tokens: 0,
@@ -83,6 +95,7 @@ describe("model comparison export", () => {
     expect(values).toContain('"\'=HYPERLINK(""bad"")"');
     expect(values).toContain(",0,0,,2,");
     expect(values).toEndWith(",1.25,1,0.3,true,1,2,500,1,2");
+    expect(csv).toContain("11:59:30.000Z");
     expect(csv).not.toContain("secret");
   });
 });
