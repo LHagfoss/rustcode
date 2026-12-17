@@ -971,6 +971,16 @@ catalog source text. CSV prefixes spreadsheet formula-like text with an apostrop
 
 `thread_id` (also `rc usage --thread ID`) applies to both the usage rows and their sections before aggregation. Filtered requests do not return delivery, which is recorded on a thread rather than an individual turn. A paired reader rejects a response that does not confirm the requested thread, including from an older peer.
 
+In Settings › Statistics › Threads, click a turn count to inspect that
+thread’s own turns on the machine that ran them. Older and Newer page
+through five records at a time. Click the count again to collapse.
+The ranking includes delegate activity and can include estimated costs.
+The details use raw stored token counters and harness-reported cost only.
+Input can include cached tokens and output can include reasoning tokens.
+A dash marks an unavailable value. The model can fall back to the selected
+model when the harness did not report one. The detail query requires a
+machine with migration 25.
+
 `group_by: "turn"` (also `rc usage --group-by turn`) returns one row per stored turn, including its thread, start and finish, harness, requested and harness-reported model, effort, account, machine and status. Empty metadata means it was not recorded. Migration 25 adds
 `requested_service_tier`, the value sent in Codex `turn/start` after model
 fallback. A Fast preference can result in a `default` request. The tier
