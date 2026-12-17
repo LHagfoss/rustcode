@@ -83,6 +83,10 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
           cached_tokens: part(spend.cached),
           output_tokens: part(spend.output),
           cost_usd: spend.cost === null ? null : spend.cost / spend.turns,
+          cost_usd_source: spend.cost === null ? null : "usage_update",
+          observed_cost_currency: spend.cost === null ? null : "USD",
+          observed_cost_amount:
+            spend.cost === null ? null : Number(((spend.cost * (spend.turns - i)) / spend.turns).toFixed(4)),
         })).filter(
           (row) =>
             !sql.includes("started_at <") ||
