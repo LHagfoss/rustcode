@@ -65,13 +65,16 @@ newest first. It does not read paired machines or infer a thread's quota use.
 `source_as_of` and `resets_at` are Unix seconds when present; `recorded_at`
 is the local store's timestamp, not necessarily when the provider read usage.
 
-Use `rc data query` or MCP `query_data` on each machine with the same SQL.
+Choose **Show intervals** to see paired readings, percentage point changes,
+reset times and thread counts in recording order. **Show readings** restores
+the individual observations. Use `rc data query` or MCP `query_data` on each
+machine to read the same view.
 
 ```sql
 SELECT harness, account, window_label, interval_start, interval_end,
        previous_source_as_of, source_as_of, increase_points,
        threads_starting_turns, resets_at
-FROM quota_intervals ORDER BY interval_end DESC, id DESC LIMIT 50
+FROM quota_intervals ORDER BY id DESC LIMIT 50
 ```
 
 Intervals use source time when available and local recording time otherwise.
