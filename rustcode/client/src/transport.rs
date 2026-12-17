@@ -662,6 +662,7 @@ impl AcpChannel {
     }
 
     /// The next ACP frame, or `None` when the machine closed the channel.
+    /// A gateway error preceding a close is returned as a typed refusal.
     ///
     /// This waits at most [`CONNECT_TIMEOUT`]: it is for a round trip. A
     /// connection that stays open and relays frames uses [`Self::next`].
@@ -671,7 +672,7 @@ impl AcpChannel {
     }
 
     /// The next ACP frame, waiting as long as the machine keeps the channel
-    /// open; `None` when it closed it.
+    /// open; `None` when it closed it. Gateway errors are typed refusals.
     ///
     /// This is what a relay reads: a quiet thread sends nothing for minutes at
     /// a time, and the gateway's pings must not end the wait.
@@ -684,7 +685,11 @@ impl AcpChannel {
         let Some(text) = self.text_by(deadline).await? else {
             return Ok(None);
         };
-        Ok(Some(serde_json::from_str(&text).context(NOT_JSON)?))
+        let frame: Value = serde_json::from_str(&text).context(NOT_JSON)?;
+        if let Some(error) = gateway_refusal(&frame) {
+            return Err(error);
+        }
+        Ok(Some(frame))
     }
 
     /// The next frame's text before `deadline`, as the machine wrote it.
@@ -728,12 +733,11 @@ impl AcpChannel {
             return Ok(None);
         };
         serde_json::from_str::<serde::de::IgnoredAny>(&text).context(NOT_JSON)?;
-        if !text.contains("\"jsonrpc\"")
-            && text.contains("\"error\"")
-            && let Ok(response @ HandshakeResponse::Error { .. }) =
-                serde_json::from_str::<HandshakeResponse>(&text)
+        if text.contains("\"error\"")
+            && let Ok(frame) = serde_json::from_str::<Value>(&text)
+            && let Some(error) = gateway_refusal(&frame)
         {
-            return Err(crate::machine::handshake_failure("acp", response));
+            return Err(error);
         }
         Ok(Some(text))
     }
@@ -773,6 +777,19 @@ impl AcpChannel {
                 return Ok(frame);
             }
         }
+    }
+}
+
+fn gateway_refusal(frame: &Value) -> Option<anyhow::Error> {
+    if frame.get("jsonrpc").is_some() || frame.get("type").and_then(Value::as_str) != Some("error")
+    {
+        return None;
+    }
+    match serde_json::from_value::<HandshakeResponse>(frame.clone()).ok()? {
+        response @ HandshakeResponse::Error { .. } => {
+            Some(crate::machine::handshake_failure("acp", response))
+        }
+        _ => None,
     }
 }
 
@@ -1196,6 +1213,106 @@ mod tests {
             .unwrap();
         let error = channel.next_text().await.unwrap_err();
         assert!(error.to_string().contains("frame is too large"), "{error}");
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_gateway_revocation_interrupts_a_pending_acp_request_with_its_cause() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            assert!(matches!(socket.next().await, Some(Ok(Message::Text(_)))));
+            socket
+                .send(Message::text(r#"{"type":"acp_opened"}"#))
+                .await
+                .unwrap();
+            assert!(matches!(socket.next().await, Some(Ok(Message::Text(_)))));
+            socket
+                .send(Message::text(
+                    r#"{"jsonrpc":"2.0","method":"session/update","params":{}}"#,
+                ))
+                .await
+                .unwrap();
+            socket
+                .send(Message::text(
+                    HandshakeResponse::Error {
+                        code: ErrorCode::Revoked,
+                        message: "device was revoked".into(),
+                        retry_after_secs: None,
+                    }
+                    .to_text(),
+                ))
+                .await
+                .unwrap();
+            let _ = socket.next().await;
+        });
+        let mut channel = Connection::open(&addr.to_string())
+            .await
+            .unwrap()
+            .acp_open()
+            .await
+            .unwrap();
+        let error = channel
+            .request(2, "session/list", serde_json::json!({}))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            crate::reconnect::Cause::of(&error),
+            crate::reconnect::Cause::RejectedToken
+        );
+        assert!(format!("{error:#}").contains("device was revoked"));
+        drop(channel);
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn acp_receivers_distinguish_gateway_refusals_from_json_rpc_errors() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            assert!(matches!(socket.next().await, Some(Ok(Message::Text(_)))));
+            socket
+                .send(Message::text(r#"{"type":"acp_opened"}"#))
+                .await
+                .unwrap();
+            socket
+                .send(Message::text(
+                    r#"{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"not found"}}"#,
+                ))
+                .await
+                .unwrap();
+            socket
+                .send(Message::text(
+                    HandshakeResponse::Error {
+                        code: ErrorCode::UnauthorizedAccess,
+                        message: "access is disabled".into(),
+                        retry_after_secs: None,
+                    }
+                    .to_text(),
+                ))
+                .await
+                .unwrap();
+            let _ = socket.next().await;
+        });
+        let mut channel = Connection::open(&addr.to_string())
+            .await
+            .unwrap()
+            .acp_open()
+            .await
+            .unwrap();
+        let rpc = channel.recv().await.unwrap().unwrap();
+        assert_eq!(rpc["error"]["code"], -32601);
+        let error = channel.next().await.unwrap_err();
+        assert_eq!(
+            crate::reconnect::Cause::of(&error),
+            crate::reconnect::Cause::NotAllowed
+        );
+        assert!(format!("{error:#}").contains("access is disabled"));
+        drop(channel);
         server.await.unwrap();
     }
 
