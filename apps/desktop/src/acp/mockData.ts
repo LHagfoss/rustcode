@@ -3,7 +3,7 @@
  * Split out of `acp/mock.ts`.
  */
 
-import { type Json, type JsonObject, obj, str } from "./jsonrpc";
+import { arr, type Json, type JsonObject, num, obj, str } from "./jsonrpc";
 import type { MockOptions } from "./mockFixtures";
 import { type MockThread, receiptKey } from "./mockSeeds";
 import { mockAntigravityPlan, mockSharedPlans, mockUsage } from "./mockUsage";
@@ -41,8 +41,26 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
   switch (method) {
     case "_rustcode/data/usage": {
       // The same shape engine/src/acp/data.rs answers with.
-      const ask = params as { groupBy?: string; since?: string } | undefined;
-      return mockUsage(host.threads(), ask?.groupBy ?? "harness", ask?.since);
+      const ask = params as { groupBy?: string; since?: string; sections?: string[] } | undefined;
+      const answer = mockUsage(host.threads(), ask?.groupBy ?? "harness", ask?.since);
+      if (ask?.groupBy === "model_effort" && ask.sections?.includes("tokens")) {
+        answer.tokens = {
+          pricing: { source: "Example catalog", as_of: "2026-01-01" },
+          rows: arr(answer.rows).map((value) => {
+            const row = obj(value);
+            const turns = num(row?.turns) ?? 0;
+            return {
+              harness: row?.harness ?? null,
+              model: row?.model ?? null,
+              effort: row?.effort ?? null,
+              estimated_api_equivalent_usd: turns * 0.02,
+              priced_turns: turns,
+              unknown: { uncached_input: 0, cached_read: 0, cache_write: 0, output: 0 },
+            };
+          }),
+        };
+      }
+      return answer;
     }
     case "_rustcode/data/query":
       if (String(obj(params)?.sql ?? "").includes("quota_observations")) {

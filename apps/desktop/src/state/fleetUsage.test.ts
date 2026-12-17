@@ -111,6 +111,32 @@ describe("mergeUsageReports", () => {
     ]);
   });
 
+  test("estimates across peers keep missing and incomplete coverage visible", () => {
+    const priced = row({
+      model: "m",
+      effort: "high",
+      turns: 2,
+      apiEquivalent: 1,
+      apiPricedTurns: 2,
+      apiCounterGaps: 0,
+    });
+    const older = row({ model: "m", effort: "high", turns: 1 });
+    const merged = mergeUsageReports([
+      {
+        host: "",
+        report: report("model_effort", [priced], {
+          priceCatalogs: [{ host: "", source: "list", asOf: "2026-01-01" }],
+        }),
+      },
+      { host: "vps", report: report("model_effort", [older]) },
+    ]);
+    expect(merged.rows[0]?.apiEquivalent).toBe(1);
+    expect(merged.rows[0]?.apiPricedTurns).toBe(2);
+    expect(merged.rows[0]?.turns).toBe(3);
+    expect(merged.rows[0]?.apiCounterGaps).toBeUndefined();
+    expect(merged.priceCatalogs).toEqual([{ host: "", source: "list", asOf: "2026-01-01" }]);
+  });
+
   test("days add up across machines", () => {
     const merged = mergeUsageReports([
       { host: "", report: report("day", [row({ day: "2026-11-18", turns: 2 })]) },

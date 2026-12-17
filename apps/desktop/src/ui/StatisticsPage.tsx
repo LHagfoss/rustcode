@@ -204,7 +204,12 @@ export function StatisticsPage() {
   const comparison = useEngineData(
     Method.dataUsage,
     parseUsageReport,
-    { groupBy: "model_effort", utcOffsetMinutes: offset, ...(range.since ? { since: range.since } : {}) },
+    {
+      groupBy: "model_effort",
+      sections: ["tokens"],
+      utcOffsetMinutes: offset,
+      ...(range.since ? { since: range.since } : {}),
+    },
     { ...fleet, skip: tab !== "Compare" },
   );
   const modelRows = useMemo(
@@ -533,7 +538,7 @@ export function StatisticsPage() {
       </Tabs.Content>
       <Tabs.Content value="Compare">
         {comparison.data ? (
-          <ModelEffortComparison report={comparison.data} names={names} />
+          <ModelEffortComparison report={comparison.data} names={names} machineNames={machineNames} />
         ) : (
           <Loading error={comparison.error} onRetry={() => void comparison.reload()} />
         )}

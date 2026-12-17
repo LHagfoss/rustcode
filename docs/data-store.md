@@ -840,8 +840,11 @@ an average over both means nothing.
 
 Settings › Statistics › Compare uses this grouping for the selected period and
 machine scope. It shows provider-reported input, output and cached input,
-harness-reported cost, summed turn time and turn counts. Input and cached input
-can overlap depending on the harness. A partial value excludes turns missing
+harness-reported cost, estimated API-equivalent value, summed turn time and
+turn counts. The estimate uses each machine's versioned catalog and normalized
+counters, shows the catalog source and date, and marks missing counters or
+unpriced turns as partial. It is not billed spend. Input and cached input can
+overlap depending on the harness. A partial value excludes turns missing
 that field; a missing value is not zero. The cost is not necessarily a bill,
 and concurrent turn durations can overlap. Account quota observations and
 completed tasks cannot be attributed to these model rows.

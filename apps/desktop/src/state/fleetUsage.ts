@@ -144,6 +144,15 @@ export function mergeUsageReports(
         ...addTotals(totalsOf(known), totalsOf(row)),
         modelHarness,
         longestTurnMs: longest < 0 ? undefined : longest,
+        apiEquivalent:
+          known.apiEquivalent === undefined && row.apiEquivalent === undefined
+            ? undefined
+            : (known.apiEquivalent ?? 0) + (row.apiEquivalent ?? 0),
+        apiPricedTurns: (known.apiPricedTurns ?? 0) + (row.apiPricedTurns ?? 0),
+        apiCounterGaps:
+          known.apiCounterGaps === undefined || row.apiCounterGaps === undefined
+            ? undefined
+            : known.apiCounterGaps + row.apiCounterGaps,
       });
     }
   }
@@ -153,6 +162,9 @@ export function mergeUsageReports(
     totals,
     truncated: parts.some((part) => part.report.truncated),
     parentsReported: parts.some((part) => part.report.parentsReported),
+    priceCatalogs: parts.flatMap(({ host, report }) =>
+      (report.priceCatalogs ?? []).map((catalog) => ({ ...catalog, host })),
+    ),
     coverage: {
       covered: parts.map((part) => part.host),
       missing: missing.map((one) => ({ host: one.host, reason: one.reason })),
