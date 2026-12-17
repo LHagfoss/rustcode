@@ -76,3 +76,21 @@ describe("quota history", () => {
     ]);
   });
 });
+
+import { quotaKeys, readPlan } from "./QuotaPlan";
+
+test("plan details follow the login and plan while sharing follows each window", () => {
+  const row = { harness: "codex", account: "work", plan: "Plus", window: "Weekly", minutes: 10080 };
+  const keys = quotaKeys(row);
+  for (const change of [{ account: "" }, { harness: "claude" }, { plan: "Pro" }]) {
+    const other = quotaKeys({ ...row, ...change });
+    expect(other.plan).not.toBe(keys.plan);
+    expect(other.pool).not.toBe(keys.pool);
+  }
+  const other = quotaKeys({ ...row, minutes: 300 });
+  expect(other.plan).toBe(keys.plan);
+  expect(other.pool).not.toBe(keys.pool);
+  expect(readPlan('["Free","Monthly","0","USD"]')[2]).toBe("0");
+  for (const raw of [null, "broken", '["Free","Monthly",0,"USD"]'])
+    expect(readPlan(raw)).toEqual(["", "", "", ""]);
+});
