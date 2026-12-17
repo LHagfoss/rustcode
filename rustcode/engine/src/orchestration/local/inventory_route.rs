@@ -4,6 +4,10 @@ use crate::remote_gateway::hub_link::{HubConfig, Members};
 use serde_json::{Value, json};
 use std::path::Path;
 
+mod probe;
+#[cfg(test)]
+mod probe_tests;
+
 pub(super) fn saved(dir: &Path) -> MachineRegistry {
     std::fs::read_to_string(dir.join("machines.json"))
         .ok()
@@ -68,6 +72,18 @@ pub(crate) fn describe(answer: &mut Value) {
     answer["inventory_note"] = json!(
         "Pass selector as machine to list_threads. Unique names and display names also work. Capacity is sampled activity only. Hub and paired routes require permission to read inventory."
     );
+}
+
+pub(super) async fn describe_headless(
+    answer: &mut Value,
+    caller: &str,
+    cancel: &tokio_util::sync::CancellationToken,
+    args: &Value,
+) {
+    describe(answer);
+    if args.get("probe").and_then(Value::as_bool) == Some(true) {
+        probe::collect(answer, caller, cancel).await;
+    }
 }
 
 pub(crate) async fn route(
