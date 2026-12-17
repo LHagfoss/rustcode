@@ -406,6 +406,15 @@ and the receiving machine checks its cross-project read setting before loading
 the thread. The calling machine separately checks the agent's scope and read
 approval. The endpoint does not expose raw queries or forward to another peer.
 
+## Paired usage reads
+
+`_rustcode/paired/usage` runs the existing usage reader for an authenticated
+paired device with Read access. It accepts `since`, `group_by`, `project` and
+`sections` in the same form as `thread_usage`. The receiving machine checks
+its cross-project setting before opening the store; the calling machine checks
+its caller's scope and read approval separately. It does not accept a `machine`
+argument or raw SQL and cannot forward the request to another peer.
+
 ## Machine stats
 
 `_rustcode/machine/stats` (`{}`) returns a point-in-time sample of the host's

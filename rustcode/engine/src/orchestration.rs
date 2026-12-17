@@ -39,6 +39,9 @@ mod direct_read_tests;
 mod direct_threads;
 #[cfg(test)]
 mod direct_threads_tests;
+mod direct_usage;
+#[cfg(test)]
+mod direct_usage_tests;
 mod hub_receipts;
 pub mod local;
 pub(crate) mod local_compact;

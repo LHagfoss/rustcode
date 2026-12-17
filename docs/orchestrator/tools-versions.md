@@ -98,8 +98,13 @@ store. So every answer names its machine (`machine`, `machine_id: "local"`),
 says what is never recorded (`not_recorded`), and, when `machines.json` lists
 other paired machines, names them in `other_machines` with `machines_note`
 saying how to read theirs. `thread_usage` with `machine` (version 24) is sent
-to the app, which reads that machine's `_rustcode/data/usage` over its
+to an attached app, which reads that machine's `_rustcode/data/usage` over its
 connection; an older app never sees the field and has a call with one refused.
+Without an app, a directly paired target with the scoped usage endpoint answers
+through authenticated ACP. The source and target must both allow cross-project
+reads and the target must grant this device Read access. A refusal, offline or
+older peer returns an error rather than this computer's data. The answer names
+the target and `freshness: "live"`; it covers that machine only, not the fleet.
 `query_data` takes no `machine`: a paired device may not send raw SQL
 (`remote_gateway/acp_relay.rs`), so its note points at `run_machine_command`
 with `rc data query` instead.

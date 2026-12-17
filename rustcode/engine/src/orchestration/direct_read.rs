@@ -193,7 +193,7 @@ pub(super) fn local_preflight(
 }
 
 pub(super) fn preflight(tool: &str, args: &Value) -> Option<CallAnswer> {
-    if tool != super::READ_SESSION {
+    if !matches!(tool, super::READ_SESSION | super::THREAD_USAGE) {
         return None;
     }
     let dir = crate::config::get_config_dir()?;
