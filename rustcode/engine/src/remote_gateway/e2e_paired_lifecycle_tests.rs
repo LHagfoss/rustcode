@@ -82,14 +82,16 @@ async fn paired_action_obeys_live_device_access_and_revocation(
             .write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1}}\n")
             .await
             .unwrap();
-        let request: Value =
-            serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
-        assert_eq!(request["id"], 3);
-        assert_eq!(request["method"], method);
-        assert_eq!(request["params"], expected_params);
-        let response =
-            json!({"jsonrpc":"2.0", "id":3, "result":expected_result}).to_string() + "\n";
-        write.write_all(response.as_bytes()).await.unwrap();
+        for id in [3, 4] {
+            let request: Value =
+                serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+            assert_eq!(request["id"], id);
+            assert_eq!(request["method"], method);
+            assert_eq!(request["params"], expected_params);
+            let response =
+                json!({"jsonrpc":"2.0", "id":id, "result":expected_result}).to_string() + "\n";
+            write.write_all(response.as_bytes()).await.unwrap();
+        }
         assert!(lines.next_line().await.unwrap().is_none());
     });
     let mut device = acp_device(&host, "desktop", true).await;
@@ -116,12 +118,18 @@ async fn paired_action_obeys_live_device_access_and_revocation(
     device.send(request(3)).await;
     assert_eq!(device.read().await.unwrap()["result"], result);
     host.lifecycle
-        .set_access(&id, super::super::access::Access::Read)
+        .set_access(&id, super::super::access::Access::Full)
         .await
         .unwrap();
     device.send(request(4)).await;
+    assert_eq!(device.read().await.unwrap()["result"], result);
+    host.lifecycle
+        .set_access(&id, super::super::access::Access::Read)
+        .await
+        .unwrap();
+    device.send(request(5)).await;
     let lowered = device.read().await.unwrap();
-    assert_eq!(lowered["id"], 4);
+    assert_eq!(lowered["id"], 5);
     assert_eq!(lowered["error"]["data"]["code"], "unauthorized_access");
     host.lifecycle.revoke(&id).await.unwrap();
     assert_eq!(device.read().await.unwrap()["code"], "revoked");
