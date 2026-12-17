@@ -791,11 +791,26 @@ fn usage_row_keys(group: rustcode::data_store::GroupBy, row: &serde_json::Value)
     }
 }
 
-/// `rc data ...`: read-only access to the local data store.
+/// `rc data ...`: read local data and manage task tags.
 fn run_data_command(command: &crate::cli::DataCommands) -> Result<(), String> {
     use crate::cli::DataCommands;
     rustcode::data_store::ensure_ready()?;
     match command {
+        DataCommands::Tag {
+            thread,
+            tag,
+            remove,
+        } => {
+            let changed = rustcode::data_store::task_tags::set(thread, tag, !*remove)?;
+            println!(
+                "{}",
+                match (changed, *remove) {
+                    (false, _) => "Task tags unchanged",
+                    (true, true) => "Task tag removed",
+                    (true, false) => "Task tag added",
+                }
+            );
+        }
         DataCommands::Query { sql, json } => {
             let result = rustcode::data_store::query(sql, rustcode::data_store::MAX_ROWS)?;
             if *json {
@@ -886,7 +901,7 @@ fn run_data_command(command: &crate::cli::DataCommands) -> Result<(), String> {
             }
             println!(
                 "Metadata only: no message text, tool arguments or tool output. \
-                 Writes are refused; reads take one statement, at most {} rows and 2 s.",
+                 SQL writes are refused; reads take one statement, at most {} rows and 2 s.",
                 rustcode::data_store::MAX_ROWS
             );
         }

@@ -636,4 +636,14 @@ pub(super) const MIGRATIONS: &[(i64, &str, &str)] = &[
          FROM work w LEFT JOIN links l ON w.thread_id = l.thread_id
              AND l.pulls = 1 AND l.contributors = 1;",
     ),
+    (
+        24,
+        "task_tags",
+        "CREATE TABLE task_tags (
+             thread_id TEXT NOT NULL,
+             tag TEXT NOT NULL,
+             PRIMARY KEY (thread_id, tag)
+         ) WITHOUT ROWID;
+         CREATE INDEX task_tags_by_tag ON task_tags(tag, thread_id);",
+    ),
 ];
