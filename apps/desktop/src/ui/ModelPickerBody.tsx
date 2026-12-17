@@ -1,6 +1,7 @@
 import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
-import { type PointerEvent, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { effortLabel } from "../acp/types";
 import {
   modelKey,
@@ -22,11 +23,38 @@ import {
   modelProviderOf,
   repeatedModelNames,
 } from "./ModelPicker";
-import { AnimatedSwapText, EFFORT_TEXT_TRANSITION, EFFORT_TRANSITION, MotionRoot } from "./motion";
+import { AnimatedSwapText, MotionRoot } from "./motion";
 import { cx, MenuSearchField, menuLabel, menuSeparator, Switch, Tooltip } from "./primitives";
 
 function chipPressable(chip: AccountChip, disabled: boolean): boolean {
   return !disabled && !chip.gone && !chip.signedOut;
+}
+
+export function effortFraction(x: number, left: number, width: number, steps: number) {
+  if (steps <= 0) return 0.5;
+  return Math.min(1, Math.max(0, (x - left - 14) / Math.max(1, width - 28)));
+}
+
+export function effortColor(level: string) {
+  switch (level.toLowerCase()) {
+    case "off":
+    case "none":
+    case "default":
+      return "var(--rc-text-faint)";
+    case "minimal":
+    case "low":
+      return "var(--rc-success)";
+    case "high":
+      return "color-mix(in oklab, var(--rc-accent), var(--rc-chart-violet))";
+    case "xhigh":
+      return "var(--rc-chart-violet)";
+    case "max":
+    case "ultra":
+    case "persistent":
+      return "var(--rc-effort-peak)";
+    default:
+      return "var(--rc-accent)";
+  }
 }
 
 function EffortSlider({
@@ -42,32 +70,45 @@ function EffortSlider({
 }) {
   const track = useRef<HTMLDivElement>(null);
   const currentIdx = Math.max(0, effort ? levels.indexOf(effort) : 0);
-  const [dragFraction, setDragFraction] = useState<number | null>(null);
+  const [dragStep, setDragStep] = useState<number | null>(null);
   const reduce = useReducedMotion();
-  const [followingPointer, setFollowingPointer] = useState(false);
-  const lastStep = useRef(currentIdx);
-  const activePointer = useRef<number | null>(null);
-  const maxIdx = Math.max(1, levels.length - 1);
-  const activeIdx = dragFraction !== null ? Math.round(dragFraction * maxIdx) : currentIdx;
+  const drag = useRef<{ id: number; left: number; width: number; step: number } | null>(null);
+  const maxIdx = levels.length - 1;
+  const activeIdx = dragStep ?? currentIdx;
   const prevIdx = useRef(activeIdx);
   const labelDir = useRef(1);
   if (activeIdx !== prevIdx.current) {
     labelDir.current = activeIdx > prevIdx.current ? 1 : -1;
     prevIdx.current = activeIdx;
   }
-  const fraction = dragFraction ?? (levels.length > 1 ? currentIdx / maxIdx : 0.5);
+  const fraction = maxIdx > 0 ? currentIdx / maxIdx : 0.5;
   const activeLevel = levels[activeIdx] ?? levels[0] ?? "";
-  const dragging = dragFraction !== null;
+  const color = effortColor(activeLevel);
+  const position = `var(--drag, ${fraction})`;
+  const timing = reduce ? "none" : "transform 240ms cubic-bezier(.22,1,.36,1)";
 
   useEffect(() => {
     track.current?.focus({ preventScroll: true });
     return () => onPreview?.(null);
   }, [onPreview]);
 
-  const fractionFromEvent = (event: PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const usable = Math.max(1, rect.width - 28);
-    return Math.min(1, Math.max(0, (event.clientX - rect.left - 14) / usable));
+  const preview = (element: HTMLDivElement, x: number) => {
+    const state = drag.current;
+    if (!state) return;
+    const value = effortFraction(x, state.left, state.width, maxIdx);
+    element.style.setProperty("--drag", String(value));
+    const step = Math.round(value * maxIdx);
+    if (step === state.step) return;
+    state.step = step;
+    setDragStep(step);
+    onPreview?.(levels[step] ?? null);
+  };
+
+  const cancel = () => {
+    drag.current = null;
+    track.current?.style.removeProperty("--drag");
+    setDragStep(null);
+    onPreview?.(null);
   };
 
   const commitStep = (idx: number) => {
@@ -77,8 +118,6 @@ function EffortSlider({
     }
   };
 
-  const transition = reduce || (dragging && followingPointer) ? { duration: 0 } : EFFORT_TRANSITION;
-
   return (
     <MotionRoot>
       <div className="px-2 pt-1.5 pb-2">
@@ -87,7 +126,7 @@ function EffortSlider({
           <AnimatedSwapText
             value={effortLabel(activeLevel)}
             direction={labelDir.current}
-            transition={EFFORT_TEXT_TRANSITION}
+            wheel
             className="min-w-0 font-medium text-callout text-fg"
             textClassName="truncate text-right"
           />
@@ -102,48 +141,28 @@ function EffortSlider({
           aria-valuenow={activeIdx}
           aria-valuetext={effortLabel(activeLevel)}
           onPointerDown={(event) => {
-            if (event.button !== 0) return;
-            activePointer.current = event.pointerId;
-            setFollowingPointer(false);
-            try {
-              event.currentTarget.setPointerCapture(event.pointerId);
-            } catch {}
-            const f = fractionFromEvent(event);
-            const step = Math.round(f * maxIdx);
-            lastStep.current = step;
-            setDragFraction(f);
-            onPreview?.(levels[step] ?? null);
+            if (event.button !== 0 || drag.current) return;
+            const element = event.currentTarget;
+            const { left, width } = element.getBoundingClientRect();
+            element.setPointerCapture(event.pointerId);
+            drag.current = { id: event.pointerId, left, width, step: -1 };
+            preview(element, event.clientX);
           }}
           onPointerMove={(event) => {
-            if (activePointer.current !== event.pointerId) return;
-            const f = fractionFromEvent(event);
-            const step = Math.round(f * maxIdx);
-            setFollowingPointer(true);
-            if (step !== lastStep.current) {
-              lastStep.current = step;
-              onPreview?.(levels[step] ?? null);
-            }
-            setDragFraction(f);
+            if (drag.current?.id === event.pointerId) preview(event.currentTarget, event.clientX);
           }}
           onPointerUp={(event) => {
-            if (activePointer.current !== event.pointerId) return;
-            activePointer.current = null;
-            const f = fractionFromEvent(event);
-            const step = Math.round(f * maxIdx);
-            try {
-              if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                event.currentTarget.releasePointerCapture(event.pointerId);
-              }
-            } catch {}
-            setDragFraction(null);
-            onPreview?.(null);
-            commitStep(step);
+            const state = drag.current;
+            if (state?.id !== event.pointerId) return;
+            const value = effortFraction(event.clientX, state.left, state.width, maxIdx);
+            cancel();
+            commitStep(Math.round(value * maxIdx));
+          }}
+          onLostPointerCapture={(event) => {
+            if (drag.current?.id === event.pointerId) cancel();
           }}
           onPointerCancel={(event) => {
-            if (activePointer.current !== event.pointerId) return;
-            activePointer.current = null;
-            setDragFraction(null);
-            onPreview?.(null);
+            if (drag.current?.id === event.pointerId) cancel();
           }}
           onKeyDown={(event) => {
             if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
@@ -167,11 +186,15 @@ function EffortSlider({
             className="relative h-6 w-full overflow-hidden rounded-full bg-fill"
             style={{ boxShadow: "inset 0 0 0 1px var(--color-separator)" }}
           >
-            <m.div
-              initial={false}
-              animate={{ width: `calc(${fraction * 100}% + ${(1 - fraction) * 28}px)` }}
-              transition={transition}
-              className="pointer-events-none absolute inset-y-0 left-0 rounded-full bg-accent"
+            <div
+              style={{
+                transform: `translateX(calc((${position} - 1) * (100% - 28px)))`,
+                backgroundColor: color,
+                transition: reduce
+                  ? "none"
+                  : `background-color 180ms ease, ${dragStep === null ? timing : "transform 0s"}`,
+              }}
+              className="pointer-events-none absolute inset-0 rounded-full"
             />
             {levels.map((level, i) => {
               const dotFrac = levels.length > 1 ? i / maxIdx : 0.5;
@@ -193,15 +216,20 @@ function EffortSlider({
               );
             })}
           </div>
-          <m.div
-            initial={false}
-            animate={{
-              left: `calc(${fraction * 100}% - ${fraction * 28}px)`,
-              scale: dragging ? 1.06 : 1,
+          <div
+            style={{
+              transform: `translateX(calc(${position} * 100%))`,
+              transition: dragStep === null ? timing : "none",
             }}
-            transition={transition}
-            className="pointer-events-none absolute top-0 size-7 rounded-full border border-separator bg-fg"
-          />
+            className="pointer-events-none absolute inset-y-0 right-7 left-0"
+          >
+            <m.div
+              initial={false}
+              animate={{ scale: !reduce && dragStep !== null ? 1.18 : 1 }}
+              transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 540, damping: 24 }}
+              className="size-7 rounded-full border border-separator bg-fg"
+            />
+          </div>
         </div>
       </div>
     </MotionRoot>
