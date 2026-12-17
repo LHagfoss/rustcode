@@ -45,6 +45,62 @@ export function handleMockData(method: string, params: JsonObject, host: MockDat
       return mockUsage(host.threads(), ask?.groupBy ?? "harness", ask?.since);
     }
     case "_rustcode/data/query":
+      if (String(obj(params)?.sql ?? "").includes("quota_observations")) {
+        const now = Math.floor(Date.now() / 1000);
+        return {
+          columns: [
+            "id",
+            "recorded_at",
+            "source_as_of",
+            "harness",
+            "account",
+            "plan",
+            "window_label",
+            "used_percent",
+            "window_minutes",
+            "resets_at",
+          ],
+          rows: [
+            {
+              id: 3,
+              recorded_at: new Date((now - 600) * 1000).toISOString(),
+              source_as_of: now - 620,
+              harness: "codex",
+              account: "work",
+              plan: "Plus",
+              window_label: "Weekly",
+              used_percent: 71,
+              window_minutes: 10080,
+              resets_at: now + 86400,
+            },
+            {
+              id: 2,
+              recorded_at: new Date((now - 3600) * 1000).toISOString(),
+              source_as_of: null,
+              harness: "codex",
+              account: "personal",
+              plan: null,
+              window_label: "5-hour",
+              used_percent: 0,
+              window_minutes: 300,
+              resets_at: now + 7200,
+            },
+            {
+              id: 1,
+              recorded_at: new Date((now - 7200) * 1000).toISOString(),
+              source_as_of: null,
+              harness: "codex",
+              account: "work",
+              plan: "Plus",
+              window_label: "Weekly",
+              used_percent: 55,
+              window_minutes: 10080,
+              resets_at: now + 86400,
+            },
+          ],
+          truncated: false,
+        };
+      }
       if (String(obj(params)?.sql ?? "").includes("operational_events")) {
         const at = (ago: number) => new Date(Date.now() - ago).toISOString();
         return {
