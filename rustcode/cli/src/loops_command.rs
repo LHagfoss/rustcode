@@ -1,22 +1,22 @@
-//! `rc loops` (aliases: `loop`, `jobs`, `job`, `cron`): full CRUD and lifecycle
-//! management for Loops in the background scheduler daemon.
+//! `rc autopilots` (aliases: `loop`, `jobs`, `job`, `cron`): full CRUD and lifecycle
+//! management for Autopilots in the background scheduler daemon.
 
 use chrono::{DateTime, Utc};
 use rustcode::daemon::{
     client::DaemonClient,
     create_job, format_response,
     lifecycle::DaemonLifecycle,
-    model::{JobAction, JobRecord, MisfirePolicy, ScheduleSpec},
+    model::{CronTrigger, JobAction, JobRecord, MisfirePolicy, ScheduleSpec},
     protocol::{DaemonRequest, DaemonResponse},
 };
 use std::path::Path;
 
 #[derive(clap::Subcommand, Debug)]
 pub enum LoopCommands {
-    /// Create a new loop
+    /// Create a new autopilot
     #[command(alias = "create")]
     Add(Box<LoopAddArgs>),
-    /// List loops
+    /// List autopilots
     #[command(alias = "ls")]
     List {
         /// Show only active loops
@@ -31,29 +31,29 @@ pub enum LoopCommands {
         #[arg(long)]
         json: bool,
     },
-    /// Show details for one loop
+    /// Show details for one autopilot
     #[command(alias = "get")]
     Show {
         loop_id: String,
         #[arg(long)]
         json: bool,
     },
-    /// Edit an existing loop (only supplied fields change)
+    /// Edit an existing autopilot (only supplied fields change)
     #[command(alias = "update")]
     Edit(Box<LoopEditArgs>),
-    /// Pause a loop
+    /// Pause an autopilot
     Pause {
         loop_id: String,
         #[arg(long)]
         json: bool,
     },
-    /// Resume a paused loop
+    /// Resume a paused autopilot
     Resume {
         loop_id: String,
         #[arg(long)]
         json: bool,
     },
-    /// Run a loop now
+    /// Run an autopilot now
     Run {
         loop_id: String,
         /// Optional input text passed to the run
@@ -62,13 +62,13 @@ pub enum LoopCommands {
         #[arg(long)]
         json: bool,
     },
-    /// Stop an active run of a loop
+    /// Stop an active run of an autopilot
     Stop {
         loop_id: String,
         #[arg(long)]
         json: bool,
     },
-    /// Show recent runs for a loop
+    /// Show recent runs for an autopilot
     History {
         loop_id: String,
         #[arg(long, default_value_t = 20, value_parser = parse_history_limit)]
@@ -76,7 +76,7 @@ pub enum LoopCommands {
         #[arg(long)]
         json: bool,
     },
-    /// Delete a loop and its run history
+    /// Delete an autopilot and its run history
     #[command(alias = "rm")]
     Delete {
         loop_id: String,
@@ -87,31 +87,42 @@ pub enum LoopCommands {
 
 #[derive(clap::Args, Debug)]
 pub struct LoopAddArgs {
-    /// Optional loop id (auto-generated from name when omitted)
+    /// Optional autopilot id (auto-generated from name when omitted)
     #[arg(long)]
     pub id: Option<String>,
-    /// Display name for the loop
+    /// Display name for the autopilot
     #[arg(long)]
     pub name: String,
     /// Project directory (defaults to current working directory)
     #[arg(long)]
     pub workspace: Option<String>,
     /// Prompt the agent runs on each trigger
-    #[arg(long, group = "action_spec", required = true)]
+    #[arg(
+        long,
+        visible_alias = "runbook",
+        group = "action_spec",
+        required = true
+    )]
     pub prompt: Option<String>,
+    /// Persistent context for future runs. Pass an empty string to forget it.
+    #[arg(long)]
+    pub memory: Option<String>,
+    /// Ask for runbook suggestions during normal runs
+    #[arg(long)]
+    pub suggest: Option<bool>,
     /// Raw action JSON (legacy/advanced)
     #[arg(long, group = "action_spec")]
     pub action: Option<String>,
-    /// Cron expression (5-field, e.g. "0 */4 * * *")
+    /// Five-field cron expression. Repeat for up to eight schedules.
     #[arg(long, group = "schedule_spec", required = true)]
-    pub cron: Option<String>,
+    pub cron: Vec<String>,
     /// Run daily at HH:MM (24-hour)
     #[arg(long, group = "schedule_spec")]
     pub daily: Option<String>,
     /// Run once at an RFC 3339 timestamp (e.g. "2026-12-10T09:00:00Z")
     #[arg(long, group = "schedule_spec")]
     pub once: Option<String>,
-    /// Manual trigger only (run via `rc loops run` or webhook)
+    /// Manual trigger only (run via `rc autopilots run` or webhook)
     #[arg(long, group = "schedule_spec")]
     pub manual: bool,
     /// Raw schedule JSON (legacy/advanced)
@@ -147,7 +158,7 @@ pub struct LoopAddArgs {
     /// Hub member machine name to dispatch runs to
     #[arg(long)]
     pub machine: Option<String>,
-    /// Create the loop in a paused state
+    /// Create the autopilot in a paused state
     #[arg(long)]
     pub paused: bool,
     #[arg(long)]
@@ -168,12 +179,21 @@ pub struct LoopEditArgs {
     /// New project directory
     #[arg(long)]
     pub workspace: Option<String>,
-    /// New prompt text
-    #[arg(long)]
+    /// Restore a previous runbook by number from show (1 is most recent)
+    #[arg(long, conflicts_with = "prompt")]
+    pub restore: Option<usize>,
+    /// New runbook text
+    #[arg(long, visible_alias = "runbook")]
     pub prompt: Option<String>,
-    /// New 5-field cron expression
+    /// Persistent context for future runs. Pass an empty string to forget it.
+    #[arg(long)]
+    pub memory: Option<String>,
+    /// Ask for runbook suggestions during normal runs
+    #[arg(long)]
+    pub suggest: Option<bool>,
+    /// Replace all recurring schedules. Repeat for each five-field cron expression.
     #[arg(long, group = "edit_schedule")]
-    pub cron: Option<String>,
+    pub cron: Vec<String>,
     /// Run daily at HH:MM (24-hour)
     #[arg(long, group = "edit_schedule")]
     pub daily: Option<String>,
@@ -204,7 +224,7 @@ pub struct LoopEditArgs {
     /// Reasoning effort level
     #[arg(long)]
     pub effort: Option<String>,
-    /// Restrict the loop to read-only access
+    /// Restrict the autopilot to read-only access
     #[arg(long, conflicts_with = "full_access")]
     pub read_only: bool,
     /// Allow full access (edits, commits, commands)
@@ -307,7 +327,7 @@ fn parse_daily_hhmm(value: &str) -> Result<(u8, u8), String> {
 }
 
 fn build_schedule(
-    cron: Option<&str>,
+    cron: &[String],
     daily: Option<&str>,
     once: Option<&str>,
     manual: bool,
@@ -334,9 +354,16 @@ fn build_schedule(
         .filter(|value| !value.is_empty())
         .map(str::to_owned)
         .unwrap_or_else(default_timezone);
-    if let Some(expr) = cron {
+    if let Some((expr, others)) = cron.split_first() {
         let spec = ScheduleSpec::Cron {
             expression: expr.trim().to_owned(),
+            additional: others
+                .iter()
+                .map(|e| CronTrigger {
+                    expression: e.trim().to_owned(),
+                    paused: false,
+                })
+                .collect(),
             timezone: tz,
             misfire_policy: MisfirePolicy::RunOnce,
         };
@@ -375,7 +402,7 @@ pub fn build_new_job(args: &LoopAddArgs) -> Result<JobRecord, String> {
         .map(str::to_owned)
         .unwrap_or_else(|| generate_loop_id(&args.name));
     let schedule = build_schedule(
-        args.cron.as_deref(),
+        &args.cron,
         args.daily.as_deref(),
         args.once.as_deref(),
         args.manual,
@@ -422,11 +449,25 @@ pub fn build_new_job(args: &LoopAddArgs) -> Result<JobRecord, String> {
     .map_err(|error| error.to_string())?;
     job.priority = args.priority;
     job.paused = args.paused;
+    job.pinned_memory = args.memory.clone();
+    job.suggest_improvements = args.suggest;
     Ok(job)
 }
 
 pub fn apply_edit(mut job: JobRecord, args: &LoopEditArgs) -> Result<JobRecord, String> {
-    let has_schedule_change = args.cron.is_some()
+    job.pinned_memory = args.memory.clone();
+    job.suggest_improvements = args.suggest;
+    if let Some(number) = args.restore {
+        let JobAction::Loop { prompt, .. } = &mut job.action else {
+            return Err("only agent tasks have runbooks".into());
+        };
+        *prompt = number
+            .checked_sub(1)
+            .and_then(|i| job.runbook_history.get(i))
+            .ok_or_else(|| "unknown runbook version".to_owned())?
+            .clone();
+    }
+    let has_schedule_change = !args.cron.is_empty()
         || args.daily.is_some()
         || args.once.is_some()
         || args.manual
@@ -456,7 +497,7 @@ pub fn apply_edit(mut job: JobRecord, args: &LoopEditArgs) -> Result<JobRecord, 
         };
         let tz = args.timezone.as_deref().or(existing_tz);
         job.schedule = build_schedule(
-            args.cron.as_deref(),
+            &args.cron,
             args.daily.as_deref(),
             args.once.as_deref(),
             args.manual,
@@ -515,7 +556,7 @@ pub fn apply_edit(mut job: JobRecord, args: &LoopEditArgs) -> Result<JobRecord, 
             ..
         } = &mut job.action
         else {
-            return Err(format!("job '{}' is not a loop", job.id));
+            return Err(format!("job '{}' is not an autopilot", job.id));
         };
         if let Some(next_prompt) = &args.prompt {
             let trimmed = next_prompt.trim();
@@ -568,8 +609,16 @@ fn schedule_summary(schedule: &ScheduleSpec) -> String {
         ScheduleSpec::Cron {
             expression,
             timezone,
+            additional,
             ..
-        } => format!("cron `{expression}` ({timezone})"),
+        } => {
+            let mut rows = vec![format!("`{expression}`")];
+            for extra in additional {
+                let state = if extra.paused { " (paused)" } else { "" };
+                rows.push(format!("`{}`{state}", extra.expression));
+            }
+            format!("cron {} ({timezone})", rows.join(", "))
+        }
         ScheduleSpec::Daily {
             hour,
             minute,
@@ -611,7 +660,7 @@ pub fn format_loop_list(
         .map_err(|error| format!("serialization failed: {error}"));
     }
     if filtered.is_empty() {
-        return Ok("No loops.".to_owned());
+        return Ok("No autopilots.".to_owned());
     }
     let rows: Vec<String> = filtered
         .into_iter()
@@ -703,7 +752,17 @@ pub fn format_loop_details(job: &JobRecord, json: bool) -> Result<String, String
         if webhook.is_some() {
             lines.push("Webhook: enabled".to_owned());
         }
-        lines.push(format!("Prompt:\n{prompt}"));
+        lines.push(format!("Runbook:\n{prompt}"));
+        if let Some(memory) = &job.pinned_memory {
+            lines.push(format!("Memory:\n{memory}"));
+        }
+        lines.push(format!(
+            "Suggestions: {}",
+            job.suggest_improvements.unwrap_or(false)
+        ));
+        for (i, previous) in job.runbook_history.iter().enumerate() {
+            lines.push(format!("Previous runbook {}:\n{previous}", i + 1));
+        }
     }
     Ok(lines.join("\n"))
 }
@@ -898,9 +957,11 @@ mod tests {
             id: None,
             name: "CI watch".to_owned(),
             workspace: Some("/work/rustcode".to_owned()),
+            memory: None,
+            suggest: None,
             prompt: Some("Check CI on main".to_owned()),
             action: None,
-            cron: Some("0 */4 * * *".to_owned()),
+            cron: vec!["0 */4 * * *".to_owned()],
             daily: None,
             once: None,
             manual: false,
@@ -950,8 +1011,11 @@ mod tests {
                 loop_id: "ci-watch".to_owned(),
                 name: Some("CI watch v2".to_owned()),
                 workspace: None,
+                restore: None,
+                memory: None,
+                suggest: None,
                 prompt: None,
-                cron: None,
+                cron: vec![],
                 daily: Some("08:30".to_owned()),
                 once: None,
                 manual: false,

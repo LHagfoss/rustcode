@@ -156,6 +156,8 @@ async fn create_loop(caller: &str, args: &Value) -> Value {
         harness = Some(resolved.id);
     }
     let request = crate::acp::loops::LoopsSaveRequest {
+        pinned_memory: None,
+        suggest_improvements: None,
         id: None,
         workflow: None,
         args: serde_json::Value::Null,

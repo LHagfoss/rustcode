@@ -17,6 +17,12 @@ const MEMORY_BYTES: usize = 10_000;
 /// The last "Loop note:" line in a run's reply, bounded to 1,000 characters.
 /// A placeholder such as `Loop note: <what you covered>` is not a note.
 pub(crate) fn last_note(reply: &str) -> Option<String> {
+    last_field(reply, LOOP_NOTE_PREFIX)
+}
+pub(crate) fn last_suggestion(reply: &str) -> Option<String> {
+    last_field(reply, "Runbook suggestion:")
+}
+fn last_field(reply: &str, prefix: &str) -> Option<String> {
     let mut in_fence = false;
     let mut last = None;
     for raw in reply.lines() {
@@ -29,7 +35,7 @@ pub(crate) fn last_note(reply: &str) -> Option<String> {
             continue;
         }
         let line = line.trim_start_matches(['>', '-', '*', '_', ' ']);
-        let Some(rest) = strip_prefix_ci(line, LOOP_NOTE_PREFIX) else {
+        let Some(rest) = strip_prefix_ci(line, prefix) else {
             continue;
         };
         let note = super::verdict::strip_inline_markdown(rest.trim_start_matches(['*', '_']));
@@ -120,6 +126,12 @@ mod tests {
     fn skips_placeholders_and_missing_notes() {
         assert_eq!(last_note("Loop note: <what you covered>"), None);
         assert_eq!(last_note("Nothing to report."), None);
+        let reply = "Runbook suggestion: Skip retries\nLoop note: Checked CI";
+        assert_eq!(last_note(reply).as_deref(), Some("Checked CI"));
+        assert_eq!(
+            super::last_suggestion(reply).as_deref(),
+            Some("Skip retries")
+        );
         assert_eq!(last_note("loop NOTE: ok"), None);
         assert_eq!(last_note("loop NOTE: fine").as_deref(), Some("fine"));
     }

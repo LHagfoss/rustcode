@@ -53,7 +53,7 @@ still works under its old top-level name (`rc mcp list` is
 | `rc server status\|logs\|link-path\|update-cli` | Read the server's state, log, CLI link and update | `update-cli` replaces the CLI |
 | `rustcode serve` | Serve sessions over TCP for remote frontends (experimental) | — |
 | `rc daemon start\|run\|stop\|status\|logs` | The scheduler daemon | Daemon process |
-| `rc loops add\|list\|show\|edit\|pause\|resume\|run\|stop\|history\|delete` | Loops in the scheduler daemon (aliases: `loop`, `jobs`, `job`, `cron`) | Loops |
+| `rc autopilots add\|list\|show\|edit\|pause\|resume\|run\|stop\|history\|delete` | Autopilots in the scheduler daemon (aliases: `autopilot`, `loops`, `loop`, `jobs`, `job`, `cron`) | Autopilots |
 | `rc remote …` | The remote gateway: pairing, devices, status | Pairings |
 | `rc machines list\|add\|remove\|code\|connect\|add-ssh\|discover` | Machines this one is paired with | Pairings |
 

@@ -4,6 +4,10 @@ import { htmlRenderOf } from "../smartui/htmlRender";
 import { COLLAPSED_MESSAGE_HEIGHT, messageCollapses, splitImageMarkers } from "../state/compose";
 import type { Row } from "./Transcript";
 
+export function measuredRowHeight(entry: Pick<ResizeObserverEntry, "borderBoxSize" | "contentRect">): number {
+  return entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+}
+
 /**
  * The pieces an estimate is made of, in the sizes the rows are drawn at: a sent bubble's padding and
  * the line it sits on, the time line under it, and the chips above it when it carries pictures or files.

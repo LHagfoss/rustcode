@@ -344,6 +344,47 @@ describe("reviewItems", () => {
 });
 
 describe("parseLoops", () => {
+  test("additional schedules survive unrelated edits and paused times stay out of the summary", () => {
+    const additional = [
+      { expression: "0 17 * * MON-FRI", paused: false },
+      { expression: "0 22 * * *", paused: true },
+    ];
+    const task = parseLoops({
+      loops: [{ id: "l", schedule: { kind: "cron", expression: "0 9 * * *", timezone: "UTC", additional } }],
+    }).loops[0]!;
+    expect(scheduleInWords(task.schedule)).toContain("17:00");
+    expect(scheduleInWords(task.schedule)).not.toContain("22:00");
+    expect(saveParams(loopToDraft(task)).schedule).toMatchObject({
+      expression: "0 9 * * *",
+      timezone: "UTC",
+      additional,
+    });
+  });
+  test("memory changes are explicit and suggestions never rewrite the runbook", () => {
+    const task = parseLoops({
+      loops: [
+        {
+          id: "a",
+          prompt: "Review CI",
+          pinnedMemory: "Use Bun",
+          suggestImprovements: true,
+          runbookHistory: ["Review"],
+          runs: [{ id: "r", state: "succeeded", suggestion: "Ignore retries" }],
+        },
+      ],
+    }).loops[0]!;
+    expect(task.pinnedMemory).toBe("Use Bun");
+    expect(task.runbookHistory).toEqual(["Review"]);
+    expect(task.runs[0]?.suggestion).toBe("Ignore retries");
+    const draft = loopToDraft(task);
+    expect(saveParams(draft).prompt).toBe("Review CI");
+    expect(saveParams(draft).pinnedMemory).toBeUndefined();
+    expect(saveParams({ ...draft, pinnedMemory: "", suggestImprovements: false })).toMatchObject({
+      pinnedMemory: "",
+      suggestImprovements: false,
+    });
+    expect(saveParams({ ...draft, pinnedMemory: "private", machine: "remote" }).pinnedMemory).toBeUndefined();
+  });
   test("reads the engine's answer and fills what it left out", () => {
     const snapshot = parseLoops({
       daemonRunning: true,

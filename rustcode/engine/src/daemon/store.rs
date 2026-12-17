@@ -356,6 +356,47 @@ impl JobStore {
                 "a run is going; edit once it ends".into(),
             ));
         }
+        use super::model::JobAction;
+        if let (
+            JobAction::Loop {
+                prompt: old,
+                machine: old_machine,
+                ..
+            },
+            JobAction::Loop {
+                prompt: new,
+                machine,
+                ..
+            },
+        ) = (&job.action, &edit.action)
+        {
+            if job.workspace != edit.workspace || old_machine != machine {
+                job.runbook_history.clear();
+                job.pinned_memory = None;
+                job.suggest_improvements = None;
+            } else if old != new {
+                job.runbook_history.insert(0, old.clone());
+                job.runbook_history.truncate(5);
+                let mut room = 32768usize;
+                job.runbook_history.retain(|version| {
+                    let fits = version.len() <= room;
+                    room = room.saturating_sub(version.len());
+                    fits
+                });
+            }
+        } else {
+            job.runbook_history.clear();
+            job.pinned_memory = None;
+            job.suggest_improvements = None;
+        }
+        if matches!(edit.action, JobAction::Loop { .. }) {
+            if let Some(memory) = edit.pinned_memory {
+                job.pinned_memory = (!memory.trim().is_empty()).then(|| memory.trim().to_owned());
+            }
+            if edit.suggest_improvements.is_some() {
+                job.suggest_improvements = edit.suggest_improvements;
+            }
+        }
         job.name = edit.name;
         job.schedule = edit.schedule;
         job.action = edit.action;
@@ -935,6 +976,9 @@ mod tests {
             priority: None,
             auto_retry_at: None,
             auto_retry_count: 0,
+            pinned_memory: None,
+            suggest_improvements: None,
+            runbook_history: Vec::new(),
         }
     }
 
@@ -1019,6 +1063,30 @@ mod tests {
         assert!(!store.get("job-1").unwrap().paused);
         store.delete("job-1").unwrap();
         assert!(matches!(store.get("job-1"), Err(DaemonError::NotFound(_))));
+    }
+
+    #[test]
+    fn memory_survives_legacy_edits_and_revisions_are_bounded() {
+        let mut store = JobStore::in_memory().unwrap();
+        let mut task = job("learn", at(10));
+        task.action = serde_json::from_value(
+            serde_json::json!({"type":"loop","prompt":"original","workspace":"/tmp"}),
+        )
+        .unwrap();
+        task.pinned_memory = Some("Use Bun".into());
+        store.create(task.clone()).unwrap();
+        task.pinned_memory = None;
+        for i in 1..=7 {
+            if let super::super::model::JobAction::Loop { prompt, .. } = &mut task.action {
+                *prompt = i.to_string();
+            }
+            store.update(task.clone(), at(0)).unwrap();
+        }
+        let current = store.get("learn").unwrap();
+        assert_eq!(current.pinned_memory.as_deref(), Some("Use Bun"));
+        assert_eq!(current.runbook_history, ["6", "5", "4", "3", "2"]);
+        task.pinned_memory = Some(String::new());
+        assert_eq!(store.update(task, at(0)).unwrap().pinned_memory, None);
     }
 
     #[test]

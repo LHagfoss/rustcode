@@ -17,8 +17,9 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+export type ExtraSchedule = { expression: string; paused: boolean };
 export type LoopSchedule =
-  | { kind: "cron"; expression: string; timezone?: string }
+  | { kind: "cron"; expression: string; timezone?: string; additional?: ExtraSchedule[] }
   | { kind: "daily"; hour: number; minute: number; timezone?: string }
   | { kind: "monthly"; day: number; hour: number; minute: number; timezone?: string }
   | { kind: "once"; at: string }
@@ -43,6 +44,7 @@ export interface LoopRun {
   outcome?: LoopRunOutcome;
   /** The run's "Loop note:" line: what it covered, which later runs are given. */
   note?: string;
+  suggestion?: string;
   /** The run found nothing for the user, and its thread was archived. */
   quiet?: boolean;
   /** Why the run started nothing: the app was closed, or the loop's thread was busy. */
@@ -89,6 +91,9 @@ export interface PausedLoopSummary {
 }
 
 export interface Loop {
+  pinnedMemory?: string;
+  suggestImprovements?: boolean;
+  runbookHistory?: string[];
   id: string;
   /** The machine whose scheduler owns this job (`""` for this computer, else a paired machine id). */
   host: string;
@@ -177,8 +182,19 @@ function scheduleOf(value: Json | undefined): LoopSchedule {
       return { kind: "once", at: str(raw.at) ?? "" };
     case "manual":
       return { kind: "manual" };
-    default:
-      return { kind: "cron", expression: str(raw.expression) ?? "", ...(timezone ? { timezone } : {}) };
+    default: {
+      const additional = arr(raw.additional).flatMap((value) => {
+        const trigger = obj(value);
+        const expression = str(trigger?.expression);
+        return expression ? [{ expression, paused: bool(trigger?.paused) ?? false }] : [];
+      });
+      return {
+        kind: "cron",
+        expression: str(raw.expression) ?? "",
+        ...(additional.length ? { additional } : {}),
+        ...(timezone ? { timezone } : {}),
+      };
+    }
   }
 }
 
@@ -216,6 +232,7 @@ function runOf(value: Json): LoopRun | null {
     threadId: str(raw.threadId),
     verdict,
     outcome: outcomeOf(raw.outcome),
+    suggestion: str(raw.suggestion),
     note: str(raw.note) || undefined,
     quiet: bool(raw.quiet) ?? false,
     skipped: str(raw.skipped),
@@ -243,6 +260,9 @@ function loopOf(value: Json, host = LOCAL_HOST): Loop | null {
     autoRetryAt: time(raw.autoRetryAt),
     schedule: scheduleOf(raw.schedule),
     workspace: str(raw.workspace) ?? "",
+    pinnedMemory: str(raw.pinnedMemory),
+    suggestImprovements: bool(raw.suggestImprovements),
+    runbookHistory: arr(raw.runbookHistory).filter((value): value is string => typeof value === "string"),
     prompt: str(raw.prompt) ?? "",
     harness: str(raw.harness),
     account: str(raw.account),
@@ -347,7 +367,12 @@ export function cronInWords(expression: string): string | null {
 export function scheduleInWords(schedule: LoopSchedule): string {
   switch (schedule.kind) {
     case "cron":
-      return cronInWords(schedule.expression) ?? `Cron ${schedule.expression}`;
+      return [
+        schedule.expression,
+        ...(schedule.additional ?? []).filter((t) => !t.paused).map((t) => t.expression),
+      ]
+        .map((expr) => cronInWords(expr) ?? `Cron ${expr}`)
+        .join(" · ");
     case "daily":
       return `Every day at ${clock(schedule.hour, schedule.minute)}`;
     case "monthly":
@@ -398,7 +423,7 @@ export function localDateTime(at: Date): string {
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${clock(at.getHours(), at.getMinutes())}`;
 }
 
-/** The form a new loop opens on: every 4 hours. */
+/** The form a new autopilot opens on: every 4 hours. */
 export function defaultForm(now = Date.now()): ScheduleForm {
   const soon = new Date(now + HOUR);
   soon.setMinutes(0, 0, 0);
@@ -744,14 +769,14 @@ export function crossPlatformPathWarning({
   if (isLinuxTarget) {
     const match = MACOS_PATH_RE.exec(combined);
     if (match?.[1]) {
-      return `This loop targets a Linux machine, but mentions macOS path ${match[1]}. Use a Linux path or a path relative to the project folder.`;
+      return `This autopilot targets a Linux machine, but mentions macOS path ${match[1]}. Use a Linux path or a path relative to the project folder.`;
     }
   }
   const isMacTarget = platform === "macos" || trimmedWorkspace.startsWith("/Users/");
   if (isMacTarget) {
     const match = LINUX_HOME_PATH_RE.exec(combined);
     if (match?.[1]) {
-      return `This loop targets a macOS machine, but mentions Linux path ${match[1]}. Use a macOS path or a path relative to the project folder.`;
+      return `This autopilot targets a macOS machine, but mentions Linux path ${match[1]}. Use a macOS path or a path relative to the project folder.`;
     }
   }
   return null;
@@ -942,6 +967,9 @@ export function saveReviewed(ids: ReadonlySet<string>): void {
 // ---------------------------------------------------------------- engine calls
 
 export interface LoopDraft {
+  additional?: ExtraSchedule[];
+  pinnedMemory?: string;
+  suggestImprovements?: boolean;
   id?: string;
   name: string;
   workspace: string;
@@ -1006,6 +1034,7 @@ export function loopToDraft(loop: Loop): LoopDraft {
     name: loop.name,
     workspace: loop.workspace,
     prompt: loop.prompt,
+    additional: schedule.kind === "cron" ? schedule.additional : undefined,
     cron,
     timezone,
     once,
@@ -1074,12 +1103,17 @@ export function saveParams(draft: LoopDraft, timezone = draft.timezone ?? userTi
         ? { kind: "at", at: draft.once.toISOString() }
         : {
             kind: "cron",
+            ...(draft.additional?.length ? { additional: draft.additional } : {}),
             expression: draft.cron.trim().split(/\s+/).join(" "),
             ...(timezone ? { timezone } : {}),
           },
     readOnly: draft.readOnly,
   };
   if (draft.id) params.id = draft.id;
+  if (!draft.machine && !draft.workflow) {
+    if (draft.pinnedMemory !== undefined) params.pinnedMemory = draft.pinnedMemory.trim();
+    if (draft.suggestImprovements !== undefined) params.suggestImprovements = draft.suggestImprovements;
+  }
   if (draft.priority !== undefined) params.priority = normalizePriority(draft.priority);
   if (draft.webhook) params.webhook = true;
   if (draft.webhook && draft.rotateWebhook) params.rotateWebhook = true;

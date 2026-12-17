@@ -123,6 +123,13 @@ pub(crate) fn schedule_spec(value: &Value) -> Result<ScheduleSpec, String> {
             }
             ScheduleSpec::Cron {
                 expression: expression.to_owned(),
+                additional: value
+                    .get("additional")
+                    .cloned()
+                    .map(serde_json::from_value)
+                    .transpose()
+                    .map_err(|e| format!("invalid additional schedules: {e}"))?
+                    .unwrap_or_default(),
                 timezone,
                 misfire_policy: Default::default(),
             }

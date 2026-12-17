@@ -59,6 +59,7 @@ fn evaluate_hub_inbound(
                 "_rustcode/paired/interrupt"
                     | "_rustcode/paired/start"
                     | "_rustcode/paired/message"
+                    | "_rustcode/paired/status"
             )
         )
     {
@@ -436,6 +437,7 @@ mod tests {
     fn paired_actions_cannot_bypass_hub_membership_approval() {
         let pending = PendingRequests::default();
         for method in [
+            "_rustcode/paired/status",
             "_rustcode/paired/interrupt",
             "_rustcode/paired/start",
             "_rustcode/paired/message",

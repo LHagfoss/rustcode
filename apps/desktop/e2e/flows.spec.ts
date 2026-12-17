@@ -18,13 +18,51 @@ test("opens the Dashboard with activity and pull requests", async ({ page }) => 
   await expect(page.getByRole("region", { name: "Pull requests" })).toBeVisible();
 });
 
-test("opens Loops with the Orbit hero, paused group, and priority groups", async ({ page }) => {
+test("opens Autopilots with expandable activity, paused group, and priority groups", async ({ page }) => {
   await sidebar(page)
-    .getByRole("button", { name: /^Loops/ })
+    .getByRole("button", { name: /^Autopilots/ })
     .click();
-  await expect(page.getByRole("region", { name: "Loops at a glance" })).toBeVisible();
+  const activity = page.getByRole("region", { name: "Autopilots at a glance" });
+  await expect(activity).toBeHidden();
+  await page.getByText("Show activity").click();
+  await expect(activity).toBeVisible();
   await expect(page.getByRole("region", { name: "Paused" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Priority 1" })).toBeVisible();
+  await page.getByRole("button", { name: "New autopilot" }).click();
+  await expect(page.getByRole("textbox", { name: "Runbook" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByLabel("Time", { exact: true })).toHaveValue("09:00");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("Add schedule", { exact: true }).click();
+  await expect(dialog.getByLabel("Time", { exact: true })).toHaveValue("17:00");
+  const extra = dialog.getByRole("switch", { name: "Enable schedule 2" });
+  await extra.click();
+  await expect(extra).toHaveAttribute("aria-checked", "false");
+  await dialog.getByRole("button", { name: "Remove schedule 2" }).click();
+  await expect(dialog.getByLabel("Time", { exact: true })).toHaveValue("09:00");
+});
+
+test("reviews an autopilot suggestion and restores a previous runbook as a draft", async ({ page }) => {
+  await sidebar(page)
+    .getByRole("button", { name: /^Autopilots/ })
+    .click();
+  await page.getByRole("button", { name: "CI watch", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const runbook = dialog.getByRole("textbox", { name: "Runbook" });
+  const original = await runbook.inputValue();
+  await dialog.getByRole("radio", { name: "Memory" }).click();
+  await dialog.getByRole("button", { name: "Pin", exact: true }).first().click();
+  await expect(dialog.getByLabel("Pinned memory")).toHaveValue(/Checked runs/);
+  const changes = dialog.getByRole("radio", { name: /Improvements/ });
+  await changes.click();
+  await dialog.getByText("Review in runbook").click();
+  await expect(runbook).toHaveValue(/Group repeated failures/);
+  await dialog.getByRole("button", { name: /^Save/ }).click();
+  await expect(dialog.getByText("Saved", { exact: true })).toBeVisible();
+  await changes.click();
+  await dialog.getByText("Most recent version").click();
+  await dialog.getByText("Restore as draft").first().click();
+  await expect(runbook).toHaveValue(original);
+  await expect(dialog.getByText("Unsaved changes")).toBeVisible();
 });
 
 test("answers a question from Needs you", async ({ page }) => {

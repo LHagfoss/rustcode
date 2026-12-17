@@ -1,4 +1,4 @@
-// New / Edit loop (issues 3892, 3937): a name, the project it runs in, the prompt, a schedule
+// New / Edit autopilot (issues 3892, 3937): a name, the project it runs in, the prompt, a schedule
 // (every few hours, on chosen weekdays at a time, monthly, once at a date and time, manual, or a
 // cron of the user's own), where each run goes (a fresh thread, or one thread every time) and the
 // agent a fresh run starts: a harness, one of its models and an effort. A webhook can start runs
@@ -172,10 +172,20 @@ const absoluteOnAnyMachine = (path: string) => /^(\/|[A-Za-z]:[\\/])/.test(path.
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** The schedule form a loop opens on: its own schedule, or every 4 hours for a new one. */
+/** The schedule form a loop opens on: its own schedule, or daily at 09:00 for a new one. */
+function triggersOf(loop: Loop | null) {
+  return [
+    { form: formOf(loop), paused: false },
+    ...(loop?.schedule.kind === "cron" ? (loop.schedule.additional ?? []) : []).map((t) => ({
+      form: formOfCron(t.expression),
+      paused: t.paused,
+    })),
+  ];
+}
+
 function formOf(loop: Loop | null): ScheduleForm {
   const base = defaultForm();
-  if (!loop) return base;
+  if (!loop) return { ...base, repeat: "days" };
   const schedule = loop.schedule;
   switch (schedule.kind) {
     case "once": {
@@ -221,7 +231,7 @@ function onceInWords(at: Date, now = new Date()): string {
 }
 
 const KINDS = [
-  { value: "prompt", label: "Prompt" },
+  { value: "prompt", label: "Agent" },
   { value: "workflow", label: "Workflow" },
 ] as const;
 
@@ -253,7 +263,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 /** Why the machine picker offers only this computer, and where to change that. */
 export function machineHint(_hub?: HubStatus | null): string {
-  return "Pair another computer in Settings › Machines to run loops on it.";
+  return "Pair another computer in Settings › Machines to run autopilots on it.";
 }
 
 /** One part of the form (what, when, how), under a heading and a rule after the first. */
@@ -344,7 +354,12 @@ export function LoopDialog({
     : projectCwd || hostProjects[0]?.path || "";
 
   const [draft, setDraft] = useState<LoopDraft>(() => draftOf(loop, fallbackProject, duplicate));
-  const [form, setForm] = useState<ScheduleForm>(() => formOf(loop));
+  const [triggers, setTriggers] = useState(() => triggersOf(loop));
+  const [selected, setSelected] = useState(0);
+  const primary = triggers[0]!.form;
+  const form = triggers[selected]!.form;
+  const setForm = (update: (prev: ScheduleForm) => ScheduleForm) =>
+    setTriggers((rows) => rows.map((row, i) => (i === selected ? { ...row, form: update(row.form) } : row)));
   const [target, setTarget] = useState<"fresh" | "one">("fresh");
   // The optional script stays folded until asked for, or when the job already has one.
   const [scriptOpen, setScriptOpen] = useState(false);
@@ -452,7 +467,8 @@ export function LoopDialog({
       : projectCwd || initialProjects[0]?.path || "";
     setSchedulerHost(initialHost);
     setDraft(draftOf(loop, initialWorkspace, duplicate));
-    setForm(formOf(loop));
+    setTriggers(triggersOf(loop));
+    setSelected(0);
     setTarget(loop?.threadId ? "one" : "fresh");
     setScriptOpen(Boolean(loop?.script));
     setError(null);
@@ -491,7 +507,7 @@ export function LoopDialog({
     )
     .map((session) => ({ value: splitThreadKey(session.id).id, label: session.title || "New thread" }));
   if (draft.threadId && !threadOptions.some((option) => option.value === draft.threadId)) {
-    threadOptions.unshift({ value: draft.threadId, label: "The loop's thread" });
+    threadOptions.unshift({ value: draft.threadId, label: "The autopilot's thread" });
   }
   const threadId = target === "one" ? draft.threadId || threadOptions[0]?.value : undefined;
   const timezone = draft.timezone ?? userTimeZone();
@@ -596,7 +612,7 @@ export function LoopDialog({
     (isWorkflow ? draft.workflow?.trim() && !workflowArgsProblem(draft.args) : draft.prompt.trim()) &&
     draft.workspace &&
     (!isHubDispatch && !isRemoteHost ? true : absoluteOnAnyMachine(draft.workspace)) &&
-    !cronError &&
+    triggers.every((t) => !formProblem(t.form)) &&
     (isWorkflow || target === "fresh" || threadId);
 
   const save = async (runAfter = false) => {
@@ -620,7 +636,8 @@ export function LoopDialog({
             runAccount,
           ),
           ...(movedHost ? { id: undefined } : {}),
-          cron,
+          cron: cronOfForm(primary),
+          additional: triggers.slice(1).map((t) => ({ expression: cronOfForm(t.form), paused: t.paused })),
           once: once ?? undefined,
           manual,
         },
@@ -674,7 +691,7 @@ export function LoopDialog({
                 <div className="flex min-w-0 flex-1 flex-col">
                   <div className="flex shrink-0 flex-col gap-1 px-5 pt-5 pb-3">
                     <Dialog.Title className="font-semibold text-title3">
-                      {isEditing ? (loop?.name ?? "Edit loop") : "New loop"}
+                      {isEditing ? (loop?.name ?? "Edit autopilot") : "New autopilot"}
                     </Dialog.Title>
                     <p className="text-caption text-fg-muted">
                       {isHubDispatch
@@ -702,7 +719,12 @@ export function LoopDialog({
                                     director: template.director,
                                     readOnly: !template.director,
                                   });
-                                  patchForm(template.form);
+                                  setSelected(0);
+                                  setTriggers((rows) =>
+                                    rows.map((row, i) =>
+                                      i === 0 ? { ...row, form: { ...row.form, ...template.form } } : row,
+                                    ),
+                                  );
                                   if (!isHubDispatch && template.script) setScriptOpen(true);
                                 }}
                               >
@@ -821,13 +843,13 @@ export function LoopDialog({
                           onChange={patch}
                         />
                       ) : (
-                        <Field label="Prompt">
+                        <Field label="Runbook">
                           <textarea
                             value={draft.prompt}
                             onChange={(e) => patch({ prompt: e.target.value })}
-                            placeholder="Check CI on main and tell me only if something broke."
-                            aria-label="Prompt"
-                            rows={3}
+                            placeholder="Describe the task, what the agent may change, and when to notify you."
+                            aria-label="Runbook"
+                            rows={5}
                             {...noTextHelpers}
                             className="max-h-56 min-h-18 resize-y rounded-lg bg-fill-subtle px-3 py-2 text-callout text-fg placeholder:text-fg-muted hover:bg-fill focus:bg-fill"
                           />
@@ -884,12 +906,73 @@ export function LoopDialog({
                       )}
                       {pathWarning && <Callout tone="warning">{pathWarning}</Callout>}
                     </Section>
-                    <Section title="When it runs">
-                      <Field label="Schedule">
+                    <Section title="Triggers">
+                      {triggers.length > 1 && (
+                        <div className="flex flex-col gap-1">
+                          {triggers.map((row, i) => {
+                            const expression = cronOfForm(row.form);
+                            const problem = formProblem(row.form);
+                            return (
+                              <div
+                                key={i === 0 ? "primary" : `schedule-${i + 1}`}
+                                className={cx(
+                                  "flex items-center gap-2 rounded-lg px-3 py-1",
+                                  i === selected ? "bg-fill" : "bg-fill-subtle",
+                                )}
+                              >
+                                <button
+                                  type="button"
+                                  aria-pressed={i === selected}
+                                  className={cx(
+                                    "flex-1 truncate py-1 text-left text-callout",
+                                    problem ? "text-danger" : row.paused ? "text-fg-muted" : "text-fg",
+                                  )}
+                                  onClick={() => setSelected(i)}
+                                >
+                                  {problem ?? cronInWords(expression) ?? expression}
+                                </button>
+                                {i === 0 ? (
+                                  <span className="text-caption text-fg-muted">Primary</span>
+                                ) : (
+                                  <>
+                                    <Switch
+                                      label={`Enable schedule ${i + 1}`}
+                                      checked={!row.paused}
+                                      onChange={(enabled) =>
+                                        setTriggers((rows) =>
+                                          rows.map((t, index) =>
+                                            i === index ? { ...t, paused: !enabled } : t,
+                                          ),
+                                        )
+                                      }
+                                    />
+                                    <Pill
+                                      quiet
+                                      size="sm"
+                                      aria-label={`Remove schedule ${i + 1}`}
+                                      onClick={() => {
+                                        setSelected(0);
+                                        setTriggers((rows) => rows.filter((_, index) => index !== i));
+                                      }}
+                                    >
+                                      <Trash2 size={13} />
+                                    </Pill>
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <Field label={triggers.length > 1 ? `Schedule ${selected + 1}` : "Schedule"}>
                         <Segments
                           label="Schedule"
                           value={repeatChoice}
-                          options={REPEATS}
+                          options={
+                            triggers.length > 1
+                              ? REPEATS.filter((item) => item.value !== "once" && item.value !== "manual")
+                              : REPEATS
+                          }
                           onChange={chooseRepeat}
                         />
                         {form.repeat === "hours" && (
@@ -998,11 +1081,36 @@ export function LoopDialog({
                           </p>
                         )}
                       </Field>
+                      {!manual && form.repeat !== "once" && triggers.length < 8 && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Pill
+                            size="sm"
+                            disabled={!!cronError}
+                            onClick={() => {
+                              const next = {
+                                ...defaultForm(),
+                                repeat: "days" as const,
+                                time: "17:00",
+                                days: [...WEEKDAYS],
+                              };
+                              setSelected(triggers.length);
+                              setTriggers((rows) => [...rows, { form: next, paused: false }]);
+                            }}
+                          >
+                            Add schedule
+                          </Pill>
+                          {triggers.length > 1 && (
+                            <span className="text-caption text-fg-muted">
+                              Shared time zone · overlapping times run once
+                            </span>
+                          )}
+                        </div>
+                      )}
                       <ToggleRow
                         label="Webhook"
                         hint={
                           draft.webhook
-                            ? "A POST to the loop’s URL starts a run, with the request body added to the prompt as data."
+                            ? "A POST to the autopilot’s URL starts a run, with the request body added to the prompt as data."
                             : "Also start runs from GitHub or another service by calling a URL."
                         }
                         checked={draft.webhook ?? false}
@@ -1044,7 +1152,34 @@ export function LoopDialog({
                         </div>
                       )}
                     </Section>
-                    <Section title="How it runs">
+                    {!isWorkflow && !isHubDispatch && (
+                      <details>
+                        <summary className="cursor-pointer font-medium text-callout text-fg">
+                          Memory and improvements
+                        </summary>
+                        <div className="mt-3 flex flex-col gap-3">
+                          <Field label="Pinned memory">
+                            <textarea
+                              aria-label="Pinned memory"
+                              rows={3}
+                              value={draft.pinnedMemory ?? (duplicate ? "" : loop?.pinnedMemory) ?? ""}
+                              onChange={(e) => patch({ pinnedMemory: e.target.value })}
+                              placeholder="Preferences and facts to include on every run"
+                              className="resize-y rounded-lg bg-fill-subtle px-3 py-2 text-callout text-fg"
+                            />
+                          </Field>
+                          <ToggleRow
+                            label="Suggest improvements"
+                            hint="Propose changes during normal runs. You review each change before saving."
+                            checked={
+                              draft.suggestImprovements ?? (!duplicate && loop?.suggestImprovements === true)
+                            }
+                            onChange={(suggestImprovements) => patch({ suggestImprovements })}
+                          />
+                        </div>
+                      </details>
+                    )}
+                    <Section title="Agent and access">
                       {!isHubDispatch && !isWorkflow && (
                         <Field label="Each run">
                           <Segments
@@ -1068,70 +1203,75 @@ export function LoopDialog({
                           <p className="text-caption text-fg-muted">
                             {target === "one"
                               ? "Sends the prompt to this thread when it’s idle."
-                              : "Starts a new thread each time, and archives it when there’s nothing to report."}
+                              : "Each run reads recent notes and starts a fresh thread. Quiet results are archived."}
                           </p>
                         </Field>
                       )}
                       {(target === "fresh" || isWorkflow) && (
-                        <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
-                          <Field label="Harness">
-                            <Select
-                              label="Harness"
-                              value={runHarnessId ?? ""}
-                              options={harnessOptions}
-                              onChange={(harness) => patch({ harness, account: "", model: "", effort: "" })}
-                            />
-                          </Field>
-                          {!isHubDispatch && accountOptions.length > 0 && (
-                            <Field label="Account">
+                        <details>
+                          <summary className="cursor-pointer text-callout text-fg-muted">
+                            Agent settings · {draft.harness || "Default"} {draft.model}
+                          </summary>
+                          <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
+                            <Field label="Harness">
                               <Select
-                                label="Account"
-                                value={draft.account || runAccount || ""}
-                                options={accountOptions}
-                                disabled={accountOptions.length === 1}
-                                onChange={(account) => patch({ account })}
+                                label="Harness"
+                                value={runHarnessId ?? ""}
+                                options={harnessOptions}
+                                onChange={(harness) => patch({ harness, account: "", model: "", effort: "" })}
                               />
                             </Field>
-                          )}
-                          {!isWorkflow && (
-                            <Field label="Model">
-                              {models.length ? (
+                            {!isHubDispatch && accountOptions.length > 0 && (
+                              <Field label="Account">
                                 <Select
-                                  label="Model"
-                                  value={runModel ?? ""}
-                                  options={modelOptions}
-                                  onChange={(model) => patch({ model, effort: "" })}
+                                  label="Account"
+                                  value={draft.account || runAccount || ""}
+                                  options={accountOptions}
+                                  disabled={accountOptions.length === 1}
+                                  onChange={(account) => patch({ account })}
                                 />
-                              ) : (
-                                <input
-                                  value={draft.model ?? ""}
-                                  onChange={(e) => patch({ model: e.target.value, effort: "" })}
-                                  placeholder="Model ID"
-                                  aria-label="Model"
-                                  {...noTextHelpers}
-                                  className={cx(inputClass, "h-[26px] min-w-0")}
+                              </Field>
+                            )}
+                            {!isWorkflow && (
+                              <Field label="Model">
+                                {models.length ? (
+                                  <Select
+                                    label="Model"
+                                    value={runModel ?? ""}
+                                    options={modelOptions}
+                                    onChange={(model) => patch({ model, effort: "" })}
+                                  />
+                                ) : (
+                                  <input
+                                    value={draft.model ?? ""}
+                                    onChange={(e) => patch({ model: e.target.value, effort: "" })}
+                                    placeholder="Model ID"
+                                    aria-label="Model"
+                                    {...noTextHelpers}
+                                    className={cx(inputClass, "h-[26px] min-w-0")}
+                                  />
+                                )}
+                              </Field>
+                            )}
+                            {!isWorkflow && effortOptions.length > 0 && (
+                              <Field label="Effort">
+                                <Select
+                                  label="Effort"
+                                  value={runEffort ?? ""}
+                                  options={
+                                    runEffort
+                                      ? effortOptions
+                                      : [
+                                          { value: "", label: "Choose effort", disabled: true },
+                                          ...effortOptions,
+                                        ]
+                                  }
+                                  onChange={(effort) => patch({ effort })}
                                 />
-                              )}
-                            </Field>
-                          )}
-                          {!isWorkflow && effortOptions.length > 0 && (
-                            <Field label="Effort">
-                              <Select
-                                label="Effort"
-                                value={runEffort ?? ""}
-                                options={
-                                  runEffort
-                                    ? effortOptions
-                                    : [
-                                        { value: "", label: "Choose effort", disabled: true },
-                                        ...effortOptions,
-                                      ]
-                                }
-                                onChange={(effort) => patch({ effort })}
-                              />
-                            </Field>
-                          )}
-                        </div>
+                              </Field>
+                            )}
+                          </div>
+                        </details>
                       )}
                       <ToggleRow
                         label="Read-only"
@@ -1183,7 +1323,7 @@ export function LoopDialog({
                       </Pill>
                     )}
                     <Pill prominent disabled={!ready || saving || running} onClick={() => void save()}>
-                      {saving ? "Saving…" : isEditing ? "Save changes" : "Create loop"}
+                      {saving ? "Saving…" : isEditing ? "Save changes" : "Create autopilot"}
                     </Pill>
                   </div>
                 </div>
@@ -1232,7 +1372,8 @@ function WebhookMade({ webhook, onDone }: { webhook: LoopWebhook; onDone: () => 
         <div className="flex min-w-0 flex-col gap-1">
           <Dialog.Title className="font-semibold text-title3">Webhook ready</Dialog.Title>
           <p className="text-caption text-fg-muted">
-            Copy the URL now. It is shown only this once; if it is lost, replace it from the loop’s editor.
+            Copy the URL now. It is shown only this once; if it is lost, replace it from the autopilot’s
+            editor.
           </p>
         </div>
       </div>

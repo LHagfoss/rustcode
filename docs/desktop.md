@@ -19,7 +19,7 @@ the SwiftUI app had are not ported yet; see [Not yet ported](desktop/release.md#
 - [Checks](#checks) — typecheck, Biome lint, unit tests, design lint and E2E
 - [Architecture](desktop/architecture.md) — Tauri shell, ACP transport, state store and UI layers
 - [Chat, composer, and threads](desktop/chat-and-threads.md) — composer, sending, approvals, tool calls, orchestration, checkpoints, [Smart UI](desktop/chat-and-threads.md#smart-ui) and [Native text fields](desktop/chat-and-threads.md#native-text-fields)
-- [Shell, panels, and settings](desktop/shell-and-settings.md) — dashboard, sidebar, title bar, command palette, Loops, pull requests, Settings pages, toasts and notifications
+- [Shell, panels, and settings](desktop/shell-and-settings.md) — dashboard, sidebar, title bar, command palette, Autopilots, pull requests, Settings pages, toasts and notifications
 - [Performance](desktop/performance.md) — browser/native frame-rate harnesses, budgets and [Native frame rate](desktop/performance.md#native-frame-rate)
 - [Release and remaining ports](desktop/release.md) — sidecar bundling, signing, notarization, [Updater](desktop/release.md#updater) and [Not yet ported](desktop/release.md#not-yet-ported)
 

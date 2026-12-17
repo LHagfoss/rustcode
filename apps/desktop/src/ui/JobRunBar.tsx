@@ -34,7 +34,7 @@ export function JobRunBar({ threadId }: { threadId: string }) {
     >
       <Repeat size={12} className="shrink-0 text-fg-muted" />
       <span className="min-w-0 flex-1 truncate text-fg-muted">
-        <span className="font-medium text-fg">Loop</span>
+        <span className="font-medium text-fg">Autopilot</span>
         {run.name && <> · {run.name}</>}
       </span>
       {run.id && (

@@ -36,6 +36,7 @@ pub(crate) enum LoopRunEnd {
         outcome: Option<VerdictKind>,
         /// The run's "Loop note:" line, which later runs are given.
         note: Option<String>,
+        suggestion: Option<String>,
     },
     /// The thread could not start, or its turn did not end well.
     Failed {

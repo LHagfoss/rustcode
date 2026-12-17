@@ -892,6 +892,29 @@ fn parses_cron_add_structured_arguments() {
 }
 
 #[test]
+fn parses_autopilot_runbook() {
+    let cli = Cli::try_parse_from([
+        "rustcode",
+        "autopilots",
+        "create",
+        "--name",
+        "CI",
+        "--runbook",
+        "Check CI",
+        "--cron",
+        "0 9 * * *",
+        "--cron",
+        "0 17 * * 1-5",
+    ])
+    .unwrap();
+    assert!(matches!(
+        cli.command,
+        Some(Commands::Loops { command: crate::loops_command::LoopCommands::Add(args) })
+        if args.cron == ["0 9 * * *", "0 17 * * 1-5"]
+    ));
+}
+
+#[test]
 fn parses_ergonomic_loop_crud_commands() {
     let added = Cli::try_parse_from([
         "rustcode",
@@ -916,7 +939,7 @@ fn parses_ergonomic_loop_crud_commands() {
             command: crate::loops_command::LoopCommands::Add(args)
         }) if args.name == "CI watch"
             && args.prompt.as_deref() == Some("Check CI on main")
-            && args.cron.as_deref() == Some("0 */4 * * *")
+            && args.cron == ["0 */4 * * *"]
             && args.priority == Some(1)
             && args.full_access
     ));
@@ -1003,7 +1026,9 @@ fn parses_cron_job_controls_and_history_limit() {
     ));
     assert!(Cli::try_parse_from(["rustcode", "jobs", "list", "--json"]).is_ok());
     assert!(Cli::try_parse_from(["rustcode", "cron", "list", "--json"]).is_ok());
-    assert!(Cli::try_parse_from(["rustcode", "loops", "list", "--paused", "--json"]).is_ok());
+    for name in ["loops", "autopilot", "autopilots"] {
+        assert!(Cli::try_parse_from(["rustcode", name, "list", "--paused", "--json"]).is_ok());
+    }
 }
 
 #[test]

@@ -155,6 +155,9 @@ fn list_and_history_are_compact_and_bounded() {
             priority: None,
             auto_retry_at: None,
             auto_retry_count: 0,
+            pinned_memory: None,
+            suggest_improvements: None,
+            runbook_history: Vec::new(),
         })
         .collect();
     let (list_client, _) = client(DaemonResponse::Jobs { jobs });
