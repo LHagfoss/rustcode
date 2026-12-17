@@ -249,7 +249,7 @@ fn authentication(facts: &MachineFacts<'_>) -> Value {
         }),
         Listed::Paired => json!({
             "state": "unknown",
-            "reason": "the probe is a TCP connect with no token, so a pairing was neither accepted nor refused; pair or connect from the RustCode app to learn it",
+            "reason": "no authenticated paired connection was verified for this answer",
         }),
     }
 }
@@ -267,7 +267,7 @@ fn actionable(facts: &MachineFacts<'_>) -> Value {
         Listed::Paired => json!({
             "state": null,
             "reason": "paired inventories can be requested directly; availability and permissions are unverified",
-            "needs": "for other remote actions, the RustCode app attached to that machine or a hub link",
+            "needs": "a permitted paired connection; use probe to test thread inventory",
         }),
     }
 }
@@ -417,7 +417,7 @@ mod tests {
             answer["actionable"]["needs"]
                 .as_str()
                 .unwrap()
-                .contains("RustCode app")
+                .contains("probe")
         );
     }
 

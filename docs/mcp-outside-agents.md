@@ -125,8 +125,26 @@ the ceiling and the calls waiting. Starting or messaging a thread on an
 offline member waits on the hub and the answer says so (`"queued": true`);
 other calls for it fail at once. Without a hub, `list_projects`,
 `list_harnesses`, `list_threads`, `read_thread`, `thread_usage` and
-`interrupt_thread` and `start_thread` can reach a paired computer directly as described below;
+`interrupt_thread`, `start_thread` and `message_thread` can reach a paired computer directly as described below;
 other remote calls still need a hub or an attached app.
+
+### Checking a paired connection
+
+On a headless server, `list_machines({"probe":true})` tests saved routes and,
+when source access and approval permit, opens the normal authenticated paired
+connection and requests one page of thread inventory with a limit of one. It
+does not return that page. The peer must grant the device Read access and allow
+cross-project reads. Authentication may refresh the existing paired credential.
+The authenticated inventory probe skips paused machines, unpaired discoveries
+and remembered hub members; the separate TCP route probe may still connect.
+
+`authentication` reports what this probe established. A successful inventory
+sets `inventory: "paired_read_verified"` and `actionable.scope` to
+`"thread_inventory"`; it does not grant or prove permission for other calls.
+A target Read-access or cross-project denial says `"paired_read_denied"`; an
+unavailable or unsupported connection remains unknown. These results are live
+for that call, and permissions can change afterwards. A capacity report is a
+separate sample and can be cached or stale even when the connection is live.
 
 ### Remote project inventory without an app
 

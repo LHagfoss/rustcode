@@ -121,6 +121,7 @@ import type {
   ServerService,
 } from "./machineTypes";
 import { configureQueuedPromptReceipts } from "./queuedPromptReceipt";
+import { reconcileRunState } from "./runStatePoll";
 import {
   askConfirm,
   deferAnnouncement,
@@ -133,6 +134,7 @@ import {
   settleKeptUnlisted,
   toast,
   tombstoneThread,
+  useApp,
 } from "./store";
 import { splitThreadKey, threadKey } from "./threadKeys";
 
@@ -828,6 +830,7 @@ async function readThreads(id: string, connection: AcpConnection): Promise<void>
       links.step(id, { type: "initialized", connection });
     }
     const guardStatus = guardListedStatus();
+    const capturedThreads = useApp.getState().threads;
     const guardFolder = guardListedFolder();
     const guardSnooze = guardListedSnooze();
     const reconcileUnordered = captureUnorderedStatuses();
@@ -895,6 +898,7 @@ async function readThreads(id: string, connection: AcpConnection): Promise<void>
     });
     for (const row of useMachines.getState().sessions[id] ?? [])
       if (listed.has(row.id)) reconcileUnordered(threadKey(id, row.id), row.status);
+    reconcileRunState(sessions, capturedThreads, id);
     if (!threadsReadConnections.has(connection)) {
       threadsReadConnections.add(connection);
       for (const listener of threadsReadyListeners) listener(id, connection);

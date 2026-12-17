@@ -475,7 +475,7 @@ pub const LIST_PROJECTS: Tool = Tool {
 /// paired, which `start_session` and the other machine-aware tools take.
 pub const LIST_MACHINES: Tool = Tool {
     name: crate::orchestration::LIST_MACHINES,
-    description: "List machines: `selector`, `inventory` route, state, routes, `capacity` (activity only, not inventory access), harnesses and projects. `probe` tests routes; headless `stats` includes fleet usage coverage. Uncovered or unreported is unknown, never 0.",
+    description: "List machine selectors, reachability, authentication and inventory access. `probe` tests routes and headless paired reads; headless `stats` includes fleet usage. Unknown is never 0.",
     arguments: r#"{}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,

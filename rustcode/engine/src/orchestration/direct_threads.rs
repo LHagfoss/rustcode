@@ -73,16 +73,7 @@ where
             ),
         );
     }
-    let valid_cursor = match (page["has_more"].as_bool(), page.get("next")) {
-        (Some(true), Some(Value::String(cursor))) => !cursor.is_empty(),
-        (Some(false), None | Some(Value::Null)) => true,
-        _ => false,
-    };
-    let valid_rows = page["sessions"].as_array().is_some_and(|rows| {
-        rows.iter()
-            .all(|row| row["session_id"].as_str().is_some_and(|id| !id.is_empty()))
-    });
-    if !page.is_object() || !page["scope"].is_object() || !valid_cursor || !valid_rows {
+    if !valid_page(&page) {
         return failure(
             "INVALID_INVENTORY",
             "The paired machine returned an incomplete thread inventory; check its version and retry.",
@@ -102,6 +93,19 @@ where
         success: true,
         content: page.to_string(),
     }
+}
+
+pub(super) fn valid_page(page: &Value) -> bool {
+    let valid_cursor = match (page["has_more"].as_bool(), page.get("next")) {
+        (Some(true), Some(Value::String(cursor))) => !cursor.is_empty(),
+        (Some(false), None | Some(Value::Null)) => true,
+        _ => false,
+    };
+    let valid_rows = page["sessions"].as_array().is_some_and(|rows| {
+        rows.iter()
+            .all(|row| row["session_id"].as_str().is_some_and(|id| !id.is_empty()))
+    });
+    page.is_object() && page["scope"].is_object() && valid_cursor && valid_rows
 }
 
 pub(super) fn guard_direct(dir: &Path, host_id: &str) -> Result<(), String> {

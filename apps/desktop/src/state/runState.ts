@@ -26,6 +26,7 @@ export const FORCE_STOP_MS = 10_000;
 export interface LocalRun {
   id: string;
   running: boolean;
+  hasPermissions?: boolean;
   /** When the running turn began; unknown reads as old enough. */
   startedAt?: number;
 }
@@ -61,7 +62,11 @@ export function engineBusy(status: ThreadStatus | undefined): boolean {
  */
 export function reconcileRuns(
   local: readonly LocalRun[],
-  listed: readonly { id: string; status?: ThreadStatus }[],
+  listed: readonly {
+    id: string;
+    status?: ThreadStatus;
+    execution?: "idle" | "running" | "needs_input" | "stalled";
+  }[],
   reads: DriftReads,
   now: number,
 ): DriftResult {
@@ -70,10 +75,15 @@ export function reconcileRuns(
   const settle: string[] = [];
   const adopt: string[] = [];
   for (const entry of listed) {
-    if (entry.status === undefined) continue;
+    if (entry.status === undefined && entry.execution === undefined) continue;
     const mine = known.get(entry.id);
-    const busy = engineBusy(entry.status);
-    if (mine?.running && !busy) {
+    const busy = engineBusy(entry.execution ?? entry.status);
+    if (
+      mine?.running &&
+      (entry.execution !== undefined
+        ? !engineBusy(entry.execution)
+        : entry.status === "idle" && !mine.hasPermissions)
+    ) {
       const age = mine.startedAt === undefined ? Infinity : now - mine.startedAt;
       if (age < DRIFT_GRACE_MS) continue;
       const count = (reads.stale[entry.id] ?? 0) + 1;

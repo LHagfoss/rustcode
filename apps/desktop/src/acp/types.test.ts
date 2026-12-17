@@ -84,6 +84,7 @@ describe("ACP types", () => {
             model: "chatgpt/gpt-6-luna",
             rustcode: {
               harness: "codex",
+              execution: "needs_input",
               access: "full",
               waitingCommands: 2,
               parent: { sessionId: "p", title: "Parent" },
@@ -104,6 +105,7 @@ describe("ACP types", () => {
       id: "a",
       model: "chatgpt/gpt-6-luna",
       harness: "codex",
+      execution: "needs_input",
       access: "full",
       waitingCommands: 2,
       parent: { id: "p", title: "Parent", relationship: "delegate" },
@@ -113,6 +115,7 @@ describe("ACP types", () => {
       title: "A parent that is gone",
       relationship: "delegate",
     });
+    expect(sessions[1]!.execution).toBeUndefined();
     expect(sessions[0]!.updatedAt).toBeGreaterThan(0);
   });
 

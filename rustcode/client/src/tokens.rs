@@ -363,14 +363,14 @@ impl TokenStore {
                     .map_err(|error| keyring_error("store", host_id, error))?;
             }
             Backend::File { path, tokens } => {
-                let mut tokens = tokens.lock().expect("token map is not poisoned");
+                let _guard = token_write_lock(&self.locks)?;
                 // Disk first: the map in memory changes only once the write
                 // landed, so a failed write leaves the previous token in both
                 // places and the rotation it belongs to is never acknowledged.
-                let mut candidate = tokens.clone();
+                let mut candidate = read_tokens(path)?;
                 candidate.insert(host_id.to_owned(), token.expose().to_owned());
                 write_tokens(path, &candidate)?;
-                *tokens = candidate;
+                *tokens.lock().expect("token map is not poisoned") = candidate;
             }
         }
         // Only a stored token makes the access token before it stale.
@@ -397,14 +397,12 @@ impl TokenStore {
             Backend::Keychain { profile } => os_delete(&keychain_account(profile, host_id))
                 .map_err(|error| keyring_error("remove", host_id, error)),
             Backend::File { path, tokens } => {
-                let mut tokens = tokens.lock().expect("token map is not poisoned");
-                if !tokens.contains_key(host_id) {
-                    return Ok(());
+                let _guard = token_write_lock(&self.locks)?;
+                let mut candidate = read_tokens(path)?;
+                if candidate.remove(host_id).is_some() {
+                    write_tokens(path, &candidate)?;
                 }
-                let mut candidate = tokens.clone();
-                candidate.remove(host_id);
-                write_tokens(path, &candidate)?;
-                *tokens = candidate;
+                *tokens.lock().expect("token map is not poisoned") = candidate;
                 Ok(())
             }
         }
@@ -416,7 +414,18 @@ impl TokenStore {
     /// a pairing made again in the app while a CLI run was being refused.
     pub fn remove_if_current(&self, host_id: &str, presented: &Secret) -> Result<bool> {
         if let Backend::File { path, tokens } = &self.backend {
-            *tokens.lock().expect("token map is not poisoned") = read_tokens(path)?;
+            let _guard = token_write_lock(&self.locks)?;
+            let mut candidate = read_tokens(path)?;
+            let matches = candidate
+                .get(host_id)
+                .is_some_and(|token| token == presented.expose());
+            if matches {
+                candidate.remove(host_id);
+                write_tokens(path, &candidate)?;
+                self.forget_access(host_id);
+            }
+            *tokens.lock().expect("token map is not poisoned") = candidate;
+            return Ok(matches);
         }
         if self.get(host_id)?.as_ref() != Some(presented) {
             return Ok(false);
@@ -537,6 +546,22 @@ fn open_lock_file(path: &Path) -> Result<std::fs::File> {
     options
         .open(path)
         .with_context(|| format!("open {}", path.display()))
+}
+
+fn token_write_lock(directory: &Path) -> Result<std::fs::File> {
+    let path = directory.join("tokens-write.lock");
+    let file = open_lock_file(&path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(std::fs::TryLockError::WouldBlock) => {
+            bail!(
+                "The machine token store is being updated by another process; retry the connection"
+            )
+        }
+        Err(std::fs::TryLockError::Error(error)) => {
+            Err(error).with_context(|| format!("lock {}", path.display()))
+        }
+    }
 }
 
 fn keyring_error(action: &str, host_id: &str, error: anyhow::Error) -> anyhow::Error {
@@ -909,6 +934,38 @@ mod tests {
             let mode = std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, 0o600);
         }
+    }
+
+    #[test]
+    fn separate_file_stores_preserve_other_machines_when_updating() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = TokenStore::in_file(dir.path()).unwrap();
+        let second = TokenStore::in_file(dir.path()).unwrap();
+        first.set("gw-a", &Secret::new("token-a")).unwrap();
+        second.set("gw-b", &Secret::new("token-b")).unwrap();
+        let latest = TokenStore::in_file(dir.path()).unwrap();
+        assert_eq!(latest.get("gw-a").unwrap().unwrap().expose(), "token-a");
+        assert_eq!(latest.get("gw-b").unwrap().unwrap().expose(), "token-b");
+        first.remove("gw-a").unwrap();
+        let latest = TokenStore::in_file(dir.path()).unwrap();
+        assert!(latest.get("gw-a").unwrap().is_none());
+        assert_eq!(latest.get("gw-b").unwrap().unwrap().expose(), "token-b");
+    }
+
+    #[test]
+    fn a_busy_file_store_refuses_an_update_without_losing_tokens() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = TokenStore::in_file(dir.path()).unwrap();
+        store.set("gw-a", &Secret::new("token-a")).unwrap();
+        let held =
+            open_lock_file(&crate::config::machines_dir(dir.path()).join("tokens-write.lock"))
+                .unwrap();
+        held.try_lock().unwrap();
+        assert!(store.set("gw-b", &Secret::new("token-b")).is_err());
+        drop(held);
+        let latest = TokenStore::in_file(dir.path()).unwrap();
+        assert_eq!(latest.get("gw-a").unwrap().unwrap().expose(), "token-a");
+        assert!(latest.get("gw-b").unwrap().is_none());
     }
 
     /// A corrupt token file is reported and left alone: an empty store would

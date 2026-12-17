@@ -1022,8 +1022,8 @@ fn unknown_platform() -> String {
 }
 
 /// `list_machines`: this computer and every machine paired on disk. Routes are
-/// tested by TCP without credentials; an optional usage read authenticates
-/// separately and reports only the figures it actually collected.
+/// tested by TCP; an optional authenticated probe verifies inventory access,
+/// and an optional usage read reports only the figures it actually collected.
 async fn list_machines(caller: &str, cancel: &CancellationToken, args: &Value) -> Value {
     let with_stats = args.get("stats").and_then(Value::as_bool).unwrap_or(false);
     let mut local_row = json!({
@@ -1149,7 +1149,7 @@ async fn list_machines(caller: &str, cancel: &CancellationToken, args: &Value) -
     });
     add_peers(&mut answer, fleet, &host_id, now, with_stats);
     super::outside_hub::with_members_value(&mut answer).await;
-    inventory_route::describe(&mut answer);
+    inventory_route::describe_headless(&mut answer, caller, cancel, args).await;
     if with_stats {
         fleet_usage::collect(&mut answer, caller, cancel).await;
         if let Some(rows) = answer["machines"].as_array() {
