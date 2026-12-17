@@ -110,20 +110,38 @@ struct PromptTotals {
     output: u64,
     cached: u64,
     cache_write: u64,
+    reported: [bool; 4],
 }
 
 impl PromptTotals {
     /// Adds one answer's `usage`; false when it carries no counts.
     fn add(&mut self, usage: &Value) -> bool {
         let count = |key: &str| usage.get(key).and_then(Value::as_u64);
-        let (input, output) = (count("inputTokens"), count("outputTokens"));
-        if input.is_none() && output.is_none() {
+        let counters = [
+            "inputTokens",
+            "outputTokens",
+            "cachedReadTokens",
+            "cachedWriteTokens",
+        ]
+        .map(count);
+        if counters.iter().all(Option::is_none)
+            && count("totalTokens").is_none()
+            && count("thoughtTokens").is_none()
+        {
             return false;
         }
-        self.input += input.unwrap_or(0);
-        self.output += output.unwrap_or(0);
-        self.cached += count("cachedReadTokens").unwrap_or(0);
-        self.cache_write += count("cachedWriteTokens").unwrap_or(0);
+        self.reported = counters.map(|value| value.is_some());
+        for (sum, value) in [
+            &mut self.input,
+            &mut self.output,
+            &mut self.cached,
+            &mut self.cache_write,
+        ]
+        .into_iter()
+        .zip(counters)
+        {
+            *sum = sum.saturating_add(value.unwrap_or_default());
+        }
         true
     }
 
@@ -136,10 +154,10 @@ impl PromptTotals {
                 "kind": "usage",
                 "version": crate::acp::usage::USAGE_META_VERSION,
                 "estimated": false,
-                "inputTokens": self.input,
-                "outputTokens": self.output,
-                "cachedTokens": self.cached,
-                "cacheWriteTokens": self.cache_write,
+                "inputTokens": self.reported[0].then_some(self.input),
+                "outputTokens": self.reported[1].then_some(self.output),
+                "cachedTokens": self.reported[2].then_some(self.cached),
+                "cacheWriteTokens": self.reported[3].then_some(self.cache_write),
             }),
         );
         meta
@@ -157,7 +175,12 @@ fn fold_prompt_usage(state: &mut State, answer: &Value) -> Option<UsageUpdate> {
     }
     state.totals = Some(totals);
     let (used, size) = state.window.unwrap_or((0, 0));
-    Some(UsageUpdate::new(used, size).meta(totals.meta()))
+    let mut meta = totals.meta();
+    if let Some(fields) = meta.get_mut("rustcode") {
+        fields["promptTotalTokens"] = json!(usage.get("totalTokens").and_then(Value::as_u64));
+        fields["promptThoughtTokens"] = json!(usage.get("thoughtTokens").and_then(Value::as_u64));
+    }
+    Some(UsageUpdate::new(used, size).meta(meta))
 }
 
 /// The agent's own `usage_update` carries only the context window: keep it,

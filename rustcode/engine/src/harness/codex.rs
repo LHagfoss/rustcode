@@ -1411,6 +1411,8 @@ fn usage_for(params: &Value) -> Option<UsageUpdate> {
             "inputTokens": count("total", "inputTokens"),
             "outputTokens": count("total", "outputTokens"),
             "cachedTokens": count("total", "cachedInputTokens"),
+            "sessionTotalTokens": count("total", "totalTokens"),
+            "sessionReasoningTokens": count("total", "reasoningOutputTokens"),
         }),
     );
     Some(UsageUpdate::new(count("last", "inputTokens").unwrap_or(0), size).meta(meta))

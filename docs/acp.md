@@ -481,3 +481,11 @@ permission flow unless the server was deliberately started with `--yolo`.
   readable message. The audio is never logged or stored. Local only, like the
   text generation methods.
 
+
+### Optional usage readings
+
+An external harness usage update can carry `promptTotalTokens` and
+`promptThoughtTokens` for one prompt, or `sessionTotalTokens` and
+`sessionReasoningTokens` for a cumulative session, in `_meta.rustcode`.
+Missing and null values mean unknown. These fields do not change the
+context gauge or add to the existing input and output counters.
