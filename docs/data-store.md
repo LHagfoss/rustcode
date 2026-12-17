@@ -59,6 +59,11 @@ payload only when the user turns payload capture on ("Captured payloads").
 | `outside_agent_calls` | one row per tool call an outside agent made through `rc mcp-connect` (`docs/mcp-outside-agents.md`): `at`, `client_id`, `client_name`, `platform`, `scope`, `tool`, `outcome` (`ok`, `error`, `denied`, `declined`, `unavailable`), `duration_ms`, `detail` (a short reason, never an argument); kept 90 days |
 | `store_meta` | internal bookkeeping, such as whether the one-time backfill ran |
 
+Settings › Usage › Quota history reads this computer's observations in pages,
+newest first. It does not read paired machines or infer a thread's quota use.
+`source_as_of` and `resets_at` are Unix seconds when present; `recorded_at`
+is the local store's timestamp, not necessarily when the provider read usage.
+
 Tokens and cost are `NULL` when a harness did not report them, and are never
 guessed. A cost is kept only when the harness reports it in USD; another
 currency is not converted. Timestamps are RFC 3339 in UTC. Migrations are numbered and recorded with their

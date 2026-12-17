@@ -81,6 +81,7 @@ import { HarnessIcon, harnessMeterColor } from "./HarnessIcon";
 import { ArrowUpRight, EyeOff, Gauge, RefreshCw } from "./icons";
 import { SlidersHorizontal } from "./iconsExtra";
 import { Skeleton, Spinner, Tooltip } from "./primitives";
+import { QuotaHistory } from "./QuotaHistory";
 import {
   Action,
   Group,
@@ -127,6 +128,7 @@ export function UsagePage() {
   const connectedHosts = useApp((s) => s.connectedHosts);
   const machineNames = useApp((s) => s.machineNames);
   const [editing, setEditing] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [raw, save] = usePref<unknown>(USAGE_LAYOUT, null);
   const [rawHiddenAccounts, saveHiddenAccounts] = usePref<unknown>(USAGE_HIDDEN_ACCOUNTS, []);
   const [scope, setScope] = useState<MachineScope>("all");
@@ -441,6 +443,14 @@ export function UsagePage() {
   return (
     <>
       <SettingsHeaderActions>
+        <Action
+          size="sm"
+          aria-label="Quota history"
+          aria-expanded={showHistory}
+          onClick={() => setShowHistory((shown) => !shown)}
+        >
+          {showHistory ? "Hide history" : "Quota history"}
+        </Action>
         <Action size="sm" onClick={() => openSettingAt("statistics", "Totals")}>
           Tokens &amp; cost
         </Action>
@@ -487,6 +497,7 @@ export function UsagePage() {
           />
         )}
       </SettingsTitleMeta>
+      {showHistory && <QuotaHistory />}
       {all.length > 0 && (
         <Fold open={editing}>
           <UsageControls
