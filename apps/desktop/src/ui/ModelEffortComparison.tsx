@@ -1,5 +1,5 @@
 import { DropdownMenu } from "radix-ui";
-import { useState } from "react";
+
 import type { UsageReport, UsageRow } from "../acp/rustcode";
 import { saveText } from "../lib/native";
 import { formatCost } from "../state/pricing";
@@ -7,6 +7,7 @@ import { type ComparisonExportContext, comparisonCsv, comparisonExport } from ".
 import { formatDuration } from "../state/threadFormat";
 import { toast } from "../state/toastActions";
 import { tokensLabel } from "./costText";
+import { type Delivery, DeliveryComparison, deliveryText } from "./DeliveryComparison";
 import { HarnessIcon } from "./HarnessIcon";
 import { ChevronDown } from "./icons";
 import { MenuContent, menuItem, menuLabel, Segments } from "./primitives";
@@ -42,23 +43,38 @@ export function comparisonValues(row: UsageRow): string[] {
 
 export function ModelEffortComparison({
   report,
+  delivery,
+  view,
+  setView,
   names,
   machineNames,
   exportContext,
 }: {
   report: UsageReport;
+  delivery: Delivery;
+  view: "Summary" | "Tokens" | "Delivery";
+  setView: (value: "Summary" | "Tokens" | "Delivery") => void;
   names: Map<string, string>;
   machineNames: Record<string, string>;
   exportContext: Omit<ComparisonExportContext, "exportedAt">;
 }) {
-  const [view, setView] = useState<"Summary" | "Tokens">("Summary");
+  const isDelivery = view === "Delivery";
   const columns =
     view === "Summary" ? ["Activity", "Harness cost", "Est. API value"] : ["Input", "Output", "Cached input"];
   const save = async (format: "csv" | "json") => {
-    const data = comparisonExport(report, { ...exportContext, exportedAt: new Date().toISOString() });
-    const text = format === "csv" ? comparisonCsv(data) : JSON.stringify(data, null, 2);
+    const context = { ...exportContext, exportedAt: new Date().toISOString() };
+    const serialize = () => {
+      if (isDelivery) return delivery.data ? deliveryText(delivery.data, context, format) : null;
+      const data = comparisonExport(report, context);
+      return format === "csv" ? comparisonCsv(data) : JSON.stringify(data, null, 2);
+    };
     try {
-      const saved = await saveText(`rustcode-model-comparison.${format}`, text);
+      const text = serialize();
+      if (text === null) return;
+      const saved = await saveText(
+        `rustcode-${isDelivery ? "delivery" : "model"}-comparison.${format}`,
+        text,
+      );
       if (saved) toast("Comparison exported", "success");
     } catch (error) {
       toast(
@@ -71,57 +87,68 @@ export function ModelEffortComparison({
     <Group
       title="Model and effort"
       action={
-        report.rows.length > 0 && (
-          <div className="flex items-center gap-2">
-            <Segments
-              label="Comparison metrics"
-              size="sm"
-              options={[
-                { value: "Summary", label: "Summary" },
-                { value: "Tokens", label: "Tokens" },
-              ]}
-              value={view}
-              onChange={setView}
-            />
+        <div className="flex items-center gap-2">
+          <Segments
+            label="Comparison metrics"
+            size="sm"
+            options={[
+              { value: "Summary", label: "Summary" },
+              { value: "Tokens", label: "Tokens" },
+              { value: "Delivery", label: "Delivery" },
+            ]}
+            value={view}
+            onChange={setView}
+          />
 
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger asChild>
-                <Action size="sm" quiet>
-                  Export <ChevronDown size={12} />
-                </Action>
-              </DropdownMenu.Trigger>
-              <MenuContent align="end">
-                <DropdownMenu.Label className={menuLabel}>Export both views</DropdownMenu.Label>
-                <DropdownMenu.Item className={menuItem} onSelect={() => void save("csv")}>
-                  CSV
-                </DropdownMenu.Item>
-                <DropdownMenu.Item className={menuItem} onSelect={() => void save("json")}>
-                  JSON
-                </DropdownMenu.Item>
-              </MenuContent>
-            </DropdownMenu.Root>
-          </div>
-        )
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <Action
+                size="sm"
+                quiet
+                disabled={isDelivery ? !delivery.data?.rows.length : !report.rows.length}
+              >
+                Export <ChevronDown size={12} />
+              </Action>
+            </DropdownMenu.Trigger>
+            <MenuContent align="end">
+              <DropdownMenu.Label className={menuLabel}>
+                {isDelivery ? "Export delivery" : "Export summary and tokens"}
+              </DropdownMenu.Label>
+              <DropdownMenu.Item className={menuItem} onSelect={() => void save("csv")}>
+                CSV
+              </DropdownMenu.Item>
+              <DropdownMenu.Item className={menuItem} onSelect={() => void save("json")}>
+                JSON
+              </DropdownMenu.Item>
+            </MenuContent>
+          </DropdownMenu.Root>
+        </div>
       }
       footer={
-        <>
-          <p>
-            Input and cached input follow each harness's reporting and may overlap. Harness cost is reported,
-            not necessarily billed. API equivalent applies catalog rates to normalized reported tokens; it is
-            an estimate, not a charge. Partial estimates omit unreported counters or unpriced turns. Turn time
-            is summed wall time and can overlap. Quota utilization and completed tasks are not attributed to
-            these rows.
-          </p>
-          {report.priceCatalogs?.map((catalog) => (
-            <p key={JSON.stringify([catalog.host, catalog.source, catalog.asOf])}>
-              {catalog.host ? (machineNames[catalog.host] ?? catalog.host) : "This computer"}:{" "}
-              {catalog.source} · rates read {catalog.asOf}
+        isDelivery ? (
+          "Includes threads started in this period with one merged or closed PR, one linked thread per PR and a consistent harness, model and effort. Cost per merge includes closed attempts and requires all turns to report cost. Harness cost may differ from billed spend. Rate limits count recorded errors. Machines are shown separately."
+        ) : (
+          <>
+            <p>
+              Input and cached input follow each harness's reporting and may overlap. Harness cost is
+              reported, not necessarily billed. API equivalent applies catalog rates to normalized reported
+              tokens; it is an estimate, not a charge. Partial estimates omit unreported counters or unpriced
+              turns. Turn time is summed wall time and can overlap. Quota utilization and completed tasks are
+              not attributed to these rows.
             </p>
-          ))}
-        </>
+            {report.priceCatalogs?.map((catalog) => (
+              <p key={JSON.stringify([catalog.host, catalog.source, catalog.asOf])}>
+                {catalog.host ? (machineNames[catalog.host] ?? catalog.host) : "This computer"}:{" "}
+                {catalog.source} · rates read {catalog.asOf}
+              </p>
+            ))}
+          </>
+        )
       }
     >
-      {report.rows.length ? (
+      {isDelivery ? (
+        <DeliveryComparison delivery={delivery} names={machineNames} />
+      ) : report.rows.length ? (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] table-fixed text-left text-body">
             <thead className="text-caption text-fg-muted">
@@ -190,7 +217,7 @@ export function ModelEffortComparison({
       ) : (
         <Row title="No usage recorded in this period" />
       )}
-      {report.truncated && (
+      {!isDelivery && report.truncated && (
         <p className="px-4 py-2 text-caption text-warning">Only the first 1,000 groups are included.</p>
       )}
     </Group>

@@ -77,13 +77,16 @@ export function comparisonCsv(report: ReturnType<typeof comparisonExport>): stri
     "turns",
   ] as const;
   const header = [...Object.keys(flattened), ...fields];
-  const cell = (value: string | number | boolean | null): string => {
-    if (value === null) return "";
-    if (typeof value !== "string") return String(value);
-    return /^[\s]*[=+@\-\t\r]/.test(value) ? `'${value}` : value;
-  };
   return toCsv({
     header,
-    rows: rows.map((row) => [...Object.values(flattened), ...fields.map((field) => row[field])].map(cell)),
+    rows: rows.map((row) =>
+      [...Object.values(flattened), ...fields.map((field) => row[field])].map(comparisonCell),
+    ),
   });
 }
+
+export const comparisonCell = (value: string | number | boolean | null): string => {
+  if (value === null) return "";
+  if (typeof value !== "string") return String(value);
+  return /^[\s]*[=+@\-\t\r]/.test(value) ? `'${value}` : value;
+};

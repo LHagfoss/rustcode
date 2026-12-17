@@ -310,6 +310,14 @@ Cost is only what the harness reported. Codex reports none, so its
 `cost_per_merged_pr` is blank; RustCode never writes an estimate into
 `cost_usd`.
 
+In Settings › Statistics › Compare › Delivery, select a period and machine
+scope. The period applies to the thread’s first recorded turn using the
+current UTC offset. Whole-thread results are grouped by recorded harness,
+model and effort. Delivery shows each machine separately because machines
+may track the same PR. Export saves this view as CSV or JSON with coverage,
+truncation and the selected period. A missing cost stays blank in CSV and
+null in JSON. Summary and Tokens keep their combined comparison export.
+
 For a narrower comparison, use `thread_delivery` with `rc data query` or MCP
 `query_data`. This example groups whole threads by first turn date, raw
 harness model and effort. It counts a merged PR as a delivery outcome.
