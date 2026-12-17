@@ -741,6 +741,13 @@ impl ExternalSession {
         }
     }
 
+    fn finish_claude_activity(&self) {
+        let _ = self.out.send(Output::Activity(super::background::Activity {
+            state: "idle",
+            background: 0,
+        }));
+    }
+
     /// Ask the running turn to stop. False when no turn is running.
     pub(crate) fn cancel(&self) -> bool {
         if let Some(cancel) = self
@@ -753,10 +760,16 @@ impl ExternalSession {
             return true;
         }
         if self.progress.background_running()
-            && let Ok(slot) = self.adapter.try_lock()
+            && let Ok(mut slot) = self.adapter.try_lock()
             && let Some(adapter) = slot.as_ref()
         {
             adapter.cancel();
+            if self.harness.id == "claude-code" {
+                adapter.kill();
+                *slot = None;
+                self.progress.reset();
+                self.finish_claude_activity();
+            }
             return true;
         }
         false

@@ -34,6 +34,7 @@ use rusqlite::{
 };
 use serde_json::{Value, json};
 
+mod background_usage;
 mod migrations;
 mod queries;
 pub mod redact;
@@ -588,7 +589,12 @@ pub fn record_turn(turn: &TurnRow) {
 /// A turn that reports the same total as the one before it records zero, and a
 /// counter that dipped alone records zero rather than a whole session. Only a
 /// new series, or every reported counter dropping together, is a restart.
-pub fn record_cumulative_turn(turn: &TurnRow, cumulative: SessionUsage, series: Option<&str>) {
+pub fn record_cumulative_turn(
+    turn: &TurnRow,
+    cumulative: SessionUsage,
+    series: Option<&str>,
+    before: Option<SessionUsage>,
+) {
     if turn.thread_id.trim().is_empty() || turn.started_at.trim().is_empty() {
         return;
     }
@@ -597,8 +603,9 @@ pub fn record_cumulative_turn(turn: &TurnRow, cumulative: SessionUsage, series: 
     }
     let Some(path) = data_path() else { return };
     let turn = &with_checkout_diff(turn);
-    let written = open(&path)
-        .and_then(|connection| write_cumulative_turn(&connection, turn, cumulative, series));
+    let written = open(&path).and_then(|connection| {
+        write_with_background(&connection, turn, cumulative, series, before)
+    });
     if let Err(error) = written {
         crate::dbg_log!(
             "data store: turn of {} not recorded: {error}",
@@ -608,11 +615,22 @@ pub fn record_cumulative_turn(turn: &TurnRow, cumulative: SessionUsage, series: 
 }
 
 /// [`record_cumulative_turn`] against an open connection (tests, backfill).
+#[cfg(test)]
 fn write_cumulative_turn(
     connection: &Connection,
     turn: &TurnRow,
     cumulative: SessionUsage,
     series: Option<&str>,
+) -> Result<(), String> {
+    write_with_background(connection, turn, cumulative, series, None)
+}
+
+fn write_with_background(
+    connection: &Connection,
+    turn: &TurnRow,
+    cumulative: SessionUsage,
+    series: Option<&str>,
+    before: Option<SessionUsage>,
 ) -> Result<(), String> {
     let harness = turn.harness.clone().unwrap_or_default();
     let series = series.unwrap_or_default();
@@ -624,7 +642,10 @@ fn write_cumulative_turn(
         .map_err(|error| error.to_string())?;
     remove_backfill(&transaction, &turn.thread_id)?;
     let baseline = baseline(&transaction, &turn.thread_id, &harness, series, &cumulative)?;
-    let (spent, next) = advance(&cumulative, baseline.as_ref());
+    let (mut spent, next) = advance(&cumulative, baseline.as_ref());
+    if let (Some(before), Some(base)) = (before, baseline.as_ref()) {
+        background_usage::separate(&transaction, turn, base, &before, &mut spent)?;
+    }
     let mut row = turn.clone();
     row.input_tokens = spent.tokens.input;
     row.output_tokens = spent.tokens.output;

@@ -290,6 +290,12 @@ when Claude Code omits `AskUserQuestion`. The MCP tool and the thread-scoped
 `rc tools call ask_user_question` command both open the existing question
 card and return the user's answer to the agent.
 
+RustCode sets `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` when launching
+Claude Code. Shell commands and subagents stay in the foreground so their
+completion cannot wake Claude after the turn ends. Stop closes the Claude
+process and the next prompt resumes the saved session. This setting does
+not disable MCP tasks or Monitor.
+
 ### Named accounts (Claude Code and Codex)
 
 A harness may have named logins, each only a config directory of its own:

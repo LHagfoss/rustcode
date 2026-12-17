@@ -200,6 +200,7 @@ impl ExternalSession {
             at: None,
         };
         let mut actual_model = None;
+        let mut before_prompt = None;
         if cumulative.tokens.is_empty() || crate::harness_usage::log_based(&self.harness.id) {
             let harness = self.harness.id.clone();
             let native = record.native_session_id.clone();
@@ -213,20 +214,26 @@ impl ExternalSession {
                     account_dir.as_deref(),
                 );
                 let model = crate::harness_usage::turn_model(&harness, &paths, started_at);
+                if harness == "claude-code" && !paths.is_empty() {
+                    let (total, before) =
+                        crate::harness_usage::claude_usage_at_prompt(&paths, Some(started_at));
+                    return (model, Some(total), before);
+                }
                 let usage = crate::harness_usage::session_usage(
                     &harness,
                     native.as_deref(),
                     Some(cwd.as_path()),
                     account_dir.as_deref(),
                 );
-                (model, usage)
+                (model, usage, None)
             })
             .await
             .ok();
-            if let Some((model, logged)) = scanned {
+            if let Some((model, logged, before)) = scanned {
                 actual_model = model;
                 if let Some(logged) = logged {
                     if cumulative.tokens.is_empty() {
+                        before_prompt = before;
                         cumulative.tokens = logged.tokens;
                     }
                     if cumulative.cost_usd.is_none() {
@@ -305,6 +312,7 @@ impl ExternalSession {
             },
             cumulative,
             series.as_deref(),
+            before_prompt,
         );
     }
 }

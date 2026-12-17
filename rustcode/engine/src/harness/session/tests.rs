@@ -531,3 +531,26 @@ mod live_usage_tests {
         );
     }
 }
+
+#[tokio::test]
+async fn stopping_background_claude_detaches_the_adapter() {
+    use crate::harness::acp_child::tests::{Fake, start_thread};
+    let (thread, _seen) = start_thread(
+        "claude-code",
+        "stop-background",
+        Fake::default(),
+        None,
+        super::StartOptions::default(),
+    )
+    .await;
+    thread
+        .session
+        .progress
+        .activity(&crate::harness::background::Activity {
+            state: "running",
+            background: 1,
+        });
+    assert!(thread.session.cancel());
+    assert!(!thread.session.has_adapter().await);
+    assert!(!thread.session.progress.background_running());
+}

@@ -293,6 +293,13 @@ impl ExternalSession {
                         (Ok(StopReason::Cancelled), "killed")
                     }
                 };
+                if self.harness.id == "claude-code" {
+                    if outcome != "killed" {
+                        adapter.kill();
+                        self.forget_adapter(&adapter).await;
+                    }
+                    self.finish_claude_activity();
+                }
                 self.stop_event(
                     "stop.harness_stopped",
                     attempt.as_deref(),
