@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo } from "react";
 import { splitReply } from "../smartui/splitReply";
 import { useApp } from "../state/store";
+import { ChevronRight } from "./icons";
 import { Markdown } from "./Markdown";
 
 const SmartUIView = lazy(() => import("./SmartUIView").then((m) => ({ default: m.SmartUIView })));
@@ -40,7 +41,13 @@ export function ReplySegments({
       />
     );
   return (
-    <div className="flex selectable flex-col gap-5">
+    <div
+      className={
+        segments.some((s) => s.kind === "details")
+          ? "flex selectable flex-col gap-2"
+          : "flex selectable flex-col gap-5"
+      }
+    >
       {segments.map((segment, i) =>
         segment.kind === "markdown" ? (
           <Markdown
@@ -51,6 +58,16 @@ export function ReplySegments({
             reveal={reveal}
             revealKey={revealKey && `${revealKey}:${i}`}
           />
+        ) : segment.kind === "details" ? (
+          <details key={i} className="group/details min-w-0 text-callout text-fg-muted">
+            <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden rounded-sm font-medium leading-chat hover:text-fg wrap-anywhere">
+              <ChevronRight size={12} aria-hidden className="shrink-0 group-open/details:rotate-90" />
+              {segment.summary}
+            </summary>
+            <div className="mt-1.5 ml-1 border-border border-l pl-3">
+              <Markdown text={segment.text} className={className} />
+            </div>
+          </details>
         ) : segment.kind === "ui" ? (
           <Suspense key={`ui${segment.index}`} fallback={null}>
             <SmartUIView

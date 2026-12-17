@@ -290,8 +290,8 @@ export function AgentRow({
   const body = (
     <>
       <AgentAvatar harness={harness} state={state} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="min-w-0 truncate font-medium text-fg text-sub">{title}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="min-w-0 truncate font-medium text-fg text-callout">{title}</span>
         {bottom !== undefined && (
           <span
             className={cx(
@@ -838,8 +838,7 @@ export function StartedThreadsRow({
   const row = (link: Link) => (
     <ThreadAgentRow key={link.id} link={link} action={<RemoveLink link={link} />} />
   );
-  if (settled.length === 1)
-    return <div className="my-1 rounded-xl bg-surface p-1">{row(settled[0]!.link)}</div>;
+  if (settled.length === 1) return <div className="rounded-lg bg-surface p-1">{row(settled[0]!.link)}</div>;
   const counts = linkCounts(settled.map((s) => s.state));
   const groupState: AgentState = counts.working
     ? "working"

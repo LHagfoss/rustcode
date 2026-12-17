@@ -420,7 +420,7 @@ function ReplySideChatButton({ threadId, reply }: { threadId: string; reply: str
   );
 }
 
-const INTERIM_NOTE = "text-callout! leading-chat-sub! text-fg-muted!";
+const INTERIM_NOTE = "text-callout! leading-chat-sub! text-fg/80!";
 
 export const AssistantRow = memo(function AssistantRow({
   item,
@@ -726,7 +726,9 @@ export const ToolRow = memo(function ToolRow({
   const formatted = formatToolRow(item, kind, cwd);
   const row =
     targets.length && !formatted.summary ? { ...formatted, summary: targetSummary(targets) } : formatted;
-  const startedId = orchestrationTool(item.title) === "start_session" ? sessionIdOf(item.output) : undefined;
+  const starting = orchestrationTool(item.title) === "start_session";
+  const name = starting ? row.summary?.split(" · ", 1)[0] : undefined;
+  const startedId = starting ? sessionIdOf(item.output) : undefined;
   const answeredFanOut = orchestrationTool(item.title) === "fan_out" ? fanOutIdOf(item.output) : undefined;
   const fanOutId = useApp((s) => s.links.fanOuts.find((f) => f.id === answeredFanOut)?.id);
   const startedRun = orchestrationTool(item.title) === "run_workflow" ? runIdOf(item.output) : undefined;
@@ -774,7 +776,7 @@ export const ToolRow = memo(function ToolRow({
           {row.server && <McpServerName server={row.server} />}
           <span
             className={cx(
-              "min-w-0 truncate text-body",
+              "min-w-0 truncate text-callout leading-chat-sub",
               running || row.server ? "text-fg" : "text-fg-muted group-hover:text-fg",
               row.pathFile
                 ? "shrink-0"
@@ -806,7 +808,14 @@ export const ToolRow = memo(function ToolRow({
                   row.server ? "text-fg-faint" : "text-fg-muted",
                 )}
               >
-                {row.summary}
+                {name ? (
+                  <>
+                    <span className="text-fg/90">{name}</span>
+                    {row.summary.slice(name.length)}
+                  </>
+                ) : (
+                  row.summary
+                )}
               </span>
             </>
           )}
@@ -1173,7 +1182,7 @@ function NoticeIcon({ event }: { event?: PullRequestEvent }) {
 
 /**
  * A finished turn's work, folded (state/fold.ts):
- * `Worked for 1m 3s ›` over a hairline, and the steps as they streamed under
+ * `Worked for 1m 3s ›` beside a hairline, and the steps as they streamed under
  * it when opened. The final answer, errors and the footer stay outside it.
  * A turn that wrote no answer takes the time here (`Worked for 4s · 09:55 PM`)
  * and keeps no footer: there is nothing under it to copy or fork.
@@ -1185,7 +1194,7 @@ export const TurnFoldRow = memo(function TurnFoldRow({
 }: {
   fold: TurnFold;
   onToggle: (key: string) => void;
-  /** The hairline under it: dropped when the row above is already a divider. */
+  /** The hairline beside it: dropped when the row above is already a divider. */
   rule?: boolean;
 }) {
   // A turn that only replied has nothing to open: the time alone, over its answer.
@@ -1194,7 +1203,7 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       <div
         className={cx(
           "flex w-full items-center gap-1.5 pt-1 text-callout leading-chat-sub text-fg-muted",
-          rule && "border-border border-b pb-2",
+          rule && "after:ml-1 after:h-px after:flex-1 after:bg-border",
         )}
       >
         {fold.stopped && <SquareStop size={12} className="shrink-0" aria-hidden />}
@@ -1214,7 +1223,7 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       onClick={() => onToggle(fold.key)}
       className={cx(
         "group flex w-full items-center gap-1.5 pt-1 text-left text-callout leading-chat-sub text-fg-muted hover:text-fg",
-        rule && "border-border border-b pb-2",
+        rule && "after:ml-1 after:h-px after:flex-1 after:bg-border",
       )}
     >
       {fold.stopped && <SquareStop size={12} className="shrink-0" aria-hidden />}
@@ -1266,7 +1275,9 @@ export const ToolGroupRow = memo(function ToolGroupRow({
             return <Icon size={16} className="text-fg-muted group-hover:text-fg" />;
           })()}
         </span>
-        <span className="min-w-0 truncate text-body text-fg-muted group-hover:text-fg">{group.label}</span>
+        <span className="min-w-0 truncate text-callout leading-chat-sub text-fg-muted group-hover:text-fg">
+          {group.label}
+        </span>
         {group.failed > 0 && (
           <span className="flex shrink-0 items-center gap-0.5 text-caption text-danger">
             <CircleX size={12} aria-hidden />

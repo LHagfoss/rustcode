@@ -98,7 +98,7 @@ export function targetSummary(targets: ThreadTarget[]): string | undefined {
 export function MessagedThreadCard({ target, message }: { target: ThreadTarget; message: string }) {
   const sent = message.split("\n").find((line) => line.trim()) ?? "";
   return (
-    <div className="my-1 rounded-xl bg-surface p-1">
+    <div className="rounded-lg bg-surface p-1">
       <AgentRow
         harness={target.harness}
         state="done"
