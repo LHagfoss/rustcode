@@ -54,3 +54,39 @@ export function HiddenThreadItems() {
     </>
   );
 }
+
+export function MachineScope({ excluded, otherProjects }: { excluded: Set<string>; otherProjects: boolean }) {
+  const machines = useMachines((s) => s.machines);
+  const failed = useMachines((s) => s.listFailed);
+  const error = useMachines((s) => s.error);
+  const [, setOnlyProject] = usePref(PREF.onlyProject, false);
+  const action = "block max-w-full truncate px-2 py-1 text-left text-accent text-sub hover:underline";
+  return (
+    <>
+      {error && (
+        <p role="status" className="px-2 py-1 text-fg-muted text-sub">
+          Machine list unavailable
+        </p>
+      )}
+      {machines.map((m) => (
+        <div key={m.id}>
+          {(failed[m.id] || m.state !== "connected") && (
+            <p role="status" className="px-2 py-1 text-fg-muted text-sub">
+              {machineName(m)} · Live thread list unavailable
+            </p>
+          )}
+          {excluded.has(m.id) && (
+            <button type="button" className={action} onClick={() => showMachineHere(m.id, true)}>
+              Show threads from {machineName(m)}
+            </button>
+          )}
+        </div>
+      ))}
+      {otherProjects && (
+        <button type="button" className={action} onClick={() => setOnlyProject(false)}>
+          Show all projects
+        </button>
+      )}
+    </>
+  );
+}

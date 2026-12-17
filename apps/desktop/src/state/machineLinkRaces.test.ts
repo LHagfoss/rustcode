@@ -199,6 +199,31 @@ describe("an initialize answer from a connection a reconnect replaced", () => {
       "session/list",
       "session/list",
     ]);
+    const changed = () =>
+      new Promise<void>((resolve) => {
+        const off = useMachines.subscribe((next, prev) => {
+          if (next.listFailed !== prev.listFailed) {
+            off();
+            resolve();
+          }
+        });
+      });
+    const failed = changed();
+    second.receive(JSON.stringify({ jsonrpc: "2.0", id: 4, error: { code: -32000, message: "Denied" } }));
+    await failed;
+    expect(useMachines.getState().listFailed[BOX]).toBe(true);
+    refreshMachineThreads(BOX);
+    const recovered = changed();
+    second.receive(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 5,
+        result: { sessions: [{ sessionId: "standalone", cwd: "/srv/app" }] },
+      }),
+    );
+    await recovered;
+    expect(useMachines.getState().listFailed[BOX]).toBe(false);
+    expect(useMachines.getState().sessions[BOX]?.[0]?.id).toBe("standalone");
   });
 });
 

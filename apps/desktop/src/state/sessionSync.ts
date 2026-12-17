@@ -149,7 +149,7 @@ export function threadCreated(params: unknown) {
   const p = obj(params);
   const key = str(p?.sessionId);
   const cwd = str(p?.cwd);
-  if (!key || !cwd) return;
+  if (!key || cwd === undefined) return;
   if (deferAnnouncement(key, () => threadCreated(params))) return;
   // A thread trashed a moment ago is not made again by a late announcement.
   if (isTombstoned(key)) return;
@@ -157,6 +157,7 @@ export function threadCreated(params: unknown) {
   const listed = parseSessionList({ sessions: [p ?? {}] }).sessions[0];
   const parent = listed?.parent;
   const summary: SessionSummary = {
+    ...listed,
     scheduledJob: listed?.scheduledJob,
     parent: parent
       ? { ...parent, id: parent.id && host ? threadKey(host, parent.id) : parent.id }

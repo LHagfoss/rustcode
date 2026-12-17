@@ -2,6 +2,7 @@ import { DropdownMenu } from "radix-ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionSummary } from "../acp/types";
 import { isImeEvent } from "../lib/ime";
+import { refreshMachineThreads } from "../state/machines";
 import {
   type ContentHits,
   contentHitsFor,
@@ -82,6 +83,7 @@ export function SidebarSearch({
           type="text"
           value={query}
           placeholder="Search threads"
+          onFocus={() => refreshMachineThreads()}
           aria-label="Search threads"
           {...noTextHelpers}
           onChange={(e) => onQuery(e.target.value)}

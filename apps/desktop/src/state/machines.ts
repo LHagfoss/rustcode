@@ -191,6 +191,7 @@ interface MachinesStore {
   offlineSince: Record<string, number>;
   /** Each connected machine's thread count, from its own `session/list`. */
   counts: Record<string, number>;
+  listFailed: Record<string, boolean>;
   /** Last successfully fetched thread list per machine, retained across disconnects. */
   sessions: Record<string, SessionSummary[]>;
   discovered: DiscoveredMachine[] | null;
@@ -223,6 +224,7 @@ export const useMachines = create<MachinesStore>(() => ({
   machines: [],
   offlineSince: {},
   counts: {},
+  listFailed: {},
   sessions: {},
   discovered: null,
   discovery: { status: "idle" },
@@ -517,7 +519,7 @@ async function drawMirrored(host: string): Promise<void> {
 function rememberCreated(machine: string, params: JsonObject): void {
   const id = str(params.sessionId);
   const cwd = str(params.cwd);
-  if (!id || !cwd) return;
+  if (!id || cwd === undefined) return;
   // While this window has a `session/new` out, the creation says which thread is its own.
   if (deferAnnouncement(threadKey(machine, id), () => rememberCreated(machine, params))) return;
   // A thread trashed a moment ago is not made again by a late announcement.
@@ -527,6 +529,7 @@ function rememberCreated(machine: string, params: JsonObject): void {
     const listed = state.sessions[machine] ?? [];
     if (listed.some((session) => session.id === id)) return {};
     const summary: SessionSummary = {
+      ...announced,
       id,
       cwd,
       updatedAt: Date.now(),
@@ -768,6 +771,7 @@ export function resetMachinesForTests(): void {
     machines: [],
     offlineSince: {},
     counts: {},
+    listFailed: {},
     sessions: {},
     discovered: null,
     connect: { status: "idle" },
@@ -892,6 +896,7 @@ async function readThreads(id: string, connection: AcpConnection): Promise<void>
         }),
       ];
       return {
+        listFailed: { ...state.listFailed, [id]: false },
         counts: { ...state.counts, [id]: rows.length },
         sessions: { ...state.sessions, [id]: rows },
       };
@@ -904,7 +909,8 @@ async function readThreads(id: string, connection: AcpConnection): Promise<void>
       for (const listener of threadsReadyListeners) listener(id, connection);
     }
   } catch {
-    // An older machine, or one whose ACP is not allowed yet: no count.
+    if (threadListReads.get(id) === read && linkConnection(links.get(id)) === connection)
+      useMachines.setState((state) => ({ listFailed: { ...state.listFailed, [id]: true } }));
   }
 }
 
