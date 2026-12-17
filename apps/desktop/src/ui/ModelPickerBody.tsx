@@ -65,10 +65,11 @@ function EffortSlider({
 }: {
   levels: string[];
   effort?: string | null;
-  onEffort: (effort: string) => void;
+  onEffort: (effort: string) => Promise<void>;
   onPreview?: (effort: string | null) => void;
 }) {
   const track = useRef<HTMLDivElement>(null);
+  const commitId = useRef(0);
   const currentIdx = Math.max(0, effort ? levels.indexOf(effort) : 0);
   const [dragStep, setDragStep] = useState<number | null>(null);
   const reduce = useReducedMotion();
@@ -89,7 +90,10 @@ function EffortSlider({
 
   useEffect(() => {
     track.current?.focus({ preventScroll: true });
-    return () => onPreview?.(null);
+    return () => {
+      commitId.current += 1;
+      onPreview?.(null);
+    };
   }, [onPreview]);
 
   const preview = (element: HTMLDivElement, x: number) => {
@@ -107,14 +111,15 @@ function EffortSlider({
   const cancel = () => {
     drag.current = null;
     track.current?.style.removeProperty("--drag");
+    track.current?.style.removeProperty("--effort-move");
     setDragStep(null);
     onPreview?.(null);
   };
 
-  const commitStep = (idx: number) => {
+  const commitStep = async (idx: number) => {
     const next = levels[idx];
-    if (next && next !== effort) {
-      onEffort(next);
+    if (next) {
+      await onEffort(next);
     }
   };
 
@@ -142,9 +147,11 @@ function EffortSlider({
           aria-valuetext={effortLabel(activeLevel)}
           onPointerDown={(event) => {
             if (event.button !== 0 || drag.current) return;
+            commitId.current += 1;
             const element = event.currentTarget;
             const { left, width } = element.getBoundingClientRect();
             element.setPointerCapture(event.pointerId);
+            element.style.setProperty("--effort-move", "transform 0s");
             drag.current = { id: event.pointerId, left, width, step: -1 };
             preview(element, event.clientX);
           }}
@@ -155,8 +162,15 @@ function EffortSlider({
             const state = drag.current;
             if (state?.id !== event.pointerId) return;
             const value = effortFraction(event.clientX, state.left, state.width, maxIdx);
-            cancel();
-            commitStep(Math.round(value * maxIdx));
+            const step = Math.round(value * maxIdx);
+            const id = ++commitId.current;
+            drag.current = null;
+            event.currentTarget.style.setProperty("--drag", String(maxIdx > 0 ? step / maxIdx : 0.5));
+            setDragStep(step);
+            onPreview?.(levels[step] ?? null);
+            void commitStep(step).finally(() => {
+              if (commitId.current === id) cancel();
+            });
           }}
           onLostPointerCapture={(event) => {
             if (drag.current?.id === event.pointerId) cancel();
@@ -192,7 +206,7 @@ function EffortSlider({
                 backgroundColor: color,
                 transition: reduce
                   ? "none"
-                  : `background-color 180ms ease, ${dragStep === null ? timing : "transform 0s"}`,
+                  : `background-color 180ms ease, ${dragStep === null ? `var(--effort-move, ${timing})` : "transform 0s"}`,
               }}
               className="pointer-events-none absolute inset-0 rounded-full"
             />
@@ -219,7 +233,7 @@ function EffortSlider({
           <div
             style={{
               transform: `translateX(calc(${position} * 100%))`,
-              transition: dragStep === null ? timing : "none",
+              transition: dragStep === null ? `var(--effort-move, ${timing})` : "none",
             }}
             className="pointer-events-none absolute inset-y-0 right-7 left-0"
           >
@@ -362,7 +376,7 @@ export function EffortPickerBody({
   effortIsRequested: boolean;
   fast: boolean;
   fastOn: boolean;
-  onEffort: (effort: string) => void;
+  onEffort: (effort: string) => Promise<void>;
   onPreviewEffort?: (effort: string | null) => void;
   onFast: (on: boolean) => void;
 }) {

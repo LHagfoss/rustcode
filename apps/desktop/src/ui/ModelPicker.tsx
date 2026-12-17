@@ -450,6 +450,15 @@ function ModelChevron() {
   );
 }
 
+export function effortWriteQueue() {
+  let pending = Promise.resolve();
+  return (write: () => Promise<void>) => {
+    const request = pending.then(write);
+    pending = request.catch(() => {});
+    return request;
+  };
+}
+
 export function ModelPicker({ thread }: { thread?: ThreadState }) {
   // The computer this picker speaks for: an open thread's own machine, or for a new thread the one
   // **Run on** names. Its harnesses, models and logins are that machine's, read over its connection
@@ -552,10 +561,13 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
     const merged = { ...effective, model: model ?? null, effort: effort ?? null, ...next };
     pickNewThreadChoice(harnesses ? normalizeDefault(harnesses, merged) : merged, host);
   };
+  const effortQueue = useRef(effortWriteQueue());
   const pickEffort = (value: string) => {
-    if (value === effort) return;
-    if (thread) void setConfigOption(thread.id, "effort", value);
-    else setChoice({ effort: value });
+    if (!thread) {
+      setChoice({ effort: value });
+      return Promise.resolve();
+    }
+    return effortQueue.current(() => setConfigOption(thread.id, "effort", value));
   };
   const setFast = (on: boolean) => {
     if (thread) void setConfigOption(thread.id, "fast", on);

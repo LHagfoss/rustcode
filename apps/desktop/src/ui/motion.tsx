@@ -172,7 +172,7 @@ export function AnimatedSwapText({
   const offset = (dir: number) => {
     if (reduce) return "none";
     return wheel
-      ? `perspective(160px) translateY(${dir * 100}%) rotateX(${-dir * 70}deg)`
+      ? `perspective(160px) translateY(${dir * 65}%) rotateX(${-dir * 70}deg)`
       : `translateY(${dir * 6}px)`;
   };
   return (
