@@ -449,6 +449,28 @@ async fn fast_mode_changes_the_codex_turn_service_tier() {
 }
 
 #[tokio::test]
+async fn requested_tier_matches_the_codex_wire_request_after_model_fallback() {
+    for (model, expected) in [("gpt-6-luna", "priority"), ("gpt-6.1-sol", "default")] {
+        let options = StartOptions {
+            model: Some(model.into()),
+            fast: Some(true),
+            resume: Some("thr_1".into()),
+            ..Default::default()
+        };
+        let (thread, mut seen) = start(Script::Reply, None, options).await;
+        let adapter = thread.session.ensure_started().await.unwrap();
+        let mut tier = None;
+        adapter.prompt(text("hi"), &mut tier).await.unwrap();
+        let (_, params) = requests(&mut seen)
+            .into_iter()
+            .find(|(method, _)| method == "turn/start")
+            .unwrap();
+        assert_eq!(params["serviceTier"], expected);
+        assert_eq!(tier.as_deref(), Some(expected));
+    }
+}
+
+#[tokio::test]
 async fn resumed_turn_uses_the_saved_fast_choice_only_on_supported_models() {
     for (model, fast, expected) in [
         ("gpt-6-luna", true, "priority"),

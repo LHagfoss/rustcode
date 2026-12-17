@@ -30,7 +30,8 @@ pub(super) fn turn_key_columns() -> (String, &'static str) {
          COALESCE(t.harness, 'unknown') AS harness, COALESCE(t.model, '') AS model_reported, \
          COALESCE(t.requested_model, '') AS model_requested, COALESCE(t.effort, '') AS effort, \
          COALESCE(t.account, '') AS account, COALESCE(t.machine, '') AS machine, \
-         COALESCE(t.status, '') AS turn_status"
+         COALESCE(t.status, '') AS turn_status, \
+         COALESCE(t.requested_service_tier, '') AS requested_service_tier"
             .to_owned(),
         "1",
     )
