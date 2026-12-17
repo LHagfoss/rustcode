@@ -308,7 +308,7 @@
 3 apps/desktop/src/state/machineUpdate.test.ts
 15 apps/desktop/src/state/machineUpdate.ts
 40 apps/desktop/src/state/machines.test.ts
-66 apps/desktop/src/state/machines.ts
+65 apps/desktop/src/state/machines.ts
 36 apps/desktop/src/state/machinesOrchestration.test.ts
 47 apps/desktop/src/state/machinesThreads.test.ts
 4 apps/desktop/src/state/mcpAppRoute.ts

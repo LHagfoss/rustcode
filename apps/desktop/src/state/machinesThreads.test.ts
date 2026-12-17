@@ -1,4 +1,7 @@
+import { sidebarScope } from "./sidebarScope";
+import { searchSessions } from "./sidebarSearch";
 import { isLoaded } from "./thread";
+import { readVisibility } from "./threadVisibility";
 // A thread on a paired computer, keyed by (machine, thread) and driven over
 // that machine's own connection: the routing `state/store.ts` `connectionFor`
 // does, the keys `state/threadKeys.ts` makes, and the read-only state a thread
@@ -281,6 +284,15 @@ describe("a machine's threads", () => {
     const row = useApp.getState().sessions.find((s) => s.id === `${LINUX}/${id}`);
     expect(row?.host).toBe(LINUX);
     expect(row?.cwd).toBe("/home/lars/code/site");
+    if (!row) throw new Error("Missing standalone thread");
+    expect(row.parent).toBeUndefined();
+    const view = { ...readVisibility(), machines: [], hidden: [], folders: [] };
+    const scope = (shown: (typeof row)[]) =>
+      sidebarScope([row], shown, null, "/Users/lucas/code/site", view, [LINUX]);
+    expect(scope([]).excluded.has(LINUX)).toBe(true);
+    expect(searchSessions(scope([row]).filtered, "site")[0]?.id).toBe(row.id);
+    expect(connectionForThread(row.id)).toBe(conn);
+
     expect(useApp.getState().sessions.length).toBe(before + 1);
     // The engine lists a session once it saved history: a read before its first turn keeps the
     // announced row.

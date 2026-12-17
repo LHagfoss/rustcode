@@ -20,6 +20,7 @@ import {
   readOnlyApprovals,
 } from "../state/inbox";
 import { useInboxItems } from "../state/inboxRead";
+import { useOutsideCallCount } from "../state/outside";
 import {
   answerPermission,
   answerQuestionOptions,
@@ -33,6 +34,7 @@ import { orderedOptions, QuestionCard, RiskBadge } from "./AttentionCards";
 import { ChevronDown, CircleAlert, CircleCheck, CornerDownRight, Hand, MessageCircleQuestion } from "./icons";
 import { ViewHeader } from "./MainHeader";
 import { MorphDisclosure, MotionRoot } from "./motion";
+import { OutsideApprovals } from "./OutsideApprovals";
 import { ProjectMark } from "./ProjectMark";
 import { cx, Kbd, Pill, Tooltip } from "./primitives";
 
@@ -355,7 +357,8 @@ export function Inbox() {
   const items = useInboxItems();
   const now = useClock();
   const groups = useMemo(() => groupInbox(items), [items]);
-  const threadCount = useMemo(() => new Set(items.map((item) => item.threadId)).size, [items]);
+  const outside = useOutsideCallCount();
+  const count = outside + useMemo(() => new Set(items.map((item) => item.threadId)).size, [items]);
   // Where each group's first row sits in the flat list the keyboard moves through.
   const starts = useMemo(() => {
     let at = 0;
@@ -421,7 +424,7 @@ export function Inbox() {
       const s = useApp.getState();
       if (s.settings || s.switcherOpen || s.onboardingOpen || s.confirm) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      if (target?.closest("button, input, textarea, select, [contenteditable]")) return;
       if (document.querySelector('[role="menu"], [role="dialog"], [role="listbox"]')) return;
       const item = items[active];
       const n = Number.parseInt(e.key, 10);
@@ -464,12 +467,12 @@ export function Inbox() {
           title={
             <span className="flex items-center gap-2">
               Needs you
-              {threadCount > 0 && (
+              {count > 0 && (
                 <span
-                  key={threadCount}
+                  key={count}
                   className="rc-count-roll rounded-full bg-warning/14 px-1.5 font-medium text-caption text-warning tabular"
                 >
-                  {threadCount > 99 ? "99+" : threadCount}
+                  {count > 99 ? "99+" : count}
                 </span>
               )}
             </span>
@@ -490,6 +493,7 @@ export function Inbox() {
         </ViewHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 sm:px-6">
           <div className="mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-4 pt-1">
+            {outside > 0 && <OutsideApprovals inline />}
             {items.length > 0 ? (
               <section aria-label="Waiting on you" className="flex flex-col">
                 <span className="px-2 pb-1 font-medium text-caption text-fg-faint">Waiting on you</span>
@@ -509,7 +513,7 @@ export function Inbox() {
                   ))}
                 </ul>
               </section>
-            ) : (
+            ) : outside > 0 ? null : (
               <div className="flex flex-col items-center gap-1.5 py-16 text-center">
                 <CircleCheck size={18} className="text-fg-faint" />
                 <p className="font-medium text-body text-fg-muted">Nothing needs you</p>

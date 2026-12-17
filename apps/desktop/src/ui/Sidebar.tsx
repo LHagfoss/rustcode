@@ -78,6 +78,7 @@ import {
   sortSection,
   visibleRows,
 } from "../state/sidebarRows";
+import { sidebarScope } from "../state/sidebarScope";
 import {
   selectThread,
   setPinned,
@@ -97,6 +98,7 @@ import { rememberSidebarOrder } from "../state/threadActions";
 import { enabled, folderGroups, useFolders } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { projectMovingFolders, useMovingMachineFolders } from "../state/threadMoveMachine";
+import { useVisibility } from "../state/threadVisibility";
 import {
   listedSinceOf,
   openChain,
@@ -125,6 +127,7 @@ import {
   ShelfMore,
 } from "./SidebarFolds";
 import { SidebarFooter } from "./SidebarFooter";
+import { MachineScope } from "./SidebarMachineFilter";
 import { ThreadRowsSkeleton } from "./SidebarRowLayout";
 import { SidebarRowMotion } from "./SidebarRowMotion";
 import { SidebarSearch, useSidebarSearch } from "./SidebarSearch";
@@ -413,15 +416,23 @@ export function Sidebar() {
   const [hiddenFolders] = usePref<string[]>(PREF.hiddenFolders, NO_FOLDS);
   const [showHidden] = usePref(PREF.showHidden, false);
   const shownThreads = useShownThreads(sessions);
-  const openHidden = selectedId && !shownThreads.some((s) => s.id === selectedId) ? selectedId : null;
-  const filtered = useMemo(() => {
-    const shown = new Set(shownThreads.map((s) => s.id));
-    return sessions.filter(
-      (s) =>
-        (showHidden || s.id === openHidden || shown.has(s.id)) &&
-        (!onlyProject || !projectCwd || s.cwd === projectCwd || s.worktree?.repo === projectCwd),
-    );
-  }, [sessions, onlyProject, projectCwd, shownThreads, openHidden, showHidden]);
+  const visibility = useVisibility();
+  const scope = useMemo(
+    () =>
+      sidebarScope(
+        sessions,
+        showHidden ? sessions : shownThreads,
+        selectedId,
+        onlyProject ? projectCwd : null,
+        visibility,
+        machines.map((m) => m.id),
+      ),
+    [sessions, showHidden, shownThreads, selectedId, onlyProject, projectCwd, visibility, machines],
+  );
+  const { filtered } = scope;
+  const listFailed = useMachines((s) => s.listFailed);
+  const machineError = useMachines((s) => s.error);
+  const unavailable = !!machineError || machines.some((m) => listFailed[m.id] || m.state !== "connected");
   const search = useSidebarSearch(filtered);
   const searched = search.results;
   const spread = useMemo(() => listSpread(filtered), [filtered]);
@@ -1275,6 +1286,7 @@ export function Sidebar() {
             >
               <div className="relative flex min-h-full flex-col">
                 <GlideHighlight clip radius={SIDEBAR_ROW_RADIUS} />
+                <MachineScope excluded={scope.excluded} otherProjects={scope.otherProjects} />
                 {listing && <ThreadRowsSkeleton compact={compact} />}
                 {search.results && (
                   <section
@@ -1286,7 +1298,7 @@ export function Sidebar() {
                     {rows(search.results)}
                     {!search.results.length && (
                       <p role="status" className="px-2 py-6 text-center text-fg-muted text-sub">
-                        No threads found
+                        {unavailable ? "No matches in available threads" : "No threads found"}
                       </p>
                     )}
                   </section>
@@ -1315,7 +1327,11 @@ export function Sidebar() {
                           )}
                           {section.id === "threads" && !listing && !filtered.length && (
                             <div className="px-2 py-3 text-body text-fg-muted">
-                              {onlyProject ? "No threads in this project yet." : "No threads yet."}
+                              {unavailable
+                                ? "No threads available in this view."
+                                : onlyProject
+                                  ? "No threads in this project yet."
+                                  : "No threads yet."}
                             </div>
                           )}
                           <div className={cx(shelf && open && "pt-1 pb-2")}>
