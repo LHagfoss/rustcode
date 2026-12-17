@@ -1189,6 +1189,24 @@ describe("what a delegated thread may do without asking", () => {
   const start = (caller: string, args: JsonObject = {}) =>
     call({ sessionId: caller, tool: "start_session", args: { prompt: "do it", title: "Child", ...args } });
 
+  test("denying a standalone start adds no thread or link", async () => {
+    const parent = await ready();
+    setPermissionMode(parent, "ask");
+    const ids = () => useApp.getState().sessions.map((s) => s.id);
+    const before = ids();
+    const links = useApp.getState().links.links;
+    const pending = answerOrchestration({
+      sessionId: parent,
+      tool: "start_session",
+      args: { prompt: "audit", standalone: true },
+    });
+    await until(() => useApp.getState().grant !== null);
+    resolveGrant("deny");
+    expect((await pending).error).toMatchObject({ code: "denied" });
+    expect(ids()).toEqual(before);
+    expect(useApp.getState().links.links).toEqual(links);
+  });
+
   test("an Ask parent's child runs at Ask, though Default access is Full", async () => {
     const parent = await ready();
     setDefaultPermissionMode("full");
