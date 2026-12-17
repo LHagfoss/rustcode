@@ -7,7 +7,7 @@
 
 import { Command } from "cmdk";
 import { Dialog } from "radix-ui";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { modelName, projectName } from "../acp/types";
 import { dismissAllTips } from "../lib/hover";
 import { openNewWindow } from "../lib/native";
@@ -78,7 +78,6 @@ import {
   type PaletteModelItem,
   type PaletteSublist,
   type PaletteThemeItem,
-  paletteCenterX,
   pullOfThread,
   ranked,
   rankOf,
@@ -470,25 +469,8 @@ export function CommandPalette() {
   const [sort] = useSidebarSort();
   const scope = onlyProject && projectCwd ? "project" : "all";
   const [activeValue, setActiveValue] = useState("");
-  const [centerX, setCenterX] = useState<number | null>(null);
   useEffect(() => {
     if (open) dismissAllTips();
-  }, [open]);
-  useLayoutEffect(() => {
-    if (!open) return;
-    const measure = () => {
-      const panel = document.querySelector<HTMLElement>(".rc-main-panel");
-      setCenterX(paletteCenterX(panel ? panel.getBoundingClientRect() : null, window.innerWidth));
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    const panel = document.querySelector<HTMLElement>(".rc-main-panel");
-    const observer = panel && typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
-    if (panel && observer) observer.observe(panel);
-    return () => {
-      window.removeEventListener("resize", measure);
-      observer?.disconnect();
-    };
   }, [open]);
 
   const actionsOnly = page === null && query.startsWith(">");
@@ -696,12 +678,11 @@ export function CommandPalette() {
             setQuery("");
           }}
           style={{
-            left: centerX ?? "50%",
-            top: "max(48px, 10vh, min(25vh, 90vh - 420px))",
+            background: "var(--rc-composer-bg)",
             width: "min(576px, 100vw - 56px)",
             maxHeight: "min(420px, 80vh, 100vh - 64px)",
           }}
-          className="rc-command-palette elevated fixed z-50 flex -translate-x-1/2 flex-col overflow-hidden"
+          className="rc-command-palette elevated fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden"
           onKeyDown={(e) => {
             if (
               !(e.target instanceof HTMLElement) ||
