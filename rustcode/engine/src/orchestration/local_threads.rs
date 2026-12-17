@@ -144,6 +144,33 @@ pub(crate) async fn start(
     if let Err(refusal) = delegation(caller, "start_session") {
         return refusal;
     }
+    start_approved(caller, args, asker, cancel).await
+}
+
+pub(crate) async fn start_paired(
+    args: &Value,
+    cancel: &tokio_util::sync::CancellationToken,
+) -> Value {
+    let mut args = match super::direct_start::prepare_target(args) {
+        Ok(args) => args,
+        Err(message) => return error("invalid", message),
+    };
+    if !super::local::read_across_projects() {
+        return not_allowed("Cross-project access is disabled on this machine");
+    }
+    if args["access"].is_null() {
+        args["access"] = json!("edits");
+    }
+    let caller = format!("outside:paired-start-{}", uuid::Uuid::new_v4());
+    start_approved(&caller, &args, None, cancel).await
+}
+
+async fn start_approved(
+    caller: &str,
+    args: &Value,
+    asker: Option<&super::ask_user::Asker>,
+    cancel: &tokio_util::sync::CancellationToken,
+) -> Value {
     let mut receipt = args.get(super::CLIENT_REQUEST_ID).and_then(Value::as_str).map(|key| {
         crate::data_store::ReceiptRow {
             caller: caller.to_owned(),

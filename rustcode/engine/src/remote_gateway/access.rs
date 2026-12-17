@@ -77,6 +77,7 @@ pub(super) const READ: &[&str] = &[
 /// and arranging threads, and the folders a thread starts in.
 pub(super) const THREADS: &[&str] = &[
     "_rustcode/paired/interrupt",
+    "_rustcode/paired/start",
     "_rustcode/session/snooze",
     "_rustcode/session/title",
     "_rustcode/session/repair",
@@ -159,6 +160,7 @@ mod tests {
         }
         for method in [
             "_rustcode/paired/interrupt",
+            "_rustcode/paired/start",
             "session/new",
             "session/prompt",
             "_rustcode/settings/set",
@@ -169,6 +171,7 @@ mod tests {
         }
         for method in [
             "_rustcode/paired/interrupt",
+            "_rustcode/paired/start",
             "session/new",
             "session/prompt",
             "_rustcode/session/access",

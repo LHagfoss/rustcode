@@ -53,7 +53,10 @@ fn evaluate_hub_inbound(
 ) -> InboundDecision {
     if value.is_object()
         && value["jsonrpc"] == "2.0"
-        && value["method"] == "_rustcode/paired/interrupt"
+        && matches!(
+            value["method"].as_str(),
+            Some("_rustcode/paired/interrupt" | "_rustcode/paired/start")
+        )
     {
         return match value.get("id") {
             Some(id) => InboundDecision::Reply(serde_json::json!({
@@ -426,31 +429,33 @@ mod tests {
     }
 
     #[test]
-    fn paired_interrupt_cannot_bypass_hub_membership_approval() {
+    fn paired_actions_cannot_bypass_hub_membership_approval() {
         let pending = PendingRequests::default();
-        for scope in [
-            Scope::ReadOnly,
-            Scope::Delegate,
-            Scope::Manage,
-            Scope::Admin,
-        ] {
-            let request = json!({
-                "jsonrpc":"2.0", "id":7, "method":"_rustcode/paired/interrupt",
-                "params":{"session_id":"thread"}
-            });
-            match evaluate_hub_inbound(access_for_scope(scope), &pending, request) {
-                InboundDecision::Reply(reply) => {
-                    assert_eq!(reply["id"], 7);
-                    assert_eq!(reply["error"]["data"]["code"], "unauthorized_access");
+        for method in ["_rustcode/paired/interrupt", "_rustcode/paired/start"] {
+            for scope in [
+                Scope::ReadOnly,
+                Scope::Delegate,
+                Scope::Manage,
+                Scope::Admin,
+            ] {
+                let request = json!({
+                    "jsonrpc":"2.0", "id":7, "method":method,
+                    "params":{"session_id":"thread"}
+                });
+                match evaluate_hub_inbound(access_for_scope(scope), &pending, request) {
+                    InboundDecision::Reply(reply) => {
+                        assert_eq!(reply["id"], 7);
+                        assert_eq!(reply["error"]["data"]["code"], "unauthorized_access");
+                    }
+                    _ => panic!("a hub must use the existing membership approval path"),
                 }
-                _ => panic!("a hub must use the existing membership approval path"),
             }
+            let notification = json!({"jsonrpc":"2.0", "method":method});
+            assert!(matches!(
+                evaluate_hub_inbound(Access::Full, &pending, notification),
+                InboundDecision::Ignore
+            ));
         }
-        let notification = json!({"jsonrpc":"2.0", "method":"_rustcode/paired/interrupt"});
-        assert!(matches!(
-            evaluate_hub_inbound(Access::Full, &pending, notification),
-            InboundDecision::Ignore
-        ));
     }
 
     #[test]
