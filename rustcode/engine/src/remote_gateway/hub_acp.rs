@@ -46,6 +46,31 @@ pub fn access_for_scope(scope: Scope) -> Access {
     }
 }
 
+fn evaluate_hub_inbound(
+    access: Access,
+    pending: &PendingRequests,
+    value: Value,
+) -> InboundDecision {
+    if value.is_object()
+        && value["jsonrpc"] == "2.0"
+        && value["method"] == "_rustcode/paired/interrupt"
+    {
+        return match value.get("id") {
+            Some(id) => InboundDecision::Reply(serde_json::json!({
+                "jsonrpc":"2.0",
+                "id":id,
+                "error":{
+                    "code":-32601,
+                    "message":"method is not permitted over hub ACP",
+                    "data":{"code":"unauthorized_access", "access":access.name()}
+                }
+            })),
+            None => InboundDecision::Ignore,
+        };
+    }
+    evaluate_inbound_value(access, pending, value)
+}
+
 async fn read_line_bounded<R>(reader: &mut R, limit: usize) -> Result<Option<String>, &'static str>
 where
     R: AsyncBufRead + Unpin,
@@ -133,7 +158,7 @@ pub async fn relay_member_stream(
                 let Some(value) = inbound else {
                     return;
                 };
-                match evaluate_inbound_value(access, &pending, value) {
+                match evaluate_hub_inbound(access, &pending, value) {
                     InboundDecision::Forward(value) => {
                         let line = value.to_string() + "\n";
                         if !matches!(
@@ -401,20 +426,48 @@ mod tests {
     }
 
     #[test]
+    fn paired_interrupt_cannot_bypass_hub_membership_approval() {
+        let pending = PendingRequests::default();
+        for scope in [
+            Scope::ReadOnly,
+            Scope::Delegate,
+            Scope::Manage,
+            Scope::Admin,
+        ] {
+            let request = json!({
+                "jsonrpc":"2.0", "id":7, "method":"_rustcode/paired/interrupt",
+                "params":{"session_id":"thread"}
+            });
+            match evaluate_hub_inbound(access_for_scope(scope), &pending, request) {
+                InboundDecision::Reply(reply) => {
+                    assert_eq!(reply["id"], 7);
+                    assert_eq!(reply["error"]["data"]["code"], "unauthorized_access");
+                }
+                _ => panic!("a hub must use the existing membership approval path"),
+            }
+        }
+        let notification = json!({"jsonrpc":"2.0", "method":"_rustcode/paired/interrupt"});
+        assert!(matches!(
+            evaluate_hub_inbound(Access::Full, &pending, notification),
+            InboundDecision::Ignore
+        ));
+    }
+
+    #[test]
     fn member_acp_enforces_scope_ceiling_and_blocks_desktop_control() {
         let pending = PendingRequests::default();
         let list = json!({"jsonrpc": "2.0", "id": 1, "method": "session/list", "params": {}});
         assert!(matches!(
-            evaluate_inbound_value(access_for_scope(Scope::ReadOnly), &pending, list),
+            evaluate_hub_inbound(access_for_scope(Scope::ReadOnly), &pending, list),
             InboundDecision::Forward(_)
         ));
         let prompt = json!({"jsonrpc": "2.0", "id": 2, "method": "session/prompt", "params": {}});
         assert!(matches!(
-            evaluate_inbound_value(access_for_scope(Scope::ReadOnly), &pending, prompt.clone()),
+            evaluate_hub_inbound(access_for_scope(Scope::ReadOnly), &pending, prompt.clone()),
             InboundDecision::Reply(_)
         ));
         assert!(matches!(
-            evaluate_inbound_value(access_for_scope(Scope::Delegate), &pending, prompt),
+            evaluate_hub_inbound(access_for_scope(Scope::Delegate), &pending, prompt),
             InboundDecision::Forward(_)
         ));
         let settings = json!({
@@ -424,7 +477,7 @@ mod tests {
             "params": {"values": {"theme": "dark"}}
         });
         assert!(matches!(
-            evaluate_inbound_value(
+            evaluate_hub_inbound(
                 access_for_scope(Scope::Delegate),
                 &pending,
                 settings.clone()
@@ -432,7 +485,7 @@ mod tests {
             InboundDecision::Reply(_)
         ));
         assert!(matches!(
-            evaluate_inbound_value(access_for_scope(Scope::Admin), &pending, settings),
+            evaluate_hub_inbound(access_for_scope(Scope::Admin), &pending, settings),
             InboundDecision::Forward(_)
         ));
         let desktop_control = json!({
@@ -442,7 +495,7 @@ mod tests {
             "params": {"values": {"desktop-control": {"enabled": true}}}
         });
         assert!(matches!(
-            evaluate_inbound_value(access_for_scope(Scope::Admin), &pending, desktop_control),
+            evaluate_hub_inbound(access_for_scope(Scope::Admin), &pending, desktop_control),
             InboundDecision::Reply(_)
         ));
     }

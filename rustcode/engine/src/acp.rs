@@ -35,6 +35,7 @@ pub(crate) mod outside;
 mod paired_inventory;
 #[cfg(test)]
 mod paired_inventory_tests;
+mod paired_lifecycle;
 mod permissions;
 mod ports;
 mod presence;

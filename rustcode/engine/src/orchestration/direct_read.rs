@@ -193,8 +193,24 @@ pub(super) fn local_preflight(
 }
 
 pub(super) fn preflight(tool: &str, args: &Value) -> Option<CallAnswer> {
-    if !matches!(tool, super::READ_SESSION | super::THREAD_USAGE) {
+    if !matches!(
+        tool,
+        super::READ_SESSION | super::THREAD_USAGE | super::INTERRUPT_SESSION
+    ) {
         return None;
+    }
+    if tool == super::INTERRUPT_SESSION
+        && args.get("machine").is_some_and(|value| {
+            !value.is_null()
+                && value
+                    .as_str()
+                    .is_none_or(|name| name.trim().is_empty() || name.len() > 200)
+        })
+    {
+        return Some(failure(
+            "INVALID_MACHINE",
+            "Pass a valid machine selector. Nothing was stopped.",
+        ));
     }
     let dir = crate::config::get_config_dir()?;
     local_preflight(&dir, args, &super::local::is_local_machine_name)

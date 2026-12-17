@@ -76,6 +76,7 @@ pub(super) const READ: &[&str] = &[
 /// Methods a `threads` device may call besides [`READ`]: starting, driving
 /// and arranging threads, and the folders a thread starts in.
 pub(super) const THREADS: &[&str] = &[
+    "_rustcode/paired/interrupt",
     "_rustcode/session/snooze",
     "_rustcode/session/title",
     "_rustcode/session/repair",
@@ -157,6 +158,7 @@ mod tests {
             assert!(refusal(Access::Read, method).is_none(), "{method}");
         }
         for method in [
+            "_rustcode/paired/interrupt",
             "session/new",
             "session/prompt",
             "_rustcode/settings/set",
@@ -166,6 +168,7 @@ mod tests {
             assert!(refusal(Access::Read, method).is_some(), "{method}");
         }
         for method in [
+            "_rustcode/paired/interrupt",
             "session/new",
             "session/prompt",
             "_rustcode/session/access",

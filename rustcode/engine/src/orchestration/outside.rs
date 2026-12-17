@@ -797,7 +797,8 @@ impl Runner for EngineRunner {
             if let Some(answer) = super::outside_hub::forward(caller, tool, args).await {
                 return answer;
             }
-            if let Some(answer) = super::direct_inventory::forward(tool, args, cancel).await {
+            if let Some(answer) = super::direct_inventory::forward(caller, tool, args, cancel).await
+            {
                 return answer;
             }
             let mut args = args.clone();

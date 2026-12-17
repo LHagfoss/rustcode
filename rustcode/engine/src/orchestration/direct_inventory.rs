@@ -4,10 +4,16 @@ use tokio_util::sync::CancellationToken;
 use super::tool_socket::CallAnswer;
 
 pub(super) async fn forward(
+    caller: &str,
     tool: &str,
     args: &Value,
     cancel: &CancellationToken,
 ) -> Option<CallAnswer> {
+    if super::direct_interrupt::outside_caller(caller)
+        && let Some(answer) = super::direct_interrupt::forward(tool, args, cancel).await
+    {
+        return Some(answer);
+    }
     if let Some(answer) = super::direct_projects::forward(tool, args, cancel).await {
         return Some(answer);
     }

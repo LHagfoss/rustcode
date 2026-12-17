@@ -124,8 +124,9 @@ the ceiling that member granted the hub, asking in the app there when it asks.
 the ceiling and the calls waiting. Starting or messaging a thread on an
 offline member waits on the hub and the answer says so (`"queued": true`);
 other calls for it fail at once. Without a hub, `list_projects`,
-`list_harnesses`, `list_threads` and `read_thread` can also read a paired computer directly as
-described below; other remote calls still need a hub or an attached app.
+`list_harnesses`, `list_threads`, `read_thread`, `thread_usage` and
+`interrupt_thread` can reach a paired computer directly as described below;
+other remote calls still need a hub or an attached app.
 
 ### Remote project inventory without an app
 
@@ -222,6 +223,21 @@ approve the read. A known hub member keeps its existing hub route and access
 ceiling. A denied, revoked, paused or unreachable peer returns an error; no
 local thread is substituted. Both peers need a version supporting this endpoint.
 
+### Interrupt a remote thread without an app
+
+An outside agent can call
+`interrupt_thread({"machine":"<selector>","thread_id":"<thread id>"})`, or
+use the machine-qualified ID returned by a remote thread read. The caller needs
+Threads access and any required approval on the source machine. The target must
+grant the source device Threads access, and both machines must allow agents to
+read across projects. The target must support the paired interrupt endpoint.
+Known hub members keep their hub route and membership limits. This stops the
+named thread's turn; it does not walk its descendants.
+
+A denied, revoked, paused or unreachable peer never stops a local thread. If
+the connection drops after the request is sent, the stop may have reached the
+peer: check the remote thread before retrying.
+
 ### Comparing desktop sidebar counts with hosted MCP
 
 A desktop window renders threads from the computer it runs on and any paired
@@ -253,8 +269,8 @@ intentional sidebar rules:
 
 ## Not in this release
 
-- Remote tools other than `list_projects`, `list_harnesses` and `list_threads`
-  still need a hub or an attached app.
+- Remote tools other than the direct paired calls listed above still need a hub
+  or an attached app.
 - `unread` and `snoozed_until` in `update_thread` need the app.
 
 `search_threads` matches titles and what was said; across projects it follows
