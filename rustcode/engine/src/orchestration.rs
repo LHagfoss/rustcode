@@ -40,6 +40,9 @@ mod direct_message_tests;
 mod direct_projects;
 #[cfg(test)]
 mod direct_projects_tests;
+mod direct_query;
+#[cfg(test)]
+mod direct_query_tests;
 mod direct_read;
 #[cfg(test)]
 mod direct_read_tests;
@@ -192,7 +195,9 @@ pub const V12_TOOL_NAMES: [&str; 1] = [LIST_MACHINES];
 /// Added by version 13: where a thread's work stands, and handing it over.
 pub const V13_TOOL_NAMES: [&str; 2] = [WORKTREE_STATUS, HANDOFF_WORKTREE];
 /// The newest version this engine speaks.
-pub const VERSION: u8 = SIMULATOR_VERSION;
+pub const VERSION: u8 = PAIRED_QUERY_VERSION;
+/// Version 26 lets headless clients name a directly paired machine on `query_data`.
+pub const PAIRED_QUERY_VERSION: u8 = 26;
 /// Version 25 adds `simulator_*` with `machine`: the app forwards a call
 /// naming another paired machine to that machine's engine
 /// (`_rustcode/simulator/call`), so a thread on a Linux server can use the
@@ -277,6 +282,8 @@ pub fn machine_version(name: &str) -> Option<u8> {
         Some(MACHINE_EXEC_VERSION)
     } else if matches!(name, THREAD_USAGE | THREAD_TODOS) {
         Some(FLEET_USAGE_VERSION)
+    } else if name == QUERY_DATA {
+        Some(PAIRED_QUERY_VERSION)
     } else {
         None
     }

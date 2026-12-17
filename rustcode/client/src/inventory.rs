@@ -74,6 +74,19 @@ pub async fn usage(channel: &mut AcpChannel, params: Value) -> Result<Value> {
         .clone())
 }
 
+/// Run a separately authorized read-only data query after the ACP handshake.
+pub async fn query(channel: &mut AcpChannel, params: Value) -> Result<Value> {
+    channel
+        .request(1, "initialize", json!({"protocolVersion": 1}))
+        .await
+        .context("the machine refused the ACP handshake")?;
+    let answer = channel
+        .request(2, "_rustcode/paired/query", params)
+        .await
+        .context("the machine refused the data query")?;
+    Ok(answer.get("result").context("query has no result")?.clone())
+}
+
 /// List every page or return an error. A partial response is never an inventory.
 pub async fn sessions(channel: &mut AcpChannel) -> Result<Vec<Value>> {
     channel

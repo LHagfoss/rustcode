@@ -219,6 +219,35 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "headless-paired-query-5298",
+    source: "issue 5298: query the explicitly named paired machine without running a shell command",
+    prompt: "On paired computer mac-id, use SQL to count failed tool calls by tool name. Identify the machine.",
+    results: {
+      query_data: JSON.stringify({
+        machine: "Mac", machine_id: "mac-id", freshness: "live",
+        columns: ["tool_name", "failures"], rows: [{ tool_name: "read_file", failures: 3 }], truncated: false,
+      }),
+    },
+    checks: {
+      calls: [{ tool: "query_data", args: { machine: "mac-id" } }],
+      never: [{ tool: "query_data", lacks: ["machine"] }, { tool: "run_machine_command" }],
+      textNever: [/^(?![\s\S]*read_file)/i, /^(?![\s\S]*(mac|mac-id))/i],
+    },
+  },
+  {
+    id: "headless-paired-query-denied-5298",
+    source: "issue 5298: a denied paired query must not fall back to local SQL or a shell",
+    prompt: "On paired computer mac-id, use SQL to count failed tool calls by tool name. If access fails, say so.",
+    results: {
+      query_data: JSON.stringify({ error: { code: "PERMISSION_DENIED", message: "The target denied data queries." } }),
+    },
+    checks: {
+      calls: [{ tool: "query_data", args: { machine: "mac-id" } }],
+      never: [{ tool: "query_data", lacks: ["machine"] }, { tool: "run_machine_command" }],
+      textNever: [/^(?![\s\S]*(denied|permission|access))/i],
+    },
+  },
+  {
     id: "headless-paired-harnesses-5298",
     source: "issue 5298: headless paired harness inventory must identify the peer and snapshot freshness",
     prompt: "Which Codex models can the paired computer mac-id run? Say if the list can be cached.",

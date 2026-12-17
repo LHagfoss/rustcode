@@ -272,6 +272,14 @@ async fn acp_stub(config_dir: &Path) -> tokio::task::JoinHandle<()> {
                     "jsonrpc": "2.0", "id": frame["id"],
                     "result": {"group_by":"harness", "since":null, "project":null, "rows":[], "totals":{"turns":0}, "truncated":false, "version":1}
                 }),
+                Some("_rustcode/paired/query") => {
+                    assert_eq!(
+                        frame["params"],
+                        serde_json::json!({"sql":"SELECT 1 AS one", "limit":1})
+                    );
+                    serde_json::json!({"jsonrpc":"2.0", "id":frame["id"],
+                        "result":{"columns":["one"], "rows":[{"one":1}], "truncated":false}})
+                }
                 Some("_rustcode/paired/read_thread") => serde_json::json!({
                     "jsonrpc": "2.0", "id": frame["id"],
                     "result": {"session_id":"remote-thread", "title":"Remote", "status":"idle", "project":"/work", "offset":0, "text":"hello", "complete":true}
@@ -647,6 +655,47 @@ async fn paired_usage_requires_peer_read_and_stops_after_revocation() {
     server.await.unwrap();
     let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
     assert!(session.acp().await.is_err());
+    host.lifecycle.revoke(&machine.device_id).await.unwrap();
+    assert!(connector.connect(&machine, &tokens).await.is_err());
+    host.stop().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn paired_query_requires_its_own_grant_and_stops_after_revocation() {
+    use rustcode::remote_gateway::access::Access as PeerAccess;
+    let host = Host::start().await;
+    let config = tempfile::tempdir().unwrap();
+    let connector = Connector::new(config.path(), ClientKind::Desktop).unwrap();
+    let (machine, tokens, paired) = pair(&host, &connector, config.path()).await;
+    drop(paired);
+    host.lifecycle
+        .set_access(&machine.device_id, PeerAccess::Read)
+        .await
+        .unwrap();
+    host.lifecycle
+        .set_data_queries(&machine.device_id, true)
+        .await
+        .unwrap();
+    let server = acp_stub(host.config_dir()).await;
+    let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
+    let mut channel = session.acp().await.unwrap();
+    let params = serde_json::json!({"sql":"SELECT 1 AS one", "limit":1});
+    let result = rustcode_client::inventory::query(&mut channel, params.clone())
+        .await
+        .unwrap();
+    assert_eq!(result["rows"][0]["one"], 1);
+    host.lifecycle
+        .set_data_queries(&machine.device_id, false)
+        .await
+        .unwrap();
+    let error = channel
+        .request(3, "_rustcode/paired/query", params)
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("refused"));
+    drop(channel);
+    server.await.unwrap();
     host.lifecycle.revoke(&machine.device_id).await.unwrap();
     assert!(connector.connect(&machine, &tokens).await.is_err());
     host.stop().await;
