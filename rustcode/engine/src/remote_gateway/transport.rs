@@ -741,6 +741,7 @@ async fn write(
 fn close_message(code: ErrorCode) -> &'static str {
     match code {
         ErrorCode::Revoked => "this device was revoked on the host",
+        ErrorCode::UnauthorizedAccess => "ACP access is disabled on the host",
         ErrorCode::SlowConsumer => "the device fell too far behind",
         ErrorCode::IdleTimeout => "the connection was idle for too long",
         ErrorCode::FrameTooLarge => "frame is too large",

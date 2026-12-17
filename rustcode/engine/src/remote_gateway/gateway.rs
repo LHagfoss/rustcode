@@ -866,7 +866,7 @@ impl Shared {
         // The same install paired again: its old token is gone, and so is
         // anything still connected with it.
         if let Some(replaced) = enrolled.replaced {
-            close_device(&mut state, &replaced);
+            close_device(&mut state, &replaced, ErrorCode::Revoked);
         }
         let welcome = HandshakeResponse::Paired {
             protocol_version: HANDSHAKE_PROTOCOL_VERSION,
@@ -988,7 +988,7 @@ impl Shared {
                 // with it, and tell the owner. A removal that could not be
                 // written is still refused, and reported as not persisted.
                 let persisted = self.revoke_family(&mut state, devices, device_id);
-                let closed = close_device(&mut state, device_id);
+                let closed = close_device(&mut state, device_id, ErrorCode::Revoked);
                 report_family_revocation(
                     device_id,
                     device_name.as_deref(),
@@ -1289,7 +1289,7 @@ impl Shared {
         let mut devices = state.devices.clone();
         devices.remove(&record.id);
         self.persist(&mut state, devices)?;
-        let closed = close_device(&mut state, &record.id);
+        let closed = close_device(&mut state, &record.id, ErrorCode::Revoked);
         Ok((record, closed))
     }
 
@@ -1332,7 +1332,7 @@ impl Shared {
         let record = devices.set_access(selector, level)?;
         self.persist(&mut state, devices)?;
         if level == super::access::Access::None {
-            close_device(&mut state, &record.id);
+            close_device(&mut state, &record.id, ErrorCode::UnauthorizedAccess);
         } else {
             for live in state.live.values() {
                 if live.device_id == record.id {
@@ -1509,14 +1509,14 @@ fn report_family_revocation(
     );
 }
 
-/// Close every live connection of `device_id` as revoked; how many there were.
-fn close_device(state: &mut State, device_id: &str) -> usize {
+/// Close every live connection of `device_id` with the given reason; how many there were.
+fn close_device(state: &mut State, device_id: &str, reason: ErrorCode) -> usize {
     let mut closed = 0;
     state.live.retain(|_, live| {
         if live.device_id != device_id {
             return true;
         }
-        live.control.close(ErrorCode::Revoked);
+        live.control.close(reason);
         closed += 1;
         false
     });

@@ -352,6 +352,70 @@ async fn revoking_a_live_paired_acp_channel_retains_the_gateway_cause() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn reused_inventory_channel_obeys_a_later_access_downgrade() {
+    use rustcode::remote_gateway::access::Access as PeerAccess;
+    use rustcode_client::reconnect::Cause;
+
+    let host = Host::start().await;
+    let config = tempfile::tempdir().unwrap();
+    let connector = Connector::new(config.path(), ClientKind::Desktop).unwrap();
+    let (machine, tokens, paired) = pair(&host, &connector, config.path()).await;
+    drop(paired);
+    host.lifecycle
+        .set_access(&machine.device_id, PeerAccess::Read)
+        .await
+        .unwrap();
+    let server = acp_stub(host.config_dir()).await;
+    let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
+    let mut channel = session.acp().await.unwrap();
+    channel
+        .request(1, "initialize", serde_json::json!({"protocolVersion":1}))
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        let rows = rustcode_client::inventory::sessions_initialized(&mut channel)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1]["cwd"], "/work/second");
+    }
+    host.lifecycle
+        .set_access(&machine.device_id, PeerAccess::None)
+        .await
+        .unwrap();
+    let error = tokio::time::timeout(WAIT, channel.next())
+        .await
+        .expect("the gateway closes a channel when access is disabled")
+        .unwrap_err();
+    assert_eq!(Cause::of(&error), Cause::NotAllowed);
+    drop(channel);
+    server.await.unwrap();
+    let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
+    let error = session.acp().await.err().expect("access is disabled");
+    assert_eq!(Cause::of(&error), Cause::NotAllowed);
+
+    host.lifecycle
+        .set_access(&machine.device_id, PeerAccess::Read)
+        .await
+        .unwrap();
+    std::fs::remove_file(host.config_dir().join("run/stub.sock")).unwrap();
+    let server = acp_stub(host.config_dir()).await;
+    let (session, _) = connector.connect(&machine, &tokens).await.unwrap();
+    let mut channel = session.acp().await.unwrap();
+    assert_eq!(
+        rustcode_client::inventory::sessions(&mut channel)
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
+    drop(channel);
+    server.await.unwrap();
+    host.stop().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn project_inventory_requires_read_access_and_stops_after_revocation() {
     use rustcode::remote_gateway::access::Access as PeerAccess;
 
