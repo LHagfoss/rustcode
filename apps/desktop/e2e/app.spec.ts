@@ -42,7 +42,7 @@ test("quotes reply text after typing in sidebar search", async ({ page }) => {
   await expect(quote).toBeVisible();
   await page.keyboard.press("Meta+Shift+l");
   await expect(page.getByRole("textbox", { name: "Message" })).toContainText("Done");
-  await reply.selectText();
+  await reply.dblclick({ position: { x: 12, y: 10 } });
   await expect(quote).toBeVisible();
   await search.dispatchEvent("selectionchange", { bubbles: true });
   await expect(quote).toBeHidden();
