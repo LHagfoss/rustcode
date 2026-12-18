@@ -264,18 +264,35 @@ function pasteText(page: Page, text: string) {
   }, text);
 }
 
-function pasteScreenshot(page: Page, name: string) {
-  return page.evaluate(async (name) => {
-    const editor = document.activeElement;
-    if (!editor) throw new Error("No focused field to paste into");
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 32;
-    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((value) => resolve(value!), "image/png"));
-    const clipboardData = new DataTransfer();
-    clipboardData.items.add(new File([blob], name, { type: "image/png" }));
-    editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
-  }, name);
+function pasteScreenshot(page: Page, name: string, itemsOnly = false) {
+  return page.evaluate(
+    async ({ name, itemsOnly }) => {
+      const editor = document.activeElement;
+      if (!editor) throw new Error("No focused field to paste into");
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 32;
+      const blob = await new Promise<Blob>((resolve) =>
+        canvas.toBlob((value) => resolve(value!), "image/png"),
+      );
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(new File([blob], name, { type: "image/png" }));
+      if (itemsOnly) Object.defineProperty(clipboardData, "files", { value: [] });
+      editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+    },
+    { name, itemsOnly },
+  );
 }
+
+test("sends a screenshot exposed only as a clipboard item from the question field", async ({ page }) => {
+  await send(page, "question");
+  const answer = page.getByRole("textbox", { name: "Your own answer" });
+  await answer.click();
+  await pasteScreenshot(page, "example.png", true);
+  await expect(page.getByRole("button", { name: "Remove example.png" })).toBeVisible();
+  await answer.press("Enter");
+  await expect(answer).toHaveCount(0);
+  await expect(page.locator("main")).toContainText("example.png");
+});
 
 const LONG_PASTE = Array.from({ length: 40 }, (_, i) => `pasted line ${i}`).join("\n");
 

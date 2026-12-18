@@ -28,7 +28,8 @@ import {
 import { displayCommand } from "../lib/command";
 import { composerField } from "../lib/composerField";
 import { isImeEvent } from "../lib/ime";
-import { onFileDrop, pickFiles } from "../lib/native";
+import { clipboardImage, onFileDrop, pickFiles } from "../lib/native";
+import { pastedImages } from "../lib/paste";
 import { answerOptions, takesFiles } from "../lib/questionAnswer";
 import type { Attachment } from "../state/compose";
 import { type QuestionDraft, questionDraft, saveQuestionDraft } from "../state/questionDrafts";
@@ -43,6 +44,7 @@ import {
   useApp,
   useMachineOfThread,
 } from "../state/store";
+import { localId } from "../state/thread";
 import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./Attachments";
 import { overQuestionDrop, QUESTION_DROP_ATTR } from "./folderDropTarget";
 import {
@@ -891,10 +893,20 @@ export function QuestionCard({
             value={text}
             onChange={(e) => update((d) => ({ ...d, text: e.target.value }))}
             onPaste={(e) => {
-              const pasted = [...e.clipboardData.files];
-              if (!pasted.length || !files) return;
-              e.preventDefault();
-              fromFiles(pasted);
+              if (!files) return;
+              const data = e.clipboardData;
+              const pasted = data.files.length ? [...data.files] : pastedImages(data);
+              if (pasted.length) {
+                e.preventDefault();
+                fromFiles(pasted);
+              } else if (!data.types.includes("text/plain")) {
+                e.preventDefault();
+                void clipboardImage()
+                  .then((image) => {
+                    if (image && card.current) attach([{ id: localId("image"), kind: "image", ...image }]);
+                  })
+                  .catch((error) => toast(`Could not paste the image: ${String(error)}`, "error"));
+              }
             }}
             onKeyDown={(e) => {
               // Esc leaves the field rather than dismissing the question from inside it.
