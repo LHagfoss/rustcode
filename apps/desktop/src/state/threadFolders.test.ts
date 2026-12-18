@@ -50,3 +50,22 @@ test("inserting beside a visible member keeps hidden members and heading order",
   expect(moved.map((f) => f.ids)).toEqual([["a", "hidden", "c", "b"], ["d"], []]);
   expect(moveGroup(moved, ["one", "two"], "two", 0).map((f) => f.key)).toEqual(["two", "one", "unassigned"]);
 });
+
+test("sorted folders appear at their first member between runs of loose threads", () => {
+  const items = ["first", "a", "middle", "b", "last"].map((id) => ({ id })) as SessionSummary[];
+  const folders = [{ key: "folder-one", label: "One", ids: ["b", "a"] }];
+  const rows = groupSections(folders, items, [], false).active;
+  expect(rows.map((g) => g.items.map((t) => t.id))).toEqual([["first"], ["a", "b"], ["middle", "last"]]);
+  expect(new Set(rows.map((g) => g.runKey ?? g.key)).size).toBe(rows.length);
+  expect(groupSections(folders, items, [], true).active[0]?.key).toBe("folder-one");
+});
+
+test("a folder can be dragged between loose threads in manual order", () => {
+  const items = ["a", "b", "c"].map((id) => ({ id })) as SessionSummary[];
+  const folders = moveGroup([{ key: "one", label: "One", ids: ["c"] }], ["one", "row:a", "row:b"], "one", 1);
+  expect(groupSections(folders, items, [], true).active.map((g) => g.items.map((t) => t.id))).toEqual([
+    ["a"],
+    ["c"],
+    ["b"],
+  ]);
+});

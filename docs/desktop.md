@@ -36,7 +36,7 @@ Sorting keeps groups together and orders their members. The group menu can
 rename, pin or ungroup threads. Pinning one member brings the group's other
 active threads with it. A collapsed group keeps the open thread visible.
 
-The toolbar offers Pin or Unpin and Settle during a drag. Dragging never changes
+In sorted views each folder appears at its first matching thread. In Manual order, drag a heading between loose threads to place it there. Drop an active or pinned thread on **New folder**, type a name and press Enter. Escape cancels. The toolbar also offers Pin or Unpin and Settle during a drag. Dragging never changes
 the working directory. To change it, right-click a thread and choose **Move to
 project**. A destination on another machine shows the machine name.
 **Filter threads → Group by project** switches to project headings. Turn it off
@@ -88,12 +88,12 @@ Several machines (#3202): Settings › **Machines** (a machine is a computer the
 computer's RustCode server and keeps the connection, so one app reaches its
 own threads here and other machines' threads there. The sidebar lists the threads
 that run on this computer; another machine's are left out until they are shown
-here (below). Choose **Show threads from ‹machine›** above the list to include
+here (below). Choose **Filter threads → All threads from → ‹machine›** to include
 that computer while keeping individually hidden threads and folders hidden.
 **Show all projects** clears the current project filter. Across machines the
 filter matches the checkout by path, Git remote or folder name, excluding
 known conflicting remotes. Focusing **Search threads** refreshes connected
-machines. A notice identifies machines whose live list is unavailable.
+machines. The filter menu identifies machines whose live list is unavailable.
 
 It is one flat
 list: every thread sits in the same sections, in the order this

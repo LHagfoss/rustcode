@@ -3,7 +3,7 @@ import type { ProjectGroup } from "./sidebarGroups";
 import { reorder } from "./sidebarOrder";
 import { PREF, readPref, usePref, writePref } from "./sidebarPrefs";
 
-export type Folder = { key: string; label: string; ids: string[] };
+export type Folder = { key: string; label: string; looseBefore?: number; ids: string[] };
 const storage = "rustcode.sidebar.threadFolders";
 const initial: Folder[] = [{ key: "unassigned", label: "Unassigned", ids: [] }];
 export const readFolders = () => readPref(storage, initial);
@@ -74,6 +74,35 @@ export function renameGroup(key: string, name: string) {
   saveFolders(folders.map((f) => (f.key === key ? { ...f, label } : f)));
 }
 
+function inlineFolders(
+  groups: ProjectGroup[],
+  threads: SessionSummary[],
+  folders: Folder[],
+  manual: boolean,
+) {
+  const loose = groups.pop()!;
+  const rank = new Map(threads.map((t, i) => [t.id, i]));
+  const first = (g: ProjectGroup) => (g.items.length ? rank.get(g.items[0]!.id)! : -1);
+  if (!manual) groups.sort((a, b) => first(a) - first(b));
+  const positions = new Map(folders.map((f) => [f.key, f.looseBefore ?? 0]));
+  const rows: ProjectGroup[] = [];
+  let start = 0;
+  function appendLoose(end: number) {
+    if (end > start) rows.push({ ...loose, runKey: `loose-${start}`, items: loose.items.slice(start, end) });
+    start = end;
+  }
+  for (const group of groups) {
+    let end = start;
+    if (manual) end = Math.max(start, Math.min(loose.items.length, positions.get(group.key) ?? 0));
+    else while (end < loose.items.length && rank.get(loose.items[end]!.id)! < first(group)) end++;
+    appendLoose(end);
+    rows.push(group);
+  }
+  appendLoose(loose.items.length);
+  if (!loose.items.length) rows.push(loose);
+  return rows;
+}
+
 export function groupSections(
   folders: Folder[],
   active: SessionSummary[],
@@ -91,12 +120,13 @@ export function groupSections(
   const pinnedFolders = folders.filter((f) => pinGroups.has(f.key));
   const pinnedRows = folderGroups(pinnedFolders, pinnedItems);
   pinnedRows[pinnedRows.length - 1]!.key = "loose-pinned";
+  const activeRows = folderGroups(
+    folders.filter((f) => !pinGroups.has(f.key)),
+    threads,
+    manual,
+  );
   return {
-    active: folderGroups(
-      folders.filter((f) => !pinGroups.has(f.key)),
-      threads,
-      manual,
-    ),
+    active: inlineFolders(activeRows, threads, folders, manual),
     pinned: pinnedRows,
     threads,
     pinnedItems,
@@ -118,5 +148,17 @@ export function dropInGroup(folders: Folder[], key: string, id: string, visible:
 
 export function moveGroup(folders: Folder[], visible: readonly string[], key: string, index: number) {
   const byKey = new Map(folders.map((f) => [f.key, f]));
-  return reorder([...byKey.keys()], visible, key, index).map((k) => byKey.get(k)!);
+  const ordered = visible.filter((id) => id !== key);
+  ordered.splice(index, 0, key);
+  const keys = visible.filter((id) => byKey.has(id));
+  const position = ordered.slice(0, index).filter((id) => byKey.has(id)).length;
+  if (keys.length !== visible.length) {
+    let looseBefore = 0;
+    for (const id of ordered) {
+      const folder = byKey.get(id);
+      if (folder) byKey.set(id, { ...folder, looseBefore });
+      else looseBefore++;
+    }
+  }
+  return reorder([...byKey.keys()], keys, key, position).map((k) => byKey.get(k)!);
 }

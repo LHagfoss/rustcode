@@ -1,4 +1,5 @@
 import { DropdownMenu } from "radix-ui";
+import { lazy, Suspense } from "react";
 import { projectName } from "../acp/types";
 import {
   applySidebarSort,
@@ -12,7 +13,8 @@ import {
 import { toast, useApp } from "../state/store";
 import { ArrowDownUp, Check, ListFilter, X } from "./icons";
 import { cx, MenuContent, menuItem, menuLabel, menuSeparator, Tooltip } from "./primitives";
-import { HiddenThreadItems } from "./SidebarMachineFilter";
+
+const HiddenThreadItems = lazy(() => import("./SidebarMachineFilter"));
 
 export const TOOL_BUTTON =
   "relative inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill data-[state=open]:text-fg";
@@ -138,7 +140,9 @@ export function FilterMenu({ filtering }: { filtering: boolean }) {
           Compact rows
           {check(density === "compact")}
         </DropdownMenu.CheckboxItem>
-        <HiddenThreadItems />
+        <Suspense fallback={null}>
+          <HiddenThreadItems />
+        </Suspense>
         <DropdownMenu.Separator className={menuSeparator} />
         <DropdownMenu.Item
           className={cx(menuItem, "text-fg-muted")}
@@ -153,5 +157,18 @@ export function FilterMenu({ filtering }: { filtering: boolean }) {
         </DropdownMenu.Item>
       </MenuContent>
     </DropdownMenu.Root>
+  );
+}
+
+export function ProjectScope() {
+  const [, setOnlyProject] = usePref(PREF.onlyProject, false);
+  return (
+    <button
+      type="button"
+      className="block max-w-full truncate px-2 py-1 text-left text-accent text-sub hover:underline"
+      onClick={() => setOnlyProject(false)}
+    >
+      Show all projects
+    </button>
   );
 }

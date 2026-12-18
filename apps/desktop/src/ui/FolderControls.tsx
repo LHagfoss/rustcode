@@ -5,7 +5,7 @@ import type { ProjectGroup } from "../state/sidebarGroups";
 import { setPinned, useApp } from "../state/store";
 import { changeFolder, readFolders } from "../state/threadFolders";
 import { Ellipsis, FolderPlus, Pencil, Pin, PinOff } from "./icons";
-import { cx, MenuContent, menuItem, Tooltip } from "./primitives";
+import { MenuContent, menuItem, Tooltip } from "./primitives";
 import { TOOL_BUTTON } from "./SidebarToolbar";
 
 export type GroupRequest = { ids: string[]; group?: ProjectGroup };
@@ -79,20 +79,9 @@ export function FolderControls({ group }: { group?: ProjectGroup }) {
   );
 }
 
-export function LooseThreads({
-  id,
-  divided,
-  children,
-}: {
-  id: string;
-  divided: boolean;
-  children: React.ReactNode;
-}) {
+export function LooseThreads({ id, children }: { id: string; children: React.ReactNode }) {
   return (
-    <div
-      data-project-id={id}
-      className={cx("min-h-8 data-[drop-into]:bg-accent/10", divided && "border-t border-border pt-2")}
-    >
+    <div data-project-id={id} className="min-h-8 rounded-lg data-[drop-into]:bg-accent/10">
       {children}
     </div>
   );
@@ -101,12 +90,17 @@ export function LooseThreads({
 export function ThreadDropActions({ home }: { home?: string }) {
   const active = home?.startsWith("threads");
   const target =
-    "flex h-8 flex-1 items-center justify-center rounded-md text-callout text-fg-muted data-[drop-into]:bg-accent/10";
+    "flex min-h-8 flex-1 items-center justify-center rounded-md text-center text-callout text-fg-muted data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent";
   return (
     <div className="elevated absolute inset-x-3 top-0 z-30 flex gap-1 p-1">
       <div data-project-id={active ? "drop-pin" : "drop-active"} className={target}>
         {active ? "Pin" : home?.startsWith("pinned") ? "Unpin" : "Return to active"}
       </div>
+      {(active || home?.startsWith("pinned")) && (
+        <div data-project-id="drop-new-folder" className={target}>
+          New folder
+        </div>
+      )}
       {home !== "settled" && (
         <div data-project-id="drop-settled" className={target}>
           Settle
