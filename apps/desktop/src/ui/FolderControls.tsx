@@ -1,9 +1,10 @@
 import { DropdownMenu } from "radix-ui";
 import { lazy, Suspense } from "react";
 import { create } from "zustand";
+import { pickFolder } from "../lib/native";
 import type { ProjectGroup } from "../state/sidebarGroups";
 import { setPinned, useApp } from "../state/store";
-import { changeFolder, readFolders } from "../state/threadFolders";
+import { changeFolder, readFolders, saveFolders, useFolders } from "../state/threadFolders";
 import { Ellipsis, FolderPlus, Pencil, Pin, PinOff } from "./icons";
 import { MenuContent, menuItem, Tooltip } from "./primitives";
 import { TOOL_BUTTON } from "./SidebarToolbar";
@@ -27,13 +28,14 @@ export function GroupDialog() {
 }
 
 export function FolderControls({ group }: { group?: ProjectGroup }) {
+  const cwd = useFolders().find((f) => f.key === group?.key)?.defaultCwd;
   const pinned = useApp((s) => group?.items.some((t) => s.pinned.includes(t.id)));
   if (!group)
     return (
-      <Tooltip label="New folder">
+      <Tooltip label="New group">
         <button
           type="button"
-          aria-label="New folder"
+          aria-label="New group"
           className={TOOL_BUTTON}
           onClick={() => openGroupEditor([])}
         >
@@ -41,6 +43,9 @@ export function FolderControls({ group }: { group?: ProjectGroup }) {
         </button>
       </Tooltip>
     );
+  function setDefault(defaultCwd?: string) {
+    saveFolders(readFolders().map((f) => (f.key === group?.key ? { ...f, defaultCwd } : f)));
+  }
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -49,6 +54,22 @@ export function FolderControls({ group }: { group?: ProjectGroup }) {
         </button>
       </DropdownMenu.Trigger>
       <MenuContent align="end">
+        <DropdownMenu.Item
+          className={menuItem}
+          onSelect={async () => {
+            const picked = await pickFolder(cwd ?? useApp.getState().defaultCwd);
+            if (picked) setDefault(picked);
+          }}
+        >
+          {cwd ? "Change default directory…" : "Set default directory…"}
+        </DropdownMenu.Item>
+        {cwd && (
+          <DropdownMenu.Item className={menuItem} onSelect={() => setDefault()}>
+            <span className="max-w-56 truncate" title={cwd}>
+              Clear default directory ({cwd})
+            </span>
+          </DropdownMenu.Item>
+        )}
         {!!group.items.length && (
           <DropdownMenu.Item
             className={menuItem}
@@ -72,16 +93,25 @@ export function FolderControls({ group }: { group?: ProjectGroup }) {
           Rename group…
         </DropdownMenu.Item>
         <DropdownMenu.Item className={menuItem} onSelect={() => changeFolder("delete", group.label)}>
-          {group.items.length ? "Ungroup threads" : "Delete folder"}
+          {group.items.length ? "Ungroup threads" : "Delete group"}
         </DropdownMenu.Item>
       </MenuContent>
     </DropdownMenu.Root>
   );
 }
 
-export function LooseThreads({ id, children }: { id: string; children: React.ReactNode }) {
+export function LooseThreads({
+  id,
+  children,
+  mixed,
+}: {
+  mixed?: boolean;
+  id: string;
+  children: React.ReactNode;
+}) {
   return (
     <div data-project-id={id} className="min-h-8 rounded-lg data-[drop-into]:bg-accent/10">
+      {mixed && <div className="px-2 py-1 text-caption text-fg-muted">Loose threads</div>}
       {children}
     </div>
   );
@@ -98,7 +128,7 @@ export function ThreadDropActions({ home }: { home?: string }) {
       </div>
       {(active || home?.startsWith("pinned")) && (
         <div data-project-id="drop-new-folder" className={target}>
-          New folder
+          New group
         </div>
       )}
       {home !== "settled" && (

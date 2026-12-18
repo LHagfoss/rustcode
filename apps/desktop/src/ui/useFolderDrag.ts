@@ -2,7 +2,15 @@ import type { ProjectGroup } from "../state/sidebarGroups";
 import { reorder, type SidebarOrder } from "../state/sidebarOrder";
 import { useSidebarSort } from "../state/sidebarPrefs";
 import { setPinned, setSectionOrder, settleThreads, snoozeThread, unsettleThreads } from "../state/store";
-import { dropInGroup, fileThreads, moveGroup, readFolders, saveFolders } from "../state/threadFolders";
+import {
+  dropInGroup,
+  fileThreads,
+  folderOrderKey,
+  isProjectKey,
+  moveGroup,
+  readFolders,
+  saveFolders,
+} from "../state/threadFolders";
 import { openGroupEditor } from "./FolderControls";
 import { type DragHome, useThreadDrag } from "./sidebarDrag";
 
@@ -24,10 +32,10 @@ export function useFolderDrag(
   layout: SidebarOrder,
 ) {
   const [sort] = useSidebarSort();
-  const custom = mode === "folders";
+
   function orderRows(key: string, ids: string[]) {
-    if (custom && key.includes(":") && key !== "pinned:loose-pinned")
-      saveFolders(fileThreads(readFolders(), key.slice(key.indexOf(":") + 1), ids));
+    const folder = folderOrderKey(key);
+    if (folder) saveFolders(fileThreads(readFolders(), folder, ids, 0, []));
     else setSectionOrder(key === "pinned:loose-pinned" ? "pinned" : key, ids);
   }
   const drag = useThreadDrag({
@@ -35,34 +43,34 @@ export function useFolderDrag(
     homeOf: (id) => homes.get(id),
     enabled: !searched,
     drop: (home, id, index) =>
-      orderRows(home.key, reorder(custom ? home.ids : (layout[home.key] ?? []), home.ids, id, index)),
-    dropInto:
-      mode !== "projects"
-        ? (id, key, index) => {
-            const home = homes.get(id)?.key;
-            if (key === "drop-new-folder") return openGroupEditor([id]);
-            if (key === "drop-settled") return void settleThreads([id]);
-            if (home === "settled") unsettleThreads([id], { quiet: true });
-            if (home === "snoozed") void snoozeThread(id, null);
-            if (key === "drop-pin" || key === "drop-active") {
-              setPinned([id], key === "drop-pin");
-              return;
-            }
-            if (home === "settled" || home === "snoozed") return;
-            const section = sections.find((s) => s.projects?.some((p) => p.key === key));
-            const group = dragGroups(section?.projects ?? []).find((p) => p.key === key);
-            if (!section || !group) return;
-            const visible = group.items.map((t) => t.id);
-            if (key === "loose-pinned") {
-              saveFolders(fileThreads(readFolders(), "unassigned", [id]));
-              setSectionOrder("pinned", reorder(layout.pinned ?? [], visible, id, index));
-            } else {
-              saveFolders(dropInGroup(readFolders(), key, id, visible, index));
-            }
-            const wasPinned = homes.get(id)?.key.startsWith("pinned");
-            if (wasPinned !== (section.id === "pinned")) setPinned([id], section.id === "pinned");
-          }
-        : undefined,
+      orderRows(
+        home.key,
+        reorder(folderOrderKey(home.key) ? home.ids : (layout[home.key] ?? []), home.ids, id, index),
+      ),
+    dropInto: (id, key, index) => {
+      const home = homes.get(id)?.key;
+      if (key === "drop-new-folder") return openGroupEditor([id]);
+      if (key === "drop-settled") return void settleThreads([id]);
+      if (home === "settled") unsettleThreads([id], { quiet: true });
+      if (home === "snoozed") void snoozeThread(id, null);
+      if (key === "drop-pin" || key === "drop-active") {
+        setPinned([id], key === "drop-pin");
+        return;
+      }
+      if (home === "settled" || home === "snoozed") return;
+      const section = sections.find((s) => s.projects?.some((p) => p.key === key));
+      const group = dragGroups(section?.projects ?? []).find((p) => p.key === key);
+      if (!section || !group) return;
+      const visible = group.items.map((t) => t.id);
+      if (key === "loose-pinned") {
+        saveFolders(fileThreads(readFolders(), "unassigned", [id]));
+        setSectionOrder("pinned", reorder(layout.pinned ?? [], visible, id, index));
+      } else {
+        saveFolders(dropInGroup(readFolders(), key, id, visible, index));
+      }
+      const wasPinned = homes.get(id)?.key.startsWith("pinned");
+      if (wasPinned !== (section.id === "pinned")) setPinned([id], section.id === "pinned");
+    },
   });
   const projectDrag = useThreadDrag({
     list,
@@ -70,19 +78,22 @@ export function useFolderDrag(
     handleSelector: "[data-project-handle]",
     homeOf: (key) => {
       const section = sections.find((s) => s.projects?.some((p) => p.key === key));
+      const project = isProjectKey(key);
       const ids =
-        section?.projects?.flatMap((p) =>
-          p.key === "unassigned"
-            ? p.items.map((t) => `row:${t.id}`)
-            : p.key === "loose-pinned"
-              ? []
-              : [p.key],
-        ) ?? [];
-      return { key: "projects", ids, fixed: custom && section?.id === "threads" && sort !== "manual" };
+        section?.projects
+          ?.filter((p) => project === isProjectKey(p.key) && !(mode === "projects" && p.key === "unassigned"))
+          .flatMap((p) =>
+            p.key === "unassigned"
+              ? p.items.map((t) => `row:${t.id}`)
+              : p.key === "loose-pinned"
+                ? []
+                : [p.key],
+          ) ?? [];
+      return { key: "projects", ids, fixed: !project && section?.id === "threads" && sort !== "manual" };
     },
     enabled: !searched,
     drop: (home, id, index) =>
-      custom
+      !isProjectKey(id)
         ? saveFolders(moveGroup(readFolders(), home.ids, id, index))
         : setSectionOrder(home.key, reorder(layout[home.key] ?? [], home.ids, id, index)),
   });

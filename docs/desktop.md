@@ -23,15 +23,15 @@ the SwiftUI app had are not ported yet; see [Not yet ported](desktop/release.md#
 - [Performance](desktop/performance.md) — browser/native frame-rate harnesses, budgets and [Native frame rate](desktop/performance.md#native-frame-rate)
 - [Release and remaining ports](desktop/release.md) — sidecar bundling, signing, notarization, [Updater](desktop/release.md#updater) and [Not yet ported](desktop/release.md#not-yet-ported)
 
-## Custom thread folders
+## Thread groups and projects
 
 Right-click one or more threads and choose **Add to group** to create or join a
-group. **New folder** beside Search creates an empty one. Groups live on this
+group. **New group** beside Search creates an empty one. Groups live on this
 desktop and can include threads from different projects and machines.
 
 When the agent first names a new desktop thread, the desktop checks its opening
 preview and title for a folder name as whole words, ignoring case. If exactly
-one custom folder matches, the thread joins it. Otherwise it stays loose.
+one group matches, the thread joins it. Otherwise it stays loose.
 Explicit placement wins, and grouping by project disables automatic filing.
 
 Drag a thread under a heading or between its members. The insertion line shows
@@ -39,13 +39,21 @@ where it will land in Manual order. Drag it into the loose list or choose
 **Remove from group** to take it out. Drag a heading to reorder the whole group.
 Sorting keeps groups together and orders their members. The group menu can
 rename, pin or ungroup threads. Pinning one member brings the group's other
-active threads with it. A collapsed group keeps the open thread visible.
+active threads with it. Collapsing a group or project hides every row and leaves the conversation open.
 
-In sorted views each folder appears at its first matching thread. In Manual order, drag a heading between loose threads to place it there. Drop an active or pinned thread on **New folder**, type a name and press Enter. Escape cancels. The toolbar also offers Pin or Unpin and Settle during a drag. Dragging never changes
+With project grouping off, each group in a sorted view appears at its first matching thread. In Manual order, drag a heading between loose threads to place it there. Drop an active or pinned thread on **New group**, type a name and press Enter. Escape cancels. The toolbar also offers Pin or Unpin and Settle during a drag. Dragging never changes
 the working directory. To change it, right-click a thread and choose **Move to
 project**. A destination on another machine shows the machine name.
-**Filter threads → Group by project** switches to project headings. Turn it off
-or create a group to return to your own groups.
+**Filter threads → Group by project** keeps your groups above the automatic
+project headings. Each thread appears once. Right-click a thread and choose
+**Keep loose** to list it below the projects or **Show under project** to
+return it to its project. Turning off project grouping keeps your groups.
+
+The **+** on a project starts a thread in its local directory. The **+** on a
+group files the new thread there and uses the current working directory and
+machine. Choose **Set default directory…** from the group menu to start its
+threads in a specific local directory. Clear the default to follow the
+current thread again.
 
 Agents connected to this desktop can use `organize_threads` with `folder_action` set to
 `list`, `create`, `reorder`, `move` or `delete`. Give the `folder` name except for list,

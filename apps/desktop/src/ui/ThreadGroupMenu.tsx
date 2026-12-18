@@ -1,8 +1,9 @@
 import type { ContextMenu, DropdownMenu } from "radix-ui";
 import type { SessionSummary } from "../acp/types";
 import { byProjectName, projectDrop, sidebarProjects } from "../state/sidebarGroups";
+import { PREF, usePref } from "../state/sidebarPrefs";
 import { moveThread, moveThreadToMachine, useApp } from "../state/store";
-import { changeFolder, useFolders } from "../state/threadFolders";
+import { changeFolder, showUnderProject, useFolders } from "../state/threadFolders";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { openGroupEditor } from "./FolderControls";
 import { ChevronRight, Folder, FolderOpen, FolderPlus } from "./icons";
@@ -12,7 +13,9 @@ import { RowMachine } from "./SidebarRowLayout";
 type MenuProps = { Menu: typeof ContextMenu | typeof DropdownMenu };
 export function ThreadGroupMenu({ Menu, ids, onClear }: MenuProps & { ids: string[]; onClear?: () => void }) {
   const folders = useFolders();
+  const [mixed] = usePref(PREF.groupByProject, false);
   const groups = folders.filter((f) => f.key !== "unassigned").sort((a, b) => a.label.localeCompare(b.label));
+  const loose = folders.find((f) => f.key === "unassigned")?.looseIds ?? [];
   const grouped = groups.some((f) => ids.some((id) => f.ids.includes(id)));
   const move = (label: string) => {
     changeFolder("move", label, ids);
@@ -52,10 +55,21 @@ export function ThreadGroupMenu({ Menu, ids, onClear }: MenuProps & { ids: strin
           </Menu.SubContent>
         </Menu.Portal>
       </Menu.Sub>
-      {grouped && (
+      {mixed && (grouped || ids.some((id) => loose.includes(id))) && (
+        <Menu.Item
+          className={menuItem}
+          onSelect={() => {
+            showUnderProject(ids);
+            onClear?.();
+          }}
+        >
+          Show under project
+        </Menu.Item>
+      )}
+      {(grouped || (mixed && ids.some((id) => !loose.includes(id)))) && (
         <Menu.Item className={menuItem} onSelect={() => move("Unassigned")}>
           <FolderOpen size={13} />
-          Remove from group
+          {mixed ? "Keep loose" : "Remove from group"}
         </Menu.Item>
       )}
     </>

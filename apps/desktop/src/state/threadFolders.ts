@@ -1,9 +1,16 @@
 import type { SessionSummary } from "../acp/types";
-import type { ProjectGroup } from "./sidebarGroups";
+import { type ProjectGroup, sidebarProjects } from "./sidebarGroups";
 import { reorder } from "./sidebarOrder";
 import { PREF, readPref, usePref, writePref } from "./sidebarPrefs";
 
-export type Folder = { key: string; label: string; looseBefore?: number; ids: string[] };
+export type Folder = {
+  key: string;
+  label: string;
+  defaultCwd?: string;
+  looseIds?: string[];
+  looseBefore?: number;
+  ids: string[];
+};
 const storage = "rustcode.sidebar.threadFolders";
 const initial: Folder[] = [{ key: "unassigned", label: "Unassigned", ids: [] }];
 export const readFolders = () => readPref(storage, initial);
@@ -28,13 +35,17 @@ export function folderGroups(folders: Folder[], items: SessionSummary[], manual 
   }
   return groups;
 }
-export function fileThreads(folders: Folder[], key: string, ids: string[], index = 0) {
+export function fileThreads(folders: Folder[], key: string, ids: string[], index = 0, keepLoose = ids) {
   if (!folders.some((f) => f.key === key)) return folders;
   const moved = new Set(ids);
   return folders.map((f) => {
     const rest = f.ids.filter((id) => !moved.has(id));
     if (f.key === key) rest.splice(index, 0, ...moved);
-    return { ...f, ids: rest };
+    if (f.key !== "unassigned") return { ...f, ids: rest };
+    const loose = new Set(f.looseIds);
+    if (key === f.key) for (const id of keepLoose) loose.add(id);
+    else for (const id of moved) loose.delete(id);
+    return { ...f, ids: rest, looseIds: [...loose] };
   });
 }
 export function saveFolders(folders: Folder[]) {
@@ -46,7 +57,7 @@ export function changeFolder(action: string, name: string, ids: string[] = [], p
   const folder = folders.find((f) => f.label.toLowerCase() === label.toLowerCase());
   let next = folders.filter((f) => f !== folder);
   if (action === "create") {
-    if (!label || label.length > 80 || folder) return "Choose a unique folder name of 1–80 characters.";
+    if (!label || label.length > 80 || folder) return "Choose a unique group name of 1–80 characters.";
     const key = `folder-${crypto.randomUUID()}`;
     next.splice(position - 1, 0, { key, label, ids: [] });
     next = fileThreads(next, key, ids);
@@ -59,7 +70,6 @@ export function changeFolder(action: string, name: string, ids: string[] = [], p
     else if (action !== "delete" || folder.key === "unassigned") return "Cannot delete Unassigned.";
   }
   saveFolders(next);
-  writePref(PREF.groupByProject, false);
 }
 
 function inlineFolders(
@@ -124,7 +134,7 @@ export function dropInGroup(folders: Folder[], key: string, id: string, visible:
   if (key === "unassigned") {
     const ids = visible.filter((x) => x !== id);
     ids.splice(index, 0, id);
-    return fileThreads(folders, key, ids);
+    return fileThreads(folders, key, ids, 0, [id]);
   }
   const before = visible[index];
   const at = before ? target.ids.indexOf(before) : target.ids.length;
@@ -154,4 +164,36 @@ export function awaitFolderMatch(id: string, preview: string) {
   if (readPref(PREF.groupByProject, false) || !readFolders().some((f) => f.key !== "unassigned")) return;
   if (awaitingTitle.size >= 256) awaitingTitle.delete(awaitingTitle.keys().next().value!);
   awaitingTitle.set(id, preview);
+}
+
+export function folderOrderKey(key: string) {
+  const part = key.slice(key.indexOf(":") + 1);
+  return key.includes(":") && !isProjectKey(part) && part !== "loose-pinned" ? part : undefined;
+}
+
+export function isProjectKey(key: string) {
+  return key.startsWith("name:") || key === "no-folder:";
+}
+
+export function projectRows(rows: ProjectGroup[], folders: Folder[]) {
+  const loose = new Set(folders.find((f) => f.key === "unassigned")?.looseIds);
+  const items = rows.filter((g) => g.key === "unassigned").flatMap((g) => g.items);
+  const projects = sidebarProjects(items.filter((t) => !loose.has(t.id) && (t.worktree?.repo || t.cwd)));
+  const others = items.filter((t) => loose.has(t.id) || !(t.worktree?.repo || t.cwd));
+  return {
+    groups: rows.filter((g) => g.key !== "unassigned"),
+    projects,
+    loose: { key: "unassigned", label: "Loose threads", items: others },
+  };
+}
+
+export function showUnderProject(ids: string[]) {
+  const moving = new Set(ids);
+  saveFolders(
+    readFolders().map((f) => ({
+      ...f,
+      ids: f.ids.filter((id) => !moving.has(id)),
+      looseIds: f.looseIds?.filter((id) => !moving.has(id)),
+    })),
+  );
 }

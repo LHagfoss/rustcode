@@ -56,8 +56,8 @@ test("keeps full cards in project groups and files them independently of sort an
   await expect(row.getByText("rustcode", { exact: true })).toBeVisible();
   await expect(row.getByText("This Mac")).toBeVisible();
 
-  await page.getByRole("button", { name: "New folder", exact: true }).click();
-  const field = page.getByRole("textbox", { name: "Folder name" });
+  await page.getByRole("button", { name: "New group", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Group name" });
   await field.fill("Launch");
   await field.press("Enter");
   const folder = page.locator('[data-project-id^="folder-"]').filter({ hasText: "Launch" });
@@ -68,6 +68,15 @@ test("keeps full cards in project groups and files them independently of sort an
   await expect(folder.getByText("rustcode", { exact: true })).toBeVisible();
   await page.reload();
   await expect(folder.getByText(title)).toBeVisible();
+  const project = page.locator('[data-project-id="name:rustcode"]');
+  await expect(project).toBeVisible();
+  await expect(row).toHaveCount(1);
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Keep loose" }).click();
+  await expect(page.locator('[data-project-id="unassigned"]').getByText(title)).toBeVisible();
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Show under project" }).click();
+  await expect(project.getByText(title)).toBeVisible();
 });
 
 test("moves a workspace only through the explicit project menu", async ({ page }) => {
@@ -90,7 +99,7 @@ test("groups selected threads, inserts at the drop position and moves the group 
   await second.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Add to group" }).hover();
   await page.getByRole("menuitem", { name: "New group…" }).click();
-  const field = page.getByRole("textbox", { name: "Folder name" });
+  const field = page.getByRole("textbox", { name: "Group name" });
   await field.fill("Launch");
   await field.press("Enter");
   const group = page.locator('[data-project-id^="folder-"]').filter({ hasText: "Launch" });
@@ -102,8 +111,11 @@ test("groups selected threads, inserts at the drop position and moves the group 
   await third.click();
   const heading = group.locator("[data-project-handle]");
   await heading.click();
-  await expect(rows).toHaveCount(1);
-  await expect(third).toBeVisible();
+  await expect(rows).toHaveCount(0);
+  await expect(heading).toHaveAccessibleDescription("Contains the open thread");
+  await expect(
+    page.getByRole("main").getByRole("heading", { name: "Give the settings panel a search field" }),
+  ).toBeVisible();
   await heading.click();
   await expect(rows).toHaveCount(3);
   const openActions = async (label: string) => {

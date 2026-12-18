@@ -69,7 +69,6 @@ import {
   rowActionRoom,
   STATUS_TINT,
 } from "./SidebarRowLayout";
-import { ThreadMenuItems } from "./SidebarThreadMenu";
 import {
   nestInset,
   rowTitleTint,
@@ -78,6 +77,7 @@ import {
   SIDEBAR_ROW_RADIUS,
 } from "./sidebarRowStyle";
 import { ThreadHoverCard } from "./ThreadHoverCard";
+import { ThreadMenuItems } from "./ThreadMenuItems";
 
 /** A row's element wherever it is drawn: the list, a project's group, the settled shelf. */
 function rowElement(id: string): HTMLElement | null {

@@ -36,7 +36,7 @@ import {
   subscribePulls,
 } from "../state/pulls";
 import { pendingSummary, setupInProgress } from "../state/setup";
-import { byProjectName, type ProjectGroup, sidebarProjects } from "../state/sidebarGroups";
+import { byProjectName, type ProjectGroup } from "../state/sidebarGroups";
 import { hideFolderHere, useShownThreads } from "../state/sidebarHidden";
 import { applyOrder, moveBy, rememberOrder, type SidebarOrder, sectionOrderKey } from "../state/sidebarOrder";
 import {
@@ -94,7 +94,7 @@ import {
 } from "../state/store";
 import { isRunning, sidebarIdle } from "../state/thread";
 import { rememberSidebarOrder } from "../state/threadActions";
-import { groupSections, useFolders } from "../state/threadFolders";
+import { folderOrderKey, groupSections, isProjectKey, projectRows, useFolders } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { projectMovingFolders, useMovingMachineFolders } from "../state/threadMoveMachine";
 import { startNewThread, startNewThreadFromContext } from "../state/threadOpen";
@@ -340,7 +340,7 @@ export function Sidebar() {
   // The view options are changed from ⌘K (ui/CommandPalette.tsx), so they are shared, not local.
   const folders = useFolders();
   const [byProject] = usePref(PREF.groupByProject, false);
-  const custom = !byProject && folders.some((folder) => folder.key !== "unassigned");
+  const custom = folders.some((folder) => folder.key !== "unassigned");
   // Running work leads the one Threads list, or folds into a shelf at its foot with the preference
   // off: the layout the sidebar had before it put running work first (state/sidebarRows.ts
   // `SidebarLayout`).
@@ -649,33 +649,28 @@ export function Sidebar() {
         ),
       ];
     };
-    // The threads by project, whenever the preference is on, including a single project.
-    const grouped = sidebarProjects(active);
-    let projects: ProjectGroup[] | undefined;
-    if (byProject && grouped.length > 0) {
-      projects = grouped;
-      for (const project of projects) {
-        if (project.project) project.label = projectLabel(project.project);
-        project.items = arranged("threads", project.items, project.key);
-      }
-      const named = byProjectName(projects).map((p) => ({ ...p, id: p.key }));
-      seenOrder.projects = named.map((p) => p.id);
-      projects = applyOrder(named, layout.projects);
-    }
     const all: Section[] = sectionsOf(layoutMode).map((id) => ({
       id,
       label: LABELS[id],
       items: arranged(id, placed[id]),
-      projects: id === "threads" ? projects : undefined,
     }));
-    if (custom) {
+    if (custom || byProject) {
       const threads = all.find((g) => g.id === "threads")!;
       const pinned = all.find((g) => g.id === "pinned")!;
       const groups = groupSections(folders, threads.items, pinned.items, sort === "manual");
-      threads.projects = groups.active;
+      if (byProject) {
+        const { groups: manual, projects, loose } = projectRows(groups.active, folders);
+        for (const project of projects) {
+          if (project.project) project.label = projectLabel(project.project);
+          project.items = arranged("threads", project.items, project.key);
+        }
+        const named = byProjectName(projects).map((p) => ({ ...p, id: p.key }));
+        seenOrder.projects = named.map((p) => p.id);
+        threads.projects = [...manual, ...applyOrder(named, layout.projects), loose];
+      } else threads.projects = groups.active;
       threads.items = groups.threads;
       pinned.items = groups.pinnedItems;
-      pinned.projects = groups.pinned;
+      if (custom) pinned.projects = groups.pinned;
     }
     for (const g of all) {
       // A Snoozed shelf advertises nothing: what its rows did while asleep is not news
@@ -796,12 +791,7 @@ export function Sidebar() {
   const moveRow = (id: string, delta: number) => {
     const home = homes.get(id);
     if (!home || home.fixed) return;
-    const next = moveBy(
-      custom && home.key.includes(":") ? home.ids : (layout[home.key] ?? []),
-      home.ids,
-      id,
-      delta,
-    );
+    const next = moveBy(folderOrderKey(home.key) ? home.ids : (layout[home.key] ?? []), home.ids, id, delta);
     if (next) orderRows(home.key, next);
   };
 
@@ -869,7 +859,6 @@ export function Sidebar() {
     return out;
   }, [childrenByParent, filtered, infos, links, machines, parentOf]);
 
-  const keptMember = custom && !pageOpen ? (openRoot ?? selectedId) : null;
   const order = useMemo<OrderSection[]>(() => {
     if (searched) return [{ id: "search", rows: searched.map((s) => ({ id: s.id })) }];
     // A row's nested rows come next: ↑ ↓ and the tab stop reach them, because the list draws them.
@@ -887,9 +876,7 @@ export function Sidebar() {
             id: section.id,
             groups: section.projects.map((p) => ({
               key: p.key,
-              rows: toOrder(
-                folded.includes(`project:${p.key}`) ? p.items.filter((t) => t.id === keptMember) : p.items,
-              ),
+              rows: folded.includes(`project:${p.key}`) ? [] : toOrder(p.items),
             })),
           }
         : {
@@ -897,7 +884,7 @@ export function Sidebar() {
             rows: toOrder(drawnRows(section)),
           },
     );
-  }, [searched, branchesUnder, folded, sections, drawnRows, keptMember]);
+  }, [searched, branchesUnder, folded, sections, drawnRows]);
   const orderIds = useMemo(() => visibleRows(order), [order]);
 
   // The row the keyboard is on: where it was left, else the open thread, else the first row. A
@@ -1254,7 +1241,7 @@ export function Sidebar() {
               />
             )}
             <GroupDialog />
-            {drag.draggedId && !byProject && <ThreadDropActions home={homes.get(drag.draggedId)?.key} />}
+            {drag.draggedId && <ThreadDropActions home={homes.get(drag.draggedId)?.key} />}
             <nav
               ref={list}
               data-focus-default
@@ -1324,16 +1311,21 @@ export function Sidebar() {
                           )}
                           <div className={cx(shelf && open && "pt-1 pb-2")}>
                             {section.projects
-                              ? section.projects.map((p) => {
-                                  if (custom && (p.key === "unassigned" || p.key === "loose-pinned")) {
+                              ? section.projects.map((p, index, list) => {
+                                  if (p.key === "unassigned" || p.key === "loose-pinned") {
                                     return (
-                                      <LooseThreads key={p.runKey ?? p.key} id={p.key}>
+                                      <LooseThreads
+                                        mixed={byProject && p.key === "unassigned"}
+                                        key={p.runKey ?? p.key}
+                                        id={p.key}
+                                      >
                                         {rows(p.items)}
                                       </LooseThreads>
                                     );
                                   }
                                   const projectOpen = isOpen(`project:${p.key}`);
-                                  const onNew = custom
+                                  const manual = !isProjectKey(p.key);
+                                  const onNew = manual
                                     ? () => startNewThreadFromContext(p.key)
                                     : p.project
                                       ? () => startNewThread(p.project)
@@ -1343,13 +1335,21 @@ export function Sidebar() {
                                       key={p.key}
                                       data-project-id={p.key}
                                       className={cx(
-                                        !custom && "mb-3",
+                                        !manual && "mb-3",
                                         "relative rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed",
                                       )}
                                     >
+                                      {byProject &&
+                                        custom &&
+                                        section.id === "threads" &&
+                                        (index === 0 || (!manual && !isProjectKey(list[index - 1]!.key))) && (
+                                          <div className="px-2 py-1 text-caption text-fg-muted">
+                                            {manual ? "Groups" : "Projects"}
+                                          </div>
+                                        )}
                                       <ProjectHeader
                                         label={p.label}
-                                        menu={custom && <FolderControls group={p} />}
+                                        menu={manual && <FolderControls group={p} />}
                                         count={p.items.length}
                                         pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
                                         hidden={
@@ -1370,20 +1370,12 @@ export function Sidebar() {
                                         onNew={onNew}
                                         hiddenHere={hiddenFolders.includes(p.key)}
                                         onHide={
-                                          custom ? undefined : (hide) => hideFolderHere(p.key, p.label, hide)
+                                          manual ? undefined : (hide) => hideFolderHere(p.key, p.label, hide)
                                         }
                                         dragging={projectDrag.draggedId === p.key}
                                       />
-                                      <Fold
-                                        open={projectOpen || p.items.some((t) => t.id === keptMember)}
-                                        className="pt-1"
-                                      >
-                                        {rows(
-                                          projectOpen || !custom
-                                            ? p.items
-                                            : p.items.filter((t) => t.id === keptMember),
-                                          { inProject: !custom },
-                                        )}
+                                      <Fold open={projectOpen} className="pt-1">
+                                        {rows(p.items, { inProject: !manual })}
                                       </Fold>
                                     </div>
                                   );

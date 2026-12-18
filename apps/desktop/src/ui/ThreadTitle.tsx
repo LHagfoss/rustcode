@@ -5,7 +5,7 @@ import type { ThreadState } from "../state/thread";
 import { renameThread } from "../state/threadActions";
 import { ChevronDown } from "./icons";
 import { cx, MenuContent, titleFieldClass } from "./primitives";
-import { ThreadMenuItems } from "./SidebarThreadMenu";
+import { ThreadMenuItems } from "./ThreadMenuItems";
 
 /**
  * The chat header's thread title, the last crumb after the project. It opens the thread's menu

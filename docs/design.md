@@ -859,8 +859,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   its own clear button, and the menu button carries an accent dot while
   anything differs from the default. Title is the default sort, so rows stay put
   while threads work and finish; Activity is the only one that moves rows as
-  turns start and end. Project folders (Group by project) are always A–Z by
-  name, whatever the sort. Threads settle after 3 idle days
+  turns start and end. With Group by project on, manual groups come first,
+  followed by projects and loose threads. Projects start in alphabetical order.
+  Collapsing either kind of heading hides all its rows, including the open thread. Threads settle after 3 idle days
   unless Settings › Appearance › Settle idle threads says otherwise (Never, 1,
   3, 7 or 14 days). The foot carries no buttons: **Settings** lives in the
   title row. ⌘K finds threads too and holds every one of these options, plus

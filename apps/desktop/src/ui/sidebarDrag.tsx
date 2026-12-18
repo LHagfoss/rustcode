@@ -180,6 +180,7 @@ export function useThreadDrag({
       if (!opts.current.dropInto) return undefined;
       const under = document.elementsFromPoint(p.lastX, p.lastY).find((el) => !p.el.contains(el));
       const zone = under?.closest<HTMLElement>(`[${DROP_ZONE_ATTR}]`) ?? undefined;
+      if (zone?.dataset.projectId?.startsWith("name:")) return undefined;
       if (zone) return zone.getAttribute(DROP_ZONE_ATTR) !== p.homeZone ? zone : undefined;
       const listEl = opts.current.list.current;
       const loose = listEl?.querySelector<HTMLElement>('[data-project-id="unassigned"]');
