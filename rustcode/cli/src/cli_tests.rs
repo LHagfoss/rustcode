@@ -209,12 +209,29 @@ fn parses_theme_commands() {
 
 #[test]
 fn parses_doctor_with_fix_flag() {
+    let json = Cli::try_parse_from(["rc", "doctor", "--json"]).unwrap();
+    assert!(matches!(
+        json.command,
+        Some(Commands::Doctor {
+            fix: false,
+            json: true
+        })
+    ));
     let cli = Cli::try_parse_from(["rustcode", "doctor"]).unwrap();
-    assert!(matches!(cli.command, Some(Commands::Doctor { fix: false })));
+    assert!(matches!(
+        cli.command,
+        Some(Commands::Doctor {
+            fix: false,
+            json: false
+        })
+    ));
     let cli_fix = Cli::try_parse_from(["rustcode", "doctor", "--fix"]).unwrap();
     assert!(matches!(
         cli_fix.command,
-        Some(Commands::Doctor { fix: true })
+        Some(Commands::Doctor {
+            fix: true,
+            json: false
+        })
     ));
 }
 

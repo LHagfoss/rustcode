@@ -155,8 +155,8 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    if let Some(crate::cli::Commands::Doctor { fix }) = cli_args.command.as_ref() {
-        let code = rustcode::doctor::run_doctor(*fix);
+    if let Some(crate::cli::Commands::Doctor { fix, json }) = cli_args.command.as_ref() {
+        let code = rustcode::doctor::run_doctor(*fix, *json);
         if code != 0 {
             std::process::exit(code);
         }

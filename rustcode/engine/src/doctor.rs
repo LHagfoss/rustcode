@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use crate::config::CredentialSource;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct DoctorCheck {
     pub name: &'static str,
     pub ok: bool,
@@ -444,10 +444,15 @@ fn config_load_checks(issues: &[crate::config::ConfigLoadIssue], loaded: &str) -
 }
 
 /// Entry point for `rustcode doctor [--fix]`. Returns a process exit code.
-pub fn run_doctor(fix: bool) -> i32 {
+pub fn run_doctor(fix: bool, json: bool) -> i32 {
     let checks = run_checks(fix);
-    print!("{}", format_report(&checks));
-    if checks.iter().all(|c| c.ok) { 0 } else { 1 }
+    let ok = checks.iter().all(|c| c.ok);
+    if json {
+        println!("{}", serde_json::json!({ "ok": ok, "checks": checks }));
+    } else {
+        print!("{}", format_report(&checks));
+    }
+    i32::from(!ok)
 }
 
 #[cfg(test)]

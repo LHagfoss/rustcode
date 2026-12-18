@@ -423,6 +423,12 @@ to see every root that was actually searched, and `rustcode doctor` to see
 which ones exist. `rustcode doctor --fix` creates only the RustCode-owned root,
 never the universal or workspace roots.
 
+For scripts, `rc doctor --json` and `rustcode doctor --json` print one JSON
+object with an overall `ok` boolean and a `checks` array. Each check has
+`name`, `ok`, `detail` and a nullable `fix_hint`. The report goes to stdout
+even when a check fails (exit 1). All checks passing gives exit 0.
+Combine with `--fix` to create missing directories during the check.
+
 ## Turning skills and MCP servers on and off
 
 The terminal's `/skills` and `/mcp` panels and the desktop app's **Settings →
