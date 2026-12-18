@@ -365,12 +365,20 @@ Part of [docs/desktop.md](../desktop.md).
   any other call, MCP tools included, lists its arguments as key/value rows
   (scalars inline, long strings wrapped, objects and lists as JSON for that
   value only). Diffs keep the diff view, and every Copy copies the raw value.
-- **Show tool calls.** Settings › Chat › Show tool calls (on by default,
-  `rustcode.showToolCalls`). Off, a finished turn shows its "Worked for …"
-  line, which no longer opens, and the reply; a running turn shows its
-  working line, thoughts and replies but no tool rows. Approvals (at the
-  foot), questions, errors, the change line and the threads
-  and subagents a turn started still show (`foldTurns` `showTools`).
+- **Activity detail.** Settings › Chat › Activity detail
+  (`rustcode.activityDetail`, `src/lib/activityDetail.ts`): Detailed,
+  Compact or Hidden. Detailed (the default for a new install) opens every
+  finished turn, keeps each call on its own row without tool groups or the
+  live-step summary, opens edit diffs, and shows a finished call's first
+  four lines of output under its row with "+N lines" (`src/lib/toolPreview.ts`;
+  a click opens the call). Its "Worked for …" line still closes the turn.
+  Compact is the folding and grouping above. An install that already had
+  settings starts Compact, or Hidden if it had turned the old Show tool
+  calls (`rustcode.showToolCalls`) off. Hidden: a finished turn shows its
+  "Worked for …" line, which no longer opens, and the reply; a running
+  turn shows its working line, thoughts and replies but no tool rows.
+  Approvals (at the foot), questions, errors, the change line and the
+  threads and subagents a turn started still show (`foldTurns` `showTools`).
 - **Pictures.** A pasted picture's thumbnail and a sent message's pictures
   open in a lightbox (fit to the window, ←→ between the message's
   pictures, a click zooms, Esc or a click outside closes). A reply's

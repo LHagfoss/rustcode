@@ -117,6 +117,7 @@ import {
   targetSummary,
   useThreadTargets,
 } from "./ThreadToolTarget";
+import { ToolPreview } from "./ToolPreview";
 import { WorkflowCard } from "./WorkflowRuns";
 import { WaveWord } from "./WorkingIndicator";
 
@@ -728,7 +729,9 @@ export const ToolRow = memo(function ToolRow({
   threadId?: string;
 }) {
   const kind = inferToolKind(item);
-  const [open, setOpen] = useState(kind === "edit" && item.diffs.length > 0 && item.diffs.length <= 2);
+  const detailed = useApp((s) => s.activityDetail === "detailed");
+  const [toggled, setOpen] = useState<boolean>();
+  const open = toggled ?? (kind === "edit" && item.diffs.length > 0 && (detailed || item.diffs.length <= 2));
   const Icon = KIND_ICON[kind] ?? Wrench;
   // Only a turn that runs has a call in flight: a row its turn left open does not spin.
   const turnRunning = useApp((s) => (threadId ? isRunning(s.threads[threadId]) : true));
@@ -912,6 +915,7 @@ export const ToolRow = memo(function ToolRow({
       {failed && item.denial && <HarnessDenialLine denial={item.denial} />}
       <McpAppSlot item={item} threadId={threadId} />
       {startedRun && threadId && <WorkflowCard threadId={threadId} runId={startedRun} />}
+      {detailed && !open && <ToolPreview item={item} kind={kind} onOpen={() => setOpen(true)} />}
       <Fold open={open}>
         <div className="mt-1.5 mb-1.5 ml-7">
           <ToolDetail item={item} hideSingleDiffHeader={Boolean(row.pathFile)} />

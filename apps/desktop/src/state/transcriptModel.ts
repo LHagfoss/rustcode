@@ -4,9 +4,11 @@
  * grouping, completions, replies or timeline titles on every mount.
  */
 
+import type { ActivityDetail } from "../lib/activityDetail";
 import {
   collapseNotices,
   collapseRepeats,
+  type FoldRow,
   foldTurns,
   groupStatuses,
   groupTools,
@@ -111,14 +113,24 @@ export function cachedIdleTurnItems(items: readonly TranscriptItem[]): Record<st
   return computed;
 }
 
+/**
+ * Settings › Chat › Activity detail › Detailed: every finished turn starts open, and the reader's
+ * set holds the turns they closed. Groups and steps keep the set's own meaning.
+ */
+export function turnsOpenByDefault(closed: ReadonlySet<string>): ReadonlySet<string> {
+  return {
+    has: (key: string) => (key.startsWith("fold-") ? !closed.has(key) : closed.has(key)),
+  } as ReadonlySet<string>;
+}
+
 /** Stable cache key for the open-fold set. */
 export function foldStateKey(
   running: boolean,
-  showTools: boolean,
+  detail: ActivityDetail,
   searching: boolean,
   open: ReadonlySet<string>,
 ): string {
-  const flags = `${running ? 1 : 0}${showTools ? 1 : 0}${searching ? 1 : 0}`;
+  const flags = `${running ? 1 : 0}${detail[0]}${searching ? 1 : 0}`;
   if (searching || open.size === 0) return flags;
   if (open.size === 1) {
     const only = open.values().next().value as string;
@@ -127,18 +139,28 @@ export function foldStateKey(
   return `${flags}:${Array.from(open).sort().join("\0")}`;
 }
 
-/** Computes or returns cached folded/grouped rows for `(items, running, showTools, shown)`. */
+/** Detailed keeps every call on its own row; the others group runs of calls (`Read 5 files`). */
+function groupRuns(
+  rows: FoldRow[],
+  shown: ReadonlySet<string>,
+  live: boolean,
+  detail: ActivityDetail,
+): FoldRow[] {
+  return detail === "detailed" ? rows : groupTools(rows, shown, live);
+}
+
+/** Computes or returns cached folded/grouped rows for `(items, running, detail, shown)`. */
 export function cachedFoldedRows<TRow extends { key: string; item?: TranscriptItem }>(
   items: readonly TranscriptItem[],
   visible: TranscriptItem[],
   running: boolean,
   shown: ReadonlySet<string>,
-  showTools: boolean,
+  detail: ActivityDetail,
   searching: boolean,
   open: ReadonlySet<string>,
   resumeText: string,
 ): TRow[] {
-  const key = foldStateKey(running, showTools, searching, open);
+  const key = foldStateKey(running, detail, searching, open);
   let variants = foldedCache.get(items);
   const hit = variants?.get(key);
   if (hit) return hit as TRow[];
@@ -147,7 +169,12 @@ export function cachedFoldedRows<TRow extends { key: string; item?: TranscriptIt
     groupStatuses(
       collapseNotices(
         foldUpdateRuns(
-          groupTools(foldTurns(visible, running, shown, { showTools }), shown, running && !searching),
+          groupRuns(
+            foldTurns(visible, running, shown, { showTools: detail !== "hidden" }),
+            shown,
+            running && !searching,
+            detail,
+          ),
           shown,
         ) as TRow[],
       ),
