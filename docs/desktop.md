@@ -25,17 +25,22 @@ the SwiftUI app had are not ported yet; see [Not yet ported](desktop/release.md#
 
 ## Custom thread folders
 
-Choose **New folder** beside Search, name it, then drag threads onto its heading.
-A folder can hold threads from any project or paired computer. Filing a thread keeps
-its working directory and machine. Drag headings to reorder folders. Sorting orders
-threads inside each folder. Choose **Manual** to return to your own order.
-Drag a thread below the folders to unfile it. Deleting a folder puts its threads
-back in the list. Folders are saved on this desktop.
+Right-click one or more threads and choose **Add to group** to create or join a
+group. **New folder** beside Search creates an empty one. Groups live on this
+desktop and can include threads from different projects and machines.
 
-To change where a thread runs, drag it to **Move to project** beside the sidebar.
-A destination on another machine shows the machine name. **Filter threads → Group
-by project** replaces custom folders with project headings you can drop onto.
-Turn grouping off or create a folder to return to your custom folders.
+Drag a thread under a heading or between its members. The insertion line shows
+where it will land in Manual order. Drag it into the loose list or choose
+**Remove from group** to take it out. Drag a heading to reorder the whole group.
+Sorting keeps groups together and orders their members. The group menu can
+rename, pin or ungroup threads. Pinning one member brings the group's other
+active threads with it. A collapsed group keeps the open thread visible.
+
+The toolbar offers Pin or Unpin and Settle during a drag. Dragging never changes
+the working directory. To change it, right-click a thread and choose **Move to
+project**. A destination on another machine shows the machine name.
+**Filter threads → Group by project** switches to project headings. Turn it off
+or create a group to return to your own groups.
 
 Agents connected to this desktop can use `organize_threads` with `folder_action` set to
 `list`, `create`, `reorder`, `move` or `delete`. Give the `folder` name except for list,

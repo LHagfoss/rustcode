@@ -95,7 +95,7 @@ import {
 } from "../state/store";
 import { isRunning, sidebarIdle } from "../state/thread";
 import { rememberSidebarOrder } from "../state/threadActions";
-import { folderGroups, useFolders } from "../state/threadFolders";
+import { groupSections, useFolders } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { projectMovingFolders, useMovingMachineFolders } from "../state/threadMoveMachine";
 import { useVisibility } from "../state/threadVisibility";
@@ -110,11 +110,10 @@ import { showsPage } from "../state/viewActions";
 import { useWaitingMap } from "../state/waiting";
 import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
-import { FolderControls, LooseThreads } from "./FolderControls";
+import { FolderControls, GroupDialog, LooseThreads, ThreadDropActions } from "./FolderControls";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
 import { GlideHighlight } from "./GlideHighlight";
 import { AlarmClock, CircleCheck, CircleDashed, FolderPlus, PanelLeft } from "./icons";
-import { ProjectDropTargets } from "./ProjectDropTargets";
 import { ProjectHeader } from "./ProjectHeader";
 import { ClusterButton, cx, Pill, Tooltip } from "./primitives";
 import { countOpenPulls } from "./projectPullCount";
@@ -654,8 +653,7 @@ export function Sidebar() {
     // The threads by project, whenever the preference is on, including a single project.
     const grouped = sidebarProjects(active);
     let projects: ProjectGroup[] | undefined;
-    if (custom) projects = folderGroups(folders, arranged("threads", active), sort === "manual");
-    else if (byProject && grouped.length > 0) {
+    if (byProject && grouped.length > 0) {
       projects = grouped;
       for (const project of projects) {
         if (project.project) project.label = projectLabel(project.project);
@@ -665,14 +663,21 @@ export function Sidebar() {
       seenOrder.projects = named.map((p) => p.id);
       projects = applyOrder(named, layout.projects);
     }
-    // The sections this layout draws, in its order: Pinned and the one Threads list, and the
-    // shelves close it (state/sidebarRows.ts `sectionsOf`).
     const all: Section[] = sectionsOf(layoutMode).map((id) => ({
       id,
       label: LABELS[id],
       items: arranged(id, placed[id]),
       projects: id === "threads" ? projects : undefined,
     }));
+    if (custom) {
+      const threads = all.find((g) => g.id === "threads")!;
+      const pinned = all.find((g) => g.id === "pinned")!;
+      const groups = groupSections(folders, threads.items, pinned.items, sort === "manual");
+      threads.projects = groups.active;
+      threads.items = groups.threads;
+      pinned.items = groups.pinnedItems;
+      pinned.projects = groups.pinned;
+    }
     for (const g of all) {
       // A Snoozed shelf advertises nothing: what its rows did while asleep is not news
       // (state/sidebarRows.ts `hiddenKind`).
@@ -793,7 +798,7 @@ export function Sidebar() {
     const home = homes.get(id);
     if (!home || home.fixed) return;
     const next = moveBy(
-      custom && home.key.startsWith("threads:") ? home.ids : (layout[home.key] ?? []),
+      custom && home.key.includes(":") ? home.ids : (layout[home.key] ?? []),
       home.ids,
       id,
       delta,
@@ -801,28 +806,14 @@ export function Sidebar() {
     if (next) orderRows(home.key, next);
   };
 
-  // ---------------------------------------------------------------- the list's rows, selection and keys
   // What is picked, and which row the keyboard is on, belong to the sidebar while it is drawn:
   // nothing outside it reads them, and a thread that leaves the list leaves the selection.
   const [picked, setPicked] = useState<ReadonlySet<string>>(NO_PICKS);
   const [activeId, setActiveId] = useState<string | null>(null);
   const anchor = useRef<string | null>(null);
   const list = useRef<HTMLElement>(null);
-  // Dragging a row rearranges the list it was drawn in and nothing else; a search narrows the rows,
-  // so a drag is off while one is on and ⌥↑/↓ still arranges (ui/sidebarDrag.tsx).
-  const { orderRows, drag, projectDrag } = useFolderDrag(
-    list,
-    homes,
-    !!searched,
-    sections,
-    byId,
-    sessions,
-    filtered,
-    custom,
-    folders,
-    layout,
-  );
-  const moving = !byProject && drag.draggedId && byId.get(drag.draggedId);
+  const mode = byProject ? "projects" : custom ? "folders" : "flat";
+  const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, !!searched, sections, mode, layout);
   // The forks, side chats and delegates below a row, drawn as indented rows so a thread that handed
   // out work shows it without being opened. Capped to the newest few, with a "+N more" row that
   // opens the rest; the row holding the open thread shows all, so the open one is always drawn.
@@ -879,9 +870,7 @@ export function Sidebar() {
     return out;
   }, [childrenByParent, filtered, infos, links, machines, parentOf]);
 
-  // The order the list draws its rows in, so ↑ ↓ move through what is on screen: a shut section
-  // or project contributes nothing. A delegated thread has no row of its own, so it is not here
-  // (state/sidebarRows.ts).
+  const keptMember = custom && !pageOpen ? (openRoot ?? selectedId) : null;
   const order = useMemo<OrderSection[]>(() => {
     if (searched) return [{ id: "search", rows: searched.map((s) => ({ id: s.id })) }];
     // A row's nested rows come next: ↑ ↓ and the tab stop reach them, because the list draws them.
@@ -899,8 +888,9 @@ export function Sidebar() {
             id: section.id,
             groups: section.projects.map((p) => ({
               key: p.key,
-              shut: p.key !== "unassigned" && folded.includes(`project:${p.key}`),
-              rows: toOrder(p.items),
+              rows: toOrder(
+                folded.includes(`project:${p.key}`) ? p.items.filter((t) => t.id === keptMember) : p.items,
+              ),
             })),
           }
         : {
@@ -908,7 +898,7 @@ export function Sidebar() {
             rows: toOrder(drawnRows(section)),
           },
     );
-  }, [searched, branchesUnder, folded, sections, drawnRows]);
+  }, [searched, branchesUnder, folded, sections, drawnRows, keptMember]);
   const orderIds = useMemo(() => visibleRows(order), [order]);
 
   // The row the keyboard is on: where it was left, else the open thread, else the first row. A
@@ -1264,8 +1254,9 @@ export function Sidebar() {
                 filtering={onlyProject && !!projectCwd}
               />
             )}
-            {moving && (
-              <ProjectDropTargets list={list} thread={moving} items={filtered} sessions={sessions} />
+            <GroupDialog />
+            {toolbarOn && drag.draggedId && !byProject && (
+              <ThreadDropActions home={homes.get(drag.draggedId)?.key} />
             )}
             <nav
               ref={list}
@@ -1337,9 +1328,9 @@ export function Sidebar() {
                           <div className={cx(shelf && open && "pt-1 pb-2")}>
                             {section.projects
                               ? section.projects.map((p, index) => {
-                                  if (custom && p.key === "unassigned") {
+                                  if (custom && (p.key === "unassigned" || p.key === "loose-pinned")) {
                                     return (
-                                      <LooseThreads key={p.key} divided={index > 0}>
+                                      <LooseThreads key={p.key} id={p.key} divided={index > 0}>
                                         {rows(p.items)}
                                       </LooseThreads>
                                     );
@@ -1383,11 +1374,18 @@ export function Sidebar() {
                                             dragging={projectDrag.draggedId === p.key}
                                           />
                                         </div>
-                                        {custom && <FolderControls label={p.label} />}
+                                        {custom && <FolderControls group={p} />}
                                       </div>
-                                      {/* Only delegates are indented; project threads keep the full row width. */}
-                                      <Fold open={projectOpen} className="pt-1">
-                                        {rows(p.items, { inProject: !custom })}
+                                      <Fold
+                                        open={projectOpen || p.items.some((t) => t.id === keptMember)}
+                                        className="pt-1"
+                                      >
+                                        {rows(
+                                          projectOpen || !custom
+                                            ? p.items
+                                            : p.items.filter((t) => t.id === keptMember),
+                                          { inProject: !custom },
+                                        )}
                                       </Fold>
                                     </div>
                                   );

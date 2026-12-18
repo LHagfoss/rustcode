@@ -550,7 +550,7 @@
 4 apps/desktop/src/ui/SettingsAbout.tsx
 5 apps/desktop/src/ui/SettingsScope.tsx
 13 apps/desktop/src/ui/ShortcutSettings.tsx
-147 apps/desktop/src/ui/Sidebar.tsx
+138 apps/desktop/src/ui/Sidebar.tsx
 2 apps/desktop/src/ui/SidebarDensitySetting.tsx
 2 apps/desktop/src/ui/SidebarThreadMenu.tsx
 17 apps/desktop/src/ui/SidebarThreadRow.tsx

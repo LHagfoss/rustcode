@@ -82,6 +82,7 @@ import {
   surfaceCollisionPadding,
 } from "./primitives";
 import { ShowOnMenu } from "./ShowOnMenu";
+import { ProjectMoveMenu, ThreadGroupMenu } from "./ThreadGroupMenu";
 import { ThreadQuickActions } from "./ThreadQuickActions";
 
 /** The thread's menu: the sidebar row's and the chat header title's (ui/SidebarThreadRow.tsx, ui/ThreadTitle.tsx). */
@@ -212,6 +213,7 @@ export function ThreadMenuItems({
               : []),
           ]}
         />
+        <ThreadGroupMenu Menu={Menu} ids={ids} onClear={onClear} />
         <ShowOnMenu threads={bulk} Menu={Menu} Item={Item} />
       </>
     );
@@ -232,6 +234,8 @@ export function ThreadMenuItems({
           <Pencil size={13} /> Rename…
         </Item>
       )}
+      <ThreadGroupMenu Menu={Menu} ids={[session.id]} />
+      <ProjectMoveMenu Menu={Menu} session={session} />
       {machines.length > 0 && (
         <Menu.Sub>
           <Menu.SubTrigger className={menuItem}>
