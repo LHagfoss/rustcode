@@ -2247,6 +2247,8 @@ fn harness_instructions_teach_smart_ui_from_the_setting() {
     }
     let renderer = super::misc::HTML_RENDER.description;
     for part in [
+        ":: stats",
+        ":: chart line",
         "sorted horizontal bars from zero",
         "without hover",
         "Stack columns",
@@ -2382,6 +2384,7 @@ fn smart_ui_on_teaches_views_and_not_rustcode_viz() {
     // The same rule in both, in the same words.
     for rule in [
         "Show requested visuals and chart trends or quantitative comparisons.",
+        "Visualize usage reports, timelines and architecture proactively. Lead with the answer.",
         "Use Markdown for routine status, plans, lists, code and diffs.",
         "A report to another thread stays plain Markdown.",
         "deliver a linked file in the requested format",

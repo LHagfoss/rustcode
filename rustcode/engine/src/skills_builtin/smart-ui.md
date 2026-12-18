@@ -9,11 +9,11 @@ keywords: interactive, widget, html, chart, svg, diagram, dashboard, mockup, sli
 
 ## When
 
-Show requested visuals and chart trends or quantitative comparisons. Use Markdown for routine status, plans, lists, code and diffs. A report to another thread stays plain Markdown.
+Show requested visuals and chart trends or quantitative comparisons. Visualize usage reports, timelines and architecture proactively. Lead with the answer. Use Markdown for routine status, plans, lists, code and diffs. A report to another thread stays plain Markdown.
 
 For an image to share elsewhere, deliver a linked file in the requested format (default PNG).
 
-Give the takeaway once. Keep caveats and folded sources in the view.
+Write the takeaway above the fence or in your final answer after a render call. Keep caveats and folded sources in the view.
 
 ## Mockups
 
@@ -53,7 +53,7 @@ without shrinking text or clipping content.
 
 Check the document with `smart_ui_check` when available and fix issues.
 If the `html_render` tool is listed and the user did not request a fence, pass it the HTML document and a title; the
-page shows above your final reply. Otherwise write the document inside a
+desktop shows the final answer above the page. Otherwise write the document inside a
 `rustcode-ui v1` fence. Either way: clean, self-contained, up to 512 KB and
 25,000 elements.
 
@@ -134,6 +134,21 @@ automatically to light/dark mode and custom themes:
 - Folded sources go last: `<details class="rc-sources"><summary>Sources</summary><ol><li><a href="https://…">Title</a></li></ol></details>`.
 
 ## Optional `::` shorthand
+
+For reports prefer a fragment like this. Keep exhausted quotas and reset times
+in the first rows with explicit status words. Fold raw tables behind details.
+Use the chart kit to keep labels proportional as the viewport changes.
+
+```text
+:: title Usage
+:: stats
+- 84 | Turns
+- 12 | Threads
+:: chart line Daily turns | size=sm
+- Day | Turns
+- Mon | 33
+- Tue | 51
+```
 
 For quick forms or simple status blocks, `::` shorthand (`:: title`, `:: form`,
 `:: stats`, `:: bars`, `:: chart`, `:: table`, `:: cards`, `:: steps`,

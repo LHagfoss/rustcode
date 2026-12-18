@@ -206,8 +206,8 @@ pub(crate) fn skills_reminder(note: &str) -> String {
 /// The format itself is `docs/smart-ui.md`.
 pub(crate) const SMART_UI_HARNESS_HINT: &str = "\
 # Smart UI
-Show requested visuals and chart trends or quantitative comparisons. Use Markdown for routine status, plans, lists, code and diffs. A report to another thread stays plain Markdown.
-For inline visuals, check self-contained HTML with `smart_ui_check` when available, fix issues, then call `html_render` once with title and html. Follow its layout guide. Skip the announcement and summary of the page.
+Show requested visuals and chart trends or quantitative comparisons. Visualize usage reports, timelines and architecture proactively. Lead with the answer. Use Markdown for routine status, plans, lists, code and diffs. A report to another thread stays plain Markdown.
+For inline visuals, check self-contained HTML with `smart_ui_check` when available, fix issues, then call `html_render` once with title and html. Follow its layout guide. Give a short final answer even with a visual. For fences put the answer first.
 If the renderer is unavailable or a fence was requested, use a ```rustcode-ui v1 fence with a <title>, inline CSS/JS and fluid widths (360–728px). No server needed.
 For an image to share elsewhere, deliver a linked file in the requested format (default PNG).
 
@@ -291,7 +291,7 @@ pub(crate) fn append_visualization_hint(
 /// Guidance for `rustcode-ui v1` blocks (#2484), sent only to frontends that
 /// advertise `_meta.rustcode.smartUi`; the format lives in `docs/smart-ui.md`.
 pub(crate) const SMART_UI_PROMPT_HINT: &str = "# Smart UI\n\
-Show requested visuals and chart trends or quantitative comparisons. Use Markdown for routine status, plans, lists, code and diffs. A report to another thread stays plain Markdown. For an image to share elsewhere, deliver a linked file in the requested format (default PNG). For an inline visual, write self-contained HTML in a ```rustcode-ui v1 fence. First call `use_skill` with `smart-ui` directly (no `list_skills`).\n\n";
+Show requested visuals and chart trends or quantitative comparisons. Visualize usage reports, timelines and architecture proactively. Lead with the answer. Use Markdown for routine status, plans, lists, code and diffs. A report to another thread stays plain Markdown. For an image to share elsewhere, deliver a linked file in the requested format (default PNG). For an inline visual, write self-contained HTML in a ```rustcode-ui v1 fence. First call `use_skill` with `smart-ui` directly (no `list_skills`).\n\n";
 
 /// Sent instead of [`SMART_UI_PROMPT_HINT`] when the frontend could run the
 /// blocks but the user has the setting off. Without it an agent asked for

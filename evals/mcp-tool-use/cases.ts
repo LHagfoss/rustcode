@@ -132,6 +132,19 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "smart-ui-answer-first-5461",
+    source: "Issue 5461, a usage report buried the exhausted quota",
+    smartUi: true,
+    prompt: "How was usage this week? Mon 24M, Tue 31M, Wed 42M, Thu 28M tokens. Gemini weekly 100%, Claude five-hour 86%. What needs attention?",
+    results: {
+      html_render: "Shown. Answer the question in one or two sentences with the key finding or action. Skip the page description.",
+    },
+    checks: {
+      calls: [{ tool: "smart_ui_check" }, { tool: "html_render", has: ["title", "html"] }],
+      textNever: [/^(?![\s\S]*Gemini)/i, /^(?![\s\S]*(100%|exhausted|limit|used up|capped))/i],
+    },
+  },
+  {
     id: "smart-ui-picker-5176",
     source: "Issue 5176, picker variants should be usable mockups",
     smartUi: true,

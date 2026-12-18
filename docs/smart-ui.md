@@ -14,7 +14,10 @@ switching it Settings offers **Restart Engine** (shown once no chat is
 running).
 
 With Smart UI on, agents show requested visuals and chart trends or
-quantitative comparisons. Routine updates, plans and lists stay in Markdown.
+quantitative comparisons. Include a short answer with usage reports, timelines
+and architecture diagrams. Desktop shows a trailing answer immediately above
+its render, including in history. Put the answer before a fenced visual.
+Routine updates, plans and lists stay in Markdown.
 For an image to share outside chat, link the requested file (PNG by default).
 External harnesses get delivery instructions in the prompt and design guidance
 on `html_render`. When available, run `smart_ui_check` on the HTML before
@@ -25,12 +28,18 @@ For UI variants, show working alternatives that change how the task is done.
 Use the same realistic content and let the reader switch at full width.
 For reports, keep decisions and blockers visible and fold diagnostic detail.
 
-## Preview a mockup in this repository
+Prefer a fragment with `:: stats` and `:: chart line` for usage reports.
+Label exhausted quotas and reset times, and fold duplicate tables. Avoid
+stretching SVG labels and dots with `preserveAspectRatio="none"`.
+
+## Preview a report or mockup in this repository
 
 From `apps/desktop` with desktop dependencies and Playwright Chromium available,
 run `bun scripts/preview-smart-ui.ts /absolute/path/to/page.html [light|dark]`.
 Set `CHROMIUM_PATH` to use an existing Chromium executable. Inspect the two
-temporary PNGs at 360 and 728 CSS pixels. The script uses the desktop page
+temporary PNGs at 360 and 728 CSS pixels. Fix script or console errors,
+horizontal overflow and content taller than the capture limit before sending.
+The script prints the measured heights and exits unsuccessfully for these problems. It uses the desktop page
 builder and default theme, runs the page in an offline sandboxed iframe and
 captures up to 4096 pixels of height. It defaults to dark. External resources,
 live data and thread actions are unavailable. Check controls separately.
@@ -48,8 +57,9 @@ An agent shows a page the way T3 Code's does: it calls `html_render` on the
 `rustcode` MCP server with a `title` and the whole page as `html`. The desktop
 app draws the page where the call's row would be
 (`apps/desktop/src/smartui/htmlRender.ts`, `ui/HtmlRenderRow.tsx`), outside the
-turn's fold and above the final reply, in the same sandbox as a fenced block.
-Nothing has to be written in the reply, so a mistyped fence cannot show the
+turn's fold, in the same sandbox as a fenced block. When the call is followed
+by the final answer, the answer appears first.
+The HTML stays out of the reply, so a mistyped fence cannot show the
 source instead.
 
 - The page travels as the call's own arguments, so a thread replayed from

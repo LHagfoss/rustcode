@@ -22,9 +22,14 @@ try {
       offline: true,
     });
     await page.route("**/*", (route) => route.abort());
-    page.on("pageerror", (error) => {
-      console.error(error.message);
+    const problem = (message: string) => {
+      console.error(`${width}px: ${message.slice(0, 500)}`);
       process.exitCode = 1;
+    };
+    page.on("pageerror", (error) => problem(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") problem(message.text());
+      if (message.type() === "warning") console.warn(`${width}px: ${message.text().slice(0, 500)}`);
     });
     await page.setContent(
       `<!doctype html><html data-theme="${mode}"><style>${css}</style><body style="margin:0;background:var(--rc-bg)"><iframe sandbox="allow-scripts" style="display:block;width:100%;border:0"></iframe></body></html>`,
@@ -51,7 +56,16 @@ try {
     await frame.waitFor({ timeout: 5000 });
     const path = join(output, `${mode}-${width}.png`);
     await frame.screenshot({ path, animations: "disabled", timeout: 5000 });
-    console.log(path);
+    const { height, overflow } = await frame
+      .contentFrame()
+      .locator("html")
+      .evaluate((root) => ({
+        height: root.scrollHeight,
+        overflow: root.scrollWidth - root.clientWidth,
+      }));
+    if (overflow > 1) problem(`horizontal overflow of ${overflow}px`);
+    if (height > 4096) problem("content exceeds the 4096px capture limit");
+    console.log(`${width} × ${height}px`, path);
     await page.close();
   }
 } finally {
