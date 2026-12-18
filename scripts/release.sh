@@ -445,13 +445,13 @@ validate() {
     local current_branch
     current_branch="$(git -C "$REPO_ROOT" branch --show-current)"
     if [[ -z "$FROM_PHASE" ]]; then
-        if [[ "$current_branch" != "main" ]]; then
-            die "Not on main branch (currently on '$current_branch'). Checkout main and retry."
+        if [[ "$current_branch" != "main" && -n "$current_branch" ]]; then
+            die "Start from main or a detached worktree at origin/main (currently on '$current_branch')."
         fi
     else
         RELEASE_BRANCH="chore/release-v$VERSION"
         ORIGINAL_BRANCH="main"
-        if [[ "$current_branch" != "main" && "$current_branch" != "$RELEASE_BRANCH" ]]; then
+        if [[ "$current_branch" != "main" && "$current_branch" != "$RELEASE_BRANCH" && -n "$current_branch" ]]; then
             die "Resume mode: checkout main or $RELEASE_BRANCH first (currently on '$current_branch')."
         fi
         info "Resume mode: continuing from phase '$FROM_PHASE'."
@@ -481,6 +481,10 @@ validate() {
         fi
     fi
 
+    if [[ -z "$FROM_PHASE" && -z "$current_branch" ]] && [[ "$(git -C "$REPO_ROOT" rev-parse HEAD)" != "$origin_main" ]]; then
+        die "Detached worktree must be at origin/main."
+    fi
+
     info "All validations passed."
 }
 
@@ -502,6 +506,7 @@ get_workspace_crate_paths() {
 phase_branch() {
     RELEASE_BRANCH="chore/release-v$VERSION"
     ORIGINAL_BRANCH="$(git -C "$REPO_ROOT" branch --show-current)"
+    ORIGINAL_BRANCH="${ORIGINAL_BRANCH:-$(git -C "$REPO_ROOT" rev-parse HEAD)}"
     info "Phase 1: Creating release branch $RELEASE_BRANCH"
     if git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/$RELEASE_BRANCH"; then
         local current_branch
@@ -995,9 +1000,8 @@ phase_tag_and_publish() {
         resolve_merged_commit "$pr_number"
     fi
 
-    # Checkout main and pull.
-    run git -C "$REPO_ROOT" checkout main
-    run git -C "$REPO_ROOT" pull --ff-only origin main
+    # Fetch main without disturbing any checkout.
+    run git -C "$REPO_ROOT" fetch origin main
 
     # Tag only the commit produced by the release PR. This prevents an
     # unrelated commit that lands immediately afterward from being released.
