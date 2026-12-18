@@ -1251,7 +1251,7 @@ async function startSetup(setup: PendingSetup, s = get()): Promise<string | null
     return null;
   }
   if (setup.folderKey) saveFolders(fileThreads(readFolders(), setup.folderKey, [id]));
-  else awaitFolderMatch(id, setup.title);
+  else awaitFolderMatch(id, setup.title, setup.worktree?.repo || setup.cwd);
   const pendingMode = s.newThreadPermissionMode;
   if (pendingMode) {
     setPermissionMode(id, pendingMode);

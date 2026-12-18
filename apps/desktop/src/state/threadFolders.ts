@@ -1,4 +1,4 @@
-import type { SessionSummary } from "../acp/types";
+import { projectName, type SessionSummary } from "../acp/types";
 import { type ProjectGroup, sidebarProjects } from "./sidebarGroups";
 import { reorder } from "./sidebarOrder";
 import { PREF, readPref, usePref, writePref } from "./sidebarPrefs";
@@ -101,6 +101,31 @@ function inlineFolders(
   return rows;
 }
 
+export function matchingFolder(folders: Folder[], path: string) {
+  if (!path) return;
+  const name = projectName(path).toLowerCase();
+  const matches = folders.filter(
+    (f) =>
+      f.key !== "unassigned" &&
+      (f.defaultCwd ? f.defaultCwd === path : f.label.trim().toLowerCase() === name),
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+export function projectFoldersForThreads(folders: Folder[], items: SessionSummary[]) {
+  const filed = new Set(folders.flatMap((f) => [...f.ids, ...(f.looseIds ?? [])]));
+  const additions = new Map<string, string[]>();
+  for (const item of items) {
+    if (filed.has(item.id)) continue;
+    const match = matchingFolder(folders, item.worktree?.repo || item.cwd || "");
+    if (!match) continue;
+    const ids = additions.get(match.key) ?? [];
+    ids.push(item.id);
+    additions.set(match.key, ids);
+  }
+  return folders.map((f) => (additions.has(f.key) ? { ...f, ids: [...additions.get(f.key)!, ...f.ids] } : f));
+}
+
 export function groupSections(
   folders: Folder[],
   active: SessionSummary[],
@@ -160,8 +185,9 @@ export function moveGroup(folders: Folder[], visible: readonly string[], key: st
 
 export const awaitingTitle = new Map<string, string>();
 
-export function awaitFolderMatch(id: string, preview: string) {
+export function awaitFolderMatch(id: string, preview: string, path: string) {
   if (readPref(PREF.groupByProject, false) || !readFolders().some((f) => f.key !== "unassigned")) return;
+  if (matchingFolder(readFolders(), path)) return;
   if (awaitingTitle.size >= 256) awaitingTitle.delete(awaitingTitle.keys().next().value!);
   awaitingTitle.set(id, preview);
 }

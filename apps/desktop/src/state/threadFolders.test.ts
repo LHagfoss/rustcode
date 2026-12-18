@@ -6,6 +6,7 @@ import {
   folderGroups,
   groupSections,
   moveGroup,
+  projectFoldersForThreads,
   projectRows,
 } from "./threadFolders";
 
@@ -96,4 +97,27 @@ test("manual groups, project worktrees and loose threads share one list without 
     expect(projects.map((p) => [p.project, p.items.map((t) => t.id)])).toEqual([["/repo", ["project"]]]);
     expect(loose.items.map((t) => t.id).sort()).toEqual(["loose", "none"]);
   }
+});
+
+test("unfiled rows follow their repository while explicit moves and loose rows win", () => {
+  const folders = [
+    { key: "rc", label: "RustCode", ids: [] },
+    { key: "dots", label: "Dots", ids: ["moved"], defaultCwd: "/discord-dots" },
+    { key: "unassigned", label: "Unassigned", ids: ["loose"] },
+  ];
+  const rows = [
+    { id: "new", cwd: "/remote/rustcode" },
+    { id: "work", cwd: "/checkout", worktree: { repo: "/discord-dots" } },
+    { id: "moved", cwd: "/rustcode" },
+    { id: "loose", cwd: "/rustcode" },
+  ] as SessionSummary[];
+  expect(projectFoldersForThreads(folders, rows).map((f) => f.ids)).toEqual([
+    ["new"],
+    ["work", "moved"],
+    ["loose"],
+  ]);
+  expect(
+    projectFoldersForThreads([...folders, { key: "other", label: "rustcode", ids: [] }], rows)[0]?.ids,
+  ).toEqual([]);
+  expect(folders[0]?.ids).toEqual([]);
 });
