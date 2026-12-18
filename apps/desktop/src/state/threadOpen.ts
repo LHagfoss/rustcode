@@ -190,6 +190,8 @@ export { HOME_FOLDER };
 /** Start beside the current thread. From a new draft, return to the machine’s default folder. */
 export function startNewThreadFromContext(folderKey?: string) {
   const s = get();
+  const defaultCwd = folderKey && readFolders().find((f) => f.key === folderKey)?.defaultCwd;
+  if (defaultCwd) return startNewThread(defaultCwd, LOCAL_HOST, folderKey);
   if (!folderKey && !s.selectedId && s.view.kind === "chat" && !s.settings) {
     const folder = s.newThreadHost === LOCAL_HOST ? s.defaultCwd : undefined;
     startNewThread(folder || HOME_FOLDER, s.newThreadHost);

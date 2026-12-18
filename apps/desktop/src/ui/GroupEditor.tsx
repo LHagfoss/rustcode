@@ -12,7 +12,7 @@ function renameGroup(key: string, name: string) {
     label.length > 80 ||
     folders.some((f) => f.key !== key && f.label.toLowerCase() === label.toLowerCase())
   )
-    return "Choose a unique folder name of 1–80 characters.";
+    return "Choose a unique group name of 1–80 characters.";
   saveFolders(folders.map((f) => (f.key === key ? { ...f, label } : f)));
 }
 
@@ -35,7 +35,7 @@ export default function GroupEditor({ request, onClose }: { request: GroupReques
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center">
           <Dialog.Content className="elevated pointer-events-auto flex w-[min(460px,calc(100vw-48px))] flex-col gap-4 p-5">
             <Dialog.Title className="font-semibold text-title3 text-fg">
-              {group ? "Rename group" : "New folder"}
+              {group ? "Rename group" : "New group"}
             </Dialog.Title>
             <Dialog.Description className="text-callout text-fg-muted">
               {ids.length
@@ -55,8 +55,8 @@ export default function GroupEditor({ request, onClose }: { request: GroupReques
               <input
                 className="w-full rounded-inline border border-border p-2"
                 name="name"
-                aria-label="Folder name"
-                placeholder="Folder name"
+                aria-label="Group name"
+                placeholder="Group name"
                 defaultValue={group?.label}
                 maxLength={80}
                 required

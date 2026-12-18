@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
-import { dropInGroup, fileThreads, folderGroups, groupSections, moveGroup } from "./threadFolders";
+import {
+  dropInGroup,
+  fileThreads,
+  folderGroups,
+  groupSections,
+  moveGroup,
+  projectRows,
+} from "./threadFolders";
 
 test("custom filing keeps workspaces intact and unfiles members when their folder goes away", () => {
   const items = [
@@ -68,4 +75,25 @@ test("a folder can be dragged between loose threads in manual order", () => {
     ["c"],
     ["b"],
   ]);
+});
+
+test("manual groups, project worktrees and loose threads share one list without duplicates", () => {
+  const items = [
+    { id: "grouped", cwd: "/repo" },
+    { id: "project", cwd: "/checkout", worktree: { repo: "/repo" } },
+    { id: "loose", cwd: "/repo" },
+    { id: "other", cwd: "/other" },
+    { id: "none" },
+  ] as SessionSummary[];
+  const folders = [
+    { key: "folder-a", label: "Research", ids: ["grouped", "other"] },
+    { key: "unassigned", label: "Unassigned", ids: ["loose", "project"], looseIds: ["loose"] },
+  ];
+  for (const manual of [true, false]) {
+    const rows = groupSections(folders, items, [], manual);
+    const { groups, projects, loose } = projectRows(rows.active, folders);
+    expect(groups.flatMap((g) => g.items.map((t) => t.id))).toEqual(["grouped", "other"]);
+    expect(projects.map((p) => [p.project, p.items.map((t) => t.id)])).toEqual([["/repo", ["project"]]]);
+    expect(loose.items.map((t) => t.id).sort()).toEqual(["loose", "none"]);
+  }
 });

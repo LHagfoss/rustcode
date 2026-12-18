@@ -156,7 +156,7 @@ export function ProjectHeader({
             menu ? "right-0" : "right-7",
           )}
         >
-          <RowAction label={`New thread in ${label}`} onClick={onNew}>
+          <RowAction label={`New thread in ${onHide ? "project" : "group"} ${label}`} onClick={onNew}>
             <Plus size={14} />
           </RowAction>
           {menu}

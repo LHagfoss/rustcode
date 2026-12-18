@@ -2229,8 +2229,9 @@ describe("a message sent from the new-thread screen", () => {
     const { startNewThreadFromContext } = await import("./threadOpen");
     const original = readFolders();
     try {
-      saveFolders([...original, { key: "notes", label: "Notes", ids: [] }]);
+      saveFolders([...original, { key: "notes", label: "Notes", ids: [], defaultCwd: "/notes" }]);
       startNewThreadFromContext("notes");
+      expect(useApp.getState().projectCwd).toBe("/notes");
       const first = submit("one");
       startNewThread();
       expect(useApp.getState().newThreadFolderKey).toBeUndefined();
