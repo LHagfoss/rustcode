@@ -1,3 +1,13 @@
+## [v1.71.11](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.11) - 2026-12-18
+
+### Features
+- Drag folders between threads or drop a thread on New folder to name it. Machine notices moved into Filter threads. (#5434)
+- The Settings sidebar has larger icons, more space between sections and a gray selection highlight. (#5435)
+- Align the empty composer hint with the caret and keep Home and End outside inline Markdown formatting. (#5437)
+- Start a thread directly from any custom sidebar folder, even an empty one. (#5438)
+- Paste screenshots into question replies when the clipboard does not expose a file. (#5441)
+- New desktop threads automatically join an existing sidebar folder when exactly one folder name matches the opening preview or first agent title. (#5443)
+- Hover over a sidebar folder to reveal the new thread and menu buttons in place of the arrow. (#5439)
 ## [v1.71.10](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.10) - 2026-12-18
 
 ### Features
