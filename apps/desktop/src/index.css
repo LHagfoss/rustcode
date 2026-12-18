@@ -1127,6 +1127,7 @@
         [role]:not([role="tab"], [role="button"]),
         [draggable="true"],
         [data-glide-row],
+        [role="log"] *,
         .cursor-grab,
         .cursor-move,
         [class*="resize"],
@@ -1154,7 +1155,7 @@
       }
 
       @media (hover: hover) and (pointer: fine) {
-        &:hover:not([role="log"] *) {
+        &:hover {
           scale: var(--rc-lift);
         }
       }

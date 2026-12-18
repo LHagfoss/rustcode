@@ -1253,8 +1253,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   and task.
 - **Turn fold:** a shimmering `Working…` label and elapsed time head the
   running turn. Its three-row list follows new calls, thoughts and progress
-  replies. Scroll back to review earlier activity, select a step for its
-  details or press the header to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
+  replies. Select a step to read its details directly beneath it. The list grows
+  and pauses automatic scrolling while details are open. Press the header to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
   Pending approvals and the latest reply stay visible. A completed answer keeps a `Worked`
   header with the time above it. Open it to review the turn. Stopped or
   failed turns retain their divider and outcome. A turn that wrote no answer keeps its time in

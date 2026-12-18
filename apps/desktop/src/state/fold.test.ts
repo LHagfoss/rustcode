@@ -315,8 +315,7 @@ describe("the running turn", () => {
       new Set(),
       true,
     );
-    const original = rows.slice();
-    expect(compactLiveSteps(rows, 1, true, new Set(["detail-a2", "detail-b1"])).map((s) => s.id)).toEqual([
+    expect(compactLiveSteps(rows, 1).map((s) => s.id)).toEqual([
       "t",
       "a1",
       "a2",
@@ -329,9 +328,7 @@ describe("the running turn", () => {
       "done",
       "now",
     ]);
-    expect(rows.map((r) => r.key)).toEqual(["u", "a2", "b1", "answer"]);
-    compactLiveSteps(original, 1, false, new Set(["detail-b1"]));
-    expect(original.map((r) => r.key)).toEqual(["u", "answer"]);
+    expect(rows.map((r) => r.key)).toEqual(["u", "answer"]);
   });
 
   test("an approval keeps its command visible even with hundreds of steps collapsed", () => {
@@ -340,7 +337,7 @@ describe("the running turn", () => {
       { key: "pending", item: tool("pending", "in_progress") },
       { key: "approval", approval: true },
     ];
-    expect(compactLiveSteps(rows, 0, false, new Set())).toHaveLength(500);
+    expect(compactLiveSteps(rows, 0)).toHaveLength(500);
     expect(rows.map((row) => row.key)).toEqual(["pending", "approval"]);
   });
 

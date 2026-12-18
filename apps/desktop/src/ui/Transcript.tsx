@@ -91,6 +91,7 @@ import { cx, noTextHelpers } from "./primitives";
 import { LeavingQueuedRow, QueuedMessageRow, ResumeQueueRow } from "./QueuedMessages";
 import { QuoteSelection } from "./QuoteSelection";
 import {
+  ActivityDetail,
   AssistantRow,
   CompletionCard,
   HandoffRow,
@@ -517,7 +518,7 @@ function TranscriptInner({
       }
       const stepKey = `activity-${out[at - 1]?.key ?? thread.turn?.startedAt}`;
       const expanded = !shown.has(stepKey);
-      const steps = running && !searching ? compactLiveSteps(out, at, expanded, shown) : [];
+      const steps = running && !searching ? compactLiveSteps(out, at) : [];
       out.splice(at, 0, {
         key: "working",
         working: {
@@ -827,11 +828,18 @@ function TranscriptInner({
     const inner = innerRef.current;
     if (!inner) return;
     const observer = new ResizeObserver(() => {
-      if (activeRef.current && pinned.current && !selecting()) toBottom();
+      const el = scrollRef.current;
+      if (!el || !activeRef.current || selecting()) return;
+      if (pinned.current) toBottom();
+      else {
+        const end = threadEnd(el);
+        pinned.current = Math.abs(el.scrollTop - end) < 1;
+        setShowLatest(!pinned.current);
+      }
     });
     observer.observe(inner);
     return () => observer.disconnect();
-  }, [toBottom]);
+  }, [toBottom, threadEnd, setShowLatest]);
 
   const mountedPin = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new rows and a taller composer re-pin
@@ -1167,6 +1175,11 @@ function TranscriptInner({
         ref={attachScroll}
         onScroll={onScroll}
         onWheel={onWheel}
+        onClickCapture={(event) => {
+          if (event.target instanceof Element && event.target.closest('button[aria-expanded="false"]')) {
+            pinned.current = false;
+          }
+        }}
         onPointerDown={cancelJump}
         onTouchStart={cancelJump}
         className="isolate h-full overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
@@ -1313,7 +1326,12 @@ function TranscriptInner({
                             awaitingApproval={row.working.awaitingApproval}
                           />
                           {row.working.expanded && (
-                            <ActivityList steps={row.working.steps} open={open} onToggle={toggleFold} />
+                            <ActivityList
+                              Detail={ActivityDetail}
+                              steps={row.working.steps}
+                              open={open}
+                              onToggle={toggleFold}
+                            />
                           )}
                         </>
                       ) : item?.kind === "user" && item.text === RESUME_TEXT ? (

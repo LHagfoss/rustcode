@@ -455,7 +455,7 @@ function isActivity(item: TranscriptItem, beforeAction: boolean, approval: boole
 
 export function compactLiveSteps<
   T extends { key: string; item?: TranscriptItem; inFold?: string; approval?: unknown },
->(rows: T[], start: number, expanded: boolean, open: ReadonlySet<string>): LiveActivity[] {
+>(rows: T[], start: number): LiveActivity[] {
   const steps: LiveActivity[] = [];
   const lastAction = rows.findLastIndex(
     ({ item }) => item && item.kind !== "assistant" && !staysVisible(item),
@@ -466,7 +466,7 @@ export function compactLiveSteps<
     const item = row.item;
     if (!row.inFold && item && isActivity(item, i < lastAction, !!rows[i + 1]?.approval)) {
       steps.push(item);
-      if (!expanded || !open.has(`detail-${item.id}`)) continue;
+      continue;
     }
     rows[write++] = row;
   }

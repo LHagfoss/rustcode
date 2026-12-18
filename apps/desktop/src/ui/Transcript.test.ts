@@ -10,9 +10,31 @@ import {
   withPullMark,
   withWorkflowMark,
 } from "../state/thread";
-import { UserRow } from "./Rows";
+import { ActivityList } from "./LiveStep";
+import { ActivityDetail, UserRow } from "./Rows";
 import { estimatedRowHeight, queueRows, type Row, rowGap, turnFoldHasRule } from "./Transcript";
 import { measuredRowHeight } from "./transcriptHeight";
+
+test("opening a live step shows its detail inside that step only", () => {
+  const steps = ["first", "second"].map((id) => ({
+    kind: "thought" as const,
+    id,
+    text: `${id} thought`,
+    summary: false,
+    startedAt: 0,
+    done: true,
+  }));
+  const render = (open: Set<string>) =>
+    renderToStaticMarkup(
+      createElement(ActivityList, { steps, open, onToggle: () => {}, Detail: ActivityDetail }),
+    );
+  expect(render(new Set()).match(/first thought/g)).toHaveLength(1);
+  const [first, second] = render(new Set(["detail-first"])).split("</li>");
+  expect(first).toContain('aria-expanded="true"');
+  expect(first?.match(/first thought/g)).toHaveLength(2);
+  expect(second).toContain('aria-expanded="false"');
+  expect(second?.match(/second thought/g)).toHaveLength(1);
+});
 
 test("scrolling four fractional rows out of view preserves their combined height", () => {
   const heights = [34.75, 100.75, 34.75, 100.75];
