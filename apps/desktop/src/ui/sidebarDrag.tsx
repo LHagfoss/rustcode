@@ -188,7 +188,10 @@ export function useThreadDrag({
     const aim = (p: Press) => {
       const zone = zoneAt(p);
       setZone(p, zone);
-      if (zone || p.home.fixed) {
+      const bounds = opts.current.list.current?.getBoundingClientRect();
+      const outside = bounds && (p.lastX < bounds.left || p.lastX > bounds.right);
+      if (zone || outside) p.el.style.transform = "";
+      if (zone || p.home.fixed || outside) {
         if (p.index === null) return;
         p.index = null;
         for (const row of p.others ?? []) {
@@ -213,6 +216,7 @@ export function useThreadDrag({
       const listEl = opts.current.list.current;
       if (!listEl || press.current !== p) return;
       const box = listEl.getBoundingClientRect();
+      if (p.lastX < box.left || p.lastX > box.right) return;
       const above = box.top + EDGE - p.lastY;
       const below = p.lastY - (box.bottom - EDGE);
       const step =

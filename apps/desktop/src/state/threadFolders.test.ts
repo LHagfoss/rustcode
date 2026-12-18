@@ -20,6 +20,10 @@ test("custom filing keeps workspaces intact and unfiles members when their folde
     ["/two", "/one"],
     ["/one"],
   ]);
+  expect(folderGroups(folders, items, false).map((g) => g.items.map((t) => t.id))).toEqual([
+    ["a", "b"],
+    ["new"],
+  ]);
   expect(folderGroups([...folders].reverse(), items)).toEqual(folderGroups(folders, items));
   expect(folderGroups(folders.slice(1), items)[0]?.items).toEqual(items);
 });

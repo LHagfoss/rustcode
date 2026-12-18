@@ -95,7 +95,7 @@ import {
 } from "../state/store";
 import { isRunning, sidebarIdle } from "../state/thread";
 import { rememberSidebarOrder } from "../state/threadActions";
-import { enabled, folderGroups, useFolders } from "../state/threadFolders";
+import { folderGroups, useFolders } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { projectMovingFolders, useMovingMachineFolders } from "../state/threadMoveMachine";
 import { useVisibility } from "../state/threadVisibility";
@@ -114,6 +114,7 @@ import { FolderControls, LooseThreads } from "./FolderControls";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
 import { GlideHighlight } from "./GlideHighlight";
 import { AlarmClock, CircleCheck, CircleDashed, FolderPlus, PanelLeft } from "./icons";
+import { ProjectDropTargets } from "./ProjectDropTargets";
 import { ProjectHeader } from "./ProjectHeader";
 import { ClusterButton, cx, Pill, Tooltip } from "./primitives";
 import { countOpenPulls } from "./projectPullCount";
@@ -339,9 +340,9 @@ export function Sidebar() {
   useSyncExternalStore(subscribePulls, pullsVersion);
   // By state, with the project on each row; grouping by project is an option.
   // The view options are changed from ⌘K (ui/CommandPalette.tsx), so they are shared, not local.
-  const [custom] = usePref(enabled, false);
   const folders = useFolders();
   const [byProject] = usePref(PREF.groupByProject, false);
+  const custom = !byProject && folders.some((folder) => folder.key !== "unassigned");
   // Running work leads the one Threads list, or folds into a shelf at its foot with the preference
   // off: the layout the sidebar had before it put running work first (state/sidebarRows.ts
   // `SidebarLayout`).
@@ -356,8 +357,6 @@ export function Sidebar() {
     return () => clearInterval(t);
   }, []);
   const [onlyProject] = usePref(PREF.onlyProject, false);
-  // The toolbar over the list (ui/SidebarToolbar.tsx), the order it chose, and when an idle
-  // thread settles on its own (Settings › Appearance).
   const [toolbarOn] = usePref(PREF.toolbar, true);
   const [sort] = useSidebarSort();
   const [settleDays] = usePref<number>(PREF.settleAfterDays, SETTLE_AFTER_DEFAULT_DAYS);
@@ -655,7 +654,7 @@ export function Sidebar() {
     // The threads by project, whenever the preference is on, including a single project.
     const grouped = sidebarProjects(active);
     let projects: ProjectGroup[] | undefined;
-    if (custom) projects = folderGroups(folders, arranged("threads", active));
+    if (custom) projects = folderGroups(folders, arranged("threads", active), sort === "manual");
     else if (byProject && grouped.length > 0) {
       projects = grouped;
       for (const project of projects) {
@@ -792,7 +791,7 @@ export function Sidebar() {
   // keyboard on it: the row is the same element, moved (ui/Sidebar.tsx `onListKey`).
   const moveRow = (id: string, delta: number) => {
     const home = homes.get(id);
-    if (!home) return;
+    if (!home || home.fixed) return;
     const next = moveBy(
       custom && home.key.startsWith("threads:") ? home.ids : (layout[home.key] ?? []),
       home.ids,
@@ -818,10 +817,12 @@ export function Sidebar() {
     sections,
     byId,
     sessions,
+    filtered,
     custom,
     folders,
     layout,
   );
+  const moving = !byProject && drag.draggedId && byId.get(drag.draggedId);
   // The forks, side chats and delegates below a row, drawn as indented rows so a thread that handed
   // out work shows it without being opened. Capped to the newest few, with a "+N more" row that
   // opens the rest; the row holding the open thread shows all, so the open one is always drawn.
@@ -1246,7 +1247,6 @@ export function Sidebar() {
             )}
             {toolbarOn && (
               <SidebarSearch
-                folderAction={custom && <FolderControls />}
                 query={search.query}
                 onQuery={search.setQuery}
                 history={search.history}
@@ -1263,6 +1263,9 @@ export function Sidebar() {
                 }}
                 filtering={onlyProject && !!projectCwd}
               />
+            )}
+            {moving && (
+              <ProjectDropTargets list={list} thread={moving} items={filtered} sessions={sessions} />
             )}
             <nav
               ref={list}

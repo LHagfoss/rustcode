@@ -43,3 +43,42 @@ test("hides and restores the sidebar toolbar", async ({ page }) => {
 
   await expect(page.getByRole("button", { name: "Filter threads" })).toHaveCount(0);
 });
+
+test("keeps full cards in project groups and files them independently of sort and workspace", async ({
+  page,
+}) => {
+  const title = "Give the settings panel a search field";
+  const row = page.getByRole("button", { name: new RegExp(`^${title}`) });
+  await expect(row.getByText("rustcode", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Filter threads" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Group by project" }).click();
+  await page.keyboard.press("Escape");
+  await expect(row.getByText("rustcode", { exact: true })).toBeVisible();
+  await expect(row.getByText("This Mac")).toBeVisible();
+
+  await page.getByRole("button", { name: "New folder", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Folder name" });
+  await field.fill("Launch");
+  await field.press("Enter");
+  const folder = page.locator('[data-project-id^="folder-"]').filter({ hasText: "Launch" });
+  await row.dragTo(folder.locator("[data-project-handle]"));
+  await expect(folder.getByText(title)).toBeVisible();
+  await page.getByRole("button", { name: "Sort threads" }).click();
+  await page.getByRole("menuitemradio", { name: "Title" }).click();
+  await expect(folder.getByText("rustcode", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(folder.getByText(title)).toBeVisible();
+});
+
+test("dragging from the flat list can move a thread to another project", async ({ page }) => {
+  const row = page.getByRole("button", { name: /^Give the settings panel a search field/ });
+  await expect(row.getByText("rustcode", { exact: true })).toBeVisible();
+  await row.hover();
+  await page.mouse.down();
+  await page.mouse.move(230, 160, { steps: 4 });
+  const target = page.locator('[data-project-id="name:website"]');
+  await target.hover();
+  await page.mouse.up();
+  await expect(row.getByText("website", { exact: true })).toBeVisible();
+  await expect(target).toHaveCount(0);
+});

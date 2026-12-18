@@ -12,6 +12,7 @@ import {
 } from "../state/sidebarSearch";
 import { searchThreads } from "../state/store";
 import { startNewThreadFromContext } from "../state/threadOpen";
+import { FolderControls } from "./FolderControls";
 import { Clock, Search, SquarePen, X } from "./icons";
 import { MenuContent, menuItem, menuSeparator, noTextHelpers, Tooltip } from "./primitives";
 import { FilterMenu, SortMenu, TOOL_BUTTON } from "./SidebarToolbar";
@@ -62,7 +63,6 @@ export function SidebarSearch({
   clearHistory,
   onDown,
   onOpenFirst,
-  folderAction,
   filtering,
 }: {
   query: string;
@@ -71,7 +71,6 @@ export function SidebarSearch({
   clearHistory: () => void;
   onDown: () => void;
   onOpenFirst: () => void;
-  folderAction?: React.ReactNode;
   filtering: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -152,7 +151,7 @@ export function SidebarSearch({
           </DropdownMenu.Root>
         )}
       </div>
-      {folderAction}
+      <FolderControls />
       <SortMenu />
       <FilterMenu filtering={filtering} />
       <Tooltip label="New thread">

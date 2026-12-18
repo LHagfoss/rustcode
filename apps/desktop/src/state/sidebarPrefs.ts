@@ -79,9 +79,9 @@ export const SIDEBAR_DENSITIES: readonly { id: SidebarDensity; label: string }[]
   { id: "compact", label: "Compact" },
 ];
 
-/** A stored density, read leniently: only an explicit `detailed` selects cards. */
+/** A stored density, read leniently: only an explicit `compact` selects slim rows. */
 export function sidebarDensity(raw: unknown): SidebarDensity {
-  return raw === "detailed" ? "detailed" : "compact";
+  return raw === "compact" ? "compact" : "detailed";
 }
 
 const listeners = new Set<() => void>();
@@ -143,6 +143,6 @@ export function usePref<T>(key: string, initial: T) {
 
 /** The sidebar's row density and its setter, shared by the sidebar, ⌘K and Settings. */
 export function useSidebarDensity() {
-  const [raw, set] = usePref<string>(PREF.density, "compact");
+  const [raw, set] = usePref<string>(PREF.density, "detailed");
   return [sidebarDensity(raw), set as (next: SidebarDensity) => void] as const;
 }

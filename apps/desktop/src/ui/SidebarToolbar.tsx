@@ -10,7 +10,6 @@ import {
   useSidebarSort,
 } from "../state/sidebarPrefs";
 import { toast, useApp } from "../state/store";
-import { enabled, showFolders } from "../state/threadFolders";
 import { ArrowDownUp, Check, ListFilter, X } from "./icons";
 import { cx, MenuContent, menuItem, menuLabel, menuSeparator, Tooltip } from "./primitives";
 import { HiddenThreadItems } from "./SidebarMachineFilter";
@@ -43,7 +42,6 @@ export function ProjectFilterChip() {
 
 /** Ordering is independent of which threads the list shows. */
 export function SortMenu() {
-  const [folders] = usePref(enabled, false);
   const [sort] = useSidebarSort();
   return (
     <DropdownMenu.Root>
@@ -59,22 +57,16 @@ export function SortMenu() {
       </Tooltip>
       <MenuContent align="end" className="min-w-[220px]">
         <DropdownMenu.Label className={menuLabel}>Sort by</DropdownMenu.Label>
-        <DropdownMenu.RadioGroup value={folders ? "folders" : sort}>
-          <DropdownMenu.RadioItem value="folders" className={menuItem} onSelect={() => showFolders(true)}>
-            Custom folders {folders && <Check size={16} className="ms-auto text-accent" />}
-          </DropdownMenu.RadioItem>
+        <DropdownMenu.RadioGroup value={sort}>
           {SIDEBAR_SORTS.map((option) => (
             <DropdownMenu.RadioItem
               key={option.id}
               value={option.id}
               className={menuItem}
-              onSelect={() => {
-                showFolders(false);
-                applySidebarSort(option.id);
-              }}
+              onSelect={() => applySidebarSort(option.id)}
             >
               {option.label}
-              {!folders && sort === option.id && <Check size={16} className="ms-auto shrink-0 text-accent" />}
+              {sort === option.id && <Check size={16} className="ms-auto shrink-0 text-accent" />}
             </DropdownMenu.RadioItem>
           ))}
         </DropdownMenu.RadioGroup>
@@ -122,10 +114,7 @@ export function FilterMenu({ filtering }: { filtering: boolean }) {
         <DropdownMenu.CheckboxItem
           className={menuItem}
           checked={byProject}
-          onCheckedChange={(on) => {
-            showFolders(false);
-            setByProject(on === true);
-          }}
+          onCheckedChange={(on) => setByProject(on === true)}
           onSelect={(e) => e.preventDefault()}
         >
           Group by project

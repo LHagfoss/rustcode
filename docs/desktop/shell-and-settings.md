@@ -456,7 +456,7 @@ Part of [docs/desktop.md](../desktop.md).
   The inbox counts distinct threads across every project. Approval and question
   rows keep their sort position. Thread rows show
   the status or age on the right (`docs/design.md` › Sidebar rows).
-  Titles always truncate on one line. Compact rows are the default. Cards show the project and status above the title. The footer shows the
+  Titles always truncate on one line. Cards are the default and show the project and status above the title in every grouping. The footer shows the
   machine or branch, delegates, pull request and harness icon. Hover for the model.
   The search field remembers up to five searches that
   opened a result in this window. Open Recent searches to reuse or clear them.
@@ -500,7 +500,7 @@ Part of [docs/desktop.md](../desktop.md).
   The title row carries Hide sidebar, clear of the traffic lights. The foot row
   holds Settings, Pull requests and Usage as icons, and Back while Settings is
   open (docs/design.md › Title row). While the sidebar is hidden, the header's
-  cluster holds Show sidebar and Settings. The sidebar toolbar groups Search, Sort, Filter and New thread. Open Machines with ⌘K › *Show Machines*. The search field
+  cluster holds Show sidebar and Settings. The sidebar toolbar groups Search, New folder, Sort, Filter and New thread. Open Machines with ⌘K › *Show Machines*. The search field
   narrows the list in place; ⌘K finds threads too (by title, project, branch, pull
   request and what was said) and holds those five as New thread, Add project
   folder, Open Settings, Open Git and Open Usage, with their shortcuts, and

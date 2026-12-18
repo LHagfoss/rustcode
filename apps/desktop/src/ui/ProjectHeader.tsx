@@ -1,7 +1,7 @@
 // Shared controls for project folders and sidebar row actions.
 import { ContextMenu } from "radix-ui";
 import type { HiddenKind } from "../state/sidebarRows";
-import { ChevronDown, Eye, EyeOff, GitPullRequest, Plus } from "./icons";
+import { ChevronDown, Eye, EyeOff, Folder, GitPullRequest, Plus } from "./icons";
 import { ProjectMark } from "./ProjectMark";
 import { ContextMenuSurface, cx, menuItem, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
@@ -109,7 +109,7 @@ export function ProjectHeader({
         )}
       >
         <span className={SIDEBAR_MARK_COLUMN}>
-          <ProjectMark name={label} size={14} radius="rounded-inline" />
+          {onHide ? <ProjectMark name={label} size={14} radius="rounded-inline" /> : <Folder size={16} />}
         </span>
         <span className={cx("flex min-w-0 flex-1 items-center gap-1.5", open && onNew && "pr-6")}>
           <span dir="auto" className="min-w-0 truncate">

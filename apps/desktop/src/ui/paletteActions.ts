@@ -54,7 +54,6 @@ import {
   useApp,
 } from "../state/store";
 import { sidebarIdle } from "../state/thread";
-import { showFolders } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { isShownHere, readVisibility, showThreadsHere } from "../state/threadVisibility";
 import {
@@ -381,7 +380,7 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
   const grouped = readPref(PREF.groupByProject, false);
   const working = readPref(PREF.workingSection, true);
   const only = readPref(PREF.onlyProject, false);
-  const compact = sidebarDensity(readPref(PREF.density, "compact")) === "compact";
+  const compact = sidebarDensity(readPref(PREF.density, "detailed")) === "compact";
   const toolbar = readPref(PREF.toolbar, true);
   const showHidden = readPref(PREF.showHidden, false);
   const sort = sidebarSort();
@@ -473,7 +472,6 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
       icon: Layers,
       words: "view folders projects list",
       run: () => {
-        showFolders(false);
         writePref(PREF.groupByProject, !grouped);
       },
     },

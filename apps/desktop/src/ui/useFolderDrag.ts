@@ -1,5 +1,5 @@
 import type { SessionSummary } from "../acp/types";
-import { type ProjectGroup, projectDrop } from "../state/sidebarGroups";
+import { type ProjectGroup, projectDrop, sidebarProjects } from "../state/sidebarGroups";
 import { reorder, type SidebarOrder } from "../state/sidebarOrder";
 import { moveThread, moveThreadToMachine, setSectionOrder } from "../state/store";
 import { type Folder, fileThreads, readFolders, saveFolders } from "../state/threadFolders";
@@ -11,6 +11,7 @@ export function useFolderDrag(
   sections: { projects?: ProjectGroup[] }[],
   byId: Map<string, SessionSummary>,
   sessions: SessionSummary[],
+  filtered: SessionSummary[],
   custom: boolean,
   folders: Folder[],
   layout: SidebarOrder,
@@ -26,13 +27,16 @@ export function useFolderDrag(
     drop: (home, id, index) =>
       orderRows(home.key, reorder(custom ? home.ids : (layout[home.key] ?? []), home.ids, id, index)),
     dropInto: (id, key) => {
-      const group = sections.flatMap((section) => section.projects ?? []).find((p) => p.key === key);
       const thread = byId.get(id);
-      if (!group || !thread) return;
-      if (custom) {
+      if (!thread) return;
+      if (custom && folders.some((folder) => folder.key === key)) {
         saveFolders(fileThreads(readFolders(), key, [id]));
         return;
       }
+      const group =
+        sections.flatMap((section) => section.projects ?? []).find((p) => p.key === key) ??
+        sidebarProjects(filtered).find((p) => p.key === key);
+      if (!group) return;
       const move = projectDrop(group, thread, sessions);
       if (move.kind === "move") void moveThread(id, move.path);
       else if (move.kind === "moveMachine") void moveThreadToMachine(id, move.host, { cwd: move.path });

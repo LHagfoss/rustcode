@@ -1,21 +1,13 @@
 import type { SessionSummary } from "../acp/types";
 import type { ProjectGroup } from "./sidebarGroups";
-import { applySidebarSort, PREF, readPref, usePref, writePref } from "./sidebarPrefs";
+import { PREF, readPref, usePref, writePref } from "./sidebarPrefs";
 
 export type Folder = { key: string; label: string; ids: string[] };
 const storage = "rustcode.sidebar.threadFolders";
-export const enabled = "rustcode.sidebar.byFolder";
 const initial: Folder[] = [{ key: "unassigned", label: "Unassigned", ids: [] }];
 export const readFolders = () => readPref(storage, initial);
 export const useFolders = () => usePref(storage, initial)[0];
-export function showFolders(on: boolean) {
-  writePref(enabled, on);
-  if (on) {
-    writePref(PREF.groupByProject, false);
-    applySidebarSort("manual");
-  }
-}
-export function folderGroups(folders: Folder[], items: SessionSummary[]): ProjectGroup[] {
+export function folderGroups(folders: Folder[], items: SessionSummary[], manual = true): ProjectGroup[] {
   const remaining = new Map(items.map((item) => [item.id, item]));
   const take = (ids: string[]) =>
     ids.flatMap((id) => {
@@ -29,6 +21,10 @@ export function folderGroups(folders: Folder[], items: SessionSummary[]): Projec
   const loose = folders.find((f) => f.key === "unassigned") ?? initial[0]!;
   const ordered = take(loose.ids);
   groups.push({ key: loose.key, label: loose.label, items: [...remaining.values(), ...ordered] });
+  if (!manual) {
+    const rank = new Map(items.map((item, index) => [item.id, index]));
+    for (const group of groups) group.items.sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
+  }
   return groups;
 }
 export function fileThreads(folders: Folder[], key: string, ids: string[], index = 0) {
@@ -56,10 +52,12 @@ export function changeFolder(action: string, name: string, ids: string[] = [], p
       return "Custom sidebar folder not found. Projects are separate. List or create a folder first.";
     if (action === "move") {
       saveFolders(fileThreads(folders, folder.key, ids, position - 1));
+      writePref(PREF.groupByProject, false);
       return;
     }
     if (action === "reorder") next.splice(position - 1, 0, folder);
     else if (action !== "delete" || folder.key === "unassigned") return "Cannot delete Unassigned.";
   }
   saveFolders(next);
+  writePref(PREF.groupByProject, false);
 }
