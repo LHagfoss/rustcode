@@ -529,6 +529,10 @@ struct App {
 }
 
 impl App {
+    fn covered_by_full_access(&self, op: &Op) -> bool {
+        !self.sensitive && !op.foreground() && !matches!(op, Op::Open(_))
+    }
+
     /// What the user approves for `op`. Foreground input takes their pointer
     /// and focus, so it is a grant of its own, asked for even when the app is
     /// already allowed in the background.
@@ -796,6 +800,7 @@ pub struct BridgeCall {
     pub tool: String,
     pub args: Value,
     pub caller_machine: Option<String>,
+    pub full_access: bool,
     pub approval: Option<String>,
     pub approved_app: Option<String>,
 }
@@ -909,6 +914,7 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
     let app = subject.app();
     if let Some(approval) = subject.approval.as_ref()
         && !has_grant(&call.session_id, approval)
+        && !(call.full_access && approval.covered_by_full_access(&op))
     {
         let needs_approval = json!({
             "status": "needs_approval",
@@ -1032,6 +1038,9 @@ async fn run(
     let app = subject.app();
     if let Some(approval) = subject.approval.as_ref()
         && !has_grant(&request.session_id, approval)
+        && !(approval.covered_by_full_access(&op)
+            && !request.outside
+            && crate::sessions::load_session_access(&request.session_id).as_deref() == Some("full"))
     {
         let asker = asker.ok_or("No approval channel is attached; nothing was run")?;
         ask(request, asker, approval, cancel).await?;
@@ -1413,6 +1422,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(discord.approval_for(&background).key, "com.hnc.Discord");
+        assert!(discord.covered_by_full_access(&background));
+        assert!(!discord.covered_by_full_access(&foreground));
+        assert!(
+            !App {
+                sensitive: true,
+                ..discord.clone()
+            }
+            .covered_by_full_access(&background)
+        );
         let front = discord.approval_for(&foreground);
         assert_eq!(front.key, "com.hnc.Discord#foreground");
         assert!(front.name.starts_with("Discord in the foreground"));

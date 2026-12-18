@@ -124,10 +124,9 @@ fn dispatch(op: Op) -> Result<Value, String> {
                     .ok()
                     .and_then(|app| app.main_window_id())
             });
-            let session = background::Session::begin(target, pid, window);
-            let pressed = input::key(target, combo);
-            session.map(background::Session::end);
-            pressed?;
+            let session = background::Session::begin(target, pid);
+            background::Session::prepare(&session, window);
+            input::key(target, combo)?;
             Ok(json!({"pressed": key, "how": how(foreground), "window_id": window}))
         }
         Op::Scroll {
@@ -144,6 +143,7 @@ fn dispatch(op: Op) -> Result<Value, String> {
             let (point, window) = target_point(pid, element.as_deref(), window_id, x, y)?;
             let target = input_target(pid, foreground)?;
             ui::glide(point);
+            let _session = background::Session::begin(target, pid);
             let pointer = input::PointerReturn::hold(target);
             input::scroll(target, point, dx, dy)?;
             drop(pointer);
@@ -384,6 +384,7 @@ fn click(
     let (point, window) = target_point(pid, element.as_deref(), window_id, x, y)?;
     ui::glide(point);
     ui::press();
+    let session = background::Session::begin(target, pid);
     let foreground = target == input::Target::Foreground;
     if let Some(element) = &element
         && !foreground
@@ -419,11 +420,10 @@ fn click(
     }
     let capture_window = window;
     let window = background::window(pid, window);
-    let session = background::Session::begin(target, pid, window.map(|window| window.id));
+    background::Session::prepare(&session, window.map(|window| window.id));
     let pointer = input::PointerReturn::hold(target);
     let clicked = input::click(target, point, window, right, count);
     drop(pointer);
-    session.map(background::Session::end);
     clicked?;
     Ok(json!({
         "clicked": element.unwrap_or_else(|| format!("{:.0},{:.0}", point.x, point.y)),
@@ -439,6 +439,7 @@ fn type_text(
     window_id: Option<u32>,
     text: &str,
 ) -> Result<Value, String> {
+    let session = background::Session::begin(target, pid);
     let foreground = target == input::Target::Foreground;
     let mut element_window = None;
     if let Some(element) = &element {
@@ -459,12 +460,10 @@ fn type_text(
             ui::glide(point);
             if !focused_ok {
                 let click_window = background::window(pid, window_id.or(element_window));
-                let session =
-                    background::Session::begin(target, pid, click_window.map(|window| window.id));
+                background::Session::prepare(&session, click_window.map(|window| window.id));
                 let pointer = input::PointerReturn::hold(target);
                 let _ = input::click(target, point, click_window, false, 1);
                 drop(pointer);
-                session.map(background::Session::end);
             }
         }
     }
@@ -494,10 +493,8 @@ fn type_text(
                 .and_then(|window| window.window_id())
         })
         .or(capture_window);
-    let session = background::Session::begin(target, pid, window);
-    let typed = input::type_text(target, text);
-    session.map(background::Session::end);
-    typed?;
+    background::Session::prepare(&session, window);
+    input::type_text(target, text)?;
     Ok(
         json!({"typed": text.chars().count(), "how": how(foreground), "focus": focus, "window_id": capture_window}),
     )
