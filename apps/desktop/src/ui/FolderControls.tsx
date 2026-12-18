@@ -5,7 +5,7 @@ import { pickFolder } from "../lib/native";
 import type { ProjectGroup } from "../state/sidebarGroups";
 import { setPinned, useApp } from "../state/store";
 import { changeFolder, readFolders, saveFolders, useFolders } from "../state/threadFolders";
-import { Ellipsis, FolderPlus, Pencil, Pin, PinOff } from "./icons";
+import { CircleCheck, CornerUpLeft, Ellipsis, FolderOpen, FolderPlus, Pencil, Pin, PinOff } from "./icons";
 import { MenuContent, menuItem, Tooltip } from "./primitives";
 import { TOOL_BUTTON } from "./SidebarToolbar";
 
@@ -122,28 +122,47 @@ export function LooseThreads({
 
 export function ThreadDropActions({ home }: { home?: string }) {
   const active = home?.startsWith("threads");
+  const pinned = home?.startsWith("pinned");
+  const grouped = home && /^(threads|pinned):(folder-|name:|no-folder:)/.test(home);
   const target =
-    "flex min-h-9 flex-1 items-center justify-center rounded-md text-center text-callout leading-tight text-fg-muted data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent";
+    "flex min-h-9 flex-1 items-center justify-center gap-1 rounded-md text-callout text-fg-muted data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent";
   return (
-    <div className="elevated absolute inset-x-3 top-0 z-30 flex gap-1 p-1">
-      <div data-project-id={active ? "drop-pin" : "drop-active"} className={target}>
-        {active ? "Pin" : home?.startsWith("pinned") ? "Unpin" : "Return to active"}
+    <>
+      <div className="elevated absolute inset-x-3 top-0 z-30 flex gap-1 p-1">
+        <div data-project-id={active ? "drop-pin" : "drop-active"} className={target}>
+          {active ? <Pin size={16} /> : pinned ? <PinOff size={16} /> : <CornerUpLeft size={16} />}
+          {active ? "Pin" : pinned ? "Unpin" : "Return to active"}
+        </div>
+        {(active || pinned) && (
+          <div data-project-id="drop-new-folder" className={`${target} whitespace-nowrap px-1`}>
+            <FolderPlus size={16} />
+            New group
+          </div>
+        )}
+        {home !== "settled" && (
+          <div data-project-id="drop-settled" className={target}>
+            <CircleCheck size={16} />
+            Settle
+          </div>
+        )}
       </div>
-      {home && /^(threads|pinned):(folder-|name:|no-folder:)/.test(home) && (
-        <div data-project-id="drop-loose" className={target}>
+      {grouped && (
+        <div
+          data-project-id="drop-loose"
+          className={`${target} elevated absolute inset-x-3 bottom-2 z-30 gap-2 p-2`}
+        >
+          <FolderOpen size={16} />
           Keep loose
         </div>
       )}
-      {(active || home?.startsWith("pinned")) && (
-        <div data-project-id="drop-new-folder" className={target}>
-          New group
-        </div>
-      )}
-      {home !== "settled" && (
-        <div data-project-id="drop-settled" className={target}>
-          Settle
-        </div>
-      )}
-    </div>
+      <div
+        hidden
+        aria-hidden
+        data-drop-preview
+        className="pointer-events-none absolute z-20 -translate-y-1/2 rounded-md bg-accent px-3 py-2 text-center text-callout font-medium text-accent-fg shadow-1"
+      >
+        Drop here
+      </div>
+    </>
   );
 }

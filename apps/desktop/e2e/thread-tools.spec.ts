@@ -113,7 +113,14 @@ test("groups selected threads, inserts at the drop position and moves the group 
   const group = page.locator('[data-project-id^="folder-"]').filter({ hasText: "Launch" });
   const rows = group.locator("[data-row-id]");
   await expect(rows).toHaveCount(2);
-  await third.dragTo(rows.nth(1), { targetPosition: { x: 50, y: 5 } });
+  await third.hover();
+  await page.mouse.down();
+  await first.hover({ force: true });
+  await rows.nth(1).hover({ force: true, position: { x: 50, y: 5 } });
+  const preview = page.locator("[data-drop-preview]");
+  await expect(preview).toBeVisible();
+  await page.mouse.up();
+  await expect(preview).toBeHidden();
   await expect(rows.nth(1)).toHaveAttribute("data-row-id", "mock-thread-attempts");
   await expect(third.getByText("rustcode", { exact: true })).toBeVisible();
   await third.click();
