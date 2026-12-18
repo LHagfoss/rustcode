@@ -242,6 +242,13 @@ build and sharing a public mock link are in the `desktop-check` skill
   hands off after PR creation and tag push. Draft notes with
   `scripts/release-notes.sh > notes.md`, edit, pass `--notes-file`. Release
   once per batch of merged work, not per PR.
+- After tagging, check that the script confirmed the build notification.
+  This repository supports the release handoff even if an older installed
+  skill says otherwise. Keep the thread open and end the turn. On wake,
+  report any failed or incomplete build. After success resume at
+  `--from-phase release` and finish the requested report, including time
+  spent waiting, usage and measurable retries. A published page alone can
+  still be missing Linux and Windows assets.
 - To try a batch on a Mac first, cut a beta: `scripts/release.sh --beta`
   (macOS CLI and app only, a GitHub prerelease that Homebrew and both
   updaters skip).

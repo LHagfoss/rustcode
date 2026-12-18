@@ -40,6 +40,7 @@ RELEASE_BRANCH=""
 ORIGINAL_BRANCH=""
 CURRENT_VERSION=""
 RELEASE_TAG_COMMIT=""
+RELEASE_PR_NUMBER=""
 MERGED_COMMIT=""
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -962,6 +963,7 @@ To resolve manually:
 # Resolve the merge commit of an already-merged release PR, for resumes
 # that start at or after the tag phase.
 resolve_merged_commit() {
+    RELEASE_PR_NUMBER="$1"
     local pr_number="$1"
     if [[ -n "$MERGE_COMMIT_OVERRIDE" ]]; then
         MERGED_COMMIT="$MERGE_COMMIT_OVERRIDE"
@@ -1105,16 +1107,9 @@ Check manually: gh run list --workflow='$workflow_name' --commit=$RELEASE_TAG_CO
     info "Build workflow completed successfully."
 }
 
-phase_verify_release() {
-    info "Phase 13: Verifying GitHub release"
-
-    if $DRY_RUN; then
-        info "[dry-run] Would verify the GitHub release exists and contains artifacts."
-        return
-    fi
-
+release_assets() {
     # The desktop app (apps/desktop) ships as RustCode-<ver>-*.
-    local expected_assets=(
+    expected_assets=(
         "rc-linux-x86_64.tar.gz"
         "rc-linux-aarch64.tar.gz"
         "rc-macos-aarch64.tar.gz"
@@ -1141,6 +1136,41 @@ phase_verify_release() {
             "SHA256SUMS"
         )
     fi
+}
+
+watch_release_build() {
+    if $DRY_RUN || [[ -z "${RUSTCODE_THREAD_ID:-}" ]]; then
+        return 0
+    fi
+    local -a expected_assets
+    local args answer
+    release_assets
+    if [[ -z "$RELEASE_PR_NUMBER" ]]; then
+        RELEASE_PR_NUMBER="$(gh api "repos/{owner}/{repo}/commits/$RELEASE_TAG_COMMIT/pulls" --jq 'map(select(.merged_at != null))[0].number // empty' || true)"
+    fi
+    if [[ ! "$RELEASE_PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+        warn "No release PR found. Automatic build notification is unavailable."
+        return 0
+    fi
+    args="$(jq -cn --argjson number "$RELEASE_PR_NUMBER" --arg tag "v$VERSION" --arg commit "$RELEASE_TAG_COMMIT" \
+        --args '{action:"release", repo:"LHagfoss/rustcode", $number, $tag, $commit, assets:$ARGS.positional}' "${expected_assets[@]}")"
+    if answer="$(rc tools call manage_pull_links "$args")" && jq -e --arg tag "v$VERSION" '.releaseTag == $tag and .status == "watching"' >/dev/null <<<"$answer"; then
+        info "Build notification armed for v$VERSION. End this turn. On wake, verify the release and finish the requested timing and usage report."
+    else
+        warn "Build notification unconfirmed. Check manage_pull_links status before retrying with: rc tools call manage_pull_links '$args'"
+    fi
+}
+
+phase_verify_release() {
+    info "Phase 13: Verifying GitHub release"
+
+    if $DRY_RUN; then
+        info "[dry-run] Would verify the GitHub release exists and contains artifacts."
+        return
+    fi
+
+    local -a expected_assets
+    release_assets
 
     # Poll until the GitHub release exists and lists every expected asset:
     # the release can be visible a moment before its asset list is complete.
@@ -1547,6 +1577,23 @@ run_tests() {
     fi
     VERSION="$saved_version"
 
+    if ! (
+        RUSTCODE_THREAD_ID=fixture
+        RELEASE_PR_NUMBER=5288
+        RELEASE_TAG_COMMIT=ee52b423019fb41ce7ea26e9dd85ae4396e7a7d2
+        DRY_RUN=false
+        rc() {
+            [[ "$1 $2 $3" == "tools call manage_pull_links" ]] || return 1
+            jq -e --argjson count "$asset_count" --arg commit "$RELEASE_TAG_COMMIT" \
+                'select(.action == "release" and .commit == $commit and .number == 5288 and (.assets | length) == $count) | {releaseTag:.tag, status:"watching"}' <<<"$4"
+        }
+        VERSION=1.71.8 asset_count=15 watch_release_build | grep -q "notification armed for v1.71.8" &&
+            VERSION=1.71.8-beta.1 asset_count=5 watch_release_build | grep -q "notification armed for v1.71.8-beta.1"
+    ); then
+        error "Release build handoff failed"
+        failed=$((failed + 1))
+    fi
+
     if [[ "$failed" -eq 0 ]]; then
         info "All tests passed."
         return 0
@@ -1621,6 +1668,7 @@ main() {
             return 0
         fi
         if $NO_WAIT && [[ "${PHASES[$i]}" == tag ]]; then
+            watch_release_build
             info "Monitor the build: https://github.com/LHagfoss/rustcode/actions/workflows/build.yml"
             info "After the build succeeds, resume: scripts/release.sh --version $VERSION --from-phase release --yes"
             return 0
