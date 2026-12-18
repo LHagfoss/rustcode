@@ -2,10 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { PREF, readPref, SIDEBAR_DENSITIES, sidebarDensity, writePref } from "./sidebarPrefs";
 
 describe("the sidebar's row density", () => {
-  test("is cards unless compact was chosen", () => {
-    expect(sidebarDensity(undefined)).toBe("detailed");
-    expect(sidebarDensity("roomy")).toBe("detailed");
-    expect(sidebarDensity(3)).toBe("detailed");
+  test("defaults to compact and respects saved cards", () => {
+    expect(sidebarDensity("detailed")).toBe("detailed");
+    expect(sidebarDensity(undefined)).toBe("compact");
+    expect(sidebarDensity("roomy")).toBe("compact");
+    expect(sidebarDensity(3)).toBe("compact");
     expect(sidebarDensity("compact")).toBe("compact");
   });
 

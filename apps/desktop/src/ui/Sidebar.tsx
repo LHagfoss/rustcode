@@ -132,7 +132,7 @@ import { ThreadRowsSkeleton } from "./SidebarRowLayout";
 import { SidebarRowMotion } from "./SidebarRowMotion";
 import { SidebarSearch, useSidebarSearch } from "./SidebarSearch";
 import { PendingRow, ThreadRow } from "./SidebarThreadRow";
-import { SidebarToolbar } from "./SidebarToolbar";
+import { ProjectFilterChip } from "./SidebarToolbar";
 import type { DragHome } from "./sidebarDrag";
 import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 import { LIGHTS_INSET, TitlebarRow } from "./Titlebar";
@@ -1238,15 +1238,12 @@ export function Sidebar() {
             inert={settingsOpen}
             data-glide-group
           >
-            <div className="relative shrink-0">
-              <GlideHighlight bloom radius={SIDEBAR_ROW_RADIUS} />
-              {toolbarOn && <SidebarToolbar />}
-              {custom && !toolbarOn && (
-                <div className="flex justify-end px-3">
-                  <FolderControls />
-                </div>
-              )}
-            </div>
+            {toolbarOn && <ProjectFilterChip />}
+            {custom && !toolbarOn && (
+              <div className="flex justify-end px-3">
+                <FolderControls />
+              </div>
+            )}
             {toolbarOn && (
               <SidebarSearch
                 folderAction={custom && <FolderControls />}

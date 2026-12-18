@@ -4,8 +4,7 @@ Part of [docs/desktop.md](../desktop.md).
 
 ## Shell, panels, and settings
 
-- **Dashboard.** The sidebar's Dashboard row (and "Show the dashboard" in the
-  command palette) opens the project at a glance (`ui/Dashboard.tsx`,
+- **Dashboard.** “Show the dashboard” in the command palette opens the project at a glance (`ui/Dashboard.tsx`,
   `ui/DashboardWidgets.tsx`, `ui/DashboardCards.tsx`, `state/widgets.ts`).
   Four figures lead, each with its trend and 30 days as a line: spend this
   month against the last, turns this week against the last, tokens in 30 days
@@ -385,7 +384,7 @@ Part of [docs/desktop.md](../desktop.md).
   any harness, or in a worktree), board, review, mark for review, settle the
   open thread (unsettle it while it is settled),
   compare a fan-out, panels, every Settings page, appearance, restart.
-- **Autopilots** (formerly Loops and Jobs). The sidebar's *Autopilots* row (and ⌘K › *Show Autopilots*) opens
+- **Autopilots** (formerly Loops and Jobs). ⌘K › *Show Autopilots* opens
   `ui/Loops.tsx`: prompts the scheduler daemon runs once, on a schedule,
   manually, or from a webhook, each run in a fresh thread or one chosen thread
   (`docs/daemon.md` › Autopilots). The **Director** template makes a job that checks
@@ -457,7 +456,7 @@ Part of [docs/desktop.md](../desktop.md).
   The inbox counts distinct threads across every project. Approval and question
   rows keep their sort position. Thread rows show
   the status or age on the right (`docs/design.md` › Sidebar rows).
-  Titles always truncate on one line. Cards show the project and status above the title by default. The footer shows the
+  Titles always truncate on one line. Compact rows are the default. Cards show the project and status above the title. The footer shows the
   machine or branch, delegates, pull request and harness icon. Hover for the model.
   The search field remembers up to five searches that
   opened a result in this window. Open Recent searches to reuse or clear them.
@@ -501,7 +500,7 @@ Part of [docs/desktop.md](../desktop.md).
   The title row carries Hide sidebar, clear of the traffic lights. The foot row
   holds Settings, Pull requests and Usage as icons, and Back while Settings is
   open (docs/design.md › Title row). While the sidebar is hidden, the header's
-  cluster holds Show sidebar and Settings. The sidebar's search field
+  cluster holds Show sidebar and Settings. The sidebar toolbar groups Search, Sort, Filter and New thread. Open Machines with ⌘K › *Show Machines*. The search field
   narrows the list in place; ⌘K finds threads too (by title, project, branch, pull
   request and what was said) and holds those five as New thread, Add project
   folder, Open Settings, Open Git and Open Usage, with their shortcuts, and

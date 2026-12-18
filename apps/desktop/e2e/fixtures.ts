@@ -49,3 +49,11 @@ export async function openThread(page: Page, title: string) {
 }
 
 export { expect };
+
+export async function openView(page: Page, command: string) {
+  await expect(page.getByRole("complementary", { name: "Threads" })).toBeVisible();
+  await page.keyboard.press("Meta+k");
+  const search = page.getByLabel("Search threads and actions");
+  await search.fill(command);
+  await page.getByRole("dialog").getByText(command, { exact: true }).click();
+}

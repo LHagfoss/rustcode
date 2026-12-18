@@ -11,9 +11,10 @@ import {
   searchSessions,
 } from "../state/sidebarSearch";
 import { searchThreads } from "../state/store";
-import { Clock, Search, X } from "./icons";
-import { MenuContent, menuItem, menuSeparator, noTextHelpers } from "./primitives";
-import { FilterMenu, SortMenu } from "./SidebarToolbar";
+import { startNewThreadFromContext } from "../state/threadOpen";
+import { Clock, Search, SquarePen, X } from "./icons";
+import { MenuContent, menuItem, menuSeparator, noTextHelpers, Tooltip } from "./primitives";
+import { FilterMenu, SortMenu, TOOL_BUTTON } from "./SidebarToolbar";
 
 const SEARCH_DELAY_MS = 200;
 
@@ -84,7 +85,7 @@ export function SidebarSearch({
           ref={input}
           type="text"
           value={query}
-          placeholder="Search threads"
+          placeholder="Search"
           onFocus={() => refreshMachineThreads()}
           aria-label="Search threads"
           {...noTextHelpers}
@@ -154,6 +155,16 @@ export function SidebarSearch({
       {folderAction}
       <SortMenu />
       <FilterMenu filtering={filtering} />
+      <Tooltip label="New thread">
+        <button
+          type="button"
+          aria-label="New thread"
+          className={TOOL_BUTTON}
+          onClick={() => startNewThreadFromContext()}
+        >
+          <SquarePen size={16} />
+        </button>
+      </Tooltip>
     </div>
   );
 }
