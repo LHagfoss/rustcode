@@ -75,7 +75,7 @@ export function DesktopControlGroup() {
     <Group
       title="Desktop control · Native apps"
       switchLabel="Desktop control"
-      hint="Let agents see and use this computer's apps, with their own cursor. On by default."
+      intro="Let agents see and use apps on this computer with their own cursor."
       enabled={enabled}
       disabled={!supported}
       onEnabledChange={(value) => {

@@ -192,6 +192,7 @@ function RecordRequestBodiesGroup() {
   return (
     <Group
       title="Record request bodies"
+      intro="Choose what to capture for troubleshooting."
       hint="Redacted, clipped and dropped after 7 days. Off, only timing and status are kept."
     >
       <Row

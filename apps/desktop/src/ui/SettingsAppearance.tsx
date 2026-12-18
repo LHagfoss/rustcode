@@ -228,7 +228,7 @@ export function AppearancePage() {
                 title="Theme"
                 intro="Select a palette or make your own."
                 action={
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {hasShell() && (
                       <Action size="sm" onClick={() => revealPath(userDir)}>
                         Open folder

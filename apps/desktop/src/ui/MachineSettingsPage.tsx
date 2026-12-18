@@ -303,10 +303,10 @@ function MachineSettings({ machine }: { machine: Machine }) {
         </div>
       </Group>
 
-      <Group title="Controls">
+      <Group title="Controls" intro="Choose where threads start and which ones appear here.">
         <Row
           title="Pause new threads here"
-          subtitle="The connection and the threads already on it stay as they are; Run on refuses this machine until it is resumed."
+          subtitle="Existing threads keep running. Resume to start new ones here."
         >
           <Switch
             label={`Pause new threads on ${name}`}
@@ -316,7 +316,7 @@ function MachineSettings({ machine }: { machine: Machine }) {
         </Row>
         <Row
           title="Show its threads in the sidebar"
-          subtitle="Off, this computer lists only the ones you started or chose to show. ⌘K finds them all either way."
+          subtitle="When off, only threads you started or chose to show appear here. Search still finds them all."
         >
           <Switch
             label={`Show ${name}'s threads in the sidebar`}
@@ -330,7 +330,7 @@ function MachineSettings({ machine }: { machine: Machine }) {
       <Access machine={machine} />
       <Harnesses machine={machine} />
       <WhatSyncs machine={machine} online={online} />
-      <Group title="Remove machine">
+      <Group title="Remove machine" intro="Choose which computers should forget this pairing.">
         <Row
           title="Remove from this computer"
           subtitle="Deletes the saved pairing and routes. Its threads stay on the remote machine."
@@ -718,12 +718,12 @@ function FollowSettings({ machine, online }: { machine: Machine; online: boolean
     );
   };
   return (
-    <Group title="Settings">
+    <Group title="Settings" intro="Choose whether this machine follows your shared preferences.">
       <Row
         title={`Use ${here}'s settings`}
         subtitle={
           all
-            ? `On for every machine (Settings › Machines › Same settings everywhere). A change on ${name} itself is put back when it next connects.`
+            ? `On for every machine (Settings › Machines › Sync & thread copies). A change on ${name} itself is put back when it next connects.`
             : followed
               ? `${name} uses ${here}'s shared settings. A change on ${name} itself is put back when it next connects.`
               : `${name} keeps its own shared settings. Turn this on to copy ${here}'s to it now and keep them the same.`

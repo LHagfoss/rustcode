@@ -175,7 +175,7 @@ export function Group({
   ) : null;
   return (
     <section
-      className={cx("mb-6 scroll-mt-5", intro && "rule-t pt-5 rc-settings-split")}
+      className={cx("mb-6 scroll-mt-5", intro && "rule-t pt-5", intro && !feature && "rc-settings-split")}
       data-setting={setting ?? (typeof title === "string" ? title : undefined)}
       aria-disabled={disabled || undefined}
     >
@@ -704,11 +704,13 @@ export function Literal({ children, title }: { children: ReactNode; title?: stri
 }
 
 /** A folder or file as people read it: shortened (`~/code/app`) with the full path on hover. */
-export function PathText({ path, className }: { path: string; className?: string }) {
+export function PathText({ path, className, wrap }: { path: string; className?: string; wrap?: boolean }) {
   const short = displayPath(path);
   return (
     <Tooltip label={short === path ? undefined : path}>
-      <span className={cx("selectable min-w-0 truncate font-mono", className)}>{short}</span>
+      <span className={cx("selectable min-w-0 font-mono", wrap ? "break-all" : "truncate", className)}>
+        {short}
+      </span>
     </Tooltip>
   );
 }

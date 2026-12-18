@@ -38,6 +38,7 @@ import { cardInset, cx, MenuContent, menuItem, noTextHelpers, Spinner, Switch, T
 import { SettingsScopePill } from "./SettingsScope";
 import {
   Action,
+  Choice,
   ErrorDetails,
   fieldClass,
   Group,
@@ -1076,32 +1077,31 @@ function NewSkill({ onDone }: { onDone: () => void }) {
         autoFocus
         value={name}
         onChange={(e) => setName(e.target.value.toLowerCase())}
-        onKeyDown={(e) => e.key === "Enter" && valid && void create()}
+        onKeyDown={(e) => e.key === "Enter" && valid && !busy && void create()}
         placeholder="skill-name"
         aria-label="Skill name"
         {...noTextHelpers}
         className={cx(fieldClass, "font-mono")}
       />
-      <div className="flex items-center gap-2 text-callout text-fg-muted">
-        <span>In</span>
-        {(["user", "project"] as const).map((v) => (
-          <Action
-            key={v}
-            quiet={scope !== v}
-            size="sm"
-            aria-pressed={scope === v}
-            disabled={v === "project" && !cwd}
-            onClick={() => setScope(v)}
-            className={scope === v ? "bg-surface-3 text-fg" : undefined}
-          >
-            {v === "user"
-              ? appPlatform() === "windows"
-                ? "%APPDATA%\\rustcode\\skills"
-                : "~/.config/rustcode/skills"
-              : `${cwd ? basename(cwd) : "project"}/.rustcode/skills`}
-          </Action>
-        ))}
-        <span className="flex-1" />
+      <div className="flex flex-wrap items-center gap-2">
+        <Choice<"user" | "project">
+          label="Skill location"
+          value={scope}
+          onChange={setScope}
+          options={[
+            { value: "user", label: "All projects" },
+            { value: "project", label: "This project", disabled: !cwd },
+          ]}
+        />
+        <span className="min-w-0 break-all text-callout text-fg-muted">
+          {scope === "user"
+            ? appPlatform() === "windows"
+              ? "%APPDATA%\\rustcode\\skills"
+              : "~/.config/rustcode/skills"
+            : `${cwd ? basename(cwd) : "project"}/.rustcode/skills`}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Action onClick={onDone}>Cancel</Action>
         <Action prominent disabled={!valid || busy} onClick={() => void create()}>
           Create

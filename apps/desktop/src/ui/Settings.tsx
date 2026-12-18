@@ -997,8 +997,13 @@ export function SettingsPage() {
       settingLanded();
       const target = row ?? main?.querySelector<HTMLElement>("h1");
       if (!target) return;
-      const details = target.closest<HTMLDetailsElement>("details[data-settings-subpage]");
-      if (details) details.open = true;
+      for (
+        let details = target.closest("details");
+        details;
+        details = details.parentElement?.closest("details") ?? null
+      ) {
+        details.open = true;
+      }
       target.scrollIntoView({ block: "center" });
       focusSetting(target);
       if (!row) return;
