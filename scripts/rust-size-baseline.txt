@@ -1,13 +1,11 @@
 # Rust files over 2000 lines and the cap each may not pass.
 # Lower a cap when its file is split; never raise one. See scripts/check-rust-size.py.
-3000 apps/desktop/src-tauri/src/machines.rs
 2600 apps/desktop/src-tauri/src/updater.rs
 2400 rustcode/tui/src/ui/history_cell.rs
 2500 rustcode/client/src/machine.rs
 2400 rustcode/client/src/registry.rs
 2300 rustcode/core/rustcode-tasks/src/lib.rs
 2100 rustcode/engine/src/acp/clients.rs
-3100 rustcode/engine/src/config.rs
 2100 rustcode/engine/src/harness/mod.rs
 2400 rustcode/engine/src/logger.rs
 2900 rustcode/engine/src/mcp.rs

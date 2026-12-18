@@ -18,7 +18,9 @@
 1 apps/desktop/src-tauri/src/hub.rs
 15 apps/desktop/src-tauri/src/lib.rs
 9 apps/desktop/src-tauri/src/links.rs
-111 apps/desktop/src-tauri/src/machines.rs
+51 apps/desktop/src-tauri/src/machine_supervisor.rs
+24 apps/desktop/src-tauri/src/machine_tests.rs
+36 apps/desktop/src-tauri/src/machines.rs
 1 apps/desktop/src-tauri/src/main.rs
 2 apps/desktop/src-tauri/src/microphone.rs
 20 apps/desktop/src-tauri/src/native.rs
@@ -801,8 +803,9 @@
 6 rustcode/engine/src/command_guard.rs
 9 rustcode/engine/src/command_guard/tests.rs
 2 rustcode/engine/src/computer_use.rs
-73 rustcode/engine/src/config.rs
+38 rustcode/engine/src/config.rs
 4 rustcode/engine/src/config/mcp_servers.rs
+35 rustcode/engine/src/config/persistence.rs
 30 rustcode/engine/src/config/tests.rs
 3 rustcode/engine/src/connections.rs
 6 rustcode/engine/src/context.rs
