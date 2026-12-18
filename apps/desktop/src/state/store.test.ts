@@ -2189,6 +2189,25 @@ describe("a message sent from the new-thread screen", () => {
     expect(s.drafts[setupId]).toBeUndefined();
   });
 
+  test("a sidebar folder follows the starting thread when another draft opens", async () => {
+    await ready();
+    const { readFolders, saveFolders } = await import("./threadFolders");
+    const { startNewThreadFromContext } = await import("./threadOpen");
+    const original = readFolders();
+    try {
+      saveFolders([...original, { key: "notes", label: "Notes", ids: [] }]);
+      startNewThreadFromContext("notes");
+      const first = submit("one");
+      startNewThread();
+      expect(useApp.getState().newThreadFolderKey).toBeUndefined();
+      expect(await first).toBe(true);
+      const [id] = readFolders().find((folder) => folder.key === "notes")!.ids;
+      expect(useApp.getState().threads[id!]).toBeDefined();
+    } finally {
+      saveFolders(original);
+    }
+  });
+
   test("leaving a starting thread keeps its follow-up out of the new-thread field", async () => {
     await ready();
     const first = submit("one");

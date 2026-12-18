@@ -79,6 +79,7 @@ import {
 } from "./store";
 import { emptyThread, finishLoad, isRunning, localId, rejoinTurn, type ThreadState } from "./thread";
 import { renameThread } from "./threadActions";
+import { fileThreads, readFolders, saveFolders } from "./threadFolders";
 import { LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import { patchKeptUnlisted } from "./threadListGuards";
 import { clearFinished } from "./threadNotices";
@@ -164,6 +165,7 @@ export function selectThread(id: string | null) {
     return {
       ...viewing,
       ...selection,
+      newThreadFolderKey: undefined,
       threads: releaseIdleThreads(s.threads, shown),
       switcherOpen: false,
       settings: null,
@@ -186,9 +188,9 @@ export function selectThread(id: string | null) {
 export { HOME_FOLDER };
 
 /** Start beside the current thread. From a new draft, return to the machine’s default folder. */
-export function startNewThreadFromContext() {
+export function startNewThreadFromContext(folderKey?: string) {
   const s = get();
-  if (!s.selectedId && s.view.kind === "chat" && !s.settings) {
+  if (!folderKey && !s.selectedId && s.view.kind === "chat" && !s.settings) {
     const folder = s.newThreadHost === LOCAL_HOST ? s.defaultCwd : undefined;
     startNewThread(folder || HOME_FOLDER, s.newThreadHost);
     return;
@@ -199,10 +201,11 @@ export function startNewThreadFromContext() {
   startNewThread(
     selected?.cwd || s.projectCwd || undefined,
     selected ? splitThreadKey(selected.id).host : s.newThreadHost,
+    folderKey,
   );
 }
 
-export function startNewThread(cwd?: string, host?: string) {
+export function startNewThread(cwd?: string, host?: string, folderKey?: string) {
   const s = get();
   // An explicit machine wins, and a folder picked on this disk still starts here.
   // A new thread started from a machine's group in the sidebar names it (docs/desktop.md › Several
@@ -235,6 +238,7 @@ export function startNewThread(cwd?: string, host?: string) {
     ...setupSelection(s),
     projectCwd,
     newThreadHost: target,
+    newThreadFolderKey: folderKey,
     // Each host keeps its own unstarted picker draft: visiting a thread (on this machine or
     // another) and returning to the new-thread screen restores what was picked for this host
     // rather than reverting to a default or to what a thread ran.
@@ -1134,6 +1138,7 @@ export async function createThread(
   const choice = setupChoice(s, host, s.projectCwd);
   const setup = beginSetup(get().pendingSetup, {
     id: localId("setup"),
+    folderKey: s.pendingSetup?.folderKey ?? s.newThreadFolderKey,
     text: firstMessage,
     extras: carriesExtras(extras) ? extras : undefined,
     title: titleFrom(firstMessage, 80) || (hasExtras(extras) ? "Image" : "New thread"),
@@ -1154,6 +1159,7 @@ export async function createThread(
   const replaced = get().pendingSetup?.id;
   set({
     pendingSetup: setup,
+    newThreadFolderKey: undefined,
     ...(replaced ? movedDraft(get(), replaced, setup.id) : {}),
     newThreadPermissionMode: null,
     newWorktree: { on: s.newWorktree.on, branch: "", edited: false },
@@ -1242,6 +1248,7 @@ async function startSetup(setup: PendingSetup, s = get()): Promise<string | null
     });
     return null;
   }
+  if (setup.folderKey) saveFolders(fileThreads(readFolders(), setup.folderKey, [id]));
   const pendingMode = s.newThreadPermissionMode;
   if (pendingMode) {
     setPermissionMode(id, pendingMode);
@@ -1261,6 +1268,7 @@ export async function retryPendingSetup(): Promise<boolean> {
   const choice = setupChoice(s, host, failed.cwd);
   const setup = beginSetup(failed, {
     id: localId("setup"),
+    folderKey: failed.folderKey,
     text: failed.text,
     extras: failed.extras,
     title: failed.title,

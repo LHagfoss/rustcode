@@ -177,6 +177,7 @@ export interface AppState {
    * (docs/desktop.md › Several machines).
    */
   newThreadHost: string;
+  newThreadFolderKey?: string;
   /**
    * Each paired machine's harnesses, models, accounts and defaults, by host id, read over
    * its own connection. A machine's snapshot is read when the **Run on** picker moves

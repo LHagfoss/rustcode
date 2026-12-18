@@ -1,8 +1,20 @@
 import { Dialog } from "radix-ui";
 import { useState } from "react";
-import { changeFolder, renameGroup } from "../state/threadFolders";
+import { changeFolder, readFolders, saveFolders } from "../state/threadFolders";
 import type { GroupRequest } from "./FolderControls";
 import { Pill } from "./primitives";
+
+function renameGroup(key: string, name: string) {
+  const folders = readFolders();
+  const label = name.trim();
+  if (
+    !label ||
+    label.length > 80 ||
+    folders.some((f) => f.key !== key && f.label.toLowerCase() === label.toLowerCase())
+  )
+    return "Choose a unique folder name of 1–80 characters.";
+  saveFolders(folders.map((f) => (f.key === key ? { ...f, label } : f)));
+}
 
 export default function GroupEditor({ request, onClose }: { request: GroupRequest; onClose: () => void }) {
   const [error, setError] = useState("");

@@ -83,7 +83,6 @@ import {
   selectThread,
   setPinned,
   settleThreads,
-  startNewThread,
   statusOf,
   threadSeenAt,
   toast,
@@ -98,6 +97,7 @@ import { rememberSidebarOrder } from "../state/threadActions";
 import { groupSections, useFolders } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { projectMovingFolders, useMovingMachineFolders } from "../state/threadMoveMachine";
+import { startNewThread, startNewThreadFromContext } from "../state/threadOpen";
 import { useVisibility } from "../state/threadVisibility";
 import {
   listedSinceOf,
@@ -1333,7 +1333,11 @@ export function Sidebar() {
                                     );
                                   }
                                   const projectOpen = isOpen(`project:${p.key}`);
-                                  const onNew = p.project ? () => startNewThread(p.project) : undefined;
+                                  const onNew = custom
+                                    ? () => startNewThreadFromContext(p.key)
+                                    : p.project
+                                      ? () => startNewThread(p.project)
+                                      : undefined;
                                   return (
                                     <div
                                       key={p.key}
@@ -1343,39 +1347,33 @@ export function Sidebar() {
                                         "relative rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed",
                                       )}
                                     >
-                                      <div className="flex items-center">
-                                        <div className="min-w-0 flex-1">
-                                          <ProjectHeader
-                                            label={p.label}
-                                            count={p.items.length}
-                                            pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
-                                            hidden={
-                                              p.items.some((x) => flags.includes(`${x.id}:n`))
-                                                ? "needs"
-                                                : p.items.some((x) => flags.includes(`${x.id}:w`))
-                                                  ? "working"
-                                                  : p.items.some((x) => !!finished[x.id])
-                                                    ? "finished"
-                                                    : undefined
-                                            }
-                                            open={projectOpen}
-                                            containsCurrent={
-                                              !pageOpen &&
-                                              p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
-                                            }
-                                            onToggle={() => toggle(`project:${p.key}`)}
-                                            onNew={onNew}
-                                            hiddenHere={hiddenFolders.includes(p.key)}
-                                            onHide={
-                                              custom
-                                                ? undefined
-                                                : (hide) => hideFolderHere(p.key, p.label, hide)
-                                            }
-                                            dragging={projectDrag.draggedId === p.key}
-                                          />
-                                        </div>
-                                        {custom && <FolderControls group={p} />}
-                                      </div>
+                                      <ProjectHeader
+                                        label={p.label}
+                                        menu={custom && <FolderControls group={p} />}
+                                        count={p.items.length}
+                                        pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
+                                        hidden={
+                                          p.items.some((x) => flags.includes(`${x.id}:n`))
+                                            ? "needs"
+                                            : p.items.some((x) => flags.includes(`${x.id}:w`))
+                                              ? "working"
+                                              : p.items.some((x) => !!finished[x.id])
+                                                ? "finished"
+                                                : undefined
+                                        }
+                                        open={projectOpen}
+                                        containsCurrent={
+                                          !pageOpen &&
+                                          p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
+                                        }
+                                        onToggle={() => toggle(`project:${p.key}`)}
+                                        onNew={onNew}
+                                        hiddenHere={hiddenFolders.includes(p.key)}
+                                        onHide={
+                                          custom ? undefined : (hide) => hideFolderHere(p.key, p.label, hide)
+                                        }
+                                        dragging={projectDrag.draggedId === p.key}
+                                      />
                                       <Fold
                                         open={projectOpen || p.items.some((t) => t.id === keptMember)}
                                         className="pt-1"
