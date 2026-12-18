@@ -17,7 +17,9 @@
 //! use for MCP and other non-terminal tools. Output is bounded exactly like a
 //! built-in tool result — one message, with the full text in
 //! `tool_output/` when it does not fit — so a replay or a post-mortem has the
-//! same evidence as a native turn. Images and other binary payloads stay out.
+//! same evidence as a native turn. Images and other binary payloads stay out
+//! of the text; a finished call's pictures are stored and named on its record
+//! (`tool_images.rs`), and a replay sends them back by file.
 
 use agent_client_protocol::schema::v1::{
     ContentBlock, Meta, Plan, PlanEntry, PlanEntryPriority, PlanEntryStatus, SessionUpdate,
@@ -271,6 +273,18 @@ impl Transcript {
         let exit_code = exit_code.or_else(|| failure_text.as_deref().and_then(text_exit_code));
         let saved_output = saved_output_path(&message.content);
         let record = message.tool_result.get_or_insert_with(Default::default);
+        if record.images.is_empty()
+            && matches!(
+                fields.status,
+                Some(ToolCallStatus::Completed | ToolCallStatus::Failed)
+            )
+        {
+            record.images = super::tool_images::keep(
+                fields.content.as_deref(),
+                fields.raw_output.as_ref(),
+                crate::controller::save_image_attachment,
+            );
+        }
         if let Some(path) = saved_output {
             // The row holds only the harness's preview; the rest is in a file.
             record.truncated = true;
@@ -959,10 +973,15 @@ pub(crate) fn replay(history: &[ChatMessage], cwd: Option<&std::path::Path>) -> 
                 } else {
                     message.content.clone()
                 };
+                let mut content = Vec::new();
                 if !text.is_empty() {
-                    call = call.content(vec![ToolCallContent::from(ContentBlock::Text(
-                        TextContent::new(text),
-                    ))]);
+                    content.push(ToolCallContent::from(ContentBlock::Text(TextContent::new(
+                        text,
+                    ))));
+                }
+                content.extend(super::tool_images::replay(&record.images));
+                if !content.is_empty() {
+                    call = call.content(content);
                 }
                 if let Some(input) = reference
                     .and_then(|call| {
@@ -1600,7 +1619,7 @@ mod tests {
     }
 
     #[test]
-    fn an_image_only_raw_output_stores_no_text() {
+    fn an_image_only_raw_output_stores_no_text_and_keeps_the_picture() {
         let mut transcript = Transcript::default();
         transcript.push_user("go");
         transcript.observe(&SessionUpdate::ToolCall(
@@ -1615,6 +1634,26 @@ mod tests {
         ));
         transcript.end_reply();
         assert_eq!(transcript.history[2].content, "");
+        let images = &transcript.history[2].tool_result.as_ref().unwrap().images;
+        assert_eq!(images.len(), 1);
+        assert_eq!(std::fs::read(&images[0]).unwrap(), b"hello");
+        let replayed = replay(&transcript.history, None);
+        let uris: Vec<_> = replayed
+            .iter()
+            .filter_map(|update| match update {
+                SessionUpdate::ToolCall(call) => Some(&call.content),
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|content| match content {
+                ToolCallContent::Content(content) => match &content.content {
+                    ContentBlock::Image(image) => image.uri.clone(),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        assert_eq!(uris, [format!("file://{}", images[0])]);
     }
 
     /// A command that floods the terminal cannot grow history without bound:

@@ -261,6 +261,10 @@ pub struct ToolResultRecord {
     /// The interactive view (MCP App) the result offered, next to its text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_app: Option<mcp_app::McpAppResource>,
+    /// Pictures the result returned (an MCP tool's screenshot), kept as files
+    /// a client can read back; the message's text never carries their bytes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
 }
 
 /// The stable identity of the first message retained after a compaction.
