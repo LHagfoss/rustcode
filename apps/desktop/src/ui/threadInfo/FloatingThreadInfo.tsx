@@ -8,7 +8,7 @@ import { PermissionMenu } from "../ComposerFooter";
 import type { CardTriggerProps } from "../cardPopover";
 import { threadMachine } from "../composerFooterLayout";
 import { Bot, ChevronRight, FileDiff, GitBranch, GitPullRequest, Laptop, ListChecks } from "../icons";
-import { History, Maximize2 } from "../iconsExtra";
+import { Maximize2 } from "../iconsExtra";
 import { DeviceGlyphIcon } from "../MachineGlyph";
 import { MachineSelector } from "../MachineSelector";
 import { MachineStatsPopover } from "../MachineStatsCard";
@@ -57,18 +57,21 @@ function CompactRow({
   wrap?: (body: ReactElement) => ReactNode;
 }) {
   const inner =
-    "flex min-h-7 ml-auto min-w-0 items-center justify-end gap-1.5 rounded-md px-1.5 text-right font-medium text-callout text-fg";
+    "flex min-h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 font-medium text-callout text-fg";
   const body =
     onClick || wrap ? (
       <button type="button" onClick={onClick} className={cx(inner, "hover:bg-fill")}>
+        <span className="sr-only">{label} </span>
         {children}
       </button>
     ) : (
-      <div className={inner}>{children}</div>
+      <div className={inner}>
+        <span className="sr-only">{label} </span>
+        {children}
+      </div>
     );
   return (
-    <div className="flex min-h-7 items-center gap-2 px-1">
-      <span className="w-16 shrink-0 pl-1 text-caption text-fg-muted">{label}</span>
+    <div className="flex min-w-0 items-center">
       {wrap ? wrap(body) : tip ? <Tooltip label={tip}>{body}</Tooltip> : body}
     </div>
   );
@@ -144,13 +147,9 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
   const plan = usePlan(info.id);
   const fresh = isCompactNewThread(info);
   const doneTodos = info.plan.filter((p) => p.status === "completed").length;
-  const hasWorkLinks =
-    !fresh &&
-    (info.plan.length > 0 ||
-      info.delegates > 0 ||
-      info.files.length > 0 ||
-      (info.pullsOn && pulls.rows.length > 0) ||
-      info.turns.length > 0);
+  const pull = info.pullsOn && !fresh ? pulls.rows[0] : undefined;
+  const pill = pull && pullPill(pull);
+  const hasWorkLinks = info.plan.length > 0 || info.delegates > 0 || pull;
   const limits = (plan?.windows ?? []).map((w) => ({
     title: w.minutes ? windowTitle(w) : (w.label ?? windowTitle(w)),
     left: leftPercent(w),
@@ -177,7 +176,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
         className="rc-floating-info glass-filter pointer-events-auto relative mx-3 flex min-h-0 min-w-0 w-[244px] flex-col gap-1.5 overflow-y-auto rounded-menu p-2 outline-none"
       >
         <div className="flex items-center justify-between gap-2 border-border border-b px-2 pt-0.5 pb-1.5">
-          <span className="flex min-w-0 items-center gap-1.5 font-medium text-caption text-fg-muted">
+          <span className="flex min-w-0 items-center gap-1.5 font-medium text-callout text-fg">
             <StatusIcon status={info.status} size={12} />
             <span className="truncate">{subtitle || "Thread info"}</span>
           </span>
@@ -197,17 +196,37 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
         </div>
 
         <div className="flex flex-col">
-          <CompactProjectRow info={info} />
-          <CompactMachineRow info={info} />
-          {info.branch && (
-            <CompactRow label="Branch" tip={info.branch}>
-              <GitBranch size={13} className="shrink-0 text-fg-muted" />
-              <span className="truncate font-mono text-caption">{info.branch}</span>
-            </CompactRow>
+          <div className="flex items-center justify-between gap-1">
+            <CompactProjectRow info={info} />
+            <CompactMachineRow info={info} />
+          </div>
+          {(info.branch || info.files.length > 0) && (
+            <div className="flex items-center justify-between gap-1">
+              {info.branch && (
+                <CompactRow label="Branch" tip={info.branch}>
+                  <GitBranch size={13} className="shrink-0 text-fg-muted" />
+                  <span className="truncate font-mono text-caption">{info.branch}</span>
+                </CompactRow>
+              )}
+              {info.files.length > 0 && (
+                <Tooltip label={`Changes · ${info.files.length} file${info.files.length === 1 ? "" : "s"}`}>
+                  <button
+                    type="button"
+                    aria-label="Changes"
+                    onClick={() => showPanel("changes")}
+                    className="flex min-h-7 shrink-0 items-center gap-1 rounded-full px-1.5 text-callout hover:bg-fill"
+                  >
+                    {!info.branch && <FileDiff size={13} />}
+                    <DiffCount added={info.added} removed={info.removed} />
+                  </button>
+                </Tooltip>
+              )}
+            </div>
           )}
-          <CompactRow label="Access">
+          <div className="flex min-h-7 items-center justify-between px-2">
+            <span className="text-caption text-fg-muted">Access</span>
             <PermissionMenu threadId={info.id} className="-mr-1" />
-          </CompactRow>
+          </div>
         </div>
 
         {hasWorkLinks && (
@@ -245,44 +264,21 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
                 <ChevronRight size={13} className="shrink-0 text-fg-muted" />
               </button>
             )}
-            {info.files.length > 0 && (
-              <button
-                type="button"
-                onClick={() => showPanel("changes")}
-                className="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-left text-callout text-fg hover:bg-fill"
-              >
-                <FileDiff size={13} className="shrink-0 text-fg-muted" />
-                <span className="shrink-0">Changes</span>
-                <span className="flex min-w-0 flex-1 justify-end">
-                  <DiffCount added={info.added} removed={info.removed} />
-                </span>
-                <ChevronRight size={13} className="shrink-0 text-fg-muted" />
-              </button>
-            )}
-            {info.pullsOn && pulls.rows.length > 0 && (
+            {pull && pill && (
               <button
                 type="button"
                 onClick={() => showPanel("pulls")}
                 className="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-left text-callout text-fg hover:bg-fill"
               >
                 <GitPullRequest size={13} className="shrink-0 text-fg-muted" />
-                <span className="shrink-0">Pull requests</span>
-                <span className="flex min-w-0 flex-1 justify-end truncate text-caption text-fg-muted">
-                  {pulls.rows[0] ? pullPill(pulls.rows[0]).label : pulls.rows.length}
-                </span>
-                <ChevronRight size={13} className="shrink-0 text-fg-muted" />
-              </button>
-            )}
-            {info.turns.length > 0 && (
-              <button
-                type="button"
-                onClick={dockDetails}
-                className="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-left text-callout text-fg hover:bg-fill"
-              >
-                <History size={13} className="shrink-0 text-fg-muted" />
-                <span className="shrink-0">Turns</span>
-                <span className="flex flex-1 justify-end text-caption text-fg-muted tabular">
-                  {info.turns.length}
+                <span>#{pull.number}</span>
+                <span
+                  className={cx(
+                    "ml-auto truncate text-caption",
+                    pill.tone === "warning" ? "text-warning" : "text-fg-muted",
+                  )}
+                >
+                  {pill.label}
                 </span>
                 <ChevronRight size={13} className="shrink-0 text-fg-muted" />
               </button>
@@ -317,16 +313,16 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
               <div className="flex items-center gap-2">
                 <span className="w-14 shrink-0 text-caption text-fg-muted">Context</span>
                 <Meter fraction={ctx?.fraction ?? 0} className="flex-1" />
-                <span className="w-9 shrink-0 text-right font-medium text-caption text-fg tabular">
-                  {percent(ctx?.fraction ?? 0)}
+                <span className="w-16 shrink-0 text-right font-medium text-caption text-fg tabular">
+                  {percent(ctx?.fraction ?? 0)} used
                 </span>
               </div>
               {limits.map(({ title, label, left }, i) => (
                 <div key={label ?? title + i} className="flex items-center gap-2">
                   <span className="w-14 shrink-0 truncate text-caption text-fg-muted">{title}</span>
                   <Meter fraction={left / 100} remaining className="flex-1" />
-                  <span className="w-9 shrink-0 text-right font-medium text-caption text-fg tabular">
-                    {left}%
+                  <span className="w-16 shrink-0 text-right font-medium text-caption text-fg tabular">
+                    {left}% left
                   </span>
                 </div>
               ))}
