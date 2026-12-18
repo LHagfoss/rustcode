@@ -292,10 +292,23 @@ describe("the running turn", () => {
     tool("b2"),
   ];
 
-  test("only progress before another action enters the timer, leaving errors and answers visible", () => {
+  test("failed calls and automatic approvals stay inspectable inside live activity", () => {
     const rows = groupTools(
       foldTurns(
-        [...long, reply("last"), thought("done"), tool("now", "in_progress"), reply("answer")],
+        [
+          ...long,
+          {
+            kind: "notice",
+            id: "allowed",
+            tone: "info",
+            text: "Read a thread · allowed by Full access",
+            count: 9,
+          },
+          reply("last"),
+          thought("done"),
+          tool("now", "in_progress"),
+          reply("answer"),
+        ],
         true,
         new Set(),
       ),
@@ -303,20 +316,22 @@ describe("the running turn", () => {
       true,
     );
     const original = rows.slice();
-    expect(compactLiveSteps(rows, 1, true, new Set(["detail-b1"])).map((s) => s.id)).toEqual([
+    expect(compactLiveSteps(rows, 1, true, new Set(["detail-a2", "detail-b1"])).map((s) => s.id)).toEqual([
       "t",
       "a1",
+      "a2",
       "a3",
       "r",
       "b1",
       "b2",
+      "allowed",
       "last",
       "done",
       "now",
     ]);
     expect(rows.map((r) => r.key)).toEqual(["u", "a2", "b1", "answer"]);
     compactLiveSteps(original, 1, false, new Set(["detail-b1"]));
-    expect(original.map((r) => r.key)).toEqual(["u", "a2", "answer"]);
+    expect(original.map((r) => r.key)).toEqual(["u", "answer"]);
   });
 
   test("an approval keeps its command visible even with hundreds of steps collapsed", () => {

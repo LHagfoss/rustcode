@@ -2,8 +2,22 @@ import { memo, useLayoutEffect, useRef } from "react";
 import type { LiveActivity } from "../state/fold";
 import { formatDuration } from "../state/thread";
 import { thoughtPreview } from "../state/threadFormat";
-import { Check, ChevronDown, CircleCheck, Sparkles } from "./icons";
+import { displayTool } from "../state/toolNames";
+import { Check, ChevronDown, CircleCheck, CircleX, Sparkles } from "./icons";
 import { cx } from "./primitives";
+import { targetSummary, useThreadTargets } from "./ThreadToolTarget";
+
+function ToolLabel({ item }: { item: Extract<LiveActivity, { kind: "tool" }> }) {
+  const targets = useThreadTargets(item.title, item.input);
+  const { title, summary } = displayTool(item.title, item.input, item.status);
+  const detail = summary || targetSummary(targets);
+  return (
+    <>
+      {title}
+      {detail && ` · ${detail}`}
+    </>
+  );
+}
 
 export const ActivityList = memo(function ActivityList({
   steps,
@@ -46,14 +60,21 @@ export const ActivityList = memo(function ActivityList({
       }}
     >
       {steps.map((item, i) => {
+        const failed = item.kind === "tool" && item.status === "failed";
         const active =
-          item.kind === "thought" ? !item.done : item.kind === "tool" && item.status !== "completed";
-        const label =
           item.kind === "thought"
-            ? thoughtPreview(item.text) || "Thinking…"
-            : item.kind === "tool"
-              ? item.title
-              : item.text;
+            ? !item.done
+            : item.kind === "tool" && item.status !== "completed" && !failed;
+        const label =
+          item.kind === "thought" ? (
+            thoughtPreview(item.text) || "Thinking…"
+          ) : item.kind === "tool" ? (
+            <ToolLabel item={item} />
+          ) : item.kind === "notice" && (item.count ?? 1) > 1 ? (
+            `${item.text} ×${item.count}`
+          ) : (
+            item.text
+          );
         const key = `detail-${item.id}`;
         return (
           <li key={item.id} className="relative rc-fade-in">
@@ -68,13 +89,16 @@ export const ActivityList = memo(function ActivityList({
               )}
             >
               <span aria-hidden className="flex w-4 shrink-0 justify-center">
-                {active ? (
+                {failed ? (
+                  <CircleX size={13} className="text-danger" />
+                ) : active ? (
                   <span className="size-1.5 rounded-full bg-fg-muted ring-4 ring-fill-subtle motion-safe:animate-pulse" />
                 ) : (
                   <Check size={13} />
                 )}
               </span>
               <span className="truncate">{label}</span>
+              {failed && <span className="sr-only">Failed</span>}
             </button>
           </li>
         );
