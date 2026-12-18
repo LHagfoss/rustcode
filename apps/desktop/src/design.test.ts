@@ -603,6 +603,7 @@ describe("design system", () => {
     expect(chat).not.toContain("rc-composer-fade");
     expect(chat).not.toContain("rc-chat-top-fade");
     const transcript = readFileSync(join(SRC, "ui/Transcript.tsx"), "utf8");
+    expect(transcript).toContain('overscrollBehavior: "contain none"');
     expect(transcript).toContain(
       '<div aria-hidden className="rc-chat-top-fade pointer-events-none sticky top-0 z-10 w-full" />',
     );

@@ -413,7 +413,7 @@ function PendingSetupView({ pending }: { pending: PendingSetup }) {
   return (
     // Absolute like the composer's stack beside it: the column holds nothing above this view, and
     // taking it out of the flow keeps it that way, so no sibling that mounts during a send can push
-    // the message down. `overflow-anchor: none` and `overscroll-contain` are the transcript's own
+    // the message down. The scroll anchoring and chaining rules mirror the transcript’s
     // scroller settings: nothing here may scroll or be scrolled by the browser on our behalf.
     <div className="rc-lane-pad absolute inset-0 overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]">
       <div
