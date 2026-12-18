@@ -75,8 +75,12 @@ export function QuoteSelection({ container }: { container: RefObject<HTMLElement
     const el = container.current;
     if (!el) return;
     let frame = 0;
-    const read = () => {
+    const read = (event: Event) => {
       cancelAnimationFrame(frame);
+      if (event.target !== document) {
+        setMarked(null);
+        return;
+      }
       frame = requestAnimationFrame(() => setMarked(readSelection(el)));
     };
     const hide = () => setMarked(null);

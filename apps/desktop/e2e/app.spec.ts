@@ -32,6 +32,22 @@ test("opens a thread from the sidebar", async ({ page }) => {
   await expect(main.getByRole("heading", { name: /\(change folder\)/ })).toHaveCount(0);
 });
 
+test("quotes reply text after typing in sidebar search", async ({ page }) => {
+  const search = page.getByRole("textbox", { name: "Search threads", exact: true });
+  await search.fill("Bump the bun lockfile");
+  await page.locator("aside").getByText("Bump the bun lockfile").click();
+  const reply = page.locator("[data-quote-source] p");
+  const quote = page.getByRole("button", { name: "Quote in the composer" });
+  await reply.dblclick({ position: { x: 12, y: 10 } });
+  await expect(quote).toBeVisible();
+  await page.keyboard.press("Meta+Shift+l");
+  await expect(page.getByRole("textbox", { name: "Message" })).toContainText("Done");
+  await reply.dblclick({ position: { x: 12, y: 10 } });
+  await expect(quote).toBeVisible();
+  await search.dispatchEvent("selectionchange", { bubbles: true });
+  await expect(quote).toBeHidden();
+});
+
 test("finds a thread with the command palette", async ({ page }) => {
   await page.keyboard.press("Meta+k");
   const search = page.getByLabel("Search threads and actions");
