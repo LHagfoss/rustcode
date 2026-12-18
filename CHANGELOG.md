@@ -1,3 +1,32 @@
+## [v1.71.10](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.10) - 2026-12-18
+
+### Features
+- Increase the height of sidebar navigation rows. (#5395)
+- Keep settings page titles clear of the header fade. (#5396)
+- Desktop buttons now respond more consistently to hover and press, with gentler movement on wide rows and rounded actions in Thread info. (#5397)
+- Fix answering questions in threads running on a paired computer. (#5398)
+- Make effort slider clicks more responsive and tighten the rolling labels. (#5400)
+- The composer no longer shifts text when a mention or link becomes a pill, and its `@` and `/` pickers highlight matches more cleanly and keep the keyboard selection while scrolling. (#5399)
+- Keep drafts intact when opening Usage with the keyboard shortcut. (#5402)
+- Find threads on paired computers from sidebar search, even when project paths differ, and see when a machine’s live list is unavailable. (#5406)
+- Approve an outside app’s one-time thread login request in Needs you without opening an originating thread. (#5407)
+- Use rc outside share to apply Read-only or Ask me first once to selected paired machines’ existing outside-agent grants. (#5404)
+- Paired machine reads now identify credential store failures on the initiating service and can recover when a missing local credential is restored. (#5405)
+- Custom folders keep the regular thread layout, show loose threads without an Unassigned heading and put New folder beside Sort. (#5408)
+- Keep live threads connected across compatible desktop updates and avoid duplicate recovery prompts. (#5410)
+- Live chat keeps failed calls and automatic approvals under Working so repeated failures no longer push replies down. (#5413)
+- Group threads across projects, drag them into place and keep three-line cards in a simpler sidebar. Use the thread menu to change projects. (#5411)
+- Press Cmd+N again from a new thread to return to the default folder or home. (#5415)
+- Settling a running thread moves it to Settled immediately while it finishes in the background. (#5419)
+- Avoid unnecessary transcript work while typing in search fields. (#5418)
+- Use rc doctor --json to get machine-readable checks and repair hints, even when a check fails. (#5420)
+- Release threads now follow the tag build and flag missing downloads when it finishes. (#5423)
+- The compact Thread info card saves space and makes failing checks and remaining usage easier to spot. (#5422)
+- Agents can read saved thread history after the original worktree disappears. (#5425)
+- Merged worktrees wait for active threads to finish before cleanup, even when a thread settles early. (#5427)
+- Threads no longer wake for passing checks after receiving the merge result. (#5429)
+- Headless wake reports now identify and count finished and failed delegates correctly. (#5431)
+- Fix release automation when the main checkout is in use. (#5432)
 ## [v1.71.9](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.9) - 2026-12-17
 
 ### Features
