@@ -378,9 +378,8 @@ describe("which section a thread is drawn under", () => {
 
   test("a settled thread is never under Pinned", () => {
     expect(place({ pinned: true, settled: true })).toBe("settled");
-    // …unless it needs you or works again: then it is shown where it can be seen.
     expect(place({ pinned: true, settled: true, needs: true })).toBe("pinned");
-    expect(place({ pinned: true, settled: true, working: true })).toBe("pinned");
+    expect(place({ pinned: true, settled: true, working: true })).toBe("settled");
   });
 
   test("running threads join the Threads list, which the shelf layout still gives its own shelf", () => {
@@ -419,17 +418,15 @@ describe("which section a thread is drawn under", () => {
     expect(place({ snoozed: true, settled: true })).toBe("settled");
   });
 
-  test("a thread settled in the middle of a turn moves to Settled when the turn ends (issue 3529)", () => {
-    // Settled while it works: it stays where it can be watched…
-    expect(place({ settled: true, working: true })).toBe("threads");
-    expect(place({ settled: true, working: true, layout: "shelf" })).toBe("working");
-    // …and the turn ending leaves it "just finished, not seen": the settle still wins.
+  test("settling moves a running thread immediately and keeps it settled after completion", () => {
+    expect(place({ settled: true, working: true, needs: true })).toBe("threads");
+    expect(place({ settled: true, working: true })).toBe("settled");
+    expect(place({ settled: true, working: true, layout: "shelf" })).toBe("settled");
     expect(place({ settled: true, fresh: true })).toBe("settled");
     expect(place({ settled: true, fresh: true, layout: "shelf" })).toBe("settled");
     // Unsettle, then settle again by hand: it round-trips through the active list.
     expect(place({ settled: false, fresh: true })).toBe("threads");
     expect(place({ settled: true, fresh: true })).toBe("settled");
-    // A request it asks still shows it (and a pinned one stays pinned while it works).
     expect(place({ settled: true, fresh: true, needs: true })).toBe("threads");
     expect(place({ pinned: true, settled: true, fresh: true })).toBe("settled");
   });
@@ -439,10 +436,9 @@ describe("which section a thread is drawn under", () => {
     expect(place({ waiting: true })).toBe("threads");
     expect(place({ waiting: true, layout: "shelf" })).toBe("working");
     expect(place({ waiting: true, aged: true })).toBe("threads");
-    // …but once settled, only its own turn or a request brings it back.
     expect(place({ settled: true, waiting: true })).toBe("settled");
     expect(place({ settled: true, waiting: true, layout: "shelf" })).toBe("settled");
-    expect(place({ settled: true, waiting: true, working: true })).toBe("threads");
+    expect(place({ settled: true, waiting: true, working: true })).toBe("settled");
   });
 
   test("a thread untouched for days is Settled, a freshly finished one is not", () => {

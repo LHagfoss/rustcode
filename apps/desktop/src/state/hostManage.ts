@@ -275,7 +275,7 @@ export async function updateSession(
     pinned: useApp.getState().pinned.includes(target.id),
     // The status this call set, not the live one: a thread settled in the middle of its turn still
     // runs, and answering "running" read as if the settle had been refused (issue 3529). It is
-    // settled now and leaves the active list when its turn ends; `running` says it still works.
+    // settled now; `running` says it still works.
     status: call.status ? STATUS_OF_CHOICE[call.status] : (after?.status ?? "idle"),
     running: isRunning(useApp.getState().threads[target.id]),
     snoozed_until: until ? new Date(until).toISOString() : null,

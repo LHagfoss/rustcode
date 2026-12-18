@@ -397,8 +397,8 @@
 14 apps/desktop/src/state/sidebarOrder.test.ts
 13 apps/desktop/src/state/sidebarOrder.ts
 3 apps/desktop/src/state/sidebarPrefs.ts
-23 apps/desktop/src/state/sidebarRows.test.ts
-15 apps/desktop/src/state/sidebarRows.ts
+18 apps/desktop/src/state/sidebarRows.test.ts
+10 apps/desktop/src/state/sidebarRows.ts
 2 apps/desktop/src/state/snooze.test.ts
 2 apps/desktop/src/state/snooze.ts
 7 apps/desktop/src/state/snoozePreview.ts
