@@ -375,30 +375,27 @@ pub(super) fn merged_cleanup_due(
 /// worktree, unpushed commits or ignored files that are not build output
 /// still refuse it, and the thread moves back to its repository. A thread
 /// with a turn running or waiting on the user is left for a later round;
-/// every other thread is tried once per engine, so a refusal is not retried
+/// each merged head is tried once per thread and engine, so a refusal is not retried
 /// every 30 seconds.
 pub(crate) async fn clean_merged(
     watches: &[crate::pull::watch::Watch],
-    tried: &mut std::collections::HashSet<String>,
+    tried: &mut std::collections::HashSet<(String, String)>,
 ) {
-    use crate::threads::status::Status;
+    use crate::threads::status::is_active;
     for watch in watches {
         let Some(snapshot) = watch.snapshot.as_ref() else {
             continue;
         };
-        if snapshot.state != "merged" || tried.contains(&watch.session_id) {
+        let key = (watch.session_id.clone(), snapshot.head.clone());
+        if snapshot.state != "merged" || tried.contains(&key) {
             continue;
         }
         let Some(worktree) = of_session(&watch.session_id) else {
             continue;
         };
-        if matches!(
-            crate::threads::status::current(&watch.session_id),
-            Status::Running | Status::NeedsInput
-        ) {
+        if is_active(&watch.session_id) {
             continue;
         }
-        tried.insert(watch.session_id.clone());
         let probe = worktree.path.clone();
         let head = tokio::task::spawn_blocking(move || git_line(&probe, &["rev-parse", "HEAD"]))
             .await
@@ -406,6 +403,10 @@ pub(crate) async fn clean_merged(
             .and_then(Result::ok)
             .unwrap_or_default();
         if !merged_cleanup_due(snapshot, &head) {
+            tried.insert(key);
+            continue;
+        }
+        if is_active(&watch.session_id) || checkout_active(&worktree.path) {
             continue;
         }
         let cleaned = cleanup_resolving_rename(
@@ -415,6 +416,10 @@ pub(crate) async fn clean_merged(
             true,
         )
         .await;
+        if matches!(&cleaned, Ok(Err(error)) if error.reason == "active") {
+            continue;
+        }
+        tried.insert(key);
         let outcome = match &cleaned {
             Ok(Ok(_)) => "removed",
             Ok(Err(refusal)) => refusal.reason,
@@ -430,6 +435,15 @@ pub(crate) async fn clean_merged(
             }),
         );
     }
+}
+
+fn checkout_active(path: &Path) -> bool {
+    load_record(path).is_some_and(|record| {
+        record
+            .session_ids
+            .iter()
+            .any(|id| crate::threads::status::is_active(id))
+    })
 }
 
 fn managed(path: &Path) -> bool {
@@ -721,6 +735,12 @@ pub(super) fn cleanup(
                 "the worktree holds ignored files that removing it would delete: {}",
                 ignored.join(", ")
             ),
+        });
+    }
+    if checkout_active(&path) {
+        return Err(WorktreeError {
+            reason: "active",
+            message: "A thread is still using this checkout. Wait for its turn to finish.".into(),
         });
     }
     // The code stays in git; record where, on every thread that ran here,

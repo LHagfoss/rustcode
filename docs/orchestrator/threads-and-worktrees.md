@@ -154,8 +154,9 @@ thread is not waiting on the user. It runs the same safe cleanup as
 `cleanup_worktree`: a dirty worktree, unpushed commits or stray ignored files
 still refuse it. The worktree and its branch are removed and the thread moves
 back to its repository. Each attempt is logged as a `worktree.auto_cleanup`
-operational event with its `outcome`, and each thread is tried once per
-engine run.
+operational event with its `outcome`, and each merged head is tried once per
+thread per engine run. Settling during the final turn does not make the
+checkout idle. Cleanup waits for all threads using it to finish.
 
 ### Paired machines and snooze
 

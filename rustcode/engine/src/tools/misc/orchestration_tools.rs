@@ -563,7 +563,7 @@ pub const MERGE_WHEN_GREEN: Tool = Tool {
 
 pub const CLEANUP_WORKTREE: Tool = Tool {
     name: crate::orchestration::CLEANUP_WORKTREE,
-    description: "Remove a merged delegate's worktree and its branch, then settle the thread unless settle is false. It refuses a worktree on the base or default branch, dirty, holding ignored files that are not build output, or with commits (`git cherry`) neither on the base nor in the merged pull request; it names them. A renamed branch is accepted when its pull request merged. Only RustCode's worktrees are touched, never the main checkout. Asks below Full access.",
+    description: "Remove a merged delegate's managed worktree and branch, settling unless settle is false. Never call on yourself. Your linked PR at the checkout head triggers automatic cleanup after merge and your final turn. Refuses active or dirty checkouts, protected branches, stray ignored files and commits outside the base or merged head. A rename needs a merged PR. Asks below Full access.",
     arguments: r#"{"session_id": "the merged delegate", "settle": true}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
