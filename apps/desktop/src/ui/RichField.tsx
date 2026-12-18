@@ -131,6 +131,7 @@ class LabelWidget extends WidgetType {
 }
 
 const hidden = Decoration.replace({});
+const hiddenMarker = Decoration.replace({});
 const BULLETS = ["•", "◦", "▪"];
 
 function lineLook(lines: readonly DraftLine[], i: number): { className: string; style?: string } | null {
@@ -239,7 +240,7 @@ function decorate(view: EditorView, mentions: readonly Mention[] | undefined): D
     for (const span of inline) {
       const start = body + span.from;
       const end = body + span.to;
-      const marker = touched(start, end) ? Decoration.mark({ class: "rc-md-marker" }) : hidden;
+      const marker = touched(start, end) ? Decoration.mark({ class: "rc-md-marker" }) : hiddenMarker;
       out.push(
         Decoration.mark({ class: `rc-md-${span.mark}` }).range(start, end),
         marker.range(start, start + span.open),
@@ -592,6 +593,23 @@ export function RichField(props: RichFieldProps) {
       }),
       { decorations: (plugin) => plugin.decorations },
     );
+    const markerEdge =
+      (forward: boolean, extend = false) =>
+      (view: EditorView) => {
+        const { main } = view.state.selection;
+        const boundary = view.moveToLineBoundary(main, forward).head;
+        let head = boundary;
+        view.plugin(painter)?.decorations.between(boundary, boundary, (from, to, decoration) => {
+          if (decoration === hiddenMarker) head = forward ? to : from;
+        });
+        if (head === boundary) return false;
+        view.dispatch({
+          selection: EditorSelection.single(extend ? main.anchor : head, head),
+          scrollIntoView: true,
+          userEvent: "select",
+        });
+        return true;
+      };
     const text = normalized(doc);
     return EditorState.create({
       doc: text,
@@ -601,6 +619,10 @@ export function RichField(props: RichFieldProps) {
         history(),
         EditorView.lineWrapping,
         keymap.of([
+          { key: "Home", run: markerEdge(false), shift: markerEdge(false, true) },
+          { key: "End", run: markerEdge(true), shift: markerEdge(true, true) },
+          { mac: "Cmd-ArrowLeft", run: markerEdge(false), shift: markerEdge(false, true) },
+          { mac: "Cmd-ArrowRight", run: markerEdge(true), shift: markerEdge(true, true) },
           { key: "ArrowLeft", run: leaveLineLeft },
           { key: "Enter", run: () => true, shift: insertNewline },
           { key: "Alt-Enter", run: insertNewline },
@@ -684,7 +706,7 @@ export function RichField(props: RichFieldProps) {
       {!value && placeholder && (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 line-clamp-2 py-1.5 text-fg-muted"
+          className="pointer-events-none absolute inset-x-0 top-0 line-clamp-2 px-1 py-1.5 text-fg-muted"
         >
           {placeholder}
         </div>
