@@ -1,3 +1,4 @@
+import { PreferenceChoice } from "./PreferenceChoice";
 import "./Settings.css";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { create } from "zustand";
@@ -128,12 +129,11 @@ const StatisticsPage = lazy(() => import("./StatisticsPage").then((m) => ({ defa
 
 import { refreshServerService, useMachines } from "../state/machines";
 import { useSettingsAttention } from "../state/settingsAttention";
-import { type SettingsNavGroup, type SettingsNavPage, SettingsSectionList } from "./SettingsSectionList";
+import { type SettingsNavPage, SettingsSectionList } from "./SettingsSectionList";
 import { SETTINGS_INDEX, type SettingEntry, searchSettings, settingTarget } from "./settingsIndex";
 import {
   Action,
   Chip,
-  Choice,
   Group,
   IconAction,
   Loading,
@@ -154,7 +154,7 @@ type Page = SettingsNavPage;
  * page shows at a time (Settings.tsx renders it), so a long list of settings
  * never lives in one scroll.
  */
-const NAV: SettingsNavGroup[] = [
+const NAV: { heading?: string; pages: Page[] }[] = [
   {
     pages: [
       {
@@ -192,7 +192,6 @@ const NAV: SettingsNavGroup[] = [
   {
     // What runs a thread and what it can reach.
     heading: "Agents",
-    preview: "Harnesses, tools, connections",
     pages: [
       {
         id: "agents",
@@ -235,7 +234,6 @@ const NAV: SettingsNavGroup[] = [
   {
     // Other computers, phones and agents that work with this app.
     heading: "Devices & access",
-    preview: "Machines, remote access",
     pages: [
       {
         id: "machines",
@@ -259,7 +257,6 @@ const NAV: SettingsNavGroup[] = [
   },
   {
     heading: "System",
-    preview: "Usage, diagnostics, updates",
     pages: [
       {
         id: "usage",
@@ -298,6 +295,7 @@ const pageLabel = (id: SettingsSection) => PAGES.find((p) => p.id === id)?.label
 function ChatPage() {
   const smartUi = useApp((s) => s.smartUi);
   const smartUiPending = useApp((s) => s.smartUiPending);
+  const headerCount = useApp((s) => s.headerButtons.length);
   const chatWidth = useApp((s) => s.chatWidth);
   const showToolCalls = useApp((s) => s.showToolCalls);
   const showNewThreadPrompts = useApp((s) => s.showNewThreadPrompts);
@@ -310,7 +308,7 @@ function ChatPage() {
       pages={[
         {
           title: "Thread header buttons",
-          headed: true,
+          preview: `${headerCount} shown`,
           content: (
             <Group>
               <HeaderButtonsSetting />
@@ -319,8 +317,9 @@ function ChatPage() {
         },
       ]}
     >
-      <Group title="Display">
+      <Group title="Display" intro="Choose how much space messages use.">
         <Row
+          stacked
           title="Chat width"
           reset={
             chatWidth !== SETTINGS_DEFAULTS.chatWidth
@@ -328,7 +327,8 @@ function ChatPage() {
               : undefined
           }
         >
-          <Choice<ChatWidth>
+          <PreferenceChoice<ChatWidth>
+            kind="width"
             label="Chat width"
             value={chatWidth}
             onChange={setChatWidth}
@@ -339,6 +339,8 @@ function ChatPage() {
             ]}
           />
         </Row>
+      </Group>
+      <Group title="Replies" intro="Choose what can appear inside a message.">
         <Row
           title="Show tool calls"
           reset={showToolCalls ? undefined : () => setShowToolCalls(SETTINGS_DEFAULTS.showToolCalls)}
@@ -346,8 +348,7 @@ function ChatPage() {
         >
           <Switch label="Show tool calls" checked={showToolCalls} onChange={setShowToolCalls} />
         </Row>
-      </Group>
-      <Group title="Replies">
+
         <Row
           title="Smart UI"
           reset={smartUi ? undefined : () => setSmartUi(SETTINGS_DEFAULTS.smartUi)}
@@ -378,7 +379,7 @@ function ChatPage() {
           />
         </Row>
       </Group>
-      <Group title="Composer">
+      <Group title="Composer" intro="Suggestions and formatting while you write.">
         <Row
           title="New-thread prompt suggestions"
           reset={
@@ -706,7 +707,6 @@ export function SettingsNav() {
     syncNavFade(el);
     const observer = new ResizeObserver(() => syncNavFade(el));
     observer.observe(el);
-    if (el.firstElementChild) observer.observe(el.firstElementChild);
     return () => observer.disconnect();
   }, [syncNavFade, section, query]);
   const virtualResults = useVirtualizer({

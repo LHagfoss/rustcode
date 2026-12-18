@@ -82,7 +82,7 @@ export function SectionTitle({
       <Heading
         className={cx(
           "flex min-w-0 flex-1 items-center gap-2",
-          minor ? "font-medium text-body text-fg-muted" : "font-semibold text-body text-fg",
+          minor ? "font-medium text-body text-fg-muted" : "font-semibold text-title3 text-fg",
         )}
       >
         {title}
@@ -112,6 +112,7 @@ export function SettingsSummary({ children, className }: { children: ReactNode; 
 
 /** One section: a name and the card of rows under it. */
 export function Group({
+  intro,
   title,
   setting,
   children,
@@ -127,6 +128,7 @@ export function Group({
   onOpenChange,
   collapsible,
 }: {
+  intro?: string;
   collapsible?: boolean;
   title?: ReactNode;
   /** Optional search-index landing key when a subpage omits a redundant visible heading. */
@@ -173,49 +175,52 @@ export function Group({
   ) : null;
   return (
     <section
-      className="mb-6 scroll-mt-5"
+      className={cx("mb-6 scroll-mt-5", intro && "rule-t pt-5 rc-settings-split")}
       data-setting={setting ?? (typeof title === "string" ? title : undefined)}
       aria-disabled={disabled || undefined}
     >
-      <SectionTitle
-        minor={minor}
-        title={
-          title ? (
-            <>
-              {onOpenChange ? (
-                <button
-                  type="button"
-                  aria-expanded={open ?? false}
-                  onClick={() => onOpenChange(!(open ?? false))}
-                  className="flex min-w-0 items-center gap-1 text-left hover:text-fg-muted"
-                >
-                  <ChevronRight
-                    size={14}
-                    className={cx(
-                      "shrink-0 text-fg-muted motion-safe:transition-transform",
-                      open && "rotate-90",
-                    )}
-                  />
-                  <span className="min-w-0 truncate">{title}</span>
-                </button>
-              ) : (
-                title
-              )}
-              {hint && <HintTip label={typeof title === "string" ? title : "this section"}>{hint}</HintTip>}
-            </>
-          ) : undefined
-        }
-        action={
-          toggle ? (
-            <>
-              {!folded && action}
-              {toggle}
-            </>
-          ) : (
-            action
-          )
-        }
-      />
+      <div>
+        <SectionTitle
+          minor={minor}
+          title={
+            title ? (
+              <>
+                {onOpenChange ? (
+                  <button
+                    type="button"
+                    aria-expanded={open ?? false}
+                    onClick={() => onOpenChange(!(open ?? false))}
+                    className="flex min-w-0 items-center gap-1 text-left hover:text-fg-muted"
+                  >
+                    <ChevronRight
+                      size={14}
+                      className={cx(
+                        "shrink-0 text-fg-muted motion-safe:transition-transform",
+                        open && "rotate-90",
+                      )}
+                    />
+                    <span className="min-w-0 truncate">{title}</span>
+                  </button>
+                ) : (
+                  title
+                )}
+                {hint && <HintTip label={typeof title === "string" ? title : "this section"}>{hint}</HintTip>}
+              </>
+            ) : undefined
+          }
+          action={
+            toggle ? (
+              <>
+                {!folded && action}
+                {toggle}
+              </>
+            ) : (
+              action
+            )
+          }
+        />
+        {intro && <p className="mb-3 px-4 text-callout leading-normal text-fg-muted">{intro}</p>}
+      </div>
       <Fold open={!folded && (open ?? true)}>
         <fieldset
           disabled={disabled}
@@ -487,7 +492,7 @@ export function Row({
         {hint && <HintTip label={typeof title === "string" ? title : "this setting"}>{hint}</HintTip>}
       </div>
       {subtitle && <div className="max-w-[70ch] text-callout text-fg-muted leading-normal">{subtitle}</div>}
-      {status && <div className="pt-1 text-sub text-fg-muted">{status}</div>}
+      {status && <div className="pt-1 text-callout text-fg-muted break-words">{status}</div>}
     </>
   );
   return (

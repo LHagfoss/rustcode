@@ -166,7 +166,7 @@ export function MachinesPage() {
             ? [
                 {
                   title: "Sync & thread copies",
-                  headed: true,
+                  preview: "Share settings and keep a copy of threads here",
                   content: (
                     <>
                       <SameSettingsGroup />

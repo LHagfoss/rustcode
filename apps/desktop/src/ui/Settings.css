@@ -40,3 +40,11 @@
   opacity: 0;
   pointer-events: none;
 }
+
+@container (min-width: 42rem) {
+  .rc-settings-split {
+    display: grid;
+    grid-template-columns: 26% minmax(0, 1fr);
+    gap: 1rem;
+  }
+}

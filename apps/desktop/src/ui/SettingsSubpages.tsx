@@ -94,9 +94,9 @@ export function SettingsSubpages({
         {children}
         {pages.map((page) =>
           page.preview ? (
-            <details key={page.title} data-settings-subpage={page.title} className="mb-2 scroll-mt-5">
-              <SettingsSummary className="gap-3 rounded-lg px-4 py-3 hover:bg-fill-subtle">
-                <span className="min-w-0">
+            <details key={page.title} data-settings-subpage={page.title} className="rule-t scroll-mt-5">
+              <SettingsSummary className="gap-3 px-4 py-4 hover:bg-fill-subtle">
+                <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1">
                   <span className="block font-semibold text-body">{page.title}</span>
                   <span className="block text-callout text-fg-muted">{page.preview}</span>
                 </span>

@@ -5,7 +5,8 @@ import {
   type ToastPosition,
   useToastPosition,
 } from "../state/toastPosition";
-import { Choice, Row } from "./settingsKit";
+import { PreferenceChoice } from "./PreferenceChoice";
+import { Row } from "./settingsKit";
 
 export function ToastPositionSetting() {
   const [position, setPosition] = useToastPosition();
@@ -15,11 +16,13 @@ export function ToastPositionSetting() {
   };
   return (
     <Row
+      stacked
       title="Toast position"
       reset={position !== DEFAULT_TOAST_POSITION ? () => pick(DEFAULT_TOAST_POSITION) : undefined}
-      subtitle="Where short notices like Copied or Pull request opened appear."
+      subtitle="Choose where brief notices appear."
     >
-      <Choice
+      <PreferenceChoice
+        kind="position"
         label="Toast position"
         value={position}
         onChange={pick}

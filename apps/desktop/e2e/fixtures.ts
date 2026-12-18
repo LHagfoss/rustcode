@@ -57,30 +57,3 @@ export async function openView(page: Page, command: string) {
   await search.fill(command);
   await page.getByRole("dialog").getByText(command, { exact: true }).click();
 }
-
-const SETTINGS_GROUPS = {
-  Agents: ["Harnesses", "Delegation", "MCP Servers", "Skills", "Connections", "Voice & computer use"],
-  "Devices & access": ["Machines", "Remote access", "Outside agents"],
-  System: ["Usage", "Statistics", "Diagnostics", "About"],
-};
-
-export const SETTINGS_SECTIONS = [
-  "General",
-  "Chat",
-  "Permissions",
-  "Appearance",
-  "Keyboard",
-  ...Object.values(SETTINGS_GROUPS).flat(),
-];
-
-export async function openSettingsSection(page: Page, name: string) {
-  const nav = page.getByRole("navigation", { name: "Settings sections" });
-  if (!(await nav.isVisible())) await page.getByRole("button", { name: "Settings", exact: true }).click();
-  const group = Object.entries(SETTINGS_GROUPS).find(([, pages]) => pages.includes(name));
-  if (group) {
-    const toggle = nav.getByRole("button", { name: group[0], exact: true });
-    if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
-  }
-  await nav.getByRole("button", { name, exact: true }).click();
-  await expect(page.getByRole("main", { name }).getByRole("heading", { name, level: 1 })).toBeVisible();
-}

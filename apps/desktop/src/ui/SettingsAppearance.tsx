@@ -32,6 +32,7 @@ import { ChatBackgroundGroup } from "./ChatBackgroundGroup";
 import { HarnessIcon } from "./HarnessIcon";
 import { Check, Minus, Plus } from "./icons";
 import { LiveBackgroundGroup } from "./LiveBackgroundGroup";
+import { PreferenceChoice } from "./PreferenceChoice";
 import { cx, noTextHelpers, Switch } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
 import { SidebarDensitySetting, SidebarToolbarSetting } from "./SidebarDensitySetting";
@@ -225,6 +226,7 @@ export function AppearancePage() {
             <>
               <Group
                 title="Theme"
+                intro="Select a palette or make your own."
                 action={
                   <div className="flex items-center gap-2">
                     {hasShell() && (
@@ -246,7 +248,7 @@ export function AppearancePage() {
                 <div
                   role="radiogroup"
                   aria-label="Theme"
-                  className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4 p-4"
+                  className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-4 p-4"
                 >
                   {themes.map((t) => (
                     <ThemeCard
@@ -265,8 +267,9 @@ export function AppearancePage() {
         },
         {
           title: "Text & scale",
+          headed: true,
           content: (
-            <Group>
+            <Group title="Text & scale" intro="See how messages look as you adjust the text.">
               <Row
                 title="Font"
                 reset={font !== SETTINGS_DEFAULTS.font ? () => setFont(SETTINGS_DEFAULTS.font) : undefined}
@@ -405,12 +408,14 @@ export function AppearancePage() {
         },
       ]}
     >
-      <Group title="Mode">
+      <Group title="Mode" intro="System follows your computer’s light or dark setting.">
         <Row
+          stacked
           title="Light or dark"
           reset={mode !== SETTINGS_DEFAULTS.theme ? () => setTheme(SETTINGS_DEFAULTS.theme) : undefined}
         >
-          <Choice
+          <PreferenceChoice
+            kind="mode"
             label="Appearance"
             value={mode}
             onChange={setTheme}

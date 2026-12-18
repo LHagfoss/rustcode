@@ -31,6 +31,7 @@ import {
   setSystemNotifications,
   useApp,
 } from "../state/store";
+import { TOAST_POSITIONS, useToastPosition } from "../state/toastPosition";
 import { DiscordPresenceCard } from "./DiscordPresenceCard";
 import { Switch } from "./primitives";
 import { SchemeWarning } from "./SchemeWarning";
@@ -118,6 +119,7 @@ const thresholdLabel = (value: Json | undefined) =>
   typeof value === "number" ? `${Math.round(value / 1_000)}k tokens` : "150k tokens";
 
 export function GeneralPage() {
+  const [position] = useToastPosition();
   const defaultCwd = useApp((s) => s.defaultCwd);
   useLoadScopeSettings();
   const resume = useScopedSetting("resume-after-restart", boolLabel);
@@ -150,8 +152,12 @@ export function GeneralPage() {
         pages={[
           {
             title: "Notifications",
+            headed: true,
             content: (
-              <Group>
+              <Group
+                title="Notifications"
+                intro="Get notified about approvals, questions, limits and finished turns."
+              >
                 <Row
                   title="System notifications"
                   reset={
@@ -159,7 +165,6 @@ export function GeneralPage() {
                       ? undefined
                       : () => setSystemNotifications(SETTINGS_DEFAULTS.systemNotifications)
                   }
-                  subtitle="Approvals, questions, limits, and finished turns."
                 >
                   <Switch
                     label="System notifications"
@@ -250,7 +255,6 @@ export function GeneralPage() {
                     </Row>
                   </>
                 )}
-                <ToastPositionSetting />
               </Group>
             ),
           },
@@ -258,11 +262,10 @@ export function GeneralPage() {
             title: "Chat recaps",
             headed: true,
             content: (
-              <Group>
+              <Group title="Returning to chat" intro="Catch up with a local summary after time away.">
                 <Row
                   title="Chat recaps"
                   reset={recap ? undefined : () => setChatRecaps(SETTINGS_DEFAULTS.chatRecaps)}
-                  subtitle="Show a local summary when you return to an idle chat."
                 >
                   <Switch label="Chat recaps" checked={recap} onChange={setChatRecaps} />
                 </Row>
@@ -286,6 +289,15 @@ export function GeneralPage() {
                     />
                   </Row>
                 )}
+              </Group>
+            ),
+          },
+          {
+            title: "In-app notices",
+            preview: TOAST_POSITIONS.find((item) => item.id === position)?.label,
+            content: (
+              <Group>
+                <ToastPositionSetting />
               </Group>
             ),
           },
@@ -358,7 +370,9 @@ export function GeneralPage() {
           },
           {
             title: "Context & cleanup",
-            preview: "Auto-compact messages and settle idle threads",
+            preview: autoCompactMode.mixed
+              ? "Auto-compact varies by scope"
+              : `Auto-compact · ${compactLabel(autoCompactValue)}`,
             content: (
               <Group>
                 <Row
@@ -467,7 +481,7 @@ export function GeneralPage() {
           },
         ]}
       >
-        <Group title="New threads">
+        <Group title="New threads" intro="Choose the starting folder for new threads.">
           <Row title="Default project folder" status={defaultCwd || "None chosen"}>
             <Action onClick={() => void pickFolder(defaultCwd).then((p) => p && setDefaultCwd(p))}>
               {defaultCwd ? "Change folder" : "Choose folder"}

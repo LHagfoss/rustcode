@@ -173,7 +173,7 @@ function GitHubGroup({ data, onChange }: { data: Connections; onChange: (next: C
   return (
     <Group
       title="GitHub"
-      footer="Pull requests, checks and merges use this sign-in, through the GitHub CLI."
+      intro="Pull requests, checks and merges use the GitHub CLI."
       action={
         github?.cliInstalled && accounts.length > 0 && !busy ? (
           <Action size="sm" onClick={() => void start()}>
@@ -349,7 +349,11 @@ function ModelAccountsGroup({
       run: () => void run(a, Method.accountLogout, `Signed ${a.display || providerLabel(a.provider)} out`),
     });
   return (
-    <Group title="Model accounts" footer={withCode("Add an account with `/login` in any thread.")}>
+    <Group
+      title="Model accounts"
+      intro="Manage sign-ins for model providers."
+      footer={withCode("Add an account with `/login` in any thread.")}
+    >
       {accounts.length === 0 && (
         <Row
           title={

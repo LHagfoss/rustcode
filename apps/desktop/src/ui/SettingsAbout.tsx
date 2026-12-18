@@ -252,7 +252,11 @@ export function AboutPage() {
           : []
       }
     >
-      <Group title="Version" hint="RustCode is open source; its licences ship in each release.">
+      <Group
+        title="Version"
+        intro="Your installed build and available updates."
+        hint="RustCode is open source; its licences ship in each release."
+      >
         <AppVersion />
         <UpdateChannelRow />
         <AutoInstallRow />

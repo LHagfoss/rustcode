@@ -192,7 +192,7 @@ function OrchestrationDetailsGroup() {
   const possible = effectivePerThreadLimit({ perThread: threadLimit, total: totalLimit });
   return (
     <>
-      <Group title="Permissions">
+      <Group title="Permissions" intro="What delegates can do on your behalf.">
         <Row
           title="Let delegates use my named accounts without asking"
           reset={
@@ -251,6 +251,7 @@ function OrchestrationDetailsGroup() {
       </Group>
       <Group
         title="Delegate limits"
+        intro="Control parallel work and how often the parent thread gets updates."
         disabled={!orchestrationValue}
         footer={
           orchestrationValue

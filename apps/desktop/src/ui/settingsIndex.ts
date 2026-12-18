@@ -503,7 +503,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     section: "general",
     title: "Toast position",
     keywords: "notification notice toast corner top bottom left right center placement",
-    subpage: "Notifications",
+    subpage: "In-app notices",
   },
   {
     section: "appearance",

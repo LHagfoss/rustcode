@@ -286,6 +286,7 @@ export function OutsideAgentsPage() {
       )}
       <Group
         title="Connected apps"
+        intro="Review which apps can access RustCode."
         hint="Read-only apps never ask. Above that, each change is put to you first unless you turn that off for the app."
       >
         {status.grants.length === 0 ? (
