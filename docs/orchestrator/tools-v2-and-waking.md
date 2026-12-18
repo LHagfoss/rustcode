@@ -327,7 +327,8 @@ harness keeps, so it is the record. The engine reads it back in one place
 
 The wake's lines are the contract the engine parses: one
 `- link_id <id> · <state> · “<title>” · … · session <thread id>` per delegate
-(`linkLine` in `state/orchestration.ts`), with a delegate's answer indented
+(`linkLine` in `state/orchestrationWake.ts` and `delegates_text` in
+`orchestration/local_wake.rs`), with a delegate's answer indented
 under it. Change them together with `message_origin.rs` and its tests.
 
 ### A link's events
