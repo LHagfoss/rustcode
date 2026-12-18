@@ -49,6 +49,7 @@ export function useFolderDrag(
       ),
     dropInto: (id, key, index) => {
       const home = homes.get(id)?.key;
+      if (key === "drop-loose") return saveFolders(fileThreads(readFolders(), "unassigned", [id]));
       if (key === "drop-new-folder") return openGroupEditor([id]);
       if (key === "drop-settled") return void settleThreads([id]);
       if (home === "settled") unsettleThreads([id], { quiet: true });

@@ -25,7 +25,7 @@ export const SIDEBAR_MARK_COLUMN = "flex size-5 shrink-0 items-center justify-ce
 export const SIDEBAR_SECTION_LABEL = "font-medium text-sub text-fg-faint";
 
 /** A row picked up to drag: the selected fill over a blur of the rows it passes, so they never show through. */
-export const SIDEBAR_ROW_LIFTED = "shadow-1";
+export const SIDEBAR_ROW_LIFTED = "rc-glass-overlay";
 
 /** Where a row's text starts, from its left edge: past its 8px inset and the mark column. */
 export const SIDEBAR_TEXT_X = 36;

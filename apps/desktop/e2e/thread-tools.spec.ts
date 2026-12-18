@@ -77,6 +77,14 @@ test("keeps full cards in project groups and files them independently of sort an
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Show under project" }).click();
   await expect(project.getByText(title)).toBeVisible();
+  await row.hover();
+  await page.mouse.down();
+  await page.mouse.move(10, 10, { steps: 5 });
+  const loose = page.locator('[data-project-id="drop-loose"]');
+  await loose.hover({ force: true });
+  await expect(loose).toHaveAttribute("data-drop-into", "");
+  await page.mouse.up();
+  await expect(page.locator('[data-project-id="unassigned"]').getByText(title)).toBeVisible();
 });
 
 test("moves a workspace only through the explicit project menu", async ({ page }) => {
