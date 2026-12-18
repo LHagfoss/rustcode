@@ -1,17 +1,8 @@
-import type { Page } from "@playwright/test";
-import { expect, openView, test } from "./fixtures";
+import { expect, openSettingsSection, openView, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
-
-async function openSettingsSection(page: Page, section: string) {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: section, exact: true })
-    .click();
-}
 
 test("shows Statistics with activity, totals and cost by harness", async ({ page }) => {
   await openSettingsSection(page, "Statistics");
