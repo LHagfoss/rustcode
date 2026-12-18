@@ -185,9 +185,14 @@ export function selectThread(id: string | null) {
  */
 export { HOME_FOLDER };
 
-/** Start beside the last thread or project visited, keeping its machine. */
+/** Start beside the current thread. From a new draft, return to the machine’s default folder. */
 export function startNewThreadFromContext() {
   const s = get();
+  if (!s.selectedId && s.view.kind === "chat" && !s.settings) {
+    const folder = s.newThreadHost === LOCAL_HOST ? s.defaultCwd : undefined;
+    startNewThread(folder || HOME_FOLDER, s.newThreadHost);
+    return;
+  }
   const selected = s.selectedId
     ? (s.threads[s.selectedId] ?? s.sessions.find((thread) => thread.id === s.selectedId))
     : undefined;
