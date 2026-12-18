@@ -128,7 +128,7 @@ const StatisticsPage = lazy(() => import("./StatisticsPage").then((m) => ({ defa
 
 import { refreshServerService, useMachines } from "../state/machines";
 import { useSettingsAttention } from "../state/settingsAttention";
-import { type SettingsNavPage, SettingsSectionList } from "./SettingsSectionList";
+import { type SettingsNavGroup, type SettingsNavPage, SettingsSectionList } from "./SettingsSectionList";
 import { SETTINGS_INDEX, type SettingEntry, searchSettings, settingTarget } from "./settingsIndex";
 import {
   Action,
@@ -154,7 +154,7 @@ type Page = SettingsNavPage;
  * page shows at a time (Settings.tsx renders it), so a long list of settings
  * never lives in one scroll.
  */
-const NAV: { heading?: string; pages: Page[] }[] = [
+const NAV: SettingsNavGroup[] = [
   {
     pages: [
       {
@@ -192,6 +192,7 @@ const NAV: { heading?: string; pages: Page[] }[] = [
   {
     // What runs a thread and what it can reach.
     heading: "Agents",
+    preview: "Harnesses, tools, connections",
     pages: [
       {
         id: "agents",
@@ -234,6 +235,7 @@ const NAV: { heading?: string; pages: Page[] }[] = [
   {
     // Other computers, phones and agents that work with this app.
     heading: "Devices & access",
+    preview: "Machines, remote access",
     pages: [
       {
         id: "machines",
@@ -257,6 +259,7 @@ const NAV: { heading?: string; pages: Page[] }[] = [
   },
   {
     heading: "System",
+    preview: "Usage, diagnostics, updates",
     pages: [
       {
         id: "usage",
@@ -343,26 +346,12 @@ function ChatPage() {
         >
           <Switch label="Show tool calls" checked={showToolCalls} onChange={setShowToolCalls} />
         </Row>
-        <Row
-          title="New-thread prompt suggestions"
-          reset={
-            showNewThreadPrompts
-              ? undefined
-              : () => setShowNewThreadPrompts(SETTINGS_DEFAULTS.showNewThreadPrompts)
-          }
-        >
-          <Switch
-            label="New-thread prompt suggestions"
-            checked={showNewThreadPrompts}
-            onChange={setShowNewThreadPrompts}
-          />
-        </Row>
       </Group>
-      <Group title="Features">
+      <Group title="Replies">
         <Row
           title="Smart UI"
           reset={smartUi ? undefined : () => setSmartUi(SETTINGS_DEFAULTS.smartUi)}
-          subtitle="Sandboxed interactive views in replies."
+          subtitle="Show interactive content in a sandbox."
         >
           <Switch label="Smart UI" checked={smartUi} onChange={setSmartUi} />
         </Row>
@@ -388,12 +377,28 @@ function ChatPage() {
             }}
           />
         </Row>
+      </Group>
+      <Group title="Composer">
+        <Row
+          title="New-thread prompt suggestions"
+          reset={
+            showNewThreadPrompts
+              ? undefined
+              : () => setShowNewThreadPrompts(SETTINGS_DEFAULTS.showNewThreadPrompts)
+          }
+        >
+          <Switch
+            label="New-thread prompt suggestions"
+            checked={showNewThreadPrompts}
+            onChange={setShowNewThreadPrompts}
+          />
+        </Row>
         <Row
           title="Format messages as you type"
           reset={
             richComposer === RICH_COMPOSER_DEFAULT ? undefined : () => setRichComposer(RICH_COMPOSER_DEFAULT)
           }
-          subtitle="Live Markdown in the composer."
+          subtitle="Preview Markdown while typing."
         >
           <Switch label="Format messages as you type" checked={richComposer} onChange={setRichComposer} />
         </Row>
@@ -701,6 +706,7 @@ export function SettingsNav() {
     syncNavFade(el);
     const observer = new ResizeObserver(() => syncNavFade(el));
     observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
     return () => observer.disconnect();
   }, [syncNavFade, section, query]);
   const virtualResults = useVirtualizer({
@@ -991,6 +997,8 @@ export function SettingsPage() {
       settingLanded();
       const target = row ?? main?.querySelector<HTMLElement>("h1");
       if (!target) return;
+      const details = target.closest<HTMLDetailsElement>("details[data-settings-subpage]");
+      if (details) details.open = true;
       target.scrollIntoView({ block: "center" });
       focusSetting(target);
       if (!row) return;

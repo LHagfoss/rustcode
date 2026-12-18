@@ -82,7 +82,7 @@ export function SectionTitle({
       <Heading
         className={cx(
           "flex min-w-0 flex-1 items-center gap-2",
-          minor ? "font-medium text-body text-fg-muted" : "font-semibold text-fg text-title3",
+          minor ? "font-medium text-body text-fg-muted" : "font-semibold text-body text-fg",
         )}
       >
         {title}
@@ -227,7 +227,7 @@ export function Group({
           {children}
         </fieldset>
         {footer && (
-          <div className="mt-2 max-w-[78ch] px-4 text-sub leading-normal text-fg-muted">{footer}</div>
+          <div className="mt-2 max-w-[70ch] px-4 text-sub leading-normal text-fg-muted">{footer}</div>
         )}
       </Fold>
     </section>
@@ -486,9 +486,7 @@ export function Row({
         {title}
         {hint && <HintTip label={typeof title === "string" ? title : "this setting"}>{hint}</HintTip>}
       </div>
-      {subtitle && (
-        <div className="max-w-[70ch] pt-0.5 text-callout text-fg-muted leading-normal">{subtitle}</div>
-      )}
+      {subtitle && <div className="max-w-[70ch] text-callout text-fg-muted leading-normal">{subtitle}</div>}
       {status && <div className="pt-1 text-sub text-fg-muted">{status}</div>}
     </>
   );

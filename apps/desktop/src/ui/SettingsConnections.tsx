@@ -19,7 +19,7 @@ import { ConnectorGallery } from "./Connectors";
 import { CopyButton } from "./CopyButton";
 import { HarnessIcon } from "./HarnessIcon";
 import { ExternalLink, RefreshCw } from "./icons";
-import { Blocks, Github, LogOut } from "./iconsExtra";
+import { Github, LogOut } from "./iconsExtra";
 import { cx, Spinner } from "./primitives";
 import { SettingsScopePill } from "./SettingsScope";
 import { SettingsSubpages } from "./SettingsSubpages";
@@ -84,9 +84,6 @@ export function ConnectionsPage() {
           {
             title: "Apps",
             headed: true,
-            description: "Connect Linear, Notion, Sentry and other tools so every thread can use them.",
-            icon: Blocks,
-            summary: "Browse apps",
             content: (
               <div data-setting="Apps">
                 <ConnectorGallery />

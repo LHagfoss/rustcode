@@ -3,7 +3,7 @@ import { Tooltip } from "radix-ui";
 import { prerender } from "react-dom/static";
 import { CHANGEABLE_COMMANDS } from "../lib/keys";
 import { type SettingsSection, useApp } from "../state/store";
-import { SettingsPage } from "./Settings";
+import { SettingsNav, SettingsPage } from "./Settings";
 import { SETTINGS_INDEX, settingTarget } from "./settingsIndex";
 
 /** Pages whose rows are the server's answers: until it answers, a landing there lights the page title. */
@@ -142,6 +142,33 @@ describe("settings search landings", () => {
       fallback: "Notification sound",
     });
     expect(settingTarget("general", "Default project folder")).toEqual({ title: "Default project folder" });
+  });
+
+  test("navigation shows everyday pages and expands the group of a direct destination", async () => {
+    const nav = async (settings: SettingsSection) => {
+      Object.assign(useApp.getInitialState(), { settings });
+      const { prelude } = await prerender(
+        <Tooltip.Provider>
+          <SettingsNav />
+        </Tooltip.Provider>,
+      );
+      return await new Response(prelude).text();
+    };
+    const general = await nav("general");
+    expect(general).toContain('data-section="appearance"');
+    expect(general).not.toContain('data-section="diagnostics"');
+    const diagnostics = await nav("diagnostics");
+    expect(diagnostics).toContain('data-section="diagnostics"');
+    expect(diagnostics).toContain('data-section="about"');
+    expect(diagnostics).not.toContain('data-section="machines"');
+  });
+
+  test("General puts notifications first and keeps advanced rows inside disclosures", async () => {
+    const html = await pageHtml("general");
+    const start = html.indexOf('<details data-settings-subpage="Thread recovery');
+    expect(start).toBeGreaterThan(html.indexOf('data-setting="System notifications"'));
+    const end = html.indexOf("</details>", start);
+    expect(html.slice(start, end)).toContain('data-setting="Merge pull requests when checks pass"');
   });
 
   test("keeps the page heading ahead of the first setting", async () => {

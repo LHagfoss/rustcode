@@ -551,10 +551,12 @@ Part of [docs/desktop.md](../desktop.md).
   what it shows.
 - **Settings** takes the whole window: the shell (sidebar, chat, right
   panel) stays mounted and laid out underneath, hidden and `inert`, so the
-  thread comes back exactly where it was (scroll, drafts, open rows). A
-  224 px nav on the left holds the search field and then the pages, under
-  short headings; one page shows at a time in a centred 760 px column
-  under its name and a close button, and Esc, ⌘, and that button return.
+  thread comes back exactly where it was (scroll, drafts, open rows).
+  The sidebar keeps General, Chat, Permissions, Appearance and Keyboard
+  visible. Expand Agents, Devices & access or System for more pages.
+  A dot on a closed group means a page inside needs attention. Press /
+  to search all pages. Picking a result opens its group and any folded
+  section around the setting. Esc or ⌘, returns to the thread.
   Pages open with the last engine answers and refresh behind them, with
   skeleton rows the first time; a row whose value differs from its default
   offers a reset on hover.

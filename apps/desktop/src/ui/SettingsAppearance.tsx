@@ -177,7 +177,7 @@ function UIScaleSetting() {
   return (
     <Row
       title="UI scale"
-      subtitle="Resizes the whole interface, including text, panels, and controls."
+      subtitle="Resize text, panels, and controls together."
       reset={scale === ZOOM_DEFAULT ? undefined : () => change(0)}
     >
       <div role="group" aria-label="UI scale" className="flex items-center gap-2">
@@ -317,6 +317,7 @@ export function AppearancePage() {
         },
         {
           title: "Effects & layout",
+          preview: "Streaming text, transparency, and layout",
           content: (
             <Group>
               <Row
@@ -394,7 +395,7 @@ export function AppearancePage() {
         },
         {
           title: "Backgrounds",
-          headed: true,
+          preview: "Live and chat backgrounds",
           content: (
             <>
               <LiveBackgroundGroup />
@@ -439,7 +440,7 @@ function WebLayoutSetting() {
     <Row
       title="Web layout"
       reset={pref !== "auto" ? () => writeWebSurfacePreference(null) : undefined}
-      subtitle="Automatic uses the touch-first mobile view on phones and the full workspace on wider screens."
+      subtitle="Automatic shows the mobile view on phones and the full workspace on wider screens."
     >
       <Choice
         label="Web layout"

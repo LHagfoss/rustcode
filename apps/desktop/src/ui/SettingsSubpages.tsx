@@ -1,14 +1,11 @@
-import { type ComponentType, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { isImeEvent } from "../lib/ime";
 import { useApp } from "../state/store";
-import { ResetRegion, SectionTitle } from "./settingsKit";
+import { ResetRegion, SectionTitle, SettingsSummary } from "./settingsKit";
 
 export interface SettingsSubpage {
   title: string;
-  description?: string;
-  icon?: ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
-  summary?: ReactNode;
-  badge?: ReactNode;
+  preview?: string;
   headed?: boolean;
   content: ReactNode;
 }
@@ -73,7 +70,6 @@ export function SettingsSubpages({
   pages,
 }: {
   title: string;
-  groupTitle?: string;
   children?: ReactNode;
   pages: SettingsSubpage[];
 }) {
@@ -88,6 +84,7 @@ export function SettingsSubpages({
     const node = [...root.current.querySelectorAll<HTMLElement>("[data-settings-subpage]")].find(
       (el) => el.dataset.settingsSubpage === active,
     );
+    if (node instanceof HTMLDetailsElement) node.open = true;
     node?.scrollIntoView({ block: "start" });
   }, [active]);
 
@@ -95,12 +92,24 @@ export function SettingsSubpages({
     <div ref={root}>
       <ResetRegion active>
         {children}
-        {pages.map((page) => (
-          <section key={page.title} data-settings-subpage={page.title} className="scroll-mt-5">
-            {!page.headed && <SectionTitle title={page.title} />}
-            {page.content}
-          </section>
-        ))}
+        {pages.map((page) =>
+          page.preview ? (
+            <details key={page.title} data-settings-subpage={page.title} className="mb-2 scroll-mt-5">
+              <SettingsSummary className="gap-3 rounded-lg px-4 py-3 hover:bg-fill-subtle">
+                <span className="min-w-0">
+                  <span className="block font-semibold text-body">{page.title}</span>
+                  <span className="block text-callout text-fg-muted">{page.preview}</span>
+                </span>
+              </SettingsSummary>
+              {page.content}
+            </details>
+          ) : (
+            <section key={page.title} data-settings-subpage={page.title} className="scroll-mt-5">
+              {!page.headed && <SectionTitle title={page.title} />}
+              {page.content}
+            </section>
+          ),
+        )}
       </ResetRegion>
     </div>
   );

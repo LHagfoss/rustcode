@@ -139,26 +139,26 @@ function WorkflowsGroup() {
       <WorkflowLimitRow
         setting="workflow-concurrency"
         title="Workflow workers at once"
-        subtitle="Workers are delegates of the thread that starts the run, so the limits above apply too."
+        subtitle="Workers also count toward delegate limits."
         unit="workers"
       />
       <WorkflowLimitRow
         setting="workflow-call-budget"
         title="Workflow agent calls per run"
-        subtitle="Worker threads one run may start in all; a replayed call does not count again."
+        subtitle="Replayed calls count only once."
         unit="calls"
       />
       <WorkflowLimitRow
         setting="workflow-timeout-minutes"
         title="Workflow run time limit"
-        subtitle="Counted from each start; then the run times out and its running workers stop."
+        subtitle="Stop the run and its workers when time runs out."
         unit="minutes"
       />
       <WorkflowBudgetRows />
       <WorkflowLimitRow
         setting="workflow-kept-runs"
         title="Finished workflow runs kept"
-        subtitle="Per thread, so older finished runs and their logs are deleted; running ones stay."
+        subtitle="Delete older finished runs and their logs per thread. Active runs stay."
         unit="runs"
       />
     </Group>
@@ -327,7 +327,7 @@ function OrchestrationDetailsGroup() {
               ? () => void wakeBatchSetting.set(WAKE_BATCH_DEFAULT_S)
               : undefined
           }
-          subtitle="When several delegates finish or stall within this interval, the parent thread resumes once."
+          subtitle="Resume the parent once for all delegates that finish or stall in this interval."
         >
           <ScopedValue
             mixed={wakeBatchSetting.mixed}

@@ -411,7 +411,7 @@ function NoMachines() {
   return (
     <Row
       title="No other machines yet"
-      subtitle="Add a computer running RustCode to see its threads here, and to start threads on it."
+      subtitle="View and start threads on another computer running RustCode."
     >
       <Action onClick={() => setAddMachineOpen(true)}>Add machine</Action>
     </Row>

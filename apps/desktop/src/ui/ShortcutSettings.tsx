@@ -22,7 +22,6 @@ import {
 } from "../lib/keys";
 import { resetShortcut, setShortcut, toast, useApp } from "../state/store";
 import { Search, X } from "./icons";
-import { Keyboard } from "./iconsExtra";
 import { cx, Kbd, noTextHelpers } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
 import { fieldClass, Group, HintTip, Row } from "./settingsKit";
@@ -80,14 +79,9 @@ export function ShortcutsPage() {
       pages={[
         {
           title: "While typing",
-          description: "Fixed shortcuts used in the message box and approval cards.",
-          icon: Keyboard,
-          summary: `${fixed.length} fixed`,
+          preview: `${fixed.length} fixed shortcuts for messages and approvals`,
           content: (
-            <Group
-              setting="While typing"
-              footer="The message box and approvals keep these; they cannot be changed."
-            >
+            <Group setting="While typing">
               {fixed.map((command) => (
                 <Row key={command.id} title={command.label}>
                   <Kbd>{commandHint(command.binding, command)}</Kbd>

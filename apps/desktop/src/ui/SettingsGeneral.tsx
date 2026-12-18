@@ -149,129 +149,6 @@ export function GeneralPage() {
         title="General"
         pages={[
           {
-            title: "Thread recovery & automation",
-            content: (
-              <Group>
-                <Row
-                  title="Continue threads after a restart"
-                  reset={
-                    resume.mixed || !resumeValue
-                      ? () => void resume.set(SETTINGS_DEFAULTS.resumeAfterRestart)
-                      : undefined
-                  }
-                  subtitle="Resume turns interrupted when RustCode closed."
-                >
-                  <ScopedValue mixed={resume.mixed} breakdown={resume.breakdown} project={resume.project}>
-                    <Switch
-                      label="Continue threads after a restart"
-                      checked={resumeValue}
-                      onChange={(value) => void resume.set(value)}
-                    />
-                  </ScopedValue>
-                </Row>
-                <Row
-                  title="Continue threads on their own"
-                  reset={
-                    afterLimit.mixed || !afterLimitValue
-                      ? () => void afterLimit.set(SETTINGS_DEFAULTS.continueAfterLimit)
-                      : undefined
-                  }
-                  subtitle="Retry automatically after a usage limit, server overload, or lost connection."
-                >
-                  <ScopedValue
-                    mixed={afterLimit.mixed}
-                    breakdown={afterLimit.breakdown}
-                    project={afterLimit.project}
-                  >
-                    <Switch
-                      label="Continue threads on their own"
-                      checked={afterLimitValue}
-                      onChange={(value) => void afterLimit.set(value)}
-                    />
-                  </ScopedValue>
-                </Row>
-                <Row
-                  title="Merge pull requests when checks pass"
-                  reset={
-                    mergeWhenGreen.mixed || mergeWhenGreenValue
-                      ? () => void mergeWhenGreen.set(false)
-                      : undefined
-                  }
-                  subtitle="Squash and merge the pull request, then settle its thread."
-                >
-                  <ScopedValue
-                    mixed={mergeWhenGreen.mixed}
-                    breakdown={mergeWhenGreen.breakdown}
-                    project={mergeWhenGreen.project}
-                  >
-                    <Switch
-                      label="Merge pull requests when checks pass"
-                      checked={mergeWhenGreenValue}
-                      onChange={(value) => void mergeWhenGreen.set(value)}
-                    />
-                  </ScopedValue>
-                </Row>
-              </Group>
-            ),
-          },
-          {
-            title: "Context & cleanup",
-            content: (
-              <Group>
-                <Row
-                  title="Auto-compact"
-                  reset={
-                    autoCompactMode.mixed || autoCompactValue !== SETTINGS_DEFAULTS.autoCompact.mode
-                      ? () => void autoCompactMode.set(SETTINGS_DEFAULTS.autoCompact.mode)
-                      : undefined
-                  }
-                  subtitle="Summarize earlier messages after a turn when the thread reaches the token limit you set."
-                >
-                  <ScopedValue
-                    mixed={autoCompactMode.mixed}
-                    breakdown={autoCompactMode.breakdown}
-                    project={autoCompactMode.project}
-                  >
-                    <Choice
-                      label="Auto-compact"
-                      value={autoCompactValue}
-                      options={AUTO_COMPACT_MODES}
-                      onChange={(value) => void autoCompactMode.set(value)}
-                    />
-                  </ScopedValue>
-                </Row>
-                {autoCompactValue !== "off" && (
-                  <Row
-                    title="Auto-compact threshold"
-                    reset={
-                      autoCompactThreshold.mixed ||
-                      autoCompactThresholdValue !== AUTO_COMPACT_DEFAULT_THRESHOLD
-                        ? () => void autoCompactThreshold.set(AUTO_COMPACT_DEFAULT_THRESHOLD)
-                        : undefined
-                    }
-                  >
-                    <ScopedValue
-                      mixed={autoCompactThreshold.mixed}
-                      breakdown={autoCompactThreshold.breakdown}
-                      project={autoCompactThreshold.project}
-                    >
-                      <Slider
-                        label="Auto-compact threshold"
-                        value={Math.round(autoCompactThresholdValue / 1_000)}
-                        min={20}
-                        max={500}
-                        step={10}
-                        onCommit={(value) => void autoCompactThreshold.set(value * 1_000)}
-                        unit="k tokens"
-                      />
-                    </ScopedValue>
-                  </Row>
-                )}
-                <SettleAfterSetting />
-              </Group>
-            ),
-          },
-          {
             title: "Notifications",
             content: (
               <Group>
@@ -385,7 +262,7 @@ export function GeneralPage() {
                 <Row
                   title="Chat recaps"
                   reset={recap ? undefined : () => setChatRecaps(SETTINGS_DEFAULTS.chatRecaps)}
-                  subtitle="Local summary card when returning to an idle chat."
+                  subtitle="Show a local summary when you return to an idle chat."
                 >
                   <Switch label="Chat recaps" checked={recap} onChange={setChatRecaps} />
                 </Row>
@@ -413,7 +290,133 @@ export function GeneralPage() {
             ),
           },
           {
+            title: "Thread recovery & automation",
+            preview: "Resume interrupted work, retry failed connections, and merge pull requests",
+            content: (
+              <Group>
+                <Row
+                  title="Continue threads after a restart"
+                  reset={
+                    resume.mixed || !resumeValue
+                      ? () => void resume.set(SETTINGS_DEFAULTS.resumeAfterRestart)
+                      : undefined
+                  }
+                  subtitle="Resume work interrupted when RustCode closed."
+                >
+                  <ScopedValue mixed={resume.mixed} breakdown={resume.breakdown} project={resume.project}>
+                    <Switch
+                      label="Continue threads after a restart"
+                      checked={resumeValue}
+                      onChange={(value) => void resume.set(value)}
+                    />
+                  </ScopedValue>
+                </Row>
+                <Row
+                  title="Continue threads on their own"
+                  reset={
+                    afterLimit.mixed || !afterLimitValue
+                      ? () => void afterLimit.set(SETTINGS_DEFAULTS.continueAfterLimit)
+                      : undefined
+                  }
+                  subtitle="Retry after a usage limit, server overload, or lost connection."
+                >
+                  <ScopedValue
+                    mixed={afterLimit.mixed}
+                    breakdown={afterLimit.breakdown}
+                    project={afterLimit.project}
+                  >
+                    <Switch
+                      label="Continue threads on their own"
+                      checked={afterLimitValue}
+                      onChange={(value) => void afterLimit.set(value)}
+                    />
+                  </ScopedValue>
+                </Row>
+                <Row
+                  title="Merge pull requests when checks pass"
+                  reset={
+                    mergeWhenGreen.mixed || mergeWhenGreenValue
+                      ? () => void mergeWhenGreen.set(false)
+                      : undefined
+                  }
+                  subtitle="Squash and merge the pull request, then settle its thread."
+                >
+                  <ScopedValue
+                    mixed={mergeWhenGreen.mixed}
+                    breakdown={mergeWhenGreen.breakdown}
+                    project={mergeWhenGreen.project}
+                  >
+                    <Switch
+                      label="Merge pull requests when checks pass"
+                      checked={mergeWhenGreenValue}
+                      onChange={(value) => void mergeWhenGreen.set(value)}
+                    />
+                  </ScopedValue>
+                </Row>
+              </Group>
+            ),
+          },
+          {
+            title: "Context & cleanup",
+            preview: "Auto-compact messages and settle idle threads",
+            content: (
+              <Group>
+                <Row
+                  title="Auto-compact"
+                  reset={
+                    autoCompactMode.mixed || autoCompactValue !== SETTINGS_DEFAULTS.autoCompact.mode
+                      ? () => void autoCompactMode.set(SETTINGS_DEFAULTS.autoCompact.mode)
+                      : undefined
+                  }
+                  subtitle="Summarize earlier messages at the token limit you set."
+                >
+                  <ScopedValue
+                    mixed={autoCompactMode.mixed}
+                    breakdown={autoCompactMode.breakdown}
+                    project={autoCompactMode.project}
+                  >
+                    <Choice
+                      label="Auto-compact"
+                      value={autoCompactValue}
+                      options={AUTO_COMPACT_MODES}
+                      onChange={(value) => void autoCompactMode.set(value)}
+                    />
+                  </ScopedValue>
+                </Row>
+                {autoCompactValue !== "off" && (
+                  <Row
+                    title="Auto-compact threshold"
+                    reset={
+                      autoCompactThreshold.mixed ||
+                      autoCompactThresholdValue !== AUTO_COMPACT_DEFAULT_THRESHOLD
+                        ? () => void autoCompactThreshold.set(AUTO_COMPACT_DEFAULT_THRESHOLD)
+                        : undefined
+                    }
+                  >
+                    <ScopedValue
+                      mixed={autoCompactThreshold.mixed}
+                      breakdown={autoCompactThreshold.breakdown}
+                      project={autoCompactThreshold.project}
+                    >
+                      <Slider
+                        label="Auto-compact threshold"
+                        value={Math.round(autoCompactThresholdValue / 1_000)}
+                        min={20}
+                        max={500}
+                        step={10}
+                        onCommit={(value) => void autoCompactThreshold.set(value * 1_000)}
+                        unit="k tokens"
+                      />
+                    </ScopedValue>
+                  </Row>
+                )}
+                <SettleAfterSetting />
+              </Group>
+            ),
+          },
+          {
             title: "This computer",
+            preview: "Discord presence, keyboard focus, and crash reports",
             content: (
               <Group>
                 <PresenceRow />
