@@ -1,8 +1,3 @@
-// The few lines a finished call shows under its row in Settings › Chat › Activity detail ›
-// Detailed, so the chat reads like a terminal session without opening each call: what a command
-// printed, what a search or tool returned. A read's file content and a call with diffs (its diff
-// shows open instead) have no preview; the row's chevron still opens the whole detail.
-
 import type { Json } from "../acp/jsonrpc";
 import { toolBody } from "./toolBody";
 
@@ -17,6 +12,12 @@ export interface ToolPreview {
   failed: boolean;
 }
 
+/**
+ * The few lines a finished call shows under its row in Settings › Chat › Activity detail ›
+ * Detailed, so the chat reads like a terminal session without opening each call: what a command
+ * printed, what a search or tool returned. A read's file content and a call with diffs (its diff
+ * shows open instead) have no preview; the row's chevron still opens the whole detail.
+ */
 export function toolPreview(
   item: {
     status: string;

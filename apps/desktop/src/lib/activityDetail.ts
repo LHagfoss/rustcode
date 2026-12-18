@@ -1,8 +1,9 @@
-// How much of an agent's work the chat shows (Settings › Chat › Activity detail).
-// Detailed keeps every step of every turn in view with what it ran, changed and printed;
-// Compact folds a finished turn into `Worked for …` and groups runs of calls; Hidden draws no
-// calls at all (approvals, errors and the threads a turn started still show).
-
+/**
+ * How much of an agent's work the chat shows (Settings › Chat › Activity detail).
+ * Detailed keeps every step of every turn in view with what it ran, changed and printed;
+ * Compact folds a finished turn into `Worked for …` and groups runs of calls; Hidden draws no
+ * calls at all (approvals, errors and the threads a turn started still show).
+ */
 export type ActivityDetail = "detailed" | "compact" | "hidden";
 
 export const ACTIVITY_DETAIL_DEFAULT: ActivityDetail = "detailed";
