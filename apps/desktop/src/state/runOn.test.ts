@@ -131,13 +131,22 @@ function localThreads(): void {
 }
 
 describe("the default Run on", () => {
-  test("new-thread shortcuts reuse context or explicitly use the default", () => {
+  test("New thread inherits the project once, then returns to the default or home", () => {
     localThreads();
     useApp.setState({ selectedId: "local-1", defaultCwd: "/default" });
     runShortcut("new-thread");
     expect(useApp.getState().projectCwd).toBe(LOCAL_CWD);
     runShortcut("new-thread");
-    expect(useApp.getState().projectCwd).toBe(LOCAL_CWD);
+    expect(useApp.getState().projectCwd).toBe("/default");
+    useApp.setState({ defaultCwd: "" });
+    startNewThread(LOCAL_CWD);
+    runShortcut("new-thread");
+    expect(useApp.getState().projectCwd).toBe(HOME_FOLDER);
+    useApp.setState({ defaultCwd: "/default" });
+    startNewThread(STUDIO_CWD, STUDIO);
+    runShortcut("new-thread");
+    expect(useApp.getState().newThreadHost).toBe(STUDIO);
+    expect(useApp.getState().projectCwd).toBe(HOME_FOLDER);
     runShortcut("new-thread-default");
     expect(useApp.getState().projectCwd).toBe("/default");
     expect(useApp.getState().newThreadHost).toBe(LOCAL_HOST);
