@@ -1,8 +1,7 @@
 /**
  * Which threads this computer lists, and showing or hiding one here or on another computer.
  *
- * A computer lists the threads that run on it. One that runs on a paired machine is left out until
- * it is shown: by itself, or with every thread of its machine. Hiding only takes it out of the
+ * A computer lists local and paired threads by default. Hiding only takes it out of the
  * lists: it keeps running, ⌘K and the agent tools still find it, and it still asks when it needs you.
  *
  * The choice lives with the thread, on the computer it runs on (`shownOn`, by fleet id), so any
@@ -29,8 +28,8 @@ const NONE: string[] = [];
 export interface Visibility {
   /** This computer's fleet id; empty until its first sync. */
   self: string;
-  /** Machines whose every thread is listed here. */
-  machines: readonly string[];
+  /** Machines excluded from this computer's lists. */
+  hiddenMachines: readonly string[];
   /** Choices for this computer that their thread's own has not kept yet. */
   shown: readonly string[];
   hidden: readonly string[];
@@ -52,7 +51,7 @@ export function isShownHere(row: Row, v: Visibility, folderKey: (row: Row) => st
   const chosen = chosenHere(row, v);
   if (chosen !== undefined) return chosen;
   if (v.folders.length && v.folders.includes(folderKey(row))) return false;
-  return !row.host || v.machines.includes(row.host);
+  return !row.host || !v.hiddenMachines.includes(row.host);
 }
 
 /**
@@ -84,20 +83,20 @@ export function shownHere<T extends Row>(
 }
 
 /** Whether computer `id` (a fleet id) lists a thread as far as the thread's own marks say. */
-export function isShownOn(row: Pick<SessionSummary, "host" | "shownOn">, id: string, self: string): boolean {
-  return row.shownOn?.[id] ?? (row.host || self) === id;
+export function isShownOn(row: Pick<SessionSummary, "shownOn">, id: string): boolean {
+  return row.shownOn?.[id] ?? true;
 }
 
 /** This computer's choices, from app storage. */
 export function useVisibility(): Visibility {
   const [self] = usePref<string>(PREF.selfHost, "");
-  const [machines] = usePref<string[]>(PREF.shownMachines, NONE);
+  const [hiddenMachines] = usePref<string[]>(PREF.hiddenMachines, NONE);
   const [shown] = usePref<string[]>(PREF.shownThreads, NONE);
   const [hidden] = usePref<string[]>(PREF.hiddenThreads, NONE);
   const [folders] = usePref<string[]>(PREF.hiddenFolders, NONE);
   return useMemo(
-    () => ({ self, machines, shown, hidden, folders }),
-    [self, machines, shown, hidden, folders],
+    () => ({ self, hiddenMachines, shown, hidden, folders }),
+    [self, hiddenMachines, shown, hidden, folders],
   );
 }
 
@@ -105,7 +104,7 @@ export function useVisibility(): Visibility {
 export function readVisibility(): Visibility {
   return {
     self: readPref<string>(PREF.selfHost, ""),
-    machines: readPref<string[]>(PREF.shownMachines, NONE),
+    hiddenMachines: readPref<string[]>(PREF.hiddenMachines, NONE),
     shown: readPref<string[]>(PREF.shownThreads, NONE),
     hidden: readPref<string[]>(PREF.hiddenThreads, NONE),
     folders: readPref<string[]>(PREF.hiddenFolders, NONE),
@@ -125,8 +124,8 @@ function setChoiceHere(id: string, shown: boolean | undefined): void {
 
 /** Whether this computer lists every thread of a machine. */
 export function showMachineHere(host: string, shown: boolean): void {
-  const before = readPref<string[]>(PREF.shownMachines, NONE).filter((id) => id !== host);
-  writePref(PREF.shownMachines, shown ? [...before, host] : before);
+  const before = readPref<string[]>(PREF.hiddenMachines, NONE).filter((id) => id !== host);
+  writePref(PREF.hiddenMachines, shown ? before : [...before, host]);
 }
 
 function patchShownOn(id: string, shownOn: Record<string, boolean>): void {

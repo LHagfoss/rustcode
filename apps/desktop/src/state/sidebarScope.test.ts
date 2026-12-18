@@ -25,13 +25,13 @@ test("the project filter follows Git identity and worktrees across hosts without
   const other = { id: "vps/other", host: "vps", cwd: "/srv/app", remote: "https://github.com/other/app" };
   const none = { id: "vps/none", host: "vps", cwd: "" };
   const rows = [local, task, other, none];
-  const scope = (machines: string[], cwd: string | null, hidden: string[] = []) => {
-    const v = { self: "mac", machines, shown: [], hidden, folders: [] };
+  const scope = (hiddenMachines: string[], cwd: string | null, hidden: string[] = []) => {
+    const v = { self: "mac", hiddenMachines, shown: [], hidden, folders: [] };
     return sidebarScope(rows, shownHere(rows, v, [], folderKeyOf), null, cwd, v, ["vps"]);
   };
-  expect(scope([], project).excluded.has("vps")).toBe(true);
-  expect(scope([], project, [task.id]).excluded.size).toBe(0);
-  expect(scope(["vps"], project).filtered).toEqual([local, task]);
-  expect(scope(["vps"], project).otherProjects).toBe(true);
-  expect(scope(["vps"], null).filtered).toEqual(rows);
+  expect(scope(["vps"], project).excluded.has("vps")).toBe(true);
+  expect(scope(["vps"], project, [task.id]).excluded.size).toBe(0);
+  expect(scope([], project).filtered).toEqual([local, task]);
+  expect(scope([], project).otherProjects).toBe(true);
+  expect(scope([], null).filtered).toEqual(rows);
 });

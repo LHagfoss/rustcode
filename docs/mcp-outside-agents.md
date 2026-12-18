@@ -405,7 +405,7 @@ status endpoint either.
 ### Comparing desktop sidebar counts with hosted MCP
 
 A desktop window renders threads from the computer it runs on and any paired
-machines shown in its sidebar (`shownMachines` / per-thread visibility), while
+machines by default (subject to machine, folder and thread visibility), while
 hosted `list_threads` queries one machine at a time (`scope.machine_id`,
 defaulting to the server hosting MCP) across all projects unless `project` is
 set. When comparing counts on the same machine and project, account for five

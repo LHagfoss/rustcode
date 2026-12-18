@@ -101,10 +101,10 @@ Next, in rough order:
 
 Several machines (#3202): Settings › **Machines** (a machine is a computer the app can run threads on; called Environments for a while) pairs the app with another
 computer's RustCode server and keeps the connection, so one app reaches its
-own threads here and other machines' threads there. The sidebar lists the threads
-that run on this computer; another machine's are left out until they are shown
-here (below). Choose **Filter threads → All threads from → ‹machine›** to include
-that computer while keeping individually hidden threads and folders hidden.
+own threads here and other machines' threads there. The sidebar lists local and paired threads by default,
+including threads started through connections such as ChatGPT. Uncheck a machine
+under **Filter threads → All threads from** to hide it here. Check it again to
+restore it while keeping individually hidden threads and folders hidden.
 **Show all projects** clears the current project filter. Across machines the
 filter matches the checkout by path, Git remote or folder name, excluding
 known conflicting remotes. Focusing **Search threads** refreshes connected

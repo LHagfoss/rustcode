@@ -17,7 +17,7 @@ export const PREF = {
   hiddenFolders: "rustcode.sidebar.hiddenFolders",
   showHidden: "rustcode.sidebar.showHidden",
   shownThreads: "rustcode.sidebar.shownThreads",
-  shownMachines: "rustcode.sidebar.shownMachines",
+  hiddenMachines: "rustcode.sidebar.hiddenMachines",
   selfHost: "rustcode.sidebar.selfHost",
 } as const;
 

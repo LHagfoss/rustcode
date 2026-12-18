@@ -169,7 +169,7 @@ function LocalMachineSettings() {
 const NO_MACHINES: string[] = [];
 
 function MachineSettings({ machine }: { machine: Machine }) {
-  const [shownMachines] = usePref<string[]>(PREF.shownMachines, NO_MACHINES);
+  const [hiddenMachines] = usePref<string[]>(PREF.hiddenMachines, NO_MACHINES);
   const [local, setLocal] = useState<string | null>(null);
   const addOpen = useMachines((state) => state.addOpen);
   const update = useMachineUpdates((state) => state.byMachine[machine.id]?.update);
@@ -320,7 +320,7 @@ function MachineSettings({ machine }: { machine: Machine }) {
         >
           <Switch
             label={`Show ${name}'s threads in the sidebar`}
-            checked={shownMachines.includes(machine.id)}
+            checked={!hiddenMachines.includes(machine.id)}
             onChange={(next) => showMachineHere(machine.id, next)}
           />
         </Row>
