@@ -29,6 +29,11 @@ Right-click one or more threads and choose **Add to group** to create or join a
 group. **New folder** beside Search creates an empty one. Groups live on this
 desktop and can include threads from different projects and machines.
 
+When the agent first names a new desktop thread, the desktop checks its opening
+preview and title for a folder name as whole words, ignoring case. If exactly
+one custom folder matches, the thread joins it. Otherwise it stays loose.
+Explicit placement wins, and grouping by project disables automatic filing.
+
 Drag a thread under a heading or between its members. The insertion line shows
 where it will land in Manual order. Drag it into the loose list or choose
 **Remove from group** to take it out. Drag a heading to reorder the whole group.

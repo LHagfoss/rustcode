@@ -2189,6 +2189,40 @@ describe("a message sent from the new-thread screen", () => {
     expect(s.drafts[setupId]).toBeUndefined();
   });
 
+  test("the first agent title files only a unique folder match and respects manual moves", async () => {
+    await ready();
+    const { readFolders, saveFolders, fileThreads } = await import("./threadFolders");
+    const { answerOrchestration } = await import("./host");
+    const original = readFolders();
+    const name = (sessionId: string, title: string) =>
+      answerOrchestration({ sessionId, tool: "update_session", args: { title } });
+    async function create(text: string) {
+      startNewThread();
+      expect(await submit(text)).toBe(true);
+      return useApp.getState().selectedId!;
+    }
+    try {
+      saveFolders([
+        { key: "notes", label: "Release Notes", ids: [] },
+        { key: "web", label: "Web", ids: [] },
+        { key: "unassigned", label: "Unassigned", ids: [] },
+      ]);
+      const hit = await create("prepare the changelog");
+      await name(hit, "Draft release-notes");
+      const conflict = await create("web changes");
+      await name(conflict, "Draft release notes");
+      const miss = await create("quick question");
+      await name(miss, "Check webhooks");
+      await name(miss, "Web");
+      const manual = await create("web");
+      saveFolders(fileThreads(readFolders(), "unassigned", [manual]));
+      await name(manual, "Web");
+      expect(readFolders().map((f) => f.ids)).toEqual([[hit], [], [manual]]);
+    } finally {
+      saveFolders(original);
+    }
+  });
+
   test("a sidebar folder follows the starting thread when another draft opens", async () => {
     await ready();
     const { readFolders, saveFolders } = await import("./threadFolders");

@@ -1,5 +1,4 @@
 import { openError as threadOpenError } from "./thread";
-import { changeFolder, readFolders } from "./threadFolders";
 // Orchestration calls that manage threads: renaming, settling, organizing, interrupting,
 // configuring and moving them, and answering a request one of them waits on. Split out of
 // state/host.ts.
@@ -251,6 +250,8 @@ export async function updateSession(
     unread: call.unread,
   });
   if (applied.renameFailed) return failureJson(failure("failed", "the thread could not be renamed"));
+  if (call.title && target.id === caller.id)
+    (await import("./hostFolders")).fileOnFirstTitle(target.id, asked || keepTitle ? undefined : call.title);
   if (call.status) {
     const saving = setThreadStatus(target.id, STATUS_OF_CHOICE[call.status]);
     if (call.status === "settled") leaveSettledThreads([target.id]);
@@ -448,37 +449,7 @@ export async function answerRequest(caller: RuleThread, call: AnswerCall): Promi
  * failing the batch. A change a thread already has is not made and not counted.
  */
 export async function organizeThreads(caller: RuleThread, call: OrganizeCall): Promise<JsonObject> {
-  if (call.folder) {
-    const { action, name, position } = call.folder;
-    const names: string[] = [];
-    for (const id of call.targets) {
-      const target = manageTarget(caller, id, true, true);
-      if (isFailure(target)) return failureJson(target);
-      names.push(target.title);
-    }
-    if (action !== "list") {
-      const detail = `Sidebar folders on this desktop: ${action} “${name}”${names.length ? ` (${names.join(", ")})` : ""}${action === "delete" ? ". Threads stay in the list outside folders." : ` at position ${position}.`}`;
-      const no = await permitted(caller, JSON.stringify([call.folder, call.targets]), {
-        kind: "organize",
-        caller: caller.id,
-        callerTitle: caller.title,
-        target: name,
-        detail,
-      });
-      if (no) return failureJson(no);
-      const error = changeFolder(action, name, call.targets, position);
-      if (error) return failureJson(failure("invalid", error));
-    }
-    return {
-      folders: readFolders().map(
-        (f): JsonObject =>
-          f.key === "unassigned"
-            ? { name: f.label, clears_membership: true }
-            : { name: f.label, count: f.ids.length, ...(action === "list" ? { session_ids: f.ids } : {}) },
-      ),
-      ...(action === "move" ? { moved: call.targets.length, session_ids: call.targets } : {}),
-    };
-  }
+  if (call.folder) return (await import("./hostFolders")).organizeFolders(caller, call, call.folder);
   const decided: RuleThread[] = [];
   const skipped: JsonObject[] = [];
   for (const id of call.targets) {
