@@ -167,7 +167,7 @@ describe("desktop sidebar vs MCP inventory parity", () => {
     const snoozed: Record<string, number> = { "t-snoozed": NOW + 3_600_000 };
     const visibility: Visibility = {
       self: "mac-self",
-      machines: [],
+      hiddenMachines: [],
       shown: [],
       hidden: ["t-hidden"],
       folders: [],
@@ -358,7 +358,7 @@ describe("Mac desktop viewing VPS-hosted thread and paired vs discovered-only ma
 
     const visibility: Visibility = {
       self: "mac-local-id",
-      machines: [VPS_ID],
+      hiddenMachines: [],
       shown: [],
       hidden: [],
       folders: [],

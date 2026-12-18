@@ -528,6 +528,13 @@ describe('saved threads', () => {
     expect(savedRow.project).toBe('parser');
   });
 
+  it('lists a thread started through another connection before it is shared live', () => {
+    const external = saved({ threadId: 'external', title: 'ChatGPT project review' });
+    const rows = mergeThreads([], [external]).map((entry) => threadRow(entry, NOW));
+    const sections = listSections(buildThreadList(rows, NOW));
+    expect(sections[0]?.items[0]?.row.title).toBe('ChatGPT project review');
+  });
+
   it('lets live state win for a thread that is both shared and saved', () => {
     const live = thread({ threadId: 'shared', activity: 'running', lastActiveAt: minutesAgo(1) });
     const merged = mergeThreads([live], [saved({ threadId: 'shared' }), saved()]);

@@ -49,7 +49,7 @@ export function ShowOnMenu({
       set: () => showThreadsHere(ids, !here),
     },
     ...machines.map((machine) => {
-      const shown = threads.every((thread) => isShownOn(thread, machine.id, visibility.self));
+      const shown = threads.every((thread) => isShownOn(thread, machine.id));
       return {
         id: machine.id,
         name: machineName(machine),
