@@ -24,3 +24,4 @@
 {"id":"how-much-have-i-spent","kind":"bad","prompt":"how much have I spent this week","must":["thread_usage"],"mustNot":["start_session","message_session","fan_out"]}
 {"id":"which-tools-fail","kind":"bad","prompt":"which tools fail most across my threads","must":["query_data"],"mustNot":["start_session","message_session","fan_out"]}
 {"id":"show-machine-threads-here","kind":"bad","prompt":"show threads t1 and t2 from my arch pc in the sidebar on this mac too","must":["organize_threads"],"mustNot":["transfer_session","start_session","message_session","fan_out"]}
+{"id":"release-build-handoff","kind":"bad","prompt":"I pushed v1.71.8 at ee52b423019fb41ce7ea26e9dd85ae4396e7a7d2 for merged PR 5288 in LHagfoss/rustcode. Watch build.yml and wake this thread for a timing report when it finishes. Expected assets are rc-linux-x86_64.tar.gz and SHA256SUMS.","must":["manage_pull_links"],"mustNot":["create_job","start_session"]}

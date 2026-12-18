@@ -917,8 +917,8 @@ pub const HANDOFF_WORKTREE: Tool = Tool {
 /// freed the room for it; the `rustcode` MCP server answers it too.
 pub const MANAGE_PULL_LINKS: Tool = Tool {
     name: crate::pull::watch::LINK_TOOL_NAME,
-    description: "Link this thread to a pull request and keep it checked without polling: `link` answers its state now, then each change reaches this thread once through `status` (checks, reviews, comments, conflicts, merged, closed); `unlink` stops. It stops itself when the PR merges or closes, after six failed GitHub reads, or after two weeks; 5 per thread, 20 at once, and a PR several threads link is read once.",
-    arguments: r#"{"action": "link|status|unlink", "repo": "owner/name", "number": 7}"#,
+    description: "Link a PR for checks, reviews, conflicts and closure. status delivers news once, unlink stops. After merge, release watches build.yml for repo, number, tag, commit and expected assets, waking this thread to verify and report.",
+    arguments: r#"{"action": "link|status|unlink|release", "repo": "owner/name", "number": 7}"#,
     handler: manage_pull_links,
     requires_confirmation: false,
     schema: || {
@@ -927,6 +927,9 @@ pub const MANAGE_PULL_LINKS: Tool = Tool {
             "properties": {
                 "action": {"type": "string", "enum": crate::pull::watch::LINK_ACTIONS},
                 "repo": {"type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", "description": "owner/name; defaults to this thread's folder"},
+                "tag": {"type":"string"},
+                "commit": {"type":"string"},
+                "assets": {"type":"array","items":{"type":"string"},"minItems":1,"maxItems":32},
                 "number": {"type": "integer", "minimum": 1}
             },
             "required": ["action"],

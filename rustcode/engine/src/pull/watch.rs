@@ -18,6 +18,8 @@
 //! checked by one `gh` read per round, and each thread is handed each event
 //! once ([`Watch::pending`], [`WatchStore::take`]), so nothing repeats.
 
+mod release;
+
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -52,7 +54,7 @@ pub const MAX_LINKS: usize = 20;
 /// The tool an agent links, inspects and unlinks a pull request with (#3369).
 pub const LINK_TOOL_NAME: &str = "manage_pull_links";
 /// What that tool does.
-pub const LINK_ACTIONS: [&str; 3] = ["link", "status", "unlink"];
+pub const LINK_ACTIONS: [&str; 4] = ["link", "status", "unlink", "release"];
 
 const STORE_FILE: &str = "pull_watches.json";
 const LOCK_FILE: &str = "pull_watches.lock";
@@ -218,6 +220,8 @@ pub fn authors_since(value: &Value, since: &str) -> Vec<String> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Watch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    release: Option<release::Build>,
     pub session_id: String,
     pub cwd: PathBuf,
     pub number: u64,
@@ -282,6 +286,10 @@ impl Watch {
             self.cwd.to_string_lossy().into_owned()
         } else {
             self.repo.clone()
+        };
+        let repo = match &self.release {
+            Some(build) => format!("{repo}@{}:{}", build.tag, build.commit),
+            None => repo,
         };
         (repo, self.number)
     }
@@ -607,6 +615,7 @@ impl WatchStore {
                 ));
             }
             let watch = Watch {
+                release: None,
                 session_id: session_id.to_owned(),
                 cwd: cwd.to_owned(),
                 number,
@@ -660,11 +669,13 @@ impl WatchStore {
                 watch.link
                     && watch.session_id == session_id
                     && watch.number == number
-                    && watch_merge_repo(watch).is_some_and(|existing| existing.eq_ignore_ascii_case(&repo))
+                    && watch_merge_repo(watch)
+                        .is_some_and(|existing| existing.eq_ignore_ascii_case(&repo))
             }) {
                 if existing.is_watching() {
                     return Ok(existing.clone());
                 }
+                existing.release = None;
                 existing.status = "watching".to_owned();
                 existing.stop_reason = None;
                 existing.stopped_at = None;
@@ -676,54 +687,64 @@ impl WatchStore {
                 existing.apply(value, now);
                 return Ok(existing.clone());
             }
-            if watches
-                .iter()
-                .filter(|watch| watch.link && watch.is_watching())
-                .count()
-                >= MAX_LINKS
-            {
-                return Err(format!(
-                    "At most {MAX_LINKS} pull requests are linked at once, across every thread; unlink one first."
-                ));
-            }
-            if watches
-                .iter()
-                .filter(|watch| {
-                    watch.link && watch.is_watching() && watch.session_id == session_id
-                })
-                .count()
-                >= MAX_LINKS_PER_THREAD
-            {
-                return Err(format!(
-                    "A thread keeps at most {MAX_LINKS_PER_THREAD} linked pull requests; unlink one first."
-                ));
-            }
-            let mut watch = Watch {
-                session_id: session_id.to_owned(),
-                cwd: cwd.to_owned(),
-                number,
-                title: String::new(),
-                url: String::new(),
-                interests: Interests::default(),
-                snapshot: None,
-                events: Vec::new(),
-                repo,
-                link: true,
-                delivered: 0,
-                checked_at: None,
-                status: "watching".to_owned(),
-                stop_reason: None,
-                stopped_at: None,
-                failures: 0,
-                last_error: None,
-                created_at: now,
-                next_check_at: now,
-            };
+            let mut watch = Self::new_link(watches, session_id, cwd, repo, number, now)?;
             watch.apply(value, now);
             watches.push(watch.clone());
             Ok(watch)
         })
         .map_err(|error| error.to_string())?
+    }
+
+    fn new_link(
+        watches: &[Watch],
+        session_id: &str,
+        cwd: &Path,
+        repo: String,
+        number: u64,
+        now: i64,
+    ) -> Result<Watch, String> {
+        if watches
+            .iter()
+            .filter(|watch| watch.link && watch.is_watching())
+            .count()
+            >= MAX_LINKS
+        {
+            return Err(format!(
+                "At most {MAX_LINKS} pull requests are linked at once, across every thread; unlink one first."
+            ));
+        }
+        if watches
+            .iter()
+            .filter(|watch| watch.link && watch.is_watching() && watch.session_id == session_id)
+            .count()
+            >= MAX_LINKS_PER_THREAD
+        {
+            return Err(format!(
+                "A thread keeps at most {MAX_LINKS_PER_THREAD} linked pull requests; unlink one first."
+            ));
+        }
+        Ok(Watch {
+            release: None,
+            session_id: session_id.to_owned(),
+            cwd: cwd.to_owned(),
+            number,
+            title: String::new(),
+            url: String::new(),
+            interests: Interests::default(),
+            snapshot: None,
+            events: Vec::new(),
+            repo,
+            link: true,
+            delivered: 0,
+            checked_at: None,
+            status: "watching".to_owned(),
+            stop_reason: None,
+            stopped_at: None,
+            failures: 0,
+            last_error: None,
+            created_at: now,
+            next_check_at: now,
+        })
     }
 
     /// What the thread has not been told about its link to `number`, handed
@@ -959,6 +980,7 @@ where
                 watch.expire(now)
             } else {
                 match &answer {
+                    Some(Ok(value)) if watch.release.is_some() => watch.apply_build(value, now),
                     Some(Ok(value)) => watch.apply(value, chrono::Utc::now().timestamp()),
                     Some(Err(error))
                         if matches!(
@@ -1075,6 +1097,19 @@ pub fn reverts(value: &Value, repository: &str) -> (Option<u64>, Option<String>)
 /// One `gh` read for a pull request, through the first folder of the group
 /// that can answer: a link outlives a worktree another thread followed it in.
 async fn read(group: &[Watch]) -> Result<Value, crate::pull::requests::PullError> {
+    if let Some(first) = group.first()
+        && let Some(build) = &first.release
+    {
+        return build
+            .read(
+                &first.repo,
+                &read_folders(group)
+                    .into_iter()
+                    .next()
+                    .unwrap_or_else(|| first.cwd.clone()),
+            )
+            .await;
+    }
     let number = group.first().map(|watch| watch.number).unwrap_or_default();
     let repo = group
         .first()
@@ -1210,6 +1245,7 @@ pub async fn answer(args: &Value, session_id: &str, cwd: &Path) -> Result<String
         .ok_or("there is no config directory to keep pull request links in")?;
     let now = chrono::Utc::now().timestamp();
     match action.as_str() {
+        "release" => store.arm_build(args, session_id, cwd, now),
         "link" => {
             let number = number_of(args)?.ok_or("number is required to link a pull request")?;
             let repo = args
@@ -1292,6 +1328,7 @@ pub fn describe(watch: &Watch, events: &[WatchEvent]) -> Value {
         "url": watch.url,
         "status": watch.status,
         "stopReason": watch.stop_reason,
+        "releaseTag": watch.release.as_ref().map(|b| &b.tag),
         "state": snapshot.map(|snapshot| snapshot.state.clone()),
         "checks": snapshot.map(|snapshot| json!({
             "failing": snapshot.failing.iter().collect::<Vec<&String>>(),
