@@ -68,6 +68,54 @@ fn only_a_worktree_at_its_merged_head_is_cleaned_up() {
     assert!(!merged_cleanup_due(&snapshot("merged", ""), ""));
 }
 
+#[test]
+fn merged_cleanup_waits_for_settled_turns_and_checks_each_linked_head() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .thread_name(std::thread::current().name().unwrap())
+        .enable_all()
+        .build()
+        .unwrap();
+    let (dir, repo) = repo();
+    let tree = create(&CreateRequest {
+        repo,
+        branch: Some("feat/final-turn".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    let id = crate::sessions::create_detached_session();
+    seed_thread(&id);
+    attach(&id, &tree);
+    let store = crate::pull::watch::WatchStore::new(dir.path());
+    let merged = |number, head: &str| {
+        let mut watch = store
+            .start(&id, &tree.path, number, Default::default(), 100)
+            .unwrap();
+        watch.snapshot = Some(crate::pull::watch::Snapshot {
+            state: "merged".into(),
+            head: head.into(),
+            ..Default::default()
+        });
+        watch
+    };
+    let own = merged(2, &git_line(&tree.path, &["rev-parse", "HEAD"]).unwrap());
+    let mut tried = std::collections::HashSet::new();
+    let turn = crate::threads::status::turn(&id);
+    crate::threads::status::set(&id, "done").unwrap();
+    runtime.block_on(clean_merged(std::slice::from_ref(&own), &mut tried));
+    assert!(tree.path.exists());
+    assert!(tried.is_empty());
+    drop(turn);
+    let other = crate::sessions::create_detached_session();
+    attach(&other, &tree);
+    let waiting = crate::threads::status::waiting(&other);
+    let watches = [merged(1, "other"), own];
+    runtime.block_on(clean_merged(&watches, &mut tried));
+    assert!(tree.path.exists());
+    drop(waiting);
+    runtime.block_on(clean_merged(&watches, &mut tried));
+    assert!(!tree.path.exists());
+}
+
 fn rand_suffix() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
