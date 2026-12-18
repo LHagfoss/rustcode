@@ -1,14 +1,12 @@
 import { type ComponentType, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { isImeEvent } from "../lib/ime";
 import { useApp } from "../state/store";
-import { ResetRegion, SectionTitle } from "./settingsKit";
+import { ResetRegion, SectionTitle, SettingsSummary } from "./settingsKit";
 
 export interface SettingsSubpage {
   title: string;
-  description?: string;
   icon?: ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
-  summary?: ReactNode;
-  badge?: ReactNode;
+  preview?: string;
   headed?: boolean;
   content: ReactNode;
 }
@@ -73,7 +71,6 @@ export function SettingsSubpages({
   pages,
 }: {
   title: string;
-  groupTitle?: string;
   children?: ReactNode;
   pages: SettingsSubpage[];
 }) {
@@ -87,7 +84,9 @@ export function SettingsSubpages({
     const target = [...root.current.querySelectorAll<HTMLElement>("[data-settings-subpage]")].find(
       (el) => el.dataset.settingsSubpage === title,
     );
-    if (focus) target?.focus({ preventScroll: true });
+    const disclosure = target instanceof HTMLDetailsElement;
+    if (disclosure) target.open = true;
+    if (focus) (disclosure ? target.querySelector("summary") : target)?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "start" });
   }, []);
 
@@ -109,18 +108,30 @@ export function SettingsSubpages({
           </nav>
         )}
         {children}
-        {pages.map((page) => (
-          <section
-            key={page.title}
-            data-settings-subpage={page.title}
-            tabIndex={-1}
-            aria-label={page.title}
-            className="scroll-mt-16"
-          >
-            {!page.headed && <SectionTitle title={page.title} />}
-            {page.content}
-          </section>
-        ))}
+        {pages.map((page) =>
+          page.preview ? (
+            <details key={page.title} data-settings-subpage={page.title} className="rule-t scroll-mt-16">
+              <SettingsSummary className="gap-3 px-4 py-4 hover:bg-fill-subtle">
+                <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                  <span className="block font-semibold text-body">{page.title}</span>
+                  <span className="block text-callout text-fg-muted">{page.preview}</span>
+                </span>
+              </SettingsSummary>
+              {page.content}
+            </details>
+          ) : (
+            <section
+              key={page.title}
+              data-settings-subpage={page.title}
+              tabIndex={-1}
+              aria-label={page.title}
+              className="scroll-mt-16"
+            >
+              {!page.headed && <SectionTitle title={page.title} />}
+              {page.content}
+            </section>
+          ),
+        )}
       </ResetRegion>
     </div>
   );

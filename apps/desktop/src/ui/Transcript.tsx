@@ -1173,6 +1173,7 @@ function TranscriptInner({
       )}
       <div
         ref={attachScroll}
+        style={{ overscrollBehavior: "contain none" }}
         onScroll={onScroll}
         onWheel={onWheel}
         onClickCapture={(event) => {
@@ -1182,7 +1183,7 @@ function TranscriptInner({
         }}
         onPointerDown={cancelJump}
         onTouchStart={cancelJump}
-        className="isolate h-full overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
+        className="isolate h-full overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
         {...(active ? { role: "log", "aria-label": spokenTitle } : {})}
         data-thread-id={thread.id}
         data-focus-area={active ? "main" : undefined}

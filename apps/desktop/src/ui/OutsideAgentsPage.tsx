@@ -46,7 +46,7 @@ import { askConfirm, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { HarnessIcon } from "./HarnessIcon";
 import { Globe } from "./icons";
-import { History, Plug } from "./iconsExtra";
+import { Plug } from "./iconsExtra";
 import { AgentTile, LevelPoints, SignInCard } from "./OutsideSignIn";
 import { copyText, cx, Switch } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
@@ -222,9 +222,6 @@ export function OutsideAgentsPage() {
         {
           title: "Recent activity",
           headed: true,
-          description: "Audit log of recent tool calls from connected apps.",
-          icon: History,
-          summary: status.recent.length === 0 ? "None" : `${status.recent.length} recent`,
           content: (
             <Group
               title="Recent activity"
@@ -289,6 +286,7 @@ export function OutsideAgentsPage() {
       )}
       <Group
         title="Connected apps"
+        intro="Review which apps can access RustCode."
         hint="Read-only apps never ask. Above that, each change is put to you first unless you turn that off for the app."
       >
         {status.grants.length === 0 ? (
@@ -528,7 +526,7 @@ function CodeRow({ host, status }: { host: string; status: OutsideStatus }) {
   return (
     <Row
       title="Sign-in code"
-      subtitle="Type it on the sign-in page instead of approving here. It works once, for 10 minutes."
+      subtitle="Enter this one-time code on the sign-in page within 10 minutes."
       stacked
     >
       <div className="flex flex-col gap-3">
@@ -656,7 +654,7 @@ function ConnectGroup({
       title="Connect an app on this computer"
       hint="Claude Desktop, Cursor, Codex or a script: pick it and what it may do. RustCode makes a token and the config to paste into that app; the token is shown once."
     >
-      <Row title="App" subtitle="Which app will connect.">
+      <Row title="App">
         <Select
           label="App"
           value={platform}
@@ -664,7 +662,7 @@ function ConnectGroup({
           onChange={(value) => setPlatform(value as OutsidePlatform)}
         />
       </Row>
-      <Row title="Name" subtitle="How you recognise it here and in the activity list.">
+      <Row title="Name" subtitle="Shown here and in activity.">
         <input
           aria-label="Name"
           className={cx(fieldClass, "w-56 min-w-0")}

@@ -146,7 +146,7 @@ const MOCKS: Record<string, unknown> = {
     ],
     truncated: false,
   },
-  html_render: "Shown to the user above your reply. Do not describe the page or repeat it: reply with only what it does not already say.",
+  html_render: "Shown. Answer the question in one or two sentences with the key finding or action. Skip the page description.",
   smart_ui_check:
     "No problems found in a 180-byte block titled \u201cCosts\u201d, about 4 elements.\nThis is a static check: it does not run the page.",
 

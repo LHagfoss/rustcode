@@ -136,7 +136,7 @@ fn render(args: &Value) -> ToolExecutionOutput {
         ));
     }
     ToolExecutionOutput::success(
-        "Shown to the user above your reply. Do not describe the page or repeat it: reply with only what it does not already say."
+        "Shown. Answer the question in one or two sentences with the key finding or action. Skip the page description."
             .to_owned(),
     )
 }
@@ -454,6 +454,25 @@ pub(crate) fn check(args: &Value) -> ToolExecutionOutput {
                 .to_owned(),
         );
     }
+    let lower = html.to_ascii_lowercase();
+    if lower.split("<svg").skip(1).any(|svg| {
+        let Some((attrs, body)) = svg.split_once('>') else {
+            return false;
+        };
+        let body = body.split("</svg>").next().unwrap_or_default();
+        attrs
+            .split_once("preserveaspectratio")
+            .is_some_and(|(_, value)| {
+                value.trim_start().strip_prefix('=').is_some_and(|v| {
+                    v.trim_start()
+                        .trim_start_matches(['\'', '"'])
+                        .starts_with("none")
+                })
+            })
+            && (body.contains("<text") || body.contains("<circle"))
+    }) {
+        problems.push("SVG preserveAspectRatio=none stretches labels or dots when resized. Keep the aspect ratio or use :: chart in a fragment.".to_owned());
+    }
     let size = html.len();
     let mut out = if problems.is_empty() {
         format!("No problems found in a {size}-byte block")
@@ -473,7 +492,7 @@ pub(crate) fn check(args: &Value) -> ToolExecutionOutput {
         out.push_str(problem);
     }
     out.push_str(
-        "\nThis is a static check: it does not run the page, so it cannot report script errors, the fitted height or a screenshot. Write the fence only after these problems are gone.",
+        "\nThis is a static check: it does not run the page, so it cannot report script errors, the fitted height or a screenshot. Fix issues before rendering. For reports and mockups, inspect both widths with an available screenshot tool. In a RustCode checkout with desktop dependencies and Chromium, run bun scripts/preview-smart-ui.ts FILE from apps/desktop.",
     );
     ToolExecutionOutput::success(out)
 }
@@ -840,6 +859,15 @@ mod tests {
         );
         assert!(output.content.contains("titled \u{201c}Costs\u{201d}"));
         assert!(output.content.contains("static check"));
+    }
+
+    #[test]
+    fn stretched_chart_marks_are_flagged_but_fluid_paths_are_allowed() {
+        let svg = "<title>Daily</title><svg preserveAspectRatio = 'none'>\n<circle/></svg>";
+        assert!(checked(svg).content.contains("stretches labels"));
+        for safe in [svg.replace("circle", "path"), svg.replace("none", "meet")] {
+            assert!(checked(&safe).content.starts_with("No problems found"));
+        }
     }
 
     #[test]

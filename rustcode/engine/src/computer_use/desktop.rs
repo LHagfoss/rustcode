@@ -269,7 +269,7 @@ pub fn all_tools() -> Vec<Value> {
             "computer_type",
             json!({"pid": pid, "ref": reference, "window_id": target_window, "text": property("string", "The text to insert"), "key": property("string", "A key or combo to press right after typing, such as return to submit; one call instead of computer_type then computer_key"), "foreground": foreground, "after": after, "purpose": purpose, "machine": machine}),
             json!(["pid", "text"]),
-            "Type text into an element by ref, or into the app's focused element, behind the user's windows. Refuses password fields: hand those to the user. The answer reports the focused element when available and includes a screenshot of the window afterwards (`after`); check both to verify the text landed where expected. Pass `key` (such as return) to press it right after typing. If the text does not appear, retry once with foreground: true.",
+            "Type text into an element by ref, or into the app's focused element, behind the user's windows. Refuses password fields: hand those to the user. For sensitive screens set after: false. Typing a likely numeric code suppresses the automatic screenshot even in a batch. The answer reports the focused element when available and includes a screenshot of the window afterwards (`after`); check both to verify the text landed where expected. Pass `key` (such as return) to press it right after typing. If the text does not appear, retry once with foreground: true.",
         ),
         (
             "computer_key",
@@ -529,6 +529,10 @@ struct App {
 }
 
 impl App {
+    fn covered_by_full_access(&self, op: &Op) -> bool {
+        !self.sensitive && !op.foreground() && !matches!(op, Op::Open(_))
+    }
+
     /// What the user approves for `op`. Foreground input takes their pointer
     /// and focus, so it is a grant of its own, asked for even when the app is
     /// already allowed in the background.
@@ -660,6 +664,11 @@ fn off() -> String {
 }
 
 fn wrap_snapshot_result(tool: &str, app_name: &str, result: &mut Value) {
+    if tool == "computer_snapshot" && result.get("count") == Some(&json!(0)) {
+        result["note"] = json!(
+            "No matching accessibility elements. Check the window and query. An empty tree does not prove the page is blank. If safe, verify with a fresh screenshot before pixel input."
+        );
+    }
     if matches!(tool, "computer_snapshot" | "computer_wait" | batch::TOOL)
         && let Some(elements) = result.get("elements").and_then(Value::as_str)
     {
@@ -717,12 +726,9 @@ pub async fn answer_via_client(
             request.tool
         ));
     }
+    let cap = DesktopSettings::load().max_actions_per_turn;
     if request.tool != "computer_windows"
-        && let Err(error) = count_actions(
-            &request.session_id,
-            plan.actions(),
-            DesktopSettings::load().max_actions_per_turn,
-        )
+        && let Err(error) = count_actions(&request.session_id, plan.actions(), cap)
     {
         return CallAnswer::failure(error);
     }
@@ -753,7 +759,7 @@ pub async fn answer_via_client(
             ))
         }
         Ok(Err(error)) => CallAnswer::failure(format!("error: {} failed: {error}", request.tool)),
-        Ok(Ok(value)) => {
+        Ok(Ok(mut value)) => {
             if let Some(error) = value.get("error") {
                 let code = error
                     .get("code")
@@ -767,6 +773,7 @@ pub async fn answer_via_client(
                     .unwrap_or("the app refused the desktop call");
                 return CallAnswer::failure(format!("error: {} {code}: {message}", request.tool));
             }
+            attach_budget(&mut value, &request.session_id, cap);
             CallAnswer {
                 success: true,
                 content: serde_json::to_string(&value).unwrap_or_default(),
@@ -796,13 +803,29 @@ pub struct BridgeCall {
     pub tool: String,
     pub args: Value,
     pub caller_machine: Option<String>,
+    pub full_access: bool,
     pub approval: Option<String>,
     pub approved_app: Option<String>,
 }
 
 /// Whether the call wants the window captured after it (`after`, default true).
 fn wants_after(args: &Value) -> bool {
+    let looks_like_code = |step: &Value| {
+        step.get("text")
+            .and_then(Value::as_str)
+            .is_some_and(|text| {
+                let text = text.trim();
+                text.chars()
+                    .all(|c| c.is_ascii_digit() || matches!(c, ' ' | '-'))
+                    && (4..=8).contains(&text.bytes().filter(u8::is_ascii_digit).count())
+            })
+    };
     args.get("after").and_then(Value::as_bool) != Some(false)
+        && !looks_like_code(args)
+        && !args
+            .get("steps")
+            .and_then(Value::as_array)
+            .is_some_and(|steps| steps.iter().any(looks_like_code))
 }
 
 /// Run one approved desktop call: most are one worker request;
@@ -909,6 +932,7 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
     let app = subject.app();
     if let Some(approval) = subject.approval.as_ref()
         && !has_grant(&call.session_id, approval)
+        && !(call.full_access && approval.covered_by_full_access(&op))
     {
         let needs_approval = json!({
             "status": "needs_approval",
@@ -1025,13 +1049,21 @@ async fn run(
     let plan = batch::Plan::of(&request.tool, &request.args)?;
     let op = plan.op.clone();
     let Some(subject) = drag::subject(&op, &request.session_id, &settings, cancel).await? else {
-        let listed = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await?;
+        let mut listed = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await?;
+        attach_budget(
+            &mut listed,
+            &request.session_id,
+            settings.max_actions_per_turn,
+        );
         return Ok(listed.to_string());
     };
     plan.check(&subject)?;
     let app = subject.app();
     if let Some(approval) = subject.approval.as_ref()
         && !has_grant(&request.session_id, approval)
+        && !(approval.covered_by_full_access(&op)
+            && !request.outside
+            && crate::sessions::load_session_access(&request.session_id).as_deref() == Some("full"))
     {
         let asker = asker.ok_or("No approval channel is attached; nothing was run")?;
         ask(request, asker, approval, cancel).await?;
@@ -1044,7 +1076,7 @@ async fn run(
         .approval
         .as_ref()
         .filter(|approval| has_grant(&request.session_id, approval));
-    let used = count_actions(
+    count_actions(
         &request.session_id,
         plan.actions(),
         settings.max_actions_per_turn,
@@ -1089,26 +1121,30 @@ async fn run(
         settings.keep_screenshots,
     );
     let mut result = outcome?;
-    if let Some(warning) = action_limit_warning(used, settings.max_actions_per_turn)
-        && let Some(fields) = result.as_object_mut()
-    {
-        fields.insert("action_limit".into(), warning);
-    }
+    attach_budget(
+        &mut result,
+        &request.session_id,
+        settings.max_actions_per_turn,
+    );
     Ok(result.to_string())
 }
 
-/// Once a turn has used most of its desktop actions, say so in the answer,
-/// so the agent can finish cleanly instead of being stopped mid-task.
-fn action_limit_warning(used: u32, cap: u32) -> Option<Value> {
+fn attach_budget(result: &mut Value, session: &str, cap: u32) {
+    if let Some(fields) = result.as_object_mut() {
+        let used = action_counts().get(session).copied().unwrap_or_default();
+        fields.insert("action_limit".into(), action_budget(used, cap));
+    }
+}
+
+fn action_budget(used: u32, cap: u32) -> Value {
     let left = cap.saturating_sub(used);
-    (cap >= 10 && left <= cap / 5).then(|| {
-        json!({
-            "used": used,
-            "cap": cap,
-            "left": left,
-            "note": "This turn is close to the desktop action cap. Finish the step at hand, then stop and tell the user what is left; their next message starts a new count.",
-        })
-    })
+    let mut budget = json!({"used": used, "cap": cap, "left": left});
+    if left <= (cap / 5).max(1) {
+        budget["note"] = json!(
+            "Checkpoint completed work and any pending action without secrets. Do not start a step that cannot finish within the remaining actions. At zero stop and ask the user to continue in a new turn. Recheck the target and pending state before resuming."
+        );
+    }
+    budget
 }
 
 /// What Settings shows for desktop control on this machine.
@@ -1298,11 +1334,15 @@ mod tests {
 
     #[test]
     fn the_answer_warns_once_a_turn_nears_its_action_cap() {
-        assert!(action_limit_warning(159, 200).is_none());
-        let warning = action_limit_warning(160, 200).unwrap();
-        assert_eq!(warning["left"], 40);
-        assert_eq!(action_limit_warning(200, 200).unwrap()["left"], 0);
-        assert!(action_limit_warning(4, 5).is_none());
+        assert_eq!(
+            action_budget(159, 200),
+            json!({"used":159,"cap":200,"left":41})
+        );
+        assert_eq!(action_budget(160, 200)["left"], 40);
+        for (used, cap) in [(160, 200), (184, 200), (200, 200), (4, 5), (201, 200)] {
+            assert!(action_budget(used, cap)["note"].is_string());
+        }
+        assert_eq!(action_budget(201, 200)["left"], 0);
     }
 
     #[test]
@@ -1362,10 +1402,18 @@ mod tests {
         assert!(!wants_after(&json!({"after": false})));
         assert!(wants_after(&json!({"after": true})));
         assert!(wants_after(&json!({})));
+        assert!(wants_after(&json!({"text":"test 1234"})));
+        assert!(!wants_after(&json!({"text":"012 345","after":true})));
+        assert!(!wants_after(
+            &json!({"steps":[{"action":"type","text":"1234-5678"},{"action":"key","key":"return"}]})
+        ));
     }
 
     #[test]
     fn a_wait_counts_listed_elements() {
+        let mut empty = json!({"count":0,"elements":""});
+        wrap_snapshot_result("computer_snapshot", "Fixture", &mut empty);
+        assert!(empty["note"].is_string());
         assert!(snapshot_matches(
             &json!({"elements": "[e1] AXButton", "count": 1})
         ));
@@ -1413,6 +1461,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(discord.approval_for(&background).key, "com.hnc.Discord");
+        assert!(discord.covered_by_full_access(&background));
+        assert!(!discord.covered_by_full_access(&foreground));
+        assert!(
+            !App {
+                sensitive: true,
+                ..discord.clone()
+            }
+            .covered_by_full_access(&background)
+        );
         let front = discord.approval_for(&foreground);
         assert_eq!(front.key, "com.hnc.Discord#foreground");
         assert!(front.name.starts_with("Discord in the foreground"));
@@ -1539,7 +1596,7 @@ mod tests {
     #[tokio::test]
     async fn answer_via_client_gates_version_and_preserves_payload() {
         let request = CallRequest {
-            session_id: "thread-1".into(),
+            session_id: "remote-budget-test".into(),
             token: "tok".into(),
             tool: "computer_screenshot".into(),
             args: json!({ "pid": 7, "window_id": 9, "machine": "Main Mac" }),
@@ -1568,6 +1625,8 @@ mod tests {
         .await;
         assert!(ok.success);
         let body: Value = serde_json::from_str(&ok.content).unwrap();
+        assert_eq!(body["action_limit"]["used"], 1);
+        unregister(&request.session_id);
         assert_eq!(body["data"].as_str().unwrap().len(), 200_000);
         assert_eq!(body["mime_type"], json!("image/jpeg"));
     }

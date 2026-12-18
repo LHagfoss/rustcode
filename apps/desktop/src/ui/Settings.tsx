@@ -295,6 +295,7 @@ const pageLabel = (id: SettingsSection) => PAGES.find((p) => p.id === id)?.label
 function ChatPage() {
   const smartUi = useApp((s) => s.smartUi);
   const smartUiPending = useApp((s) => s.smartUiPending);
+  const headerCount = useApp((s) => s.headerButtons.length);
   const chatWidth = useApp((s) => s.chatWidth);
   const showToolCalls = useApp((s) => s.showToolCalls);
   const showNewThreadPrompts = useApp((s) => s.showNewThreadPrompts);
@@ -307,7 +308,7 @@ function ChatPage() {
       pages={[
         {
           title: "Thread header buttons",
-          headed: true,
+          preview: `${headerCount} shown`,
           content: (
             <Group>
               <HeaderButtonsSetting />
@@ -316,10 +317,10 @@ function ChatPage() {
         },
       ]}
     >
-      <Group title="Display">
+      <Group title="Display" intro="Choose how much space messages use.">
         <Row
-          title="Chat width"
           stacked
+          title="Chat width"
           reset={
             chatWidth !== SETTINGS_DEFAULTS.chatWidth
               ? () => setChatWidth(SETTINGS_DEFAULTS.chatWidth)
@@ -337,6 +338,8 @@ function ChatPage() {
             ]}
           />
         </Row>
+      </Group>
+      <Group title="Replies" intro="Choose what can appear inside a message.">
         <Row
           title="Show tool calls"
           reset={showToolCalls ? undefined : () => setShowToolCalls(SETTINGS_DEFAULTS.showToolCalls)}
@@ -344,26 +347,11 @@ function ChatPage() {
         >
           <Switch label="Show tool calls" checked={showToolCalls} onChange={setShowToolCalls} />
         </Row>
-        <Row
-          title="New-thread prompt suggestions"
-          reset={
-            showNewThreadPrompts
-              ? undefined
-              : () => setShowNewThreadPrompts(SETTINGS_DEFAULTS.showNewThreadPrompts)
-          }
-        >
-          <Switch
-            label="New-thread prompt suggestions"
-            checked={showNewThreadPrompts}
-            onChange={setShowNewThreadPrompts}
-          />
-        </Row>
-      </Group>
-      <Group title="Features">
+
         <Row
           title="Smart UI"
           reset={smartUi ? undefined : () => setSmartUi(SETTINGS_DEFAULTS.smartUi)}
-          subtitle="Sandboxed interactive views in replies."
+          subtitle="Show interactive content in a sandbox."
         >
           <Switch label="Smart UI" checked={smartUi} onChange={setSmartUi} />
         </Row>
@@ -389,12 +377,28 @@ function ChatPage() {
             }}
           />
         </Row>
+      </Group>
+      <Group title="Composer" intro="Suggestions and formatting while you write.">
+        <Row
+          title="New-thread prompt suggestions"
+          reset={
+            showNewThreadPrompts
+              ? undefined
+              : () => setShowNewThreadPrompts(SETTINGS_DEFAULTS.showNewThreadPrompts)
+          }
+        >
+          <Switch
+            label="New-thread prompt suggestions"
+            checked={showNewThreadPrompts}
+            onChange={setShowNewThreadPrompts}
+          />
+        </Row>
         <Row
           title="Format messages as you type"
           reset={
             richComposer === RICH_COMPOSER_DEFAULT ? undefined : () => setRichComposer(RICH_COMPOSER_DEFAULT)
           }
-          subtitle="Live Markdown in the composer."
+          subtitle="Preview Markdown while typing."
         >
           <Switch label="Format messages as you type" checked={richComposer} onChange={setRichComposer} />
         </Row>
@@ -992,6 +996,13 @@ export function SettingsPage() {
       settingLanded();
       const target = row ?? main?.querySelector<HTMLElement>("h1");
       if (!target) return;
+      for (
+        let details = target.closest("details");
+        details;
+        details = details.parentElement?.closest("details") ?? null
+      ) {
+        details.open = true;
+      }
       target.scrollIntoView({ block: "center" });
       focusSetting(target);
       if (!row) return;

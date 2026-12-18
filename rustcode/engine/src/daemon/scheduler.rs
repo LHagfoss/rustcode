@@ -14,7 +14,10 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
-use tokio::{sync::Notify, task::JoinSet};
+use tokio::{
+    sync::Notify,
+    task::{Id, JoinError, JoinSet},
+};
 use tokio_util::sync::CancellationToken;
 
 pub trait SchedulerClock: Send + Sync {
@@ -39,6 +42,12 @@ pub struct Scheduler {
     started: AtomicBool,
     status: Mutex<(usize, Option<DateTime<Utc>>)>,
     active_cancels: Mutex<HashMap<String, CancellationToken>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl Scheduler {
@@ -72,7 +81,7 @@ impl Scheduler {
         self.cancellation.cancel();
     }
     pub fn snapshot(&self) -> (usize, Option<DateTime<Utc>>) {
-        *self.status.lock().unwrap()
+        *lock(&self.status)
     }
     pub fn run_now(&self, id: &str) -> Result<()> {
         self.run_now_with(id, None)
@@ -80,17 +89,14 @@ impl Scheduler {
 
     /// Run now with what started the run (a job's webhook body).
     pub fn run_now_with(&self, id: &str, input: Option<String>) -> Result<()> {
-        self.store
-            .lock()
-            .unwrap()
-            .run_now_with(id, self.clock.now(), input)?;
+        lock(&self.store).run_now_with(id, self.clock.now(), input)?;
         self.notify_changed();
         Ok(())
     }
 
     /// Stop an active run of `id`, if one is currently executing.
     pub fn cancel_run(&self, id: &str) -> Result<()> {
-        let token = self.active_cancels.lock().unwrap().get(id).cloned();
+        let token = lock(&self.active_cancels).get(id).cloned();
         match token {
             Some(token) => {
                 token.cancel();
@@ -104,52 +110,76 @@ impl Scheduler {
         if self.started.swap(true, Ordering::SeqCst) {
             return Err(DaemonError::Conflict("scheduler already started".into()));
         }
-        self.store
-            .lock()
-            .unwrap()
-            .recover_previous_owner(&self.owner, self.clock.now())?;
+        lock(&self.store).recover_previous_owner(&self.owner, self.clock.now())?;
         let mut tasks = JoinSet::new();
-        let mut sessions = HashSet::new();
-        let mut active_jobs = HashSet::new();
-        let result = self
-            .drive(&mut tasks, &mut sessions, &mut active_jobs)
-            .await;
+        let mut runs = HashMap::new();
+
+        let result = self.drive(&mut tasks, &mut runs).await;
         self.shutdown();
         // Every dispatched task settles itself; drain even on a loop/storage error.
         let mut result = result;
-        while let Some(done) = tasks.join_next().await {
-            match done {
-                Ok((_, _, Err(error))) => {
-                    if result.is_ok() {
-                        result = Err(error);
-                    }
-                }
-                Err(error) => {
-                    if result.is_ok() {
-                        result = Err(DaemonError::Storage(error.to_string()));
-                    }
-                }
-                _ => {}
+        while let Some(done) = tasks.join_next_with_id().await {
+            if let Err(error) = self.finish_task(&mut runs, done)
+                && result.is_ok()
+            {
+                result = Err(error);
             }
         }
-        *self.status.lock().unwrap() = (0, None);
-        self.active_cancels.lock().unwrap().clear();
+        *lock(&self.status) = (0, None);
+        lock(&self.active_cancels).clear();
         result
+    }
+
+    fn finish_task(
+        &self,
+        runs: &mut HashMap<Id, (JobRunRecord, Option<String>)>,
+        done: std::result::Result<(Id, Result<()>), JoinError>,
+    ) -> Result<(String, Option<String>)> {
+        let task_id = match &done {
+            Ok((id, _)) => *id,
+            Err(error) => error.id(),
+        };
+        let (run, session) = runs
+            .remove(&task_id)
+            .ok_or_else(|| DaemonError::Storage("missing scheduler task".into()))?;
+        lock(&self.active_cancels).remove(&run.job_id);
+        let result = match done {
+            Ok((_, result)) => result,
+            Err(error) => {
+                crate::dbg_log!("[daemon] run {} task failed: {error}", run.id);
+                self.settle(
+                    &run,
+                    RunOutcome::Ambiguous {
+                        error: "job task failed".into(),
+                        output: None,
+                    },
+                )
+            }
+        };
+        match result {
+            Err(error @ (DaemonError::Conflict(_) | DaemonError::NotFound(_))) => {
+                crate::dbg_log!("[daemon] run {} no longer owned: {error}", run.id);
+                Ok(())
+            }
+            other => other,
+        }?;
+        Ok((run.job_id, session))
     }
 
     async fn drive(
         self: &Arc<Self>,
-        tasks: &mut JoinSet<(String, Option<String>, Result<()>)>,
-        sessions: &mut HashSet<String>,
-        active_jobs: &mut HashSet<String>,
+        tasks: &mut JoinSet<Result<()>>,
+        runs: &mut HashMap<Id, (JobRunRecord, Option<String>)>,
     ) -> Result<()> {
+        let mut sessions = HashSet::new();
+        let mut active_jobs = HashSet::new();
         loop {
             if self.cancellation.is_cancelled() {
                 return Ok(());
             }
             let now = self.clock.now();
             let deadline = {
-                let mut store = self.store.lock().unwrap();
+                let mut store = lock(&self.store);
                 store.due_auto_retries(now)?;
                 let mut reserved = sessions.clone();
                 let claims = store.claim_due_matching(
@@ -191,24 +221,30 @@ impl Scheduler {
                     let memory = loop_memory(&store, &job);
                     let this = self.clone();
                     let cancellation = this.cancellation.child_token();
-                    this.active_cancels
-                        .lock()
-                        .unwrap()
-                        .insert(job.id.clone(), cancellation.clone());
-                    tasks.spawn(async move {
-                        let id = job.id.clone();
-                        let session = job.target_session.clone();
-                        let context = JobRunContext { job, run: run.clone(), cancellation: cancellation.clone(), memory };
+                    lock(&this.active_cancels).insert(job.id.clone(), cancellation.clone());
+                    let session = job.target_session.clone();
+                    let context = JobRunContext {
+                        job,
+                        run: run.clone(),
+                        cancellation: cancellation.clone(),
+                        memory,
+                    };
+                    let task_run = run.clone();
+                    let task = tasks.spawn(async move {
                         // Catch executor panics as unknown effects, and bound an
                         // executor that ignores cancellation. Never retry either.
                         let executor = this.executor.clone();
                         let execution = std::panic::AssertUnwindSafe(async move { executor.execute(context).await }).catch_unwind();
                         tokio::pin!(execution);
+                        let panicked = |_| {
+                            crate::dbg_log!("[daemon] run {} executor panicked", task_run.id);
+                            RunOutcome::Ambiguous { error: "executor panicked".into(), output: None }
+                        };
                         let outcome = tokio::select! {
-                            result = &mut execution => result.unwrap_or_else(|_| RunOutcome::Ambiguous { error: "executor panicked".into(), output: None }),
+                            result = &mut execution => result.unwrap_or_else(panicked),
                             _ = cancellation.cancelled() => {
                                 match tokio::time::timeout(std::time::Duration::from_secs(5), &mut execution).await {
-                                    Ok(result) => result.unwrap_or_else(|_| RunOutcome::Ambiguous { error: "executor panicked".into(), output: None }),
+                                    Ok(result) => result.unwrap_or_else(panicked),
                                     Err(_) => RunOutcome::Ambiguous { error: "cancellation deadline exceeded".into(), output: None },
                                 }
                             }
@@ -217,13 +253,13 @@ impl Scheduler {
                                 RunOutcome::Ambiguous { error: "execution deadline exceeded".into(), output: None }
                             }
                         };
-                        let result = this.settle(&run, outcome);
-                        (id, session, result)
+                        this.settle(&task_run, outcome)
                     });
+                    runs.insert(task.id(), (run, session));
                 }
-                store.next_wake(now, active_jobs, sessions, tasks.len() < self.limit)?
+                store.next_wake(now, &active_jobs, &sessions, tasks.len() < self.limit)?
             };
-            *self.status.lock().unwrap() = (tasks.len(), deadline);
+            *lock(&self.status) = (tasks.len(), deadline);
             let wake = async {
                 if let Some(deadline) = deadline {
                     let delay = (deadline - self.clock.now()).to_std().unwrap_or_default();
@@ -235,12 +271,10 @@ impl Scheduler {
             tokio::select! {
                 biased;
                 _ = self.cancellation.cancelled() => return Ok(()),
-                done = tasks.join_next(), if !tasks.is_empty() => {
-                    let (id, session, result) = done.unwrap().map_err(|e| DaemonError::Storage(e.to_string()))?;
+                Some(done) = tasks.join_next_with_id(), if !tasks.is_empty() => {
+                    let (id, session) = self.finish_task(runs, done)?;
                     active_jobs.remove(&id);
-                    self.active_cancels.lock().unwrap().remove(&id);
                     if let Some(session) = session { sessions.remove(&session); }
-                    result?;
                 }
                 _ = self.changed.notified() => {},
                 _ = wake => {},
@@ -253,7 +287,7 @@ impl Scheduler {
         let result = self.settle_outcome(run, outcome);
         if result.is_ok() {
             if succeeded {
-                let _ = self.store.lock().unwrap().clear_auto_retry(&run.job_id);
+                let _ = lock(&self.store).clear_auto_retry(&run.job_id);
             } else {
                 self.pause_failing_loop(&run.job_id);
             }
@@ -266,7 +300,7 @@ impl Scheduler {
     /// A run on a signed-out login pauses it at once without auto-retry; other
     /// failure pauses automatically retry after 1h, 6h, then daily.
     fn pause_failing_loop(&self, job_id: &str) {
-        let mut store = self.store.lock().unwrap();
+        let mut store = lock(&self.store);
         let Ok(job) = store.get(job_id) else {
             return;
         };
@@ -297,7 +331,7 @@ impl Scheduler {
                 (JobRunState::Succeeded, Some(summary), None, output)
             }
             RunOutcome::Transient { error, output } => {
-                return self.store.lock().unwrap().retry_run(
+                return lock(&self.store).retry_run(
                     &run.id,
                     &self.owner,
                     run.lease_fence,
@@ -325,7 +359,7 @@ impl Scheduler {
                 output,
             ),
         };
-        let result = self.store.lock().unwrap().settle_run(
+        let result = lock(&self.store).settle_run(
             &run.id,
             &self.owner,
             run.lease_fence,
@@ -339,10 +373,7 @@ impl Scheduler {
         );
         // Deletion explicitly invalidates the lease and removes history.
         if matches!(result, Err(DaemonError::Conflict(_)))
-            && self
-                .store
-                .lock()
-                .unwrap()
+            && lock(&self.store)
                 .get(&run.job_id)
                 .is_err_and(|e| matches!(e, DaemonError::NotFound(_)))
         {
@@ -683,6 +714,61 @@ mod tests {
         scheduler.shutdown();
         assert!(cancellation.is_cancelled());
         executor.gate.notify_waiters();
+        task.await.unwrap().unwrap();
+    }
+
+    #[test]
+    fn poisoned_scheduler_mutex_retains_its_value() {
+        let value = Mutex::new(1);
+        let _ = std::panic::catch_unwind(|| {
+            let _guard = super::lock(&value);
+            panic!("poison");
+        });
+        assert!(value.is_poisoned());
+        assert_eq!(*super::lock(&value), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn task_panic_releases_session_and_dispatches_next_job() {
+        use crate::daemon::model::JobRunState;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        struct PanicOnce(AtomicBool);
+        impl SchedulerClock for PanicOnce {
+            fn now(&self) -> DateTime<Utc> {
+                assert!(!self.0.swap(false, Ordering::SeqCst), "settlement panic");
+                at(0)
+            }
+        }
+        impl JobExecutor for PanicOnce {
+            fn execute(&self, context: JobRunContext) -> crate::daemon::executor::ExecutionFuture {
+                self.0.store(context.job.id == "first", Ordering::SeqCst);
+                Box::pin(async {
+                    RunOutcome::Succeeded {
+                        summary: "ok".into(),
+                        output: None,
+                    }
+                })
+            }
+        }
+
+        let mut store = JobStore::in_memory().unwrap();
+        store.create(job("first", at(0), Some("shared"))).unwrap();
+        store.create(job("second", at(1), Some("shared"))).unwrap();
+        let fixture = Arc::new(PanicOnce(AtomicBool::new(false)));
+        let scheduler = Scheduler::new(
+            Arc::new(Mutex::new(store)),
+            fixture.clone(),
+            fixture,
+            "owner",
+            1,
+        );
+        let task = tokio::spawn(scheduler.clone().run());
+        let failed = wait_state(&scheduler, "first", JobRunState::Ambiguous).await;
+        assert_eq!(failed.result_summary.as_deref(), Some("job task failed"));
+        scheduler.run_now("second").unwrap();
+        wait_state(&scheduler, "second", JobRunState::Succeeded).await;
+        scheduler.shutdown();
         task.await.unwrap().unwrap();
     }
 

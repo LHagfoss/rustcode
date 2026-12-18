@@ -198,8 +198,13 @@ Start a new thread after changing `enabled`. With desktop control on, the
 section also sets **Actions per turn**: once a turn has made that many
 `computer_*` calls on apps (listing windows does not count), the next one is
 refused with `action_limit` and nothing runs until you send another message.
-Once a turn has used four fifths of the cap, each answer carries an
-`action_limit` field with what is left, so the agent can wrap up first.
+Successful local and paired calls report `action_limit` (used, cap and left)
+from the calling thread, including screenshots and free window listings.
+Each batch step counts. With a fifth or one action left, the answer also
+prompts the agent to checkpoint before starting work it cannot finish.
+For a long run, set **Actions per turn** before starting or send “continue”
+after a checkpoint. Verify the target and any pending submission before
+resuming to avoid duplicate input.
 **Always ask in these apps** adds bundle ids to the fixed list of password
 managers and system settings that ask on every action, whatever the thread
 was allowed.
@@ -338,13 +343,22 @@ machine asks for are not kept on the computer that took them.
    three-second deadline is reached. Frames are compared on a 64-pixel
    grayscale thumbnail, so a blinking caret or a small spinner does not keep
    the window from settling. The latest
-   successful frame supplies the pixels for the next action. That capture is
-   scaled to 1024 px on its longest side, smaller than a
+   successful frame supplies the pixels for the next action.
+   `after.settled` reports frame agreement, which cannot prove navigation
+   finished. Wait for the intended content or take a fresh screenshot if
+   Accessibility returns no elements and the screen is safe to capture.
+   On macOS a changed window title invalidates pixel coordinates. Identical
+   titles can hide tab switches, so use a separate window for the run.
+   The automatic capture is scaled to 1024 px on its longest side, smaller than a
    `computer_screenshot`'s 1600, so it costs fewer image tokens: the worker
    scales the window itself and keys the next `x` and `y` to that capture's
    size, so a click or scroll that follows still lands where it aimed. On
    macOS, `computer_type` also reports the role and label Accessibility
    exposed for the element focused just before typing.
+   Typing 4–8 ASCII digits (optionally separated by spaces or hyphens)
+   suppresses the automatic screenshot for that call or batch. This cannot
+   detect all codes or protect later captures. Use `after: false` throughout
+   sensitive flows and avoid explicit captures there.
    Pass `after: false` to skip that capture when the next step does not
    depend on what the window shows, and `key` on `computer_type` (such as
    `return`) to press it right after the text is in, in the same call.
@@ -399,7 +413,10 @@ drawn by RustCode in a click-through window that screen captures leave out.
 
 ### Approval
 
-- The first action on an app in a thread asks: **Allow ‹App› for this thread**,
+- With Full access, ordinary background actions and captures run without a
+  prompt. Switching back to Ask ends this coverage without leaving an app grant.
+  Foreground input still needs separate approval.
+- Otherwise the first action on an app in a thread asks: **Allow ‹App› for this thread**,
   **Allow once** or **Deny**. Listing windows does not ask.
 - Password managers (1Password, Bitwarden, LastPass, Dashlane, Passwords,
   Keychain Access) and System Settings ask on every action.
@@ -465,8 +482,10 @@ there:
   paired device can turn desktop control on or drive a desktop without the app
   open on that computer.
 - The approval dialog opens on the controlled computer, names the remote
-  machine and thread, redacts typed text, and is never auto-approved by Full
-  access.
+  machine and thread, redacts typed text, and still appears for foreground input,
+  launches and sensitive apps. For ordinary background actions the controlled
+  app checks the calling thread’s explicit Full access setting on each request.
+  A global default alone does not qualify.
 - Remote `computer_screenshot` results that exceed 600 KiB as PNG are
   re-encoded as JPEG at the same pixel dimensions so they stay inside the
   remote ACP frame limit without shifting click coordinates.

@@ -49,7 +49,7 @@ export function VoiceGroup() {
     <Group
       title="Voice"
       switchLabel="Dictation"
-      hint="Dictate into the composer with the microphone button or its shortcut."
+      intro="Dictate messages with the microphone button or a shortcut."
       enabled={on}
       onEnabledChange={(next) => {
         if (!next) {
@@ -71,7 +71,7 @@ export function VoiceGroup() {
         <>
           <Row
             title="Transcribe with"
-            subtitle="A generator from Text generation: an OpenAI or compatible endpoint with its key."
+            subtitle="Choose an OpenAI or compatible provider from Text generation."
           >
             <Select
               label="Transcribe with"
@@ -90,7 +90,7 @@ export function VoiceGroup() {
               onChange={(e) => save({ model: e.target.value })}
             />
           </Row>
-          <Row title="Language" subtitle="A code such as en or nb; empty detects it.">
+          <Row title="Language" subtitle="Use a language code like en or nb. Leave blank to detect it.">
             <input
               aria-label="Dictation language"
               className={inputClass}

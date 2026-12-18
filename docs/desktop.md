@@ -41,13 +41,16 @@ Sorting keeps groups together and orders their members. The group menu can
 rename, pin or ungroup threads. Pinning one member brings the group's other
 active threads with it. Collapsing a group or project hides every row and leaves the conversation open.
 
+Opening a heading collapses the other active groups and projects. Shift-click to keep several open. Selecting a thread reveals its collapsed heading. With project grouping off, unfiled threads appear in a matching group by default folder or, for groups without one, repository name. Explicit filing wins.
+
 With project grouping off, each group in a sorted view appears at its first matching thread. In Manual order, drag a heading between loose threads to place it there. Drop an active or pinned thread on **New group**, type a name and press Enter. Escape cancels. The toolbar also offers Pin or Unpin and Settle during a drag. Dragging never changes
 the working directory. To change it, right-click a thread and choose **Move to
 project**. A destination on another machine shows the machine name.
 **Filter threads → Group by project** keeps your groups above the automatic
 project headings. Each thread appears once. Right-click a thread and choose
 **Keep loose** to list it below the projects or **Show under project** to
-return it to its project. Turning off project grouping keeps your groups.
+return it to its project. You can also drag a grouped thread onto **Keep loose**
+at the bottom of the list. Press Escape to cancel the drag. Turning off project grouping keeps your groups.
 
 The **+** on a project starts a thread in its local directory. The **+** on a
 group files the new thread there and uses the current working directory and

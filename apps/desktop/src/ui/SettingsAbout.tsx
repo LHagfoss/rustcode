@@ -192,12 +192,13 @@ function RecordRequestBodiesGroup() {
   return (
     <Group
       title="Record request bodies"
+      intro="Choose what to capture for troubleshooting."
       hint="Redacted, clipped and dropped after 7 days. Off, only timing and status are kept."
     >
       <Row
         title="Provider requests (built-in harness)"
         reset={capture.providerPayloads ? () => save({ ...capture, providerPayloads: false }) : undefined}
-        subtitle="Every request to a provider, with the response summary. Agents read it with query_data."
+        subtitle="Log provider requests and response summaries. Agents can read them with query_data."
       >
         <Switch
           label="Provider requests (built-in harness)"
@@ -208,7 +209,7 @@ function RecordRequestBodiesGroup() {
       <Row
         title="Harness messages"
         reset={capture.harnessRpcPayloads ? () => save({ ...capture, harnessRpcPayloads: false }) : undefined}
-        subtitle="Every message exchanged with a harness, so a failed handshake can be read back."
+        subtitle="Log every harness message to troubleshoot connection failures."
       >
         <Switch
           label="Harness messages"
@@ -252,7 +253,11 @@ export function AboutPage() {
           : []
       }
     >
-      <Group title="Version" hint="RustCode is open source; its licences ship in each release.">
+      <Group
+        title="Version"
+        intro="Your installed build and available updates."
+        hint="RustCode is open source; its licences ship in each release."
+      >
         <AppVersion />
         <UpdateChannelRow />
         <AutoInstallRow />
@@ -386,7 +391,7 @@ function AutoInstallRow() {
   return (
     <Row
       title="Install updates automatically"
-      subtitle="Install a newer release once no thread is working, then reopen by itself."
+      subtitle="Update and restart RustCode when all threads are idle."
     >
       <Switch label="Install updates automatically" checked={enabled} onChange={setAutoInstall} />
     </Row>

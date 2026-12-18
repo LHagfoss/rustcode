@@ -353,7 +353,7 @@ export function DiagnosticsPage() {
                             [
                               "Binary",
                               h.path ? (
-                                <PathText key="binary" path={h.path} />
+                                <PathText wrap key="binary" path={h.path} />
                               ) : h.command[0] ? (
                                 <Literal key="command">{h.command[0]}</Literal>
                               ) : null,
@@ -432,12 +432,12 @@ export function DiagnosticsPage() {
                 ["Version", server.version],
                 ["Process ID", server.pid],
                 ["Uptime", server.startedAtMs ? <Uptime key="uptime" since={server.startedAtMs} /> : null],
-                ["Binary", server.path ? <PathText key="binary" path={server.path} /> : null],
+                ["Binary", server.path ? <PathText wrap key="binary" path={server.path} /> : null],
                 [
                   "Config folder",
-                  server.configDir ? <PathText key="config" path={server.configDir} /> : null,
+                  server.configDir ? <PathText wrap key="config" path={server.configDir} /> : null,
                 ],
-                ["Log file", server.logFile ? <PathText key="log" path={server.logFile} /> : null],
+                ["Log file", server.logFile ? <PathText wrap key="log" path={server.logFile} /> : null],
                 ["Restarts after a crash", String(server.crashRestarts)],
                 [
                   "Last exit",
@@ -565,10 +565,10 @@ function ThreadLogGroup() {
   const selected = useApp((s) => s.selectedId);
   const title = useApp((s) => s.sessions.find((t) => t.id === s.selectedId)?.title);
   return (
-    <Group title="Thread log">
+    <Group title="Thread log" intro="Inspect the current thread’s debug log.">
       <Row
         title="Open thread log"
-        subtitle="The open thread's logs/debug.log. Every thread's menu in the sidebar has it too."
+        subtitle="Also available from each thread’s sidebar menu."
         status={selected ? `${title || "New thread"} · ${selected}` : "Open a thread first."}
       >
         <Action

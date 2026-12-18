@@ -555,6 +555,9 @@ Part of [docs/desktop.md](../desktop.md).
   224 px nav on the left holds the search field and then the pages, under
   short headings; one page shows at a time in a centred 760 px column
   under its name and a close button, and Esc, ⌘, and that button return.
+  On wide pages, section descriptions sit beside their controls. Narrow
+  windows stack them. Chat width, light or dark mode and toast position
+  have selectable previews. Search opens folded sections automatically.
   Pages open with the last engine answers and refresh behind them, with
   skeleton rows the first time; a row whose value differs from its default
   offers a reset on hover.

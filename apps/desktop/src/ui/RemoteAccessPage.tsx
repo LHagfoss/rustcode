@@ -262,7 +262,7 @@ export function RemoteAccessPage() {
           },
         ]}
       >
-        <Group title="This computer">
+        <Group title="This computer" intro="Let paired devices reach RustCode here.">
           <Row
             title={summary.title}
             subtitle={summary.detail}
@@ -333,6 +333,7 @@ export function RemoteAccessPage() {
 
         <Group
           title={`Paired devices · ${devices.length}`}
+          intro="Revoke a device to disconnect it."
           hint="A pairing stays until you revoke it here, so a device does not have to pair again. Revoke disconnects it at once."
         >
           {devices.length ? (

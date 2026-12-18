@@ -264,3 +264,10 @@
   border-radius: 8px;
   box-shadow: inset 0 0 0 1px var(--rc-border);
 }
+@container (min-width: 42rem) {
+  .rc-settings-split {
+    display: grid;
+    grid-template-columns: 26% minmax(0, 1fr);
+    gap: 1rem;
+  }
+}

@@ -54,7 +54,7 @@ export function ComputerUseGroup() {
     <>
       <Group
         title="Browser on localhost"
-        hint="Let Claude Code, Codex and other harnesses open this computer's dev servers (localhost, 127.0.0.1) in an isolated headless browser. On by default."
+        intro="Let agents open local development servers in an isolated browser."
         enabled={localhost}
         onEnabledChange={(value) => {
           if (!pending) void save(current, entries, actions, value);
@@ -71,7 +71,7 @@ export function ComputerUseGroup() {
       <Group
         title="Computer use · Allowed websites"
         switchLabel="Browser tools"
-        hint="Let every harness open the sites you allow below, beyond localhost. Off by default."
+        intro="Let agents visit specific websites beyond localhost."
         enabled={current}
         onEnabledChange={(value) => {
           if (!pending) void save(value, entries);
@@ -137,7 +137,7 @@ export function ComputerUseGroup() {
         </Row>
         <Row
           title="Also allow clicks and typing on granted sites"
-          subtitle="Off: a site allowed for a thread still asks before each click and each typed text."
+          subtitle="When off, each click or text entry still needs approval."
         >
           <Switch
             label="Also allow clicks and typing on granted sites"

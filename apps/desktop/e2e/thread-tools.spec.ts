@@ -77,6 +77,14 @@ test("keeps full cards in project groups and files them independently of sort an
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Show under project" }).click();
   await expect(project.getByText(title)).toBeVisible();
+  await row.hover();
+  await page.mouse.down();
+  await page.mouse.move(10, 10, { steps: 5 });
+  const loose = page.locator('[data-project-id="drop-loose"]');
+  await loose.hover({ force: true });
+  await expect(loose).toHaveAttribute("data-drop-into", "");
+  await page.mouse.up();
+  await expect(page.locator('[data-project-id="unassigned"]').getByText(title)).toBeVisible();
 });
 
 test("moves a workspace only through the explicit project menu", async ({ page }) => {
@@ -105,7 +113,14 @@ test("groups selected threads, inserts at the drop position and moves the group 
   const group = page.locator('[data-project-id^="folder-"]').filter({ hasText: "Launch" });
   const rows = group.locator("[data-row-id]");
   await expect(rows).toHaveCount(2);
-  await third.dragTo(rows.nth(1), { targetPosition: { x: 50, y: 5 } });
+  await third.hover();
+  await page.mouse.down();
+  await first.hover({ force: true });
+  await rows.nth(1).hover({ force: true, position: { x: 50, y: 5 } });
+  const preview = page.locator("[data-drop-preview]");
+  await expect(preview).toBeVisible();
+  await page.mouse.up();
+  await expect(preview).toBeHidden();
   await expect(rows.nth(1)).toHaveAttribute("data-row-id", "mock-thread-attempts");
   await expect(third.getByText("rustcode", { exact: true })).toBeVisible();
   await third.click();

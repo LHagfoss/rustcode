@@ -148,8 +148,7 @@ function RowFill({ picked, lifted, inset }: { picked?: boolean; lifted?: boolean
       className={cx(
         "pointer-events-none absolute inset-0",
         SIDEBAR_ROW_RADIUS,
-        lifted && SIDEBAR_ROW_LIFTED,
-        picked ? "bg-accent/12" : SIDEBAR_ROW_CURRENT,
+        lifted ? SIDEBAR_ROW_LIFTED : picked ? "bg-accent/12" : SIDEBAR_ROW_CURRENT,
       )}
       style={{ left: inset }}
     />
@@ -504,7 +503,7 @@ export const ThreadRow = memo(function ThreadRow({
           className={cx(
             "group relative [contain:layout_style]",
             SIDEBAR_ROW_RADIUS,
-            dragging && "cursor-grabbing",
+            dragging ? "z-20 cursor-grabbing" : "rc-glass-faint",
             justBack && "rc-wake",
           )}
         >
@@ -696,7 +695,10 @@ export const PendingRow = memo(function PendingRow({
     </span>
   ) : undefined;
   return (
-    <div className={cx("group relative [contain:layout_style]", SIDEBAR_ROW_RADIUS)} data-glide-row>
+    <div
+      className={cx("rc-glass-faint group relative [contain:layout_style]", SIDEBAR_ROW_RADIUS)}
+      data-glide-row
+    >
       <Tooltip label={failure ? `${pending.title} · ${failure.text}` : pending.title}>
         <button
           type="button"
