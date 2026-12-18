@@ -747,6 +747,7 @@ export function Sidebar() {
     return true;
   };
   const toggleProject = useProjectFolds(
+    folders,
     sections.find((g) => g.id === "threads")?.projects,
     openRoot ?? selectedId ?? pending?.id,
     folded,
