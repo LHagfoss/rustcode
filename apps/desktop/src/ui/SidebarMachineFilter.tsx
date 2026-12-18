@@ -16,7 +16,7 @@ export default function HiddenThreadItems() {
   const sessions = useApp((s) => s.sessions);
   const hidden = sessions.length - useShownThreads(sessions).length;
   const [showHidden, setShowHidden] = usePref(PREF.showHidden, false);
-  const [shown] = usePref<string[]>(PREF.shownMachines, NONE);
+  const [hiddenMachines] = usePref<string[]>(PREF.hiddenMachines, NONE);
   const machines = useMachines((s) => s.machines);
   const failed = useMachines((s) => s.listFailed);
   const error = useMachines((s) => s.error);
@@ -38,7 +38,7 @@ export default function HiddenThreadItems() {
           <DropdownMenu.Separator className={menuSeparator} />
           <DropdownMenu.Label className={menuLabel}>All threads from</DropdownMenu.Label>
           {machines.map((machine) => {
-            const on = shown.includes(machine.id);
+            const on = !hiddenMachines.includes(machine.id);
             return (
               <DropdownMenu.CheckboxItem
                 key={machine.id}

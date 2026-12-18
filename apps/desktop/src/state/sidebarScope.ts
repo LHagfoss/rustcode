@@ -12,7 +12,7 @@ export function sidebarScope(
   hosts: string[],
 ) {
   const visible = new Set(shown.map((row) => row.id));
-  const all = { ...visibility, machines: hosts };
+  const all = { ...visibility, hiddenMachines: [] };
   const excluded = new Set<string>();
   const paths = new Map<string, string>();
   if (project) {
