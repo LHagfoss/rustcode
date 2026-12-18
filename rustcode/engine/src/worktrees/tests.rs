@@ -68,8 +68,13 @@ fn only_a_worktree_at_its_merged_head_is_cleaned_up() {
     assert!(!merged_cleanup_due(&snapshot("merged", ""), ""));
 }
 
-#[tokio::test]
-async fn merged_cleanup_waits_for_settled_turns_and_checks_each_linked_head() {
+#[test]
+fn merged_cleanup_waits_for_settled_turns_and_checks_each_linked_head() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .thread_name(std::thread::current().name().unwrap())
+        .enable_all()
+        .build()
+        .unwrap();
     let (dir, repo) = repo();
     let tree = create(&CreateRequest {
         repo,
@@ -96,7 +101,7 @@ async fn merged_cleanup_waits_for_settled_turns_and_checks_each_linked_head() {
     let mut tried = std::collections::HashSet::new();
     let turn = crate::threads::status::turn(&id);
     crate::threads::status::set(&id, "done").unwrap();
-    clean_merged(std::slice::from_ref(&own), &mut tried).await;
+    runtime.block_on(clean_merged(std::slice::from_ref(&own), &mut tried));
     assert!(tree.path.exists());
     assert!(tried.is_empty());
     drop(turn);
@@ -104,10 +109,10 @@ async fn merged_cleanup_waits_for_settled_turns_and_checks_each_linked_head() {
     attach(&other, &tree);
     let waiting = crate::threads::status::waiting(&other);
     let watches = [merged(1, "other"), own];
-    clean_merged(&watches, &mut tried).await;
+    runtime.block_on(clean_merged(&watches, &mut tried));
     assert!(tree.path.exists());
     drop(waiting);
-    clean_merged(&watches, &mut tried).await;
+    runtime.block_on(clean_merged(&watches, &mut tried));
     assert!(!tree.path.exists());
 }
 
