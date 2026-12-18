@@ -32,6 +32,7 @@ pub(crate) mod rpc_capture;
 pub(crate) mod session;
 pub(crate) mod store;
 pub(crate) mod switch;
+mod tool_images;
 pub(crate) mod transcript;
 pub(crate) mod watchdog;
 

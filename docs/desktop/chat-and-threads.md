@@ -387,6 +387,14 @@ Part of [docs/desktop.md](../desktop.md).
   or its worktree: the shell's `thread_image` follows symlinks and refuses
   anything else, and anything that is not a PNG, JPEG, GIF, WebP or SVG of
   at most 20 MB. Web and `data:` pictures show as they are.
+- **Tool pictures.** A picture a tool call returns (an MCP screenshot, a
+  computer-use capture) shows as thumbnails under its row, up to 8, and
+  opens in the same lightbox (`src/lib/toolImages.ts`, `ui/ToolImages.tsx`).
+  They come from the call's image content (Claude Code) or the MCP result
+  in `rawOutput` (Codex). The engine keeps a finished call's pictures in
+  `attachments/` and names them on its record
+  (`engine/src/harness/tool_images.rs`), so a reload replays them by
+  `file://` URI and the app reads them back, on a paired computer too.
 - **Diagrams.** A ```` ```mermaid ```` block loads mermaid (12.2.0, its own
   chunk) the first time one appears, themed from the tokens (`base` theme,
   re-rendered on a theme change), rendered with `securityLevel: "strict"`,

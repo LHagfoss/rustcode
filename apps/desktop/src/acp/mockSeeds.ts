@@ -1025,6 +1025,26 @@ export function seedThreads(): MockThread[] {
       checkpoints: [],
       history: [
         update("mock-agent-images", {
+          sessionUpdate: "tool_call",
+          toolCallId: "call-shot",
+          title: "Take a screenshot of Settings",
+          kind: "other",
+          status: "completed",
+          rawInput: { app: "RustCode", window: "Settings" },
+          content: [
+            { type: "content", content: { type: "text", text: "Captured the Settings window (1512×945)." } },
+            {
+              type: "content",
+              content: {
+                type: "image",
+                mimeType: "image/png",
+                data: "",
+                uri: "file:///Users/you/.config/rustcode/attachments/native_settings.png",
+              },
+            },
+          ],
+        }),
+        update("mock-agent-images", {
           sessionUpdate: "agent_message_chunk",
           content: text(
             "![Temp screenshot](/tmp/rustcode/mock-agent-images/screenshot.png)\n\n**Settings, light theme.** The blocked one sits in the same paragraph as this sentence.\n![Blocked screenshot](/Users/you/Private/screenshot.png)\nThe text after it starts on its own line.",

@@ -41,7 +41,8 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
   const item = row.item;
   if (!item) return 24;
   if (htmlRenderOf(item) !== undefined) return 320;
-  if (item.kind === "tool" || item.kind === "turnEnd") return 26;
+  if (item.kind === "tool") return 26 + (item.images?.length ? THUMBNAIL_ROW : 0);
+  if (item.kind === "turnEnd") return 26;
   // The status card: a header line, then two lines a delegate.
   if (item.kind === "status") return 34 + item.rows.length * 44;
   // Thoughts start collapsed; the virtualizer measures the row when expanded.

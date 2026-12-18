@@ -58,13 +58,23 @@ export function useStoredImages(threadId: string, paths: readonly string[]): Gal
  * `estimatedRowHeight` reserves (ui/transcriptHeight.ts `THUMBNAIL_ROW`). A click opens the
  * lightbox on that picture, among every picture of the chat.
  */
-export function MessageGallery({ pictures }: { pictures: readonly GalleryPicture[] }) {
+export function MessageGallery({
+  pictures,
+  start = false,
+}: {
+  pictures: readonly GalleryPicture[];
+  /** Line the tiles up from the left, as a tool call's pictures sit (`ToolImages.tsx`). */
+  start?: boolean;
+}) {
   if (pictures.length === 0) return null;
   const ready: LightboxImage[] = pictures.flatMap((p) => (p.src ? [{ src: p.src, alt: p.name }] : []));
   const { tiles, more } = galleryLayout(pictures.length);
   const single = pictures.length === 1;
   return (
-    <div {...picturesAttr(ready)} className="flex max-w-full flex-wrap justify-end gap-1.5">
+    <div
+      {...picturesAttr(ready)}
+      className={cx("flex max-w-full flex-wrap gap-1.5", !start && "justify-end")}
+    >
       {pictures.slice(0, tiles).map((picture, i) => {
         const key = `${i}:${picture.name}`;
         if (picture.src === null) return <ImageUnavailable key={key} />;

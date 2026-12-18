@@ -14,6 +14,7 @@ import type {
   ToolStatus,
 } from "../acp/types";
 import type { McpApp } from "../lib/mcpApp";
+import type { ToolImage } from "../lib/toolImages";
 import type { Attachment, ComposeExtras, SentAttachment } from "./compose";
 import { activeStep, advancePlanClocks, type PlanClocks, type SteerNote } from "./steer";
 import { subagentOf, type ToolItem } from "./threadFormat";
@@ -82,6 +83,8 @@ export type TranscriptItem =
       output?: string;
       /** The interactive view (MCP App) the result embeds (`lib/mcpApp.ts`). */
       app?: McpApp;
+      /** Pictures the result returned (`lib/toolImages.ts`). */
+      images?: ToolImage[];
       diffs: FileDiff[];
       exitCode?: number;
       /** Where the harness saved the whole output when the row holds only a preview. */
@@ -768,6 +771,7 @@ export function applyUpdate(state: ThreadState, update: SessionUpdate, now = Dat
         exitCode: update.exitCode,
         fullOutput: update.fullOutput,
         app: update.app,
+        images: update.images,
         toolName: update.toolName,
         parent: update.parent,
         startedAt: now,
@@ -785,6 +789,7 @@ export function applyUpdate(state: ThreadState, update: SessionUpdate, now = Dat
           exitCode: tool.exitCode ?? before.exitCode,
           fullOutput: tool.fullOutput ?? before.fullOutput,
           app: tool.app ?? before.app,
+          images: tool.images ?? before.images,
           parent: tool.parent ?? before.parent,
           startedAt: before.startedAt,
           endedAt: tool.endedAt ?? before.endedAt,
@@ -822,6 +827,7 @@ export function applyUpdate(state: ThreadState, update: SessionUpdate, now = Dat
         background: background ?? (update.backgrounded ? "command" : item.background),
         output,
         app: update.app ?? item.app,
+        images: update.images ?? item.images,
         diffs: update.diffs.length ? update.diffs : item.diffs,
         exitCode: update.exitCode ?? item.exitCode,
         fullOutput: update.fullOutput ?? item.fullOutput,
