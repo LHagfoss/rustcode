@@ -203,9 +203,9 @@ describe("desktop sidebar vs MCP inventory parity", () => {
 
     expect(visible.some((s) => s.id === "t-hidden")).toBe(false);
     expect(nested).toEqual(["t-child"]);
-    expect(placed.working).toEqual(["t-working", "t-settled-run"]);
+    expect(placed.working).toEqual(["t-working"]);
     expect(placed.snoozed).toEqual(["t-snoozed"]);
-    expect(placed.settled).toEqual(["t-aged", "t-settled"]);
+    expect(placed.settled).toEqual(["t-aged", "t-settled", "t-settled-run"]);
     expect(placed.threads).toEqual(["t-idle", "t-review", "t-worktree", "t-other-project", "t-unassigned"]);
 
     const caller = {

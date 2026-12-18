@@ -415,11 +415,8 @@ function activeSection(layout: SidebarLayout, working: boolean): SectionId {
 }
 
 /**
- * The section a thread is drawn under. A settled thread never sits under Pinned, whatever it was
- * pinned as (the pin returns when it is unsettled), and it goes under Settled the moment nothing
- * works or asks on it, even if the turn it was settled in the middle of has only just ended and
- * nobody has seen it; a thread asleep after a snooze stays in Snoozed
- * whatever it does.
+ * Settled takes effect during a running turn unless a request needs attention.
+ * The pin returns when the thread is unsettled.
  *
  * Pinned wins over what asks you and over Working, so a pinned thread stays where the user put it
  * and says what it is doing in its chip, rather than being drawn twice. A snoozed thread is the
@@ -433,19 +430,13 @@ function activeSection(layout: SidebarLayout, working: boolean): SectionId {
  * the foot, which folds.
  */
 export function placeThread(p: Placement): SectionId {
-  const busy = p.needs || p.working;
-  // Settling is the user's (or the engine's) word that the thread is done: the turn it was settled
-  // in the middle of ends as "just finished", and that must not hold it in Threads (issue 3529).
-  // Only its own turn, or a request that waits, keeps a settled thread out of Settled: a thread it
-  // messaged that is still working does not, or a settled thread would come back each time the
-  // user works in the thread it once messaged.
-  if (p.settled && !busy) return "settled";
+  if (p.settled && !p.needs) return "settled";
   if (p.pinned) return "pinned";
   // Asleep: nothing it does moves it out of the shelf the user put it in.
   if (p.snoozed) return "snoozed";
   if (p.needs) return "threads";
   if (p.working || p.waiting) return activeSection(p.layout, true);
-  if (p.aged && !busy && !p.waiting && !p.fresh) return "settled";
+  if (p.aged && !p.fresh) return "settled";
   return "threads";
 }
 
