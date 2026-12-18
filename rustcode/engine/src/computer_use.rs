@@ -1470,6 +1470,32 @@ mod lifecycle_tests {
     }
 }
 
+fn screenshot_metadata(body: &Value) -> Option<String> {
+    let budget = body.get("action_limit")?;
+    Some(
+        serde_json::json!({
+            "action_limit":budget,
+            "window_id":body["window_id"],
+            "width":body["width"],
+            "height":body["height"],
+        })
+        .to_string(),
+    )
+}
+
+pub(crate) fn screenshot_content(body: &Value) -> Option<Value> {
+    let data = body.get("data")?.as_str()?;
+    let mime = body
+        .get("mime_type")
+        .and_then(Value::as_str)
+        .unwrap_or("image/png");
+    let image = serde_json::json!({"type":"image","mimeType":mime,"data":data});
+    Some(match screenshot_metadata(body) {
+        Some(text) => serde_json::json!([{"type":"text","text":text},image]),
+        None => serde_json::json!([image]),
+    })
+}
+
 /// Turn a native `browser_screenshot` result into a short text result and
 /// the saved image, which the turn attaches after the tool batch.
 pub(crate) fn attach_screenshot(
@@ -1477,9 +1503,13 @@ pub(crate) fn attach_screenshot(
     save_image: impl FnOnce(&[u8], &str) -> std::io::Result<PathBuf>,
 ) -> (rustcode_tools::ToolExecutionOutput, Option<PathBuf>) {
     use rustcode_tools::ToolExecutionOutput;
+    let mut metadata = None;
     let decoded = serde_json::from_str::<Value>(content)
         .map_err(|error| format!("the browser answered with malformed JSON: {error}"))
-        .and_then(|value| crate::preview::decode_screenshot(&value));
+        .and_then(|value| {
+            metadata = screenshot_metadata(&value);
+            crate::preview::decode_screenshot(&value)
+        });
     let (bytes, extension) = match decoded {
         Ok(decoded) => decoded,
         Err(error) => {
@@ -1491,11 +1521,11 @@ pub(crate) fn attach_screenshot(
     };
     match save_image(&bytes, extension) {
         Ok(path) => (
-            ToolExecutionOutput::success(format!(
+            ToolExecutionOutput::success(metadata.unwrap_or_else(|| format!(
                 "Captured the screenshot ({} KB {}); the image is attached after this tool result.",
                 bytes.len().div_ceil(1024),
                 extension.to_ascii_uppercase()
-            )),
+            ))),
             Some(path),
         ),
         Err(error) => (
@@ -1517,6 +1547,26 @@ mod screenshot_tests {
     fn screenshot_becomes_an_attachment_not_base64_text() {
         let png = b"\x89PNG\r\n\x1a\nrest-of-image".to_vec();
         let content = serde_json::json!({ "data": STANDARD.encode(&png) }).to_string();
+        let browser: serde_json::Value = serde_json::from_str(&content).unwrap();
+        assert_eq!(
+            super::screenshot_content(&browser)
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        let desktop = serde_json::json!({"data": STANDARD.encode(&png), "width":1600, "height":900, "window_id":9, "action_limit":{"left":16}});
+        let parts = super::screenshot_content(&desktop).unwrap();
+        assert_eq!(parts[1]["data"], desktop["data"]);
+        let (native, _) = attach_screenshot(&desktop.to_string(), |_, _| {
+            Ok(PathBuf::from("fixture.png"))
+        });
+        assert_eq!(parts[0]["text"], native.content);
+        let metadata: serde_json::Value = serde_json::from_str(&native.content).unwrap();
+        assert_eq!(metadata["action_limit"]["left"], 16);
+        assert_eq!(metadata["width"], 1600);
+        assert!(metadata.get("data").is_none());
         let mut saved = None;
         let (output, path) = attach_screenshot(&content, |bytes, extension| {
             saved = Some((bytes.to_vec(), extension.to_owned()));
