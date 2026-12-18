@@ -769,7 +769,7 @@ export function SettingsNav() {
       className="rc-in relative flex h-full min-h-0 flex-col gap-3 px-3 pb-3 outline-none"
     >
       <div className="gutter-stable shrink-0">
-        <div className="flex h-8 items-center gap-2 rounded-md bg-fill px-2 text-body keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40 keyboard:focus-within:ring-inset">
+        <div className="flex h-9 items-center gap-3 rounded-md bg-fill px-3 text-body keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40 keyboard:focus-within:ring-inset">
           <Search size={16} className="shrink-0 text-fg-muted" />
           <input
             ref={field}
