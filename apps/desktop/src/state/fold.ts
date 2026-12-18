@@ -210,6 +210,14 @@ export function foldTurns(
       i === items.length ||
       (i > start && ((item?.kind === "user" && !item.steered) || items[i - 1]!.kind === "turnEnd"));
     if (!boundary) continue;
+    const last = items[i - 1]?.kind === "turnEnd" ? i - 2 : i - 1;
+    let first = last;
+    while (first >= start && items[first]?.kind === "assistant") first--;
+    if (first >= start && first < last && htmlRenderOf(items[first]!) !== undefined) {
+      const visual = items[first]!;
+      items.copyWithin(first, first + 1, last + 1);
+      items[last] = visual;
+    }
     pushTurn(items, start, i, running && i === items.length, open, rows, showTools);
     start = i;
   }

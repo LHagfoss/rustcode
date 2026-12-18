@@ -75,7 +75,15 @@ describe("html_render", () => {
     ];
     const keys = (running: boolean, showTools = true) =>
       groupTools(foldTurns(items, running, new Set(), { showTools }), new Set()).map((row) => row.key);
-    expect(keys(false)).toEqual(["ask", "fold-end", "page", "answer", "end"]);
+    for (const running of [true, false]) {
+      for (const tools of [true, false]) {
+        const order = keys(running, tools);
+        expect(order.indexOf("answer")).toBeGreaterThan(-1);
+        expect(order.indexOf("page")).toBe(order.indexOf("answer") + 1);
+      }
+    }
+    expect(keys(false)).toEqual(["ask", "fold-end", "answer", "page", "end"]);
+    expect(items.map((item) => item.id)).toEqual(["ask", "a", "b", "page", "answer", "end"]);
     expect(keys(false, false)).toContain("page");
     expect(keys(true)).toContain("page");
   });
