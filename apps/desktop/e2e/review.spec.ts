@@ -26,7 +26,7 @@ test("shows the worktree's branch and folder for a thread", async ({ page }) => 
   await expect(floatingInfo(page)).toBeVisible();
   await expect(floatingInfo(page)).toContainText("feat/login-form");
   await floatingInfo(page)
-    .getByRole("button", { name: /^(rustcode|feat-login-form)$/ })
+    .getByRole("button", { name: /^Project (rustcode|feat-login-form)$/ })
     .click();
   await expect(page.getByRole("menu", { name: /^Project: / })).toBeVisible();
 });
