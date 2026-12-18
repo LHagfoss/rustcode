@@ -1367,16 +1367,12 @@ fn search_tools(version: u8, offered: Offered, query: &str) -> CallAnswer {
 }
 
 fn response_content(tool: &str, answer: &CallAnswer) -> Value {
-    if matches!(tool, "browser_screenshot" | "computer_screenshot") && answer.success {
-        if let Ok(body) = serde_json::from_str::<Value>(&answer.content) {
-            if let Some(data) = body.get("data").and_then(Value::as_str) {
-                let mime = body
-                    .get("mime_type")
-                    .and_then(Value::as_str)
-                    .unwrap_or("image/png");
-                return json!([{"type":"image","mimeType":mime,"data":data}]);
-            }
-        }
+    if matches!(tool, "browser_screenshot" | "computer_screenshot")
+        && answer.success
+        && let Ok(body) = serde_json::from_str::<Value>(&answer.content)
+        && let Some(content) = crate::computer_use::screenshot_content(&body)
+    {
+        return content;
     }
     if crate::computer_use::after::carries_image(tool)
         && answer.success

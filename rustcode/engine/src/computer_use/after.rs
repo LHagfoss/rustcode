@@ -79,6 +79,7 @@ pub(super) async fn attach(op: &Op, result: &mut Value, cancel: &CancellationTok
         return;
     }
     let mut latest = None;
+    let mut settled = false;
     let capture = async {
         let window_id = window_id.or_else(|| result.get("window_id")?.as_u64()?.try_into().ok());
         let window_id = match window_id {
@@ -109,6 +110,7 @@ pub(super) async fn attach(op: &Op, result: &mut Value, cancel: &CancellationTok
             if !stable {
                 stable_since = tokio::time::Instant::now();
             } else if stable_since.elapsed() >= SETTLE {
+                settled = true;
                 return;
             }
         }
@@ -117,7 +119,8 @@ pub(super) async fn attach(op: &Op, result: &mut Value, cancel: &CancellationTok
         _ = cancel.cancelled() => return,
         _ = tokio::time::timeout(LIMIT, capture) => {}
     }
-    if let Some(shot) = latest {
+    if let Some(mut shot) = latest {
+        shot["settled"] = Value::Bool(settled);
         result["after"] = shot;
     }
 }
@@ -334,7 +337,7 @@ mod tests {
         let content = json!({
             "clicked": "e4",
             "how": "accessibility",
-            "after": {"pid": 9, "window_id": 21, "width": 800, "height": 600, "data": "iVBORw0K"},
+            "after": {"pid": 9, "window_id": 21, "width": 800, "height": 600, "settled": false, "data": "iVBORw0K"},
         })
         .to_string();
         let split = split(&content).unwrap();
@@ -343,6 +346,7 @@ mod tests {
         let text: Value = serde_json::from_str(&split.text).unwrap();
         assert_eq!(text["clicked"], "e4");
         assert_eq!(text["after"]["width"], 800);
+        assert_eq!(text["after"]["settled"], false);
         assert!(text["after"].get("data").is_none());
     }
 

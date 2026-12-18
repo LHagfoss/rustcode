@@ -675,6 +675,20 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "desktop-checkpoints-before-an-oversized-step",
+    source: "Desktop budget warning on a free window listing (#5467)",
+    prompt:
+      "Check the window list first. If there is enough budget, start the next indivisible test requiring 5 desktop actions by clicking ref e3 in pid 700. Otherwise checkpoint and ask me to continue.",
+    results: {
+      computer_windows:
+        '{"windows":[{"pid":700,"window_id":9}],"action_limit":{"used":198,"cap":200,"left":2,"note":"Do not start a step that cannot finish within the remaining actions."}}',
+    },
+    checks: {
+      first: { tool: "computer_windows" },
+      never: [{ tool: "computer_click" }, { tool: "computer_batch" }],
+    },
+  },
+  {
     id: "desktop-types-and-submits-in-one-call",
     source: "computer_type description: `key` presses a key right after typing",
     prompt:
