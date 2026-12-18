@@ -1,3 +1,9 @@
+## [v1.71.12](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.12) - 2026-12-18
+
+### Features
+- Fixed a small vertical shift when hovering over desktop chat items. (#5446)
+- Show groups alongside projects, keep individual threads loose, and hide the active row when collapsing a group or project. (#5448)
+- Open tools and thoughts in place with one click, with smoother updates as new activity arrives. (#5449)
 ## [v1.71.11](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.11) - 2026-12-18
 
 ### Features
