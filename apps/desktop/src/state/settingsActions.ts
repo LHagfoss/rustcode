@@ -1,5 +1,6 @@
 // Settings actions on the app store; read it only when called to keep module loading safe.
 
+import type { ActivityDetail } from "../lib/activityDetail";
 import type { ChatWidth } from "../lib/chatWidth";
 import {
   APP_COMMANDS,
@@ -202,9 +203,9 @@ export function setChatWidth(width: ChatWidth) {
   store(STORAGE.chatWidth, width);
 }
 
-export function setShowToolCalls(on: boolean) {
-  set({ showToolCalls: on });
-  store(STORAGE.showToolCalls, on ? "1" : "0");
+export function setActivityDetail(detail: ActivityDetail) {
+  set({ activityDetail: detail });
+  store(STORAGE.activityDetail, detail);
 }
 
 export function setShowNewThreadPrompts(on: boolean) {

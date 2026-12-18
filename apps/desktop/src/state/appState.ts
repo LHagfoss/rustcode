@@ -5,6 +5,7 @@ import type { PlanUsage, SubagentInfo } from "../acp/rustcode";
 import type { Transport } from "../acp/transport";
 import type { AgentInfo, HarnessSnapshot, SessionSummary, SlashCommand } from "../acp/types";
 import type { Checkpoint, ThreadStatus } from "../acp/v2";
+import { ACTIVITY_DETAIL_DEFAULT, type ActivityDetail, initialActivityDetail } from "../lib/activityDetail";
 import { CHAT_WIDTH_DEFAULT, type ChatWidth } from "../lib/chatWidth";
 import { SHORTCUTS_KEY } from "../lib/keys";
 import {
@@ -340,8 +341,8 @@ export interface AppState {
   windowTransparency: number;
   /** How wide the chat lane grows, transcript and composer alike (Settings › Chat). */
   chatWidth: ChatWidth;
-  /** A turn shows its tool calls (Settings › Chat); off, only its "Worked for" line and the reply. */
-  showToolCalls: boolean;
+  /** How much of each turn's work the chat shows (Settings › Chat, `lib/activityDetail.ts`). */
+  activityDetail: ActivityDetail;
   /** Empty new threads show clickable starter prompts under the composer (Settings › Chat). */
   showNewThreadPrompts: boolean;
   /** Which buttons the thread header shows, in order (Settings › Chat); anything absent is hidden. */
@@ -525,6 +526,7 @@ export const STORAGE = {
   reduceTransparency: "rustcode.reduceTransparency",
   windowTransparency: "rustcode.windowTransparency",
   chatWidth: "rustcode.chatWidth",
+  activityDetail: "rustcode.activityDetail",
   showToolCalls: "rustcode.showToolCalls",
   showNewThreadPrompts: "rustcode.showNewThreadPrompts",
   headerButtons: "rustcode.headerButtons",
@@ -572,7 +574,7 @@ export const SETTINGS_DEFAULTS = {
   reduceTransparency: false,
   windowTransparency: 0,
   chatWidth: CHAT_WIDTH_DEFAULT,
-  showToolCalls: true,
+  activityDetail: ACTIVITY_DETAIL_DEFAULT,
   showNewThreadPrompts: true,
   headerButtons: DEFAULT_HEADER_BUTTONS,
   resumeAfterRestart: true,
@@ -658,6 +660,31 @@ export function loadTotalLimit(): number {
   );
   store(STORAGE.totalLimit, String(total));
   return total;
+}
+
+/**
+ * Settings › Chat › Activity detail, migrated once from `Show tool calls` and written back so a
+ * returning user's choice does not change when other keys come and go.
+ */
+export function loadActivityDetail(): ActivityDetail {
+  const raw = stored(STORAGE.activityDetail);
+  const detail = initialActivityDetail(raw, stored(STORAGE.showToolCalls), RETURNING_INSTALL);
+  if (raw !== detail) store(STORAGE.activityDetail, detail);
+  return detail;
+}
+
+/**
+ * This app had kept settings before this launch: some `rustcode.` key was in storage when this
+ * module loaded, before the store's own defaults wrote any.
+ */
+const RETURNING_INSTALL = returningInstall();
+
+function returningInstall(): boolean {
+  try {
+    for (let i = 0; i < localStorage.length; i++)
+      if (localStorage.key(i)?.startsWith("rustcode.")) return true;
+  } catch {}
+  return false;
 }
 
 /** Storage can be unavailable (private window); the setting just does not persist. */

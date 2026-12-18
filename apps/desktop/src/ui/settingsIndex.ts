@@ -188,8 +188,9 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   },
   {
     section: "chat",
-    title: "Show tool calls",
-    keywords: "tools calls commands reads edits steps work activity hide quiet worked for transcript",
+    title: "Activity detail",
+    keywords:
+      "tools calls commands reads edits steps work activity verbose detailed compact hidden hide quiet worked for transcript output show tool calls",
   },
   {
     section: "chat",

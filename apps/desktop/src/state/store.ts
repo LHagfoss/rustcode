@@ -11,6 +11,7 @@ export * from "./viewActions";
 import {
   type AppState,
   type CachedPlan,
+  loadActivityDetail,
   loadTotalLimit,
   parseNewThreadAccounts,
   parseNewThreadDrafts,
@@ -432,7 +433,7 @@ export const useApp = create<AppState>((_set, _get, api) => ({
   reduceTransparency: storedFlag(STORAGE.reduceTransparency, SETTINGS_DEFAULTS.reduceTransparency),
   windowTransparency: storedWindowTransparency(),
   chatWidth: parseChatWidth(stored(STORAGE.chatWidth)),
-  showToolCalls: storedFlag(STORAGE.showToolCalls, SETTINGS_DEFAULTS.showToolCalls),
+  activityDetail: loadActivityDetail(),
   showNewThreadPrompts: storedFlag(STORAGE.showNewThreadPrompts, SETTINGS_DEFAULTS.showNewThreadPrompts),
   headerButtons: sanitizeHeaderButtons(storedJson<unknown>(STORAGE.headerButtons, null)),
   shortcuts: parseOverrides(stored(STORAGE.shortcuts)),

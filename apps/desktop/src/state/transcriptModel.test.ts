@@ -8,6 +8,7 @@ import {
   cachedTurnTitle,
   foldStateKey,
   transcriptBaseModel,
+  turnsOpenByDefault,
 } from "./transcriptModel";
 
 function sampleItems(): TranscriptItem[] {
@@ -37,12 +38,21 @@ describe("transcriptModel caches", () => {
     expect(cachedIdleTurnItems(items)).toBe(cachedIdleTurnItems(items));
 
     const empty = new Set<string>();
-    const rowsA = cachedFoldedRows(items, first.visible, false, empty, true, false, empty, "Continue");
-    const rowsB = cachedFoldedRows(items, first.visible, false, empty, true, false, empty, "Continue");
+    const rowsA = cachedFoldedRows(items, first.visible, false, empty, "compact", false, empty, "Continue");
+    const rowsB = cachedFoldedRows(items, first.visible, false, empty, "compact", false, empty, "Continue");
     expect(rowsB).toBe(rowsA);
 
     const openOne = new Set(["fold-e1"]);
-    const rowsOpen = cachedFoldedRows(items, first.visible, false, openOne, true, false, openOne, "Continue");
+    const rowsOpen = cachedFoldedRows(
+      items,
+      first.visible,
+      false,
+      openOne,
+      "compact",
+      false,
+      openOne,
+      "Continue",
+    );
     expect(rowsOpen).not.toBe(rowsA);
     expect(rowsOpen.length).toBeGreaterThan(rowsA.length);
 
@@ -60,8 +70,45 @@ describe("transcriptModel caches", () => {
   test("produces distinct fold keys for different open sets and flags", () => {
     const a = new Set(["fold-2", "fold-1"]);
     const b = new Set(["fold-1", "fold-2"]);
-    expect(foldStateKey(false, false, false, a)).toBe(foldStateKey(false, false, false, b));
-    expect(foldStateKey(true, false, false, a)).not.toBe(foldStateKey(false, false, false, a));
-    expect(foldStateKey(false, true, false, a)).not.toBe(foldStateKey(false, false, false, a));
+    expect(foldStateKey(false, "hidden", false, a)).toBe(foldStateKey(false, "hidden", false, b));
+    expect(foldStateKey(true, "hidden", false, a)).not.toBe(foldStateKey(false, "hidden", false, a));
+    expect(foldStateKey(false, "compact", false, a)).not.toBe(foldStateKey(false, "hidden", false, a));
+    expect(foldStateKey(false, "detailed", false, a)).not.toBe(foldStateKey(false, "compact", false, a));
+  });
+
+  test("Detailed opens every finished turn and keeps each call on its own row", () => {
+    const items = sampleItems();
+    const { visible } = transcriptBaseModel(items);
+    const none = new Set<string>();
+    const keys = (rows: { key: string; group?: unknown }[]) => rows.map((r) => (r.group ? "group" : r.key));
+
+    const compact = cachedFoldedRows(items, visible, false, none, "compact", false, none, "Continue");
+    expect(keys(compact)).not.toContain("t1");
+
+    const detailed = cachedFoldedRows(
+      items,
+      visible,
+      false,
+      turnsOpenByDefault(none),
+      "detailed",
+      false,
+      none,
+      "Continue",
+    );
+    expect(keys(detailed)).toEqual(expect.arrayContaining(["th1", "t1", "t2"]));
+    expect(keys(detailed)).not.toContain("group");
+
+    const closed = new Set(["fold-e1"]);
+    const reclosed = cachedFoldedRows(
+      items,
+      visible,
+      false,
+      turnsOpenByDefault(closed),
+      "detailed",
+      false,
+      closed,
+      "Continue",
+    );
+    expect(keys(reclosed)).not.toContain("t1");
   });
 });

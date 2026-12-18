@@ -75,6 +75,7 @@ import {
   cachedIdleTurnItems,
   cachedTurnTitle,
   transcriptBaseModel,
+  turnsOpenByDefault,
 } from "../state/transcriptModel";
 import type { UpdateRun } from "../state/updateRuns";
 import { useWaiting, type Waiting } from "../state/waiting";
@@ -382,14 +383,19 @@ function TranscriptInner({
     [thread.id],
   );
   const searching = !!find?.query;
+  const detail = useApp((s) => s.activityDetail);
+  const shown = useMemo(
+    () => (searching ? ALL_OPEN : detail === "detailed" ? turnsOpenByDefault(open) : open),
+    [searching, detail, open],
+  );
   // The turn that just ended, while its finished header can still hold its check: the latest end
   // is a completed turn and its fold is closed (an open fold already shows the steps).
   const settleEnd = useMemo(() => {
     if (!settlingId || running) return undefined;
     const end = thread.items.find((item) => item.id === settlingId);
     if (end?.kind !== "turnEnd" || end.outcome !== "completed") return undefined;
-    return (searching ? ALL_OPEN : open).has(turnFoldKey(end.id)) ? undefined : end;
-  }, [settlingId, running, thread.items, searching, open]);
+    return shown.has(turnFoldKey(end.id)) ? undefined : end;
+  }, [settlingId, running, thread.items, shown]);
   // The threads this one started, by the call that started them (its book of links).
   const links = useApp((s) => s.links.links);
   // No turn runs, but the threads it started or messaged still work: not finished, not working.
@@ -411,16 +417,14 @@ function TranscriptInner({
   // The rows the last render drew: an unchanged row keeps its object, so its memoised component
   // skips a streamed chunk (state/fold.ts keepUnchangedRows).
   const drawnRows = useRef<Row[]>([]);
-  const showTools = useApp((s) => s.showToolCalls);
   const recapOpen = useApp((s) => !peek && s.chatRecaps && !!s.recaps[thread.id]);
   const rows = useMemo<Row[]>(() => {
-    const shown = searching ? ALL_OPEN : open;
     const baseGrouped = cachedFoldedRows<Row>(
       thread.items,
       visible,
       running,
       shown,
-      showTools,
+      detail,
       searching,
       open,
       RESUME_TEXT,
@@ -518,7 +522,7 @@ function TranscriptInner({
       }
       const stepKey = `activity-${out[at - 1]?.key ?? thread.turn?.startedAt}`;
       const expanded = !shown.has(stepKey);
-      const steps = running && !searching ? compactLiveSteps(out, at) : [];
+      const steps = running && !searching && detail !== "detailed" ? compactLiveSteps(out, at) : [];
       out.splice(at, 0, {
         key: "working",
         working: {
@@ -568,7 +572,8 @@ function TranscriptInner({
     childRequests,
     settleEnd,
     branches,
-    showTools,
+    detail,
+    shown,
     recapOpen,
   ]);
   // Footers of folded turns: their time is in the summary row, not repeated. The turn that just
