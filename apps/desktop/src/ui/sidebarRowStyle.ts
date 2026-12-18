@@ -1,7 +1,7 @@
 import { cx } from "./primitives";
 
 /**
- * The shape and fills every sidebar row shares: the nav rows (New thread, Dashboard, Jobs), the
+ * The shape and fills every sidebar row shares: the
  * project headers and the thread rows, so hovering or opening any of them reads the same.
  */
 export const SIDEBAR_ROW_RADIUS = "rounded-md";

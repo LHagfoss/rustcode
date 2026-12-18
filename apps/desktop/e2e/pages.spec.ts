@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, openView, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -110,7 +110,7 @@ test("shows Usage limits on the Usage page", async ({ page }) => {
 });
 
 test("lists the paired machines with their live load", async ({ page }) => {
-  await page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: "Machines" }).click();
+  await openView(page, "Show Machines");
   await expect(page.getByRole("heading", { name: "Machines", level: 1 })).toBeVisible();
   await expect(page.getByText("2 of 2 online")).toBeVisible();
   await expect(page.getByRole("button", { name: "Settings for This Mac" })).toBeVisible();
@@ -120,8 +120,7 @@ test("lists the paired machines with their live load", async ({ page }) => {
 
 test("keeps how the machines are listed", async ({ page }) => {
   const machines = page.getByRole("main", { name: "Machines" });
-  const open = () =>
-    page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: "Machines" }).click();
+  const open = () => openView(page, "Show Machines");
   await open();
   await machines.getByRole("radio", { name: "List" }).click();
   await machines.getByRole("button", { name: "View", exact: true }).click();

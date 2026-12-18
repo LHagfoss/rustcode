@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, openThread, test } from "./fixtures";
+import { expect, openThread, openView, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -10,18 +10,14 @@ function sidebar(page: Page) {
 }
 
 test("opens the Dashboard with activity and pull requests", async ({ page }) => {
-  await sidebar(page)
-    .getByRole("button", { name: /^Dashboard/ })
-    .click();
+  await openView(page, "Show the dashboard");
   await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Activity" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Pull requests" })).toBeVisible();
 });
 
 test("opens Autopilots with expandable activity, paused group, and priority groups", async ({ page }) => {
-  await sidebar(page)
-    .getByRole("button", { name: /^Autopilots/ })
-    .click();
+  await openView(page, "Show Autopilots");
   const activity = page.getByRole("region", { name: "Autopilots at a glance" });
   await expect(activity).toBeHidden();
   await page.getByText("Show activity").click();
@@ -47,9 +43,7 @@ test("opens Autopilots with expandable activity, paused group, and priority grou
 });
 
 test("reviews an autopilot suggestion and restores a previous runbook as a draft", async ({ page }) => {
-  await sidebar(page)
-    .getByRole("button", { name: /^Autopilots/ })
-    .click();
+  await openView(page, "Show Autopilots");
   await page.getByRole("button", { name: "CI watch", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const runbook = dialog.getByRole("textbox", { name: "Runbook" });

@@ -54,7 +54,6 @@ import {
   useApp,
 } from "../state/store";
 import { sidebarIdle } from "../state/thread";
-import { showFolders } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { isShownHere, readVisibility, showThreadsHere } from "../state/threadVisibility";
 import {
@@ -473,7 +472,6 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
       icon: Layers,
       words: "view folders projects list",
       run: () => {
-        showFolders(false);
         writePref(PREF.groupByProject, !grouped);
       },
     },

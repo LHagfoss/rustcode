@@ -25,11 +25,22 @@ the SwiftUI app had are not ported yet; see [Not yet ported](desktop/release.md#
 
 ## Custom thread folders
 
-Choose **Sort threads → Custom folders**, then **New folder** beside the sort button. Drag headings to reorder folders
-and rows to file threads. New threads appear below the folders without a heading. Drag a thread there
-to remove it from a folder. Deleting a folder also returns its threads to this list. Switching sorts keeps the arrangement. These folders belong to this desktop,
-including its view of paired computers. They never change the working directory or machine.
-**Group by project** still groups by working folder and dropping there changes where a thread runs.
+Right-click one or more threads and choose **Add to group** to create or join a
+group. **New folder** beside Search creates an empty one. Groups live on this
+desktop and can include threads from different projects and machines.
+
+Drag a thread under a heading or between its members. The insertion line shows
+where it will land in Manual order. Drag it into the loose list or choose
+**Remove from group** to take it out. Drag a heading to reorder the whole group.
+Sorting keeps groups together and orders their members. The group menu can
+rename, pin or ungroup threads. Pinning one member brings the group's other
+active threads with it. A collapsed group keeps the open thread visible.
+
+The toolbar offers Pin or Unpin and Settle during a drag. Dragging never changes
+the working directory. To change it, right-click a thread and choose **Move to
+project**. A destination on another machine shows the machine name.
+**Filter threads → Group by project** switches to project headings. Turn it off
+or create a group to return to your own groups.
 
 Agents connected to this desktop can use `organize_threads` with `folder_action` set to
 `list`, `create`, `reorder`, `move` or `delete`. Give the `folder` name except for list,

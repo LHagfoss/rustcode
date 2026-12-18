@@ -11,9 +11,11 @@ import {
   searchSessions,
 } from "../state/sidebarSearch";
 import { searchThreads } from "../state/store";
-import { Clock, Search, X } from "./icons";
-import { MenuContent, menuItem, menuSeparator, noTextHelpers } from "./primitives";
-import { FilterMenu, SortMenu } from "./SidebarToolbar";
+import { startNewThreadFromContext } from "../state/threadOpen";
+import { FolderControls } from "./FolderControls";
+import { Clock, Search, SquarePen, X } from "./icons";
+import { MenuContent, menuItem, menuSeparator, noTextHelpers, Tooltip } from "./primitives";
+import { FilterMenu, SortMenu, TOOL_BUTTON } from "./SidebarToolbar";
 
 const SEARCH_DELAY_MS = 200;
 
@@ -61,7 +63,6 @@ export function SidebarSearch({
   clearHistory,
   onDown,
   onOpenFirst,
-  folderAction,
   filtering,
 }: {
   query: string;
@@ -70,7 +71,6 @@ export function SidebarSearch({
   clearHistory: () => void;
   onDown: () => void;
   onOpenFirst: () => void;
-  folderAction?: React.ReactNode;
   filtering: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -84,7 +84,7 @@ export function SidebarSearch({
           ref={input}
           type="text"
           value={query}
-          placeholder="Search threads"
+          placeholder="Search"
           onFocus={() => refreshMachineThreads()}
           aria-label="Search threads"
           {...noTextHelpers}
@@ -151,9 +151,19 @@ export function SidebarSearch({
           </DropdownMenu.Root>
         )}
       </div>
-      {folderAction}
+      <FolderControls />
       <SortMenu />
       <FilterMenu filtering={filtering} />
+      <Tooltip label="New thread">
+        <button
+          type="button"
+          aria-label="New thread"
+          className={TOOL_BUTTON}
+          onClick={() => startNewThreadFromContext()}
+        >
+          <SquarePen size={16} />
+        </button>
+      </Tooltip>
     </div>
   );
 }

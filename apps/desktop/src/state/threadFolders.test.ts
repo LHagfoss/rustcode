@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
-import { fileThreads, folderGroups } from "./threadFolders";
+import { dropInGroup, fileThreads, folderGroups, groupSections, moveGroup } from "./threadFolders";
 
 test("custom filing keeps workspaces intact and unfiles members when their folder goes away", () => {
   const items = [
@@ -20,6 +20,33 @@ test("custom filing keeps workspaces intact and unfiles members when their folde
     ["/two", "/one"],
     ["/one"],
   ]);
+  expect(folderGroups(folders, items, false).map((g) => g.items.map((t) => t.id))).toEqual([
+    ["a", "b"],
+    ["new"],
+  ]);
   expect(folderGroups([...folders].reverse(), items)).toEqual(folderGroups(folders, items));
   expect(folderGroups(folders.slice(1), items)[0]?.items).toEqual(items);
+});
+
+test("one pin carries the active members of a group without duplicating them", () => {
+  const members = ["a", "b", "c", "d"].map((id) => ({ id })) as SessionSummary[];
+  const folders = [
+    { key: "launch", label: "Launch", ids: ["b", "a", "hidden"] },
+    { key: "unassigned", label: "Unassigned", ids: [] },
+  ];
+  const result = groupSections(folders, members.slice(1, 3), [members[0]!, members[3]!], true);
+  expect(result.pinned.map((g) => g.items.map((t) => t.id))).toEqual([["b", "a"], ["d"]]);
+  expect(result.active.map((g) => g.items.map((t) => t.id))).toEqual([["c"]]);
+  expect(folders[0]?.ids).toEqual(["b", "a", "hidden"]);
+});
+
+test("inserting beside a visible member keeps hidden members and heading order", () => {
+  const folders = [
+    { key: "one", label: "One", ids: ["a", "hidden", "b"] },
+    { key: "two", label: "Two", ids: ["c", "d"] },
+    { key: "unassigned", label: "Unassigned", ids: [] },
+  ];
+  const moved = dropInGroup(folders, "one", "c", ["a", "b"], 1);
+  expect(moved.map((f) => f.ids)).toEqual([["a", "hidden", "c", "b"], ["d"], []]);
+  expect(moveGroup(moved, ["one", "two"], "two", 0).map((f) => f.key)).toEqual(["two", "one", "unassigned"]);
 });

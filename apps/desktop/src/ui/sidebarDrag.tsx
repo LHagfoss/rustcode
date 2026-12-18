@@ -60,6 +60,8 @@ interface Press {
   homeZone: string | null;
   /** Another project's group the pointer is over: the drop moves the thread there. */
   zone?: HTMLElement;
+  mark?: HTMLElement;
+  slot?: number;
   lastX: number;
   /** The pointer's last height, for the edge scroll that moves the list without a pointer move. */
   lastY: number;
@@ -81,7 +83,7 @@ export function useThreadDrag({
   dropInto,
 }: {
   /** A drop on another project's group (its `data-project-id`): the thread moves there. */
-  dropInto?: (id: string, zone: string) => void;
+  dropInto?: (id: string, zone: string, index: number) => void;
   rowAttribute?: "data-row-id" | "data-project-id";
   handleSelector?: string;
   /** The list's scrolling element: row boxes and the drop rule are read against it. */
@@ -174,21 +176,52 @@ export function useThreadDrag({
       if (!opts.current.dropInto) return undefined;
       const under = document.elementsFromPoint(p.lastX, p.lastY).find((el) => !p.el.contains(el));
       const zone = under?.closest<HTMLElement>(`[${DROP_ZONE_ATTR}]`) ?? undefined;
-      return zone && zone.getAttribute(DROP_ZONE_ATTR) !== p.homeZone ? zone : undefined;
+      if (zone) return zone.getAttribute(DROP_ZONE_ATTR) !== p.homeZone ? zone : undefined;
+      const listEl = opts.current.list.current;
+      const loose = listEl?.querySelector<HTMLElement>('[data-project-id="unassigned"]');
+      if (
+        loose &&
+        p.homeZone?.startsWith("folder-") &&
+        under &&
+        listEl?.contains(under) &&
+        !under.closest("[data-shelf]") &&
+        p.lastY >= loose.getBoundingClientRect().top
+      )
+        return loose;
+      return undefined;
     };
 
     const setZone = (p: Press, zone: HTMLElement | undefined) => {
-      if (p.zone === zone) return;
-      p.zone?.removeAttribute(DROP_INTO_ATTR);
-      p.zone = zone;
-      zone?.setAttribute(DROP_INTO_ATTR, "");
+      if (p.zone !== zone) {
+        p.zone?.removeAttribute(DROP_INTO_ATTR);
+        p.zone = zone;
+        zone?.setAttribute(DROP_INTO_ATTR, "");
+      }
+      if (p.mark) p.mark.style.boxShadow = "";
+      p.mark = undefined;
+      p.slot = 0;
+      if (!zone) return;
+      const rows = Array.from(zone.querySelectorAll<HTMLElement>("[data-row-id]")).filter((row) => {
+        const home = opts.current.homeOf(row.dataset.rowId!);
+        return home?.key.endsWith(`:${zone.dataset.projectId}`);
+      });
+      const slot = insertIndex(
+        rows.map((row) => row.getBoundingClientRect()),
+        p.lastY,
+      );
+      p.slot = slot;
+      p.mark = rows[slot] ?? rows.at(-1);
+      if (p.mark) p.mark.style.boxShadow = `inset 0 ${slot === rows.length ? -2 : 2}px var(--rc-accent)`;
     };
 
     /** Over another project the rows close up again: the drop moves, it does not arrange. */
     const aim = (p: Press) => {
       const zone = zoneAt(p);
       setZone(p, zone);
-      if (zone || p.home.fixed) {
+      const bounds = opts.current.list.current?.getBoundingClientRect();
+      const outside = bounds && (p.lastX < bounds.left || p.lastX > bounds.right);
+      if (zone || outside) p.el.style.transform = "";
+      if (zone || p.home.fixed || outside) {
         if (p.index === null) return;
         p.index = null;
         for (const row of p.others ?? []) {
@@ -213,6 +246,7 @@ export function useThreadDrag({
       const listEl = opts.current.list.current;
       if (!listEl || press.current !== p) return;
       const box = listEl.getBoundingClientRect();
+      if (p.lastX < box.left || p.lastX > box.right) return;
       const above = box.top + EDGE - p.lastY;
       const below = p.lastY - (box.bottom - EDGE);
       const step =
@@ -261,7 +295,7 @@ export function useThreadDrag({
       window.removeEventListener("blur", abort);
       p.capture.removeEventListener("lostpointercapture", abort);
       if (p.frame !== undefined) cancelAnimationFrame(p.frame);
-      p.zone?.removeAttribute(DROP_INTO_ATTR);
+      setZone(p, undefined);
       // The rows that slid aside go back without sliding: the drop redraws them in their new order.
       for (const row of p.others ?? []) {
         row.el.style.transition = "";
@@ -300,10 +334,11 @@ export function useThreadDrag({
       if (!p || e.pointerId !== p.pointerId) return;
       const index = p.index;
       const zone = p.zone?.getAttribute(DROP_ZONE_ATTR);
+      const slot = p.slot ?? 0;
       const dragged = swallowsClick(p.drag);
       release(p, dragged);
       if (!dragged) return;
-      if (zone) opts.current.dropInto?.(p.id, zone);
+      if (zone) opts.current.dropInto?.(p.id, zone, slot);
       else if (index !== null && !p.home.fixed) opts.current.drop(p.home, p.id, index);
     };
 

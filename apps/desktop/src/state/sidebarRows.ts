@@ -233,7 +233,7 @@ export interface RowPlace {
  */
 export function rowVariant({ nested, inProject, compact }: RowPlace): RowVariant {
   if (nested) return "outline";
-  if (inProject) return "folder";
+  if (inProject && compact) return "folder";
   return compact ? "slim" : "card";
 }
 

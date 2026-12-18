@@ -1,5 +1,5 @@
 import { isLoaded } from "./thread";
-import { readFolders, showFolders } from "./threadFolders";
+import { readFolders } from "./threadFolders";
 // The v10 tools: answering what a thread waits on (`answer_request`) and
 // organizing several at once (`organize_threads`), plus the files
 // `message_session` carries. The rules they share with `update_session` —
@@ -498,7 +498,6 @@ describe("organize_threads", () => {
     expect(errorOf(await run("delete"))).toEqual({});
     expect(readFolders().some((f) => f.label === "Launch")).toBe(false);
     expect(useApp.getState().threads[child]?.cwd).toBe(cwd);
-    showFolders(false);
   });
 
   test("changes several threads once, and says what it skipped", async () => {

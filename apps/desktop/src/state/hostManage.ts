@@ -1,5 +1,5 @@
 import { openError as threadOpenError } from "./thread";
-import { changeFolder, readFolders, showFolders } from "./threadFolders";
+import { changeFolder, readFolders } from "./threadFolders";
 // Orchestration calls that manage threads: renaming, settling, organizing, interrupting,
 // configuring and moving them, and answering a request one of them waits on. Split out of
 // state/host.ts.
@@ -478,7 +478,6 @@ export async function organizeThreads(caller: RuleThread, call: OrganizeCall): P
       if (no) return failureJson(no);
       const error = changeFolder(action, name, call.targets, position);
       if (error) return failureJson(failure("invalid", error));
-      showFolders(true);
     }
     return {
       folders: readFolders().map(

@@ -43,3 +43,86 @@ test("hides and restores the sidebar toolbar", async ({ page }) => {
 
   await expect(page.getByRole("button", { name: "Filter threads" })).toHaveCount(0);
 });
+
+test("keeps full cards in project groups and files them independently of sort and workspace", async ({
+  page,
+}) => {
+  const title = "Give the settings panel a search field";
+  const row = page.getByRole("button", { name: new RegExp(`^${title}`) });
+  await expect(row.getByText("rustcode", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Filter threads" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Group by project" }).click();
+  await page.keyboard.press("Escape");
+  await expect(row.getByText("rustcode", { exact: true })).toBeVisible();
+  await expect(row.getByText("This Mac")).toBeVisible();
+
+  await page.getByRole("button", { name: "New folder", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Folder name" });
+  await field.fill("Launch");
+  await field.press("Enter");
+  const folder = page.locator('[data-project-id^="folder-"]').filter({ hasText: "Launch" });
+  await row.dragTo(folder.locator("[data-project-handle]"));
+  await expect(folder.getByText(title)).toBeVisible();
+  await page.getByRole("button", { name: "Sort threads" }).click();
+  await page.getByRole("menuitemradio", { name: "Title" }).click();
+  await expect(folder.getByText("rustcode", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(folder.getByText(title)).toBeVisible();
+});
+
+test("moves a workspace only through the explicit project menu", async ({ page }) => {
+  const row = page.getByRole("button", { name: /^Give the settings panel a search field/ });
+  await expect(row.getByText("rustcode", { exact: true })).toBeVisible();
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to project" }).hover();
+  await page.getByRole("menuitem", { name: "website", exact: true }).click();
+  await expect(row.getByText("website", { exact: true })).toBeVisible();
+});
+
+test("groups selected threads, inserts at the drop position and moves the group together", async ({
+  page,
+}) => {
+  const first = page.locator('[data-row-id="mock-thread-1"]');
+  const second = page.locator('[data-row-id="mock-thread-claude"]');
+  const third = page.locator('[data-row-id="mock-thread-attempts"]');
+  await first.click({ modifiers: ["Meta"] });
+  await second.click({ modifiers: ["Meta"] });
+  await second.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add to group" }).hover();
+  await page.getByRole("menuitem", { name: "New group…" }).click();
+  const field = page.getByRole("textbox", { name: "Folder name" });
+  await field.fill("Launch");
+  await field.press("Enter");
+  const group = page.locator('[data-project-id^="folder-"]').filter({ hasText: "Launch" });
+  const rows = group.locator("[data-row-id]");
+  await expect(rows).toHaveCount(2);
+  await third.dragTo(rows.nth(1), { targetPosition: { x: 50, y: 5 } });
+  await expect(rows.nth(1)).toHaveAttribute("data-row-id", "mock-thread-attempts");
+  await expect(third.getByText("rustcode", { exact: true })).toBeVisible();
+  await third.click();
+  const heading = group.locator("[data-project-handle]");
+  await heading.click();
+  await expect(rows).toHaveCount(1);
+  await expect(third).toBeVisible();
+  await heading.click();
+  await expect(rows).toHaveCount(3);
+  const actions = page.getByRole("button", { name: "Group actions for Launch" });
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Pin group" }).click();
+  await expect(group.locator("[data-row-id]")).toHaveCount(3);
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Unpin group" }).click();
+  await third.dragTo(page.locator('[data-project-id="unassigned"]'), { targetPosition: { x: 50, y: 15 } });
+  await expect(rows).toHaveCount(2);
+  await expect(
+    page.locator('[data-project-id="unassigned"]').getByText("Give the settings panel a search field"),
+  ).toBeVisible();
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Rename group…" }).click();
+  await field.fill("Flight");
+  await field.press("Enter");
+  await page.getByRole("button", { name: "Group actions for Flight" }).click();
+  await page.getByRole("menuitem", { name: "Ungroup threads" }).click();
+  await expect(page.locator('[data-project-id^="folder-"]')).toHaveCount(0);
+  await expect(third).toBeVisible();
+});

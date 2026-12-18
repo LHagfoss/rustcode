@@ -1,98 +1,117 @@
-import { Popover } from "radix-ui";
-import { useState } from "react";
-import { changeFolder } from "../state/threadFolders";
-import { FolderPlus, Trash2 } from "./icons";
-import { RowAction } from "./ProjectHeader";
-import { cx, Tooltip } from "./primitives";
+import { DropdownMenu } from "radix-ui";
+import { lazy, Suspense } from "react";
+import { create } from "zustand";
+import type { ProjectGroup } from "../state/sidebarGroups";
+import { setPinned, useApp } from "../state/store";
+import { changeFolder, readFolders } from "../state/threadFolders";
+import { Ellipsis, FolderPlus, Pencil, Pin, PinOff } from "./icons";
+import { cx, MenuContent, menuItem, Tooltip } from "./primitives";
 import { TOOL_BUTTON } from "./SidebarToolbar";
-export function FolderControls({ label }: { label?: string }) {
-  const [editing, setEditing] = useState(false);
-  const [error, setError] = useState("");
-  if (label)
-    return editing ? (
-      <div className="p-2 text-body text-fg">
-        Delete {label}? Threads stay in the list outside folders.
-        <div className="flex gap-3">
-          <button type="button" onClick={() => setEditing(false)}>
-            Cancel
-          </button>
-          <button type="button" className="text-danger" onClick={() => changeFolder("delete", label)}>
-            Delete folder
-          </button>
-        </div>
-      </div>
-    ) : (
-      <RowAction label={`Delete folder ${label}`} onClick={() => setEditing(true)}>
-        <Trash2 size={14} />
-      </RowAction>
-    );
+
+export type GroupRequest = { ids: string[]; group?: ProjectGroup };
+const useGroupEditor = create<{ request: GroupRequest | null }>(() => ({ request: null }));
+export function openGroupEditor(ids: string[], group?: ProjectGroup) {
+  useGroupEditor.setState({ request: { ids, group } });
+}
+
+const GroupEditor = lazy(() => import("./GroupEditor"));
+export function GroupDialog() {
+  const request = useGroupEditor((s) => s.request);
   return (
-    <Popover.Root
-      open={editing}
-      onOpenChange={(open) => {
-        setEditing(open);
-        setError("");
-      }}
-    >
-      <Tooltip label="New folder">
-        <Popover.Trigger asChild>
-          <button type="button" aria-label="New folder" className={TOOL_BUTTON}>
-            <FolderPlus size={16} />
-          </button>
-        </Popover.Trigger>
-      </Tooltip>
-      <Popover.Portal>
-        <Popover.Content align="start" sideOffset={6} className="elevated z-[60] w-[240px] p-3">
-          <form
-            className="flex flex-col gap-2 text-body"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const result = changeFolder("create", String(new FormData(e.currentTarget).get("name")));
-              if (result) setError(result);
-              else {
-                setEditing(false);
-                setError("");
-              }
-            }}
-          >
-            <label className="flex flex-col gap-2 font-medium">
-              New folder
-              <input
-                className="w-full rounded-inline border border-border p-1 font-normal"
-                name="name"
-                aria-label="Folder name"
-                placeholder="Folder name"
-                maxLength={80}
-                required
-              />
-            </label>
-            {error && (
-              <span role="alert" className="text-danger">
-                {error}
-              </span>
-            )}
-            <div className="flex justify-end gap-3">
-              <Popover.Close type="button" className="text-fg-muted">
-                Cancel
-              </Popover.Close>
-              <button type="submit" className="font-medium text-accent">
-                Create
-              </button>
-            </div>
-          </form>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+    request && (
+      <Suspense fallback={null}>
+        <GroupEditor request={request} onClose={() => useGroupEditor.setState({ request: null })} />
+      </Suspense>
+    )
   );
 }
 
-export function LooseThreads({ divided, children }: { divided: boolean; children: React.ReactNode }) {
+export function FolderControls({ group }: { group?: ProjectGroup }) {
+  const pinned = useApp((s) => group?.items.some((t) => s.pinned.includes(t.id)));
+  if (!group)
+    return (
+      <Tooltip label="New folder">
+        <button
+          type="button"
+          aria-label="New folder"
+          className={TOOL_BUTTON}
+          onClick={() => openGroupEditor([])}
+        >
+          <FolderPlus size={16} />
+        </button>
+      </Tooltip>
+    );
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button type="button" aria-label={`Group actions for ${group.label}`} className={TOOL_BUTTON}>
+          <Ellipsis size={16} />
+        </button>
+      </DropdownMenu.Trigger>
+      <MenuContent align="end">
+        {!!group.items.length && (
+          <DropdownMenu.Item
+            className={menuItem}
+            onSelect={() => {
+              const folder = readFolders().find((f) => f.key === group.key);
+              if (folder)
+                setPinned(
+                  pinned
+                    ? folder.ids.filter((id) => useApp.getState().pinned.includes(id))
+                    : group.items.map((t) => t.id),
+                  !pinned,
+                );
+            }}
+          >
+            {pinned ? <PinOff size={14} /> : <Pin size={14} />}
+            {pinned ? "Unpin group" : "Pin group"}
+          </DropdownMenu.Item>
+        )}
+        <DropdownMenu.Item className={menuItem} onSelect={() => openGroupEditor([], group)}>
+          <Pencil size={14} />
+          Rename group…
+        </DropdownMenu.Item>
+        <DropdownMenu.Item className={menuItem} onSelect={() => changeFolder("delete", group.label)}>
+          {group.items.length ? "Ungroup threads" : "Delete folder"}
+        </DropdownMenu.Item>
+      </MenuContent>
+    </DropdownMenu.Root>
+  );
+}
+
+export function LooseThreads({
+  id,
+  divided,
+  children,
+}: {
+  id: string;
+  divided: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <div
-      data-project-id="unassigned"
+      data-project-id={id}
       className={cx("min-h-8 data-[drop-into]:bg-accent/10", divided && "border-t border-border pt-2")}
     >
       {children}
+    </div>
+  );
+}
+
+export function ThreadDropActions({ home }: { home?: string }) {
+  const active = home?.startsWith("threads");
+  const target =
+    "flex h-8 flex-1 items-center justify-center rounded-md text-callout text-fg-muted data-[drop-into]:bg-accent/10";
+  return (
+    <div className="elevated absolute inset-x-3 top-0 z-30 flex gap-1 p-1">
+      <div data-project-id={active ? "drop-pin" : "drop-active"} className={target}>
+        {active ? "Pin" : home?.startsWith("pinned") ? "Unpin" : "Return to active"}
+      </div>
+      {home !== "settled" && (
+        <div data-project-id="drop-settled" className={target}>
+          Settle
+        </div>
+      )}
     </div>
   );
 }

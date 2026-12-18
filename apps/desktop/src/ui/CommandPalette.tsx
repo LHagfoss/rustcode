@@ -1,3 +1,12 @@
+import { useLoopThreads } from "../state/loops";
+import { useMachines } from "../state/machines";
+import {
+  hasUnseenAttention,
+  nextSeenAttention,
+  SEEN_ATTENTION_PREF,
+  sameIds,
+} from "../state/machinesAttention";
+import { Tooltip } from "./primitives";
 // ⌘K: one field for everything. Threads by title, project, branch or pull
 // request (and what was said in them), plus the app's actions: new threads on any
 // harness, panels, views, settings pages and the engine. A query also finds
@@ -453,7 +462,47 @@ function groupOf(result: Result | undefined, q: string, sort: string, harnessNam
   return result.lead ? "Best matches" : (result.action.group ?? "Actions");
 }
 
+const NO_IDS: string[] = [];
+
+function LoopsNavStatus() {
+  const paused = useLoopThreads((s) => s.pausedLoops);
+  if (paused.length === 0) return null;
+  const label = paused.map((loop) => `${loop.name}: ${loop.reason}`).join("\n");
+  return (
+    <Tooltip label={label}>
+      <span className="flex shrink-0 items-center gap-1.5 font-medium text-caption text-danger tabular">
+        <span aria-hidden className="size-1.5 rounded-full bg-danger" />
+        <span>{paused.length} paused</span>
+      </span>
+    </Tooltip>
+  );
+}
+
+function useMachinesNavStatus() {
+  const machines = useMachines((s) => s.machines);
+  const engineReady = useApp((s) => s.engine.phase === "ready");
+  const viewing = useApp((s) => s.view.kind === "machines");
+  const [seen, setSeen] = usePref<string[]>(SEEN_ATTENTION_PREF, NO_IDS);
+  useEffect(() => {
+    const next = nextSeenAttention(machines, seen, viewing);
+    if (!sameIds(next, seen)) setSeen(next);
+  }, [machines, seen, viewing, setSeen]);
+  if (machines.length === 0) return null;
+  const online = machines.filter((machine) => machine.state === "connected").length + (engineReady ? 1 : 0);
+  const total = machines.length + 1;
+  const attention = hasUnseenAttention(machines, seen);
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-caption text-fg-muted tabular">
+      {attention && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}
+      <span>
+        {online}/{total}
+      </span>
+    </span>
+  );
+}
+
 export function CommandPalette() {
+  const machinesStatus = useMachinesNavStatus();
   const open = useApp((s) => s.switcherOpen);
   const sessions = useApp((s) => s.sessions);
   const liveThreads = useApp((s) => s.threads);
@@ -905,6 +954,8 @@ export function CommandPalette() {
                                   <span className="truncate text-body leading-5 text-fg">
                                     {highlight(r.action.label, q)}
                                   </span>
+                                  {r.action.id === "machines" && machinesStatus}
+                                  {r.action.id === "loops" && <LoopsNavStatus />}
                                   {(r.action.group || r.action.submenu) && r.action.detail && (
                                     <span className="shrink-0 truncate text-caption leading-5 text-fg-muted">
                                       {r.action.detail}
