@@ -10,7 +10,7 @@ import { openExternal, openPath } from "../lib/native";
 import { observeSize } from "../lib/resize";
 import { type ArgRow, type ToolBody, toolBody } from "../lib/toolBody";
 import { messageCollapses, splitImageMarkers, splitSlashCommand } from "../state/compose";
-import { foldLabel, inferToolKind, type ToolGroup, type TurnFold } from "../state/fold";
+import { foldLabel, inferToolKind, type LiveActivity, type ToolGroup, type TurnFold } from "../state/fold";
 import { stateOf } from "../state/host";
 import { mentionLinks } from "../state/mentionLinks";
 import { resolveGitHubRefUrl, splitGitHubRefs, summarizeNotice } from "../state/noticeSummary";
@@ -268,7 +268,7 @@ export const UserRow = memo(function UserRow({
           />
         </div>
         {long && (
-          <Pill quiet className="mt-1.5 -mr-1 ml-auto" onClick={() => setOpen(!open)}>
+          <Pill quiet aria-expanded={open} className="mt-1.5 -mr-1 ml-auto" onClick={() => setOpen(!open)}>
             {open ? "Show less" : "Show full message"}
             {open ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
           </Pill>
@@ -559,6 +559,7 @@ function TextBox({
       {folds && (
         <button
           type="button"
+          aria-expanded={all}
           onClick={() => setAll(!all)}
           className="mt-1 text-caption text-accent hover:underline"
         >
@@ -701,6 +702,19 @@ function FullOutput({ path }: { path: string }) {
       )}
     </span>
   );
+}
+
+export function ActivityDetail({ item }: { item: LiveActivity }) {
+  if (item.kind === "tool") {
+    return (
+      <>
+        {item.denial && <HarnessDenialLine denial={item.denial} />}
+        <ToolDetail item={item} />
+      </>
+    );
+  }
+  if (item.kind === "notice") return <NoticeRow item={item} />;
+  return <Markdown text={item.text} className="gap-1.5 text-callout" />;
 }
 
 export const ToolRow = memo(function ToolRow({

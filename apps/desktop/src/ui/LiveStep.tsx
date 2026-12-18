@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef } from "react";
+import { type ComponentType, memo, useLayoutEffect, useRef } from "react";
 import type { LiveActivity } from "../state/fold";
 import { formatDuration } from "../state/thread";
 import { thoughtPreview } from "../state/threadFormat";
@@ -20,20 +20,23 @@ function ToolLabel({ item }: { item: Extract<LiveActivity, { kind: "tool" }> }) 
 }
 
 export const ActivityList = memo(function ActivityList({
+  Detail,
   steps,
   open,
   onToggle,
 }: {
+  Detail: ComponentType<{ item: LiveActivity }>;
   steps: LiveActivity[];
   open: ReadonlySet<string>;
   onToggle: (key: string) => void;
 }) {
   const ref = useRef<HTMLOListElement>(null);
   const follow = useRef(true);
+  const inspecting = steps.some((item) => open.has(`detail-${item.id}`));
   const last = steps.at(-1)?.id;
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || !follow.current || !last) return;
+    if (!el || !follow.current || inspecting || !last) return;
     el.scrollTo({
       top: el.scrollHeight,
       behavior:
@@ -41,13 +44,13 @@ export const ActivityList = memo(function ActivityList({
           ? "instant"
           : "smooth",
     });
-  }, [last, steps.length]);
+  }, [last, steps.length, inspecting]);
   if (!steps.length) return null;
   return (
     <ol
       ref={ref}
       aria-label="Activity history"
-      className="h-24 overflow-y-auto"
+      className={cx("overflow-y-auto [overflow-anchor:none]", inspecting ? "min-h-24 max-h-96" : "h-24")}
       onWheel={(e) => {
         follow.current = e.deltaY > 0 && e.currentTarget.scrollHeight - e.currentTarget.scrollTop <= 132;
       }}
@@ -76,19 +79,24 @@ export const ActivityList = memo(function ActivityList({
             item.text
           );
         const key = `detail-${item.id}`;
+        const expanded = open.has(key);
         return (
-          <li key={item.id} className="relative rc-fade-in">
+          <li key={item.id} className="relative rc-reveal-block">
             {i > 0 && <span aria-hidden className="absolute -top-2 left-2 h-4 w-px bg-border" />}
             <button
               type="button"
-              aria-expanded={open.has(key)}
+              aria-expanded={expanded}
               onClick={() => onToggle(key)}
               className={cx(
-                "flex h-8 max-w-full items-center gap-2 text-left text-callout hover:text-fg",
+                "flex h-8 w-full items-center gap-2 rounded-chip text-left text-callout hover:bg-fill-subtle hover:text-fg",
                 active ? "text-fg" : "text-fg-muted",
               )}
             >
-              <span aria-hidden className="flex w-4 shrink-0 justify-center">
+              <span
+                key={failed ? "failed" : active ? "active" : "done"}
+                aria-hidden
+                className="rc-reveal-block flex w-4 shrink-0 justify-center"
+              >
                 {failed ? (
                   <CircleX size={13} className="text-danger" />
                 ) : active ? (
@@ -99,7 +107,20 @@ export const ActivityList = memo(function ActivityList({
               </span>
               <span className="truncate">{label}</span>
               {failed && <span className="sr-only">Failed</span>}
+              <ChevronDown
+                size={13}
+                aria-hidden
+                className={cx(
+                  "shrink-0 motion-safe:transition-transform",
+                  expanded ? "rotate-180" : "text-fg-faint",
+                )}
+              />
             </button>
+            {expanded && (
+              <div className="rc-reveal-block ml-2 border-l border-border py-2 pr-2 pl-4">
+                <Detail item={item} />
+              </div>
+            )}
           </li>
         );
       })}
@@ -136,10 +157,17 @@ export function WorkingRow({
     <>
       {done ? <CircleCheck size={16} aria-hidden /> : <Sparkles size={16} aria-hidden />}
       <span
+        key={done ? "done" : awaitingApproval ? "approval" : "working"}
         role={done ? undefined : "status"}
-        className={cx("truncate", !done && !awaitingApproval && "rc-shimmer")}
+        className="rc-reveal-block truncate"
       >
-        {done ? "Worked" : awaitingApproval ? "Waiting for approval" : "Working…"}
+        {done ? (
+          "Worked"
+        ) : awaitingApproval ? (
+          "Waiting for approval"
+        ) : (
+          <span className="rc-shimmer">Working…</span>
+        )}
       </span>
       {time && done && <span className="sr-only">{" for "}</span>}
       {time && (
