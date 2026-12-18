@@ -127,16 +127,15 @@ import {
   ShelfMore,
 } from "./SidebarFolds";
 import { SidebarFooter } from "./SidebarFooter";
-import { MachineScope } from "./SidebarMachineFilter";
 import { ThreadRowsSkeleton } from "./SidebarRowLayout";
 import { SidebarRowMotion } from "./SidebarRowMotion";
 import { SidebarSearch, useSidebarSearch } from "./SidebarSearch";
 import { PendingRow, ThreadRow } from "./SidebarThreadRow";
-import { ProjectFilterChip } from "./SidebarToolbar";
+import { ProjectFilterChip, ProjectScope } from "./SidebarToolbar";
 import type { DragHome } from "./sidebarDrag";
 import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 import { LIGHTS_INSET, TitlebarRow } from "./Titlebar";
-import { useFolderDrag } from "./useFolderDrag";
+import { dragGroups, useFolderDrag } from "./useFolderDrag";
 
 const SettingsNav = lazy(() => import("./Settings").then((m) => ({ default: m.SettingsNav })));
 
@@ -786,7 +785,7 @@ export function Sidebar() {
       const fixed = section.id === "threads" && sort !== "manual";
       const items = drawnRows(section);
       if (section.projects) {
-        for (const p of section.projects) add(sectionOrderKey(section.id, p.key), p.items, fixed);
+        for (const p of dragGroups(section.projects)) add(sectionOrderKey(section.id, p.key), p.items, fixed);
       } else add(section.id, items, fixed);
     }
     return homes;
@@ -1255,9 +1254,7 @@ export function Sidebar() {
               />
             )}
             <GroupDialog />
-            {toolbarOn && drag.draggedId && !byProject && (
-              <ThreadDropActions home={homes.get(drag.draggedId)?.key} />
-            )}
+            {drag.draggedId && !byProject && <ThreadDropActions home={homes.get(drag.draggedId)?.key} />}
             <nav
               ref={list}
               data-focus-default
@@ -1277,7 +1274,7 @@ export function Sidebar() {
             >
               <div className="relative flex min-h-full flex-col">
                 <GlideHighlight clip radius={SIDEBAR_ROW_RADIUS} />
-                <MachineScope excluded={scope.excluded} otherProjects={scope.otherProjects} />
+                {scope.otherProjects && <ProjectScope />}
                 {listing && <ThreadRowsSkeleton compact={compact} />}
                 {search.results && (
                   <section
@@ -1327,10 +1324,10 @@ export function Sidebar() {
                           )}
                           <div className={cx(shelf && open && "pt-1 pb-2")}>
                             {section.projects
-                              ? section.projects.map((p, index) => {
+                              ? section.projects.map((p) => {
                                   if (custom && (p.key === "unassigned" || p.key === "loose-pinned")) {
                                     return (
-                                      <LooseThreads key={p.key} id={p.key} divided={index > 0}>
+                                      <LooseThreads key={p.runKey ?? p.key} id={p.key}>
                                         {rows(p.items)}
                                       </LooseThreads>
                                     );
@@ -1341,7 +1338,10 @@ export function Sidebar() {
                                     <div
                                       key={p.key}
                                       data-project-id={p.key}
-                                      className="relative mb-3 rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed"
+                                      className={cx(
+                                        !custom && "mb-3",
+                                        "relative rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed",
+                                      )}
                                     >
                                       <div className="flex items-center">
                                         <div className="min-w-0 flex-1">

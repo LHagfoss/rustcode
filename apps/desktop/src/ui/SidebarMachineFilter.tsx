@@ -12,14 +12,17 @@ const NONE: string[] = [];
 const mark = (on: boolean) => (on ? <Check size={14} className="ms-auto shrink-0 text-accent" /> : null);
 
 /** The filter menu's rows for threads this computer leaves out: all of them, or one machine's. */
-export function HiddenThreadItems() {
+export default function HiddenThreadItems() {
   const sessions = useApp((s) => s.sessions);
   const hidden = sessions.length - useShownThreads(sessions).length;
   const [showHidden, setShowHidden] = usePref(PREF.showHidden, false);
   const [shown] = usePref<string[]>(PREF.shownMachines, NONE);
   const machines = useMachines((s) => s.machines);
+  const failed = useMachines((s) => s.listFailed);
+  const error = useMachines((s) => s.error);
   return (
     <>
+      {error && <DropdownMenu.Label className={menuLabel}>Machine list unavailable</DropdownMenu.Label>}
       <DropdownMenu.CheckboxItem
         className={menuItem}
         checked={showHidden}
@@ -45,47 +48,14 @@ export function HiddenThreadItems() {
                 onSelect={(e) => e.preventDefault()}
               >
                 <span className="min-w-0 truncate">{machineName(machine)}</span>
+                {(failed[machine.id] || machine.state !== "connected") && (
+                  <span className="text-sub text-fg-muted">Live list unavailable</span>
+                )}
                 {mark(on)}
               </DropdownMenu.CheckboxItem>
             );
           })}
         </>
-      )}
-    </>
-  );
-}
-
-export function MachineScope({ excluded, otherProjects }: { excluded: Set<string>; otherProjects: boolean }) {
-  const machines = useMachines((s) => s.machines);
-  const failed = useMachines((s) => s.listFailed);
-  const error = useMachines((s) => s.error);
-  const [, setOnlyProject] = usePref(PREF.onlyProject, false);
-  const action = "block max-w-full truncate px-2 py-1 text-left text-accent text-sub hover:underline";
-  return (
-    <>
-      {error && (
-        <p role="status" className="px-2 py-1 text-fg-muted text-sub">
-          Machine list unavailable
-        </p>
-      )}
-      {machines.map((m) => (
-        <div key={m.id}>
-          {(failed[m.id] || m.state !== "connected") && (
-            <p role="status" className="px-2 py-1 text-fg-muted text-sub">
-              {machineName(m)} · Live thread list unavailable
-            </p>
-          )}
-          {excluded.has(m.id) && (
-            <button type="button" className={action} onClick={() => showMachineHere(m.id, true)}>
-              Show threads from {machineName(m)}
-            </button>
-          )}
-        </div>
-      ))}
-      {otherProjects && (
-        <button type="button" className={action} onClick={() => setOnlyProject(false)}>
-          Show all projects
-        </button>
       )}
     </>
   );

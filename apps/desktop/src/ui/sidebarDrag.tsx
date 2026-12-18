@@ -131,6 +131,10 @@ export function useThreadDrag({
 
     const rowOf = (id: string) => {
       const { list: listRef, rowAttribute: attr } = opts.current;
+      if (attr === "data-project-id" && id.startsWith("row:"))
+        return (
+          listRef.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id.slice(4))}"]`) ?? null
+        );
       return (
         Array.from(listRef.current?.querySelectorAll<HTMLElement>(`[${attr}]`) ?? []).find(
           (row) => row.getAttribute(attr) === id,
@@ -201,7 +205,8 @@ export function useThreadDrag({
       p.mark = undefined;
       p.slot = 0;
       if (!zone) return;
-      const rows = Array.from(zone.querySelectorAll<HTMLElement>("[data-row-id]")).filter((row) => {
+      const container = zone.dataset.projectId === "unassigned" ? (opts.current.list.current ?? zone) : zone;
+      const rows = Array.from(container.querySelectorAll<HTMLElement>("[data-row-id]")).filter((row) => {
         const home = opts.current.homeOf(row.dataset.rowId!);
         return home?.key.endsWith(`:${zone.dataset.projectId}`);
       });

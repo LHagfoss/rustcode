@@ -23,7 +23,7 @@ export default function GroupEditor({ request, onClose }: { request: GroupReques
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center">
           <Dialog.Content className="elevated pointer-events-auto flex w-[min(460px,calc(100vw-48px))] flex-col gap-4 p-5">
             <Dialog.Title className="font-semibold text-title3 text-fg">
-              {group ? "Rename group" : ids.length ? "New group" : "New folder"}
+              {group ? "Rename group" : "New folder"}
             </Dialog.Title>
             <Dialog.Description className="text-callout text-fg-muted">
               {ids.length
