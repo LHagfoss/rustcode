@@ -229,6 +229,9 @@ pub enum Commands {
         /// Create missing config/skill directories where possible
         #[arg(long)]
         fix: bool,
+        /// Print a machine-readable report with repair hints
+        #[arg(long)]
+        json: bool,
     },
 
     /// Inspect or compare structured turn telemetry (legacy scoring supported)

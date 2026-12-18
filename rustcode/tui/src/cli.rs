@@ -80,6 +80,9 @@ pub enum Commands {
         /// Create missing config/skill directories where possible
         #[arg(long)]
         fix: bool,
+        /// Print a machine-readable report with repair hints
+        #[arg(long)]
+        json: bool,
     },
 
     /// Inspect or compare structured turn telemetry (legacy scoring supported)
@@ -278,10 +281,13 @@ mod tests {
             })
         ));
         assert!(matches!(
-            Cli::try_parse_from(["rustcode", "doctor", "--fix"])
+            Cli::try_parse_from(["rustcode", "doctor", "--fix", "--json"])
                 .unwrap()
                 .command,
-            Some(Commands::Doctor { fix: true })
+            Some(Commands::Doctor {
+                fix: true,
+                json: true
+            })
         ));
         assert!(matches!(
             Cli::try_parse_from(["rustcode", "bench", "--rounds", "4", "--completed"])

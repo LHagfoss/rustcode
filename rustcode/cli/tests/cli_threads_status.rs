@@ -357,3 +357,23 @@ fn settle_needs_at_least_one_id() {
     let stderr = text(&output.stderr);
     assert!(stderr.contains("ID"), "{stderr:?}");
 }
+
+#[test]
+fn doctor_json_reports_failures_on_stdout() {
+    let sandbox = Sandbox::new("doctor-json");
+    std::fs::write(sandbox.config_dir().join("config.toml"), "invalid = [").unwrap();
+    let output = sandbox.run(&["doctor", "--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["ok"], false);
+    assert!(
+        report["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|check| check["name"] == "config-load"
+                && check["ok"] == false
+                && check["detail"].is_string()
+                && check["fix_hint"].is_string())
+    );
+}
