@@ -182,9 +182,9 @@ function staysVisible(item: TranscriptItem): boolean {
 /** How a transcript folds beyond the turns the reader opened. */
 export interface FoldOptions {
   /**
-   * Settings › Chat › Show tool calls. Off, a finished turn's `Worked for …` line has nothing to
-   * open, and a running turn draws none of its calls; what stays visible (subagents, threads it
-   * started, notices, questions) still does.
+   * False for Settings › Chat › Activity detail › Hidden: a finished turn's `Worked for …` line
+   * has nothing to open, and a running turn draws none of its calls; what stays visible
+   * (subagents, threads it started, notices, questions) still does.
    */
   showTools?: boolean;
 }

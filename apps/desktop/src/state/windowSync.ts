@@ -10,6 +10,7 @@
 
 import { isTauri } from "../acp/transport";
 import type { ThreadStatus } from "../acp/v2";
+import { parseActivityDetail } from "../lib/activityDetail";
 import { parseChatWidth } from "../lib/chatWidth";
 import { parseOverrides } from "../lib/keys";
 import { parseNotifySoundTone, parseNotifySoundVolume } from "../lib/notifySound";
@@ -132,8 +133,8 @@ export function applyStorageChange(key: string | null, newValue: string | null):
     case STORAGE.chatWidth:
       patch = { chatWidth: parseChatWidth(newValue) };
       break;
-    case STORAGE.showToolCalls:
-      patch = { showToolCalls: parseFlag(newValue, SETTINGS_DEFAULTS.showToolCalls) };
+    case STORAGE.activityDetail:
+      patch = { activityDetail: parseActivityDetail(newValue) ?? SETTINGS_DEFAULTS.activityDetail };
       break;
     case STORAGE.showNewThreadPrompts:
       patch = { showNewThreadPrompts: parseFlag(newValue, SETTINGS_DEFAULTS.showNewThreadPrompts) };

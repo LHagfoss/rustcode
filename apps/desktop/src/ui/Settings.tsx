@@ -33,6 +33,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { ACTIVITY_DETAIL_LABEL, type ActivityDetail } from "../lib/activityDetail";
 import { CHAT_WIDTH_LABEL, type ChatWidth } from "../lib/chatWidth";
 import { isImeEvent } from "../lib/ime";
 import { LINK_PREVIEWS_DEFAULT, linkPreviewsEnabled, setLinkPreviews } from "../lib/links";
@@ -58,9 +59,9 @@ import {
   openSettings,
   SETTINGS_DEFAULTS,
   type SettingsSection,
+  setActivityDetail,
   setChatWidth,
   setShowNewThreadPrompts,
-  setShowToolCalls,
   setSmartUi,
   settingLanded,
   useApp,
@@ -292,12 +293,18 @@ const pageLabel = (id: SettingsSection) => PAGES.find((p) => p.id === id)?.label
 
 // ---------------------------------------------------------------- pages
 
+const ACTIVITY_DETAIL_HINT: Record<ActivityDetail, string> = {
+  detailed: "Every step stays in view with its command, output and changes.",
+  compact: "Finished turns fold into one line you can open.",
+  hidden: "Only replies show. Approvals and errors always show.",
+};
+
 function ChatPage() {
   const smartUi = useApp((s) => s.smartUi);
   const smartUiPending = useApp((s) => s.smartUiPending);
   const headerCount = useApp((s) => s.headerButtons.length);
   const chatWidth = useApp((s) => s.chatWidth);
-  const showToolCalls = useApp((s) => s.showToolCalls);
+  const activityDetail = useApp((s) => s.activityDetail);
   const showNewThreadPrompts = useApp((s) => s.showNewThreadPrompts);
   const [linkPreviews, setLinkPreviewsState] = useState(linkPreviewsEnabled);
   const [nextPrompt, setNextPromptState] = useState(nextPromptEnabled);
@@ -342,11 +349,23 @@ function ChatPage() {
       </Group>
       <Group title="Replies" intro="Choose what can appear inside a message.">
         <Row
-          title="Show tool calls"
-          reset={showToolCalls ? undefined : () => setShowToolCalls(SETTINGS_DEFAULTS.showToolCalls)}
-          subtitle="Approvals and errors always show."
+          title="Activity detail"
+          reset={
+            activityDetail !== SETTINGS_DEFAULTS.activityDetail
+              ? () => setActivityDetail(SETTINGS_DEFAULTS.activityDetail)
+              : undefined
+          }
+          subtitle={ACTIVITY_DETAIL_HINT[activityDetail]}
         >
-          <Switch label="Show tool calls" checked={showToolCalls} onChange={setShowToolCalls} />
+          <Choice<ActivityDetail>
+            label="Activity detail"
+            value={activityDetail}
+            onChange={setActivityDetail}
+            options={(["detailed", "compact", "hidden"] as const).map((value) => ({
+              value,
+              label: ACTIVITY_DETAIL_LABEL[value],
+            }))}
+          />
         </Row>
 
         <Row
