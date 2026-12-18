@@ -399,7 +399,10 @@ drawn by RustCode in a click-through window that screen captures leave out.
 
 ### Approval
 
-- The first action on an app in a thread asks: **Allow ‹App› for this thread**,
+- With Full access, ordinary background actions and captures run without a
+  prompt. Switching back to Ask ends this coverage without leaving an app grant.
+  Foreground input still needs separate approval.
+- Otherwise the first action on an app in a thread asks: **Allow ‹App› for this thread**,
   **Allow once** or **Deny**. Listing windows does not ask.
 - Password managers (1Password, Bitwarden, LastPass, Dashlane, Passwords,
   Keychain Access) and System Settings ask on every action.
@@ -465,8 +468,10 @@ there:
   paired device can turn desktop control on or drive a desktop without the app
   open on that computer.
 - The approval dialog opens on the controlled computer, names the remote
-  machine and thread, redacts typed text, and is never auto-approved by Full
-  access.
+  machine and thread, redacts typed text, and still appears for foreground input,
+  launches and sensitive apps. For ordinary background actions the controlled
+  app checks the calling thread’s explicit Full access setting on each request.
+  A global default alone does not qualify.
 - Remote `computer_screenshot` results that exceed 600 KiB as PNG are
   re-encoded as JPEG at the same pixel dimensions so they stay inside the
   remote ACP frame limit without shifting click coordinates.

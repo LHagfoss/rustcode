@@ -1,8 +1,8 @@
 /**
  * Cross-machine desktop control tests: routing `computer_*` with `machine`
  * through the local RustCode app, refusing third-party targets, showing the
- * approval dialog on the controlled machine, redacting typed text, and never
- * auto-approving under Full access.
+ * approval dialog on the controlled machine, redacting typed text, and limiting
+ * Full access to eligible background actions.
  */
 
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
@@ -182,7 +182,20 @@ describe("cross-machine desktop control", () => {
     }
   });
 
-  test("asks on the controlled Mac even when the remote thread is in Full access, then forwards approval", async () => {
+  test("Full access approves background control once per call without saving a grant", async () => {
+    const transport = await bootLocal(() => ({ status: "ok", result: { clicked: "e12" } }));
+    const answer = await answerOrchestration(
+      { sessionId: REMOTE_SESSION, tool: "computer_click", args: { pid: 99, ref: "e12", machine: "local" } },
+      VPS,
+    );
+    expect(answer.clicked).toBe("e12");
+    expect(transport.desktopCalls).toHaveLength(1);
+    expect(transport.desktopCalls[0]?.fullAccess).toBe(true);
+    expect(transport.desktopCalls[0]?.approval).toBeUndefined();
+    expect(useApp.getState().grant).toBeFalsy();
+  });
+
+  test("asks on the controlled Mac when the engine requires approval", async () => {
     const transport = await bootLocal((params): JsonObject => {
       if (!params.approval) {
         return {
