@@ -135,6 +135,7 @@ import { SETTINGS_INDEX, type SettingEntry, searchSettings, settingTarget } from
 import {
   Action,
   Chip,
+  Choice,
   Group,
   IconAction,
   Loading,
