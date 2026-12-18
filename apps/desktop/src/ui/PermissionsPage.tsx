@@ -70,7 +70,7 @@ export function PermissionsPage() {
           },
           {
             title: "Approval rules",
-            headed: true,
+            preview: "What still requires approval at Full access",
             content: (
               <>
                 <Group title="Still asks at Full access" hint="Always prompts even at Full access.">
@@ -101,6 +101,7 @@ function DefaultAccessGroup() {
   return (
     <Group
       title="Default access"
+      intro="Applies unless a project or thread has its own access level."
       hint="What a thread may do without asking, unless its project or the thread itself says otherwise. Threads that follow the default change with it."
       action={
         setting.mixed || setting.project ? (
@@ -121,7 +122,10 @@ function DefaultAccessGroup() {
               role="radio"
               aria-checked={checked}
               onClick={() => void setting.set(mode.id)}
-              className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left hover:bg-fill-subtle"
+              className={cx(
+                "flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left",
+                checked ? "bg-accent/10" : "hover:bg-fill-subtle",
+              )}
             >
               <Icon
                 size={16}
@@ -165,6 +169,7 @@ function ProjectAccessGroup() {
   return (
     <Group
       title="Projects"
+      intro="Override the default for individual projects."
       hint="A project's own default applies to its threads that did not pick a mode themselves, and to the threads it starts."
     >
       {projects.length === 0 && (
@@ -258,6 +263,7 @@ function RememberedGroup() {
   return (
     <Group
       title="Active grants"
+      intro="Revoke an approval to ask again next time."
       setting="Remembered approvals"
       hint="“Allow for 1 hour” on a command, and “Allow for This Thread” on a thread's request to start, message or change other threads."
       footer={

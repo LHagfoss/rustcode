@@ -331,6 +331,13 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     subpage: "Desktop control",
   },
 
+  {
+    section: "voice",
+    title: "Browser on localhost",
+    keywords: "local development server chrome chromium 127.0.0.1",
+    subpage: "Browser tools",
+    landOn: "Computer use",
+  },
   // ------------------------------------------------------------ Connections
   {
     section: "connections",
@@ -449,6 +456,20 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     keywords: "add machine environment computer remote other pair empty",
   },
 
+  {
+    section: "machines",
+    title: "Sync & thread copies",
+    keywords: "same settings everywhere share preferences paired machines",
+    subpage: "Sync & thread copies",
+    landOn: "Machines",
+  },
+  {
+    section: "machines",
+    title: "Keep a copy of other machines' threads",
+    keywords: "offline mirror thread copies projects left out",
+    subpage: "Sync & thread copies",
+    landOn: "Machines",
+  },
   // ------------------------------------------------------------ Appearance
   { section: "appearance", title: "Light or dark", keywords: "mode theme system" },
   {
@@ -503,7 +524,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     section: "general",
     title: "Toast position",
     keywords: "notification notice toast corner top bottom left right center placement",
-    subpage: "Notifications",
+    subpage: "In-app notices",
   },
   {
     section: "appearance",
@@ -524,6 +545,15 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     keywords: "pattern texture motion speed colour hue animation backdrop",
     subpage: "Backgrounds",
   },
+  ...["Pattern", "Texture", "Colour", "Speed", "Detail", "React"].map(
+    (title): SettingEntry => ({
+      section: "appearance",
+      title,
+      keywords: "live background motion",
+      subpage: "Backgrounds",
+      landOn: "Live background",
+    }),
+  ),
   {
     section: "appearance",
     title: "Chat background",

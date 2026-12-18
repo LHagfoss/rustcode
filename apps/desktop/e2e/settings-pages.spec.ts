@@ -131,17 +131,82 @@ test("revokes a remembered approval", async ({ page }) => {
   await expect(main.getByText("bun test")).toHaveCount(0);
 });
 
-test("shows flattened settings sections inline and closes Settings with one Esc", async ({ page }) => {
+test("search reopens a folded section and focuses the requested setting", async ({ page }) => {
+  await openSection(page, "General");
+  const search = page.getByRole("textbox", { name: "Search settings" });
+  const threshold = page.getByRole("slider", { name: "Auto-compact threshold" });
+  await search.fill("Auto-compact threshold");
+  await search.press("Enter");
+  await expect(threshold).toBeFocused();
+  await page.locator("summary").filter({ hasText: "Context & cleanup" }).click();
+  await expect(threshold).toBeHidden();
+  await search.fill("Auto-compact threshold");
+  await search.press("Enter");
+  await expect(threshold).toBeFocused();
+});
+
+test("expands advanced settings inline and closes Settings with one Esc", async ({ page }) => {
   await openSection(page, "General");
   const main = page.getByRole("main", { name: "General" });
-  await expect(main.getByRole("heading", { name: "Context & cleanup", exact: true })).toBeVisible();
+  const summary = main.locator("summary").filter({ hasText: "Context & cleanup" });
+  await expect(summary).toBeVisible();
+  await expect(main.getByText("Auto-compact", { exact: true })).toBeHidden();
+  await summary.click();
   await expect(main.getByText("Auto-compact", { exact: true })).toBeVisible();
 
   const toasts = page.locator("[data-toast]:not([class*=rc-toast-out])");
-  for (let left = await toasts.count(); left > 0; left--) {
-    await page.keyboard.press("Escape");
-    await expect(toasts).toHaveCount(left - 1);
-  }
+  await expect(toasts).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("navigation", { name: "Settings sections" })).toHaveCount(0);
+});
+
+test("visual choices support arrow keys and settings search", async ({ page }) => {
+  await openSection(page, "Chat");
+  const width = page.getByRole("radiogroup", { name: "Chat width" });
+  await width.getByRole("radio", { name: "Comfortable" }).click();
+  await page.keyboard.press("ArrowRight");
+  await expect(width.getByRole("radio", { name: "Wide" })).toBeChecked();
+  const search = page.getByRole("textbox", { name: "Search settings" });
+  await search.fill("Toast position");
+  await search.press("Enter");
+  const position = page.getByRole("radiogroup", { name: "Toast position" });
+  await expect(position).toBeVisible();
+  await position.getByRole("radio", { name: "Bottom left" }).click();
+  await expect(position.getByRole("radio", { name: "Bottom left" })).toBeChecked();
+  const summary = page.locator("summary").filter({ hasText: "In-app notices" });
+  await summary.click();
+  await expect(summary).toContainText("Bottom left");
+});
+
+test("filtering includes fixed shortcuts and global search clears a conflicting filter", async ({ page }) => {
+  await openSection(page, "Keyboard");
+  const main = page.getByRole("main", { name: "Keyboard" });
+  const filter = main.getByLabel("Filter shortcuts");
+  await filter.fill("New line");
+  await expect(main.getByText("New line", { exact: true })).toBeVisible();
+  await expect(main.getByText(/No shortcut matches/)).toHaveCount(0);
+  const search = page.getByRole("textbox", { name: "Search settings" });
+  await search.fill("Answer an approval");
+  await search.press("Enter");
+  await expect(filter).toHaveValue("");
+  await expect(main.getByText("Answer an approval", { exact: true })).toBeVisible();
+});
+
+test("search reveals controls inside nested background options", async ({ page }) => {
+  await openSection(page, "Appearance");
+  const search = page.getByRole("textbox", { name: "Search settings" });
+  await search.fill("Speed");
+  await search.press("Enter");
+  await expect(page.getByRole("slider", { name: "Live background speed" })).toBeFocused();
+});
+
+test("the skill location and Create action fit in a narrow window", async ({ page }) => {
+  await page.setViewportSize({ width: 840, height: 900 });
+  await openSection(page, "Skills");
+  const main = page.getByRole("main", { name: "Skills" });
+  await main.getByRole("button", { name: "New skill", exact: true }).click();
+  await main.getByRole("textbox", { name: "Skill name" }).fill("example");
+  await expect(main.getByRole("button", { name: "Create", exact: true })).toBeEnabled();
+  await expect.poll(() => main.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await main.getByRole("button", { name: "Cancel", exact: true }).click();
 });

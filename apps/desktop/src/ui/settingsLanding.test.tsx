@@ -144,6 +144,14 @@ describe("settings search landings", () => {
     expect(settingTarget("general", "Default project folder")).toEqual({ title: "Default project folder" });
   });
 
+  test("General puts notifications first and keeps advanced rows inside disclosures", async () => {
+    const html = await pageHtml("general");
+    const start = html.indexOf('<details data-settings-subpage="Thread recovery');
+    expect(start).toBeGreaterThan(html.indexOf('data-setting="System notifications"'));
+    const end = html.indexOf("</details>", start);
+    expect(html.slice(start, end)).toContain('data-setting="Merge pull requests when checks pass"');
+  });
+
   test("keeps the page heading ahead of the first setting", async () => {
     const html = await pageHtml("general");
     expect(html).toContain(">General</h1>");

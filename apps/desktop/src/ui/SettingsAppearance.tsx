@@ -32,6 +32,7 @@ import { ChatBackgroundGroup } from "./ChatBackgroundGroup";
 import { HarnessIcon } from "./HarnessIcon";
 import { Check, Minus, Plus } from "./icons";
 import { LiveBackgroundGroup } from "./LiveBackgroundGroup";
+import { PreferenceChoice } from "./PreferenceChoice";
 import { cx, noTextHelpers, Switch } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
 import { SidebarDensitySetting, SidebarToolbarSetting } from "./SidebarDensitySetting";
@@ -177,7 +178,7 @@ function UIScaleSetting() {
   return (
     <Row
       title="UI scale"
-      subtitle="Resizes the whole interface, including text, panels, and controls."
+      subtitle="Resize text, panels, and controls together."
       reset={scale === ZOOM_DEFAULT ? undefined : () => change(0)}
     >
       <div role="group" aria-label="UI scale" className="flex items-center gap-2">
@@ -225,8 +226,9 @@ export function AppearancePage() {
             <>
               <Group
                 title="Theme"
+                intro="Select a palette or make your own."
                 action={
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {hasShell() && (
                       <Action size="sm" onClick={() => revealPath(userDir)}>
                         Open folder
@@ -246,7 +248,7 @@ export function AppearancePage() {
                 <div
                   role="radiogroup"
                   aria-label="Theme"
-                  className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4 p-4"
+                  className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-4 p-4"
                 >
                   {themes.map((t) => (
                     <ThemeCard
@@ -265,8 +267,9 @@ export function AppearancePage() {
         },
         {
           title: "Text & scale",
+          headed: true,
           content: (
-            <Group>
+            <Group title="Text & scale" intro="See how messages look as you adjust the text.">
               <Row
                 title="Font"
                 reset={font !== SETTINGS_DEFAULTS.font ? () => setFont(SETTINGS_DEFAULTS.font) : undefined}
@@ -317,6 +320,7 @@ export function AppearancePage() {
         },
         {
           title: "Effects & layout",
+          preview: "Streaming text, transparency, and layout",
           content: (
             <Group>
               <Row
@@ -394,7 +398,7 @@ export function AppearancePage() {
         },
         {
           title: "Backgrounds",
-          headed: true,
+          preview: "Live and chat backgrounds",
           content: (
             <>
               <LiveBackgroundGroup />
@@ -404,12 +408,14 @@ export function AppearancePage() {
         },
       ]}
     >
-      <Group title="Mode">
+      <Group title="Mode" intro="System follows your computer’s light or dark setting.">
         <Row
+          stacked
           title="Light or dark"
           reset={mode !== SETTINGS_DEFAULTS.theme ? () => setTheme(SETTINGS_DEFAULTS.theme) : undefined}
         >
-          <Choice
+          <PreferenceChoice
+            kind="mode"
             label="Appearance"
             value={mode}
             onChange={setTheme}
@@ -439,7 +445,7 @@ function WebLayoutSetting() {
     <Row
       title="Web layout"
       reset={pref !== "auto" ? () => writeWebSurfacePreference(null) : undefined}
-      subtitle="Automatic uses the touch-first mobile view on phones and the full workspace on wider screens."
+      subtitle="Automatic shows the mobile view on phones and the full workspace on wider screens."
     >
       <Choice
         label="Web layout"

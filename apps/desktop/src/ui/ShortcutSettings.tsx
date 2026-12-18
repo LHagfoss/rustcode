@@ -22,7 +22,6 @@ import {
 } from "../lib/keys";
 import { resetShortcut, setShortcut, toast, useApp } from "../state/store";
 import { Search, X } from "./icons";
-import { Keyboard } from "./iconsExtra";
 import { cx, Kbd, noTextHelpers } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
 import { fieldClass, Group, HintTip, Row } from "./settingsKit";
@@ -70,33 +69,42 @@ export function ShortcutsPage() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [recording, stop]);
 
-  const remappable = APP_COMMANDS.filter((command) => command.remappable);
-  const fixed = APP_COMMANDS.filter((command) => !command.remappable);
-  const shown = filterShortcuts(remappable, filter);
+  const landing = useApp((s) => s.settingsLanding);
+  useEffect(() => {
+    if (landing?.section === "keyboard") setFilter("");
+  }, [landing]);
+  const shown = filterShortcuts(
+    APP_COMMANDS.map((command) =>
+      command.remappable ? { ...command, binding: bindingOf(overrides, command.id) } : command,
+    ),
+    filter,
+  );
+  const fixed = shown.filter((command) => !command.remappable);
 
   return (
     <SettingsSubpages
       title="Keyboard"
-      pages={[
-        {
-          title: "While typing",
-          description: "Fixed shortcuts used in the message box and approval cards.",
-          icon: Keyboard,
-          summary: `${fixed.length} fixed`,
-          content: (
-            <Group
-              setting="While typing"
-              footer="The message box and approvals keep these; they cannot be changed."
-            >
-              {fixed.map((command) => (
-                <Row key={command.id} title={command.label}>
-                  <Kbd>{commandHint(command.binding, command)}</Kbd>
-                </Row>
-              ))}
-            </Group>
-          ),
-        },
-      ]}
+      pages={
+        fixed.length
+          ? [
+              {
+                title: "While typing",
+                preview: filter.trim()
+                  ? undefined
+                  : `${fixed.length} fixed shortcuts for messages and approvals`,
+                content: (
+                  <Group setting="While typing">
+                    {fixed.map((command) => (
+                      <Row key={command.id} title={command.label}>
+                        <Kbd>{commandHint(command.binding, command)}</Kbd>
+                      </Row>
+                    ))}
+                  </Group>
+                ),
+              },
+            ]
+          : []
+      }
     >
       <div className="sticky top-12 z-1 mb-2 flex items-center gap-2 bg-bg py-2">
         <label className={cx(fieldClass, "flex flex-1 items-center gap-2 focus-within:bg-fill-strong")}>
@@ -121,8 +129,10 @@ export function ShortcutsPage() {
           )}
         </label>
       </div>
-      <p className="mb-6 flex max-w-[70ch] items-start gap-1 px-4 text-caption text-fg-muted">
-        <span>Click a key to change it, then press the new combination. Esc leaves it as it was.</span>
+      <p className="mb-6 flex max-w-[70ch] items-start gap-1 px-4 text-callout text-fg-muted">
+        <span>
+          Select a shortcut and press new keys. Esc cancels. Shortcuts under While typing are fixed.
+        </span>
         <HintTip label="changing a key">
           A shortcut needs a modifier unless it is a function key or one of the thread list's marking keys. A
           key another command answers moves here, and that command is left with none.
@@ -134,7 +144,7 @@ export function ShortcutsPage() {
         </Group>
       )}
       {REMAPPABLE_GROUPS.map((group) => {
-        const items = shown.filter((command) => command.group === group);
+        const items = shown.filter((command) => command.remappable && command.group === group);
         if (!items.length) return null;
         return (
           <Group key={group} title={group}>
