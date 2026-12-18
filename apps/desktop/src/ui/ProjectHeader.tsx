@@ -72,6 +72,7 @@ export function ProjectHeader({
   hidden,
   onToggle,
   onNew,
+  menu,
   hiddenHere = false,
   onHide,
   dragging = false,
@@ -84,6 +85,7 @@ export function ProjectHeader({
   hidden?: HiddenKind;
   onToggle: () => void;
   onNew?: () => void;
+  menu?: React.ReactNode;
   /** The folder is hidden on this computer and drawn only because "Show hidden" is on. */
   hiddenHere?: boolean;
   /** Hide the folder on this computer (true) or show it again (false), from its context menu. */
@@ -97,64 +99,67 @@ export function ProjectHeader({
       data-glide-row={dragging ? undefined : ""}
       data-glide-current={!open && containsCurrent && !dragging ? "" : undefined}
     >
-      <button
-        type="button"
-        onClick={onToggle}
-        data-project-handle
-        aria-expanded={open}
-        aria-description={!open && containsCurrent ? "Contains the open thread" : undefined}
-        className={cx(
-          "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-medium text-body text-fg",
-          SIDEBAR_ROW_RADIUS,
-        )}
-      >
-        <span className={SIDEBAR_MARK_COLUMN}>
-          {onHide ? <ProjectMark name={label} size={14} radius="rounded-inline" /> : <Folder size={16} />}
-        </span>
-        <span className={cx("flex min-w-0 flex-1 items-center gap-1.5", open && onNew && "pr-6")}>
-          <span dir="auto" className="min-w-0 truncate">
-            {label}
+      <div className="relative flex h-full min-w-0 flex-1 items-center">
+        <button
+          type="button"
+          onClick={onToggle}
+          data-project-handle
+          aria-expanded={open}
+          aria-description={!open && containsCurrent ? "Contains the open thread" : undefined}
+          className={cx(
+            "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-medium text-body text-fg",
+            SIDEBAR_ROW_RADIUS,
+          )}
+        >
+          <span className={SIDEBAR_MARK_COLUMN}>
+            {onHide ? <ProjectMark name={label} size={14} radius="rounded-inline" /> : <Folder size={16} />}
           </span>
-          {pullCount > 0 && (
+          <span className={cx("flex min-w-0 flex-1 items-center gap-1.5", open && onNew && "pr-6")}>
+            <span dir="auto" className="min-w-0 truncate">
+              {label}
+            </span>
+            {pullCount > 0 && (
+              <span
+                role="img"
+                aria-label={`${pullCount} open pull ${pullCount === 1 ? "request" : "requests"}`}
+                className="flex h-4 shrink-0 items-center gap-0.5 rounded-full bg-fill-subtle px-1 font-normal text-caption text-fg-muted tabular-nums"
+              >
+                <GitPullRequest size={12} />
+                {pullCount}
+              </span>
+            )}
+          </span>
+          {!open && (
             <span
-              role="img"
-              aria-label={`${pullCount} open pull ${pullCount === 1 ? "request" : "requests"}`}
-              className="flex h-4 shrink-0 items-center gap-0.5 rounded-full bg-fill-subtle px-1 font-normal text-caption text-fg-muted tabular-nums"
+              className={cx(
+                "flex shrink-0 items-center gap-1.5",
+                onNew && "group-hover/p:invisible group-focus-within/p:invisible",
+              )}
             >
-              <GitPullRequest size={12} />
-              {pullCount}
+              <HiddenDot kind={hidden} />
+              <RollingNumber value={count} className="font-normal text-fg-muted text-sub tabular-nums" />
             </span>
           )}
-        </span>
-        {!open && (
-          <span
+          <ChevronDown
+            size={12}
             className={cx(
-              "flex shrink-0 items-center gap-1.5",
-              onNew && "group-hover/p:invisible group-focus-within/p:invisible",
+              "shrink-0 text-fg-muted transition-transform duration-200 ease-snappy",
+              !open && "-rotate-90",
             )}
+          />
+        </button>
+        {onNew && (
+          <span
+            data-row-actions
+            className="absolute right-7 hidden group-hover/p:flex group-focus-within/p:flex"
           >
-            <HiddenDot kind={hidden} />
-            <RollingNumber value={count} className="font-normal text-fg-muted text-sub tabular-nums" />
+            <RowAction label={`New thread in ${label}`} onClick={onNew}>
+              <Plus size={14} />
+            </RowAction>
           </span>
         )}
-        <ChevronDown
-          size={12}
-          className={cx(
-            "shrink-0 text-fg-muted transition-transform duration-200 ease-snappy",
-            !open && "-rotate-90",
-          )}
-        />
-      </button>
-      {onNew && (
-        <span
-          data-row-actions
-          className="absolute right-7 hidden group-hover/p:flex group-focus-within/p:flex"
-        >
-          <RowAction label={`New thread in ${label}`} onClick={onNew}>
-            <Plus size={14} />
-          </RowAction>
-        </span>
-      )}
+      </div>
+      {menu}
     </div>
   );
   if (!onHide) return header;
