@@ -1260,7 +1260,7 @@ export function Sidebar() {
               style={{ maskImage: fade, WebkitMaskImage: fade }}
             >
               <div className="relative flex min-h-full flex-col">
-                <GlideHighlight clip radius={SIDEBAR_ROW_RADIUS} />
+                <GlideHighlight clip radius={SIDEBAR_ROW_RADIUS} currentFill="bg-accent/12" />
                 {scope.otherProjects && <ProjectScope />}
                 {listing && <ThreadRowsSkeleton compact={compact} />}
                 {search.results && (

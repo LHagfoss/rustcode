@@ -45,6 +45,7 @@ import {
   Folder,
   GitBranch,
   Paperclip,
+  Plus,
   Shield,
   ShieldCheck,
   ShieldOff,
@@ -330,9 +331,12 @@ export function PlusMenu({
         <button
           type="button"
           aria-label="Attach and more"
-          className="flex size-8 shrink-0 rc-icon-button data-[state=open]:bg-fill data-[state=open]:text-fg"
+          className="group flex size-8 shrink-0 rc-icon-button bg-fill data-[state=open]:bg-accent/12 data-[state=open]:text-accent"
         >
-          <Paperclip size={16} />
+          <Plus
+            size={18}
+            className="transition-transform duration-150 ease-out group-data-[state=open]:rotate-45 motion-reduce:transition-none"
+          />
         </button>
       }
     >

@@ -231,7 +231,7 @@ export const UserRow = memo(function UserRow({
         className={cx(
           // A card a step off the pane, not a fill that moves with the text colour. Messages sent
           // one after another soften the corners they share, so they read as one run.
-          "relative max-w-full selectable rounded-block bg-message px-4 py-3 leading-chat",
+          "relative max-w-full selectable rounded-block bg-message px-4 py-3 leading-chat shadow-1",
           // A message after another softens its top-right corner; one before another softens its bottom-right.
           after && "rounded-tr-md",
           before && "rounded-br-md",
@@ -471,7 +471,7 @@ export const ThoughtRow = memo(function ThoughtRow({ item, live }: { item: Item<
           onClick={() => setOpen(!open)}
           className="-mx-1.5 flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-chip px-1.5 text-left leading-chat text-fg-muted hover:bg-fill-subtle hover:text-fg"
         >
-          <span className="flex w-6 shrink-0 justify-center">
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-xs bg-fill-subtle">
             <Brain size={16} className={live ? "rc-icon-pulse text-accent" : "text-fg-muted"} />
           </span>
           {live ? <WaveWord word="Thinking" /> : <span className="shrink-0">{label}</span>}
@@ -769,7 +769,7 @@ export const ToolRow = memo(function ToolRow({
           onClick={() => setOpen(!open)}
           className="-mx-1.5 flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-chip px-1.5 text-left leading-chat hover:bg-fill-subtle"
         >
-          <span className="flex w-6 shrink-0 justify-center">
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-xs bg-fill-subtle">
             {running ? (
               row.server && !targets[0] ? (
                 <McpServerMark server={row.server} className="rc-icon-pulse" />
@@ -1247,12 +1247,14 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       aria-expanded={fold.open}
       onClick={() => onToggle(fold.key)}
       className={cx(
-        "group flex w-full items-center gap-1.5 pt-1 text-left text-callout leading-chat-sub text-fg-muted hover:text-fg",
+        "group flex w-full items-center gap-1.5 pt-1 text-left text-callout leading-chat-sub text-fg-muted hover:text-fg aria-expanded:text-accent",
         rule && "after:ml-1 after:h-px after:flex-1 after:bg-border",
       )}
     >
       {fold.stopped && <SquareStop size={12} className="shrink-0" aria-hidden />}
-      <span className="shrink-0 font-medium tabular">{foldLabel(fold, formatDuration)}</span>
+      <span className="shrink-0 rounded-md bg-fill-subtle px-2 py-1 font-medium tabular">
+        {foldLabel(fold, formatDuration)}
+      </span>
       {fold.summary && <span className="min-w-0 truncate text-fg-muted">· {fold.summary}</span>}
       {!fold.answered && fold.time !== undefined && (
         <span className="shrink-0 text-caption text-fg-muted tabular">· {messageTime(fold.time)}</span>
@@ -1294,7 +1296,7 @@ export const ToolGroupRow = memo(function ToolGroupRow({
         data-kind={group.kind}
         className="group -mx-1.5 flex min-h-6 w-[calc(100%+0.75rem)] items-center gap-1.5 rounded-chip px-1.5 text-left leading-chat hover:bg-fill-subtle"
       >
-        <span className="flex w-6 shrink-0 justify-center">
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-xs bg-fill-subtle">
           {(() => {
             const Icon = (group.kind && KIND_ICON[group.kind]) || Layers;
             return <Icon size={16} className="text-fg-muted group-hover:text-fg" />;

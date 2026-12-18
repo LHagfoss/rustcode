@@ -10,6 +10,7 @@
  * height holds and say how many more there are at the end of their label row.
  */
 
+import "./DashboardMotion.css";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { PullRequest, UsageRow } from "../acp/rustcode";
 import { parseUsageReport, pullErrorTitle } from "../acp/rustcode";

@@ -18,7 +18,7 @@ import {
   Zap,
 } from "./icons";
 import { NEW_THREAD_PROMPT_COUNT, pickStarterPrompts, type StarterPromptIcon } from "./newThreadPrompts";
-import { cx, Pill } from "./primitives";
+import { cx } from "./primitives";
 
 const PROMPT_ICONS: Record<StarterPromptIcon, LucideIcon> = {
   chart: ChartColumn,
@@ -70,30 +70,29 @@ export function NewThreadSuggestions({ project, banner }: { project: string | nu
   return (
     <section
       aria-label="Prompt suggestions"
-      className={cx("flex flex-col items-center gap-2 pt-3", banner && "rc-heading-over-image")}
+      className={cx(
+        "@container flex w-full flex-col items-center gap-2 pt-3",
+        banner && "rc-heading-over-image",
+      )}
     >
-      <div className="flex flex-wrap items-center justify-center gap-2">
+      <div className="grid w-full grid-cols-1 gap-2 @lg:grid-cols-3">
         {prompts.map((item) => {
           const Icon = PROMPT_ICONS[item.icon];
           return (
-            <Pill
+            <button
+              type="button"
               key={item.id}
-              size="lg"
-              quiet
               onClick={() => applyStarterPrompt(item.prompt)}
               className={cx(
-                "group max-w-full gap-2 px-3 text-left font-normal",
+                "group flex min-w-0 items-center gap-2 rounded-lg @lg:flex-col @lg:items-start border border-border px-3 py-3 text-left text-callout font-medium hover:border-border-strong",
                 banner
                   ? "rc-text-over-image-small bg-surface/75 text-fg enabled:hover:bg-surface/90"
-                  : "bg-fill-subtle",
+                  : "bg-surface/75 text-fg-muted hover:bg-surface-2 hover:text-fg",
               )}
             >
-              <Icon
-                size={14}
-                className={cx("shrink-0", banner ? "text-fg" : "text-fg-faint group-hover:text-fg")}
-              />
-              <span className="truncate">{item.label}</span>
-            </Pill>
+              <Icon size={18} className={cx("shrink-0", banner ? "text-fg" : "text-accent")} />
+              <span className="leading-5">{item.label}</span>
+            </button>
           );
         })}
       </div>

@@ -545,7 +545,7 @@ function NewThreadHeading({ project, banner }: { project: string | null; banner:
               <button
                 type="button"
                 onClick={() => void chooseFolder(false)}
-                className="-mx-1 inline-block max-w-full truncate rounded-full px-1 align-bottom text-fg hover:bg-fill"
+                className="-mx-1 inline-block max-w-full truncate rounded-full px-1 align-bottom text-accent hover:bg-accent/12"
               >
                 {projectName(project)}
                 <span className="sr-only"> (change folder)</span>

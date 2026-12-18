@@ -220,7 +220,7 @@ export function Group({
         <fieldset
           disabled={disabled}
           className={cx(
-            "rule-rows m-0 min-w-0 overflow-hidden rounded-xl bg-surface p-0",
+            "rule-rows m-0 min-w-0 overflow-hidden rounded-xl bg-surface p-0 shadow-1",
             disabled && "opacity-60",
           )}
         >
@@ -848,7 +848,7 @@ export function Loading({ error, onRetry }: { error: string | null; onRetry?: ()
     // Where the page's list will be: a group card of rows, title and subtitle each.
     <section className="mb-6" role="status" aria-label="Loading">
       <Skeleton className="mx-3 mb-3 h-3 w-24 sm:mx-4" />
-      <div className="rule-rows overflow-hidden rounded-xl bg-surface">
+      <div className="rule-rows overflow-hidden rounded-xl bg-surface shadow-1">
         {[46, 62, 38, 54].map((w, i) => (
           <div key={i} className="flex min-h-12 items-center gap-4 px-4 py-3">
             <div className="flex flex-1 flex-col gap-1.5">
