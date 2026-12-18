@@ -79,7 +79,7 @@ import {
 } from "./store";
 import { emptyThread, finishLoad, isRunning, localId, rejoinTurn, type ThreadState } from "./thread";
 import { renameThread } from "./threadActions";
-import { fileThreads, readFolders, saveFolders } from "./threadFolders";
+import { awaitFolderMatch, fileThreads, readFolders, saveFolders } from "./threadFolders";
 import { LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import { patchKeptUnlisted } from "./threadListGuards";
 import { clearFinished } from "./threadNotices";
@@ -1249,6 +1249,7 @@ async function startSetup(setup: PendingSetup, s = get()): Promise<string | null
     return null;
   }
   if (setup.folderKey) saveFolders(fileThreads(readFolders(), setup.folderKey, [id]));
+  else awaitFolderMatch(id, setup.title);
   const pendingMode = s.newThreadPermissionMode;
   if (pendingMode) {
     setPermissionMode(id, pendingMode);

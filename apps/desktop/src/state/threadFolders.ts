@@ -147,3 +147,11 @@ export function moveGroup(folders: Folder[], visible: readonly string[], key: st
   }
   return reorder([...byKey.keys()], keys, key, position).map((k) => byKey.get(k)!);
 }
+
+export const awaitingTitle = new Map<string, string>();
+
+export function awaitFolderMatch(id: string, preview: string) {
+  if (readPref(PREF.groupByProject, false) || !readFolders().some((f) => f.key !== "unassigned")) return;
+  if (awaitingTitle.size >= 256) awaitingTitle.delete(awaitingTitle.keys().next().value!);
+  awaitingTitle.set(id, preview);
+}
