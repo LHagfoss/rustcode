@@ -243,6 +243,17 @@ test("formats Markdown as it is typed and keeps the draft's source", async ({ pa
   await expect.poll(() => draftOf(field)).toBe("# Plan for **today**\n- [x] first\n- [ ] second");
 });
 
+test("moves Home and End outside hidden Markdown markers", async ({ page }) => {
+  const field = composer(page);
+  await expect(field).toHaveAttribute("contenteditable", "true");
+  await field.pressSequentially("`code` and **bold**");
+  await field.press("Home");
+  await field.press("X");
+  await field.press("End");
+  await field.press("Y");
+  await expect.poll(() => draftOf(field)).toBe("X`code` and **bold**Y");
+});
+
 function pasteText(page: Page, text: string) {
   return page.evaluate((text) => {
     const editor = document.activeElement;
