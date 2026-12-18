@@ -135,6 +135,8 @@ describe("paginated replay fetching", () => {
     const thread = threadFromReplay("vps/t1", replay, row("t1", 1));
     expect(thread?.title).toBe("Long thread");
     expect(thread?.items.map((item) => item.kind)).toEqual(["user", "assistant"]);
+    calls.length = 0;
+    await expect(fetchReplay(connection, "t1", 1)).rejects.toThrow("page limit");
   });
 
   test("stops when nextCursor does not advance", async () => {

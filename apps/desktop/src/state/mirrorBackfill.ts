@@ -106,6 +106,7 @@ export async function fetchReplay(
     updates.push(...body.updates);
     const next = num(body.nextCursor);
     if (next === undefined || !Number.isInteger(next) || next <= (cursor ?? 0)) break;
+    if (page + 1 === maxPages) throw new Error("Thread replay exceeded the page limit.");
     cursor = next;
   }
   if (!meta) return null;
