@@ -1,6 +1,6 @@
 [package]
 name = "rustcode-computer"
-version = "1.71.12"
+version = "1.71.13"
 edition = "2024"
 license = "Apache-2.0"
 
