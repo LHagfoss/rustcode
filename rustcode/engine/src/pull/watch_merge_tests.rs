@@ -5,7 +5,13 @@ fn merge_claims_are_shared_across_paths_and_recipients() {
         let store = WatchStore::new(dir.path());
         let now = chrono::Utc::now().timestamp();
         let mut watch = linked(&store, "s", "/r", now);
-        let merged = view("merged", "new-head", json!([]), "UNKNOWN", json!([]));
+        let merged = view(
+            "merged",
+            "new-head",
+            json!([check("test", "SUCCESS")]),
+            "UNKNOWN",
+            json!([]),
+        );
         watch.apply(&merged, now + 1);
         store.put(&watch).unwrap();
         if merge_first {
@@ -18,6 +24,10 @@ fn merge_claims_are_shared_across_paths_and_recipients() {
                 .filter(|event| event.message == "Merged")
                 .count(),
             usize::from(!merge_first)
+        );
+        assert_eq!(
+            events.iter().any(|event| event.kind == "checks_passed"),
+            !merge_first
         );
         assert!(store.claim_merge("s", "o/r", 7).unwrap());
         assert!(store.take("s", 7).unwrap().unwrap().1.is_empty());
