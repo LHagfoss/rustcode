@@ -60,7 +60,7 @@ interface Press {
   homeZone: string | null;
   /** Another project's group the pointer is over: the drop moves the thread there. */
   zone?: HTMLElement;
-  mark?: HTMLElement;
+
   slot?: number;
   lastX: number;
   /** The pointer's last height, for the edge scroll that moves the list without a pointer move. */
@@ -199,30 +199,37 @@ export function useThreadDrag({
     const setZone = (p: Press, zone: HTMLElement | undefined) => {
       if (p.zone !== zone) {
         p.zone?.removeAttribute(DROP_INTO_ATTR);
-        if (p.zone?.dataset.projectId === "unassigned" || zone?.dataset.projectId === "unassigned") {
-          opts.current.list.current?.parentElement
-            ?.querySelector('[data-project-id="drop-loose"]')
-            ?.toggleAttribute(DROP_INTO_ATTR, zone?.dataset.projectId === "unassigned");
-        }
         p.zone = zone;
         zone?.setAttribute(DROP_INTO_ATTR, "");
       }
-      if (p.mark) p.mark.style.boxShadow = "";
-      p.mark = undefined;
+      const listEl = opts.current.list.current;
+      const panel = listEl?.parentElement;
+      const preview = panel?.querySelector<HTMLElement>("[data-drop-preview]");
       p.slot = 0;
-      if (!zone) return;
-      const container = zone.dataset.projectId === "unassigned" ? (opts.current.list.current ?? zone) : zone;
-      const rows = Array.from(container.querySelectorAll<HTMLElement>("[data-row-id]")).filter((row) => {
-        const home = opts.current.homeOf(row.dataset.rowId!);
-        return home?.key.endsWith(`:${zone.dataset.projectId}`);
-      });
-      const slot = insertIndex(
-        rows.map((row) => row.getBoundingClientRect()),
-        p.lastY,
-      );
-      p.slot = slot;
-      p.mark = rows[slot] ?? rows.at(-1);
-      if (p.mark) p.mark.style.boxShadow = `inset 0 ${slot === rows.length ? -2 : 2}px var(--rc-accent)`;
+      if (!zone || zone.dataset.projectId?.startsWith("drop-")) {
+        if (preview) preview.hidden = true;
+        return;
+      }
+      const loose = zone.dataset.projectId === "unassigned";
+      const container = loose ? (listEl ?? zone) : zone;
+      const rects = Array.from(container.querySelectorAll<HTMLElement>("[data-row-id]"))
+        .filter((row) => opts.current.homeOf(row.dataset.rowId!)?.key.endsWith(`:${zone.dataset.projectId}`))
+        .map((row) => row.getBoundingClientRect());
+      p.slot = insertIndex(rects, p.lastY);
+      if (!panel || !preview) return;
+      const edge = rects[p.slot]?.top ?? rects.at(-1)?.bottom;
+      if (edge === undefined && !loose) {
+        preview.hidden = true;
+        return;
+      }
+      const bounds = zone.getBoundingClientRect();
+      const parent = panel.getBoundingClientRect();
+      const anchor = edge ?? bounds.top + bounds.height / 2;
+      preview.style.left = `${bounds.left - parent.left + 4}px`;
+      preview.style.right = `${parent.right - bounds.right + 4}px`;
+      preview.style.top = `${anchor - parent.top}px`;
+      preview.textContent = loose ? "Keep loose here" : "Drop here";
+      preview.hidden = false;
     };
 
     /** Over another project the rows close up again: the drop moves, it does not arrange. */
@@ -255,7 +262,7 @@ export function useThreadDrag({
     const edgeScroll = (p: Press) => {
       p.frame = undefined;
       const listEl = opts.current.list.current;
-      if (!listEl || press.current !== p) return;
+      if (!listEl || press.current !== p || p.zone?.dataset.projectId?.startsWith("drop-")) return;
       const box = listEl.getBoundingClientRect();
       if (p.lastX < box.left || p.lastX > box.right) return;
       const above = box.top + EDGE - p.lastY;
