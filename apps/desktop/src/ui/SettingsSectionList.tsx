@@ -31,17 +31,17 @@ export function SettingsSectionList({
   onOpen: (id: SettingsSection) => void;
 }) {
   return (
-    <div className="relative flex flex-col gap-2">
+    <div className="relative flex flex-col gap-3">
       <GlideHighlight
         radius="rounded-md"
         hoverFill="bg-fill-subtle"
-        currentFill="bg-accent/20"
+        currentFill="bg-fill-strong"
         currentTestId="settings-nav-highlight"
       />
       {groups.map((group) => (
         <div key={group.heading ?? group.pages[0]?.id} className="flex flex-col">
           {group.heading && (
-            <div className="px-2 py-1 font-semibold text-sub text-fg-muted">{group.heading}</div>
+            <div className="px-3 py-1 font-semibold text-callout text-fg-muted">{group.heading}</div>
           )}
           {group.pages.map((s) => {
             const current = s.id === section;
@@ -56,7 +56,7 @@ export function SettingsSectionList({
                   aria-description={attention[s.id]}
                   onClick={() => onOpen(s.id)}
                   className={cx(
-                    "group/nav relative flex h-8 items-center gap-2 rounded-md px-2 text-left text-body",
+                    "group/nav relative flex h-9 items-center gap-3 rounded-md px-3 text-left text-body",
                     current ? "font-semibold text-fg" : "text-fg/90 hover:text-fg",
                   )}
                 >
@@ -64,10 +64,10 @@ export function SettingsSectionList({
                     aria-hidden
                     className={cx(
                       "relative z-10 flex size-5 shrink-0 items-center justify-center",
-                      current ? "text-accent" : "text-fg-muted group-hover/nav:text-fg",
+                      current ? "text-fg" : "text-fg-muted group-hover/nav:text-fg",
                     )}
                   >
-                    <s.icon size={16} strokeWidth={1.8} />
+                    <s.icon size={18} strokeWidth={1.8} />
                   </span>
                   <span className="relative z-10 min-w-0 flex-1 truncate">{s.label}</span>
                   {attention[s.id] && (
