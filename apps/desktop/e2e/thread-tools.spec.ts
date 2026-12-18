@@ -106,22 +106,25 @@ test("groups selected threads, inserts at the drop position and moves the group 
   await expect(third).toBeVisible();
   await heading.click();
   await expect(rows).toHaveCount(3);
-  const actions = page.getByRole("button", { name: "Group actions for Launch" });
-  await actions.click();
+  const openActions = async (label: string) => {
+    await page.locator("[data-project-handle]").filter({ hasText: label }).hover();
+    await page.getByRole("button", { name: `Group actions for ${label}` }).click();
+  };
+  await openActions("Launch");
   await page.getByRole("menuitem", { name: "Pin group" }).click();
   await expect(group.locator("[data-row-id]")).toHaveCount(3);
-  await actions.click();
+  await openActions("Launch");
   await page.getByRole("menuitem", { name: "Unpin group" }).click();
   await third.dragTo(page.locator('[data-project-id="unassigned"]'), { targetPosition: { x: 50, y: 15 } });
   await expect(rows).toHaveCount(2);
   await expect(
     page.locator('[data-project-id="unassigned"]').getByText("Give the settings panel a search field"),
   ).toBeVisible();
-  await actions.click();
+  await openActions("Launch");
   await page.getByRole("menuitem", { name: "Rename group…" }).click();
   await field.fill("Flight");
   await field.press("Enter");
-  await page.getByRole("button", { name: "Group actions for Flight" }).click();
+  await openActions("Flight");
   await page.getByRole("menuitem", { name: "Ungroup threads" }).click();
   await expect(page.locator('[data-project-id^="folder-"]')).toHaveCount(0);
   await expect(third).toBeVisible();
