@@ -1154,7 +1154,7 @@
       }
 
       @media (hover: hover) and (pointer: fine) {
-        &:hover {
+        &:hover:not([role="log"] *) {
           scale: var(--rc-lift);
         }
       }
