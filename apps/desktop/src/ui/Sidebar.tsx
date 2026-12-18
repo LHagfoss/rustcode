@@ -83,7 +83,6 @@ import {
   selectThread,
   setPinned,
   settleThreads,
-  startNewThread,
   statusOf,
   threadSeenAt,
   toast,
@@ -98,6 +97,7 @@ import { rememberSidebarOrder } from "../state/threadActions";
 import { groupSections, useFolders } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { projectMovingFolders, useMovingMachineFolders } from "../state/threadMoveMachine";
+import { startNewThread, startNewThreadFromContext } from "../state/threadOpen";
 import { useVisibility } from "../state/threadVisibility";
 import {
   listedSinceOf,
@@ -1333,7 +1333,11 @@ export function Sidebar() {
                                     );
                                   }
                                   const projectOpen = isOpen(`project:${p.key}`);
-                                  const onNew = p.project ? () => startNewThread(p.project) : undefined;
+                                  const onNew = custom
+                                    ? () => startNewThreadFromContext(p.key)
+                                    : p.project
+                                      ? () => startNewThread(p.project)
+                                      : undefined;
                                   return (
                                     <div
                                       key={p.key}

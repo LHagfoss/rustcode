@@ -27,6 +27,7 @@ export interface PendingSetup {
   cwd: string;
   /** The computer it runs on (`state/threadKeys.ts`): omitted is this one. */
   host?: string;
+  folderKey?: string;
   /** The harness `session/new` will start, shown on the optimistic row before the session exists. */
   harness?: string;
   /** The model `session/new` will start on, shown on the optimistic row before the session exists. */

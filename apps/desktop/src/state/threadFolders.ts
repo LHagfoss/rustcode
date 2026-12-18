@@ -62,18 +62,6 @@ export function changeFolder(action: string, name: string, ids: string[] = [], p
   writePref(PREF.groupByProject, false);
 }
 
-export function renameGroup(key: string, name: string) {
-  const folders = readFolders();
-  const label = name.trim();
-  if (
-    !label ||
-    label.length > 80 ||
-    folders.some((f) => f.key !== key && f.label.toLowerCase() === label.toLowerCase())
-  )
-    return "Choose a unique folder name of 1–80 characters.";
-  saveFolders(folders.map((f) => (f.key === key ? { ...f, label } : f)));
-}
-
 function inlineFolders(
   groups: ProjectGroup[],
   threads: SessionSummary[],
@@ -110,18 +98,15 @@ export function groupSections(
   manual: boolean,
 ) {
   const pins = new Set(pinned.map((t) => t.id));
-  const pinGroups = new Set(
-    folders.filter((f) => f.key !== "unassigned" && f.ids.some((id) => pins.has(id))).map((f) => f.key),
-  );
-  const carried = new Set(folders.filter((f) => pinGroups.has(f.key)).flatMap((f) => f.ids));
+  const pinnedFolders = folders.filter((f) => f.key !== "unassigned" && f.ids.some((id) => pins.has(id)));
+  const carried = new Set(pinnedFolders.flatMap((f) => f.ids));
   const members = active.filter((t) => carried.has(t.id));
   const threads = active.filter((t) => !carried.has(t.id));
   const pinnedItems = [...pinned, ...members];
-  const pinnedFolders = folders.filter((f) => pinGroups.has(f.key));
   const pinnedRows = folderGroups(pinnedFolders, pinnedItems);
   pinnedRows[pinnedRows.length - 1]!.key = "loose-pinned";
   const activeRows = folderGroups(
-    folders.filter((f) => !pinGroups.has(f.key)),
+    folders.filter((f) => !pinnedFolders.includes(f)),
     threads,
     manual,
   );
