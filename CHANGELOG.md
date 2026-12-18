@@ -1,3 +1,17 @@
+## [v1.71.13](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.13) - 2026-12-18
+
+### Features
+- Chat shows commands and output by default. Switch to Compact or Hidden in Settings › Chat › Activity detail. (#5469, #5470)
+- Images returned by tools appear under the relevant step and survive a reload. (#5471)
+- Paired threads appear by default. The sidebar groups unfiled threads by project. Shift-click to keep multiple projects open. (#5452, #5454)
+- Preview where a dragged thread will land or drop it on Keep loose to remove it from a group. (#5457, #5460)
+- Preview layouts in Settings and expand advanced options as needed. (#5466)
+- Smart UI shows answers above charts. (#5462)
+
+### Fixes
+- Job scheduling continues after a task panics. (#5455)
+- The composer gradient stays in place during fast scrolling. (#5464)
+- Mac desktop control restores focus more reliably, reduces repeated Full access prompts and rejects clicks after a window title change. Desktop tools warn before reaching the action limit. (#5465, #5468)
 ## [v1.71.12](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.12) - 2026-12-18
 
 ### Features
