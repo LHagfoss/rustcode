@@ -3,6 +3,7 @@ import { composerField } from "../lib/composerField";
 import { setShowNewThreadPrompts } from "../state/settingsActions";
 import { setDraft, toast } from "../state/store";
 import {
+  ArrowUpRight,
   ChartColumn,
   Clock,
   Code,
@@ -84,13 +85,18 @@ export function NewThreadSuggestions({ project, banner }: { project: string | nu
               key={item.id}
               onClick={() => applyStarterPrompt(item.prompt)}
               className={cx(
-                "group flex min-w-0 items-center gap-2 rounded-lg @lg:flex-col @lg:items-start border border-border px-3 py-3 text-left text-callout font-medium hover:border-border-strong",
+                "rc-icon-action rc-prompt-card group relative flex min-w-0 items-center gap-2 rounded-lg @lg:flex-col @lg:items-start border border-border px-3 py-3 text-left text-callout font-medium hover:border-border-strong",
                 banner
                   ? "rc-text-over-image-small bg-surface/75 text-fg enabled:hover:bg-surface/90"
                   : "bg-surface/75 text-fg-muted hover:bg-surface-2 hover:text-fg",
               )}
             >
               <Icon size={18} className={cx("shrink-0", banner ? "text-fg" : "text-accent")} />
+              <ArrowUpRight
+                aria-hidden
+                size={16}
+                className="rc-prompt-arrow absolute right-3 top-3 hidden opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 @lg:block"
+              />
               <span className="leading-5">{item.label}</span>
             </button>
           );

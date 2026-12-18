@@ -94,6 +94,25 @@ afterAll(() => {
 });
 
 describe("settings search landings", () => {
+  test("long pages link to their sections and show selectable layout previews", async () => {
+    for (const section of ["general", "appearance"] as const) {
+      const html = await pageHtml(section);
+      const nav = html.match(/<nav aria-label="On this page".*?<\/nav>/s)?.[0];
+      expect(nav).toBeDefined();
+      for (const [, title] of html.matchAll(/data-settings-subpage="([^"]+)"/g)) {
+        expect(nav).toContain(title!);
+      }
+    }
+    for (const section of ["appearance", "chat"] as const) {
+      const html = await pageHtml(section);
+      const group = html.match(
+        /<div role="radiogroup" aria-label="(?:Appearance|Chat width)".*?<\/div>/s,
+      )?.[0];
+      expect(group?.match(/type="radio"/g)).toHaveLength(3);
+      expect(group?.match(/checked=""/g)).toHaveLength(1);
+    }
+  });
+
   test("every entry lands on a row its page or subpage draws, or on its declared fallback", async () => {
     const missing: string[] = [];
     for (const entry of SETTINGS_INDEX) {

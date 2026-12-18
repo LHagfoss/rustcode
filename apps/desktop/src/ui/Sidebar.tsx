@@ -1206,8 +1206,16 @@ export function Sidebar() {
             >
               <PanelLeft size={18} />
             </ClusterButton>
-            {!mac && <div data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />}
           </div>
+          {settingsOpen && (
+            <span
+              data-tauri-drag-region
+              className={cx("truncate font-semibold text-title3", mac ? "order-first" : "ml-2")}
+            >
+              Settings
+            </span>
+          )}
+          {!mac && <div data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />}
         </TitlebarRow>
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div

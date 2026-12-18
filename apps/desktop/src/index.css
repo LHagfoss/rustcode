@@ -1208,25 +1208,6 @@
   transform-origin: var(--radix-popper-transform-origin);
 }
 
-@keyframes rc-whatsnew-timer {
-  from {
-    scale: 1 1;
-  }
-  to {
-    scale: 0 1;
-  }
-}
-
-.rc-whatsnew-timer {
-  animation: rc-whatsnew-timer linear forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rc-whatsnew-timer {
-    display: none;
-  }
-}
-
 /* Dialog overlays fade. */
 .rc-overlay[data-state="open"] {
   animation: rc-fade 160ms ease-out;

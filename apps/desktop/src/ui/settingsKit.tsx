@@ -77,7 +77,11 @@ export function SectionTitle({
   const Heading = minor ? "h3" : "h2";
   return (
     <div
-      className={cx("mb-2 flex flex-wrap items-center gap-2 px-4", minor ? "min-h-5" : "min-h-7", className)}
+      className={cx(
+        "rc-section-heading mb-2 flex flex-wrap items-center gap-2 px-4",
+        minor ? "min-h-5" : "min-h-7",
+        className,
+      )}
     >
       <Heading
         className={cx(
@@ -220,7 +224,7 @@ export function Group({
         <fieldset
           disabled={disabled}
           className={cx(
-            "rule-rows m-0 min-w-0 overflow-hidden rounded-xl bg-surface p-0 shadow-1",
+            "rc-setting-group rule-rows m-0 min-w-0 overflow-hidden rounded-xl bg-surface p-0 shadow-1",
             disabled && "opacity-60",
           )}
         >
@@ -494,7 +498,7 @@ export function Row({
   );
   return (
     <div
-      className={cx("@container group/row relative", className)}
+      className={cx("rc-setting-row @container group/row relative", className)}
       data-setting={typeof title === "string" ? title : undefined}
     >
       {badge && stacked && (

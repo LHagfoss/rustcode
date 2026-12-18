@@ -30,9 +30,10 @@ import {
 } from "../state/store";
 import { ChatBackgroundGroup } from "./ChatBackgroundGroup";
 import { HarnessIcon } from "./HarnessIcon";
-import { Check, Minus, Plus } from "./icons";
+import { Check, Layers, LayoutGrid, Minus, Plus, Rows3, SunMoon } from "./icons";
 import { LiveBackgroundGroup } from "./LiveBackgroundGroup";
 import { cx, noTextHelpers, Switch } from "./primitives";
+import { SettingsPreviewChoice } from "./SettingsPreviewChoice";
 import { SettingsSubpages } from "./SettingsSubpages";
 import { SidebarDensitySetting, SidebarToolbarSetting } from "./SidebarDensitySetting";
 import { RowLayout } from "./SidebarRowLayout";
@@ -75,17 +76,17 @@ function ThemeCard({ theme, active, onPick }: { theme: Theme; active: boolean; o
       role="radio"
       aria-checked={active}
       onClick={onPick}
-      className="group flex min-w-0 flex-col gap-1.5 text-left"
+      className="rc-theme-card group flex min-w-0 flex-col gap-1.5 text-left"
     >
       <span
         className={cx(
           "relative block overflow-hidden rounded-lg ring-1 ring-inset ring-fg/10",
-          active && "outline-2 outline-offset-2 outline-fg",
+          active && "outline-2 outline-offset-2 outline-accent",
         )}
       >
         <ThemePreview theme={theme} />
         {active && (
-          <span className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-fg text-bg">
+          <span className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-accent text-accent-fg">
             <Check size={10} strokeWidth={3} />
           </span>
         )}
@@ -220,6 +221,7 @@ export function AppearancePage() {
       pages={[
         {
           title: "Themes",
+          icon: SunMoon,
           headed: true,
           content: (
             <>
@@ -265,6 +267,7 @@ export function AppearancePage() {
         },
         {
           title: "Text & scale",
+          icon: Rows3,
           content: (
             <Group>
               <Row
@@ -317,6 +320,7 @@ export function AppearancePage() {
         },
         {
           title: "Effects & layout",
+          icon: LayoutGrid,
           content: (
             <Group>
               <Row
@@ -394,6 +398,7 @@ export function AppearancePage() {
         },
         {
           title: "Backgrounds",
+          icon: Layers,
           headed: true,
           content: (
             <>
@@ -407,9 +412,10 @@ export function AppearancePage() {
       <Group title="Mode">
         <Row
           title="Light or dark"
+          stacked
           reset={mode !== SETTINGS_DEFAULTS.theme ? () => setTheme(SETTINGS_DEFAULTS.theme) : undefined}
         >
-          <Choice
+          <SettingsPreviewChoice
             label="Appearance"
             value={mode}
             onChange={setTheme}

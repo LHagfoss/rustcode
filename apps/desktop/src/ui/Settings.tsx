@@ -8,6 +8,7 @@ import { DesktopControlGroup } from "./DesktopControlGroup";
 import { ProjectGenerators } from "./ProjectGenerators";
 import { ProjectMemory } from "./ProjectMemory";
 import { GeneralPage } from "./SettingsGeneral";
+import { SettingsPreviewChoice } from "./SettingsPreviewChoice";
 import { findSetting, focusSetting, LANDING_FRAMES, SettingsSubpages } from "./SettingsSubpages";
 import { TextGeneration } from "./TextGeneration";
 import { VoiceGroup } from "./VoiceGroup";
@@ -133,7 +134,6 @@ import { SETTINGS_INDEX, type SettingEntry, searchSettings, settingTarget } from
 import {
   Action,
   Chip,
-  Choice,
   Group,
   IconAction,
   Loading,
@@ -319,13 +319,14 @@ function ChatPage() {
       <Group title="Display">
         <Row
           title="Chat width"
+          stacked
           reset={
             chatWidth !== SETTINGS_DEFAULTS.chatWidth
               ? () => setChatWidth(SETTINGS_DEFAULTS.chatWidth)
               : undefined
           }
         >
-          <Choice<ChatWidth>
+          <SettingsPreviewChoice<ChatWidth>
             label="Chat width"
             value={chatWidth}
             onChange={setChatWidth}
@@ -1043,6 +1044,11 @@ export function SettingsPage() {
                   className="rc-settings-page-title mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 px-4"
                 >
                   {pageMeta?.back && <ParentCrumb back={pageMeta.back} hero active={!scrolled} />}
+                  {!pageMeta?.back && !machine && (
+                    <span className="rc-page-symbol" aria-hidden>
+                      <current.icon size={24} />
+                    </span>
+                  )}
                   <h1
                     tabIndex={-1}
                     className="min-w-0 truncate font-semibold text-fg text-title tracking-tight"
@@ -1057,8 +1063,10 @@ export function SettingsPage() {
                   <div className="ml-auto flex max-w-full items-center has-[.sr-only+div:empty]:hidden">
                     <PageActions slotRef={setTitleSlot} active={!scrolled} />
                   </div>
-                  {pageMeta?.description && (
-                    <p className="w-full text-callout text-fg-muted">{pageMeta.description}</p>
+                  {(pageMeta?.description || (!pageMeta?.back && !machine)) && (
+                    <p className="rc-page-description w-full text-body text-fg-muted">
+                      {pageMeta?.description ?? current.description}
+                    </p>
                   )}
                 </div>
                 <ConfigIssueNotice />

@@ -1,4 +1,4 @@
-import { type ComponentType, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { type ComponentType, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { isImeEvent } from "../lib/ime";
 import { useApp } from "../state/store";
 import { ResetRegion, SectionTitle } from "./settingsKit";
@@ -82,21 +82,41 @@ export function SettingsSubpages({
   const active =
     open && open.section === section && pages.some((page) => page.title === open.title) ? open.title : null;
   const root = useRef<HTMLDivElement>(null);
+  const jump = useCallback((title: string, focus = false) => {
+    if (!root.current) return;
+    const target = [...root.current.querySelectorAll<HTMLElement>("[data-settings-subpage]")].find(
+      (el) => el.dataset.settingsSubpage === title,
+    );
+    if (focus) target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "start" });
+  }, []);
 
   useLayoutEffect(() => {
-    if (!active || !root.current) return;
-    const node = [...root.current.querySelectorAll<HTMLElement>("[data-settings-subpage]")].find(
-      (el) => el.dataset.settingsSubpage === active,
-    );
-    node?.scrollIntoView({ block: "start" });
-  }, [active]);
+    if (active) jump(active);
+  }, [active, jump]);
 
   return (
     <div ref={root}>
       <ResetRegion active>
+        {pages.length > 2 && pages.every((page) => page.icon) && (
+          <nav aria-label="On this page" className="rc-settings-jumps">
+            {pages.map(({ title, icon: Icon }) => (
+              <button type="button" className="rc-icon-action" key={title} onClick={() => jump(title, true)}>
+                {Icon && <Icon size={14} />}
+                {title}
+              </button>
+            ))}
+          </nav>
+        )}
         {children}
         {pages.map((page) => (
-          <section key={page.title} data-settings-subpage={page.title} className="scroll-mt-5">
+          <section
+            key={page.title}
+            data-settings-subpage={page.title}
+            tabIndex={-1}
+            aria-label={page.title}
+            className="scroll-mt-16"
+          >
             {!page.headed && <SectionTitle title={page.title} />}
             {page.content}
           </section>

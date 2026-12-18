@@ -35,7 +35,7 @@ export function SettingsSectionList({
       <GlideHighlight
         radius="rounded-md"
         hoverFill="bg-fill-subtle"
-        currentFill="bg-accent/12"
+        currentFill="bg-fill"
         currentTestId="settings-nav-highlight"
       />
       {groups.map((group) => (
@@ -56,7 +56,7 @@ export function SettingsSectionList({
                   aria-description={attention[s.id]}
                   onClick={() => onOpen(s.id)}
                   className={cx(
-                    "group/nav relative flex h-9 items-center gap-2 rounded-md px-2 text-left text-body",
+                    "rc-icon-action rc-nav-item group/nav relative flex h-8 items-center gap-2 rounded-md px-2 text-left text-body",
                     current ? "font-semibold text-fg" : "text-fg/90 hover:text-fg",
                   )}
                 >
@@ -64,10 +64,10 @@ export function SettingsSectionList({
                     aria-hidden
                     className={cx(
                       "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-xs",
-                      current ? "bg-accent text-accent-fg" : "bg-fill text-fg-muted group-hover/nav:text-fg",
+                      current ? "text-fg" : "text-fg-muted group-hover/nav:text-fg",
                     )}
                   >
-                    <s.icon size={16} />
+                    <s.icon size={18} />
                   </span>
                   <span className="relative z-10 min-w-0 flex-1 truncate">{s.label}</span>
                   {attention[s.id] && (

@@ -5,7 +5,8 @@ import { SettingsGear, useSettingsControl } from "./MainHeader";
 import { Tooltip } from "./primitives";
 import { SidebarUpdateButton } from "./SidebarUpdateButton";
 
-const BUTTON = "flex h-8 items-center rounded-md bg-fill-subtle text-fg-muted hover:bg-fill hover:text-fg";
+const BUTTON =
+  "rc-icon-action flex h-8 items-center rounded-md bg-fill-subtle text-fg-muted hover:bg-fill hover:text-fg";
 
 function FooterButton({
   label,

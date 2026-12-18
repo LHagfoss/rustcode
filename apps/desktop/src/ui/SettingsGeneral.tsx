@@ -32,6 +32,7 @@ import {
   useApp,
 } from "../state/store";
 import { DiscordPresenceCard } from "./DiscordPresenceCard";
+import { AlarmClock, Laptop, Layers, MessageSquare, RefreshCw } from "./icons";
 import { Switch } from "./primitives";
 import { SchemeWarning } from "./SchemeWarning";
 import { STATUS_READ_MS } from "./SettingsAbout";
@@ -150,6 +151,7 @@ export function GeneralPage() {
         pages={[
           {
             title: "Thread recovery & automation",
+            icon: RefreshCw,
             content: (
               <Group>
                 <Row
@@ -216,6 +218,7 @@ export function GeneralPage() {
           },
           {
             title: "Context & cleanup",
+            icon: Layers,
             content: (
               <Group>
                 <Row
@@ -273,6 +276,7 @@ export function GeneralPage() {
           },
           {
             title: "Notifications",
+            icon: AlarmClock,
             content: (
               <Group>
                 <Row
@@ -379,6 +383,7 @@ export function GeneralPage() {
           },
           {
             title: "Chat recaps",
+            icon: MessageSquare,
             headed: true,
             content: (
               <Group>
@@ -414,6 +419,7 @@ export function GeneralPage() {
           },
           {
             title: "This computer",
+            icon: Laptop,
             content: (
               <Group>
                 <PresenceRow />

@@ -158,7 +158,7 @@ export function SidebarSearch({
         <button
           type="button"
           aria-label="New thread"
-          className={cx(TOOL_BUTTON, "bg-accent/12 text-accent")}
+          className={cx(TOOL_BUTTON, "rounded-full bg-fg text-bg hover:bg-fg/90 hover:text-bg")}
           onClick={() => startNewThreadFromContext()}
         >
           <SquarePen size={18} />
