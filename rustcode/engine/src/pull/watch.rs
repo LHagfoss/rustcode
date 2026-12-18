@@ -788,6 +788,10 @@ impl WatchStore {
             // polling result cannot hand the same outcome to another client.
             let mut receipts = self.receipts()?;
             let previous_receipts = receipts.clone();
+            let merge_announced = watch_merge_repo(watch)
+                .map(|repo| merge_receipt_key(session_id, &repo, number))
+                .transpose()?
+                .is_some_and(|key| previous_receipts.contains(&key));
             let mut events = Vec::new();
             for (index, event) in watch.events.iter().enumerate() {
                 let old_key = receipt_key(session_id, watch, event)?;
@@ -801,7 +805,10 @@ impl WatchStore {
                 } else {
                     receipts.insert(old_key)
                 };
-                if unseen && index >= watch.delivered {
+                if unseen
+                    && index >= watch.delivered
+                    && !(merge_announced && event.kind == "checks_passed")
+                {
                     events.push(event.clone());
                 }
             }
