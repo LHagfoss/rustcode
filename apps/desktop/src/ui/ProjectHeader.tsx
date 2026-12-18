@@ -83,7 +83,7 @@ export function ProjectHeader({
   open: boolean;
   containsCurrent?: boolean;
   hidden?: HiddenKind;
-  onToggle: () => void;
+  onToggle: (event: React.MouseEvent) => void;
   onNew?: () => void;
   menu?: React.ReactNode;
   /** The folder is hidden on this computer and drawn only because "Show hidden" is on. */

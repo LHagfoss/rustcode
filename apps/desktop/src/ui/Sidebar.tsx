@@ -94,7 +94,14 @@ import {
 } from "../state/store";
 import { isRunning, sidebarIdle } from "../state/thread";
 import { rememberSidebarOrder } from "../state/threadActions";
-import { folderOrderKey, groupSections, isProjectKey, projectRows, useFolders } from "../state/threadFolders";
+import {
+  folderOrderKey,
+  groupSections,
+  isProjectKey,
+  projectFoldersForThreads,
+  projectRows,
+  useFolders,
+} from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { projectMovingFolders, useMovingMachineFolders } from "../state/threadMoveMachine";
 import { startNewThread, startNewThreadFromContext } from "../state/threadOpen";
@@ -136,6 +143,7 @@ import type { DragHome } from "./sidebarDrag";
 import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 import { LIGHTS_INSET, TitlebarRow } from "./Titlebar";
 import { dragGroups, useFolderDrag } from "./useFolderDrag";
+import { useProjectFolds } from "./useProjectFolds";
 
 const SettingsNav = lazy(() => import("./Settings").then((m) => ({ default: m.SettingsNav })));
 
@@ -657,7 +665,8 @@ export function Sidebar() {
     if (custom || byProject) {
       const threads = all.find((g) => g.id === "threads")!;
       const pinned = all.find((g) => g.id === "pinned")!;
-      const groups = groupSections(folders, threads.items, pinned.items, sort === "manual");
+      const effective = byProject ? folders : projectFoldersForThreads(folders, threads.items);
+      const groups = groupSections(effective, threads.items, pinned.items, sort === "manual");
       if (byProject) {
         const { groups: manual, projects, loose } = projectRows(groups.active, folders);
         for (const project of projects) {
@@ -737,16 +746,19 @@ export function Sidebar() {
     if (id.startsWith("project:")) return !folded.includes(id);
     return true;
   };
-  const toggle = (id: string) => {
+  const toggleProject = useProjectFolds(
+    folders,
+    sections.find((g) => g.id === "threads")?.projects,
+    openRoot ?? selectedId ?? pending?.id,
+    folded,
+    setFolded,
+  );
+  const toggle = (id: string, shift = false) => {
     if (id === "working") setWorkingStored((prev) => !shelfOpen("working", prev));
     else if (id === "snoozed") setSnoozedStored((prev) => !shelfOpen("snoozed", prev));
     else if (id === "settled")
       setSettledStored((prev) => !shelfOpen("settled", prev, activeThreads === 0 && hasIdleSettled));
-    else
-      setFolded((prev) => {
-        const current = Array.isArray(prev) ? prev : NO_FOLDS;
-        return current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
-      });
+    else toggleProject(id, shift);
   };
   const settledScope = onlyProject ? (projectCwd ?? "") : "";
   const [settledTail, setSettledTail] = useState({ scope: settledScope, count: SHELF_FIRST });
@@ -1366,7 +1378,7 @@ export function Sidebar() {
                                           !pageOpen &&
                                           p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
                                         }
-                                        onToggle={() => toggle(`project:${p.key}`)}
+                                        onToggle={(event) => toggle(`project:${p.key}`, event.shiftKey)}
                                         onNew={onNew}
                                         hiddenHere={hiddenFolders.includes(p.key)}
                                         onHide={
