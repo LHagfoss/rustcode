@@ -88,14 +88,16 @@ describe("toContent", () => {
     ]);
   });
 
-  test("a synthetic run still reports both opens as numeric timings within budget", () => {
+  test("slow opens and reopens breach the checked-in budgets even when ready", () => {
     const run = {
       "open2000.toContentMs": toContent({ ready: true, ms: 11_500 }),
       "reopen2000.toContentMs": toContent({ ready: true, ms: 900 }),
     };
     expect(run["open2000.toContentMs"]).toBe(11_500);
     expect(run["reopen2000.toContentMs"]).toBe(900);
-    expect(overBudget(run, { "open2000.toContentMs": budget["open2000.toContentMs"] })).toEqual([]);
+    for (const metric of ["open2000.toContentMs", "reopen2000.toContentMs"] as const) {
+      expect(overBudget(run, { [metric]: budget[metric] })).toHaveLength(1);
+    }
   });
 });
 

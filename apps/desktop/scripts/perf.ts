@@ -517,12 +517,12 @@ put("leak.documentGrowth", leakDomAfter.documents - leakDomBefore.documents);
 
 // ---------------------------------------------------------------- ⌘K switcher over 500 threads
 await evaluate(`window.__rustcode.setSwitcher(true)`);
-await evaluate(
-  `window.__perf.until(() => document.querySelector('input[aria-label="Search threads and actions"]'))`,
-);
+const switcherQuery = "thread 4";
+const switcherInput = 'input[aria-label="Search threads and actions"]';
+await evaluate(`window.__perf.until(() => document.activeElement?.matches('${switcherInput}'))`);
 await evaluate("window.__perf.reset()");
 await profiled("switcher", async () => {
-  for (const key of "thread 4") {
+  for (const key of switcherQuery) {
     await cdp("Input.dispatchKeyEvent", { type: "keyDown", key, text: key });
     await cdp("Input.dispatchKeyEvent", { type: "keyUp", key });
     await Bun.sleep(80);
@@ -531,15 +531,22 @@ await profiled("switcher", async () => {
 });
 {
   const p = await probe();
+  const value = await evaluate<string>(`document.querySelector('${switcherInput}').value`);
+  if (value !== switcherQuery || p.keys.length !== switcherQuery.length) {
+    throw new Error("Incomplete switcher search measurement");
+  }
   put("switcher.keyToFrameP95Ms", stat(p.keys).p95);
   put("switcher.longestTaskMs", stat(p.longtasks).max);
 }
 await evaluate(`window.__rustcode.setSwitcher(false)`);
 
 // ---------------------------------------------------------------- sidebar filter over 500 threads
-await evaluate(`document.querySelector('input[aria-label="Search threads"]')?.focus()`);
+const sidebarQuery = "project";
+const sidebarInput = 'input[aria-label="Search threads"]';
+await evaluate(`window.__perf.until(() => !document.querySelector('${switcherInput}'))`);
+await evaluate(`document.querySelector('${sidebarInput}').focus()`);
 await evaluate("window.__perf.reset()");
-for (const key of "project") {
+for (const key of sidebarQuery) {
   await cdp("Input.dispatchKeyEvent", { type: "keyDown", key, text: key });
   await cdp("Input.dispatchKeyEvent", { type: "keyUp", key });
   await Bun.sleep(80);
@@ -547,6 +554,10 @@ for (const key of "project") {
 await Bun.sleep(300);
 {
   const p = await probe();
+  const value = await evaluate<string>(`document.querySelector('${sidebarInput}').value`);
+  if (value !== sidebarQuery || p.keys.length !== sidebarQuery.length) {
+    throw new Error("Incomplete sidebar search measurement");
+  }
   put("sidebar.keyToFrameP95Ms", stat(p.keys).p95);
   put("sidebar.longestTaskMs", stat(p.longtasks).max);
 }

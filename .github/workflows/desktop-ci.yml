@@ -427,8 +427,8 @@ jobs:
 
     # `bun run perf` against the perf mock (500 threads, a 2,000-message
     # thread, a 100 chunk/s stream), failing on scripts/perf-budget.json.
-    # Only counts, heap and backlog are budgeted: wall times on a shared
-    # runner vary too much to gate on, and are kept in the uploaded JSON.
+    # Latency limits leave room for shared runner variance. The uploaded
+    # JSON includes all measurements, including metrics without a limit.
     perf:
         name: Desktop UI performance budget
         needs: changes
