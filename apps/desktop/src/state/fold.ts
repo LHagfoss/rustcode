@@ -443,13 +443,13 @@ function groupable(row: FoldRow, live = false): row is GroupRow {
   );
 }
 
-export type LiveActivity = Extract<TranscriptItem, { kind: "thought" | "tool" | "assistant" }>;
+export type LiveActivity = Extract<TranscriptItem, { kind: "thought" | "tool" | "assistant" | "notice" }>;
 
 function isActivity(item: TranscriptItem, beforeAction: boolean, approval: boolean): item is LiveActivity {
   if (item.kind === "assistant") return beforeAction;
   if (item.kind === "thought") return true;
   return (
-    item.kind === "tool" && item.status !== "failed" && !approval && groupable({ key: item.id, item }, true)
+    (item.kind === "tool" || item.kind === "notice") && !approval && groupable({ key: item.id, item }, true)
   );
 }
 
