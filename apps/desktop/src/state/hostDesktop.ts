@@ -11,7 +11,7 @@ import { askUserGrant, droppable, trackCall } from "./host";
 import { checkedMachine, localMachine, machineFields, machineOfHost, requestOn } from "./hostMachines";
 import { failure, failureJson, isFailure, type RuleThread } from "./orchestration";
 import type { ComputerTool } from "./orchestrationCalls";
-import { errorText } from "./store";
+import { errorText, useApp } from "./store";
 import { LOCAL_HOST } from "./threadKeys";
 
 const DESKTOP_CALL_TIMEOUT_MS = 60_000;
@@ -65,6 +65,7 @@ export async function runDesktopControl(
   const callerMachine = callerHost ? machineOfHost(callerHost).name : undefined;
   const basePayload: JsonObject = {
     sessionId: caller.id,
+    fullAccess: useApp.getState().permissionModes[caller.id] === "full",
     tool: call.desktopTool,
     args: call.args,
     ...(callerMachine ? { callerMachine } : {}),

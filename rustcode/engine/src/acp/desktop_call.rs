@@ -20,6 +20,8 @@ pub(crate) struct DesktopCallRequest {
     #[serde(default)]
     pub caller_machine: Option<String>,
     #[serde(default)]
+    pub full_access: bool,
+    #[serde(default)]
     pub approval: Option<String>,
     #[serde(default)]
     pub approved_app: Option<String>,
@@ -40,6 +42,7 @@ pub(super) fn dispatch(
                 tool: request.tool,
                 args: request.args,
                 caller_machine: request.caller_machine,
+                full_access: request.full_access,
                 approval: request.approval,
                 approved_app: request.approved_app,
             };

@@ -169,7 +169,9 @@ What the first slice built, and where it departs from the plan above:
   argument (orchestration version 23). Remote threads route through the controlled computer's
   open RustCode app to its local-only `_rustcode/desktop/call` handler (blocked in
   `acp_relay.rs`, and remote `_rustcode/settings/set` cannot enable `desktop-control`). Approval
-  always happens on the controlled computer and is never bypassed by Full access.
+  always happens on the controlled computer and can use the thread's explicit Full access
+  for ordinary background actions only. Foreground input, sensitive apps and
+  launches still require a user decision.
 - **Limits.** `[desktop_control] max_actions_per_turn` (200 by default) caps the `computer_*`
   calls on apps in one turn, counted on the calling computer and reset when the next turn
   starts; `sensitive_apps` adds bundle ids to the fixed list that asks every time. Both are set

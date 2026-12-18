@@ -20,22 +20,32 @@ pub struct Session {
 impl Session {
     /// Get `pid`'s window ready for background input. Does nothing for input
     /// sent in the foreground.
-    pub fn begin(target: input::Target, pid: i32, window: Option<u32>) -> Option<Session> {
+    pub fn begin(target: input::Target, pid: i32) -> Option<Session> {
         if target == input::Target::Foreground {
             return None;
         }
-        let front_before = frontmost_pid();
+        Some(Session {
+            pid,
+            front_before: frontmost_pid(),
+        })
+    }
+
+    pub fn prepare(session: &Option<Self>, window: Option<u32>) {
+        let Some(&Session { pid, front_before }) = session.as_ref() else {
+            return;
+        };
         if front_before != Some(pid)
             && let Some(window) = window.or_else(|| key_window(pid))
             && skylight::focus_without_raise(pid, window)
         {
             std::thread::sleep(FOCUS_SETTLE);
         }
-        Some(Session { pid, front_before })
     }
+}
 
+impl Drop for Session {
     /// Put the user's app back in front if the target took it.
-    pub fn end(self) {
+    fn drop(&mut self) {
         let Some(before) = self.front_before.filter(|before| *before != self.pid) else {
             return;
         };

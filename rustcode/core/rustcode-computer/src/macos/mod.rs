@@ -25,8 +25,9 @@ pub use ui::run_main_thread;
 
 /// The geometry of the latest screenshot of one window: its bounds in points
 /// and its size in pixels, to turn screenshot pixels back into points.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct ShotGeometry {
+    title: Option<String>,
     bounds: CGRect,
     width: f64,
     height: f64,
@@ -124,10 +125,9 @@ fn dispatch(op: Op) -> Result<Value, String> {
                     .ok()
                     .and_then(|app| app.main_window_id())
             });
-            let session = background::Session::begin(target, pid, window);
-            let pressed = input::key(target, combo);
-            session.map(background::Session::end);
-            pressed?;
+            let session = background::Session::begin(target, pid);
+            background::Session::prepare(&session, window);
+            input::key(target, combo)?;
             Ok(json!({"pressed": key, "how": how(foreground), "window_id": window}))
         }
         Op::Scroll {
@@ -144,6 +144,7 @@ fn dispatch(op: Op) -> Result<Value, String> {
             let (point, window) = target_point(pid, element.as_deref(), window_id, x, y)?;
             let target = input_target(pid, foreground)?;
             ui::glide(point);
+            let _session = background::Session::begin(target, pid);
             let pointer = input::PointerReturn::hold(target);
             input::scroll(target, point, dx, dy)?;
             drop(pointer);
@@ -275,6 +276,7 @@ fn screenshot(pid: i32, window_id: u32, max_side: u32) -> Result<Value, String> 
         state.borrow_mut().shots.insert(
             (pid, window_id),
             ShotGeometry {
+                title: listed.title,
                 bounds: shot.bounds,
                 width: f64::from(shot.width),
                 height: f64::from(shot.height),
@@ -331,7 +333,7 @@ fn target_point(
     let window_id =
         window_id.ok_or("x and y need the window_id of the screenshot they come from")?;
     let shot = STATE
-        .with(|state| state.borrow().shots.get(&(pid, window_id)).copied())
+        .with(|state| state.borrow().shots.get(&(pid, window_id)).cloned())
         .ok_or("Take a computer_screenshot of that window first; x and y are its pixels")?;
     let current = capture::windows()
         .into_iter()
@@ -340,6 +342,7 @@ fn target_point(
             format!("Window {window_id} is no longer on screen; run computer_windows again")
         })?;
     check_bounds(window_id, shot.bounds, current.bounds)?;
+    check_title(shot.title.as_deref(), current.title.as_deref())?;
     if !(0.0..=shot.width).contains(&x) || !(0.0..=shot.height).contains(&y) {
         return Err(format!(
             "x and y must be inside the {}x{} screenshot",
@@ -353,6 +356,13 @@ fn target_point(
         },
         Some(window_id),
     ))
+}
+
+fn check_title(previous: Option<&str>, current: Option<&str>) -> Result<(), String> {
+    if previous != current {
+        return Err("Window title changed since the screenshot. Verify the active tab and take a fresh computer_screenshot before using coordinates.".into());
+    }
+    Ok(())
 }
 
 fn check_bounds(window_id: u32, previous: CGRect, current: CGRect) -> Result<(), String> {
@@ -384,6 +394,7 @@ fn click(
     let (point, window) = target_point(pid, element.as_deref(), window_id, x, y)?;
     ui::glide(point);
     ui::press();
+    let session = background::Session::begin(target, pid);
     let foreground = target == input::Target::Foreground;
     if let Some(element) = &element
         && !foreground
@@ -419,11 +430,10 @@ fn click(
     }
     let capture_window = window;
     let window = background::window(pid, window);
-    let session = background::Session::begin(target, pid, window.map(|window| window.id));
+    background::Session::prepare(&session, window.map(|window| window.id));
     let pointer = input::PointerReturn::hold(target);
     let clicked = input::click(target, point, window, right, count);
     drop(pointer);
-    session.map(background::Session::end);
     clicked?;
     Ok(json!({
         "clicked": element.unwrap_or_else(|| format!("{:.0},{:.0}", point.x, point.y)),
@@ -439,6 +449,7 @@ fn type_text(
     window_id: Option<u32>,
     text: &str,
 ) -> Result<Value, String> {
+    let session = background::Session::begin(target, pid);
     let foreground = target == input::Target::Foreground;
     let mut element_window = None;
     if let Some(element) = &element {
@@ -459,12 +470,10 @@ fn type_text(
             ui::glide(point);
             if !focused_ok {
                 let click_window = background::window(pid, window_id.or(element_window));
-                let session =
-                    background::Session::begin(target, pid, click_window.map(|window| window.id));
+                background::Session::prepare(&session, click_window.map(|window| window.id));
                 let pointer = input::PointerReturn::hold(target);
                 let _ = input::click(target, point, click_window, false, 1);
                 drop(pointer);
-                session.map(background::Session::end);
             }
         }
     }
@@ -494,10 +503,8 @@ fn type_text(
                 .and_then(|window| window.window_id())
         })
         .or(capture_window);
-    let session = background::Session::begin(target, pid, window);
-    let typed = input::type_text(target, text);
-    session.map(background::Session::end);
-    typed?;
+    background::Session::prepare(&session, window);
+    input::type_text(target, text)?;
     Ok(
         json!({"typed": text.chars().count(), "how": how(foreground), "focus": focus, "window_id": capture_window}),
     )
@@ -506,6 +513,16 @@ fn type_text(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detects_tab_changes_without_echoing_titles() {
+        assert!(check_title(None, None).is_ok());
+        assert!(check_title(Some("A"), Some("A")).is_ok());
+        assert!(check_title(Some("A"), None).is_err());
+        let error = check_title(Some("private"), Some("other")).unwrap_err();
+        assert!(!error.contains("private"));
+        assert!(!error.contains("other"));
+    }
 
     #[test]
     fn rejects_coordinates_from_before_a_move_or_resize() {
