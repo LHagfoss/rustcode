@@ -49,7 +49,8 @@ project**. A destination on another machine shows the machine name.
 **Filter threads → Group by project** keeps your groups above the automatic
 project headings. Each thread appears once. Right-click a thread and choose
 **Keep loose** to list it below the projects or **Show under project** to
-return it to its project. Turning off project grouping keeps your groups.
+return it to its project. You can also drag a grouped thread onto **Keep loose**
+at the top of the list. Press Escape to cancel the drag. Turning off project grouping keeps your groups.
 
 The **+** on a project starts a thread in its local directory. The **+** on a
 group files the new thread there and uses the current working directory and

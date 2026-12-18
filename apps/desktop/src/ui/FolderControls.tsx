@@ -110,7 +110,10 @@ export function LooseThreads({
   children: React.ReactNode;
 }) {
   return (
-    <div data-project-id={id} className="min-h-8 rounded-lg data-[drop-into]:bg-accent/10">
+    <div
+      data-project-id={id}
+      className="min-h-8 rounded-lg data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-dashed data-[drop-into]:outline-accent"
+    >
       {mixed && <div className="px-2 py-1 text-caption text-fg-muted">Loose threads</div>}
       {children}
     </div>
@@ -120,12 +123,17 @@ export function LooseThreads({
 export function ThreadDropActions({ home }: { home?: string }) {
   const active = home?.startsWith("threads");
   const target =
-    "flex min-h-8 flex-1 items-center justify-center rounded-md text-center text-callout text-fg-muted data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent";
+    "flex min-h-9 flex-1 items-center justify-center rounded-md text-center text-callout leading-tight text-fg-muted data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent";
   return (
     <div className="elevated absolute inset-x-3 top-0 z-30 flex gap-1 p-1">
       <div data-project-id={active ? "drop-pin" : "drop-active"} className={target}>
         {active ? "Pin" : home?.startsWith("pinned") ? "Unpin" : "Return to active"}
       </div>
+      {home && /^(threads|pinned):(folder-|name:|no-folder:)/.test(home) && (
+        <div data-project-id="drop-loose" className={target}>
+          Keep loose
+        </div>
+      )}
       {(active || home?.startsWith("pinned")) && (
         <div data-project-id="drop-new-folder" className={target}>
           New group

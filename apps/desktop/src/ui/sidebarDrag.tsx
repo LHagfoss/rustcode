@@ -199,6 +199,11 @@ export function useThreadDrag({
     const setZone = (p: Press, zone: HTMLElement | undefined) => {
       if (p.zone !== zone) {
         p.zone?.removeAttribute(DROP_INTO_ATTR);
+        if (p.zone?.dataset.projectId === "unassigned" || zone?.dataset.projectId === "unassigned") {
+          opts.current.list.current?.parentElement
+            ?.querySelector('[data-project-id="drop-loose"]')
+            ?.toggleAttribute(DROP_INTO_ATTR, zone?.dataset.projectId === "unassigned");
+        }
         p.zone = zone;
         zone?.setAttribute(DROP_INTO_ATTR, "");
       }
