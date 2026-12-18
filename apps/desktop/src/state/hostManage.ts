@@ -48,14 +48,12 @@ import {
   MAX_QUEUE_ITEMS,
   nextId,
   noteEvent,
-  pageOf,
   type parseCall,
   parseDelivered,
   projectOf,
   QUEUE_PREVIEW_CHARS,
   type RuleThread,
   reachesThread,
-  renderRead,
   sameProject,
   sameReach,
   updateLink,
@@ -95,15 +93,7 @@ import {
   updateThread,
   useApp,
 } from "./store";
-import {
-  isContinueMessage,
-  isRunning,
-  isWakeMessage,
-  localId,
-  type QueuedPrompt,
-  type TranscriptItem,
-  turnCompletion,
-} from "./thread";
+import { isContinueMessage, isRunning, isWakeMessage, localId, type QueuedPrompt } from "./thread";
 import { isRemoteThread, splitThreadKey } from "./threadKeys";
 import { sessionById } from "./threadStatus";
 
@@ -765,54 +755,8 @@ export async function read(
     machine: targetMachine(target.id),
   });
   if (no) return failureJson(no);
-  const openError = await openThread(target.id);
-  if (openError) return failureJson(failure("target_unavailable", openError));
-  const items = useApp.getState().threads[target.id]?.items ?? [];
-  const turns = turnsOf(items).slice(-lastTurns);
-  // One rendered answer, then a page of it: pages join with nothing lost or repeated.
-  const rendered = renderRead({
-    session_id: target.id,
-    title: target.title,
-    status: target.status ?? "idle",
-    project: projectOf(target),
-    turns: turns.map((t) => ({
-      user: String(t.user ?? ""),
-      assistant: String(t.assistant ?? ""),
-      files_changed: Number(t.files_changed ?? 0),
-    })),
-  });
-  const page = pageOf(rendered, offset);
-  if (isFailure(page)) return failureJson(page);
-  return {
-    session_id: target.id,
-    title: target.title,
-    status: target.status ?? "idle",
-    project: projectOf(target),
-    offset: page.offset,
-    text: page.text,
-    ...(page.nextOffset === null ? { complete: true } : { next_offset: page.nextOffset }),
-  };
-}
-
-/** A thread's turns as `read_session` gives them: the message, the last reply and how many files changed. */
-export function turnsOf(items: TranscriptItem[]): JsonObject[] {
-  const out: JsonObject[] = [];
-  let current: { user: string; assistant: string; start: number } | null = null;
-  const close = (end: number) => {
-    if (!current) return;
-    const files = turnCompletion(items, end)?.files.length ?? 0;
-    out.push({ user: current.user, assistant: current.assistant, files_changed: files });
-  };
-  items.forEach((item, i) => {
-    if (item.kind === "user") {
-      close(i);
-      current = { user: item.text, assistant: "", start: i };
-    } else if (item.kind === "assistant" && current) {
-      current.assistant = item.text;
-    }
-  });
-  close(items.length);
-  return out;
+  const { readTranscript } = await import("./readTranscript");
+  return readTranscript(target, lastTurns, offset);
 }
 
 /**

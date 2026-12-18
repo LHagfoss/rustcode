@@ -648,6 +648,37 @@ describe("a call on another machine", () => {
     expect(listed.sessions).toMatchObject([{ session_id: `${LINUX}/remote-1`, machine: LINUX_NAME }]);
   });
 
+  test("read_session replays saved turns without opening a missing worktree", async () => {
+    const id = `${LINUX}/gone`;
+    const { conn, sent } = recordingConnection("gone", {
+      "_rustcode/session/replay": ({ sessionId }) => ({
+        sessionId,
+        cwd: "/removed/worktree",
+        updates: [
+          { sessionUpdate: "user_message_chunk", content: { type: "text", text: "run it" } },
+          { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "tests passed" } },
+        ],
+      }),
+    });
+    watchMachineConnection(LINUX, conn);
+    useApp.setState((s) => ({
+      sessions: [...s.sessions, { id, cwd: LINUX_PROJECT, title: "Removed checkout" }],
+      links: { ...s.links, grants: { ...s.links.grants, [CALLER]: [id] } },
+    }));
+    const answer = await answerOrchestration({
+      sessionId: CALLER,
+      tool: "read_session",
+      args: { session_id: id },
+    });
+    expect(answer.error).toBeUndefined();
+    expect(String(answer.text)).toContain("tests passed");
+    expect(sent().find((frame) => frame.method === "_rustcode/session/replay")?.params).toEqual({
+      sessionId: "gone",
+    });
+    expect(sent().some((frame) => frame.method === "session/load")).toBe(false);
+    expect(useApp.getState().threads[id]).toBeUndefined();
+  });
+
   test("a call on a keyed id names that thread's machine, without machine", async () => {
     withRemoteThread();
     const read = await answerOrchestration({
