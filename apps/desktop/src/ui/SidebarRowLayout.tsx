@@ -288,7 +288,7 @@ export function RowLayout({
             </span>
           )}
           {variant === "card" ? (
-            <span dir="auto" className="min-w-0 truncate text-sub text-fg-muted">
+            <span dir="auto" className="min-w-0 truncate text-caption text-fg-muted">
               {project}
             </span>
           ) : (

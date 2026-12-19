@@ -640,18 +640,18 @@ function ModelPanel({
                   choose(item.group, item.model.value);
                 }}
                 className={cx(
-                  "flex min-h-7 cursor-pointer items-center gap-2 rounded-menu-item px-2 py-1",
-                  i === active && "bg-fill",
+                  "flex min-h-8 cursor-pointer items-center gap-2 rounded-menu-item px-2 py-1",
+                  i === active && "bg-accent/12",
                   item.group.blocked && "opacity-45",
                 )}
               >
                 <HarnessIcon
                   id={iconHarness ?? item.group.harness.id}
                   name={iconHarness ? undefined : item.group.harness.name}
-                  size={14}
+                  size={16}
                 />
                 <Tooltip label={providerName ? `${name} · ${providerName}` : undefined}>
-                  <span className={cx("min-w-0 flex-1 truncate text-body", selected && "font-medium")}>
+                  <span className={cx("min-w-0 flex-1 truncate text-body", selected && "font-semibold")}>
                     {name}
                   </span>
                 </Tooltip>

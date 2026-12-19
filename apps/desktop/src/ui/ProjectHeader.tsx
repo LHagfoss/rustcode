@@ -1,7 +1,7 @@
 // Shared controls for project folders and sidebar row actions.
 import { ContextMenu } from "radix-ui";
 import type { HiddenKind } from "../state/sidebarRows";
-import { ChevronDown, Eye, EyeOff, Folder, GitPullRequest, Plus } from "./icons";
+import { ChevronDown, Eye, EyeOff, Folder, FolderOpen, GitPullRequest, Plus } from "./icons";
 import { ProjectMark } from "./ProjectMark";
 import { ContextMenuSurface, cx, menuItem, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
@@ -106,12 +106,18 @@ export function ProjectHeader({
         aria-expanded={open}
         aria-description={!open && containsCurrent ? "Contains the open thread" : undefined}
         className={cx(
-          "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-medium text-body text-fg",
+          "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-semibold text-body text-fg",
           SIDEBAR_ROW_RADIUS,
         )}
       >
         <span className={SIDEBAR_MARK_COLUMN}>
-          {onHide ? <ProjectMark name={label} size={14} radius="rounded-inline" /> : <Folder size={16} />}
+          {onHide ? (
+            <ProjectMark name={label} size={14} radius="rounded-inline" />
+          ) : open ? (
+            <FolderOpen size={18} className="text-accent" />
+          ) : (
+            <Folder size={18} className="text-fg-muted" />
+          )}
         </span>
         <span className={cx("flex min-w-0 flex-1 items-center gap-1.5", open && onNew && "pr-6")}>
           <span dir="auto" className="min-w-0 truncate">

@@ -17,7 +17,7 @@ import { cx, MenuContent, menuItem, menuLabel, menuSeparator, Tooltip } from "./
 const HiddenThreadItems = lazy(() => import("./SidebarMachineFilter"));
 
 export const TOOL_BUTTON =
-  "relative inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill data-[state=open]:text-fg";
+  "rc-icon-action relative inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill data-[state=open]:text-fg";
 
 export function ProjectFilterChip() {
   const projectCwd = useApp((s) => s.projectCwd);

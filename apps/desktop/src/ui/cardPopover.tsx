@@ -296,7 +296,7 @@ export function CardPopover({
  * `close={false}` keeps the panel open for a row that changes something in place (an effort step).
  *
  * A popover is not a Radix menu, so nothing sets `data-highlighted` on its rows: the row takes the
- * menu's `bg-fill` from the pointer and from keyboard focus itself. `index.css` times both at the
+ * menu's `bg-accent/12` from the pointer and from keyboard focus itself. `index.css` times both at the
  * one hover pair (in 60ms, out 120ms), so a popover's rows answer exactly as a Radix menu's do.
  */
 export function CardMenuItem({
@@ -321,7 +321,11 @@ export function CardMenuItem({
         if (close) onClose();
         onClick?.(event);
       }}
-      className={cx(menuItem, "hover:bg-fill focus-visible:bg-fill disabled:hover:bg-transparent", className)}
+      className={cx(
+        menuItem,
+        "hover:bg-accent/12 focus-visible:bg-accent/12 disabled:hover:bg-transparent",
+        className,
+      )}
     >
       {children}
     </button>

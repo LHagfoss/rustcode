@@ -778,8 +778,8 @@ export function CommandPalette() {
                   </span>
                 </>
               ) : (
-                <span className="flex size-4 shrink-0 items-center justify-center text-fg-muted">
-                  <Search size={16} />
+                <span className="flex size-5 shrink-0 items-center justify-center text-accent">
+                  <Search size={18} />
                 </span>
               )}
               <Command.Input
@@ -864,15 +864,15 @@ export function CommandPalette() {
                               <SpringHighlight
                                 layoutId="palette-active-row"
                                 transition={SPRING_POINTER}
-                                className="rounded-menu-item bg-fg/8"
+                                className="rounded-menu-item bg-accent/12"
                               />
                             )}
                             {r.kind === "thread" ? (
                               <>
-                                <span className="relative z-10 flex size-4 shrink-0 items-center justify-center">
+                                <span className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-xs bg-fill">
                                   <MessageSquare
-                                    size={14}
-                                    className={selected ? "text-fg" : "text-fg-muted"}
+                                    size={16}
+                                    className={selected ? "text-accent" : "text-fg-muted"}
                                   />
                                 </span>
                                 <span className="relative z-10 min-w-0 flex-1">
@@ -903,8 +903,11 @@ export function CommandPalette() {
                                     />
                                   </span>
                                 ) : (
-                                  <span className="relative z-10 flex size-4 shrink-0 items-center justify-center">
-                                    <SunMoon size={14} className={selected ? "text-fg" : "text-fg-muted"} />
+                                  <span className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-xs bg-fill">
+                                    <SunMoon
+                                      size={16}
+                                      className={selected ? "text-accent" : "text-fg-muted"}
+                                    />
                                   </span>
                                 )}
                                 <span className="relative z-10 min-w-0 flex-1 truncate text-body leading-5 text-fg">
@@ -925,8 +928,8 @@ export function CommandPalette() {
                               </>
                             ) : r.kind === "model" ? (
                               <>
-                                <span className="relative z-10 flex size-4 shrink-0 items-center justify-center">
-                                  <Cpu size={14} className={selected ? "text-fg" : "text-fg-muted"} />
+                                <span className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-xs bg-fill">
+                                  <Cpu size={16} className={selected ? "text-accent" : "text-fg-muted"} />
                                 </span>
                                 <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
                                   <span className="truncate text-body leading-5 text-fg">
@@ -944,10 +947,10 @@ export function CommandPalette() {
                               </>
                             ) : (
                               <>
-                                <span className="relative z-10 flex size-4 shrink-0 items-center justify-center">
+                                <span className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-xs bg-fill">
                                   <r.action.icon
-                                    size={14}
-                                    className={selected ? "text-fg" : "text-fg-muted"}
+                                    size={16}
+                                    className={selected ? "text-accent" : "text-fg-muted"}
                                   />
                                 </span>
                                 <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
