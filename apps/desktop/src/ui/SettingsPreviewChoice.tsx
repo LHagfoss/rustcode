@@ -38,7 +38,7 @@ export function SettingsPreviewChoice<T extends string>({
             name={name}
             checked={value === option.value}
             onChange={() => onChange(option.value)}
-            className="sr-only"
+            className="absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0"
           />
           <span aria-hidden className="rc-preview-frame">
             {option.value === "system" ? (
