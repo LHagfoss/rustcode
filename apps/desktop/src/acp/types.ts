@@ -2,9 +2,10 @@ import { renameDisplay } from "../state/renameCommand";
 // ACP v1 shapes the app uses, and parsers from raw JSON. Ported from the
 // SwiftUI app's RustCodeKit (ACPTypes.swift, FileDiff.swift, SessionUsage.swift).
 
-import { isMcpApp, type McpApp, toolCallApp } from "../lib/mcpApp";
+import { isMcpApp, type McpApp } from "../lib/mcpApp";
 import { MODEL_ALIASES, modelTitle } from "../lib/modelNames";
 import { basename, shortenHome } from "../lib/paths";
+import { type ToolImage, toolMedia } from "../lib/toolImages";
 import { stripOutputFence } from "../lib/toolOutput";
 import { type HandoffFields, handoffFields } from "./handoff";
 import { arr, bool, type Json, type JsonObject, num, obj, rustcodeMeta, str } from "./jsonrpc";
@@ -720,6 +721,7 @@ export type SessionUpdate =
       fullOutput?: string;
       /** The interactive view (MCP App) the result embeds, drawn next to its text. */
       app?: McpApp;
+      images?: ToolImage[];
       /** The harness's own tool name (`_meta.claudeCode.toolName`), such as `Agent`. */
       toolName?: string;
       /** The Agent/Task call whose subagent made this call (`_meta.claudeCode.parentToolUseId`). */
@@ -736,6 +738,7 @@ export type SessionUpdate =
       output?: string;
       outputDelta?: string;
       app?: McpApp;
+      images?: ToolImage[];
       diffs: FileDiff[];
       exitCode?: number;
       /** Where the harness saved the whole output when the row holds only a preview. */
@@ -895,7 +898,7 @@ export function parseSessionUpdate(params: JsonObject): SessionUpdate {
         output: toolOutput(update),
         exitCode: num(obj(update.rawOutput)?.exitCode),
         fullOutput: str(meta?.fullOutputArtifact),
-        app: toolCallApp(update.content),
+        ...toolMedia(update),
         toolName: str(claudeMeta(update)?.toolName),
         parent: str(claudeMeta(update)?.parentToolUseId),
       };
@@ -911,7 +914,7 @@ export function parseSessionUpdate(params: JsonObject): SessionUpdate {
         status: parseToolStatus(update.status),
         output: toolOutput(update),
         outputDelta: str(meta?.outputDelta),
-        app: toolCallApp(update.content),
+        ...toolMedia(update),
         diffs: parseDiffs(update.content),
         exitCode: num(obj(update.rawOutput)?.exitCode),
         fullOutput: str(meta?.fullOutputArtifact),

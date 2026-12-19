@@ -117,6 +117,7 @@ import {
   targetSummary,
   useThreadTargets,
 } from "./ThreadToolTarget";
+import { ToolImages } from "./ToolImages";
 import { ToolPreview } from "./ToolPreview";
 import { WorkflowCard } from "./WorkflowRuns";
 import { WaveWord } from "./WorkingIndicator";
@@ -916,6 +917,7 @@ export const ToolRow = memo(function ToolRow({
       <McpAppSlot item={item} threadId={threadId} />
       {startedRun && threadId && <WorkflowCard threadId={threadId} runId={startedRun} />}
       {detailed && !open && <ToolPreview item={item} kind={kind} onOpen={() => setOpen(true)} />}
+      {item.images && <ToolImages images={item.images} threadId={threadId ?? ""} />}
       <Fold open={open}>
         <div className="mt-1.5 mb-1.5 ml-7">
           <ToolDetail item={item} hideSingleDiffHeader={Boolean(row.pathFile)} />
