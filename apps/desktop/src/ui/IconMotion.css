@@ -1,0 +1,88 @@
+@media (prefers-reduced-motion: no-preference) {
+  .rc-icon-action {
+    transition:
+      background-color 140ms,
+      color 140ms,
+      transform 180ms var(--ease-snappy);
+  }
+  .rc-icon-action:active {
+    transform: scale(0.94);
+  }
+  .rc-icon-action svg,
+  .rc-icon-action svg path {
+    transition: transform 230ms var(--ease-snappy);
+    transform-origin: center;
+  }
+  .rc-icon-action:is(:hover, :focus-visible) {
+    & [data-icon="Settings"] {
+      transform: rotate(60deg);
+    }
+    & [data-icon="ArrowDownUp"] {
+      transform: rotate(180deg);
+    }
+    & [data-icon="FolderPlus"] path:last-child {
+      transform-box: fill-box;
+      transform: rotate(90deg);
+    }
+    & [data-icon="ListFilter"] path:nth-child(5) {
+      transform: translateX(2px);
+    }
+    & [data-icon="ListFilter"] path:nth-child(6) {
+      transform: translateX(-2px);
+    }
+    & [data-icon="SquarePen"] path:first-child {
+      animation: rc-pencil 460ms ease-in-out;
+    }
+    & [data-icon="ChartColumn"] path:not(:last-child) {
+      transform-origin: 50% 72%;
+      animation: rc-bars 420ms ease-out;
+      &:nth-child(2) {
+        animation-delay: 65ms;
+      }
+      &:nth-child(3) {
+        animation-delay: 130ms;
+      }
+    }
+    &
+      :is(
+        [data-icon="GitPullRequest"],
+        [data-icon="CircleDot"],
+        [data-icon="GitBranch"],
+        [data-icon="Layers"]
+      ) {
+      transform: translateY(-2px);
+    }
+    & :is([data-icon="Zap"], [data-icon="Wrench"], [data-icon="Clock"]) {
+      transform: rotate(-14deg) scale(1.12);
+    }
+  }
+  @keyframes rc-bars {
+    40% {
+      transform: scaleY(0.18);
+    }
+  }
+  @keyframes rc-pencil {
+    30% {
+      transform: translate(2px, -3px) rotate(10deg);
+    }
+    62% {
+      transform: translate(-2px, 0);
+    }
+  }
+  .rc-prompt-arrow {
+    transition:
+      opacity 140ms,
+      transform 200ms var(--ease-snappy);
+    transform: translate(-3px, 3px);
+  }
+  .rc-prompt-card:is(:hover, :focus-visible) {
+    transform: translateY(-2px);
+    & .rc-prompt-arrow {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .rc-prompt-card:active {
+    transform: scale(0.98);
+  }
+}

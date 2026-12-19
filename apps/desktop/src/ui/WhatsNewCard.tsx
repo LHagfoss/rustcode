@@ -1,3 +1,4 @@
+import "./WhatsNewCard.css";
 /**
  * What's New as a floating card at the configured toast position, toast-sized: the version, how
  * many changes the release has, and a bar that runs down for 12 s before the card leaves on its

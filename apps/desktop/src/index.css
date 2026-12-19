@@ -1208,25 +1208,6 @@
   transform-origin: var(--radix-popper-transform-origin);
 }
 
-@keyframes rc-whatsnew-timer {
-  from {
-    scale: 1 1;
-  }
-  to {
-    scale: 0 1;
-  }
-}
-
-.rc-whatsnew-timer {
-  animation: rc-whatsnew-timer linear forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rc-whatsnew-timer {
-    display: none;
-  }
-}
-
 /* Dialog overlays fade. */
 .rc-overlay[data-state="open"] {
   animation: rc-fade 160ms ease-out;
@@ -1322,25 +1303,6 @@
 }
 .rc-overview-out .rc-overview-card {
   animation: rc-overview-fill-out 160ms ease-out both;
-}
-
-/* A dashboard bar grows from its base once, on the dashboard's first visit of the session. */
-@keyframes rc-dash-bar-in {
-  from {
-    transform: scale(0, 0);
-  }
-}
-.rc-dash-bar {
-  transform-origin: left bottom;
-  animation: rc-dash-bar-in 420ms var(--ease-snappy) both;
-}
-.rc-dash-still .rc-dash-bar {
-  animation: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .rc-dash-bar {
-    animation: none;
-  }
 }
 
 /*
@@ -1565,26 +1527,6 @@
 /* A day of the activity heatmap's grid: a fixed 2px corner, so the cells stay squares at any radius setting. */
 .rc-heat-cell {
   border-radius: 2px;
-}
-
-/* The streak's flame catches once when the card appears. */
-.rc-streak-flame {
-  transform-origin: 50% 90%;
-  animation: rc-streak-catch 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-@keyframes rc-streak-catch {
-  0% {
-    transform: scale(0.4) rotate(-12deg);
-    opacity: 0;
-  }
-  60% {
-    transform: scale(1.2) rotate(6deg);
-    opacity: 1;
-  }
-  100% {
-    transform: none;
-  }
 }
 
 /* Small pills over text (jump to latest, toasts): the denser glass, so their label reads. */

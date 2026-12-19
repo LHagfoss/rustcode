@@ -223,7 +223,7 @@ Knobs answer the press, not just the release:
   focus back to a menu's trigger, a `.focus()` after Enter or Escape), so a click, a hover or a
   press never draws a ring or a border. Tab itself is never taken over. A component's own focus
   mark uses the `keyboard:` variant (`keyboard:focus-visible:ring-2`); fills and reveals on
-  `focus-visible` (a menu row's `bg-fill`, a row's hidden button) need no gate.
+  `focus-visible` (a menu row's `bg-accent/12`, a row's hidden button) need no gate.
 - Clicking into the composer leaves its fill as it is; tabbing into it
   draws the ring on its card. Its text field has no separate outline.
 - `outline-none` is allowed only on a text field whose container already
@@ -475,7 +475,7 @@ that change use `tabular`.
   status at its end, which always keep their room, and the hover card is its only popover.
 - Everywhere else what is filled on hover is pure CSS `:hover` (or Radix's `data-highlighted`). No hover
   state in React (`onMouseEnter` setting an id); a keyboard-driven list may
-  keep a selected index, shown with the same `bg-fill`. A popover's menu row
+  keep a selected index. Menus, the model picker and the command palette use `bg-accent/12` for the highlighted row. A popover's menu row
   has neither hook, so it fills on `:hover` and `:focus-visible` itself. Row
   menus are `modal={false}`, so other rows keep answering the pointer while
   one is open.
@@ -1125,7 +1125,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   closes the card, ← at the start of the search moves to the rail, where ↑/↓
   move between harnesses and → returns to the search.
 - **New thread screen:** a centred heading and a rotating tip above the field and its strip, with optional cards below.
-  The project name in the heading opens the folder picker; there is no path line or starter prompts.
+  The accented project name opens the folder picker. Optional starter prompts sit below the
+  composer in three cards that stack in narrow columns. Selecting one fills the draft.
+  The attachment plus rotates into a close mark while its menu is open.
   Neither the heading nor the tip sits in a pill: over a chosen picture both take
   `.rc-text-over-image`, a halo of the pane's colour (a crisp 1px stroke plus tight and wide
   lifts, white or near-black with the theme) that holds the glyphs off the photo, and the tip

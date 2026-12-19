@@ -33,6 +33,8 @@ import {
 } from "../state/store";
 import { TOAST_POSITIONS, useToastPosition } from "../state/toastPosition";
 import { DiscordPresenceCard } from "./DiscordPresenceCard";
+import { AlarmClock, Laptop, Layers, MessageSquare, RefreshCw } from "./icons";
+import { Bell } from "./iconsExtra";
 import { Switch } from "./primitives";
 import { SchemeWarning } from "./SchemeWarning";
 import { STATUS_READ_MS } from "./SettingsAbout";
@@ -152,6 +154,7 @@ export function GeneralPage() {
         pages={[
           {
             title: "Notifications",
+            icon: AlarmClock,
             headed: true,
             content: (
               <Group
@@ -260,6 +263,7 @@ export function GeneralPage() {
           },
           {
             title: "Chat recaps",
+            icon: MessageSquare,
             headed: true,
             content: (
               <Group title="Returning to chat" intro="Catch up with a local summary after time away.">
@@ -294,6 +298,7 @@ export function GeneralPage() {
           },
           {
             title: "In-app notices",
+            icon: Bell,
             preview: TOAST_POSITIONS.find((item) => item.id === position)?.label,
             content: (
               <Group>
@@ -303,6 +308,7 @@ export function GeneralPage() {
           },
           {
             title: "Thread recovery & automation",
+            icon: RefreshCw,
             preview: "Resume interrupted work, retry failed connections, and merge pull requests",
             content: (
               <Group>
@@ -370,6 +376,7 @@ export function GeneralPage() {
           },
           {
             title: "Context & cleanup",
+            icon: Layers,
             preview: autoCompactMode.mixed
               ? "Auto-compact varies by scope"
               : `Auto-compact · ${compactLabel(autoCompactValue)}`,
@@ -430,6 +437,7 @@ export function GeneralPage() {
           },
           {
             title: "This computer",
+            icon: Laptop,
             preview: "Discord presence, keyboard focus, and crash reports",
             content: (
               <Group>
