@@ -65,6 +65,9 @@ import { Callout, cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { RollingNumber } from "./RollingNumber";
 import { useThreadStatus } from "./Status";
+
+const ThreadTabs = lazy(() => import("./ThreadTabs").then((m) => ({ default: m.ThreadTabs })));
+
 import { ThreadTitle } from "./ThreadTitle";
 
 const loadTranscript = () => import("./Transcript");
@@ -79,6 +82,7 @@ const RightPanel = lazy(() => import("./RightPanel").then((m) => ({ default: m.R
 const FloatingThreadInfo = lazy(() =>
   import("./threadInfo/FloatingThreadInfo").then((m) => ({ default: m.FloatingThreadInfo })),
 );
+const ComposerQueue = lazy(() => import("./ComposerQueue").then((m) => ({ default: m.ComposerQueue })));
 const AttentionCard = lazy(() => import("./AttentionCards").then((m) => ({ default: m.AttentionCard })));
 const ResolvedApprovalBar = lazy(() =>
   import("./AttentionCards").then((m) => ({ default: m.ResolvedApprovalBar })),
@@ -158,6 +162,7 @@ function Header({
   // the chat, so its control is the rightmost one whatever order the user saved. Each one decides
   // whether this thread shows it. They stand on their own, without a shared pill behind them.
   const kept = [...shown.filter((id) => id !== "details"), ...shown.filter((id) => id === "details")];
+  const threadLabel = <ThreadTitle thread={pending ? undefined : thread} title={title} />;
   const right = kept.map((id) => {
     const Button = HEADER_BUTTONS[id].Button;
     return <Button key={id} thread={thread} />;
@@ -200,7 +205,9 @@ function Header({
               /
             </span>
           )}
-          <ThreadTitle thread={pending ? undefined : thread} title={title} />
+          <Suspense fallback={threadLabel}>
+            <ThreadTabs>{threadLabel}</ThreadTabs>
+          </Suspense>
           {/* A fork, a side chat or a delegate links back to the thread it came from. */}
           {thread && <OriginChip threadId={thread.id} />}
           {/* A paired device is attached, or the thread is shared with them (RemoteAccessPage.tsx). */}
@@ -506,7 +513,7 @@ function NewThreadHeading({ project, banner }: { project: string | null; banner:
     return (
       <div
         className={cx(
-          "relative isolate flex min-w-0 max-w-full flex-col items-center gap-1 px-4 pb-3 text-center",
+          "relative isolate flex min-w-0 max-w-full flex-col items-start gap-1 px-1 pb-4 text-left",
           banner && "rc-heading-over-image",
         )}
       >
@@ -528,7 +535,7 @@ function NewThreadHeading({ project, banner }: { project: string | null; banner:
   return (
     <div
       className={cx(
-        "relative isolate flex min-w-0 max-w-full flex-col items-center gap-1 px-4 pb-3 text-center",
+        "relative isolate flex min-w-0 max-w-full flex-col items-start gap-1 px-1 pb-4 text-left",
         banner && "rc-heading-over-image",
       )}
     >
@@ -837,6 +844,13 @@ export function ChatView() {
                 <LaneItem over>
                   <Suspense fallback={null}>
                     <ReportPanel text={report.text} />
+                  </Suspense>
+                </LaneItem>
+              )}
+              {thread && !showsPending && (thread.queue.length > 0 || !!thread.departing?.length) && (
+                <LaneItem over>
+                  <Suspense fallback={null}>
+                    <ComposerQueue key={thread.id} thread={thread} />
                   </Suspense>
                 </LaneItem>
               )}

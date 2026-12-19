@@ -48,6 +48,7 @@ import {
 import { isRunning, relativeAge } from "../state/thread";
 import { canNavigateThreadHistory, navigateThreadHistory } from "../state/threadHistory";
 import { createSkillWithAgent, startNewThreadFromContext, triageIssueWithAgent } from "../state/threadOpen";
+import { restoreTab, useTabs } from "../state/threadTabs";
 import {
   Check,
   ChevronRight,
@@ -291,6 +292,18 @@ export function baseActions(): PaletteAction[] {
         run: () => setView({ kind: "compare", fanOut: f.id }),
       }),
     ),
+    ...(useTabs.getState().closed.length
+      ? [
+          {
+            id: "reopen-thread-tab",
+            label: "Reopen closed tab",
+            icon: ArrowLeft,
+            keys: shortcutHint("reopen-thread-tab"),
+            words: "restore thread",
+            run: restoreTab,
+          } satisfies PaletteAction,
+        ]
+      : []),
     ...(canNavigateThreadHistory(-1)
       ? [
           {

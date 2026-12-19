@@ -238,7 +238,10 @@ Part of [docs/desktop.md](../desktop.md).
   header naming the child (a click opens it); answering there answers the
   child through the same card, and it leaves both chats. The composer is glass
   (`--rc-composer-bg`: 80% of the raised surface, 88% on focus; blur 12px,
-  16px in dark), solid under Reduce transparency. Queued messages are rows above the composer that can be
+  16px in dark), solid under Reduce transparency. The microphone beside Send
+  opens voice setup when dictation is off. Recording errors stay visible
+  until dismissed or retried. Queued messages stay in a scrollable tray
+  above the composer and can be
   edited in place, moved up, sent now as a steer, or removed. Whether a message
   steers is the harness's `steering` record and the turn's state read by one
   rule (`state/queue.ts` `sendDecision`), the same one the composer's

@@ -27,6 +27,7 @@ import {
 import { navigateThreadHistory } from "./threadHistory";
 import { HOME_FOLDER, startNewThreadFromContext } from "./threadOpen";
 import { leaveSettledThreads, statusOf } from "./threadStatus";
+import { restoreTab } from "./threadTabs";
 
 function zoom(direction: 1 | -1 | 0) {
   void stepZoom(direction).then(
@@ -44,6 +45,10 @@ export function runShortcut(command: string): boolean {
       if (s.selectedId && statusOf(s, s.selectedId) === "done") leaveSettledThreads([s.selectedId]);
       else if (s.selectedId) void settleThread(s.selectedId);
       return true;
+    case "reopen-thread-tab":
+      restoreTab();
+      return true;
+    case "new-thread-tab":
     case "new-thread":
       startNewThreadFromContext();
       return true;

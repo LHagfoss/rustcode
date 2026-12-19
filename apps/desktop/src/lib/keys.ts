@@ -40,6 +40,14 @@ export const APP_COMMANDS: readonly AppCommand[] = [
     group: "Threads",
     remappable: false,
   },
+  { id: "new-thread-tab", label: "New thread tab", binding: "mod+t", group: "Threads", remappable: true },
+  {
+    id: "reopen-thread-tab",
+    label: "Reopen closed tab",
+    binding: "mod+shift+t",
+    group: "Threads",
+    remappable: true,
+  },
   { id: "new-thread", label: "New thread", binding: "mod+n", group: "Threads", remappable: true },
   {
     id: "new-thread-default",

@@ -10,9 +10,10 @@ import {
   withPullMark,
   withWorkflowMark,
 } from "../state/thread";
+import { queueRows } from "./ComposerQueue";
 import { ActivityList } from "./LiveStep";
 import { ActivityDetail, UserRow } from "./Rows";
-import { estimatedRowHeight, queueRows, type Row, rowGap, turnFoldHasRule } from "./Transcript";
+import { estimatedRowHeight, type Row, rowGap, turnFoldHasRule } from "./Transcript";
 import { measuredRowHeight } from "./transcriptHeight";
 
 test("opening a live step shows its detail inside that step only", () => {

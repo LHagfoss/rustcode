@@ -1220,7 +1220,7 @@ export const Composer = memo(function Composer({
               the other. Where the thread works and what it may do are the plain line under the card
               (index.css `.rc-composer-footer`). No divider: the field's own air separates them. */}
           {!offline && <MicrophoneNotice dictation={dictation} />}
-          <div className="rc-composer-tray flex items-center gap-1 px-3 pb-3">
+          <div className="rc-composer-tray mx-2 mb-2 flex items-center gap-1 rounded-md bg-fill-subtle p-1">
             <PlusMenu
               onAttach={chooseFiles}
               attachLabel={images ? "Attach Files or Images…" : "Attach Files…"}
@@ -1257,11 +1257,12 @@ export const Composer = memo(function Composer({
               }}
             />
             <span className="flex-1" />
-            <div className="flex min-w-0 items-center gap-1 rounded-full bg-fill-subtle px-1 [&>:not([aria-label=Model])]:shrink-0">
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 px-1">
               <ModelPicker thread={thread} />
               {thread && <ThreadPermissionChip threadId={thread.id} compact={compact} />}
-              {!offline && <DictationButton dictation={dictation} />}
+
               <div className="ml-1 flex shrink-0 items-center gap-1.5">
+                {!offline && <DictationButton dictation={dictation} />}
                 <ComposerPrimaryActions
                   action={primaryAction({
                     editingQueued: !!queuedEdit,

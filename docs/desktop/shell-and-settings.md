@@ -549,12 +549,18 @@ Part of [docs/desktop.md](../desktop.md).
   `rustcode.headerButtons` (`{shown, known}`), so a button added in a later
   release shows by default. A saved layout keeps
   what it shows.
-- **Settings** takes the whole window: the shell (sidebar, chat, right
-  panel) stays mounted and laid out underneath, hidden and `inert`, so the
-  thread comes back exactly where it was (scroll, drafts, open rows). A
-  224 px nav on the left holds the search field and then the pages, under
-  short headings; one page shows at a time in a centred 760 px column
-  under its name and a close button, and Esc, ⌘, and that button return.
+- **Thread tabs** keep visited threads available in the current window.
+  Click another tab to switch or use its side panel button to read it beside
+  the current thread. Drag tabs or press Alt+Shift+Left/Right on a focused
+  tab to reorder them. Close a tab with its X or a middle click. Closing
+  leaves the thread in the sidebar. Use ⌘T for the new-thread draft and
+  ⌘⇧T to restore a closed tab (Ctrl on Windows and Linux). Reopen closed
+  tab is also in the command palette. The window remembers up to 20 closed
+  tabs until reload.
+- **Settings** opens over the workspace with its own search and navigation
+  rail, even with the sidebar hidden. Click outside, press Esc or use the
+  X above search to return to the same draft. Small windows use all
+  available space.
   On wide pages, section descriptions sit beside their controls. Narrow
   windows stack them. Chat width, light or dark mode and toast position
   have selectable previews. Search opens folded sections automatically.

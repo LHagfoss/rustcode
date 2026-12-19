@@ -777,7 +777,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
           <CustomModels initial={iconId} onClose={() => setAddingModel(false)} />
         </Suspense>
       )}
-      <div className="flex min-w-0 items-center">
+      <div className="flex min-w-0 flex-wrap items-center justify-end">
         <CardPopover
           {...pickerPlacement(trigger?.closest("main") ?? null)}
           anchorToTrigger

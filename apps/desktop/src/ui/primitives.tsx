@@ -338,7 +338,7 @@ export const menuInset = "p-2";
  */
 export const menuSurface = `elevated rounded-menu z-50 max-h-[var(--radix-popper-available-height,80vh)] min-w-[200px] max-w-[calc(100vw-16px)] overflow-y-auto ${menuInset}`;
 export const menuItem =
-  "flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-menu-item px-2 py-1.5 text-left text-body outline-none disabled:cursor-default disabled:opacity-50 data-[disabled]:cursor-default data-[disabled]:opacity-50 [&>svg]:shrink-0 [&>svg:first-child]:size-4 data-[highlighted]:bg-accent/12";
+  "flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-menu-item px-2 py-1.5 text-left text-callout outline-none disabled:cursor-default disabled:opacity-50 data-[disabled]:cursor-default data-[disabled]:opacity-50 [&>svg]:shrink-0 [&>svg:first-child]:size-4 data-[highlighted]:bg-accent/12";
 export const menuItemDanger = "text-danger data-[highlighted]:bg-danger/12";
 export const menuSeparator = "mx-2 my-1 h-px shrink-0 bg-separator";
 export const menuLabel = "px-2 pt-1.5 pb-1 font-semibold text-caption text-fg-muted";

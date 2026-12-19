@@ -33,7 +33,7 @@ export function SettingsSectionList({
   return (
     <div className="relative flex flex-col gap-3">
       <GlideHighlight
-        radius="rounded-md"
+        radius="rounded-sm"
         hoverFill="bg-fill-subtle"
         currentFill="bg-fill"
         currentTestId="settings-nav-highlight"
@@ -41,7 +41,7 @@ export function SettingsSectionList({
       {groups.map((group) => (
         <div key={group.heading ?? group.pages[0]?.id} className="flex flex-col">
           {group.heading && (
-            <div className="px-3 py-1 font-semibold text-callout text-fg-muted">{group.heading}</div>
+            <div className="px-2 py-1 font-medium text-caption text-fg-muted">{group.heading}</div>
           )}
           {group.pages.map((s) => {
             const current = s.id === section;
@@ -56,7 +56,7 @@ export function SettingsSectionList({
                   aria-description={attention[s.id]}
                   onClick={() => onOpen(s.id)}
                   className={cx(
-                    "rc-icon-action rc-nav-item group/nav relative flex h-8 items-center gap-2 rounded-md px-2 text-left text-body",
+                    "rc-icon-action rc-nav-item group/nav relative flex h-8 items-center gap-2 rounded-sm px-2 text-left text-callout",
                     current ? "font-semibold text-fg" : "text-fg/90 hover:text-fg",
                   )}
                 >
@@ -64,10 +64,10 @@ export function SettingsSectionList({
                     aria-hidden
                     className={cx(
                       "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-xs",
-                      current ? "text-fg" : "text-fg-muted group-hover/nav:text-fg",
+                      current ? "text-accent" : "text-fg-muted group-hover/nav:text-fg",
                     )}
                   >
-                    <s.icon size={18} />
+                    <s.icon size={16} />
                   </span>
                   <span className="relative z-10 min-w-0 flex-1 truncate">{s.label}</span>
                   {attention[s.id] && (

@@ -1,3 +1,4 @@
+import "./RightPanel.css";
 // One resizable card: Details (the home, everything on one card) and the full
 // views it opens, Changes, Pull requests and the beside thread, each with a way
 // back. Every tab and every thread share one width,

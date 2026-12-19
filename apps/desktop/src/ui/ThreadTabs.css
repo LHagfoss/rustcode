@@ -1,0 +1,14 @@
+.rc-thread-tabs nav > div {
+  max-width: min(100%, 240px);
+}
+.rc-thread-tabs nav > div:not([aria-current]) {
+  max-width: min(100%, 180px);
+}
+.rc-thread-tabs nav > div > button:not(.rc-icon-button) {
+  min-width: 0;
+}
+@media (max-width: 1000px) {
+  .rc-tab-history {
+    display: none;
+  }
+}

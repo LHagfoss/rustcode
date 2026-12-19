@@ -141,7 +141,7 @@ export function RowStatusLabel({
   return (
     <span
       className={cx(
-        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-medium tabular",
+        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xs bg-[color-mix(in_srgb,currentColor_10%,transparent)] px-1.5 py-0.5 font-medium tabular",
         STATUS_TINT[status.kind],
       )}
     >

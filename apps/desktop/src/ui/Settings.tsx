@@ -1,7 +1,6 @@
 import "./Settings.css";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { create } from "zustand";
-import { appPlatform } from "../lib/platform";
 import { ComputerUseGroup } from "./ComputerUseGroup";
 import { CustomModels } from "./CustomModels";
 import { DesktopControlGroup } from "./DesktopControlGroup";
@@ -13,8 +12,8 @@ import { findSetting, focusSetting, LANDING_FRAMES, SettingsSubpages } from "./S
 import { TextGeneration } from "./TextGeneration";
 import { VoiceGroup } from "./VoiceGroup";
 
-// Settings, a full panel inside the window: the shell stays mounted behind it,
-// hidden and inert, so closing Settings shows the thread exactly where it was.
+// Settings floats over the workspace. The shell stays mounted behind it,
+// inert, so closing Settings shows the thread exactly where it was.
 // A grouped nav on the left searches every row's title and keywords
 // (settingsIndex.ts) and shows one page at a time beside it; picking a result
 // opens its page and lights the row. After SettingsView.swift.
@@ -96,14 +95,12 @@ import {
   Plug,
   Stethoscope,
 } from "./iconsExtra";
-import { HEADER_HEIGHT, SidebarCluster } from "./MainHeader";
+import { HEADER_HEIGHT } from "./MainHeader";
 import { RestartToApply } from "./RestartToApply";
 import { AboutPage } from "./SettingsAbout";
 import { AppearancePage } from "./SettingsAppearance";
 import { ConnectionsPage } from "./SettingsConnections";
 import { OrchestrationPage } from "./SettingsOrchestration";
-import { useLightsInset } from "./Titlebar";
-import { onTitleRowDoubleClick, windowControlsInset } from "./WindowControls";
 
 const CapabilitiesPage = lazy(() => import("./Capabilities").then((m) => ({ default: m.CapabilitiesPage })));
 
@@ -698,13 +695,6 @@ function chooseResult(entry: SettingEntry) {
   openSettingAt(entry.section, entry.title, settingTarget(entry.section, entry.title));
 }
 
-/**
- * Settings in the app's own frame (docs/design.md › Settings): the sidebar keeps
- * its title row (the gear there closes Settings) and swaps its thread list for
- * this section list, and the main column swaps its view for the page. The
- * thread list and the view stay mounted underneath, hidden and inert, so Esc,
- * ⌘, or the gear put you back exactly where you were.
- */
 export function SettingsNav() {
   const section = useApp((s) => s.settings) ?? "general";
   const { query, active } = useSettingsSearch();
@@ -794,7 +784,7 @@ export function SettingsNav() {
       className="rc-in relative flex h-full min-h-0 flex-col gap-3 px-3 pb-3 outline-none"
     >
       <div className="gutter-stable shrink-0">
-        <div className="flex h-9 items-center gap-3 rounded-md bg-fill px-3 text-body keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40 keyboard:focus-within:ring-inset">
+        <div className="flex h-8 items-center gap-2 rounded-sm bg-fill px-2 text-callout keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40 keyboard:focus-within:ring-inset">
           <Search size={16} className="shrink-0 text-fg-muted" />
           <input
             ref={field}
@@ -950,8 +940,46 @@ function SearchPreview() {
   );
 }
 
-/** The open Settings page, in the main column in place of the view. */
+/** Settings over the current workspace, independent of the sidebar. */
 export function SettingsPage() {
+  return (
+    <div className="rc-settings-layer fixed inset-0 z-30 grid place-items-center">
+      <button
+        type="button"
+        aria-label="Dismiss settings"
+        tabIndex={-1}
+        className="absolute inset-0"
+        onClick={() => openSettings(null)}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Settings"
+        data-focus-scope=""
+        data-tab-free
+        className="rc-settings-window rc-in relative flex overflow-hidden bg-bg text-fg"
+      >
+        <div className="rc-settings-rail flex min-h-0 shrink-0 flex-col bg-sidebar">
+          <div className="flex h-12 shrink-0 items-center justify-between pr-3 pl-5" data-tauri-drag-region>
+            <span className="font-semibold text-body">Settings</span>
+            <button
+              type="button"
+              aria-label="Close Settings"
+              className="rc-icon-button flex size-7"
+              onClick={() => openSettings(null)}
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <SettingsNav />
+        </div>
+        <SettingsContent />
+      </div>
+    </div>
+  );
+}
+
+function SettingsContent() {
   const searching = useSettingsSearch((s) => Boolean(s.query.trim()));
   const section = useApp((s) => s.settings) ?? "general";
   const machine = useApp((s) => s.settingsMachine);
@@ -1066,7 +1094,7 @@ export function SettingsPage() {
                   "rc-in @container mx-auto w-full px-4 pb-24",
                   section === "usage" ? "max-w-[960px]" : "max-w-[840px]",
                 )}
-                style={{ paddingTop: HEADER_HEIGHT + 20 }}
+                style={{ paddingTop: HEADER_HEIGHT + 4 }}
               >
                 <div
                   ref={titleRef}
@@ -1199,25 +1227,12 @@ function PanelHeader({
   wide?: boolean;
   onSlotRef: (el: HTMLDivElement | null) => void;
 }) {
-  const sidebarHidden = useApp((s) => s.sidebarHidden);
-  const lightsInset = useLightsInset();
-  const controlsInset = windowControlsInset(appPlatform());
-  const maximizes = appPlatform() === "windows";
   return (
     <header
       data-tauri-drag-region
-      onDoubleClick={maximizes ? onTitleRowDoubleClick : undefined}
       className="rc-header-glass @container absolute inset-x-0 top-0 z-10 flex items-center"
-      style={{
-        height: HEADER_HEIGHT,
-        ...(controlsInset ? { paddingRight: controlsInset } : null),
-      }}
+      style={{ height: HEADER_HEIGHT }}
     >
-      {sidebarHidden && (
-        <div className="absolute top-1/2 z-20 -translate-y-1/2" style={{ left: lightsInset }}>
-          <SidebarCluster />
-        </div>
-      )}
       <div
         aria-hidden={!scrolled}
         inert={!scrolled || undefined}
@@ -1227,13 +1242,6 @@ function PanelHeader({
           "rc-settings-header-bar mx-auto flex h-full w-full items-center gap-3 px-8",
           wide ? "max-w-[960px]" : "max-w-[840px]",
         )}
-        style={
-          sidebarHidden
-            ? {
-                paddingLeft: `max(2rem, calc(${lightsInset}px + 116px - max(0px, (100cqw - ${wide ? 880 : 760}px) / 2)))`,
-              }
-            : undefined
-        }
       >
         <div className="flex min-w-0 flex-1 items-center gap-2" data-tauri-drag-region>
           {back ? (

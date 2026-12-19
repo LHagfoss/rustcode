@@ -45,7 +45,7 @@ import {
 import { selectOption } from "../state/harness";
 import type { Link } from "../state/orchestration";
 import { type ChildRequest, useChildRequests } from "../state/pending";
-import { isQueuedNotice, queueView, type SteeringCapabilities, type TurnState } from "../state/queue";
+import type { SteeringCapabilities, TurnState } from "../state/queue";
 import { engineBusy } from "../state/runState";
 import {
   RESUME_TEXT,
@@ -53,16 +53,13 @@ import {
   shortcutFor,
   spokenTitleOf,
   statusOf,
-  steeringOf,
   threadIsRemote,
-  turnState,
   useApp,
   useThreadOffline,
 } from "../state/store";
 import {
   isQuiet,
   isRunning,
-  noticeLine,
   type QueuedPrompt,
   startedLinks,
   subagentOf,
@@ -83,13 +80,13 @@ import { StartedThreadsRow, SubagentGroupRow, SubagentRow } from "./AgentViews";
 import { ApprovalRow, ChildRequestCard } from "./AttentionCards";
 import { BranchRow } from "./Branches";
 import { ChatRecapCard } from "./ChatRecap";
+import { QueueEntry, queueRows } from "./ComposerQueue";
 import { StatusReplyRow } from "./DelegateStatus";
 import { EarlierAttempts } from "./EarlierAttempts";
 import { HtmlRenderRow } from "./HtmlRenderRow";
 import { ChevronDown, ChevronUp, RotateCw, Search, X } from "./icons";
 import { ArrowDown } from "./iconsExtra";
 import { cx, noTextHelpers } from "./primitives";
-import { LeavingQueuedRow, QueuedMessageRow, ResumeQueueRow } from "./QueuedMessages";
 import { QuoteSelection } from "./QuoteSelection";
 import {
   ActivityDetail,
@@ -106,7 +103,6 @@ import {
   TurnFoldRow,
   UserRow,
   WaitingRow,
-  WakeRow,
   WorkingRow,
 } from "./Rows";
 import { turnFooterHidden } from "./replyActions";
@@ -211,47 +207,6 @@ function rememberSize(key: string, size: number) {
  * nothing) take no room: nothing mounts to measure them, so an estimate above zero would push every
  * row below it down and leave a blank strip at the end of the scroll.
  */
-
-/**
- * What waits at the end of a thread, as rows: the one quiet line a wake turn waits under, each queued
- * message as a bubble (a notice the app queued, such as a pull request's news, as the divider it is
- * once delivered), Resume under a held queue, and the rows a steer just took, still gliding out.
- */
-export function queueRows(thread: ThreadState, links: readonly Link[]): Row[] {
-  const out: Row[] = [];
-  const queue = queueView(thread);
-  const waking = thread.queue.find((q) => q.wake);
-  if (queue.wake && waking)
-    out.push({ key: "queue-wake", queueWake: { line: queue.wake, text: waking.text } });
-  const steering = steeringOf(thread);
-  const turn = turnState(thread);
-  // Notices and messages keep the order they will run in; a notice is a divider line, not a bubble.
-  let messageIndex = 0;
-  for (const q of thread.queue) {
-    if (q.wake) continue;
-    if (isQueuedNotice(q)) {
-      out.push({ key: `queued-${q.id}`, queueNotice: { line: noticeLine(q.text) } });
-      continue;
-    }
-    out.push({
-      key: `queued-${q.id}`,
-      queued: {
-        item: q,
-        index: messageIndex++,
-        count: queue.messages.length,
-        held: queue.held,
-        steering,
-        turn,
-        from: q.link ? links.find((l) => l.id === q.link)?.orchestratorTitle : undefined,
-      },
-    });
-  }
-  if (queue.resumable)
-    out.push({ key: "queue-resume", resume: { threadId: thread.id, count: queue.messages.length } });
-  // Rows a steer just took keep the stack's place while they glide up toward the transcript.
-  for (const item of thread.departing ?? []) out.push({ key: `leaving-${item.id}`, leaving: item });
-  return out;
-}
 
 /**
  * Rows ride left with the composer when the details card needs the lane's end.
@@ -552,14 +507,12 @@ function TranscriptInner({
         childKeys: ownKeys && i === 0,
       });
     });
-    // What waits for the thread comes after all of it: its queued messages, the one quiet line a
-    // wake turn waits under, and Resume when a stopped or failed turn held them. They scroll with
-    // the transcript, and the pinned view follows them like any other row.
     if (recapOpen) out.push({ key: "recap", recap: true });
-    out.push(...queueRows(thread, links));
+    if (peek) out.push(...queueRows(thread, links));
     drawnRows.current = keepUnchangedRows(drawnRows.current, out);
     return drawnRows.current;
   }, [
+    peek,
     visible,
     subagentSteps,
     started,
@@ -1278,8 +1231,8 @@ function TranscriptInner({
                           keys={row.childKeys}
                           project={thread.cwd}
                         />
-                      ) : row.leaving ? (
-                        <LeavingQueuedRow item={row.leaving} />
+                      ) : row.queued || row.queueWake || row.queueNotice || row.resume || row.leaving ? (
+                        <QueueEntry row={row} thread={thread} />
                       ) : row.agents ? (
                         <SubagentGroupRow
                           items={row.agents.items}
@@ -1302,23 +1255,8 @@ function TranscriptInner({
                         <BranchRow branch={row.branch} />
                       ) : row.waiting ? (
                         <WaitingRow wait={row.waiting} />
-                      ) : row.queued ? (
-                        <QueuedMessageRow threadId={thread.id} {...row.queued} />
-                      ) : row.queueWake ? (
-                        // The same quiet line its turn leaves once it runs: the delegates, their
-                        // harnesses and time, the whole message in the title. Never a bubble that
-                        // reads as the user's own.
-                        <WakeRow text={row.queueWake.text} flat cwd={thread.cwd} />
-                      ) : row.queueNotice ? (
-                        <NoticeRow
-                          flat
-                          cwd={thread.cwd}
-                          item={{ kind: "notice", id: row.key, text: row.queueNotice.line, tone: "info" }}
-                        />
                       ) : row.recap ? (
                         <ChatRecapCard threadId={thread.id} />
-                      ) : row.resume ? (
-                        <ResumeQueueRow threadId={row.resume.threadId} count={row.resume.count} />
                       ) : row.working ? (
                         <>
                           <WorkingRow

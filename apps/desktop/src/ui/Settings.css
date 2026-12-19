@@ -42,7 +42,7 @@
 }
 
 .rc-settings-content .rc-setting-group {
-  border-radius: 14px;
+  border-radius: var(--rc-radius-md);
   box-shadow: 0 0 0 1px var(--rc-border-strong);
 }
 .rc-settings-content .rc-setting-row {
@@ -235,27 +235,43 @@
 }
 
 .rc-settings-jumps {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   gap: 6px;
   margin-bottom: 24px;
 }
 .rc-settings-jumps button {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  border-radius: 8px;
-  padding: 6px 10px;
+  gap: 8px;
+  padding: 9px 10px;
   background: var(--rc-fill-subtle);
+  border-radius: var(--rc-radius-sm);
+  text-align: left;
   color: var(--color-fg-muted);
   font-size: var(--text-callout);
 }
+.rc-settings-jumps button svg {
+  flex-shrink: 0;
+}
 .rc-settings-jumps button:is(:hover, :focus-visible) {
-  background: var(--rc-fill);
   color: var(--rc-text);
+  background: var(--rc-fill);
 }
 .rc-settings-jumps button:is(:hover, :focus-visible) svg {
   color: var(--rc-accent);
+}
+.rc-settings-rail [aria-current="page"] {
+  background: color-mix(in srgb, var(--rc-accent) 9%, transparent);
+}
+.rc-settings-content details[data-settings-subpage] {
+  border-radius: var(--rc-radius-sm);
+  background: var(--rc-fill-subtle);
+  margin-block: 6px;
+  overflow: clip;
+}
+.rc-settings-content details[data-settings-subpage][open] {
+  background: transparent;
 }
 .rc-settings-content .rc-section-heading {
   padding-inline: 0;
@@ -267,7 +283,36 @@
 @container (min-width: 42rem) {
   .rc-settings-split {
     display: grid;
-    grid-template-columns: 26% minmax(0, 1fr);
+    grid-template-columns: minmax(150px, 28%) minmax(0, 1fr);
     gap: 1rem;
   }
+}
+
+.rc-settings-layer {
+  background: color-mix(in srgb, var(--rc-bg) 68%, transparent);
+  padding: clamp(8px, 5vh, 60px) clamp(8px, 4vw, 72px);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.rc-settings-window {
+  width: min(100%, 1100px);
+  height: min(100%, 880px);
+  border-radius: var(--rc-radius-xl);
+  box-shadow:
+    0 0 0 1px var(--rc-border-strong),
+    0 20px 72px -16px var(--rc-shadow-color);
+}
+.rc-settings-rail {
+  width: clamp(194px, 23vw, 244px);
+  border-right: 1px solid var(--rc-separator);
+}
+@media (max-width: 760px), (max-height: 540px) {
+  .rc-settings-layer {
+    padding: 0;
+  }
+  .rc-settings-window {
+    border-radius: 0;
+  }
+}
+:root:is([data-platform="windows"], [data-platform="mac"]) .rc-settings-layer {
+  padding-top: max(52px, 5vh);
 }

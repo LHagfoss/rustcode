@@ -109,9 +109,9 @@ the accent marks state (on, selected, linked), it does not shout.
 | md | 12 | `rounded-md` | Tooltips, fields, list rows, inputs, a reply's code blocks |
 | lg | 14 | `rounded-lg` | Cards (tool output, error card), settings rows, pictures in replies |
 | xl | 20 | `rounded-xl` | Settings group cards, dialogs, the command palette, large panels, hover cards, toasts |
-| menu | 20 (`md` + 8) | `rounded-menu` | Menus and popovers; their rows take `rounded-menu-item`, the `md` step |
-| 2xl | 24 | `rounded-2xl` | The settings panel |
-| composer | 24 | `--rc-composer-radius` | The composer's box: the `2xl` step, around its round controls |
+| menu | 14 (`xs` + 8) | `rounded-menu` | Menus and popovers use the `xs` step for rows |
+| 2xl | 24 | `rounded-2xl` | Large bubbles |
+| composer | 20 | `--rc-composer-radius` | The composer uses the `xl` step |
 | 3xl | 30 | `rounded-3xl` | The largest floating surface (nothing uses it yet) |
 | full | — | `rounded-full` | Every button: labelled (`Pill`) and icon-only; selects, segmented controls, status chips, toolbar clusters, switches, avatars, dots, trackbars |
 
@@ -124,7 +124,7 @@ one of the steps above, so a theme's radius still scales it:
 | chip | sm (10) | `rounded-chip` | Compact controls H20–28: footer actions, tool rows' hover fill, thread chips |
 | row | lg (14) | `rounded-row` | Standard controls H32–40 and single-line rows |
 | block | xl (20) | `rounded-block` | Diffs, tool output bodies, file and preview cards, a sent message |
-| bubble | 2xl (24) | `rounded-bubble` | Independent cards, a queued message |
+| bubble | 2xl (24) | `rounded-bubble` | Independent cards |
 | panel | 3xl (30) | `rounded-panel` | The composer, dialogs, panels |
 
 A nested inset takes the outer radius minus the inset, and a hover fill keeps
@@ -370,16 +370,15 @@ all start on the same 16px line, so the surfaces agree at their edges:
   inset; the header floats at `px-2` above the pane. A menu's item text lands on the same
   16px line as a settings row's.
 - **Settings:** use 32px navigation rows with a tinted selection and
-  semibold group headings. Align the page title with the setting labels.
+  medium group headings. Align the page title with the setting labels.
   Place the scope beside it and actions at the trailing edge. Let them wrap
   on narrow windows. Leave 24px before the first section. Only the page's primary action carries a label and icon
   (`prominent`: Add machine, Add harness, Pair device, Connect); secondary
   actions are round `IconAction`s that name themselves in a tooltip (a spinner
   takes the icon's place while busy), and a destructive one keeps its `danger`
-  label. Settings closes from its
-  sidebar button, which shows an X while Settings is open. A section is `mb-6` from the next, a title `mb-2` above its
+  label. The X above the search field closes Settings. A section is `mb-6` from the next, a title `mb-2` above its
   card, and a row is `rowInset` (`min-h-12`, the control stacks under the text
-  when the row is narrow). The page column starts 12px under its 48px header and
+  when the row is narrow). The page column starts 4px under the header and uses
   `pb-24`.
 - **Popovers and menus:** the surface is `menuInset` with rows at `px-2 py-1`, at least 32px tall;
   a content popover (`popoverSurface`) is 12px, its own sections 8px apart.
@@ -820,7 +819,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   stays an error card over the composer. No banners.
 - **Title row:** the window's title row is one row (48px on macOS, 36px elsewhere) with no brand in it:
   the traffic lights (`trafficLightPosition` x 27, y 34, centred on the row) and the
-  sidebar's toggle: one 32px round button with an 18px icon, alone in the sidebar's row and beside Settings in the header while the sidebar is hidden (⌘K and the list's own search field are the way to search). **Settings** is the gear at the sidebar's foot, beside Pull requests, Issues and Statistics (`ui/SidebarFooter.tsx`); while Settings is open that first slot is an X that closes it, with the other shortcuts still in place (Esc does the same), so the control that opened it is the one that closes it. The gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
+  sidebar's toggle: one 32px round button with an 18px icon, alone in the sidebar's row and beside Settings in the header while the sidebar is hidden (⌘K and the list's own search field are the way to search). **Settings** is the gear at the sidebar's foot, beside Pull requests, Issues and Statistics (`ui/SidebarFooter.tsx`); the X in the panel or Esc returns to the workspace. The gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
   height and line (`ui/Titlebar.tsx`). The app's name and version live in
   Settings › About.
 - **Sidebar sections:** one Threads list, always open, under Pinned when
@@ -991,12 +990,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   that has a header uses this one (the chat, new or open); the Settings
   panel brings its own. On Windows it keeps the window's own controls
   (`ui/WindowControls.tsx`) their room at the window's right edge.
-- **Settings:** the sidebar keeps its window controls and swaps the thread
-  list for Settings navigation. The main pane shows the selected page. The
-  sidebar holds a 32px search field, then a flat list of pages under
-  `text-callout` group labels. Each group has 12px above it. Nav rows
-  share the sidebar's 34px height, 20px centered icon column, 8px gap and
-  `text-callout` labels. The open page uses `bg-fill` and foreground text.
+- **Settings** floats over the mounted, inert workspace. Its independent rail
+  keeps search and the close button available even with the sidebar hidden.
+  Navigation uses 32px rows, 16px icons and a tinted current page. Section
+  shortcuts form a responsive grid above the controls.
   Hover uses `bg-fill-subtle`. The page scrolls in a centered 760px column.
   Its large title holds scope and page actions. When it scrolls out of view,
   the floating header takes over. Restore defaults is available when the page
@@ -1182,18 +1179,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   window closes), so an unsent message is still there after a restart:
   sending clears the entry, a draft over 100 KB is not kept, and only the
   200 newest survive (`state/drafts.ts`).
-- **Queued message:** what waits for the thread, at the end of its transcript
-  (`ui/QueuedMessages.tsx`), as a sent bubble's twin: right-aligned, at most
-  80% wide, `rounded-2xl`, a dashed `border-strong` edge and `bg-message/40`
-  instead of the fill, the command and links as chips over the text, pictures
-  and files above it. The dashed edge is what says it waits, so under it the
-  `Clock` and `Queued` and its 22px icon buttons — Send now, edit, move up and
-  down (with two or more), remove — are one `.rc-meta-reveal`, hidden at rest
-  on the row's reserved 22px and in together on hover or keyboard focus, the
-  way a sent message's time and actions are (and shown on a coarse pointer,
-  which cannot hover). `Held` stays at rest when a stopped or failed turn left
-  the queue waiting, since that is why nothing runs; so does `Editing in the
-  composer` with Cancel. Send now follows one rule, shared with ⌘⏎, the
+- **Queued messages** stay in a scrollable tray directly above the composer,
+  capped at 24% of the window height. Each row shows its state and reveals
+  controls for editing, sending, moving or removing a message. The side
+  preview keeps these rows at the end of its transcript. Send now follows one rule, shared with ⌘⏎, the
   composer's running-state hint and `state/queue.ts` (`sendDecision`): plain
   text steers; pictures steer on a harness whose steer takes them (Codex, and
   Claude Code through `_session/steering`); a command, a link chip or a file

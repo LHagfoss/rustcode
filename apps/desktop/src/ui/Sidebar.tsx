@@ -1,14 +1,4 @@
-import {
-  Fragment,
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { SessionSummary } from "../acp/types";
 import type { ThreadStatus } from "../acp/v2";
 import { isImeEvent } from "../lib/ime";
@@ -144,8 +134,6 @@ import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 import { LIGHTS_INSET } from "./Titlebar";
 import { dragGroups, useFolderDrag } from "./useFolderDrag";
 import { useProjectFolds } from "./useProjectFolds";
-
-const SettingsNav = lazy(() => import("./Settings").then((m) => ({ default: m.SettingsNav })));
 
 // The title row starts past the traffic lights and ends in the sidebar's toggle, so the sidebar
 // cannot be narrower than that row: the lights' inset, then room for the toggle.
@@ -1206,13 +1194,9 @@ export function Sidebar() {
             Drop folders to add them as projects
           </div>
         )}
-        <SidebarTitlebar mac={mac} hidden={hidden} settingsOpen={settingsOpen} />
+        <SidebarTitlebar mac={mac} hidden={hidden} />
         <div className="relative flex min-h-0 flex-1 flex-col">
-          <div
-            className={cx("relative flex min-h-0 flex-1 flex-col", settingsOpen && "invisible")}
-            inert={settingsOpen}
-            data-glide-group
-          >
+          <div className="relative flex min-h-0 flex-1 flex-col" inert={settingsOpen} data-glide-group>
             {toolbarOn && <ProjectFilterChip />}
             {custom && !toolbarOn && (
               <div className="flex justify-end px-3">
@@ -1453,13 +1437,6 @@ export function Sidebar() {
               </div>
             )}
           </div>
-          {settingsOpen && (
-            <div className={cx("absolute inset-0", mac ? "pt-4" : "pt-2")}>
-              <Suspense fallback={null}>
-                <SettingsNav />
-              </Suspense>
-            </div>
-          )}
         </div>
         <SidebarFooter />
       </div>

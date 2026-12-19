@@ -106,8 +106,8 @@
   --radius-block: var(--rc-radius-xl);
   --radius-bubble: var(--rc-radius-2xl);
   --radius-panel: var(--rc-radius-3xl);
-  --radius-menu-item: var(--rc-radius-md);
-  --radius-menu: calc(var(--rc-radius-md) + 8px);
+  --radius-menu-item: var(--rc-radius-xs);
+  --radius-menu: calc(var(--rc-radius-xs) + 8px);
 
   /* The chat's reading lines, riding the text size: a reply and a sent message on 24px at
      14px, a row's secondary line on 20px at 13px (docs/design.md › Type). */
@@ -278,7 +278,7 @@
   --rc-radius-xl: 20px;
   --rc-radius-2xl: 24px;
   --rc-radius-3xl: 30px;
-  --rc-composer-radius: var(--rc-radius-2xl);
+  --rc-composer-radius: var(--rc-radius-xl);
   /* Rounded shells subtract the frame inset so both arcs share a center (docs/design.md › Radius).
      Linux keeps the theme step. */
   --rc-pane-inset: 8px;
@@ -2207,17 +2207,6 @@
   --turn-fade-bottom: 18px;
 }
 
-@keyframes rc-tab-in {
-  from {
-    opacity: 0;
-    transform: translateX(var(--rc-tab-from, 0));
-  }
-}
-
-.rc-tab-in {
-  animation: rc-tab-in 220ms var(--ease-snappy);
-}
-
 .rc-edge-peek {
   z-index: 30;
   width: 0;
@@ -2295,4 +2284,9 @@
     translate: 0 0;
     transition: none;
   }
+}
+
+.rc-composer:focus-within {
+  outline: 1px solid color-mix(in srgb, var(--rc-accent) 32%, var(--rc-border));
+  outline-offset: -1px;
 }

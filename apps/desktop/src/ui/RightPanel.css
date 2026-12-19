@@ -1,0 +1,10 @@
+@keyframes rc-tab-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--rc-tab-from, 0));
+  }
+}
+
+.rc-tab-in {
+  animation: rc-tab-in 160ms var(--ease-snappy);
+}
