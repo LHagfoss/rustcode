@@ -424,7 +424,7 @@ export const ThreadRow = memo(function ThreadRow({
     </>
   );
   const meta =
-    unsynced || ((!oneMachine || !worktree?.branch) && variant !== "outline") ? (
+    unsynced || (!oneMachine && !!session.host && variant !== "outline") ? (
       <RowMachine hostId={session.host} unsynced={unsynced} />
     ) : undefined;
   const worktreeLabel = worktree?.branch ? (

@@ -184,6 +184,14 @@ function HeaderPullBadge({
         : state === "draft"
           ? GitPullRequestDraft
           : GitPullRequestArrow;
+  const tone =
+    state === "merged"
+      ? "text-accent"
+      : state === "closed"
+        ? "text-danger"
+        : state === "draft"
+          ? "text-fg-muted"
+          : "text-success";
   return (
     <Tooltip label={`PR #${pull.number} · ${pull.title}`}>
       <button
@@ -196,18 +204,9 @@ function HeaderPullBadge({
           }
           setPanel("pulls");
         }}
-        className={cx(
-          "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 font-medium text-caption tabular hover:bg-fill",
-          state === "merged"
-            ? "bg-accent/15 text-accent"
-            : state === "closed"
-              ? "bg-danger/15 text-danger"
-              : state === "draft"
-                ? "bg-fill-subtle text-fg-muted"
-                : "bg-success/15 text-success",
-        )}
+        className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-fill-subtle px-2 font-medium text-caption text-fg tabular hover:bg-fill"
       >
-        <Icon size={12} />
+        <Icon size={12} className={tone} />
         <span>#{pull.number}</span>
       </button>
     </Tooltip>

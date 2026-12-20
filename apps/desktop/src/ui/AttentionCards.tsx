@@ -422,7 +422,7 @@ export function ApprovalRow({
         <span className="flex w-[18px] shrink-0 justify-center">
           <Hand size={14} className={tone.icon} fill="currentColor" fillOpacity={0.2} aria-hidden />
         </span>
-        <span className="shrink-0 font-medium text-warning">Waiting for approval</span>
+        <span className="shrink-0 font-medium text-fg-muted">Waiting for approval</span>
         <span aria-hidden className="shrink-0 text-fg-faint">
           ·
         </span>
@@ -476,7 +476,7 @@ export function ApprovalNotice({
   const prompt = approvalPrompt(request);
   const fullText = approvalFullText(request);
   const hasDetail = plan === undefined;
-  const [expanded, setExpanded] = useState(() => risk.level === "destructive" && hasDetail);
+  const [expanded, setExpanded] = useState(false);
   const detailId = useId();
   useDigitKeys(keys ? options.length : 0, pick);
   useApprovalKeys(
@@ -501,7 +501,6 @@ export function ApprovalNotice({
         expanded || from
           ? "gap-1.5 rounded-xl px-2 py-1.5"
           : "min-h-8 justify-center rounded-xl px-2 py-1 sm:rounded-full sm:py-0.5",
-        risk.level === "destructive" && "bg-danger/10",
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5">

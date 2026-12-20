@@ -1253,14 +1253,12 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       aria-expanded={fold.open}
       onClick={() => onToggle(fold.key)}
       className={cx(
-        "group flex w-full items-center gap-1.5 pt-1 text-left text-callout leading-chat-sub text-fg-muted hover:text-fg aria-expanded:text-accent",
+        "group flex w-full items-center gap-1.5 pt-1 text-left text-callout leading-chat-sub text-fg-muted hover:text-fg",
         rule && "after:ml-1 after:h-px after:flex-1 after:bg-border",
       )}
     >
       {fold.stopped && <SquareStop size={12} className="shrink-0" aria-hidden />}
-      <span className="shrink-0 rounded-md bg-fill-subtle px-2 py-1 font-medium tabular">
-        {foldLabel(fold, formatDuration)}
-      </span>
+      <span className="shrink-0 font-medium tabular">{foldLabel(fold, formatDuration)}</span>
       {fold.summary && <span className="min-w-0 truncate text-fg-muted">· {fold.summary}</span>}
       {!fold.answered && fold.time !== undefined && (
         <span className="shrink-0 text-caption text-fg-muted tabular">· {messageTime(fold.time)}</span>

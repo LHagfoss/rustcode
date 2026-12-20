@@ -172,14 +172,14 @@ export function PullMark({ pull }: { pull: PullRequest }) {
       role="img"
       aria-label={`Pull request #${pull.number}: ${state}`}
       className={cx(
-        "inline-flex h-5 shrink-0 items-center gap-1 rounded-sm px-1 font-medium text-caption tabular",
+        "inline-flex shrink-0 items-center gap-1 font-medium text-caption tabular",
         state === "merged"
-          ? "bg-accent/15 text-accent"
+          ? "text-accent"
           : state === "closed"
-            ? "bg-danger/15 text-danger"
+            ? "text-danger"
             : state === "draft"
-              ? "bg-fill-subtle text-fg-muted"
-              : "bg-success/15 text-success",
+              ? "text-fg-muted"
+              : "text-success",
       )}
     >
       <Icon size={12} />
