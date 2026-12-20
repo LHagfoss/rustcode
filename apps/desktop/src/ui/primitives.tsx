@@ -674,13 +674,12 @@ export function Switch({
       onLostPointerCapture={() => gesture.current && end(false)}
       className={cx(
         "relative inline-flex h-5 w-9 shrink-0 touch-none items-center rounded-full transition-[background-color] duration-200 ease-snappy disabled:opacity-40",
-        (dragOffset === null ? checked : dragOffset > SWITCH_TRAVEL / 2) ? "bg-fg" : "bg-fill-strong",
+        (dragOffset === null ? checked : dragOffset > SWITCH_TRAVEL / 2) ? "bg-accent" : "bg-fill-strong",
       )}
     >
       <span
         className={cx(
-          "absolute top-0.5 left-0.5 h-4 rounded-full shadow-knob ease-snappy",
-          (dragOffset === null ? checked : dragOffset > SWITCH_TRAVEL / 2) ? "bg-bg" : "bg-fg",
+          "absolute top-0.5 left-0.5 h-4 rounded-full bg-knob shadow-knob ease-snappy",
           pressed ? "w-5" : "w-4",
           dragOffset === null
             ? "transition-[transform,width] duration-200"

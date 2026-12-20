@@ -40,27 +40,27 @@ export function SidebarFooter() {
   const settings = useSettingsControl();
   const pulls = useApp((s) => !!s.agent?.pullRequests);
   return (
-    <div className="flex shrink-0 items-center gap-1.5 px-3 pt-1 pb-2">
+    <div className="flex shrink-0 items-center gap-1 px-3 pt-1 pb-2">
       <FooterButton
         label="Settings"
         tooltip={settings.tooltip}
         onClick={settings.toggle}
         expanded={settings.open}
       >
-        <SettingsGear size={18} attention={settings.attention} />
+        <SettingsGear size={16} attention={settings.attention} />
       </FooterButton>
       {pulls && (
         <FooterButton label="Pull requests" onClick={() => setPanel("pulls")}>
-          <GitPullRequest size={18} />
+          <GitPullRequest size={16} />
         </FooterButton>
       )}
       {pulls && (
         <FooterButton label="Issues" onClick={() => setPanel("issues")}>
-          <CircleDot size={18} />
+          <CircleDot size={16} />
         </FooterButton>
       )}
       <FooterButton label="Statistics" onClick={() => openSettings("statistics")}>
-        <ChartColumn size={18} />
+        <ChartColumn size={16} />
       </FooterButton>
       <div className="ml-auto flex min-w-0 items-center gap-1">
         <SidebarUpdateButton />

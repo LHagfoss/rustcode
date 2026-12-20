@@ -11,7 +11,7 @@ import { GeneralPage } from "./SettingsGeneral";
 import { SettingsPreviewChoice } from "./SettingsPreviewChoice";
 import { findSetting, focusSetting, LANDING_FRAMES, SettingsSubpages } from "./SettingsSubpages";
 import { TextGeneration } from "./TextGeneration";
-import { TitlebarRow } from "./Titlebar";
+import { TITLEBAR_HEIGHT, TitlebarRow } from "./Titlebar";
 import { VoiceGroup } from "./VoiceGroup";
 import { onTitleRowDoubleClick, windowControlsInset } from "./WindowControls";
 
@@ -158,6 +158,7 @@ type Page = SettingsNavPage;
  */
 const NAV: { heading?: string; pages: Page[] }[] = [
   {
+    heading: "App",
     pages: [
       {
         id: "general",
@@ -792,7 +793,7 @@ function SettingsNav() {
       className="rc-in relative flex h-full min-h-0 flex-col gap-3 px-3 pb-3 outline-none"
     >
       <div className="gutter-stable shrink-0">
-        <div className="flex h-8 items-center gap-2 rounded-sm bg-fill px-2 text-callout keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40 keyboard:focus-within:ring-inset">
+        <div className="flex h-8 items-center gap-2 rounded-md border border-border bg-fill-subtle px-2 text-callout focus-within:border-border-strong focus-within:bg-fill keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40 keyboard:focus-within:ring-inset">
           <Search size={16} className="shrink-0 text-fg-muted" />
           <input
             ref={field}
@@ -959,14 +960,14 @@ export function SettingsPage() {
       className="rc-in fixed inset-0 z-30 flex overflow-hidden bg-bg text-fg"
     >
       <div className="rc-settings-rail flex min-h-0 shrink-0 flex-col">
-        <TitlebarRow className="mb-2 gap-2 pr-3">
-          <span data-tauri-drag-region className="flex-1 truncate font-semibold text-body">
+        <TitlebarRow className="mb-1 gap-2 pr-3">
+          <span data-tauri-drag-region className="flex-1 truncate font-semibold text-callout">
             Settings
           </span>
           <button
             type="button"
             aria-label="Close Settings"
-            className="rc-icon-button flex size-7 shrink-0"
+            className="rc-icon-button flex size-7 shrink-0 text-fg-muted hover:text-fg"
             onClick={() => openSettings(null)}
           >
             <X size={16} />
@@ -1060,27 +1061,22 @@ function SettingsContent() {
               <header
                 data-tauri-drag-region
                 onDoubleClick={platform === "windows" ? onTitleRowDoubleClick : undefined}
-                style={{ paddingRight: windowControlsInset(platform) + 20 }}
-                className="sticky top-0 z-10 flex min-h-13 flex-wrap items-center gap-2 bg-bg px-5 py-2"
+                style={{ minHeight: TITLEBAR_HEIGHT, paddingRight: windowControlsInset(platform) + 20 }}
+                className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-separator bg-bg px-6 py-2"
               >
-                <div className="flex min-w-0 flex-1 basis-40 items-center gap-2 text-body text-fg-muted">
+                <div className="flex min-w-0 flex-1 basis-40 items-center gap-1.5 text-callout text-fg-muted">
                   {pageMeta?.back ? (
                     <ParentCrumb back={pageMeta.back} />
                   ) : (
                     <>
-                      <current.icon size={14} />
+                      <current.icon size={14} className="shrink-0" />
                       <span>Settings</span>
-                      <span aria-hidden>›</span>
+                      <span aria-hidden className="text-fg-faint">
+                        ›
+                      </span>
                     </>
                   )}
-                  <h1
-                    tabIndex={-1}
-                    data-setting={pageAriaLabel}
-                    className="min-w-0 truncate font-medium text-fg"
-                  >
-                    {displayTitle}
-                  </h1>
-                  {pageMeta?.badge}
+                  <span className="min-w-0 truncate font-medium text-fg">{displayTitle}</span>
                 </div>
                 <div ref={setMetaSlot} className="flex min-w-0 max-w-full items-center gap-2 empty:hidden" />
                 <PageActions slotRef={setHeaderSlot} />
@@ -1092,9 +1088,23 @@ function SettingsContent() {
                   section === "usage" ? "max-w-[960px]" : "max-w-[808px]",
                 )}
               >
-                {pageMeta?.description && (
-                  <p className="mb-5 text-callout text-fg-muted">{pageMeta.description}</p>
-                )}
+                <div className="mb-6">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1
+                      tabIndex={-1}
+                      data-setting={pageAriaLabel}
+                      className="min-w-0 font-semibold text-title2 text-fg outline-none"
+                    >
+                      {displayTitle}
+                    </h1>
+                    {pageMeta?.badge}
+                  </div>
+                  {(pageMeta?.description ?? current.description) && (
+                    <p className="mt-1 text-callout text-fg-muted">
+                      {pageMeta?.description ?? current.description}
+                    </p>
+                  )}
+                </div>
                 <ConfigIssueNotice />
                 <Suspense fallback={<Loading error={null} />}>
                   {section === "general" && <GeneralPage />}

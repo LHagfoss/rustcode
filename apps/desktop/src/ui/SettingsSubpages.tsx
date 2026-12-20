@@ -98,32 +98,22 @@ export function SettingsSubpages({
     <div ref={root}>
       <ResetRegion active>
         {pages.length > 2 && pages.every((page) => page.icon) && (
-          <details className="mb-4">
-            <summary className="w-fit cursor-pointer text-sub text-fg-muted hover:text-fg">
-              On this page
-            </summary>
-            <nav aria-label="On this page" className="rc-settings-jumps">
-              {pages.map(({ title, icon: Icon }) => (
-                <button
-                  type="button"
-                  className="rc-icon-action"
-                  key={title}
-                  onClick={() => jump(title, true)}
-                >
-                  {Icon && <Icon size={14} />}
-                  {title}
-                </button>
-              ))}
-            </nav>
-          </details>
+          <nav aria-label="On this page" className="rc-settings-jumps">
+            {pages.map(({ title, icon: Icon }) => (
+              <button type="button" className="rc-icon-action" key={title} onClick={() => jump(title, true)}>
+                {Icon && <Icon size={14} />}
+                {title}
+              </button>
+            ))}
+          </nav>
         )}
         {children}
         {pages.map((page) =>
           page.preview ? (
-            <details key={page.title} data-settings-subpage={page.title} className="rule-t scroll-mt-16">
-              <SettingsSummary className="gap-3 px-4 py-4 hover:bg-fill-subtle">
+            <details key={page.title} data-settings-subpage={page.title} className="scroll-mt-16">
+              <SettingsSummary className="gap-3 px-4 py-3 hover:bg-fill-subtle">
                 <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                  <span className="block font-semibold text-body">{page.title}</span>
+                  <span className="block font-medium text-body text-fg">{page.title}</span>
                   <span className="block text-callout text-fg-muted">{page.preview}</span>
                 </span>
               </SettingsSummary>

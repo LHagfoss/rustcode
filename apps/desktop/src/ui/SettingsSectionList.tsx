@@ -33,15 +33,15 @@ export function SettingsSectionList({
   return (
     <div className="relative flex flex-col gap-3">
       <GlideHighlight
-        radius="rounded-sm"
+        radius="rounded-md"
         hoverFill="bg-fill-subtle"
         currentFill="bg-fill"
         currentTestId="settings-nav-highlight"
       />
       {groups.map((group) => (
-        <div key={group.heading ?? group.pages[0]?.id} className="flex flex-col">
+        <div key={group.heading ?? group.pages[0]?.id} className="flex flex-col gap-0.5">
           {group.heading && (
-            <div className="px-2 py-1 font-medium text-caption text-fg-muted">{group.heading}</div>
+            <div className="px-2 pt-1 pb-1 font-medium text-caption text-fg-muted">{group.heading}</div>
           )}
           {group.pages.map((s) => {
             const current = s.id === section;
@@ -56,7 +56,7 @@ export function SettingsSectionList({
                   aria-description={attention[s.id]}
                   onClick={() => onOpen(s.id)}
                   className={cx(
-                    "rc-icon-action rc-nav-item group/nav relative flex h-8 items-center gap-2 rounded-sm px-2 text-left text-callout",
+                    "rc-icon-action rc-nav-item group/nav relative flex h-8 items-center gap-2 rounded-md px-2 text-left text-callout",
                     current ? "font-semibold text-fg" : "text-fg/90 hover:text-fg",
                   )}
                 >
