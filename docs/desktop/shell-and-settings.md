@@ -546,10 +546,16 @@ Part of [docs/desktop.md](../desktop.md).
   Click another tab to switch or use its side panel button to read it beside
   the current thread. Drag tabs or press Alt+Shift+Left/Right on a focused
   tab to reorder them. Close a tab with its X or a middle click. Closing
-  leaves the thread in the sidebar. Use ⌘T for the new-thread draft and
-  ⌘⇧T to restore a closed tab (Ctrl on Windows and Linux). Reopen closed
+  leaves the thread in the sidebar. Press ⌘T or click + to search projects
+  and tools. Choose a project to start a thread, choose a tool to open it
+  alongside the conversation, or press Escape to return. Press ⌘⇧T to
+  restore a closed tab (Ctrl on Windows and Linux). Reopen closed
   tab is also in the command palette. The window remembers up to 20 closed
   tabs until reload.
+- **Split pane** (⌘\ or Ctrl+\) opens the side panel, then splits it
+  into two rows. Drag the divider or focus it and use the arrow keys to
+  resize. Double-click to reset. Use + in a row to add tools, drag a tab
+  onto another to move it, or close the last tab to remove the row.
 - **Settings** opens over the workspace with its own search and navigation
   rail, even with the sidebar hidden. Click outside, press Esc or use the
   X at the top right to return to the same draft. Small windows use all

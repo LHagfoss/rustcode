@@ -78,3 +78,31 @@
     0 2px 8px var(--rc-shadow-soft),
     inset 0 0 0 1px var(--rc-border-strong);
 }
+.rc-launcher h2 {
+  padding: 12px 10px 6px;
+  font-size: var(--text-sub);
+  color: var(--rc-text-muted);
+}
+.rc-launcher button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  font-size: var(--text-body);
+  border-radius: var(--rc-radius-sm);
+  text-align: left;
+}
+.rc-launcher button svg {
+  flex-shrink: 0;
+  color: var(--rc-text-muted);
+}
+.rc-launcher button:is(:hover, :focus-visible),
+.rc-launcher label:focus-within {
+  background: var(--rc-fill);
+}
+.rc-launcher .grid button {
+  background: var(--rc-fill-subtle);
+}
+.rc-launcher .grid button:is(:hover, :focus-visible) {
+  background: var(--rc-fill);
+}

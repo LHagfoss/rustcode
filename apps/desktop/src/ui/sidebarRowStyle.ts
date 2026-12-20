@@ -62,6 +62,6 @@ export function rowTitleTint({
   return cx(
     "min-w-0 flex-1",
     nested || compact ? "truncate text-callout" : "truncate text-body leading-5",
-    recedes ? "font-medium text-fg/90 group-hover:text-fg" : "font-semibold text-fg",
+    recedes ? "font-normal text-fg/90 group-hover:text-fg" : "font-medium text-fg",
   );
 }

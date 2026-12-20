@@ -140,7 +140,7 @@ import { useProjectFolds } from "./useProjectFolds";
 const MIN = LIGHTS_INSET + 140;
 const MAX = 460;
 /** What the sidebar is wide before it is dragged, and what a double-click on its edge puts back. */
-const DEFAULT_WIDTH = 288;
+const DEFAULT_WIDTH = 256;
 
 const SHELF_ICONS: Record<ShelfId, typeof AlarmClock> = {
   working: CircleDashed,

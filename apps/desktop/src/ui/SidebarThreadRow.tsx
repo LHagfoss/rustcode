@@ -503,7 +503,7 @@ export const ThreadRow = memo(function ThreadRow({
           className={cx(
             "group relative [contain:layout_style]",
             SIDEBAR_ROW_RADIUS,
-            dragging ? "z-20 cursor-grabbing" : "rc-glass-faint",
+            dragging && "z-20 cursor-grabbing",
             justBack && "rc-wake",
           )}
         >

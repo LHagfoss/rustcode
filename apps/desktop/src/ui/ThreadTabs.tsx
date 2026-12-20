@@ -3,9 +3,18 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { peekThread, selectThread, useApp } from "../state/store";
 import { canNavigateThreadHistory, navigateThreadHistory } from "../state/threadHistory";
-import { startNewThreadFromContext } from "../state/threadOpen";
-import { closeTab, moveTab, restoreTab, useTabs } from "../state/threadTabs";
+
+import {
+  closeTab,
+  dismissLauncher,
+  launchTab,
+  moveTab,
+  restoreTab,
+  splitPane,
+  useTabs,
+} from "../state/threadTabs";
 import { ChevronLeft, ChevronRight, PanelRight, Plus, RotateCw, X } from "./icons";
+import { Columns3 } from "./iconsExtra";
 import { cx, Tooltip } from "./primitives";
 
 function TabAction({
@@ -43,7 +52,10 @@ function OtherThread({ id }: { id: string }) {
       <button
         type="button"
         className="min-w-0 flex-1 truncate px-2 text-left text-callout text-fg-muted hover:text-fg"
-        onClick={() => selectThread(id)}
+        onClick={() => {
+          dismissLauncher();
+          selectThread(id);
+        }}
       >
         {title}
       </button>
@@ -53,13 +65,16 @@ function OtherThread({ id }: { id: string }) {
 
 export function ThreadTabs({ children }: { children: ReactNode }) {
   const selected = useApp((s) => s.selectedId);
-  const { open, closed } = useTabs();
+  const { open, closed, launcher } = useTabs();
   const active = useRef<HTMLDivElement>(null);
   const drag = useRef<string | null>(null);
   useLayoutEffect(() => {
-    if ((!selected || open.includes(selected)) && active.current?.dataset.thread === (selected ?? ""))
-      active.current.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [selected, open]);
+    if (
+      launcher ||
+      ((!selected || open.includes(selected)) && active.current?.dataset.thread === (selected ?? ""))
+    )
+      active.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [selected, open, launcher]);
   const restore = closed[0];
   const hidden = useApp((s) => s.sidebarHidden);
   const slot = !hidden && typeof document !== "undefined" && document.getElementById("thread-history");
@@ -94,12 +109,12 @@ export function ThreadTabs({ children }: { children: ReactNode }) {
         {(selected ? open : [...open, null]).map((id) => (
           <div
             key={id ?? "draft"}
-            ref={selected === id ? active : null}
+            ref={!launcher && selected === id ? active : null}
             data-thread={id ?? ""}
-            aria-current={selected === id ? "page" : undefined}
+            aria-current={!launcher && selected === id ? "page" : undefined}
             className={cx(
               "flex shrink-0 items-center rounded-t-sm px-1",
-              selected === id ? "bg-main" : "hover:bg-fill-subtle",
+              !launcher && selected === id ? "bg-main" : "hover:bg-fill-subtle",
             )}
             draggable={!!id}
             onKeyDown={(event) => {
@@ -140,7 +155,15 @@ export function ThreadTabs({ children }: { children: ReactNode }) {
               }
             }}
           >
-            {id === selected ? children : id && <OtherThread id={id} />}
+            {id === selected && !launcher ? (
+              children
+            ) : id ? (
+              <OtherThread id={id} />
+            ) : (
+              <button type="button" className="px-2 text-callout" onClick={dismissLauncher}>
+                New thread
+              </button>
+            )}
             {id && id !== selected && selected && (
               <TabAction label="Open thread beside current thread" onClick={() => peekThread(id)}>
                 <PanelRight size={13} />
@@ -153,12 +176,25 @@ export function ThreadTabs({ children }: { children: ReactNode }) {
             )}
           </div>
         ))}
+        {launcher && (
+          <div
+            ref={active}
+            aria-current="page"
+            className="flex shrink-0 items-center gap-2 rounded-t-sm bg-main px-2 text-callout"
+          >
+            New tab
+            <TabAction label="Close new tab" onClick={dismissLauncher}>
+              <X size={12} />
+            </TabAction>
+          </div>
+        )}
       </nav>
-      {selected && (
-        <TabAction label="New thread tab" onClick={() => startNewThreadFromContext()}>
-          <Plus size={16} />
-        </TabAction>
-      )}
+      <TabAction label="New thread tab" onClick={launchTab}>
+        <Plus size={16} />
+      </TabAction>
+      <TabAction label="Split pane" onClick={splitPane}>
+        <Columns3 size={14} />
+      </TabAction>
       {restore && (
         <TabAction label="Reopen closed tab" onClick={restoreTab}>
           <RotateCw className="-scale-x-100" size={14} />

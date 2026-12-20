@@ -48,7 +48,7 @@ import {
 import { isRunning, relativeAge } from "../state/thread";
 import { canNavigateThreadHistory, navigateThreadHistory } from "../state/threadHistory";
 import { createSkillWithAgent, startNewThreadFromContext, triageIssueWithAgent } from "../state/threadOpen";
-import { restoreTab, useTabs } from "../state/threadTabs";
+import { launchTab, restoreTab, splitPane, useTabs } from "../state/threadTabs";
 import {
   Check,
   ChevronRight,
@@ -292,6 +292,20 @@ export function baseActions(): PaletteAction[] {
         run: () => setView({ kind: "compare", fanOut: f.id }),
       }),
     ),
+    {
+      id: "new-thread-tab",
+      label: "New tab",
+      icon: Columns3,
+      keys: shortcutHint("new-thread-tab"),
+      run: launchTab,
+    },
+    {
+      id: "split-pane",
+      label: "Split pane",
+      icon: Columns3,
+      keys: shortcutHint("split-pane"),
+      run: splitPane,
+    },
     ...(useTabs.getState().closed.length
       ? [
           {

@@ -196,6 +196,8 @@ test("thread tabs keep the current conversation when another tab closes and reop
   await row(page, "Bump the bun lockfile").click();
   const tabs = page.getByRole("navigation", { name: "Thread tabs" });
   await page.getByRole("button", { name: "New thread tab" }).click();
+  await expect(tabs.getByText("New tab", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Start new thread", exact: true }).click();
   await expect(tabs.getByText("New thread", { exact: true })).toBeVisible();
   await tabs.getByRole("button", { name: "Close thread tab" }).click();
   await expect(tabs.getByText("Bump the bun lockfile")).toHaveCount(0);
@@ -214,4 +216,25 @@ test("reorders tabs and reads a second thread beside the selected one", async ({
   await tabs.getByRole("button", { name: "Open thread beside current thread" }).click();
   await expect(page.locator(".rc-peek")).toContainText("Review agent screenshots");
   await expect(tabs.getByRole("heading")).toHaveText("Bump the bun lockfile");
+});
+
+test("launches a tool, splits the pane, and closes the split without losing the chat", async ({ page }) => {
+  await row(page, "Add the login form").click();
+  await page.keyboard.press("Meta+t");
+  const launcher = page.getByRole("region", { name: "New tab" });
+  await launcher.getByRole("button", { name: "Changes", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Side panel" });
+  await expect(panel.getByRole("tab", { name: "Changes" })).toBeVisible();
+  await panel.getByRole("button", { name: "Split pane down" }).click();
+  const bottom = panel.getByRole("region", { name: "Lower pane" });
+  await expect(bottom.getByRole("tab", { name: "Thread info" })).toBeVisible();
+  await bottom.getByRole("button", { name: "Add tool tab" }).click();
+  await page.getByRole("menuitem", { name: "Issues", exact: true }).click();
+  await bottom.getByRole("tab", { name: "Issues" }).dragTo(panel.getByRole("tab", { name: "Changes" }));
+  await expect(
+    panel.getByRole("region", { name: "Tool pane" }).getByRole("tab", { name: "Issues" }),
+  ).toHaveAttribute("aria-selected", "true");
+  await bottom.getByRole("button", { name: "Close Thread info tab" }).click();
+  await expect(bottom).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Add the login form", level: 1 })).toBeVisible();
 });

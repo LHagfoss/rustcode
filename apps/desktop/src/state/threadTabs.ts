@@ -1,7 +1,12 @@
 import { create } from "zustand";
-import { selectThread, useApp } from "./store";
+import { dockDetails, isDockedPanel, selectThread, setView, useApp } from "./store";
 
-export const useTabs = create<{ open: string[]; closed: string[] }>(() => ({ open: [], closed: [] }));
+export const useTabs = create<{ open: string[]; closed: string[]; launcher: boolean; split: number }>(() => ({
+  open: [],
+  closed: [],
+  launcher: false,
+  split: 0,
+}));
 
 export function installThreadTabs() {
   function sync() {
@@ -21,6 +26,7 @@ export function installThreadTabs() {
   }
   sync();
   return useApp.subscribe((state, prev) => {
+    if (state.selectedId !== prev.selectedId || state.view !== prev.view) dismissLauncher();
     if (
       state.selectedId !== prev.selectedId ||
       state.sessions !== prev.sessions ||
@@ -52,4 +58,19 @@ export function moveTab(id: string, target: string) {
   next.splice(from, 1);
   next.splice(to, 0, id);
   useTabs.setState({ open: next });
+}
+
+export function dismissLauncher() {
+  if (useTabs.getState().launcher) useTabs.setState({ launcher: false });
+}
+export function launchTab() {
+  setView({ kind: "chat" });
+  useTabs.setState({ launcher: true });
+}
+export function splitPane() {
+  dismissLauncher();
+  const s = useApp.getState();
+  if (s.view.kind !== "chat") setView({ kind: "chat" });
+  if (!isDockedPanel(s.panel, s.detailsDocked, false)) dockDetails();
+  else useTabs.setState((t) => ({ split: t.split + 1 }));
 }

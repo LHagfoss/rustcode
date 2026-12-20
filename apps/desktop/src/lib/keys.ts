@@ -40,7 +40,8 @@ export const APP_COMMANDS: readonly AppCommand[] = [
     group: "Threads",
     remappable: false,
   },
-  { id: "new-thread-tab", label: "New thread tab", binding: "mod+t", group: "Threads", remappable: true },
+  { id: "split-pane", label: "Split pane", binding: "mod+\\", group: "View", remappable: true },
+  { id: "new-thread-tab", label: "New tab", binding: "mod+t", group: "Threads", remappable: true },
   {
     id: "reopen-thread-tab",
     label: "Reopen closed tab",

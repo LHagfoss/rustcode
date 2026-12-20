@@ -40,6 +40,7 @@ import {
 import { isRunning, type ThreadState } from "../state/thread";
 import { retryStalledFirstMessage, retryThread } from "../state/threadActions";
 import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
+import { useTabs } from "../state/threadTabs";
 import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
 import { isTriageDraft } from "../state/triage";
 import { failureHarness, turnErrorAdvice } from "../state/turnError";
@@ -66,6 +67,7 @@ import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { RollingNumber } from "./RollingNumber";
 import { useThreadStatus } from "./Status";
 
+const NewTabLauncher = lazy(() => import("./NewTabLauncher"));
 const ThreadTabs = lazy(() => import("./ThreadTabs").then((m) => ({ default: m.ThreadTabs })));
 
 import { ThreadTitle } from "./ThreadTitle";
@@ -692,6 +694,7 @@ export function ChatView() {
   // carry the cap alone) and `rc-lane-inset` here, so the field's edges and a message's edges are
   // one line at every width, with the right panel's card open or not (index.css).
   // The new-thread screen always has the picture; an open thread has it when Settings says so.
+  const launcher = useTabs((s) => s.launcher);
   const showsBanner = !!banner.name && (isNew || banner.inThreads);
   const veil = showsBanner ? darkenOverlay(banner.darken) : null;
 
@@ -741,7 +744,12 @@ export function ChatView() {
         The right panel draws as a card of its own beside this one (ui/RightPanel.tsx), so the
         column keeps its card's whole width. The header floats above it, over the row.
       */}
-      <div className="relative flex min-h-0 min-w-0 flex-1">
+      {launcher && (
+        <Suspense fallback={null}>
+          <NewTabLauncher />
+        </Suspense>
+      )}
+      <div inert={launcher} className={cx("relative flex min-h-0 min-w-0 flex-1", launcher && "invisible")}>
         <div
           data-info-beside={(infoBeside && showsInfo) || undefined}
           className="rc-chat-column relative flex min-h-0 min-w-0 flex-1 flex-col"

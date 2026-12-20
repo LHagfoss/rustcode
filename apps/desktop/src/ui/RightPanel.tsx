@@ -34,7 +34,7 @@ import { appPlatform } from "../lib/platform";
 import { observeSize } from "../lib/resize";
 import { readStorage, writeStorage } from "../lib/storage";
 import { setBrowserPreviewWide, useBrowserPreview } from "../state/browserPreview";
-import { floatDetails, isDockedPanel, setPanel, showPanel, useApp } from "../state/store";
+import { floatDetails, isDockedPanel, setPanel, useApp } from "../state/store";
 import { enterPanelSheet, infoCollapsed, PANEL_SHEET_AT } from "../state/viewActions";
 import { CircleDot, GitPullRequest, Globe, Info, Smartphone } from "./icons";
 import { GitCompareArrows, MessagesSquare, Minimize2 } from "./iconsExtra";
@@ -119,7 +119,7 @@ export function panelWidth(wanted: number, viewport: number, row: number): numbe
 
 export function panelDefaultWidth(viewport: number, row: number): number {
   const available = row > 0 ? row : viewport;
-  return panelWidth(Math.min(520, Math.max(360, available * 0.36)), viewport, row);
+  return panelWidth(Math.min(520, Math.max(360, available * 0.44)), viewport, row);
 }
 
 /**
@@ -178,6 +178,8 @@ export const RightPanel = memo(function RightPanel() {
   const detailsDocked = useApp((s) => s.detailsDocked);
   const hasHeaderToggle = useApp((s) => s.headerButtons.includes("details"));
   // A side chat opened beside this thread gives its tab that name.
+  const thread = useApp((s) => s.selectedId);
+  const peekId = useApp((s) => s.peekId);
   const peekIsSideChat = useApp((s) => {
     const parent = s.sessions.find((x) => x.id === s.peekId)?.parent;
     return !!parent && relationshipOf(parent) === "side_chat";
@@ -373,7 +375,7 @@ export const RightPanel = memo(function RightPanel() {
     { kind: "issues", label: "Issues", icon: CircleDot },
     { kind: "preview", label: "Preview", icon: Globe },
     { kind: "simulator", label: "Simulator", icon: Smartphone },
-    ...(kind === "peek"
+    ...(peekId
       ? [{ kind: "peek" as const, label: peekIsSideChat ? "Side chat" : "Thread", icon: MessagesSquare }]
       : []),
   ];
@@ -386,48 +388,49 @@ export const RightPanel = memo(function RightPanel() {
   }, [tabIndex]);
 
   const contents = kind && (
-    <>
-      <PanelTabs
-        tabs={tabs}
-        active={kind}
-        onSelect={showPanel}
-        height={(overHeader ? HEADER_HEIGHT : 44) + 1}
-        endInset={controlsInset}
-        end={
-          <div className="flex items-center gap-0.5">
-            {!sheet && kind === "details" && (
-              <Tooltip label="Float compact card" side="bottom">
-                <button
-                  type="button"
-                  aria-label="Float compact card"
-                  data-panel-float
-                  onClick={floatDetails}
-                  className="inline-flex size-7 shrink-0 rc-icon-button"
-                >
-                  <Minimize2 size={14} />
-                </button>
-              </Tooltip>
-            )}
-            {(sheet || !hasHeaderToggle) && <PanelToggle />}
-          </div>
-        }
-      />
-      <div
-        key={kind}
-        className="rc-tab-in flex min-h-0 flex-1 flex-col"
-        style={{ "--rc-tab-from": `${tabShift}px` } as CSSProperties}
-      >
-        <Suspense fallback={<div className="flex-1" />}>
-          {kind === "details" && <ThreadDetails />}
-          {kind === "changes" && <ChangesPanel />}
-          {kind === "pulls" && <PullsPanel />}
-          {kind === "issues" && <IssuesPanel />}
-          {kind === "preview" && <BrowserPreviewPanel />}
-          {kind === "simulator" && <SimulatorPanel />}
-          {kind === "peek" && <ThreadPeek />}
-        </Suspense>
-      </div>
-    </>
+    <PanelTabs
+      key={thread ?? "draft"}
+      tabs={tabs}
+      active={kind}
+      height={(overHeader ? HEADER_HEIGHT : 44) + 1}
+      endInset={controlsInset}
+      end={(kind, index) => (
+        <div className="flex items-center gap-0.5">
+          {!sheet && kind === "details" && (
+            <Tooltip label="Float compact card" side="bottom">
+              <button
+                type="button"
+                aria-label="Float compact card"
+                data-panel-float
+                onClick={floatDetails}
+                className="inline-flex size-7 shrink-0 rc-icon-button"
+              >
+                <Minimize2 size={14} />
+              </button>
+            </Tooltip>
+          )}
+          {!index && (sheet || !hasHeaderToggle) && <PanelToggle />}
+        </div>
+      )}
+    >
+      {(kind) => (
+        <div
+          key={kind}
+          className="rc-tab-in flex min-h-0 flex-1 flex-col"
+          style={{ "--rc-tab-from": `${tabShift}px` } as CSSProperties}
+        >
+          <Suspense fallback={<div className="flex-1" />}>
+            {kind === "details" && <ThreadDetails />}
+            {kind === "changes" && <ChangesPanel />}
+            {kind === "pulls" && <PullsPanel />}
+            {kind === "issues" && <IssuesPanel />}
+            {kind === "preview" && <BrowserPreviewPanel />}
+            {kind === "simulator" && <SimulatorPanel />}
+            {kind === "peek" && <ThreadPeek />}
+          </Suspense>
+        </div>
+      )}
+    </PanelTabs>
   );
 
   if (sheet) {

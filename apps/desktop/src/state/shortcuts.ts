@@ -27,7 +27,7 @@ import {
 import { navigateThreadHistory } from "./threadHistory";
 import { HOME_FOLDER, startNewThreadFromContext } from "./threadOpen";
 import { leaveSettledThreads, statusOf } from "./threadStatus";
-import { restoreTab } from "./threadTabs";
+import { dismissLauncher, launchTab, restoreTab, splitPane } from "./threadTabs";
 
 function zoom(direction: 1 | -1 | 0) {
   void stepZoom(direction).then(
@@ -48,8 +48,14 @@ export function runShortcut(command: string): boolean {
     case "reopen-thread-tab":
       restoreTab();
       return true;
+    case "split-pane":
+      splitPane();
+      return true;
     case "new-thread-tab":
+      launchTab();
+      return true;
     case "new-thread":
+      dismissLauncher();
       startNewThreadFromContext();
       return true;
     case "new-thread-default":

@@ -18,7 +18,7 @@ import {
 import { useBanner } from "../lib/banner";
 import { newThreadChoice, useApp } from "../state/store";
 import { LiveBackdrop as Field } from "./LiveBackdrop";
-import { cx } from "./primitives";
+import { cx, Switch } from "./primitives";
 import { Action, Choice, Group, Row, SettingsSummary, Slider } from "./settingsKit";
 
 const PATTERNS: { value: LivePattern; label: string }[] = [
@@ -88,13 +88,10 @@ export function LiveBackgroundGroup() {
   return (
     <Group
       title="Live background"
-      enabled={on}
-      onEnabledChange={(enabled) => patchLiveBackdrop({ source: enabled ? "pattern" : "off" })}
-      switchLabel="Show the live background"
       // A preset also sets what has no row of its own (where the light gathers, how far it
       // reaches, its angle): this puts all of it back, where each row's reset puts back its own.
       action={
-        on && !sameLiveBackdrop(cfg, d) ? (
+        !sameLiveBackdrop(cfg, d) ? (
           <Action size="sm" onClick={() => setLiveBackdrop(d)}>
             Reset
           </Action>
@@ -106,118 +103,121 @@ export function LiveBackgroundGroup() {
           : "Rests after 20 seconds without input, and holds still under Reduce motion."
       }
     >
-      {on && (
-        <>
-          <Swatches cfg={cfg} harness={harness} />
-          <details>
-            <SettingsSummary className="px-4 py-3 text-body text-fg hover:bg-fill">
-              Customize pattern and motion
-            </SettingsSummary>
-            <div className="rc-expand rule-rows">
-              <Row title="Pattern" reset={reset("pattern")}>
-                <Choice
-                  label="Live background pattern"
-                  value={cfg.pattern}
-                  options={PATTERNS}
-                  onChange={(pattern) => patchLiveBackdrop({ pattern })}
-                />
-              </Row>
-              <Row title="Texture" reset={reset("style")} subtitle="How each cell of light is drawn">
-                <Choice
-                  label="Live background texture"
-                  value={cfg.style}
-                  options={STYLES}
-                  onChange={(style) => patchLiveBackdrop({ style })}
-                />
-              </Row>
-              <Row title="Colour" reset={reset("colour")} subtitle="Harness follows the thread's harness">
-                <Choice
-                  label="Live background colour"
-                  value={cfg.colour}
-                  options={COLOURS}
-                  onChange={(colour) => patchLiveBackdrop({ colour })}
-                />
-              </Row>
-              {cfg.colour === "custom" && (
-                <Row title="Hue" reset={reset("hue")}>
-                  <Slider
-                    label="Live background hue"
-                    value={cfg.hue}
-                    min={0}
-                    max={360}
-                    step={5}
-                    unit="°"
-                    onChange={(hue) => patchLiveBackdrop({ hue })}
-                  />
-                </Row>
-              )}
-              <Row
-                title="New threads"
-                reset={reset("amount")}
-                subtitle="How strongly it shows behind a new thread"
-              >
-                <Slider
-                  label="Live background strength on new threads"
-                  value={cfg.amount}
-                  min={0}
-                  max={100}
-                  unit="%"
-                  onChange={(amount) => patchLiveBackdrop({ amount })}
-                />
-              </Row>
-              <Row
-                title="Open threads"
-                reset={reset("threadAmount")}
-                subtitle="The band under the composer: brighter while working, amber when waiting on you"
-              >
-                <Slider
-                  label="Live background strength in threads"
-                  value={cfg.threadAmount}
-                  min={0}
-                  max={100}
-                  unit="%"
-                  onChange={(threadAmount) => patchLiveBackdrop({ threadAmount })}
-                />
-              </Row>
-              <Row title="Speed" reset={reset("speed")} subtitle="0 holds it still">
-                <Slider
-                  label="Live background speed"
-                  value={cfg.speed}
-                  min={0}
-                  max={100}
-                  unit="%"
-                  onChange={(speed) => patchLiveBackdrop({ speed })}
-                />
-              </Row>
-              <Row title="Detail" reset={reset("detail")} subtitle="Finer or coarser cells">
-                <Slider
-                  label="Live background detail"
-                  value={cfg.detail}
-                  min={0}
-                  max={100}
-                  unit="%"
-                  onChange={(detail) => patchLiveBackdrop({ detail })}
-                />
-              </Row>
-              <Row
-                title="React"
-                reset={reset("react")}
-                subtitle="A wave when you send, a ring when a turn ends, light that follows the pointer"
-              >
-                <Choice
-                  label="Live background reacts"
-                  value={cfg.react ? "on" : "off"}
-                  onChange={(v) => patchLiveBackdrop({ react: v === "on" })}
-                  options={[
-                    { value: "on", label: "On" },
-                    { value: "off", label: "Off" },
-                  ]}
-                />
-              </Row>
-            </div>
-          </details>
-        </>
-      )}
+      <Row title="Show the live background">
+        <Switch
+          label="Show the live background"
+          checked={on}
+          onChange={(enabled) => patchLiveBackdrop({ source: enabled ? "pattern" : "off" })}
+        />
+      </Row>
+      {on && <Swatches cfg={cfg} harness={harness} />}
+      <details>
+        <SettingsSummary className="px-4 py-3 text-body text-fg hover:bg-fill">
+          Customize pattern and motion
+        </SettingsSummary>
+        <div className="rc-expand rule-rows">
+          <Row title="Pattern" reset={reset("pattern")}>
+            <Choice
+              label="Live background pattern"
+              value={cfg.pattern}
+              options={PATTERNS}
+              onChange={(pattern) => patchLiveBackdrop({ pattern })}
+            />
+          </Row>
+          <Row title="Texture" reset={reset("style")} subtitle="How each cell of light is drawn">
+            <Choice
+              label="Live background texture"
+              value={cfg.style}
+              options={STYLES}
+              onChange={(style) => patchLiveBackdrop({ style })}
+            />
+          </Row>
+          <Row title="Colour" reset={reset("colour")} subtitle="Harness follows the thread's harness">
+            <Choice
+              label="Live background colour"
+              value={cfg.colour}
+              options={COLOURS}
+              onChange={(colour) => patchLiveBackdrop({ colour })}
+            />
+          </Row>
+          {cfg.colour === "custom" && (
+            <Row title="Hue" reset={reset("hue")}>
+              <Slider
+                label="Live background hue"
+                value={cfg.hue}
+                min={0}
+                max={360}
+                step={5}
+                unit="°"
+                onChange={(hue) => patchLiveBackdrop({ hue })}
+              />
+            </Row>
+          )}
+          <Row
+            title="New threads"
+            reset={reset("amount")}
+            subtitle="How strongly it shows behind a new thread"
+          >
+            <Slider
+              label="Live background strength on new threads"
+              value={cfg.amount}
+              min={0}
+              max={100}
+              unit="%"
+              onChange={(amount) => patchLiveBackdrop({ amount })}
+            />
+          </Row>
+          <Row
+            title="Open threads"
+            reset={reset("threadAmount")}
+            subtitle="The band under the composer: brighter while working, amber when waiting on you"
+          >
+            <Slider
+              label="Live background strength in threads"
+              value={cfg.threadAmount}
+              min={0}
+              max={100}
+              unit="%"
+              onChange={(threadAmount) => patchLiveBackdrop({ threadAmount })}
+            />
+          </Row>
+          <Row title="Speed" reset={reset("speed")} subtitle="0 holds it still">
+            <Slider
+              label="Live background speed"
+              value={cfg.speed}
+              min={0}
+              max={100}
+              unit="%"
+              onChange={(speed) => patchLiveBackdrop({ speed })}
+            />
+          </Row>
+          <Row title="Detail" reset={reset("detail")} subtitle="Finer or coarser cells">
+            <Slider
+              label="Live background detail"
+              value={cfg.detail}
+              min={0}
+              max={100}
+              unit="%"
+              onChange={(detail) => patchLiveBackdrop({ detail })}
+            />
+          </Row>
+          <Row
+            title="React"
+            reset={reset("react")}
+            subtitle="A wave when you send, a ring when a turn ends, light that follows the pointer"
+          >
+            <Choice
+              label="Live background reacts"
+              value={cfg.react ? "on" : "off"}
+              onChange={(v) => patchLiveBackdrop({ react: v === "on" })}
+              options={[
+                { value: "on", label: "On" },
+                { value: "off", label: "Off" },
+              ]}
+            />
+          </Row>
+        </div>
+      </details>
     </Group>
   );
 }

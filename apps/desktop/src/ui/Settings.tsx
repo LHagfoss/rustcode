@@ -399,7 +399,7 @@ function ChatPage() {
         <Row
           title="New-thread prompt suggestions"
           reset={
-            showNewThreadPrompts
+            showNewThreadPrompts === SETTINGS_DEFAULTS.showNewThreadPrompts
               ? undefined
               : () => setShowNewThreadPrompts(SETTINGS_DEFAULTS.showNewThreadPrompts)
           }
