@@ -33,7 +33,7 @@ import {
 } from "../state/store";
 import { TOAST_POSITIONS, useToastPosition } from "../state/toastPosition";
 import { DiscordPresenceCard } from "./DiscordPresenceCard";
-import { AlarmClock, Laptop, Layers, MessageSquare, RefreshCw } from "./icons";
+import { AlarmClock, Folder, Laptop, Layers, MessageSquare, RefreshCw } from "./icons";
 import { Bell } from "./iconsExtra";
 import { Switch } from "./primitives";
 import { SchemeWarning } from "./SchemeWarning";
@@ -157,12 +157,10 @@ export function GeneralPage() {
             icon: AlarmClock,
             headed: true,
             content: (
-              <Group
-                title="Notifications"
-                intro="Get notified about approvals, questions, limits and finished turns."
-              >
+              <Group title="Notifications">
                 <Row
                   title="System notifications"
+                  subtitle="Get notified about approvals, questions, limits and finished turns."
                   reset={
                     notifications
                       ? undefined
@@ -266,9 +264,10 @@ export function GeneralPage() {
             icon: MessageSquare,
             headed: true,
             content: (
-              <Group title="Returning to chat" intro="Catch up with a local summary after time away.">
+              <Group title="Returning to chat">
                 <Row
                   title="Chat recaps"
+                  subtitle="Catch up with a local summary after time away."
                   reset={recap ? undefined : () => setChatRecaps(SETTINGS_DEFAULTS.chatRecaps)}
                 >
                   <Switch label="Chat recaps" checked={recap} onChange={setChatRecaps} />
@@ -293,6 +292,20 @@ export function GeneralPage() {
                     />
                   </Row>
                 )}
+              </Group>
+            ),
+          },
+          {
+            title: "New threads",
+            icon: Folder,
+            headed: true,
+            content: (
+              <Group title="New threads">
+                <Row title="Default project folder" status={defaultCwd || "None chosen"}>
+                  <Action onClick={() => void pickFolder(defaultCwd).then((p) => p && setDefaultCwd(p))}>
+                    {defaultCwd ? "Change folder" : "Choose folder"}
+                  </Action>
+                </Row>
               </Group>
             ),
           },
@@ -488,15 +501,7 @@ export function GeneralPage() {
             ),
           },
         ]}
-      >
-        <Group title="New threads" intro="Choose the starting folder for new threads.">
-          <Row title="Default project folder" status={defaultCwd || "None chosen"}>
-            <Action onClick={() => void pickFolder(defaultCwd).then((p) => p && setDefaultCwd(p))}>
-              {defaultCwd ? "Change folder" : "Choose folder"}
-            </Action>
-          </Row>
-        </Group>
-      </SettingsSubpages>
+      />
     </>
   );
 }

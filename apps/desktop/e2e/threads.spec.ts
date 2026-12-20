@@ -76,8 +76,10 @@ test("Settings opens from the sidebar's foot and its X closes it", async ({ page
   const aside = sidebar(page);
   await aside.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
-  await expect(aside.getByLabel("Statistics", { exact: true })).toBeVisible();
-  await aside.getByRole("button", { name: "Close Settings", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings.getByRole("button", { name: "Statistics" })).toBeVisible();
+  await expect.poll(() => settings.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
+  await settings.getByRole("button", { name: "Close Settings", exact: true }).click();
   await expect(aside.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
 });
 

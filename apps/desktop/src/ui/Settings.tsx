@@ -11,10 +11,12 @@ import { GeneralPage } from "./SettingsGeneral";
 import { SettingsPreviewChoice } from "./SettingsPreviewChoice";
 import { findSetting, focusSetting, LANDING_FRAMES, SettingsSubpages } from "./SettingsSubpages";
 import { TextGeneration } from "./TextGeneration";
+import { TITLEBAR_HEIGHT, TitlebarRow } from "./Titlebar";
 import { VoiceGroup } from "./VoiceGroup";
+import { onTitleRowDoubleClick, windowControlsInset } from "./WindowControls";
 
-// Settings, a full panel inside the window: the shell stays mounted behind it,
-// hidden and inert, so closing Settings shows the thread exactly where it was.
+// Settings fills the window. The shell stays mounted behind it,
+// inert, so closing Settings shows the thread exactly where it was.
 // A grouped nav on the left searches every row's title and keywords
 // (settingsIndex.ts) and shows one page at a time beside it; picking a result
 // opens its page and lights the row. After SettingsView.swift.
@@ -24,10 +26,10 @@ import { VoiceGroup } from "./VoiceGroup";
 
 import {
   lazy,
-  type ReactNode,
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -96,14 +98,12 @@ import {
   Plug,
   Stethoscope,
 } from "./iconsExtra";
-import { HEADER_HEIGHT, SidebarCluster } from "./MainHeader";
+
 import { RestartToApply } from "./RestartToApply";
 import { AboutPage } from "./SettingsAbout";
 import { AppearancePage } from "./SettingsAppearance";
 import { ConnectionsPage } from "./SettingsConnections";
 import { OrchestrationPage } from "./SettingsOrchestration";
-import { useLightsInset } from "./Titlebar";
-import { onTitleRowDoubleClick, windowControlsInset } from "./WindowControls";
 
 const CapabilitiesPage = lazy(() => import("./Capabilities").then((m) => ({ default: m.CapabilitiesPage })));
 
@@ -158,6 +158,7 @@ type Page = SettingsNavPage;
  */
 const NAV: { heading?: string; pages: Page[] }[] = [
   {
+    heading: "App",
     pages: [
       {
         id: "general",
@@ -170,12 +171,6 @@ const NAV: { heading?: string; pages: Page[] }[] = [
         label: "Chat",
         description: "Layout, tool calls, and composer.",
         icon: MessageSquare,
-      },
-      {
-        id: "permissions",
-        label: "Permissions",
-        description: "Default access and approvals.",
-        icon: ShieldCheck,
       },
       {
         id: "appearance",
@@ -235,8 +230,14 @@ const NAV: { heading?: string; pages: Page[] }[] = [
   },
   {
     // Other computers, phones and agents that work with this app.
-    heading: "Devices & access",
+    heading: "Access & devices",
     pages: [
+      {
+        id: "permissions",
+        label: "Permissions",
+        description: "Default access and approvals.",
+        icon: ShieldCheck,
+      },
       {
         id: "machines",
         label: "Machines",
@@ -258,7 +259,7 @@ const NAV: { heading?: string; pages: Page[] }[] = [
     ],
   },
   {
-    heading: "System",
+    heading: "Activity",
     pages: [
       {
         id: "usage",
@@ -272,6 +273,11 @@ const NAV: { heading?: string; pages: Page[] }[] = [
         description: "Activity, tokens, and costs.",
         icon: ChartColumn,
       },
+    ],
+  },
+  {
+    heading: "System",
+    pages: [
       {
         id: "diagnostics",
         label: "Diagnostics",
@@ -402,7 +408,7 @@ function ChatPage() {
         <Row
           title="New-thread prompt suggestions"
           reset={
-            showNewThreadPrompts
+            showNewThreadPrompts === SETTINGS_DEFAULTS.showNewThreadPrompts
               ? undefined
               : () => setShowNewThreadPrompts(SETTINGS_DEFAULTS.showNewThreadPrompts)
           }
@@ -698,14 +704,7 @@ function chooseResult(entry: SettingEntry) {
   openSettingAt(entry.section, entry.title, settingTarget(entry.section, entry.title));
 }
 
-/**
- * Settings in the app's own frame (docs/design.md › Settings): the sidebar keeps
- * its title row (the gear there closes Settings) and swaps its thread list for
- * this section list, and the main column swaps its view for the page. The
- * thread list and the view stay mounted underneath, hidden and inert, so Esc,
- * ⌘, or the gear put you back exactly where you were.
- */
-export function SettingsNav() {
+function SettingsNav() {
   const section = useApp((s) => s.settings) ?? "general";
   const { query, active } = useSettingsSearch();
   useEffect(() => clearSearch, []);
@@ -794,7 +793,7 @@ export function SettingsNav() {
       className="rc-in relative flex h-full min-h-0 flex-col gap-3 px-3 pb-3 outline-none"
     >
       <div className="gutter-stable shrink-0">
-        <div className="flex h-9 items-center gap-3 rounded-md bg-fill px-3 text-body keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40 keyboard:focus-within:ring-inset">
+        <div className="flex h-8 items-center gap-2 rounded-md border border-border bg-fill-subtle px-2 text-callout focus-within:border-border-strong focus-within:bg-fill keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40 keyboard:focus-within:ring-inset">
           <Search size={16} className="shrink-0 text-fg-muted" />
           <input
             ref={field}
@@ -950,20 +949,48 @@ function SearchPreview() {
   );
 }
 
-/** The open Settings page, in the main column in place of the view. */
 export function SettingsPage() {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Settings"
+      data-focus-scope=""
+      data-tab-free
+      className="rc-in fixed inset-0 z-30 flex overflow-hidden bg-bg text-fg"
+    >
+      <div className="rc-settings-rail flex min-h-0 shrink-0 flex-col">
+        <TitlebarRow className="mb-1 gap-2 pr-3">
+          <span data-tauri-drag-region className="flex-1 truncate font-semibold text-callout">
+            Settings
+          </span>
+          <button
+            type="button"
+            aria-label="Close Settings"
+            className="rc-icon-button flex size-8 shrink-0 text-fg-muted hover:text-fg"
+            onClick={() => openSettings(null)}
+          >
+            <X size={16} />
+          </button>
+        </TitlebarRow>
+        <SettingsNav />
+      </div>
+      <SettingsContent />
+    </div>
+  );
+}
+
+function SettingsContent() {
+  const platform = appPlatform();
   const searching = useSettingsSearch((s) => Boolean(s.query.trim()));
   const section = useApp((s) => s.settings) ?? "general";
   const machine = useApp((s) => s.settingsMachine);
   const current = PAGES.find((s) => s.id === section) ?? PAGES[0]!;
   const fallbackLabel = section === "machines" && machine ? "Machine settings" : current.label;
   const [pageMeta, setPageMeta] = useState<SettingsPageMeta | null>(null);
-  const [titleSlot, setTitleSlot] = useState<HTMLDivElement | null>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
   const [metaSlot, setMetaSlot] = useState<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement>(null);
-  const titleRef = useRef<HTMLDivElement>(null);
-  const [scrolled, setScrolled] = useState(false);
   const displayTitle = pageMeta?.title ?? fallbackLabel;
 
   const pageAriaLabel = typeof displayTitle === "string" ? displayTitle : fallbackLabel;
@@ -975,25 +1002,8 @@ export function SettingsPage() {
   }, []);
 
   const pageKey = `${section}:${machine ?? ""}`;
-  const lastPage = useRef(pageKey);
-  useEffect(() => {
-    const main = mainRef.current;
-    if (!main) return;
-    if (lastPage.current !== pageKey) {
-      lastPage.current = pageKey;
-      main.scrollTop = 0;
-      setScrolled(false);
-    }
-    const sync = () => {
-      const heading = titleRef.current;
-      if (!heading) return;
-      const passed =
-        heading.getBoundingClientRect().bottom <= main.getBoundingClientRect().top + HEADER_HEIGHT;
-      setScrolled((prev) => (prev === passed ? prev : passed));
-    };
-    sync();
-    main.addEventListener("scroll", sync, { passive: true });
-    return () => main.removeEventListener("scroll", sync);
+  useLayoutEffect(() => {
+    if (pageKey && mainRef.current) mainRef.current.scrollTop = 0;
   }, [pageKey]);
 
   // The picked row lands: scroll to it once the page is on screen, then light it
@@ -1041,61 +1051,56 @@ export function SettingsPage() {
         className={cx("relative flex min-h-0 flex-1 flex-col", searching && "invisible")}
       >
         <RowResets>
-          <SettingsHeaderProvider
-            titleSlot={titleSlot}
-            headerSlot={headerSlot}
-            metaSlot={metaSlot}
-            setMeta={setPageMeta}
-          >
-            <PanelHeader
-              title={displayTitle}
-              back={pageMeta?.back}
-              scrolled={scrolled}
-              wide={section === "usage"}
-              onSlotRef={setHeaderSlot}
-            />
+          <SettingsHeaderProvider headerSlot={headerSlot} metaSlot={metaSlot} setMeta={setPageMeta}>
             <main
               ref={mainRef}
               aria-label={pageAriaLabel}
               data-focus-area="section"
               className="rc-settings-content scroll-stable-both min-h-0 flex-1"
             >
-              <div
-                key={`${section}:${machine ?? ""}`}
-                className={cx(
-                  "rc-in @container mx-auto w-full px-4 pb-24",
-                  section === "usage" ? "max-w-[960px]" : "max-w-[840px]",
-                )}
-                style={{ paddingTop: HEADER_HEIGHT + 20 }}
+              <header
+                data-tauri-drag-region
+                onDoubleClick={platform === "windows" ? onTitleRowDoubleClick : undefined}
+                style={{ minHeight: TITLEBAR_HEIGHT, paddingRight: windowControlsInset(platform) + 20 }}
+                className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-separator bg-bg px-6 py-2"
               >
-                <div
-                  ref={titleRef}
-                  data-setting={typeof displayTitle === "string" ? displayTitle : undefined}
-                  data-hidden={scrolled ? "true" : "false"}
-                  className="rc-settings-page-title mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 px-4"
-                >
-                  {pageMeta?.back && <ParentCrumb back={pageMeta.back} hero active={!scrolled} />}
-                  {!pageMeta?.back && !machine && (
-                    <span className="rc-page-symbol" aria-hidden>
-                      <current.icon size={24} />
-                    </span>
+                <div className="flex min-w-0 flex-1 basis-40 items-center gap-1.5 text-callout text-fg-muted">
+                  {pageMeta?.back ? (
+                    <ParentCrumb back={pageMeta.back} />
+                  ) : (
+                    <>
+                      <current.icon size={14} className="shrink-0" />
+                      <span>Settings</span>
+                      <span aria-hidden className="text-fg-faint">
+                        ›
+                      </span>
+                    </>
                   )}
-                  <h1
-                    tabIndex={-1}
-                    className="min-w-0 truncate font-semibold text-fg text-title tracking-tight"
-                  >
-                    {displayTitle}
-                  </h1>
-                  {pageMeta?.badge}
-                  <div
-                    ref={setMetaSlot}
-                    className="flex min-w-0 max-w-full items-center gap-2 empty:hidden"
-                  />
-                  <div className="ml-auto flex max-w-full items-center has-[.sr-only+div:empty]:hidden">
-                    <PageActions slotRef={setTitleSlot} active={!scrolled} />
+                  <span className="min-w-0 truncate font-medium text-fg">{displayTitle}</span>
+                </div>
+                <div ref={setMetaSlot} className="flex min-w-0 max-w-full items-center gap-2 empty:hidden" />
+                <PageActions slotRef={setHeaderSlot} />
+              </header>
+              <div
+                key={pageKey}
+                className={cx(
+                  "rc-in @container mx-auto w-full px-6 pt-8 pb-24",
+                  section === "usage" ? "max-w-[960px]" : "max-w-[808px]",
+                )}
+              >
+                <div className="mb-6">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1
+                      tabIndex={-1}
+                      data-setting={pageAriaLabel}
+                      className="min-w-0 font-semibold text-title2 text-fg outline-none"
+                    >
+                      {displayTitle}
+                    </h1>
+                    {pageMeta?.badge}
                   </div>
-                  {(pageMeta?.description || (!pageMeta?.back && !machine)) && (
-                    <p className="rc-page-description w-full text-body text-fg-muted">
+                  {(pageMeta?.description ?? current.description) && (
+                    <p className="mt-1 text-callout text-fg-muted">
                       {pageMeta?.description ?? current.description}
                     </p>
                   )}
@@ -1132,7 +1137,7 @@ export function SettingsPage() {
   );
 }
 
-function PageActions({ slotRef, active }: { slotRef: (el: HTMLDivElement | null) => void; active: boolean }) {
+function PageActions({ slotRef }: { slotRef: (el: HTMLDivElement | null) => void }) {
   const save = useSettingsSave();
   const resets = useRowResets();
   const statusText = save.pending
@@ -1143,15 +1148,8 @@ function PageActions({ slotRef, active }: { slotRef: (el: HTMLDivElement | null)
         ? "Saved"
         : "";
   return (
-    <div
-      aria-hidden={!active || undefined}
-      inert={!active || undefined}
-      className="flex min-w-0 items-center gap-2 @max-[32rem]:flex-wrap"
-    >
-      <span
-        role={active ? "status" : undefined}
-        className={statusText ? "text-caption text-fg-muted" : "sr-only"}
-      >
+    <div className="flex min-w-0 items-center gap-2 @max-[32rem]:flex-wrap">
+      <span role="status" className={statusText ? "text-caption text-fg-muted" : "sr-only"}>
         {statusText}
       </span>
       {resets.count > 0 && (
@@ -1166,95 +1164,17 @@ function PageActions({ slotRef, active }: { slotRef: (el: HTMLDivElement | null)
 
 type ParentLink = { label: string; onClick: () => void };
 
-function ParentCrumb({ back, active, hero = false }: { back: ParentLink; active: boolean; hero?: boolean }) {
+function ParentCrumb({ back }: { back: ParentLink }) {
   return (
-    <div className={cx("flex min-w-0 items-center gap-2", hero && "max-w-full")}>
-      <Pill tabIndex={active ? 0 : -1} onClick={back.onClick} className="min-w-0 max-w-full pl-2">
+    <div className="flex min-w-0 items-center gap-2">
+      <Pill onClick={back.onClick} className="min-w-0 max-w-full pl-2">
         <ChevronLeft size={16} className="shrink-0" />
         <span className="min-w-0 max-w-40 truncate">{back.label}</span>
       </Pill>
-      <span aria-hidden className={cx("text-body text-fg-faint", hero && "hidden")} data-tauri-drag-region>
+      <span aria-hidden className="text-body text-fg-faint" data-tauri-drag-region>
         /
       </span>
     </div>
-  );
-}
-
-/**
- * The Settings floating glass header — the same `.rc-header-glass` chrome as thread screens,
- * aligned with the 760px content column below. Its breadcrumb (`Settings / <page>`) and actions
- * stay hidden while the in-page title row is in view, then glide in smoothly together once
- * the title row scrolls behind it.
- */
-function PanelHeader({
-  title,
-  back,
-  scrolled,
-  wide = false,
-  onSlotRef,
-}: {
-  title: ReactNode;
-  back?: ParentLink;
-  scrolled: boolean;
-  wide?: boolean;
-  onSlotRef: (el: HTMLDivElement | null) => void;
-}) {
-  const sidebarHidden = useApp((s) => s.sidebarHidden);
-  const lightsInset = useLightsInset();
-  const controlsInset = windowControlsInset(appPlatform());
-  const maximizes = appPlatform() === "windows";
-  return (
-    <header
-      data-tauri-drag-region
-      onDoubleClick={maximizes ? onTitleRowDoubleClick : undefined}
-      className="rc-header-glass @container absolute inset-x-0 top-0 z-10 flex items-center"
-      style={{
-        height: HEADER_HEIGHT,
-        ...(controlsInset ? { paddingRight: controlsInset } : null),
-      }}
-    >
-      {sidebarHidden && (
-        <div className="absolute top-1/2 z-20 -translate-y-1/2" style={{ left: lightsInset }}>
-          <SidebarCluster />
-        </div>
-      )}
-      <div
-        aria-hidden={!scrolled}
-        inert={!scrolled || undefined}
-        data-shown={scrolled ? "true" : "false"}
-        data-tauri-drag-region
-        className={cx(
-          "rc-settings-header-bar mx-auto flex h-full w-full items-center gap-3 px-8",
-          wide ? "max-w-[960px]" : "max-w-[840px]",
-        )}
-        style={
-          sidebarHidden
-            ? {
-                paddingLeft: `max(2rem, calc(${lightsInset}px + 116px - max(0px, (100cqw - ${wide ? 880 : 760}px) / 2)))`,
-              }
-            : undefined
-        }
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-2" data-tauri-drag-region>
-          {back ? (
-            <ParentCrumb back={back} active={scrolled} />
-          ) : (
-            <>
-              <span className="shrink-0 font-medium text-body text-fg-muted" data-tauri-drag-region>
-                Settings
-              </span>
-              <span aria-hidden className="shrink-0 text-body text-fg-faint" data-tauri-drag-region>
-                /
-              </span>
-            </>
-          )}
-          <span className="min-w-0 truncate font-semibold text-body text-fg" data-tauri-drag-region>
-            {title}
-          </span>
-        </div>
-        <PageActions slotRef={onSlotRef} active={scrolled} />
-      </div>
-    </header>
   );
 }
 

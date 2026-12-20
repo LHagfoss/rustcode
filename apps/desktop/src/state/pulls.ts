@@ -26,11 +26,34 @@ const LIMIT = 50;
 /** How many projects the sidebar reads for: a list is one or two projects in practice. */
 export const MAX_PROJECTS = 4;
 
-/** A number that changes whenever a read lands, for `useSyncExternalStore`. */
-export const pullsVersion = pullQueriesVersion;
+/** A number that changes whenever a read or linked pull changes, for `useSyncExternalStore`. */
+let linkVersion = 0;
+const linkListeners = new Set<() => void>();
+const linkedPullByThread = new Map<string, number>();
+
+export function recordLinkedPull(threadId: string, number: number): void {
+  if (!threadId || !Number.isFinite(number) || number <= 0) return;
+  if (linkedPullByThread.get(threadId) === number) return;
+  linkedPullByThread.set(threadId, number);
+  linkVersion += 1;
+  for (const listener of linkListeners) listener();
+}
+
+export function linkedPullNumber(threadId: string): number | undefined {
+  return linkedPullByThread.get(threadId);
+}
+
+export function pullsVersion(): number {
+  return pullQueriesVersion() * 10000 + linkVersion;
+}
 
 export function subscribePulls(listener: () => void): () => void {
-  return subscribePullQueries(listener);
+  const unsubQueries = subscribePullQueries(listener);
+  linkListeners.add(listener);
+  return () => {
+    unsubQueries();
+    linkListeners.delete(listener);
+  };
 }
 
 /** A project's pull requests, when they were read recently enough to show (or saved on the device). */
@@ -84,6 +107,14 @@ export function pullForBranch(
 ): PullRequest | undefined {
   if (!pulls || !branch) return undefined;
   return pulls.find((pull) => pull.headRef === branch);
+}
+
+export function pullForNumber(
+  pulls: PullRequest[] | undefined,
+  number: number | undefined,
+): PullRequest | undefined {
+  if (!pulls || number === undefined) return undefined;
+  return pulls.find((pull) => pull.number === number);
 }
 
 /** What a pull's mark says: a draft is its own state, and the rest is the pull's own. */

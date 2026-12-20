@@ -39,9 +39,9 @@ export function SettingsSectionList({
         currentTestId="settings-nav-highlight"
       />
       {groups.map((group) => (
-        <div key={group.heading ?? group.pages[0]?.id} className="flex flex-col">
+        <div key={group.heading ?? group.pages[0]?.id} className="flex flex-col gap-0.5">
           {group.heading && (
-            <div className="px-3 py-1 font-semibold text-callout text-fg-muted">{group.heading}</div>
+            <div className="px-2 pt-1 pb-1 font-medium text-caption text-fg-muted">{group.heading}</div>
           )}
           {group.pages.map((s) => {
             const current = s.id === section;
@@ -56,18 +56,18 @@ export function SettingsSectionList({
                   aria-description={attention[s.id]}
                   onClick={() => onOpen(s.id)}
                   className={cx(
-                    "rc-icon-action rc-nav-item group/nav relative flex h-8 items-center gap-2 rounded-md px-2 text-left text-body",
-                    current ? "font-semibold text-fg" : "text-fg/90 hover:text-fg",
+                    "rc-nav-item group/nav relative flex h-8 items-center gap-2 rounded-md px-2 text-left text-callout",
+                    current ? "font-semibold text-fg" : "text-fg-muted hover:text-fg",
                   )}
                 >
                   <span
                     aria-hidden
                     className={cx(
-                      "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-xs",
+                      "relative z-10 flex size-4 shrink-0 items-center justify-center",
                       current ? "text-fg" : "text-fg-muted group-hover/nav:text-fg",
                     )}
                   >
-                    <s.icon size={18} />
+                    <s.icon size={16} />
                   </span>
                   <span className="relative z-10 min-w-0 flex-1 truncate">{s.label}</span>
                   {attention[s.id] && (

@@ -278,7 +278,7 @@ export async function handleInbound(
           title: notifyTitle(request.sessionId),
           detail: request.question?.text,
         };
-        if (!asleep && request.sessionId !== get().selectedId && get().view.kind !== "inbox") {
+        if (!asleep && request.sessionId !== get().selectedId) {
           // On another computer, the notice says which one: two machines may run a thread each.
           toast(event.title, "info", {
             detail: bodyFor(event),

@@ -85,10 +85,10 @@ export function NewThreadSuggestions({ project, banner }: { project: string | nu
               key={item.id}
               onClick={() => applyStarterPrompt(item.prompt)}
               className={cx(
-                "rc-icon-action rc-prompt-card group relative flex min-w-0 items-center gap-2 rounded-lg @lg:flex-col @lg:items-start border border-border px-3 py-3 text-left text-callout font-medium hover:border-border-strong",
+                "rc-icon-action rc-prompt-card group relative flex min-w-0 items-center gap-2 rounded-xl border border-border px-3 py-3 text-left text-callout font-medium hover:border-border-strong @lg:flex-col @lg:items-start",
                 banner
                   ? "rc-text-over-image-small bg-surface/75 text-fg enabled:hover:bg-surface/90"
-                  : "bg-surface/75 text-fg-muted hover:bg-surface-2 hover:text-fg",
+                  : "bg-surface/75 text-fg-muted hover:bg-surface hover:text-fg",
               )}
             >
               <Icon size={18} className={cx("shrink-0", banner ? "text-fg" : "text-accent")} />

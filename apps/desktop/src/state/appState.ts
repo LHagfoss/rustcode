@@ -434,8 +434,6 @@ export interface AppState {
   /** What the main column shows instead of the chat. */
   view:
     | { kind: "chat" }
-    | { kind: "inbox" }
-    | { kind: "board" }
     | { kind: "loops" }
     | { kind: "machines" }
     | { kind: "dashboard" }

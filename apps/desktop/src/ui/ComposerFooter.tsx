@@ -331,7 +331,7 @@ export function PlusMenu({
         <button
           type="button"
           aria-label="Attach and more"
-          className="group flex size-8 shrink-0 rc-icon-button bg-fill data-[state=open]:bg-accent/12 data-[state=open]:text-accent"
+          className="group flex size-8 shrink-0 rc-icon-button text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-accent/12 data-[state=open]:text-accent"
         >
           <Plus
             size={18}

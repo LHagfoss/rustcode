@@ -275,7 +275,10 @@ export function DelegateStatusPanel({ threadId }: { threadId: string }) {
             </button>
           </div>
           {!folded && (
-            <div id={rowsId} className="flex max-h-[min(264px,35vh)] flex-col overflow-y-auto">
+            <div
+              id={rowsId}
+              className="flex max-h-[min(264px,35vh)] min-w-[min(100%,26rem)] flex-col overflow-y-auto"
+            >
               {shown.map((row) => (
                 <PanelRow key={row.id} row={row} stop={stop} />
               ))}

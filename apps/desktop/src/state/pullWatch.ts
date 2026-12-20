@@ -3,6 +3,7 @@
 import { type AcpConnection, arr, type JsonObject, obj, str } from "../acp/jsonrpc";
 import { deliver } from "./host";
 import { currentNews, pullNoticeText } from "./pullNotices";
+import { recordLinkedPull } from "./pulls";
 import { openThread, useApp } from "./store";
 import { isLoaded } from "./thread";
 import { threadKey } from "./threadKeys";
@@ -23,8 +24,9 @@ export async function deliverPullWatch(conn: AcpConnection, params: JsonObject, 
   const sessionId = str(watch?.sessionId);
   const number = watch?.number;
   if (watch?.link !== true || !sessionId || typeof number !== "number") return;
-  if (Array.isArray(watch.events) && watch.events.length <= Number(watch.delivered ?? 0)) return;
   const id = threadKey(host, sessionId);
+  recordLinkedPull(id, number);
+  if (Array.isArray(watch.events) && watch.events.length <= Number(watch.delivered ?? 0)) return;
   const settled = () => {
     const state = useApp.getState();
     return (state.statusMarks[id] ?? sessionById(state, id)?.status) === "done";

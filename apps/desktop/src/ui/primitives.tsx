@@ -338,7 +338,7 @@ export const menuInset = "p-2";
  */
 export const menuSurface = `elevated rounded-menu z-50 max-h-[var(--radix-popper-available-height,80vh)] min-w-[200px] max-w-[calc(100vw-16px)] overflow-y-auto ${menuInset}`;
 export const menuItem =
-  "flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-menu-item px-2 py-1.5 text-left text-body outline-none disabled:cursor-default disabled:opacity-50 data-[disabled]:cursor-default data-[disabled]:opacity-50 [&>svg]:shrink-0 [&>svg:first-child]:size-4 data-[highlighted]:bg-accent/12";
+  "flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-menu-item px-2 py-1.5 text-left text-callout outline-none disabled:cursor-default disabled:opacity-50 data-[disabled]:cursor-default data-[disabled]:opacity-50 [&>svg]:shrink-0 [&>svg:first-child]:size-4 data-[highlighted]:bg-accent/12";
 export const menuItemDanger = "text-danger data-[highlighted]:bg-danger/12";
 export const menuSeparator = "mx-2 my-1 h-px shrink-0 bg-separator";
 export const menuLabel = "px-2 pt-1.5 pb-1 font-semibold text-caption text-fg-muted";
@@ -673,14 +673,14 @@ export function Switch({
       onPointerCancel={() => end(false)}
       onLostPointerCapture={() => gesture.current && end(false)}
       className={cx(
-        "relative inline-flex h-5 w-11 shrink-0 touch-none items-center rounded-full transition-[background-color] duration-200 ease-snappy disabled:opacity-40",
+        "relative inline-flex h-5 w-9 shrink-0 touch-none items-center rounded-full transition-[background-color] duration-200 ease-snappy disabled:opacity-40",
         (dragOffset === null ? checked : dragOffset > SWITCH_TRAVEL / 2) ? "bg-accent" : "bg-fill-strong",
       )}
     >
       <span
         className={cx(
           "absolute top-0.5 left-0.5 h-4 rounded-full bg-knob shadow-knob ease-snappy",
-          pressed ? "w-7" : "w-6",
+          pressed ? "w-5" : "w-4",
           dragOffset === null
             ? "transition-[transform,width] duration-200"
             : "transition-[width] duration-150",

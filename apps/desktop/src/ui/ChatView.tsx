@@ -5,9 +5,19 @@ import { BrowserGrantChip } from "./BrowserGrantChip";
 // approval cards — and the right panel docked beside it (ui/RightPanel.tsx). A
 // new thread centres the composer.
 
-import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { displayPath, projectName } from "../acp/types";
 import { darkenOverlay, useBanner } from "../lib/banner";
+import { openExternal } from "../lib/native";
 import { observeSize } from "../lib/resize";
 import { motionAllowed, PENDING_ENTRY_MS } from "../lib/sendFlight";
 import { composedText, emptyExtras, sentAttachments } from "../state/compose";
@@ -16,6 +26,15 @@ import { chooseFolder } from "../state/folders";
 import type { HeaderButtonId } from "../state/headerButtons";
 import { hasPendingChange, useOutbox } from "../state/machineOutbox";
 import { offlineSinceLabel, useMachineReconnecting, useMachines } from "../state/machines";
+import {
+  cachedPulls,
+  linkedPullNumber,
+  pullForBranch,
+  pullForNumber,
+  pullState,
+  pullsVersion,
+  subscribePulls,
+} from "../state/pulls";
 import { heldSetup, type PendingSetup } from "../state/setup";
 import {
   dismissPendingSetup,
@@ -28,6 +47,7 @@ import {
   retryPendingSetup,
   runPrompt,
   seeFailure,
+  setPanel,
   setThreadStatus,
   shortcutFor,
   statusOf,
@@ -48,7 +68,17 @@ import { OriginChip } from "./Branches";
 import { NewThreadLight, ThreadLight } from "./ChatLight";
 import { Composer } from "./Composer";
 import { DelegateStatusPanel } from "./DelegateStatus";
-import { CircleCheck, CircleDashed, ListChecks, type LucideIcon, PanelRight } from "./icons";
+import {
+  CircleCheck,
+  CircleDashed,
+  GitMerge,
+  GitPullRequestArrow,
+  GitPullRequestClosed,
+  GitPullRequestDraft,
+  ListChecks,
+  type LucideIcon,
+  PanelRight,
+} from "./icons";
 import { JobRunBar, useJobRun } from "./JobRunBar";
 import { LinkedThreads } from "./Links";
 import { MachineConnectionNotice } from "./MachineConnectionNotice";
@@ -132,6 +162,57 @@ export const HEADER_BUTTONS: Record<HeaderButtonId, HeaderButtonEntry> = {
   details: { label: PANEL_TOGGLE_LABEL, icon: PanelRight, Button: PanelToggle },
 };
 
+function HeaderPullBadge({
+  threadId,
+  folder,
+  branch,
+}: {
+  threadId: string;
+  folder: string;
+  branch?: string;
+}) {
+  useSyncExternalStore(subscribePulls, pullsVersion);
+  const pulls = cachedPulls(folder);
+  const pull = pullForBranch(pulls, branch) ?? pullForNumber(pulls, linkedPullNumber(threadId));
+  if (!pull) return null;
+  const state = pullState(pull);
+  const Icon =
+    state === "merged"
+      ? GitMerge
+      : state === "closed"
+        ? GitPullRequestClosed
+        : state === "draft"
+          ? GitPullRequestDraft
+          : GitPullRequestArrow;
+  const tone =
+    state === "merged"
+      ? "text-accent"
+      : state === "closed"
+        ? "text-danger"
+        : state === "draft"
+          ? "text-fg-muted"
+          : "text-success";
+  return (
+    <Tooltip label={`PR #${pull.number} · ${pull.title}`}>
+      <button
+        type="button"
+        aria-label={`Pull request #${pull.number}: ${state}`}
+        onClick={(e) => {
+          if ((e.metaKey || e.ctrlKey) && pull.url) {
+            void openExternal(pull.url);
+            return;
+          }
+          setPanel("pulls");
+        }}
+        className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-fill-subtle px-2 font-medium text-caption text-fg tabular hover:bg-fill"
+      >
+        <Icon size={12} className={tone} />
+        <span>#{pull.number}</span>
+      </button>
+    </Tooltip>
+  );
+}
+
 function Header({
   thread,
   pending,
@@ -150,7 +231,8 @@ function Header({
   const machineHost = thread ? splitThreadKey(thread.id).host : "";
   const title = pending?.title ?? (thread ? (thread.title ?? listed ?? "New thread") : "New thread");
   const cwd = pending?.cwd ?? thread?.cwd ?? projectCwd;
-  const repo = useApp((s) => (thread && !pending ? worktreeOf(s, thread.id)?.repo : undefined));
+  const wt = useApp((s) => (thread && !pending ? worktreeOf(s, thread.id) : undefined));
+  const repo = wt?.repo;
   const project = projectName(repo || cwd);
   const newThreadHost = useApp((s) => s.newThreadHost);
   const moveBlocked = useMoveBlockedReason(pending ? undefined : thread);
@@ -201,6 +283,9 @@ function Header({
             </span>
           )}
           <ThreadTitle thread={pending ? undefined : thread} title={title} />
+          {thread && !pending && cwd && (
+            <HeaderPullBadge threadId={thread.id} folder={repo || cwd} branch={wt?.branch} />
+          )}
           {/* A fork, a side chat or a delegate links back to the thread it came from. */}
           {thread && <OriginChip threadId={thread.id} />}
           {/* A paired device is attached, or the thread is shared with them (RemoteAccessPage.tsx). */}
@@ -470,10 +555,10 @@ function SettledBar({ threadId }: { threadId: string }) {
   return (
     <div
       role="status"
-      className="rc-glass-overlay relative flex h-[32px] items-center gap-2 rounded-full pr-1.5 pl-3 text-callout rc-in"
+      className="rc-glass-overlay relative mx-auto flex h-[32px] w-fit max-w-[calc(100%-24px)] items-center gap-2 rounded-full pr-1.5 pl-3 text-callout rc-in"
     >
       <CircleCheck size={12} className="shrink-0 text-success" />
-      <span className="min-w-0 flex-1 truncate font-medium text-fg-muted">Settled</span>
+      <span className="truncate font-medium text-fg-muted">Settled</span>
       <Pill size="sm" quiet onClick={() => void setThreadStatus(threadId, "idle")}>
         <CircleDashed size={12} /> Unsettle
       </Pill>
@@ -828,7 +913,7 @@ export function ChatView() {
                 </LaneItem>
               )}
               {thread && (
-                <div className="rc-glass-overlay relative z-30 flex flex-col gap-0.5 rounded-xl p-1 rc-in empty:hidden">
+                <div className="rc-glass-overlay relative z-30 mx-auto flex w-fit max-w-[calc(100%-24px)] flex-col gap-0.5 rounded-xl p-1 rc-in empty:hidden">
                   <LinkedThreads threadId={thread.id} />
                   <DelegateStatusPanel key={thread.id} threadId={thread.id} />
                 </div>

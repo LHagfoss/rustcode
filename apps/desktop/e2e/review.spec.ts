@@ -62,6 +62,7 @@ test("reviews a pending request in full from the approval row alone", async ({ p
   await expect(log.getByText("deletes a tree")).toHaveCount(0);
 
   const bar = chat(page).getByRole("region", { name: "Approval needed" });
+  await bar.getByRole("button", { name: /Run rm -rf node_modules/ }).click();
   await expect(bar.getByText("deletes a tree")).toBeVisible();
   await expect(bar.getByText(/worktrees\/rustcode\/feat-login-form$/)).toBeVisible();
 

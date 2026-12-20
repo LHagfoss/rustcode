@@ -42,10 +42,10 @@ files and the engine snapshot the names use underscores (`surface_2`,
 
 | Token | Use | Default dark | Default light |
 |---|---|---|---|
-| `bg` | The main panel: an inset, rounded card over the window (`.rc-main-panel`) | `#0a0a0a` | `#ffffff` |
+| `bg` | The main panel: an inset, rounded card over the window (`.rc-main-panel`) | `#151515` | `#ffffff` |
 | `sidebar` | The window and the sidebar on it, a step darker than `bg` in dark | `#000000` | `#fafafa` |
-| `surface` | Resting cards: composer, settings groups, error cards | `#111111` | `#f4f4f5` |
-| `surface-2` | Raised: popovers, menus, dialogs, tooltips, toasts | `#171717` | `#ffffff` |
+| `surface` | Resting cards: composer, settings groups, error cards | `#1b1b1b` | `#f4f4f5` |
+| `surface-2` | Raised: popovers, menus, dialogs, tooltips, toasts | `#212121` | `#ffffff` |
 | `surface-3` | Raised over raised: kbd, a hover label or a tooltip drawn on a popover | `#262626` | `#e4e4e7` |
 | `border` | Hairlines and the edge ring of raised surfaces | `#ffffff14` | `#0000000f` |
 | `border-strong` | A line that must read: a chart marker, a dashed outline, the knob's ring | `#ffffff1f` | `#0000001a` |
@@ -109,7 +109,7 @@ the accent marks state (on, selected, linked), it does not shout.
 | md | 12 | `rounded-md` | Tooltips, fields, list rows, inputs, a reply's code blocks |
 | lg | 14 | `rounded-lg` | Cards (tool output, error card), settings rows, pictures in replies |
 | xl | 20 | `rounded-xl` | Settings group cards, dialogs, the command palette, large panels, hover cards, toasts |
-| menu | 20 (`md` + 8) | `rounded-menu` | Menus and popovers; their rows take `rounded-menu-item`, the `md` step |
+| menu | 14 (`xs` + 8) | `rounded-menu` | Menus and popovers use the `xs` step for rows |
 | 2xl | 24 | `rounded-2xl` | The settings panel |
 | composer | 24 | `--rc-composer-radius` | The composer's box: the `2xl` step, around its round controls |
 | 3xl | 30 | `rounded-3xl` | The largest floating surface (nothing uses it yet) |
@@ -178,20 +178,12 @@ the shadow where it floats), not by a line drawn round it.
 
 ## Active controls
 
-The part of a control that moves or is picked is **white** (`bg-knob`), not
-accent and not a dark pill: the selected segment of a `Segments`/`Choice`
-track, a switch's thumb, a slider's thumb. It is white in both modes, with
-`shadow-knob` (a close shadow and a hairline ring) so it still reads on the
-light theme's near-white track, and its label is `text-knob-fg`, dark in both
-modes. That ring is `border-strong` on the dark theme and `text` at 20% on the
-light one, where 12% black would leave a white pill nearly invisible. A track's
-own fill marks the range or the state the control is off in (`bg-fill`, or
-`accent` for a switch that is on); the accent never fills the knob. Left out of
-this: pressed icon buttons (`bg-fill-strong`), primary actions (`bg-fg
-text-bg`) and native checkboxes, whose check is the mark rather than a knob.
+Sliders and segmented controls use a white thumb with a hairline ring
+and `shadow-knob`. Switches use a foreground thumb on a muted track when
+off and a background thumb on a foreground track when on.
 
-Every knob is 24 px, except a switch's: a 24×16 px pill inset 2 px inside a
-44×20 px track (the track shows around it), travelling 0 → 16 px, and both the
+Every knob is 24 px, except a switch's: a 16×16 px circle inset 2 px inside a
+36×20 px track (the track shows around it), travelling 0 → 16 px, and both the
 knob and the track's fill answer a toggle over 200 ms. The button's own box is
 the track's 20 px, so a switch in a Settings row does not make the row taller
 than its neighbours.
@@ -369,18 +361,9 @@ all start on the same 16px line, so the surfaces agree at their edges:
   rows, 5px between cards, and a section header, a menu row and a toolbar button take the same 8px
   inset; the header floats at `px-2` above the pane. A menu's item text lands on the same
   16px line as a settings row's.
-- **Settings:** use 32px navigation rows with a tinted selection and
-  semibold group headings. Align the page title with the setting labels.
-  Place the scope beside it and actions at the trailing edge. Let them wrap
-  on narrow windows. Leave 24px before the first section. Only the page's primary action carries a label and icon
-  (`prominent`: Add machine, Add harness, Pair device, Connect); secondary
-  actions are round `IconAction`s that name themselves in a tooltip (a spinner
-  takes the icon's place while busy), and a destructive one keeps its `danger`
-  label. Settings closes from its
-  sidebar button, which shows an X while Settings is open. A section is `mb-6` from the next, a title `mb-2` above its
-  card, and a row is `rowInset` (`min-h-12`, the control stacks under the text
-  when the row is narrow). The page column starts 12px under its 48px header and
-  `pb-24`.
+- **Settings** uses a 32px navigation row and a fixed breadcrumb with scope
+  and actions. Page sections have a 28px gap, with headings 8px above each
+  card. Keep labels and descriptions above the control on narrow rows.
 - **Popovers and menus:** the surface is `menuInset` with rows at `px-2 py-1`, at least 32px tall;
   a content popover (`popoverSurface`) is 12px, its own sections 8px apart.
 - **Cards:** `cardInset` (16) for a card that holds content; a compact tile or
@@ -820,7 +803,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   stays an error card over the composer. No banners.
 - **Title row:** the window's title row is one row (48px on macOS, 36px elsewhere) with no brand in it:
   the traffic lights (`trafficLightPosition` x 27, y 34, centred on the row) and the
-  sidebar's toggle: one 32px round button with an 18px icon, alone in the sidebar's row and beside Settings in the header while the sidebar is hidden (⌘K and the list's own search field are the way to search). **Settings** is the gear at the sidebar's foot, beside Pull requests, Issues and Statistics (`ui/SidebarFooter.tsx`); while Settings is open that first slot is an X that closes it, with the other shortcuts still in place (Esc does the same), so the control that opened it is the one that closes it. The gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
+  sidebar's toggle: one 32px round button with an 18px icon, alone in the sidebar's row and beside Settings in the header while the sidebar is hidden (⌘K and the list's own search field are the way to search). **Settings** is the gear at the sidebar's foot, beside Pull requests, Issues and Statistics (`ui/SidebarFooter.tsx`); the close button sits at the top of the Settings rail. The gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
   height and line (`ui/Titlebar.tsx`). The app's name and version live in
   Settings › About.
 - **Sidebar sections:** one Threads list, always open, under Pinned when
@@ -991,26 +974,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   that has a header uses this one (the chat, new or open); the Settings
   panel brings its own. On Windows it keeps the window's own controls
   (`ui/WindowControls.tsx`) their room at the window's right edge.
-- **Settings:** the sidebar keeps its window controls and swaps the thread
-  list for Settings navigation. The main pane shows the selected page. The
-  sidebar holds a 32px search field, then a flat list of pages under
-  `text-callout` group labels. Each group has 12px above it. Nav rows
-  share the sidebar's 34px height, 20px centered icon column, 8px gap and
-  `text-callout` labels. The open page uses `bg-fill` and foreground text.
-  Hover uses `bg-fill-subtle`. The page scrolls in a centered 760px column.
-  Its large title holds scope and page actions. When it scrolls out of view,
-  the floating header takes over. Restore defaults is available when the page
-  has changed settings and resets them together.
-- **Settings subpages:** a busy page keeps its everyday controls on the
-  overview and groups related settings behind rows with an icon, title,
-  description, live summary and chevron. Picking a row slides its detail into
-  the same pane and moves focus to its title. The page's breadcrumb
-  uses the same 28px parent pill with a 16px chevron in the hero and
-  the floating header on scroll. `Esc`, `⌘[` / `Alt+←`,
-  clicking the parent's name or the active sidebar section returns to the
-  overview and restores its scroll and focus. The sidebar selection stays on the parent
-  page. Search opens the matching subpage and highlights the setting with
-  `rc-setting-hit`.
+- **Settings** fills the window with an independent search and navigation
+  rail. The breadcrumb, scope and actions stay visible as the page scrolls.
+  Center the content in an 808px column (960px for Usage).
+- **Settings subpages** expand inline. Search opens the matching section and
+  highlights the setting with `rc-setting-hit`. Esc closes Settings.
 - **Settings section and row:** a section is its name in `text-base
   font-semibold text-fg`, `px-4`, `mb-2` above one group card,
   `mb-8` below it before the next section. The card is `rounded-xl

@@ -51,7 +51,7 @@ export function RowActions({ children }: { children: ReactNode }) {
   return (
     <div
       data-row-actions
-      className="absolute right-1 z-1 flex h-6 animate-[rc-fade_120ms_ease-out] items-center rounded-md bg-fill"
+      className="absolute right-1 z-1 flex h-6 animate-[rc-fade_120ms_ease-out] items-center rounded-md border border-border bg-surface-2 shadow-1"
       style={{ top: ROW_PAD - 2 }}
     >
       {children}
@@ -172,7 +172,7 @@ export function PullMark({ pull }: { pull: PullRequest }) {
       role="img"
       aria-label={`Pull request #${pull.number}: ${state}`}
       className={cx(
-        "flex shrink-0 items-center gap-1 tabular",
+        "inline-flex shrink-0 items-center gap-1 font-medium text-caption tabular",
         state === "merged"
           ? "text-accent"
           : state === "closed"
@@ -183,7 +183,7 @@ export function PullMark({ pull }: { pull: PullRequest }) {
       )}
     >
       <Icon size={12} />
-      {pull.number}
+      <span>#{pull.number}</span>
     </span>
   );
 }
@@ -356,7 +356,7 @@ export function RowButton({
 }
 
 export const ROW_BUTTON =
-  "flex size-6 items-center justify-center rounded-xs text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong data-[state=open]:bg-fill data-[state=open]:text-fg";
+  "flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong data-[state=open]:bg-fill data-[state=open]:text-fg";
 
 /** Where the thread list will be: a section's label, then rows at a thread row's height. */
 const SKELETON_ROWS = [72, 56, 84, 64, 48, 76, 60];

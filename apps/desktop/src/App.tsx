@@ -36,7 +36,11 @@ import { startUpdateChecks, useUpdates } from "./state/updates";
 import { whenPrimaryWindow } from "./state/windowRole";
 import { useChatRecapWatch } from "./ui/ChatRecap";
 import { ChatView } from "./ui/ChatView";
-import { ConnectRequests } from "./ui/ConnectRequests";
+
+const ConnectRequests = lazy(() =>
+  import("./ui/ConnectRequests").then((m) => ({ default: m.ConnectRequests })),
+);
+
 import { Lightbox } from "./ui/Lightbox";
 import { GrantDialog } from "./ui/Links";
 import { useLoopBadges } from "./ui/LoopBadge";
@@ -52,8 +56,6 @@ const loadCommandPalette = () => import("./ui/CommandPalette");
 const SettingsPage = lazy(() => loadSettings().then((m) => ({ default: m.SettingsPage })));
 const CommandPalette = lazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPalette })));
 const Onboarding = lazy(() => import("./ui/Onboarding").then((m) => ({ default: m.Onboarding })));
-const Inbox = lazy(() => import("./ui/Inbox").then((m) => ({ default: m.Inbox })));
-const Board = lazy(() => import("./ui/Board").then((m) => ({ default: m.Board })));
 const Dashboard = lazy(() => import("./ui/Dashboard").then((m) => ({ default: m.Dashboard })));
 const Loops = lazy(() => import("./ui/Loops").then((m) => ({ default: m.Loops })));
 const MachinesView = lazy(() => import("./ui/MachinesView").then((m) => ({ default: m.MachinesView })));
@@ -311,16 +313,19 @@ export function App() {
   const [whatsNewLoaded, setWhatsNewLoaded] = useState(whatsNewOpen);
   if (whatsNewOpen && !whatsNewLoaded) setWhatsNewLoaded(true);
   const view = useApp((s) => s.view);
+  const notices = (
+    <Toaster contained={!settings}>
+      {whatsNewLoaded && (
+        <Suspense fallback={null}>
+          <WhatsNewCard />
+        </Suspense>
+      )}
+    </Toaster>
+  );
   return (
     // Every tip times itself and shares one open/close behaviour (lib/hover.ts); the provider is
     // what Radix's Tooltip and HoverCard require, and nothing here waits on it.
     <Tooltip.Provider>
-      {/*
-        One shell, never unmounted. Settings swaps the sidebar's list and the view,
-        which stay mounted underneath, hidden and inert (docs/design.md › Settings),
-        so closing it shows the thread exactly where it was (scroll, drafts, open
-        rows) in one frame.
-      */}
       <div className="relative h-full w-full overflow-hidden">
         {/*
           The window's own controls on Windows, at its top right over the main column's top row:
@@ -329,7 +334,7 @@ export function App() {
           native title bar draw themselves.
         */}
         <WindowControls />
-        <div data-tauri-drag-region className="flex h-full w-full overflow-hidden">
+        <div data-tauri-drag-region inert={settings} className="flex h-full w-full overflow-hidden">
           <Sidebar />
           <div className="rc-main-panel relative flex min-w-0 flex-1 overflow-hidden bg-main">
             {/*
@@ -337,14 +342,12 @@ export function App() {
               as a card of its own in the slot after this one (ui/RightPanel.tsx),
               so it is never beside the board, the review or the compare view.
             */}
-            <div className={cx("flex min-w-0 flex-1 flex-col", settings && "invisible")} inert={settings}>
+            <div className="flex min-w-0 flex-1 flex-col">
               <div key={view.kind} className="rc-in flex min-h-0 min-w-0 flex-1 flex-col">
                 {view.kind === "chat" ? (
                   <ChatView />
                 ) : (
                   <Suspense fallback={<div className="flex-1" />}>
-                    {view.kind === "inbox" && <Inbox />}
-                    {view.kind === "board" && <Board />}
                     {view.kind === "loops" && <Loops />}
                     {view.kind === "machines" && <MachinesView />}
                     {view.kind === "dashboard" && <Dashboard />}
@@ -354,24 +357,17 @@ export function App() {
                 )}
               </div>
             </div>
-            {settings && (
-              <div className="rc-in absolute inset-0 flex">
-                <Suspense fallback={<div className="flex-1" />}>
-                  <SettingsPage />
-                </Suspense>
-              </div>
-            )}
-            <Toaster contained>
-              {whatsNewLoaded && (
-                <Suspense fallback={null}>
-                  <WhatsNewCard />
-                </Suspense>
-              )}
-            </Toaster>
+            {!settings && notices}
           </div>
           <div id={PANEL_SLOT_ID} className={cx("z-1 flex min-h-0 shrink-0", settings && "hidden")} />
         </div>
       </div>
+      {settings && (
+        <Suspense fallback={null}>
+          <SettingsPage />
+        </Suspense>
+      )}
+      {settings && notices}
       {switcherOpen && (
         <Suspense fallback={null}>
           <CommandPalette />
@@ -385,7 +381,9 @@ export function App() {
           <NewProjectDialogHost />
         </Suspense>
       )}
-      <ConnectRequests />
+      <Suspense fallback={null}>
+        <ConnectRequests />
+      </Suspense>
       <OutsideApprovalsHost />
       <Lightbox />
     </Tooltip.Provider>

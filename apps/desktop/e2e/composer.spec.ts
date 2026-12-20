@@ -348,8 +348,6 @@ test("a held Enter after a paste adds no line beneath the chip", async ({ page }
 });
 
 test("keeps typed draft after opening Usage and pressing Escape repeatedly", async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "MacIntel" }));
-  await page.reload();
   const field = composer(page);
   await expect(field).toHaveAttribute("contenteditable", "true");
   await field.pressSequentially("First sentence. Second sentence.");

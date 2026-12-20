@@ -23,7 +23,6 @@ import {
 import type { ThreadState } from "../state/thread";
 import { RiskBadge } from "../ui/AttentionCards";
 import { ChangesPanel } from "../ui/ChangesPanel";
-import { inboxActions } from "../ui/Inbox";
 import {
   Check,
   CircleAlert,
@@ -40,6 +39,7 @@ import {
 import { Archive, LogOut } from "../ui/iconsExtra";
 import { ProjectMark } from "../ui/ProjectMark";
 import { cx, Pill, Switch } from "../ui/primitives";
+import { inboxActions } from "./inboxActions";
 import { MobileSheet } from "./MobileSheet";
 import {
   ALL_MACHINES,

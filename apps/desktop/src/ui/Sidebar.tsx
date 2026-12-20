@@ -1,14 +1,4 @@
-import {
-  Fragment,
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { SessionSummary } from "../acp/types";
 import type { ThreadStatus } from "../acp/v2";
 import { isImeEvent } from "../lib/ime";
@@ -29,9 +19,11 @@ import { useMachines } from "../state/machines";
 import { projectLabel } from "../state/projectBook";
 import {
   cachedPulls,
+  linkedPullNumber,
   loadPulls,
   projectFolders,
   pullForBranch,
+  pullForNumber,
   pullsVersion,
   subscribePulls,
 } from "../state/pulls";
@@ -144,8 +136,6 @@ import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 import { LIGHTS_INSET } from "./Titlebar";
 import { dragGroups, useFolderDrag } from "./useFolderDrag";
 import { useProjectFolds } from "./useProjectFolds";
-
-const SettingsNav = lazy(() => import("./Settings").then((m) => ({ default: m.SettingsNav })));
 
 // The title row starts past the traffic lights and ends in the sidebar's toggle, so the sidebar
 // cannot be narrower than that row: the lights' inset, then room for the toggle.
@@ -562,7 +552,9 @@ export function Sidebar() {
   const branchProjects = useMemo(
     () =>
       projectFolders(
-        sessions.filter((s) => !s.host && s.worktree?.branch).map((s) => s.worktree?.repo || s.cwd),
+        sessions
+          .filter((s) => !s.host && (s.worktree?.branch || linkedPullNumber(s.id) !== undefined))
+          .map((s) => s.worktree?.repo || s.cwd),
       ),
     [sessions],
   );
@@ -574,8 +566,12 @@ export function Sidebar() {
   }, [pullsOn, branchProjects]);
   // Each listed thread's own pull request. The cache keeps the objects, so a row whose branch has
   // no pull request gets nothing new to render, and one that has keeps the same object.
-  const pullOf = (session: SessionSummary) =>
-    pullForBranch(cachedPulls(session.worktree?.repo || session.cwd), session.worktree?.branch);
+  const pullOf = (session: SessionSummary) => {
+    const pulls = cachedPulls(session.worktree?.repo || session.cwd);
+    return (
+      pullForBranch(pulls, session.worktree?.branch) ?? pullForNumber(pulls, linkedPullNumber(session.id))
+    );
+  };
 
   const isIdle = useMemo(() => sidebarIdle(threadSeenAt(), selectedId), [selectedId]);
   const { sections, seenOrder, hasIdleSettled, activeThreads } = useMemo(() => {
@@ -1206,13 +1202,9 @@ export function Sidebar() {
             Drop folders to add them as projects
           </div>
         )}
-        <SidebarTitlebar mac={mac} hidden={hidden} settingsOpen={settingsOpen} />
+        <SidebarTitlebar mac={mac} hidden={hidden} />
         <div className="relative flex min-h-0 flex-1 flex-col">
-          <div
-            className={cx("relative flex min-h-0 flex-1 flex-col", settingsOpen && "invisible")}
-            inert={settingsOpen}
-            data-glide-group
-          >
+          <div className="relative flex min-h-0 flex-1 flex-col" inert={settingsOpen} data-glide-group>
             {toolbarOn && <ProjectFilterChip />}
             {custom && !toolbarOn && (
               <div className="flex justify-end px-3">
@@ -1258,7 +1250,12 @@ export function Sidebar() {
               style={{ maskImage: fade, WebkitMaskImage: fade }}
             >
               <div className="relative flex min-h-full flex-col">
-                <GlideHighlight clip radius={SIDEBAR_ROW_RADIUS} currentFill="bg-accent/12" />
+                <GlideHighlight
+                  clip
+                  radius={SIDEBAR_ROW_RADIUS}
+                  hoverFill="bg-fill-subtle"
+                  currentFill="bg-fill"
+                />
                 {scope.otherProjects && <ProjectScope />}
                 {listing && <ThreadRowsSkeleton compact={compact} />}
                 {search.results && (
@@ -1334,14 +1331,19 @@ export function Sidebar() {
                                       data-project-id={p.key}
                                       className={cx(
                                         !manual && "mb-3",
-                                        "relative rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed",
+                                        "relative rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:-outline-offset-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed",
                                       )}
                                     >
                                       {byProject &&
                                         custom &&
                                         section.id === "threads" &&
                                         (index === 0 || (!manual && !isProjectKey(list[index - 1]!.key))) && (
-                                          <div className="px-2 py-1 text-caption text-fg-muted">
+                                          <div
+                                            className={cx(
+                                              "mb-1 px-2 font-medium text-caption text-fg-faint",
+                                              manual ? "mt-1" : "mt-3",
+                                            )}
+                                          >
                                             {manual ? "Groups" : "Projects"}
                                           </div>
                                         )}
@@ -1453,13 +1455,6 @@ export function Sidebar() {
               </div>
             )}
           </div>
-          {settingsOpen && (
-            <div className={cx("absolute inset-0", mac ? "pt-4" : "pt-2")}>
-              <Suspense fallback={null}>
-                <SettingsNav />
-              </Suspense>
-            </div>
-          )}
         </div>
         <SidebarFooter />
       </div>

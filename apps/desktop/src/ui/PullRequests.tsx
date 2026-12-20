@@ -494,6 +494,27 @@ function PullView({ cwd, host, number }: { cwd: string; host: string; number: nu
               </span>
             </Tooltip>
           </div>
+          <section
+            aria-label="Pull request status"
+            className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 rounded-md bg-fill-subtle p-3 text-callout"
+          >
+            <span className="text-fg-muted">Branch</span>
+            <Tooltip label={`${summary.headRef} → ${summary.baseRef}`}>
+              <span className="selectable truncate font-mono text-caption">
+                {summary.headRef} → {summary.baseRef}
+              </span>
+            </Tooltip>
+            <span className="text-fg-muted">Checks</span>
+            {detail?.checkRuns.length ? (
+              <span>{checksHeadline(detail.checkRuns)}</span>
+            ) : summary.checks.failed || summary.checks.pending || summary.checks.passed ? (
+              <ChecksMark pull={summary} />
+            ) : (
+              <span>No checks reported</span>
+            )}
+            <span className="text-fg-muted">Review</span>
+            <span>{(summary.review && REVIEW_LABEL[summary.review]) || "No decision reported"}</span>
+          </section>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {/* A thread on another machine names a path this engine does not have: it merges there. */}
             {!host && <MergeButton cwd={cwd} pull={summary} runs={detail?.checkRuns} />}
@@ -591,12 +612,13 @@ function PullView({ cwd, host, number }: { cwd: string; host: string; number: nu
       )}
       {tab === "details" && detail && (
         <>
+          {detail.checkRuns.length > 0 && <ChecksSection runs={detail.checkRuns} />}
           {detail.body && (
             <div className="mt-3 rounded-xl bg-fill-subtle px-4 py-3">
               <Markdown text={detail.body} className="text-callout" />
             </div>
           )}
-          {detail.checkRuns.length > 0 && <ChecksSection runs={detail.checkRuns} />}
+
           <FeedbackSection detail={detail} pull={summary ?? detail} />
         </>
       )}

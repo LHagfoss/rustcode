@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
-import { openSettings, setPanel, showPanel, useApp } from "../state/store";
-import { ChartColumn, CircleDot, GitPullRequest, X } from "./icons";
+import { openSettings, setPanel, useApp } from "../state/store";
+import { ChartColumn, CircleDot, GitPullRequest } from "./icons";
 import { SettingsGear, useSettingsControl } from "./MainHeader";
 import { Tooltip } from "./primitives";
 import { SidebarUpdateButton } from "./SidebarUpdateButton";
 
-const BUTTON =
-  "rc-icon-action flex h-8 items-center rounded-md bg-fill-subtle text-fg-muted hover:bg-fill hover:text-fg";
+const BUTTON = "rc-icon-action flex h-8 items-center rounded-md text-fg-muted hover:bg-fill hover:text-fg";
 
 function FooterButton({
   label,
@@ -37,41 +36,31 @@ function FooterButton({
   );
 }
 
-/**
- * The sidebar's foot, T3 Code's: Settings, Pull requests, Issues and Statistics as icons
- * on the left (the first of them an X that closes Settings while it is open), and the
- * circular update button on the right.
- */
 export function SidebarFooter() {
   const settings = useSettingsControl();
   const pulls = useApp((s) => !!s.agent?.pullRequests);
-  function togglePanel(panel: "pulls" | "issues") {
-    if (!settings.open) return setPanel(panel);
-    openSettings(null);
-    showPanel(panel);
-  }
   return (
-    <div className="flex shrink-0 items-center gap-1.5 px-3 pt-1 pb-2">
+    <div className="flex shrink-0 items-center gap-1 px-3 pt-1 pb-2">
       <FooterButton
-        label={settings.open ? "Close Settings" : "Settings"}
+        label="Settings"
         tooltip={settings.tooltip}
         onClick={settings.toggle}
         expanded={settings.open}
       >
-        {settings.open ? <X size={18} /> : <SettingsGear size={18} attention={settings.attention} />}
+        <SettingsGear size={16} attention={settings.attention} />
       </FooterButton>
       {pulls && (
-        <FooterButton label="Pull requests" onClick={() => togglePanel("pulls")}>
-          <GitPullRequest size={18} />
+        <FooterButton label="Pull requests" onClick={() => setPanel("pulls")}>
+          <GitPullRequest size={16} />
         </FooterButton>
       )}
       {pulls && (
-        <FooterButton label="Issues" onClick={() => togglePanel("issues")}>
-          <CircleDot size={18} />
+        <FooterButton label="Issues" onClick={() => setPanel("issues")}>
+          <CircleDot size={16} />
         </FooterButton>
       )}
       <FooterButton label="Statistics" onClick={() => openSettings("statistics")}>
-        <ChartColumn size={18} />
+        <ChartColumn size={16} />
       </FooterButton>
       <div className="ml-auto flex min-w-0 items-center gap-1">
         <SidebarUpdateButton />

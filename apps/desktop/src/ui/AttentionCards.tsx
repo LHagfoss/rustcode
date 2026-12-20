@@ -223,14 +223,19 @@ function ApprovalActions({
       )}
       {decline && (
         <Tooltip label={keys ? `${decline.name} (${digit(decline)})` : decline.name}>
-          <Pill size="sm" onClick={() => pick(options.indexOf(decline))}>
+          <Pill size="sm" className="h-6 px-2 text-caption" onClick={() => pick(options.indexOf(decline))}>
             {plan ? "Keep planning" : "Deny"} {keys && <Kbd>Esc</Kbd>}
           </Pill>
         </Tooltip>
       )}
       {allow && (
         <Tooltip label={keys ? `${allow.name} (${digit(allow)})` : allow.name}>
-          <Pill size="sm" prominent onClick={() => pick(options.indexOf(allow))}>
+          <Pill
+            size="sm"
+            prominent
+            className="h-6 px-2 text-caption"
+            onClick={() => pick(options.indexOf(allow))}
+          >
             {plan ? "Build" : "Allow"} {keys && <Kbd inverted>⏎</Kbd>}
           </Pill>
         </Tooltip>
@@ -422,7 +427,7 @@ export function ApprovalRow({
         <span className="flex w-[18px] shrink-0 justify-center">
           <Hand size={14} className={tone.icon} fill="currentColor" fillOpacity={0.2} aria-hidden />
         </span>
-        <span className="shrink-0 font-medium text-warning">Waiting for approval</span>
+        <span className="shrink-0 font-medium text-fg-muted">Waiting for approval</span>
         <span aria-hidden className="shrink-0 text-fg-faint">
           ·
         </span>
@@ -476,7 +481,7 @@ export function ApprovalNotice({
   const prompt = approvalPrompt(request);
   const fullText = approvalFullText(request);
   const hasDetail = plan === undefined;
-  const [expanded, setExpanded] = useState(() => risk.level === "destructive" && hasDetail);
+  const [expanded, setExpanded] = useState(false);
   const detailId = useId();
   useDigitKeys(keys ? options.length : 0, pick);
   useApprovalKeys(
@@ -497,14 +502,13 @@ export function ApprovalNotice({
     <section
       aria-label="Approval needed"
       className={cx(
-        "elevated flex flex-col rc-in",
+        "elevated mx-auto flex w-full flex-col rc-in",
         expanded || from
-          ? "gap-1.5 rounded-xl px-2 py-1.5"
-          : "min-h-8 justify-center rounded-xl px-2 py-1 sm:rounded-full sm:py-0.5",
-        risk.level === "destructive" && "bg-danger/10",
+          ? "max-w-[calc(100%-24px)] gap-1.5 rounded-xl px-3 py-1"
+          : "min-h-8 max-w-[min(36rem,calc(100%-24px))] justify-center rounded-xl px-2 py-0.5",
       )}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
         <span className="flex min-w-[min(100%,18rem)] flex-1 items-center gap-1.5">
           {plan !== undefined ? (
             <ListChecks size={13} className="ml-1 shrink-0 text-accent" aria-hidden />
@@ -545,7 +549,7 @@ export function ApprovalNotice({
                   aria-expanded={expanded}
                   aria-controls={expanded ? detailId : undefined}
                   onClick={() => setExpanded((v) => !v)}
-                  className="flex max-w-full min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-left font-medium text-callout text-fg hover:bg-fill-subtle"
+                  className="flex max-w-full min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-left font-medium text-caption text-fg hover:bg-fill-subtle"
                 >
                   <span className="min-w-0 truncate">{prompt}</span>
                   <ChevronDown
@@ -560,7 +564,7 @@ export function ApprovalNotice({
               </Tooltip>
             ) : (
               <Tooltip label={fullText}>
-                <span className="min-w-0 truncate px-1 font-medium text-callout text-fg">{prompt}</span>
+                <span className="min-w-0 truncate px-1 font-medium text-caption text-fg">{prompt}</span>
               </Tooltip>
             )}
           </span>
@@ -590,7 +594,7 @@ export function ResolvedApprovalBar({ approval }: { approval: ResolvedApproval }
     <section
       aria-label="Answer sent"
       className={cx(
-        "elevated flex h-8 items-center gap-2 rounded-full px-3",
+        "elevated mx-auto flex h-8 w-fit max-w-[calc(100%-24px)] items-center gap-2 rounded-full px-3",
         approval.leaving ? "rc-resolve-out" : "rc-resolve",
       )}
     >

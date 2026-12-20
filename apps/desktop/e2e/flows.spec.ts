@@ -64,17 +64,6 @@ test("reviews an autopilot suggestion and restores a previous runbook as a draft
   await expect(dialog.getByText("Unsaved changes")).toBeVisible();
 });
 
-test("answers a question from Needs you", async ({ page }) => {
-  await page.keyboard.press("Meta+Shift+I");
-  const main = page.locator("main");
-  await expect(main.getByText("Which tone should the pricing blurbs use?")).toBeVisible();
-  const answer = main.getByRole("button", { name: /Plain and short/ });
-
-  await answer.click();
-  await expect(answer).toHaveCount(0);
-  await expect(main.getByRole("heading", { name: /^Needs you 2/ })).toBeVisible();
-});
-
 test("declines one of two pending approvals", async ({ page }) => {
   await openThread(page, "Add the login form");
   const main = page.locator("main");
