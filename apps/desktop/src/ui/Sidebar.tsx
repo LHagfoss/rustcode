@@ -1254,7 +1254,7 @@ export function Sidebar() {
                   clip
                   radius={SIDEBAR_ROW_RADIUS}
                   hoverFill="bg-fill-subtle"
-                  currentFill="bg-accent/12"
+                  currentFill="bg-fill"
                 />
                 {scope.otherProjects && <ProjectScope />}
                 {listing && <ThreadRowsSkeleton compact={compact} />}

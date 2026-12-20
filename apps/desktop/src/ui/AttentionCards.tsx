@@ -223,14 +223,19 @@ function ApprovalActions({
       )}
       {decline && (
         <Tooltip label={keys ? `${decline.name} (${digit(decline)})` : decline.name}>
-          <Pill size="sm" onClick={() => pick(options.indexOf(decline))}>
+          <Pill size="sm" className="h-6 px-2 text-caption" onClick={() => pick(options.indexOf(decline))}>
             {plan ? "Keep planning" : "Deny"} {keys && <Kbd>Esc</Kbd>}
           </Pill>
         </Tooltip>
       )}
       {allow && (
         <Tooltip label={keys ? `${allow.name} (${digit(allow)})` : allow.name}>
-          <Pill size="sm" prominent onClick={() => pick(options.indexOf(allow))}>
+          <Pill
+            size="sm"
+            prominent
+            className="h-6 px-2 text-caption"
+            onClick={() => pick(options.indexOf(allow))}
+          >
             {plan ? "Build" : "Allow"} {keys && <Kbd inverted>⏎</Kbd>}
           </Pill>
         </Tooltip>
@@ -498,9 +503,7 @@ export function ApprovalNotice({
       aria-label="Approval needed"
       className={cx(
         "elevated flex flex-col rc-in",
-        expanded || from
-          ? "gap-1.5 rounded-xl px-2 py-1.5"
-          : "min-h-8 justify-center rounded-xl px-2 py-1 sm:rounded-full sm:py-0.5",
+        expanded || from ? "gap-1.5 rounded-lg px-2 py-1" : "min-h-7 justify-center rounded-lg px-2 py-0.5",
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5">
@@ -544,7 +547,7 @@ export function ApprovalNotice({
                   aria-expanded={expanded}
                   aria-controls={expanded ? detailId : undefined}
                   onClick={() => setExpanded((v) => !v)}
-                  className="flex max-w-full min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-left font-medium text-callout text-fg hover:bg-fill-subtle"
+                  className="flex max-w-full min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-left font-medium text-caption text-fg hover:bg-fill-subtle"
                 >
                   <span className="min-w-0 truncate">{prompt}</span>
                   <ChevronDown
@@ -559,7 +562,7 @@ export function ApprovalNotice({
               </Tooltip>
             ) : (
               <Tooltip label={fullText}>
-                <span className="min-w-0 truncate px-1 font-medium text-callout text-fg">{prompt}</span>
+                <span className="min-w-0 truncate px-1 font-medium text-caption text-fg">{prompt}</span>
               </Tooltip>
             )}
           </span>

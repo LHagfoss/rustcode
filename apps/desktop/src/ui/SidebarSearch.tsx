@@ -75,7 +75,7 @@ export function SidebarSearch({
   const input = useRef<HTMLInputElement>(null);
   return (
     <div className="flex shrink-0 items-center gap-1 px-3 pb-2">
-      <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-fill-subtle px-2 text-callout text-fg-muted hover:border-border-strong focus-within:border-border-strong focus-within:bg-fill focus-within:text-fg">
+      <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 text-callout text-fg-muted hover:bg-fill-subtle focus-within:bg-fill-subtle focus-within:text-fg">
         <span className="flex size-5 shrink-0 items-center justify-center">
           <Search size={14} aria-hidden />
         </span>

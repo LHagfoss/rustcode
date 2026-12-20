@@ -110,11 +110,11 @@ export function DiffView({ diff, header = true }: { diff: FileDiff; header?: boo
       <div
         data-quote-source=""
         data-quote-file={diff.path}
-        className="selectable overflow-x-auto rounded-lg border border-border bg-code-bg py-1.5 font-mono text-caption leading-[19px]"
+        className="selectable overflow-x-auto rounded-lg border border-border bg-code-bg font-mono text-caption leading-5"
       >
         <div className="min-w-fit">
           {lines.slice(0, shown).map((line, i) => (
-            <div key={i} className={cx("flex pr-3", line.kind !== "context" && LINE_TINT[line.kind])}>
+            <div key={i} className={cx("flex py-0.5 pr-3", line.kind !== "context" && LINE_TINT[line.kind])}>
               <span
                 className="shrink-0 select-none pr-2 pl-2 text-right text-fg-faint/75 tabular"
                 style={{ width: `${width + 2}ch` }}
