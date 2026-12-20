@@ -851,7 +851,7 @@ export function CommandPalette() {
                     <Command.Group
                       key={section.heading}
                       heading={section.heading}
-                      className="first:[&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-fg-muted"
+                      className="first:[&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-fg-muted"
                     >
                       {section.items.map((r) => {
                         const itemValue = resultKey(r);

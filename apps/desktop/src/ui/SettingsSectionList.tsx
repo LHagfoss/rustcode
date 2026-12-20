@@ -56,14 +56,14 @@ export function SettingsSectionList({
                   aria-description={attention[s.id]}
                   onClick={() => onOpen(s.id)}
                   className={cx(
-                    "rc-icon-action rc-nav-item group/nav relative flex h-8 items-center gap-2 rounded-md px-2 text-left text-callout",
-                    current ? "font-semibold text-fg" : "text-fg/90 hover:text-fg",
+                    "rc-nav-item group/nav relative flex h-8 items-center gap-2 rounded-md px-2 text-left text-callout",
+                    current ? "font-semibold text-fg" : "text-fg-muted hover:text-fg",
                   )}
                 >
                   <span
                     aria-hidden
                     className={cx(
-                      "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-xs",
+                      "relative z-10 flex size-4 shrink-0 items-center justify-center",
                       current ? "text-fg" : "text-fg-muted group-hover/nav:text-fg",
                     )}
                   >

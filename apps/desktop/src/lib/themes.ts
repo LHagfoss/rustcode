@@ -63,10 +63,10 @@ export function cssName(token: Token): string {
 }
 
 const DARK: Record<Token, string> = {
-  bg: "#151515",
+  bg: "#0a0a0a",
   sidebar: "#000000",
-  surface: "#1b1b1b",
-  surface_2: "#212121",
+  surface: "#111111",
+  surface_2: "#171717",
   surface_3: "#262626",
   border: "#ffffff14",
   border_strong: "#ffffff1f",

@@ -100,7 +100,7 @@ export function SettingsSubpages({
         {pages.length > 2 && pages.every((page) => page.icon) && (
           <nav aria-label="On this page" className="rc-settings-jumps">
             {pages.map(({ title, icon: Icon }) => (
-              <button type="button" className="rc-icon-action" key={title} onClick={() => jump(title, true)}>
+              <button type="button" key={title} onClick={() => jump(title, true)}>
                 {Icon && <Icon size={14} />}
                 {title}
               </button>

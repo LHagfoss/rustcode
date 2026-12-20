@@ -967,7 +967,7 @@ export function SettingsPage() {
           <button
             type="button"
             aria-label="Close Settings"
-            className="rc-icon-button flex size-7 shrink-0 text-fg-muted hover:text-fg"
+            className="rc-icon-button flex size-8 shrink-0 text-fg-muted hover:text-fg"
             onClick={() => openSettings(null)}
           >
             <X size={16} />

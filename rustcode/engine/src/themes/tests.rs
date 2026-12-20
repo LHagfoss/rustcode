@@ -42,7 +42,7 @@ fn the_default_theme_is_the_neutral_rustcode_dark() {
     let theme = find(&builtin_themes(), "rustcode").unwrap().clone();
     let tokens = &theme.desktop.tokens;
     assert_eq!(theme.desktop.mode, Mode::Dark);
-    assert_eq!(tokens.bg, "#151515");
+    assert_eq!(tokens.bg, "#0a0a0a");
     assert_eq!(tokens.text, "#f5f5f5");
     assert_eq!(tokens.text_muted, "#a3a3a3");
     assert_eq!(tokens.text_faint, "#8f8f8f");
@@ -292,7 +292,7 @@ fn a_previous_builtin_copy_is_upgraded_in_a_temp_dir() {
         ThemeSource::Builtin,
         "an upgraded copy is the built-in, not a user theme"
     );
-    assert_eq!(themes["rustcode"].desktop.tokens.surface, "#1b1b1b");
+    assert_eq!(themes["rustcode"].desktop.tokens.surface, "#111111");
     // A copy the user edited at some point is theirs: it never byte-matched a
     // built-in, so it is neither upgraded nor counted as one.
     let (_, old) = PREVIOUS_BUILTINS
@@ -373,10 +373,10 @@ fn cli_commands_report_and_fail_clearly() {
     assert!(listed.starts_with("* rustcode"), "{listed}");
     assert!(listed.contains("nord"));
     let shown = cli::show("rustcode", false, None).unwrap();
-    assert!(shown.contains("bg             #151515"), "{shown}");
+    assert!(shown.contains("bg             #0a0a0a"), "{shown}");
     let json: ThemeEntry =
         serde_json::from_str(&cli::show("rustcode", true, None).unwrap()).unwrap();
-    assert_eq!(json.tokens.bg, "#151515");
+    assert_eq!(json.tokens.bg, "#0a0a0a");
     assert!(cli::show("missing", false, None).is_err());
     assert!(
         cli::path(Some("rustcode"), None).is_err(),

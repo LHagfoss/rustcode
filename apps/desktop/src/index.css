@@ -106,8 +106,8 @@
   --radius-block: var(--rc-radius-xl);
   --radius-bubble: var(--rc-radius-2xl);
   --radius-panel: var(--rc-radius-3xl);
-  --radius-menu-item: var(--rc-radius-xs);
-  --radius-menu: calc(var(--rc-radius-xs) + 8px);
+  --radius-menu-item: var(--rc-radius-md);
+  --radius-menu: calc(var(--rc-radius-md) + 8px);
 
   /* The chat's reading lines, riding the text size: a reply and a sent message on 24px at
      14px, a row's secondary line on 20px at 13px (docs/design.md › Type). */
@@ -166,10 +166,10 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --rc-status-lift: 20%;
-    --rc-bg: #151515;
+    --rc-bg: #0a0a0a;
     --rc-sidebar: #000000;
-    --rc-surface: #1b1b1b;
-    --rc-surface-2: #212121;
+    --rc-surface: #111111;
+    --rc-surface-2: #171717;
     --rc-surface-3: #262626;
     /* The composer shares the sidebar surface, in the shared glass (see the light theme above). */
     --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-composer-alpha), transparent);
@@ -202,10 +202,10 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --rc-status-lift: 20%;
-  --rc-bg: #151515;
+  --rc-bg: #0a0a0a;
   --rc-sidebar: #000000;
-  --rc-surface: #1b1b1b;
-  --rc-surface-2: #212121;
+  --rc-surface: #111111;
+  --rc-surface-2: #171717;
   --rc-surface-3: #262626;
   --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-composer-alpha), transparent);
   --rc-composer-bg-over: color-mix(
