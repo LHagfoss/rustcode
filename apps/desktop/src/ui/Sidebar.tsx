@@ -1212,23 +1212,31 @@ export function Sidebar() {
               </div>
             )}
             {toolbarOn && (
-              <SidebarSearch
-                query={search.query}
-                onQuery={search.setQuery}
-                history={search.history}
-                clearHistory={search.clearHistory}
-                onDown={() => {
-                  const first = orderIds[0];
-                  if (first && focusRow(first)) setActiveId(first);
-                }}
-                onOpenFirst={() => {
-                  const first = search.results?.[0];
-                  if (!first) return;
-                  selectThread(first.id);
-                  search.finish();
-                }}
-                filtering={onlyProject && !!projectCwd}
-              />
+              <div
+                aria-hidden={!!drag.draggedId}
+                className={cx(
+                  "transition-opacity duration-150",
+                  drag.draggedId && "pointer-events-none opacity-0",
+                )}
+              >
+                <SidebarSearch
+                  query={search.query}
+                  onQuery={search.setQuery}
+                  history={search.history}
+                  clearHistory={search.clearHistory}
+                  onDown={() => {
+                    const first = orderIds[0];
+                    if (first && focusRow(first)) setActiveId(first);
+                  }}
+                  onOpenFirst={() => {
+                    const first = search.results?.[0];
+                    if (!first) return;
+                    selectThread(first.id);
+                    search.finish();
+                  }}
+                  filtering={onlyProject && !!projectCwd}
+                />
+              </div>
             )}
             <GroupDialog />
             {drag.draggedId && <ThreadDropActions home={homes.get(drag.draggedId)?.key} />}
@@ -1329,9 +1337,10 @@ export function Sidebar() {
                                     <div
                                       key={p.key}
                                       data-project-id={p.key}
+                                      data-drop-label={p.label}
                                       className={cx(
                                         !manual && "mb-3",
-                                        "relative rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:-outline-offset-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed",
+                                        "relative rounded-lg last:mb-0 data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40",
                                       )}
                                     >
                                       {byProject &&

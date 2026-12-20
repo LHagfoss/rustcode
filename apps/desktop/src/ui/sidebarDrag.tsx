@@ -205,8 +205,32 @@ export function useThreadDrag({
       const listEl = opts.current.list.current;
       const panel = listEl?.parentElement;
       const preview = panel?.querySelector<HTMLElement>("[data-drop-preview]");
+      const badge = panel?.querySelector<HTMLElement>("[data-drop-badge]");
       p.slot = 0;
-      if (!zone || zone.dataset.projectId?.startsWith("drop-")) {
+      if (!zone) {
+        p.el.style.opacity = "";
+        if (preview) preview.hidden = true;
+        if (badge) badge.hidden = true;
+        return;
+      }
+      const isDock = !!zone.dataset.projectId?.startsWith("drop-");
+      p.el.style.opacity = isDock ? "0.3" : "";
+      if (panel && badge) {
+        const label = isDock ? undefined : zone.dataset.dropLabel;
+        if (label) {
+          const parent = panel.getBoundingClientRect();
+          const rowBox = p.el.getBoundingClientRect();
+          const top = Math.max(8, Math.min(parent.height - 28, rowBox.bottom - parent.top - 10));
+          const right = Math.max(8, Math.min(parent.width - 80, parent.right - rowBox.right + 8));
+          badge.textContent = `→ ${label}`;
+          badge.style.top = `${Math.round(top)}px`;
+          badge.style.right = `${Math.round(right)}px`;
+          badge.hidden = false;
+        } else {
+          badge.hidden = true;
+        }
+      }
+      if (isDock) {
         if (preview) preview.hidden = true;
         return;
       }
@@ -218,27 +242,23 @@ export function useThreadDrag({
       p.slot = insertIndex(rects, p.lastY);
       if (!panel || !preview) return;
       const edge = rects[p.slot]?.top ?? rects.at(-1)?.bottom;
-      if (edge === undefined && !loose) {
+      if (edge === undefined) {
         preview.hidden = true;
         return;
       }
       const bounds = zone.getBoundingClientRect();
       const parent = panel.getBoundingClientRect();
-      const anchor = edge ?? bounds.top + bounds.height / 2;
-      preview.style.left = `${bounds.left - parent.left + 4}px`;
-      preview.style.right = `${parent.right - bounds.right + 4}px`;
-      preview.style.top = `${anchor - parent.top}px`;
-      preview.textContent = loose ? "Keep loose here" : "Drop here";
+      preview.style.left = `${bounds.left - parent.left + 8}px`;
+      preview.style.right = `${parent.right - bounds.right + 8}px`;
+      preview.style.top = `${edge - parent.top}px`;
       preview.hidden = false;
     };
 
     /** Over another project the rows close up again: the drop moves, it does not arrange. */
-    const aim = (p: Press) => {
-      const zone = zoneAt(p);
+    const aim = (p: Press, zone: HTMLElement | undefined) => {
       setZone(p, zone);
       const bounds = opts.current.list.current?.getBoundingClientRect();
       const outside = bounds && (p.lastX < bounds.left || p.lastX > bounds.right);
-      if (zone || outside) p.el.style.transform = "";
       if (zone || p.home.fixed || outside) {
         if (p.index === null) return;
         p.index = null;
@@ -254,8 +274,13 @@ export function useThreadDrag({
     /** Carry the row with the pointer, the list's scroll since the press included. */
     const follow = (p: Press) => {
       const scrolled = (opts.current.list.current?.scrollTop ?? p.scroll0) - p.scroll0;
-      p.el.style.transform = `translateY(${p.lastY - p.drag.y + scrolled}px)`;
-      aim(p);
+      const zone = zoneAt(p);
+      const dx = zone ? Math.max(-12, Math.min(12, (p.lastX - p.drag.x) * 0.25)) : 0;
+      const dy = p.lastY - p.drag.y + scrolled;
+      p.el.style.transform = zone
+        ? `translate3d(${dx}px, ${dy}px, 0) scale(1.015) rotate(-1.2deg)`
+        : `translate3d(0, ${dy}px, 0) scale(1.015)`;
+      aim(p, zone);
     };
 
     /** Near the list's top or bottom edge, scroll it a step a frame, faster the closer it is. */
@@ -322,6 +347,7 @@ export function useThreadDrag({
       if (p.capture.hasPointerCapture(p.pointerId)) p.capture.releasePointerCapture(p.pointerId);
       const { style } = p.el;
       style.transform = "";
+      style.opacity = "";
       style.zIndex = "";
       style.willChange = "";
       style.transition = "";

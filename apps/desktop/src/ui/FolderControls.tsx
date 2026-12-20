@@ -112,7 +112,8 @@ export function LooseThreads({
   return (
     <div
       data-project-id={id}
-      className="min-h-8 rounded-lg data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:-outline-offset-2 data-[drop-into]:outline-dashed data-[drop-into]:outline-accent"
+      data-drop-label="Loose"
+      className="min-h-8 rounded-lg data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40"
     >
       {mixed && <div className="mt-3 mb-1 px-2 font-medium text-caption text-fg-faint">Loose threads</div>}
       {children}
@@ -124,23 +125,32 @@ export function ThreadDropActions({ home }: { home?: string }) {
   const active = home?.startsWith("threads");
   const pinned = home?.startsWith("pinned");
   const grouped = home && /^(threads|pinned):(folder-|name:|no-folder:)/.test(home);
+  const pinLabel = active ? "Pin" : pinned ? "Unpin" : "Return to active";
   const target =
-    "flex min-h-8 flex-1 items-center justify-center gap-1 rounded-md border border-transparent px-2 font-medium text-caption text-fg-muted data-[drop-into]:border-accent data-[drop-into]:bg-accent/12 data-[drop-into]:text-accent";
+    "flex min-h-8 flex-1 items-center justify-center gap-1 rounded-sm px-2 font-medium text-caption text-fg-muted data-[drop-into]:bg-knob data-[drop-into]:text-knob-fg data-[drop-into]:shadow-knob";
   return (
     <>
-      <div className="elevated absolute inset-x-2 top-1 z-30 flex gap-1 rounded-xl border border-border-strong p-1 shadow-2">
-        <div data-project-id={active ? "drop-pin" : "drop-active"} className={target}>
+      <div className="elevated absolute inset-x-3 top-0 z-30 flex gap-1 rounded-md p-1">
+        <div
+          data-project-id={active ? "drop-pin" : "drop-active"}
+          data-drop-label={pinLabel}
+          className={target}
+        >
           {active ? <Pin size={14} /> : pinned ? <PinOff size={14} /> : <CornerUpLeft size={14} />}
-          {active ? "Pin" : pinned ? "Unpin" : "Return to active"}
+          {pinLabel}
         </div>
         {(active || pinned) && (
-          <div data-project-id="drop-new-folder" className={`${target} whitespace-nowrap`}>
+          <div
+            data-project-id="drop-new-folder"
+            data-drop-label="New group"
+            className={`${target} whitespace-nowrap`}
+          >
             <FolderPlus size={14} />
             New group
           </div>
         )}
         {home !== "settled" && (
-          <div data-project-id="drop-settled" className={target}>
+          <div data-project-id="drop-settled" data-drop-label="Settle" className={target}>
             <CircleCheck size={14} />
             Settle
           </div>
@@ -149,7 +159,8 @@ export function ThreadDropActions({ home }: { home?: string }) {
       {grouped && (
         <div
           data-project-id="drop-loose"
-          className={`${target} elevated absolute inset-x-2 bottom-2 z-30 gap-2 rounded-xl border-border-strong p-2 shadow-2`}
+          data-drop-label="Keep loose"
+          className={`${target} elevated absolute inset-x-3 bottom-2 z-30 gap-2 rounded-md p-2`}
         >
           <FolderOpen size={14} />
           Keep loose
@@ -159,10 +170,16 @@ export function ThreadDropActions({ home }: { home?: string }) {
         hidden
         aria-hidden
         data-drop-preview
-        className="pointer-events-none absolute z-20 -translate-y-1/2 rounded-full bg-accent px-3 py-1 text-center font-medium text-caption text-accent-fg shadow-1"
+        className="pointer-events-none absolute z-20 h-0.5 -translate-y-1/2 rounded-full bg-accent"
       >
-        Drop here
+        <span className="absolute -left-1 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-accent" />
       </div>
+      <div
+        hidden
+        aria-hidden
+        data-drop-badge
+        className="pointer-events-none absolute z-40 rounded-full bg-knob px-2 py-0.5 font-semibold text-caption text-knob-fg shadow-knob"
+      />
     </>
   );
 }
