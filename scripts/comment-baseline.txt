@@ -470,9 +470,9 @@
 85 apps/desktop/src/ui/ChatView.tsx
 11 apps/desktop/src/ui/CommandPalette.tsx
 5 apps/desktop/src/ui/Compare.tsx
-147 apps/desktop/src/ui/Composer.tsx
+127 apps/desktop/src/ui/Composer.tsx
 29 apps/desktop/src/ui/ComposerDrawer.tsx
-23 apps/desktop/src/ui/ComposerFooter.tsx
+12 apps/desktop/src/ui/ComposerFooter.tsx
 1 apps/desktop/src/ui/ComputerUseGroup.tsx
 9 apps/desktop/src/ui/ConnectRequests.tsx
 6 apps/desktop/src/ui/DelegatePresets.tsx

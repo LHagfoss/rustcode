@@ -179,7 +179,7 @@ export function Group({
   ) : null;
   return (
     <section
-      className={cx("mb-6 scroll-mt-5", intro && "rule-t pt-5", intro && !feature && "rc-settings-split")}
+      className="mb-7 scroll-mt-16"
       data-setting={setting ?? (typeof title === "string" ? title : undefined)}
       aria-disabled={disabled || undefined}
     >
@@ -223,7 +223,7 @@ export function Group({
             )
           }
         />
-        {intro && <p className="mb-3 px-4 text-callout leading-normal text-fg-muted">{intro}</p>}
+        {intro && <p className="mb-3 text-sub leading-normal text-fg-muted">{intro}</p>}
       </div>
       <Fold open={!folded && (open ?? true)}>
         <fieldset
@@ -354,14 +354,12 @@ export interface SettingsPageMeta {
 }
 
 interface SettingsHeaderContextValue {
-  titleSlot: HTMLDivElement | null;
   headerSlot: HTMLDivElement | null;
   metaSlot: HTMLDivElement | null;
   setMeta: (meta: SettingsPageMeta | null) => void;
 }
 
 const SettingsHeaderContext = createContext<SettingsHeaderContextValue>({
-  titleSlot: null,
   headerSlot: null,
   metaSlot: null,
   setMeta: () => undefined,
@@ -369,34 +367,23 @@ const SettingsHeaderContext = createContext<SettingsHeaderContextValue>({
 
 /** Connects a Settings page to its title-row and floating-header slots and page title. */
 export function SettingsHeaderProvider({
-  titleSlot,
   headerSlot,
   metaSlot,
   setMeta,
   children,
 }: {
-  titleSlot: HTMLDivElement | null;
   headerSlot: HTMLDivElement | null;
   metaSlot: HTMLDivElement | null;
   setMeta: (meta: SettingsPageMeta | null) => void;
   children: ReactNode;
 }) {
-  const value = useMemo(
-    () => ({ titleSlot, headerSlot, metaSlot, setMeta }),
-    [titleSlot, headerSlot, metaSlot, setMeta],
-  );
+  const value = useMemo(() => ({ headerSlot, metaSlot, setMeta }), [headerSlot, metaSlot, setMeta]);
   return <SettingsHeaderContext value={value}>{children}</SettingsHeaderContext>;
 }
 
-/** Places a Settings page's primary button(s) on the title line and glides them into the header on scroll. */
 export function SettingsHeaderActions({ children }: { children: ReactNode }) {
-  const { titleSlot, headerSlot } = useContext(SettingsHeaderContext);
-  return (
-    <>
-      {titleSlot ? createPortal(children, titleSlot) : null}
-      {headerSlot ? createPortal(children, headerSlot) : null}
-    </>
-  );
+  const { headerSlot } = useContext(SettingsHeaderContext);
+  return headerSlot ? createPortal(children, headerSlot) : null;
 }
 
 /** A page's small title-row control (the scope pill), beside the title and left of its actions. */

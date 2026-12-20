@@ -170,43 +170,39 @@ function Header({
   return (
     <MainHeader
       // Glass like every header; over a new thread's banner a lighter tint, so the picture shows.
-      className={overBanner ? "rc-frost" : undefined}
+      className={cx("rc-pane-header", overBanner && "rc-frost")}
       title={
         <>
-          {cwd && (
-            // The app's own project picker (ui/ProjectPicker.tsx), the same panel as the folder
-            // button under the composer: it moves this thread to another project, or picks where
-            // a new one starts. ⌘O still opens the system's folder dialog.
-            <ProjectPicker
-              thread={pending ? undefined : thread}
-              cwd={cwd}
-              host={thread ? machineHost : newThreadHost}
-              side="bottom"
-              align="start"
-              tooltip={
-                moveBlocked
-                  ? `${displayPath(cwd)} · ${moveBlocked}`
-                  : `${displayPath(cwd)} · change project (${folderKey})`
-              }
-              trigger={
-                <button
-                  type="button"
-                  aria-label={`Project: ${project}`}
-                  className="flex h-7 min-w-0 max-w-[min(35%,220px)] items-center gap-2 rounded-full px-2 text-body text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle data-[state=open]:text-fg"
-                >
-                  <ProjectMark name={project} />
-                  <span className="min-w-0 truncate">{project}</span>
-                </button>
-              }
-            />
-          )}
-          {cwd && (
-            <span aria-hidden className="shrink-0 text-body text-fg-faint">
-              /
-            </span>
-          )}
           <Suspense fallback={threadLabel}>
-            <ThreadTabs>{threadLabel}</ThreadTabs>
+            <ThreadTabs>
+              {cwd && (
+                // The app's own project picker (ui/ProjectPicker.tsx), the same panel as the folder
+                // button under the composer: it moves this thread to another project, or picks where
+                // a new one starts. ⌘O still opens the system's folder dialog.
+                <ProjectPicker
+                  thread={pending ? undefined : thread}
+                  cwd={cwd}
+                  host={thread ? machineHost : newThreadHost}
+                  side="bottom"
+                  align="start"
+                  tooltip={
+                    moveBlocked
+                      ? `${displayPath(cwd)} · ${moveBlocked}`
+                      : `${displayPath(cwd)} · change project (${folderKey})`
+                  }
+                  trigger={
+                    <button
+                      type="button"
+                      aria-label={`Project: ${project}`}
+                      className="flex size-6 shrink-0 items-center justify-center rounded-full text-body text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle data-[state=open]:text-fg"
+                    >
+                      <ProjectMark name={project} />
+                    </button>
+                  }
+                />
+              )}
+              {threadLabel}
+            </ThreadTabs>
           </Suspense>
           {/* A fork, a side chat or a delegate links back to the thread it came from. */}
           {thread && <OriginChip threadId={thread.id} />}
@@ -785,7 +781,7 @@ export function ChatView() {
             // ease its `right` with the rest of the lane.
             style={isNew ? { bottom: `max(16px, calc(50% - ${Math.round(stackHeight / 2)}px))` } : undefined}
             className={cx(
-              "rc-lane-inset rc-lane-stack absolute bottom-6 mx-auto flex flex-col gap-2",
+              "rc-lane-inset rc-lane-stack absolute bottom-4 mx-auto flex flex-col gap-2",
               // An empty thread's cards are a dashboard, not a lane: they take the wider measure
               // (up to 1100px) while the field and everything over it keep the chat's own.
               isNew ? "max-w-[1100px]" : "max-w-[var(--rc-chat-content-max-width)]",

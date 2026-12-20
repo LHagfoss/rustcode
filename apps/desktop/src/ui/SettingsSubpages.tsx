@@ -98,14 +98,24 @@ export function SettingsSubpages({
     <div ref={root}>
       <ResetRegion active>
         {pages.length > 2 && pages.every((page) => page.icon) && (
-          <nav aria-label="On this page" className="rc-settings-jumps">
-            {pages.map(({ title, icon: Icon }) => (
-              <button type="button" className="rc-icon-action" key={title} onClick={() => jump(title, true)}>
-                {Icon && <Icon size={14} />}
-                {title}
-              </button>
-            ))}
-          </nav>
+          <details className="mb-4">
+            <summary className="w-fit cursor-pointer text-sub text-fg-muted hover:text-fg">
+              On this page
+            </summary>
+            <nav aria-label="On this page" className="rc-settings-jumps">
+              {pages.map(({ title, icon: Icon }) => (
+                <button
+                  type="button"
+                  className="rc-icon-action"
+                  key={title}
+                  onClick={() => jump(title, true)}
+                >
+                  {Icon && <Icon size={14} />}
+                  {title}
+                </button>
+              ))}
+            </nav>
+          </details>
         )}
         {children}
         {pages.map((page) =>

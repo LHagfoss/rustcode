@@ -166,10 +166,10 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --rc-status-lift: 20%;
-    --rc-bg: #0a0a0a;
+    --rc-bg: #151515;
     --rc-sidebar: #000000;
-    --rc-surface: #111111;
-    --rc-surface-2: #171717;
+    --rc-surface: #1b1b1b;
+    --rc-surface-2: #212121;
     --rc-surface-3: #262626;
     /* The composer shares the sidebar surface, in the shared glass (see the light theme above). */
     --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-composer-alpha), transparent);
@@ -202,10 +202,10 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --rc-status-lift: 20%;
-  --rc-bg: #0a0a0a;
+  --rc-bg: #151515;
   --rc-sidebar: #000000;
-  --rc-surface: #111111;
-  --rc-surface-2: #171717;
+  --rc-surface: #1b1b1b;
+  --rc-surface-2: #212121;
   --rc-surface-3: #262626;
   --rc-composer-bg: color-mix(in srgb, var(--rc-composer-hue) var(--rc-composer-alpha), transparent);
   --rc-composer-bg-over: color-mix(
@@ -305,7 +305,7 @@
 /* The chat lane: the transcript's rows and the composer share one measure (docs/design.md).
    Wider settings move the cap only (Settings › Chat); "full" lets the pane decide. */
 :root {
-  --rc-chat-content-max-width: 46rem;
+  --rc-chat-content-max-width: 45rem;
 }
 
 /* The card's outer shadow is the sidebar's tint and fills everything around it (the sidebar, the
@@ -1650,7 +1650,7 @@
 /* The line under a new thread's card: plain controls on the pane. An open thread has none; its
    machine, project, worktree and access are in Thread info. */
 .rc-composer-footer {
-  padding: 8px 8px 0;
+  padding: 0;
 }
 .rc-composer-footer button {
   height: 24px;
@@ -2284,9 +2284,4 @@
     translate: 0 0;
     transition: none;
   }
-}
-
-.rc-composer:focus-within {
-  outline: 1px solid color-mix(in srgb, var(--rc-accent) 32%, var(--rc-border));
-  outline-offset: -1px;
 }

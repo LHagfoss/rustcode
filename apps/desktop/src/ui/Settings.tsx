@@ -23,10 +23,10 @@ import { VoiceGroup } from "./VoiceGroup";
 
 import {
   lazy,
-  type ReactNode,
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -95,7 +95,7 @@ import {
   Plug,
   Stethoscope,
 } from "./iconsExtra";
-import { HEADER_HEIGHT } from "./MainHeader";
+
 import { RestartToApply } from "./RestartToApply";
 import { AboutPage } from "./SettingsAbout";
 import { AppearancePage } from "./SettingsAppearance";
@@ -959,21 +959,18 @@ export function SettingsPage() {
         data-tab-free
         className="rc-settings-window rc-in relative flex overflow-hidden bg-bg text-fg"
       >
-        <div className="rc-settings-rail flex min-h-0 shrink-0 flex-col bg-sidebar">
-          <div className="flex h-12 shrink-0 items-center justify-between pr-3 pl-5" data-tauri-drag-region>
-            <span className="font-semibold text-body">Settings</span>
-            <button
-              type="button"
-              aria-label="Close Settings"
-              className="rc-icon-button flex size-7"
-              onClick={() => openSettings(null)}
-            >
-              <X size={16} />
-            </button>
-          </div>
+        <div className="rc-settings-rail flex min-h-0 shrink-0 flex-col bg-sidebar pt-3">
           <SettingsNav />
         </div>
         <SettingsContent />
+        <button
+          type="button"
+          aria-label="Close Settings"
+          className="rc-icon-button absolute top-3 right-3 z-30 flex size-7"
+          onClick={() => openSettings(null)}
+        >
+          <X size={16} />
+        </button>
       </div>
     </div>
   );
@@ -986,12 +983,9 @@ function SettingsContent() {
   const current = PAGES.find((s) => s.id === section) ?? PAGES[0]!;
   const fallbackLabel = section === "machines" && machine ? "Machine settings" : current.label;
   const [pageMeta, setPageMeta] = useState<SettingsPageMeta | null>(null);
-  const [titleSlot, setTitleSlot] = useState<HTMLDivElement | null>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
   const [metaSlot, setMetaSlot] = useState<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement>(null);
-  const titleRef = useRef<HTMLDivElement>(null);
-  const [scrolled, setScrolled] = useState(false);
   const displayTitle = pageMeta?.title ?? fallbackLabel;
 
   const pageAriaLabel = typeof displayTitle === "string" ? displayTitle : fallbackLabel;
@@ -1003,25 +997,8 @@ function SettingsContent() {
   }, []);
 
   const pageKey = `${section}:${machine ?? ""}`;
-  const lastPage = useRef(pageKey);
-  useEffect(() => {
-    const main = mainRef.current;
-    if (!main) return;
-    if (lastPage.current !== pageKey) {
-      lastPage.current = pageKey;
-      main.scrollTop = 0;
-      setScrolled(false);
-    }
-    const sync = () => {
-      const heading = titleRef.current;
-      if (!heading) return;
-      const passed =
-        heading.getBoundingClientRect().bottom <= main.getBoundingClientRect().top + HEADER_HEIGHT;
-      setScrolled((prev) => (prev === passed ? prev : passed));
-    };
-    sync();
-    main.addEventListener("scroll", sync, { passive: true });
-    return () => main.removeEventListener("scroll", sync);
+  useLayoutEffect(() => {
+    if (pageKey && mainRef.current) mainRef.current.scrollTop = 0;
   }, [pageKey]);
 
   // The picked row lands: scroll to it once the page is on screen, then light it
@@ -1069,65 +1046,49 @@ function SettingsContent() {
         className={cx("relative flex min-h-0 flex-1 flex-col", searching && "invisible")}
       >
         <RowResets>
-          <SettingsHeaderProvider
-            titleSlot={titleSlot}
-            headerSlot={headerSlot}
-            metaSlot={metaSlot}
-            setMeta={setPageMeta}
-          >
-            <PanelHeader
-              title={displayTitle}
-              back={pageMeta?.back}
-              scrolled={scrolled}
-              wide={section === "usage"}
-              onSlotRef={setHeaderSlot}
-            />
+          <SettingsHeaderProvider headerSlot={headerSlot} metaSlot={metaSlot} setMeta={setPageMeta}>
             <main
               ref={mainRef}
               aria-label={pageAriaLabel}
               data-focus-area="section"
               className="rc-settings-content scroll-stable-both min-h-0 flex-1"
             >
-              <div
-                key={`${section}:${machine ?? ""}`}
-                className={cx(
-                  "rc-in @container mx-auto w-full px-4 pb-24",
-                  section === "usage" ? "max-w-[960px]" : "max-w-[840px]",
-                )}
-                style={{ paddingTop: HEADER_HEIGHT + 4 }}
+              <header
+                data-tauri-drag-region
+                className="sticky top-0 z-10 flex min-h-13 flex-wrap items-center gap-2 bg-bg px-5 py-2 pr-12"
               >
-                <div
-                  ref={titleRef}
-                  data-setting={typeof displayTitle === "string" ? displayTitle : undefined}
-                  data-hidden={scrolled ? "true" : "false"}
-                  className="rc-settings-page-title mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 px-4"
-                >
-                  {pageMeta?.back && <ParentCrumb back={pageMeta.back} hero active={!scrolled} />}
-                  {!pageMeta?.back && !machine && (
-                    <span className="rc-page-symbol" aria-hidden>
-                      <current.icon size={24} />
-                    </span>
+                <div className="flex min-w-0 flex-1 basis-40 items-center gap-2 text-body text-fg-muted">
+                  {pageMeta?.back ? (
+                    <ParentCrumb back={pageMeta.back} />
+                  ) : (
+                    <>
+                      <current.icon size={14} />
+                      <span>Settings</span>
+                      <span aria-hidden>›</span>
+                    </>
                   )}
                   <h1
                     tabIndex={-1}
-                    className="min-w-0 truncate font-semibold text-fg text-title tracking-tight"
+                    data-setting={pageAriaLabel}
+                    className="min-w-0 truncate font-medium text-fg"
                   >
                     {displayTitle}
                   </h1>
                   {pageMeta?.badge}
-                  <div
-                    ref={setMetaSlot}
-                    className="flex min-w-0 max-w-full items-center gap-2 empty:hidden"
-                  />
-                  <div className="ml-auto flex max-w-full items-center has-[.sr-only+div:empty]:hidden">
-                    <PageActions slotRef={setTitleSlot} active={!scrolled} />
-                  </div>
-                  {(pageMeta?.description || (!pageMeta?.back && !machine)) && (
-                    <p className="rc-page-description w-full text-body text-fg-muted">
-                      {pageMeta?.description ?? current.description}
-                    </p>
-                  )}
                 </div>
+                <div ref={setMetaSlot} className="flex min-w-0 max-w-full items-center gap-2 empty:hidden" />
+                <PageActions slotRef={setHeaderSlot} />
+              </header>
+              <div
+                key={pageKey}
+                className={cx(
+                  "rc-in @container mx-auto w-full px-6 pt-8 pb-24",
+                  section === "usage" ? "max-w-[960px]" : "max-w-[688px]",
+                )}
+              >
+                {pageMeta?.description && (
+                  <p className="mb-5 text-callout text-fg-muted">{pageMeta.description}</p>
+                )}
                 <ConfigIssueNotice />
                 <Suspense fallback={<Loading error={null} />}>
                   {section === "general" && <GeneralPage />}
@@ -1160,7 +1121,7 @@ function SettingsContent() {
   );
 }
 
-function PageActions({ slotRef, active }: { slotRef: (el: HTMLDivElement | null) => void; active: boolean }) {
+function PageActions({ slotRef }: { slotRef: (el: HTMLDivElement | null) => void }) {
   const save = useSettingsSave();
   const resets = useRowResets();
   const statusText = save.pending
@@ -1171,15 +1132,8 @@ function PageActions({ slotRef, active }: { slotRef: (el: HTMLDivElement | null)
         ? "Saved"
         : "";
   return (
-    <div
-      aria-hidden={!active || undefined}
-      inert={!active || undefined}
-      className="flex min-w-0 items-center gap-2 @max-[32rem]:flex-wrap"
-    >
-      <span
-        role={active ? "status" : undefined}
-        className={statusText ? "text-caption text-fg-muted" : "sr-only"}
-      >
+    <div className="flex min-w-0 items-center gap-2 @max-[32rem]:flex-wrap">
+      <span role="status" className={statusText ? "text-caption text-fg-muted" : "sr-only"}>
         {statusText}
       </span>
       {resets.count > 0 && (
@@ -1194,75 +1148,17 @@ function PageActions({ slotRef, active }: { slotRef: (el: HTMLDivElement | null)
 
 type ParentLink = { label: string; onClick: () => void };
 
-function ParentCrumb({ back, active, hero = false }: { back: ParentLink; active: boolean; hero?: boolean }) {
+function ParentCrumb({ back }: { back: ParentLink }) {
   return (
-    <div className={cx("flex min-w-0 items-center gap-2", hero && "max-w-full")}>
-      <Pill tabIndex={active ? 0 : -1} onClick={back.onClick} className="min-w-0 max-w-full pl-2">
+    <div className="flex min-w-0 items-center gap-2">
+      <Pill onClick={back.onClick} className="min-w-0 max-w-full pl-2">
         <ChevronLeft size={16} className="shrink-0" />
         <span className="min-w-0 max-w-40 truncate">{back.label}</span>
       </Pill>
-      <span aria-hidden className={cx("text-body text-fg-faint", hero && "hidden")} data-tauri-drag-region>
+      <span aria-hidden className="text-body text-fg-faint" data-tauri-drag-region>
         /
       </span>
     </div>
-  );
-}
-
-/**
- * The Settings floating glass header — the same `.rc-header-glass` chrome as thread screens,
- * aligned with the 760px content column below. Its breadcrumb (`Settings / <page>`) and actions
- * stay hidden while the in-page title row is in view, then glide in smoothly together once
- * the title row scrolls behind it.
- */
-function PanelHeader({
-  title,
-  back,
-  scrolled,
-  wide = false,
-  onSlotRef,
-}: {
-  title: ReactNode;
-  back?: ParentLink;
-  scrolled: boolean;
-  wide?: boolean;
-  onSlotRef: (el: HTMLDivElement | null) => void;
-}) {
-  return (
-    <header
-      data-tauri-drag-region
-      className="rc-header-glass @container absolute inset-x-0 top-0 z-10 flex items-center"
-      style={{ height: HEADER_HEIGHT }}
-    >
-      <div
-        aria-hidden={!scrolled}
-        inert={!scrolled || undefined}
-        data-shown={scrolled ? "true" : "false"}
-        data-tauri-drag-region
-        className={cx(
-          "rc-settings-header-bar mx-auto flex h-full w-full items-center gap-3 px-8",
-          wide ? "max-w-[960px]" : "max-w-[840px]",
-        )}
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-2" data-tauri-drag-region>
-          {back ? (
-            <ParentCrumb back={back} active={scrolled} />
-          ) : (
-            <>
-              <span className="shrink-0 font-medium text-body text-fg-muted" data-tauri-drag-region>
-                Settings
-              </span>
-              <span aria-hidden className="shrink-0 text-body text-fg-faint" data-tauri-drag-region>
-                /
-              </span>
-            </>
-          )}
-          <span className="min-w-0 truncate font-semibold text-body text-fg" data-tauri-drag-region>
-            {title}
-          </span>
-        </div>
-        <PageActions slotRef={onSlotRef} active={scrolled} />
-      </div>
-    </header>
   );
 }
 

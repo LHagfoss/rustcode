@@ -1,20 +1,3 @@
-import { pressFocusesField } from "../lib/composerFocus";
-import { focusReturn } from "../lib/focusReturn";
-import { formatBinding } from "../lib/keys";
-import { primaryModifier } from "../lib/platform";
-
-// The composer, after ContentView.swift's Composer: one glass box floating over
-// the transcript, holding the attachments, the field (with a slash-command token
-// in front of it; pasted links stay inline as text) and its foot: + on the left,
-// the model pill and send/queue/stop on the right. What the thread works in and
-// what it may do hang off that box's bottom edge as a strip of their own (the
-// folder, the worktree, access, the meter), because they describe the thread and
-// not the message. What waits for the thread is not here: queued messages are rows at the end of the transcript
-// (ui/QueuedMessages.tsx), and one of them is edited in this field. Keys follow
-// the SwiftUI app: ⏎ send (or queue while running), ⇧⏎ newline, ⌘⏎ steer, Esc
-// closes suggestions, then leaves a queued edit, then clears the draft, then twice
-// stops the turn.
-
 import {
   lazy,
   memo,
@@ -31,9 +14,12 @@ import { useShallow } from "zustand/react/shallow";
 import type { SlashCommand } from "../acp/types";
 import { fieldBeat } from "../lib/backdrop/events";
 import { type ComposerFieldElement, editField } from "../lib/composerField";
+import { pressFocusesField } from "../lib/composerFocus";
 import { insertTranscript } from "../lib/dictation";
 import { enterEdit, indentEdits } from "../lib/draftMarkdown";
 import { tabMovesFocus } from "../lib/focusModality";
+import { focusReturn } from "../lib/focusReturn";
+import { formatBinding } from "../lib/keys";
 import { clipboardImage, type ImageFile, onFileDrop, pickFiles, projectFiles } from "../lib/native";
 import {
   dismissNextPrompt,
@@ -43,6 +29,7 @@ import {
   suggestionKeyAction,
 } from "../lib/nextPrompt";
 import { isLongPaste, pastedImages } from "../lib/paste";
+import { primaryModifier } from "../lib/platform";
 import { observeSize } from "../lib/resize";
 import { fadeClearedField } from "../lib/sendFlight";
 import { escapeStop, STOP_CONFIRM_MS } from "../lib/stopConfirm";
@@ -106,7 +93,7 @@ import { triageIssueWithAgent } from "../state/triage";
 import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./Attachments";
 import { ComposerDrawer } from "./ComposerDrawer";
 import { ComposerField } from "./ComposerField";
-import { LimitWaitRow, PlusMenu, ThreadPermissionChip } from "./ComposerFooter";
+import { LimitWaitRow, PermissionMenu, PlusMenu } from "./ComposerFooter";
 import { ComposerPrimaryActions, primaryAction } from "./ComposerPrimaryActions";
 import { ComposerStrip } from "./ComposerStrip";
 import { emojiMatches, emojiToken } from "./composerEmoji";
@@ -130,6 +117,7 @@ import { cx, Pill, Tooltip } from "./primitives";
 import { QueuedAnnouncer } from "./QueuedAnnouncer";
 import { ScheduledMessages } from "./ScheduledMessages";
 
+const ThreadWorkspace = lazy(() => import("./ThreadWorkspace"));
 const SendLaterDialog = lazy(() => import("./SendLaterDialog").then((m) => ({ default: m.SendLaterDialog })));
 
 import { useMentionSources } from "./useMentionSources";
@@ -1037,7 +1025,7 @@ export const Composer = memo(function Composer({
             // fill; there is no ring or colour. Its radius is its own, larger step (index.css). A draft
             // that gains or loses a line grows the card over 150ms instead of jumping; the
             // transcript, pinned to its end, follows it up.
-            "rc-composer relative z-10 flex flex-col gap-1.5",
+            "rc-composer relative z-10 flex flex-col gap-1",
             dropping && "outline-2 outline-accent outline-dashed",
           )}
           // Where a message sent from here comes from: its row in the transcript rises out of this
@@ -1118,149 +1106,130 @@ export const Composer = memo(function Composer({
               }
             />
           )}
-          {/* The field and what reads in front of it. The chip and the links drop the field's own 6px
-              of padding so they sit on its first line box, not above it. Every text row in the card
-              starts at the same 16px (`px-4`); the tray is inset 8px (`px-2`) because its round
-              controls carry a few px of their own, which puts their icons on the same edge. */}
-          <div
-            className={cx(
-              "flex min-w-0 flex-wrap items-start gap-x-1.5 gap-y-1 px-4",
-              // Pictures above already carry their own band and padding: the field then sits close
-              // under them, while a field with nothing above it keeps the card's own air.
-              extras.attachments.length > 0 ? "pt-1" : "pt-3",
-            )}
-          >
-            {extras.command && (
-              // One line of the field's own height (23px), so the command and its argument read
-              // as one entry: the same leading keeps their baselines together.
-              <Tooltip
-                label={
-                  extras.command.action === "skill"
-                    ? `Skill · ${extras.command.description}`
-                    : extras.command.description
-                }
-              >
-                <span
-                  className={cx(
-                    "flex h-[23px] shrink-0 items-center gap-1 rounded-full bg-accent/12 pl-2 pr-1 font-medium font-mono text-caption text-accent leading-[23px] rc-in",
-                    !stackedTokens && "mt-1.5",
-                  )}
-                >
-                  {extras.command.action === "skill" && <Sparkles size={12} aria-hidden />}
-                  <span>{extras.command.name}</span>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${extras.command.name}`}
-                    onClick={() => {
-                      change((e) => ({ ...e, command: undefined }));
-                      field.current?.focus();
-                    }}
-                    className="flex size-4 items-center justify-center rounded-full text-accent/70 hover:bg-accent/15 hover:text-accent"
-                  >
-                    <X size={10} strokeWidth={2.5} />
-                  </button>
-                </span>
-              </Tooltip>
-            )}
-            {extras.links.map((url) => (
-              // The field's own 6px of top padding: the chip takes the first line box's height
-              // (`variant="token"`), so it sits on that line rather than above it.
-              <LinkChip
-                key={url}
-                url={url}
-                variant="token"
-                className={cx("rc-in", !stackedTokens && "mt-1.5")}
-                onRemove={() => change((e) => ({ ...e, links: e.links.filter((l) => l !== url) }))}
-              />
-            ))}
-            <div
-              ref={fieldBox}
-              className={cx("relative min-w-[160px] flex-1", stackedTokens ? "basis-full" : "basis-[160px]")}
-            >
-              <ComposerField
-                field={field}
-                draftKey={`${key}\n${queuedEdit ?? ""}`}
-                value={draft}
-                mentions={extras.mentions}
-                readOnly={offline || standaloneCommand}
-                placeholder={
-                  standaloneCommand ? undefined : suggestion ? `${suggestion.text}  ⇥` : placeholder
-                }
-                describedBy={suggestion ? suggestionHint : undefined}
-                onChange={(value, start, end) => {
-                  const afterToken = tokenEnd.current;
-                  tokenEnd.current = null;
-                  if (doublesTokenSpace(draft, value, afterToken)) {
-                    const at = afterToken ?? 0;
-                    requestAnimationFrame(() => field.current?.setSelectionRange(at, at));
-                    return false;
+          <div className="rc-entry flex min-w-0 flex-wrap items-end gap-1 p-1.5">
+            <div className="flex min-w-0 flex-1 basis-[100px] flex-wrap items-start gap-x-1.5 gap-y-1 pl-2">
+              {extras.command && (
+                // One line of the field's own height (23px), so the command and its argument read
+                // as one entry: the same leading keeps their baselines together.
+                <Tooltip
+                  label={
+                    extras.command.action === "skill"
+                      ? `Skill · ${extras.command.description}`
+                      : extras.command.description
                   }
-                  history.current = null;
-                  setCaret(start);
-                  setSelectionEnd(end);
-                  onChange(value);
-                  return true;
-                }}
-                onSelect={(start, end) => {
-                  setCaret(start);
-                  setSelectionEnd(end);
-                }}
-                onBlur={() => setSelectionEnd(null)}
-                onKeyDown={onKeyDown}
-                onPaste={onPaste}
-              />
-              {suggestion && (
-                <span id={suggestionHint} className="sr-only">
-                  Suggestion: {suggestion.text} Press Tab to insert, Escape to dismiss.
-                </span>
+                >
+                  <span
+                    className={cx(
+                      "flex h-[23px] shrink-0 items-center gap-1 rounded-full bg-accent/12 pl-2 pr-1 font-medium font-mono text-caption text-accent leading-[23px] rc-in",
+                      !stackedTokens && "mt-1.5",
+                    )}
+                  >
+                    {extras.command.action === "skill" && <Sparkles size={12} aria-hidden />}
+                    <span>{extras.command.name}</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${extras.command.name}`}
+                      onClick={() => {
+                        change((e) => ({ ...e, command: undefined }));
+                        field.current?.focus();
+                      }}
+                      className="flex size-4 items-center justify-center rounded-full text-accent/70 hover:bg-accent/15 hover:text-accent"
+                    >
+                      <X size={10} strokeWidth={2.5} />
+                    </button>
+                  </span>
+                </Tooltip>
               )}
+              {extras.links.map((url) => (
+                // The field's own 6px of top padding: the chip takes the first line box's height
+                // (`variant="token"`), so it sits on that line rather than above it.
+                <LinkChip
+                  key={url}
+                  url={url}
+                  variant="token"
+                  className={cx("rc-in", !stackedTokens && "mt-1.5")}
+                  onRemove={() => change((e) => ({ ...e, links: e.links.filter((l) => l !== url) }))}
+                />
+              ))}
+              <div
+                ref={fieldBox}
+                className={cx("relative min-w-0 flex-1", stackedTokens ? "basis-full" : "basis-[160px]")}
+              >
+                <ComposerField
+                  field={field}
+                  draftKey={`${key}\n${queuedEdit ?? ""}`}
+                  value={draft}
+                  mentions={extras.mentions}
+                  readOnly={offline || standaloneCommand}
+                  placeholder={
+                    standaloneCommand ? undefined : suggestion ? `${suggestion.text}  ⇥` : placeholder
+                  }
+                  describedBy={suggestion ? suggestionHint : undefined}
+                  onChange={(value, start, end) => {
+                    const afterToken = tokenEnd.current;
+                    tokenEnd.current = null;
+                    if (doublesTokenSpace(draft, value, afterToken)) {
+                      const at = afterToken ?? 0;
+                      requestAnimationFrame(() => field.current?.setSelectionRange(at, at));
+                      return false;
+                    }
+                    history.current = null;
+                    setCaret(start);
+                    setSelectionEnd(end);
+                    onChange(value);
+                    return true;
+                  }}
+                  onSelect={(start, end) => {
+                    setCaret(start);
+                    setSelectionEnd(end);
+                  }}
+                  onBlur={() => setSelectionEnd(null)}
+                  onKeyDown={onKeyDown}
+                  onPaste={onPaste}
+                />
+                {suggestion && (
+                  <span id={suggestionHint} className="sr-only">
+                    Suggestion: {suggestion.text} Press Tab to insert, Escape to dismiss.
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-          {/* The card's own row: the clip that adds to the message at one end; the model beside send at
-              the other. Where the thread works and what it may do are the plain line under the card
-              (index.css `.rc-composer-footer`). No divider: the field's own air separates them. */}
-          {!offline && <MicrophoneNotice dictation={dictation} />}
-          <div className="rc-composer-tray mx-2 mb-2 flex items-center gap-1 rounded-md bg-fill-subtle p-1">
-            <PlusMenu
-              onAttach={chooseFiles}
-              attachLabel={images ? "Attach Files or Images…" : "Attach Files…"}
-              onSendLater={() => setSendLater(true)}
-              sendLaterDisabled={
-                !thread ||
-                status !== "ready" ||
-                !!queuedEdit ||
-                !!editing ||
-                (!draft.trim() && !hasExtras(extras))
-              }
-              sendLaterTip={
-                !thread
-                  ? "Open a thread first"
-                  : status !== "ready"
-                    ? "Not connected"
-                    : queuedEdit
-                      ? "Finish editing the queued message first"
-                      : editing
-                        ? "Finish editing the sent message first"
-                        : "Write a message first"
-              }
-              cwd={cwd}
-            />
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              hidden
-              onChange={(e) => {
-                const files = [...(e.target.files ?? [])];
-                e.target.value = "";
-                void attachmentsFromFiles(files, images, harnessName).then(attach);
-              }}
-            />
-            <span className="flex-1" />
-            <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 px-1">
-              <ModelPicker thread={thread} />
-              {thread && <ThreadPermissionChip threadId={thread.id} compact={compact} />}
-
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              <PlusMenu
+                onAttach={chooseFiles}
+                attachLabel={images ? "Attach Files or Images…" : "Attach Files…"}
+                onSendLater={() => setSendLater(true)}
+                sendLaterDisabled={
+                  !thread ||
+                  status !== "ready" ||
+                  !!queuedEdit ||
+                  !!editing ||
+                  (!draft.trim() && !hasExtras(extras))
+                }
+                sendLaterTip={
+                  !thread
+                    ? "Open a thread first"
+                    : status !== "ready"
+                      ? "Not connected"
+                      : queuedEdit
+                        ? "Finish editing the queued message first"
+                        : editing
+                          ? "Finish editing the sent message first"
+                          : "Write a message first"
+                }
+                cwd={cwd}
+              />
+              <input
+                ref={fileInput}
+                type="file"
+                multiple
+                hidden
+                onChange={(e) => {
+                  const files = [...(e.target.files ?? [])];
+                  e.target.value = "";
+                  void attachmentsFromFiles(files, images, harnessName).then(attach);
+                }}
+              />
               <div className="ml-1 flex shrink-0 items-center gap-1.5">
                 {!offline && <DictationButton dictation={dictation} />}
                 <ComposerPrimaryActions
@@ -1287,9 +1256,22 @@ export const Composer = memo(function Composer({
               </div>
             </div>
           </div>
+          {!offline && <MicrophoneNotice dictation={dictation} />}
+          <div className="rc-composer-tray flex min-w-0 flex-wrap items-center justify-end gap-1 px-2 pb-1 text-fg-muted">
+            {thread ? (
+              <>
+                <Suspense fallback={null}>
+                  <ThreadWorkspace id={thread.id} cwd={thread.cwd} />
+                </Suspense>
+                <ModelPicker thread={thread} />
+                <PermissionMenu threadId={thread.id} compact={compact} />
+              </>
+            ) : (
+              <ComposerStrip cwd={cwd} host={host} draft={draft} compact={compact} />
+            )}
+          </div>
         </div>
       </div>
-      {!thread && <ComposerStrip cwd={cwd} host={host} draft={draft} compact={compact} />}
       {reportOpen && (
         <Suspense fallback={null}>
           <IssueReportDialog

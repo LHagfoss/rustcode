@@ -42,17 +42,17 @@ files and the engine snapshot the names use underscores (`surface_2`,
 
 | Token | Use | Default dark | Default light |
 |---|---|---|---|
-| `bg` | The main panel: an inset, rounded card over the window (`.rc-main-panel`) | `#0a0a0a` | `#ffffff` |
+| `bg` | The main panel: an inset, rounded card over the window (`.rc-main-panel`) | `#151515` | `#ffffff` |
 | `sidebar` | The window and the sidebar on it, a step darker than `bg` in dark | `#000000` | `#fafafa` |
-| `surface` | Resting cards: composer, settings groups, error cards | `#111111` | `#f4f4f5` |
-| `surface-2` | Raised: popovers, menus, dialogs, tooltips, toasts | `#171717` | `#ffffff` |
+| `surface` | Resting cards: composer, settings groups, error cards | `#1b1b1b` | `#f4f4f5` |
+| `surface-2` | Raised: popovers, menus, dialogs, tooltips, toasts | `#212121` | `#ffffff` |
 | `surface-3` | Raised over raised: kbd, a hover label or a tooltip drawn on a popover | `#262626` | `#e4e4e7` |
 | `border` | Hairlines and the edge ring of raised surfaces | `#ffffff14` | `#0000000f` |
 | `border-strong` | A line that must read: a chart marker, a dashed outline, the knob's ring | `#ffffff1f` | `#0000001a` |
 | `text` | Primary text and icons | `#f5f5f5` | `#18181b` |
 | `text-muted` | Secondary text, idle icons | `#a3a3a3` | `#52525b` |
 | `text-faint` | Metadata, placeholders, disabled | `#8f8f8f` | `#63636b` |
-| `accent` | Links, toggles on, progress, selection marks | `#60a5fa` | `#1b4ed8` |
+| `accent` | Links, progress, selection marks | `#60a5fa` | `#1b4ed8` |
 | `accent-text` | Text and icons drawn on `accent` | `#0a0a0a` | `#ffffff` |
 | `danger` | Errors, destructive actions | `#f87171` | `#b91c1c` |
 | `success` | Passed, connected, added lines | `#34d399` | `#065f46` |
@@ -178,20 +178,12 @@ the shadow where it floats), not by a line drawn round it.
 
 ## Active controls
 
-The part of a control that moves or is picked is **white** (`bg-knob`), not
-accent and not a dark pill: the selected segment of a `Segments`/`Choice`
-track, a switch's thumb, a slider's thumb. It is white in both modes, with
-`shadow-knob` (a close shadow and a hairline ring) so it still reads on the
-light theme's near-white track, and its label is `text-knob-fg`, dark in both
-modes. That ring is `border-strong` on the dark theme and `text` at 20% on the
-light one, where 12% black would leave a white pill nearly invisible. A track's
-own fill marks the range or the state the control is off in (`bg-fill`, or
-`accent` for a switch that is on); the accent never fills the knob. Left out of
-this: pressed icon buttons (`bg-fill-strong`), primary actions (`bg-fg
-text-bg`) and native checkboxes, whose check is the mark rather than a knob.
+Sliders and segmented controls use a white thumb with a hairline ring
+and `shadow-knob`. Switches use a foreground thumb on a muted track when
+off and a background thumb on a foreground track when on.
 
-Every knob is 24 px, except a switch's: a 24×16 px pill inset 2 px inside a
-44×20 px track (the track shows around it), travelling 0 → 16 px, and both the
+Every knob is 24 px, except a switch's: a 16×16 px circle inset 2 px inside a
+36×20 px track (the track shows around it), travelling 0 → 16 px, and both the
 knob and the track's fill answer a toggle over 200 ms. The button's own box is
 the track's 20 px, so a switch in a Settings row does not make the row taller
 than its neighbours.
@@ -302,8 +294,10 @@ read as one surface. Only their radius differs. Latest is both the
 surface and the control, so its hover is a fill layer over the glass
 rather than a `hover:bg-…` utility a class rule would beat.
 
-The composer floats over the transcript as one card: the field, and under it one control row with
-every control the send needs. Its `/` and `@` menus are a solid drawer attached to the box's top
+The composer floats over the transcript. A single-line editor grows with the
+draft. Attachment, voice and send controls sit at the trailing edge. The tray
+below holds workspace, model and access controls and wraps at narrow widths.
+Its `/` and `@` menus are a solid drawer attached to the box's top
 edge, each opened by the token at the caret, at the start of the message or after whitespace
 anywhere in it: `/` lists commands, and `@` lists agents, machines, threads and the project's
 files under those quiet headings, in that order. Machines are listed once another computer is
@@ -328,15 +322,9 @@ field. A line under the hint counts down the two-second window (hidden under red
 A second Escape within that window stops the turn. The hint clears when its window expires or the
 turn ends.
 
-The composer takes the shared glass in the sidebar's own hue: `--rc-glass-alpha` of
-`--rc-sidebar` behind the shared filter, a step denser over a
-new thread's picture, so what it floats over shows through instead of stopping
-at a slab. It has no edge of its own: the lift under it
-(`0 3px 12px -4px` of `--rc-shadow-soft`) says it floats, and the only rim it
-ever draws is the keyboard's focus-within ring, `focus` at 40%. The strip under
-a new thread's card has no fill and no ring. The new thread's picture cards
-stay the see-through step (`.rc-glass-faint`) and everything becomes solid under
-Reduce transparency.
+The editor uses the raised surface over a resting tray, with an inset
+hairline that strengthens on focus. The keyboard focus ring encloses the
+card. Queued work and approval requests appear above the editor.
 
 ## Spacing
 
@@ -369,24 +357,16 @@ all start on the same 16px line, so the surfaces agree at their edges:
   rows, 5px between cards, and a section header, a menu row and a toolbar button take the same 8px
   inset; the header floats at `px-2` above the pane. A menu's item text lands on the same
   16px line as a settings row's.
-- **Settings:** use 32px navigation rows with a tinted selection and
-  medium group headings. Align the page title with the setting labels.
-  Place the scope beside it and actions at the trailing edge. Let them wrap
-  on narrow windows. Leave 24px before the first section. Only the page's primary action carries a label and icon
-  (`prominent`: Add machine, Add harness, Pair device, Connect); secondary
-  actions are round `IconAction`s that name themselves in a tooltip (a spinner
-  takes the icon's place while busy), and a destructive one keeps its `danger`
-  label. The X above the search field closes Settings. A section is `mb-6` from the next, a title `mb-2` above its
-  card, and a row is `rowInset` (`min-h-12`, the control stacks under the text
-  when the row is narrow). The page column starts 4px under the header and uses
-  `pb-24`.
+- **Settings** uses a 32px navigation row and a fixed breadcrumb with scope
+  and actions. Page sections have a 28px gap, with headings 8px above each
+  card. Keep labels and descriptions above the control on narrow rows.
 - **Popovers and menus:** the surface is `menuInset` with rows at `px-2 py-1`, at least 32px tall;
   a content popover (`popoverSurface`) is 12px, its own sections 8px apart.
 - **Cards:** `cardInset` (16) for a card that holds content; a compact tile or
   a row inside a card takes 12, never 14.
 
-The chat lane is **736px**
-(`--rc-chat-content-max-width`, 46rem) for the transcript's rows and the
+The chat lane is **720px**
+(`--rc-chat-content-max-width`, 45rem) for the transcript's rows and the
 composer alike, inset by a 12px gutter, 48px from the `sm` breakpoint. The
 gutter sits outside the cap, on the transcript's scroller (with
 `scrollbar-gutter: stable both-edges`, so a classic scrollbar does not move the
@@ -982,32 +962,16 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   spinner with "Loading…". A container of skeletons has `role="status"`
   and a label. Long waits on something that is not content (the engine
   starting) get a toast after 2s instead.
-- **Header:** `MainHeader`, the sidebar's 52px title row's height, so the two
-  are one line through the traffic lights, `.rc-header-glass` floating over its
-  view (`absolute`, z 10): the view starts its content `HEADER_HEIGHT`
-  down and scrolls under it, and the glass fades out over 24px below the
-  header's edge, as the transcript fades above the composer. Every view
-  that has a header uses this one (the chat, new or open); the Settings
-  panel brings its own. On Windows it keeps the window's own controls
-  (`ui/WindowControls.tsx`) their room at the window's right edge.
+- **Header** places history beside the sidebar toggle. The project's mark
+  opens the folder picker inside the selected thread tab. The selected tab
+  shares the chat surface. Native window controls keep their own inset.
 - **Settings** floats over the mounted, inert workspace. Its independent rail
-  keeps search and the close button available even with the sidebar hidden.
-  Navigation uses 32px rows, 16px icons and a tinted current page. Section
-  shortcuts form a responsive grid above the controls.
-  Hover uses `bg-fill-subtle`. The page scrolls in a centered 760px column.
-  Its large title holds scope and page actions. When it scrolls out of view,
-  the floating header takes over. Restore defaults is available when the page
-  has changed settings and resets them together.
-- **Settings subpages:** a busy page keeps its everyday controls on the
-  overview and groups related settings behind rows with an icon, title,
-  description, live summary and chevron. Picking a row slides its detail into
-  the same pane and moves focus to its title. The page's breadcrumb
-  uses the same 28px parent pill with a 16px chevron in the hero and
-  the floating header on scroll. `Esc`, `⌘[` / `Alt+←`,
-  clicking the parent's name or the active sidebar section returns to the
-  overview and restores its scroll and focus. The sidebar selection stays on the parent
-  page. Search opens the matching subpage and highlights the setting with
-  `rc-setting-hit`.
+  holds search and navigation. The close button sits at the upper right.
+  Scope and actions share a sticky breadcrumb above a centered 688px column
+  (960px for Usage). Long pages offer section shortcuts under On this page.
+  Restore defaults resets the changed settings together.
+- **Settings subpages** expand inline. Search opens the matching section and
+  highlights the setting with `rc-setting-hit`. Esc closes Settings.
 - **Settings section and row:** a section is its name in `text-base
   font-semibold text-fg`, `px-4`, `mb-2` above one group card,
   `mb-8` below it before the next section. The card is `rounded-xl
@@ -1426,12 +1390,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   pointer, so nothing it draws can be reached. The panel belongs to the
   thread: each thread keeps the view it was last showing, and opening a thread
   restores exactly that (`state/store.ts` `panelByThread`, next to the width it
-  keeps in `ui/RightPanel.tsx`). A thread never seen opens on Overview in a wide window and closed in a narrow one.
-  In a wide window Thread info always shows as a compact card at the chat's right edge and never covers
-  the transcript by default: with a chat column of 1056px or more (`INFO_BESIDE_MIN`) the lane moves left
-  just enough to clear it (`--rc-info-room`), and below that the card folds into the header's toggle
-  until there is room again. The header toggle or the card's expand button docks the full panel, and
-  the panel's float button or the toggle returns it to the compact card. A view the thread cannot show when it comes
+  keeps in `ui/RightPanel.tsx`). A thread never seen starts with the panel closed.
+  The workspace button below the editor toggles compact Thread info. When
+  there is room it sits beside the conversation. The header toggle docks
+  the full panel and closes it again. The panel's float button restores
+  the compact card. A view the thread cannot show when it comes
   back (Pull requests in a project without them, the Thread tab with nothing
   peeked) opens nothing rather than a view the user did not pick. ⌘⇧B toggles
   it, opening the thread's own view when it has one, else its overview

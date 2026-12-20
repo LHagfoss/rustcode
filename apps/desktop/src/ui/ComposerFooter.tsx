@@ -1,23 +1,10 @@
 // The composer's foot and the strip under its box: the limit wait, the worktree toggle, the
 // machine chip, the folder, access and + menus. Split out of ui/Composer.tsx.
 
-import { formatBinding } from "../lib/keys";
-
-// The composer, after ContentView.swift's Composer: one glass box floating over
-// the transcript, holding the attachments, the field (with a slash-command token
-// in front of it; pasted links stay inline as text) and its foot: + on the left,
-// the model pill and send/queue/stop on the right. What the thread works in and
-// what it may do hang off that box's bottom edge as a strip of their own (the
-// folder, the worktree, access, the meter), because they describe the thread and
-// not the message. What waits for the thread is not here: queued messages are rows at the end of the transcript
-// (ui/QueuedMessages.tsx), and one of them is edited in this field. Keys follow
-// the SwiftUI app: ⏎ send (or queue while running), ⇧⏎ newline, ⌘⏎ steer, Esc
-// closes suggestions, then leaves a queued edit, then clears the draft, then
-// stops the turn.
-
 import { useEffect } from "react";
 import { projectName } from "../acp/types";
 import { suggestBranch, validBranch } from "../acp/v2";
+import { formatBinding } from "../lib/keys";
 import { pickFolder } from "../lib/native";
 import { modeLabel, PERMISSION_MODES, type PermissionMode } from "../state/permissions";
 import {
@@ -45,7 +32,6 @@ import {
   Folder,
   GitBranch,
   Paperclip,
-  Plus,
   Shield,
   ShieldCheck,
   ShieldOff,
@@ -293,16 +279,6 @@ export function PermissionMenu({
   );
 }
 
-/** An open thread's access, in the composer's row only while it differs from what the thread would inherit. */
-export function ThreadPermissionChip({ threadId, compact }: { threadId: string; compact?: boolean }) {
-  const differs = useApp(
-    (s) =>
-      hasOwnPermissionMode(s, threadId) && permissionModeOf(s, threadId) !== inheritedModeOf(s, threadId),
-  );
-  return differs ? <PermissionMenu threadId={threadId} compact={compact} /> : null;
-}
-
-/** The attach menu at the start of the composer's row, after the SwiftUI app's AddPanel. */
 export function PlusMenu({
   onAttach,
   attachLabel,
@@ -331,10 +307,10 @@ export function PlusMenu({
         <button
           type="button"
           aria-label="Attach and more"
-          className="group flex size-8 shrink-0 rc-icon-button bg-fill data-[state=open]:bg-accent/12 data-[state=open]:text-accent"
+          className="group flex size-8 shrink-0 rc-icon-button data-[state=open]:bg-accent/12 data-[state=open]:text-accent"
         >
-          <Plus
-            size={18}
+          <Paperclip
+            size={16}
             className="transition-transform duration-150 ease-out group-data-[state=open]:rotate-45 motion-reduce:transition-none"
           />
         </button>

@@ -186,15 +186,13 @@ export function parsePanels(raw: unknown): Record<string, PanelKind | null> {
 
 /**
  * The panel a thread opens with: the view it was last showing, or none when it
- * was closed by hand. A new thread selection defaults to details when it fits. A view this project or
+ * was closed by hand. A view this project or
  * thread cannot show right now (Pull requests in a project without them, the
  * Thread tab with nothing peeked) opens nothing rather than something else.
  */
 function panelForThread(s: AppState, id: string | null): AppState["panel"] {
   if (!id) return null;
   const kept = s.panelByThread[id];
-  if (kept === undefined && typeof window !== "undefined" && window.innerWidth > PANEL_SHEET_AT)
-    return DEFAULT_PANEL;
   if (!kept) return null;
   if ((kept === "pulls" || kept === "issues") && !s.agent?.pullRequests) return null;
   if (kept === "peek" && !s.peekId) return null;
@@ -221,7 +219,7 @@ export function isDockedPanel(panel: AppState["panel"], detailsDocked: boolean, 
 
 /** Whether Thread info floats as the compact peeking card on the chat's right edge. */
 export function isFloatingDetails(panel: AppState["panel"], detailsDocked: boolean, sheet: boolean): boolean {
-  return !sheet && !isDockedPanel(panel, detailsDocked, sheet);
+  return panel === "details" && !sheet && !detailsDocked;
 }
 
 /** How wide the chat column must be for the compact card to stand beside a comfortable lane. */
@@ -245,12 +243,6 @@ export function setInfoFits(fits: boolean) {
   set(fits ? { infoFits: true } : { infoFits: false, infoOverlay: false });
 }
 
-/**
- * The state a thread opens with: selected, on the panel that thread was last
- * showing, with a wide-window default for a thread never seen. A fresh or
- * newly selected thread always starts with Thread info in its compact floating
- * form rather than the full docked panel.
- */
 export function viewingThread(
   s: AppState,
   id: string | null,

@@ -13,68 +13,21 @@
   }
 }
 
-/* Settings header bar and in-page title handoff: hidden at top, glides in once scrolled past. */
-.rc-settings-header-bar {
-  opacity: 0;
-  transform: translateY(6px);
-  pointer-events: none;
-  transition:
-    opacity 180ms var(--ease-snappy),
-    transform 200ms var(--ease-snappy);
-}
-.rc-settings-header-bar[data-shown="true"] {
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
-}
 .rc-settings-content {
   --rc-separator: color-mix(in srgb, var(--rc-text) 7%, transparent);
   --color-fg-muted: color-mix(in srgb, var(--rc-text-muted) 72%, var(--rc-text));
   --color-fg-faint: var(--rc-text-muted);
 }
 
-.rc-settings-page-title {
-  transition: opacity 150ms var(--ease-snappy);
-}
-.rc-settings-page-title[data-hidden="true"] {
-  opacity: 0;
-  pointer-events: none;
-}
-
 .rc-settings-content .rc-setting-group {
   border-radius: var(--rc-radius-md);
-  box-shadow: 0 0 0 1px var(--rc-border-strong);
+  box-shadow: none;
 }
 .rc-settings-content .rc-setting-row {
   transition: background-color 140ms ease;
 }
 .rc-settings-content .rc-setting-row:is(:hover, :focus-within) {
   background-color: var(--rc-fill-subtle);
-}
-.rc-page-symbol {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
-  color: var(--rc-accent);
-  background: color-mix(in srgb, currentColor 12%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 15%, transparent);
-}
-.rc-settings-page-title:has(.rc-page-symbol) {
-  padding-inline: 0;
-}
-@container (min-width: 39rem) {
-  .rc-settings-page-title:has(.rc-page-symbol) {
-    row-gap: 0;
-  }
-  .rc-page-symbol {
-    align-self: flex-start;
-    margin-bottom: -18px;
-  }
-  .rc-page-description {
-    padding-inline-start: 56px;
-  }
 }
 .rc-preview-choice {
   display: grid;
@@ -107,7 +60,7 @@
   background: var(--rc-fill);
 }
 .rc-preview-choice label:has(:checked) {
-  background: color-mix(in srgb, var(--rc-accent) 9%, transparent);
+  background: var(--rc-fill);
   box-shadow: inset 0 0 0 1.5px var(--rc-accent);
 }
 .rc-preview-choice label:has(:focus-visible) {
@@ -262,7 +215,7 @@
   color: var(--rc-accent);
 }
 .rc-settings-rail [aria-current="page"] {
-  background: color-mix(in srgb, var(--rc-accent) 9%, transparent);
+  color: var(--rc-text);
 }
 .rc-settings-content details[data-settings-subpage] {
   border-radius: var(--rc-radius-sm);
@@ -280,21 +233,13 @@
   border-radius: 8px;
   box-shadow: inset 0 0 0 1px var(--rc-border);
 }
-@container (min-width: 42rem) {
-  .rc-settings-split {
-    display: grid;
-    grid-template-columns: minmax(150px, 28%) minmax(0, 1fr);
-    gap: 1rem;
-  }
-}
-
 .rc-settings-layer {
-  background: color-mix(in srgb, var(--rc-bg) 68%, transparent);
+  background: color-mix(in srgb, var(--rc-sidebar) 68%, transparent);
   padding: clamp(8px, 5vh, 60px) clamp(8px, 4vw, 72px);
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 .rc-settings-window {
-  width: min(100%, 1100px);
+  width: min(100%, 1200px);
   height: min(100%, 880px);
   border-radius: var(--rc-radius-xl);
   box-shadow:
@@ -302,7 +247,8 @@
     0 20px 72px -16px var(--rc-shadow-color);
 }
 .rc-settings-rail {
-  width: clamp(194px, 23vw, 244px);
+  width: clamp(194px, 23vw, 232px);
+  background: color-mix(in srgb, var(--rc-sidebar) 50%, var(--rc-bg));
   border-right: 1px solid var(--rc-separator);
 }
 @media (max-width: 760px), (max-height: 540px) {

@@ -58,6 +58,7 @@ test("keeps an open thread's composer to its card and its details in Thread info
   await expect(main.locator(".rc-composer-footer")).toHaveCount(0);
 
   const info = page.getByRole("complementary", { name: "Thread info" });
+  await page.getByRole("button", { name: /^Thread workspace:/ }).click();
   await expect(info).toBeVisible();
   await info.getByRole("button", { name: /^Permissions/ }).click();
   await expect(page.getByRole("menuitemradio", { name: /^Ask/ })).toBeVisible();

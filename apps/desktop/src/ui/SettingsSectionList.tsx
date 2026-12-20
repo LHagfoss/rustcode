@@ -64,7 +64,7 @@ export function SettingsSectionList({
                     aria-hidden
                     className={cx(
                       "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-xs",
-                      current ? "text-accent" : "text-fg-muted group-hover/nav:text-fg",
+                      current ? "text-fg" : "text-fg-muted group-hover/nav:text-fg",
                     )}
                   >
                     <s.icon size={16} />

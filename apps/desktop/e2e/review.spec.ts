@@ -23,6 +23,7 @@ function panel(page: Page) {
 }
 
 test("shows the worktree's branch and folder for a thread", async ({ page }) => {
+  await page.getByRole("button", { name: /^Thread workspace:/ }).click();
   await expect(floatingInfo(page)).toBeVisible();
   await expect(floatingInfo(page)).toContainText("feat/login-form");
   await floatingInfo(page)
@@ -38,6 +39,7 @@ test("shows compact Thread info beside the chat and docks from the header toggle
 
   const mainBox = await chat(page).boundingBox();
   expect(mainBox).not.toBeNull();
+  await page.getByRole("button", { name: /^Thread workspace:/ }).click();
   await expect(floatingInfo(page)).toBeVisible();
   await expect
     .poll(async () => {
@@ -53,7 +55,8 @@ test("shows compact Thread info beside the chat and docks from the header toggle
 
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
-  await expect(floatingInfo(page)).toBeVisible();
+  await expect(floatingInfo(page)).toHaveCount(0);
+  await expect(panel(page)).toHaveCount(0);
 });
 
 test("reviews a pending request in full from the approval row alone", async ({ page }) => {
@@ -74,6 +77,7 @@ test("reviews a pending request in full from the approval row alone", async ({ p
 });
 
 test("lists the thread's changed files in the Changes tab", async ({ page }) => {
+  await page.getByRole("button", { name: /^Thread workspace:/ }).click();
   await expect(floatingInfo(page)).toBeVisible();
   await floatingInfo(page)
     .getByRole("button", { name: /^Changes/ })
@@ -84,6 +88,7 @@ test("lists the thread's changed files in the Changes tab", async ({ page }) => 
 });
 
 test("starts with a folded file diff and opens it on demand", async ({ page }) => {
+  await page.getByRole("button", { name: /^Thread workspace:/ }).click();
   await expect(floatingInfo(page)).toBeVisible();
   await floatingInfo(page)
     .getByRole("button", { name: /^Changes/ })
@@ -103,6 +108,7 @@ test("starts with a folded file diff and opens it on demand", async ({ page }) =
 });
 
 test("stages one changed file", async ({ page }) => {
+  await page.getByRole("button", { name: /^Thread workspace:/ }).click();
   await expect(floatingInfo(page)).toBeVisible();
   await floatingInfo(page)
     .getByRole("button", { name: /^Changes/ })
@@ -126,6 +132,7 @@ test("declines a destructive command and moves to the next approval", async ({ p
 });
 
 test("offers a paired remote machine when moving a thread", async ({ page }) => {
+  await page.getByRole("button", { name: /^Thread workspace:/ }).click();
   await expect(floatingInfo(page)).toBeVisible();
   await floatingInfo(page).getByRole("button", { name: "This Mac" }).click();
 

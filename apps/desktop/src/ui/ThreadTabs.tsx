@@ -1,5 +1,6 @@
 import "./ThreadTabs.css";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { peekThread, selectThread, useApp } from "../state/store";
 import { canNavigateThreadHistory, navigateThreadHistory } from "../state/threadHistory";
 import { startNewThreadFromContext } from "../state/threadOpen";
@@ -60,24 +61,29 @@ export function ThreadTabs({ children }: { children: ReactNode }) {
       active.current.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [selected, open]);
   const restore = closed[0];
+  const hidden = useApp((s) => s.sidebarHidden);
+  const slot = !hidden && typeof document !== "undefined" && document.getElementById("thread-history");
+  const history = (
+    <div className="rc-tab-history flex">
+      <TabAction
+        label="Back to previous thread"
+        disabled={!canNavigateThreadHistory(-1)}
+        onClick={() => navigateThreadHistory(-1)}
+      >
+        <ChevronLeft size={14} />
+      </TabAction>
+      <TabAction
+        label="Forward to next thread"
+        disabled={!canNavigateThreadHistory(1)}
+        onClick={() => navigateThreadHistory(1)}
+      >
+        <ChevronRight size={14} />
+      </TabAction>
+    </div>
+  );
   return (
     <div className="rc-thread-tabs flex min-w-0 items-center gap-1">
-      <div className="rc-tab-history flex" hidden={!open.length && !closed.length}>
-        <TabAction
-          label="Back to previous thread"
-          disabled={!canNavigateThreadHistory(-1)}
-          onClick={() => navigateThreadHistory(-1)}
-        >
-          <ChevronLeft size={14} />
-        </TabAction>
-        <TabAction
-          label="Forward to next thread"
-          disabled={!canNavigateThreadHistory(1)}
-          onClick={() => navigateThreadHistory(1)}
-        >
-          <ChevronRight size={14} />
-        </TabAction>
-      </div>
+      {slot ? createPortal(history, slot) : history}
       <nav
         aria-label="Thread tabs"
         onWheel={(e) => {
@@ -92,8 +98,8 @@ export function ThreadTabs({ children }: { children: ReactNode }) {
             data-thread={id ?? ""}
             aria-current={selected === id ? "page" : undefined}
             className={cx(
-              "flex h-8 shrink-0 items-center rounded-sm pr-1",
-              selected === id ? "bg-fill" : "hover:bg-fill-subtle",
+              "flex shrink-0 items-center rounded-t-sm px-1",
+              selected === id ? "bg-main" : "hover:bg-fill-subtle",
             )}
             draggable={!!id}
             onKeyDown={(event) => {

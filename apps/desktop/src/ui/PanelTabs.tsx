@@ -32,7 +32,7 @@ function PanelTabButton({ tab, active, onSelect }: { tab: PanelTab; active: bool
         aria-label={tab.label}
         onClick={onSelect}
         className={cx(
-          "relative inline-flex h-7 shrink-0 items-center rounded-sm px-[7px] text-callout",
+          "relative inline-flex h-9 shrink-0 items-center rounded-t-sm px-[7px] text-callout",
           active ? "font-medium text-fg" : "text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong",
         )}
       >
@@ -103,15 +103,15 @@ export function PanelTabs({
       data-tauri-drag-region
       role="tablist"
       aria-label="Side panel views"
-      className="flex shrink-0 items-center border-separator border-b bg-fill-subtle px-2"
+      className="flex shrink-0 items-center bg-sidebar-glass px-1"
       style={{ height, ...(endInset ? { paddingRight: endInset } : null) } as CSSProperties}
     >
-      <div ref={list} className="relative flex min-w-0 items-center gap-0.5">
+      <div ref={list} className="relative flex h-full min-w-0 items-center gap-0.5">
         {mark && (
           <span
             aria-hidden
             className={cx(
-              "pointer-events-none absolute top-0 left-0 h-7 rounded-sm bg-fill",
+              "pointer-events-none absolute inset-y-0 left-0 rounded-t-sm bg-main",
               mark.ready && "transition-[transform,width] duration-200 ease-snappy",
             )}
             style={{ transform: `translateX(${mark.x}px)`, width: mark.w }}
