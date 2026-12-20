@@ -24,8 +24,8 @@ export const SIDEBAR_MARK_COLUMN = "flex size-5 shrink-0 items-center justify-ce
 /** A section's heading: Pinned, Threads, Snoozed and Settled read alike. */
 export const SIDEBAR_SECTION_LABEL = "font-medium text-sub text-fg-faint";
 
-/** A row picked up to drag: the selected fill over a blur of the rows it passes, so they never show through. */
-export const SIDEBAR_ROW_LIFTED = "rc-glass-overlay";
+/** A row picked up to drag: opaque raised surface with elevation shadow so rows underneath stay quiet. */
+export const SIDEBAR_ROW_LIFTED = "bg-surface-2 shadow-2";
 
 /** Where a row's text starts, from its left edge: past its 8px inset and the mark column. */
 export const SIDEBAR_TEXT_X = 36;
