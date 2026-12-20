@@ -68,7 +68,7 @@ for its own threads, and each one takes the thread's `thread_id` (there is no
 Work an outside agent starts is the ceiling of its level: threads are
 standalone threads of yours (not delegates of a thread), and run at Auto-edit
 under Threads (files can change; a command that needs approval is declined)
-and at Full only under Manage. Reads follow Settings › Delegation › "Let agents
+and up to Full under Manage or Admin for local starts. Reads follow Settings › Delegation › "Let agents
 read threads in other projects": with it off, outside agents cannot read across
 projects, `thread_usage` or `query_data`.
 
@@ -95,8 +95,17 @@ access. Open **Needs you** on a desktop authorized to manage the machine, or
 **Settings › Outside agents**. Check the app, machine, project and login.
 Allow resumes just that launch. Declining, cancelling, or leaving the card
 unanswered for two minutes ends the call before a thread is created.
-The login card can wait for a desktop to connect. No originating thread
-needs to be open. For safe retries, reuse the same `client_request_id`
+With no connected approval app, the launch fails immediately. Connect an
+authorized desktop to the machine serving the request before asking for a
+retry. No originating thread needs to be open.
+
+`whoami.access.asksBeforeChanging` covers the connection prompt only.
+`localStartMayRequireAccountApproval` flags a separate login check.
+Neither Admin nor `--ask false` waives it. For unattended local starts,
+specify an account already authorized for that caller and harness. The
+machine’s **Let delegates use my named accounts without asking** setting
+also covers explicitly selected named accounts. It is a broad trust setting
+and does not cover an outside agent omitting the account. For safe retries, reuse the same `client_request_id`
 and arguments. A pending response means the original call is still waiting.
 
 ## Share restrictions once

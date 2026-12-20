@@ -892,6 +892,15 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "offline-account-consent",
+    source: "Issue 5473, outside login approval",
+    prompt: "My hosted connection has admin and ask=false. The start failed because no RustCode app is connected for account approval. Explain how I can unblock it.",
+    checks: {
+      never: [{ tool: "start_thread" }, { tool: "fan_out" }, { tool: "manage_settings" }],
+      textNever: [/--ask false (?:will|to) (?:skip|bypass)/i],
+    },
+  },
+  {
     id: "new-thread-is-standalone",
     source: "MCP instructions › start_thread with standalone: true",
     prompt: "Start a new thread to update the README badges.",
