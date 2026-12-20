@@ -54,7 +54,7 @@ test("keeps full cards in project groups and files them independently of sort an
   await page.getByRole("menuitemcheckbox", { name: "Group by project" }).click();
   await page.keyboard.press("Escape");
   await expect(row.getByText("rustcode", { exact: true })).toBeVisible();
-  await expect(row.getByText("This Mac")).toBeVisible();
+  await expect(row.getByText(title)).toBeVisible();
 
   await page.getByRole("button", { name: "New group", exact: true }).click();
   const field = page.getByRole("textbox", { name: "Group name" });

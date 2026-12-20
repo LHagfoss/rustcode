@@ -6,9 +6,9 @@ import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PermissionRequest } from "../acp/types";
+import { inboxActions } from "../mobile/inboxActions";
 import { MobileInboxCard } from "../mobile/MobileSheets";
 import type { InboxItem } from "../state/inbox";
-import { inboxActions } from "./Inbox";
 
 const project = "/Users/me/code/app";
 

@@ -56,8 +56,6 @@ const loadCommandPalette = () => import("./ui/CommandPalette");
 const SettingsPage = lazy(() => loadSettings().then((m) => ({ default: m.SettingsPage })));
 const CommandPalette = lazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPalette })));
 const Onboarding = lazy(() => import("./ui/Onboarding").then((m) => ({ default: m.Onboarding })));
-const Inbox = lazy(() => import("./ui/Inbox").then((m) => ({ default: m.Inbox })));
-const Board = lazy(() => import("./ui/Board").then((m) => ({ default: m.Board })));
 const Dashboard = lazy(() => import("./ui/Dashboard").then((m) => ({ default: m.Dashboard })));
 const Loops = lazy(() => import("./ui/Loops").then((m) => ({ default: m.Loops })));
 const MachinesView = lazy(() => import("./ui/MachinesView").then((m) => ({ default: m.MachinesView })));
@@ -350,8 +348,6 @@ export function App() {
                   <ChatView />
                 ) : (
                   <Suspense fallback={<div className="flex-1" />}>
-                    {view.kind === "inbox" && <Inbox />}
-                    {view.kind === "board" && <Board />}
                     {view.kind === "loops" && <Loops />}
                     {view.kind === "machines" && <MachinesView />}
                     {view.kind === "dashboard" && <Dashboard />}

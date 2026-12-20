@@ -383,7 +383,7 @@ Part of [docs/desktop.md](../desktop.md).
 - **Command palette** (⌘K) starts with common actions, then recent threads.
   Type `>` for actions only. Tab changes project scope. Backspace in an empty
   theme or model search goes back. More actions include new thread (on
-  any harness, or in a worktree), board, review, mark for review, settle the
+  any harness, or in a worktree), review, mark for review, settle the
   open thread (unsettle it while it is settled),
   compare a fan-out, panels, every Settings page, appearance, restart.
 - **Autopilots** (formerly Loops and Jobs). ⌘K › *Show Autopilots* opens
@@ -416,14 +416,7 @@ Part of [docs/desktop.md](../desktop.md).
   *Start scheduler* (`_rustcode/loops/start_daemon`). The words, states and
   review list are `state/loops.ts`; the mock serves five jobs
   (`acp/mockLoops.ts`).
-- **Sidebar.** The inbox (`ui/Inbox.tsx`, `state/inbox.ts`) opens from the
-  Dashboard's *Needs you* widget, ⌘K and ⌘⇧I, and lists what waits on the user:
-  an approval, a question, a failed turn, or a delegate asking. A thread merely
-  marked for review does not count. A question answers in place: the selected
-  question row opens its whole card under it (every answer with what it means, a
-  multiple choice's ticks, the user's own words and files, the same draft as the
-  thread's card), and 1–7 pick the answers the card numbers, Open and Dismiss
-  after them. One list, top to bottom: Pinned, then one **Threads** list,
+- **Sidebar.** One list, top to bottom: Pinned, then one **Threads** list,
   then Snoozed and Settled as shelves at the foot. **Threads** leads with the
   threads whose turn runs and the threads still waiting on work they handed
   out, the thread you last sent work to first, then the threads waiting on an
@@ -477,15 +470,15 @@ Part of [docs/desktop.md](../desktop.md).
   toast and Undo; Shift+F10 and the ContextMenu key open the row's menu, and
   the keys are rebindable in Settings › Keyboard.
   Double-click or F2 renames. Settling is marking a thread Settled, with an
-  Undo toast (the row, the selection bar, the chat's menu, the palette and the
-  board all offer it); a new message brings it back. Settling the selected
+  Undo toast (the row, the selection bar, the chat's menu and the palette
+  all offer it); a new message brings it back. Settling the selected
   thread while the chat is showing closes its panel and leaves it for the
-  new-thread screen in the same folder. Settling from the board, review or
+  new-thread screen in the same folder. Settling from a page view, review or
   compare stays on that view, settling any other thread changes nothing on
   screen, and a status set by an agent or the engine never moves it. The
   filter button by the search groups Threads by project (off by default; each
   project folds and has New thread on hover; a worktree thread sits under
-  its repository), keeps to the current project, and opens the Board. Choosing
+  its repository) and keeps to the current project. Choosing
   *Move to project* in a thread’s menu moves it into that folder on the
   thread's own machine, or on a computer that has the folder when its machine
   has none (the thread moves there with it). Working

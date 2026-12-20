@@ -110,7 +110,6 @@ import {
   switchNewThreadHarness,
   threadCreated,
   threadDeleted,
-  toast,
   togglePin,
   toggleRightPanel,
   trashThread,
@@ -1279,17 +1278,6 @@ describe("engine controller with the mock engine", () => {
     await until(() => !useApp.getState().resolvedApprovals[thread.id], RESOLVED_EXIT_MS + 1000);
   });
 
-  test("opening the inbox dismisses the attention toasts it lists", async () => {
-    await connect(new MockTransport({ delayMs: 0 }));
-    await until(() => useApp.getState().engine.phase === "ready");
-    toast("Fix the tests", "info", { detail: "Needs your approval", attention: true });
-    toast("Copied", "info");
-    setView({ kind: "inbox" });
-    expect(useApp.getState().toasts.find((t) => t.text === "Fix the tests")?.leaving).toBe(true);
-    expect(useApp.getState().toasts.some((t) => t.text === "Copied")).toBe(true);
-    await until(() => !useApp.getState().toasts.some((t) => t.text === "Fix the tests"));
-  });
-
   test("a thread's question raises a toast that opens the thread", async () => {
     const thread = { ...emptyThread("a", "/code/app", "Fix the tests"), load: { phase: "loaded" as const } };
     useApp.setState({
@@ -2287,18 +2275,18 @@ describe("engine controller with the mock engine", () => {
     expect(statusOf(state, first!.id)).toBe("done");
   });
 
-  test("settling on the board stays on the board, and its Undo restores every status", async () => {
+  test("settling on the dashboard stays on the dashboard, and its Undo restores every status", async () => {
     await connect(new MockTransport({ delayMs: 0 }));
     await until(() => useApp.getState().engine.phase === "ready" && useApp.getState().sessions.length > 1);
     const [a, b] = useApp.getState().sessions;
     selectThread(a!.id);
     await until(() => isLoaded(useApp.getState().threads[a!.id]) === true);
-    setView({ kind: "board" });
-    expect(useApp.getState().view.kind).toBe("board");
+    setView({ kind: "dashboard" });
+    expect(useApp.getState().view.kind).toBe("dashboard");
 
     await settleThreads([a!.id, b!.id]);
     let s = useApp.getState();
-    expect(s.view.kind).toBe("board");
+    expect(s.view.kind).toBe("dashboard");
     expect(s.selectedId).toBe(a!.id);
     expect(statusOf(s, a!.id)).toBe("done");
     expect(statusOf(s, b!.id)).toBe("done");
@@ -2308,7 +2296,7 @@ describe("engine controller with the mock engine", () => {
     s = useApp.getState();
     expect(statusOf(s, a!.id)).not.toBe("done");
     expect(statusOf(s, b!.id)).not.toBe("done");
-    expect(s.view.kind).toBe("board");
+    expect(s.view.kind).toBe("dashboard");
   });
 
   test("settling keeps drafts and the turn that is still running", async () => {
@@ -2375,12 +2363,12 @@ describe("engine controller with the mock engine", () => {
     expect(s.selectedId).toBe(b!.id);
     expect(s.panel).toBe("changes");
 
-    // The board has no new-thread screen, so snoozing there stays on the board.
+    // A page view has no new-thread screen, so snoozing there stays on that page.
     selectThread(a!.id);
-    setView({ kind: "board" });
+    setView({ kind: "dashboard" });
     await snoozeThread(a!.id, Date.now() + 3_600_000);
     s = useApp.getState();
-    expect(s.view.kind).toBe("board");
+    expect(s.view.kind).toBe("dashboard");
     expect(s.selectedId).toBe(a!.id);
   });
 

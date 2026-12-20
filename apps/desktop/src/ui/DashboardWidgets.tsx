@@ -39,7 +39,7 @@ import {
   subscribePulls,
 } from "../state/pulls";
 import { useShownThreads } from "../state/sidebarHidden";
-import { openSettings, selectThread, setPanel, setView, useApp } from "../state/store";
+import { openSettings, selectThread, setPanel, useApp } from "../state/store";
 import { formatTokens, relativeAge } from "../state/thread";
 import { isRunning } from "../state/turn";
 import { getWidgetLayout, type WidgetId } from "../state/widgetLayout";
@@ -521,14 +521,14 @@ function NeedsYouCard({ project }: { project: string }) {
   const shown = threads.slice(0, useShownRows(twoLines ? TWO_LINE_ROW_HEIGHT : ROW_HEIGHT));
   const listing = useThreadsListing();
   const asideTitle = scoped
-    ? `${threads.length} in ${projectName(project)} · ${totalThreads} across all projects — open the inbox`
-    : "Open the inbox";
+    ? `${threads.length} in ${projectName(project)} · ${totalThreads} across all projects`
+    : "Waiting threads";
   return (
     <Card
       label="Needs you"
       icon={Hand}
       aside={
-        <LabelNote title={asideTitle} onClick={() => setView({ kind: "inbox" })}>
+        <LabelNote title={asideTitle}>
           <NeedsYouCount
             count={threads.length + outside}
             total={scoped ? totalThreads + outside : undefined}
@@ -541,7 +541,7 @@ function NeedsYouCard({ project }: { project: string }) {
       ) : shown.length || outside ? (
         <CardList>
           {outside > 0 && (
-            <CardRow onClick={() => setView({ kind: "inbox" })} title="Review outside requests">
+            <CardRow onClick={() => openSettings("outside")} title="Review outside requests">
               Review outside requests ({outside})
             </CardRow>
           )}

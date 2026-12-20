@@ -34,24 +34,16 @@ const set = (patch: Partial<AppState> | ((state: AppState) => Partial<AppState>)
 // ---------------------------------------------------------------- views and worktrees
 
 /**
- * Whether the main column shows a page of its own (Dashboard, Jobs, Machines, the inbox, the board) rather
+ * Whether the main column shows a page of its own (Dashboard, Jobs, Machines) rather
  * than a thread, so the sidebar lights that page and no thread row beside it.
  */
 export function showsPage(view: AppState["view"]): boolean {
-  return (
-    view.kind === "dashboard" ||
-    view.kind === "loops" ||
-    view.kind === "machines" ||
-    view.kind === "inbox" ||
-    view.kind === "board"
-  );
+  return view.kind === "dashboard" || view.kind === "loops" || view.kind === "machines";
 }
 
 export function setView(view: AppState["view"]) {
   dismissOverlays();
   set({ view, switcherOpen: false, settings: null });
-  // The inbox lists what those toasts were about, so they have said their piece.
-  if (view.kind === "inbox") dismissAttentionToasts();
 }
 
 /** Dismiss every attention toast already on screen, leaving the rest alone. */

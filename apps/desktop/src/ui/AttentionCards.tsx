@@ -502,11 +502,13 @@ export function ApprovalNotice({
     <section
       aria-label="Approval needed"
       className={cx(
-        "elevated flex flex-col rc-in",
-        expanded || from ? "gap-1.5 rounded-lg px-2 py-1" : "min-h-7 justify-center rounded-lg px-2 py-0.5",
+        "elevated mx-auto flex w-full flex-col rc-in",
+        expanded || from
+          ? "max-w-[calc(100%-24px)] gap-1.5 rounded-xl px-3 py-1"
+          : "min-h-8 max-w-[min(36rem,calc(100%-24px))] justify-center rounded-xl px-2 py-0.5",
       )}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
         <span className="flex min-w-[min(100%,18rem)] flex-1 items-center gap-1.5">
           {plan !== undefined ? (
             <ListChecks size={13} className="ml-1 shrink-0 text-accent" aria-hidden />
@@ -592,7 +594,7 @@ export function ResolvedApprovalBar({ approval }: { approval: ResolvedApproval }
     <section
       aria-label="Answer sent"
       className={cx(
-        "elevated flex h-8 items-center gap-2 rounded-full px-3",
+        "elevated mx-auto flex h-8 w-fit max-w-[calc(100%-24px)] items-center gap-2 rounded-full px-3",
         approval.leaving ? "rc-resolve-out" : "rc-resolve",
       )}
     >

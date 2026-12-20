@@ -555,10 +555,10 @@ function SettledBar({ threadId }: { threadId: string }) {
   return (
     <div
       role="status"
-      className="rc-glass-overlay relative flex h-[32px] items-center gap-2 rounded-full pr-1.5 pl-3 text-callout rc-in"
+      className="rc-glass-overlay relative mx-auto flex h-[32px] w-fit max-w-[calc(100%-24px)] items-center gap-2 rounded-full pr-1.5 pl-3 text-callout rc-in"
     >
       <CircleCheck size={12} className="shrink-0 text-success" />
-      <span className="min-w-0 flex-1 truncate font-medium text-fg-muted">Settled</span>
+      <span className="truncate font-medium text-fg-muted">Settled</span>
       <Pill size="sm" quiet onClick={() => void setThreadStatus(threadId, "idle")}>
         <CircleDashed size={12} /> Unsettle
       </Pill>
@@ -913,7 +913,7 @@ export function ChatView() {
                 </LaneItem>
               )}
               {thread && (
-                <div className="rc-glass-overlay relative z-30 flex flex-col gap-0.5 rounded-xl p-1 rc-in empty:hidden">
+                <div className="rc-glass-overlay relative z-30 mx-auto flex w-fit max-w-[calc(100%-24px)] flex-col gap-0.5 rounded-xl p-1 rc-in empty:hidden">
                   <LinkedThreads threadId={thread.id} />
                   <DelegateStatusPanel key={thread.id} threadId={thread.id} />
                 </div>

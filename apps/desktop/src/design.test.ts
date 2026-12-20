@@ -49,7 +49,6 @@ const SHAPED = /(?<![\w-])rounded-(?:md|lg|full)(?![\w-])/;
  */
 const PILL_ALLOWED: [file: string, part: string, why: string][] = [
   ["ui/AttentionCards.tsx", "send([o])", "the answers are choice rows"],
-  ["ui/Board.tsx", "Unsettle", "a 24px icon button"],
   ["ui/BrowserGrantChip.tsx", "group flex h-6", "a chip naming the open browser; its fill is the chip's"],
   ["ui/ComposerFooter.tsx", "aria-pressed={wt.on}", "the worktree toggle; its fill marks it on"],
   ["ui/ChatView.tsx", "px-2 font-medium", "the plan pill is a popover trigger"],

@@ -51,7 +51,7 @@ describe("windowSync", () => {
   test("syncs shared settings from storage events without disturbing window-local view", () => {
     useApp.setState({
       selectedId: "thread-a",
-      view: { kind: "inbox" },
+      view: { kind: "dashboard" },
       theme: "light",
       pinned: [],
     });
@@ -66,7 +66,7 @@ describe("windowSync", () => {
     expect(s.pinned).toEqual(["thread-a", "thread-b"]);
     expect(s.windowTransparency).toBe(64);
     expect(s.selectedId).toBe("thread-a");
-    expect(s.view).toEqual({ kind: "inbox" });
+    expect(s.view).toEqual({ kind: "dashboard" });
     expect(s.sidebarHidden).toBe(false);
   });
 

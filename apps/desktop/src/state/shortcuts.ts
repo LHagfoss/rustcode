@@ -84,10 +84,6 @@ export function runShortcut(command: string): boolean {
     case "new-project":
       openNewProject();
       return true;
-    case "inbox":
-      // The row toggles: the shortcut that opened the inbox takes you back to the chat.
-      setView(s.view.kind === "inbox" ? { kind: "chat" } : { kind: "inbox" });
-      return true;
     case "toggle-sidebar":
       toggleSidebar();
       return true;

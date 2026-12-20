@@ -59,7 +59,6 @@ import {
   Gauge,
   Settings as Gear,
   GitBranch,
-  Hand,
   LayoutGrid,
   Loader2,
   MessageSquare,
@@ -177,15 +176,6 @@ export function baseActions(): PaletteAction[] {
         }),
       ),
     {
-      id: "inbox",
-      label: "Needs you",
-      detail: "Approvals, questions, failed turns and delegates",
-      icon: Hand,
-      keys: shortcutHint("inbox"),
-      words: "attention waiting inbox approve decline failed delegate",
-      run: () => setView({ kind: "inbox" }),
-    },
-    {
       id: "dashboard",
       label: s.view.kind === "dashboard" ? "Show the chat" : "Show the dashboard",
       detail: "Activity, spend, pull requests and what is running",
@@ -209,14 +199,6 @@ export function baseActions(): PaletteAction[] {
       icon: Server,
       words: "machines computers servers stats cpu memory ram disk network load",
       run: () => setView(s.view.kind === "machines" ? { kind: "chat" } : { kind: "machines" }),
-    },
-    {
-      id: "board",
-      label: s.view.kind === "board" ? "Show the chat" : "Show the board",
-      detail: "Running, Needs you, Review, Settled",
-      icon: Columns3,
-      words: "kanban status view list",
-      run: () => setView(s.view.kind === "board" ? { kind: "chat" } : { kind: "board" }),
     },
     ...(s.selectedId
       ? [
@@ -365,7 +347,7 @@ export function baseActions(): PaletteAction[] {
       ),
     {
       id: "switch-theme",
-      label: "Switch theme…",
+      label: "Switch theme",
       detail: s.theme === "system" ? "System" : s.themeActive,
       icon: Palette,
       words: "appearance theme color dark light oled custom",
@@ -374,7 +356,7 @@ export function baseActions(): PaletteAction[] {
     },
     {
       id: "switch-model",
-      label: "Switch model…",
+      label: "Switch model",
       detail: models.harnessName,
       icon: Cpu,
       words: "model llm ai harness claude codex gpt gemini",
@@ -893,7 +875,7 @@ export function CommandPalette() {
                                   </span>
                                 </span>
                                 {r.open && (
-                                  <span className="relative z-10 inline-flex h-5 shrink-0 items-center rounded-full bg-fg/7 px-2 font-medium text-caption leading-none text-fg-muted">
+                                  <span className="relative z-10 shrink-0 text-caption font-medium text-fg-muted">
                                     Open
                                   </span>
                                 )}
@@ -901,15 +883,17 @@ export function CommandPalette() {
                             ) : r.kind === "theme" ? (
                               <>
                                 {r.theme.swatches ? (
-                                  <span
-                                    aria-hidden
-                                    className="relative z-10 flex size-4 shrink-0 items-end justify-end overflow-hidden rounded-xs border border-border-strong p-0.5"
-                                    style={{ backgroundColor: r.theme.swatches.bg }}
-                                  >
+                                  <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
                                     <span
-                                      className="size-1.5 rounded-full"
-                                      style={{ backgroundColor: r.theme.swatches.accent }}
-                                    />
+                                      aria-hidden
+                                      className="flex size-4 items-end justify-end overflow-hidden rounded-xs border border-border-strong p-0.5"
+                                      style={{ backgroundColor: r.theme.swatches.bg }}
+                                    >
+                                      <span
+                                        className="size-1.5 rounded-full"
+                                        style={{ backgroundColor: r.theme.swatches.accent }}
+                                      />
+                                    </span>
                                   </span>
                                 ) : (
                                   <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
@@ -919,14 +903,14 @@ export function CommandPalette() {
                                 <span className="relative z-10 min-w-0 flex-1 truncate text-callout leading-5 text-fg">
                                   {highlight(r.theme.label, q)}
                                 </span>
-                                <span className="relative z-10 shrink-0 text-caption leading-5 text-fg-muted">
+                                <span className="relative z-10 shrink-0 text-caption leading-5 text-fg-faint">
                                   {r.theme.source === "system"
-                                    ? r.theme.description
-                                    : `${r.theme.name} · ${
-                                        r.theme.source === "user" || r.theme.source === "project"
-                                          ? r.theme.source
-                                          : r.theme.mode
-                                      }`}
+                                    ? "Match system"
+                                    : r.theme.source === "user" || r.theme.source === "project"
+                                      ? `${r.theme.mode === "light" ? "Light" : "Dark"} · Custom`
+                                      : r.theme.mode === "light"
+                                        ? "Light"
+                                        : "Dark"}
                                 </span>
                                 {r.theme.active && (
                                   <Check size={14} className="relative z-10 shrink-0 text-accent" />
@@ -965,8 +949,8 @@ export function CommandPalette() {
                                   </span>
                                   {r.action.id === "machines" && machinesStatus}
                                   {r.action.id === "loops" && <LoopsNavStatus />}
-                                  {(r.action.group || r.action.submenu) && r.action.detail && (
-                                    <span className="shrink-0 truncate text-caption leading-5 text-fg-muted">
+                                  {r.action.group && !r.action.submenu && r.action.detail && (
+                                    <span className="shrink-0 truncate text-caption leading-5 text-fg-faint">
                                       {r.action.detail}
                                     </span>
                                   )}
@@ -976,7 +960,10 @@ export function CommandPalette() {
                                     {r.action.disabled}
                                   </span>
                                 ) : r.action.submenu ? (
-                                  <ChevronRight size={14} className="relative z-10 shrink-0 text-fg-faint" />
+                                  <span className="relative z-10 inline-flex shrink-0 items-center gap-1.5 text-caption text-fg-faint">
+                                    {r.action.detail && <span className="truncate">{r.action.detail}</span>}
+                                    <ChevronRight size={14} className="shrink-0" />
+                                  </span>
                                 ) : (
                                   r.action.keys && (
                                     <span className="relative z-10 inline-flex shrink-0 items-center">
@@ -987,7 +974,8 @@ export function CommandPalette() {
                               </>
                             )}
                             {selected &&
-                              (r.kind === "thread" || (r.kind === "action" && !r.action.submenu)) && (
+                              ((r.kind === "thread" && !r.open) ||
+                                (r.kind === "action" && !r.action.submenu && !r.action.keys)) && (
                                 <CornerDownLeft size={12} className="relative z-10 shrink-0 text-fg-faint" />
                               )}
                           </Command.Item>

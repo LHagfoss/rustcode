@@ -86,7 +86,7 @@ test("the palette opens with common actions before recent threads", async ({ pag
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await expect(palette.getByRole("option").first()).toContainText("New thread");
   await expect(palette.getByText("Recent threads", { exact: true })).toBeVisible();
-  await palette.getByText("Switch theme…", { exact: true }).click();
+  await palette.getByText("Switch theme", { exact: true }).click();
   const themes = palette.getByLabel("Filter themes");
   await expect(themes).toBeVisible();
   await themes.press("Backspace");

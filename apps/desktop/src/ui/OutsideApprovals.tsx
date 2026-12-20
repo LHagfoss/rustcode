@@ -22,7 +22,6 @@ export function OutsideApprovals({ inline = false }: { inline?: boolean } = {}) 
   const byHost = useOutside((s) => s.byHost);
   // Settings › Outside agents shows the same items in place; the corner would repeat them.
   const onPage = useApp((s) => s.settings === "outside");
-  const inbox = useApp((s) => s.view.kind === "inbox");
   const online = useMemo(() => machines.filter((m) => m.online), [machines]);
 
   const names = new Map(online.map((m) => [m.host, m.name]));
@@ -36,7 +35,7 @@ export function OutsideApprovals({ inline = false }: { inline?: boolean } = {}) 
         status,
         signIn,
       })),
-      ...(!inline && inbox ? [] : status.pending).map((item) => ({
+      ...status.pending.map((item) => ({
         kind: "call" as const,
         host,
         machine,
