@@ -19,9 +19,11 @@ import { useMachines } from "../state/machines";
 import { projectLabel } from "../state/projectBook";
 import {
   cachedPulls,
+  linkedPullNumber,
   loadPulls,
   projectFolders,
   pullForBranch,
+  pullForNumber,
   pullsVersion,
   subscribePulls,
 } from "../state/pulls";
@@ -550,7 +552,9 @@ export function Sidebar() {
   const branchProjects = useMemo(
     () =>
       projectFolders(
-        sessions.filter((s) => !s.host && s.worktree?.branch).map((s) => s.worktree?.repo || s.cwd),
+        sessions
+          .filter((s) => !s.host && (s.worktree?.branch || linkedPullNumber(s.id) !== undefined))
+          .map((s) => s.worktree?.repo || s.cwd),
       ),
     [sessions],
   );
@@ -562,8 +566,12 @@ export function Sidebar() {
   }, [pullsOn, branchProjects]);
   // Each listed thread's own pull request. The cache keeps the objects, so a row whose branch has
   // no pull request gets nothing new to render, and one that has keeps the same object.
-  const pullOf = (session: SessionSummary) =>
-    pullForBranch(cachedPulls(session.worktree?.repo || session.cwd), session.worktree?.branch);
+  const pullOf = (session: SessionSummary) => {
+    const pulls = cachedPulls(session.worktree?.repo || session.cwd);
+    return (
+      pullForBranch(pulls, session.worktree?.branch) ?? pullForNumber(pulls, linkedPullNumber(session.id))
+    );
+  };
 
   const isIdle = useMemo(() => sidebarIdle(threadSeenAt(), selectedId), [selectedId]);
   const { sections, seenOrder, hasIdleSettled, activeThreads } = useMemo(() => {

@@ -172,18 +172,18 @@ export function PullMark({ pull }: { pull: PullRequest }) {
       role="img"
       aria-label={`Pull request #${pull.number}: ${state}`}
       className={cx(
-        "flex shrink-0 items-center gap-1 tabular",
+        "inline-flex h-5 shrink-0 items-center gap-1 rounded-sm px-1 font-medium text-caption tabular",
         state === "merged"
-          ? "text-accent"
+          ? "bg-accent/15 text-accent"
           : state === "closed"
-            ? "text-danger"
+            ? "bg-danger/15 text-danger"
             : state === "draft"
-              ? "text-fg-muted"
-              : "text-success",
+              ? "bg-fill-subtle text-fg-muted"
+              : "bg-success/15 text-success",
       )}
     >
       <Icon size={12} />
-      {pull.number}
+      <span>#{pull.number}</span>
     </span>
   );
 }
@@ -356,7 +356,7 @@ export function RowButton({
 }
 
 export const ROW_BUTTON =
-  "flex size-6 items-center justify-center rounded-xs text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong data-[state=open]:bg-fill data-[state=open]:text-fg";
+  "flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong data-[state=open]:bg-fill data-[state=open]:text-fg";
 
 /** Where the thread list will be: a section's label, then rows at a thread row's height. */
 const SKELETON_ROWS = [72, 56, 84, 64, 48, 76, 60];

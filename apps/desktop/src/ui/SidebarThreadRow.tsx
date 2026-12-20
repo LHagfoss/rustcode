@@ -598,12 +598,12 @@ export const ThreadRow = memo(function ThreadRow({
             <RowActions>
               {pinned && (
                 <RowButton label="Unpin" hint={pinKey} onClick={() => togglePin(session.id)}>
-                  <PinOff size={13} />
+                  <PinOff size={14} />
                 </RowButton>
               )}
               {wake ? (
                 <RowButton label="Wake thread now" onClick={() => snoozeThread(session.id, null)}>
-                  <AlarmClock size={13} />
+                  <AlarmClock size={14} />
                 </RowButton>
               ) : done ? (
                 <RowButton

@@ -1590,13 +1590,17 @@
 .rc-floating-info,
 .rc-composer-card,
 .rc-composer {
+  --rc-composer-edge: var(--rc-border);
   background: var(--rc-composer-bg, var(--rc-composer-hue, var(--rc-sidebar)));
   @apply glass-filter;
   box-shadow:
-    inset 0 0 0 1px var(--rc-border),
+    inset 0 0 0 1px var(--rc-composer-edge),
     inset 0 1px 0 color-mix(in srgb, #ffffff 4%, transparent),
     0 4px 16px -4px var(--rc-shadow-soft),
     0 1px 2px var(--rc-shadow-soft);
+}
+.rc-composer:is(:hover, :focus-within) {
+  --rc-composer-edge: var(--rc-border-strong);
 }
 .rc-floating-info {
   z-index: 1;
@@ -1606,7 +1610,7 @@
 .rc-composer {
   border-radius: var(--rc-composer-radius);
   overflow: hidden;
-  transition: background-color 160ms ease-out;
+  transition: background-color 140ms ease-out;
 }
 .rc-toast {
   background: var(--rc-surface-2);
@@ -1618,9 +1622,6 @@
 }
 .rc-toast:hover {
   border-color: var(--rc-border-strong);
-}
-.rc-toast:hover [data-toast-tone] {
-  scale: 1.06;
 }
 .rc-toast-card {
   border-radius: var(--rc-radius-xl);
