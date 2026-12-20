@@ -68,3 +68,36 @@ async fn external_login_consent_resumes_only_the_waiting_start_once() {
             .any(|item| item["clientId"] == grant.id)
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn offline_account_consent_refuses_before_queueing_even_without_general_prompts() {
+    let mut fixture = Fixture::new();
+    fixture.settings.needs_approver = true;
+    set_approvers(|| false);
+    let (grant, token) = fixture.grant(Scope::Admin, false);
+    let answer = fixture.call(&token, WHOAMI, json!({})).await;
+    let value: Value = serde_json::from_str(&answer.content).unwrap();
+    assert_eq!(value["access"]["asksBeforeChanging"], false);
+    assert_eq!(value["access"]["localStartMayRequireAccountApproval"], true);
+    let caller = caller_of(&grant.id);
+    for login in ["the default sign-in on codex", "account A on codex"] {
+        let args = json!({"client_request_id": "retry"});
+        let cancel = CancellationToken::new();
+        let start = approval::run(&fixture.settings, &grant, &args, &cancel, || true, async {
+            approval::approve(&caller, login, "/work/app").await;
+            panic!("an offline request must never resume")
+        });
+        tokio::pin!(start);
+        let std::task::Poll::Ready(result) = futures_util::poll!(&mut start) else {
+            panic!("waited for an offline app")
+        };
+        assert!(!result.success);
+        assert!(result.content.contains("Needs you"));
+        assert!(result.content.contains("No thread was started"));
+        assert!(
+            !pending_view()
+                .iter()
+                .any(|item| item["clientId"] == grant.id)
+        );
+    }
+}

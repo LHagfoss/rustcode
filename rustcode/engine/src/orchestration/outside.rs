@@ -1309,7 +1309,7 @@ pub fn instructions(grant: &Grant) -> String {
         ""
     };
     format!(
-        "You are connected to RustCode, the app that owns the user's coding-agent threads, projects, settings and usage on this computer and on the machines paired with it. Each thread runs on a harness (the built-in one, Codex, Claude Code, Gemini CLI, OpenCode or Pi). You are “{}” with {} access: {}.{ask}\n\nStart with `{WHOAMI}`: it lists this connection's access, the tools it has and lacks, the projects, machines and harnesses that exist. `list_threads` finds threads, `read_thread` reads one, and `list_jobs` lists jobs. `thread_usage` and `query_data` answer usage questions. With Threads access `start_thread` starts a standalone thread in a project `{WHOAMI}` lists, `fan_out` starts the same task on two to four harnesses, `message_thread` sends an existing thread a message, `interrupt_thread` stops a running turn, and `wait_thread` returns an answer. With Manage access `create_job`, `update_job`, `run_job` and `delete_job` manage jobs (once, recurring or webhook) in the project you name, and `merge_when_green`, `cleanup_worktree`, `update_thread` and `configure_thread` act on a thread you name with `thread_id`. `manage_settings` and `manage_capabilities` read RustCode's settings, skills, MCP servers, harnesses and themes; with Full access they also change them. Threads started by `start_thread` and `fan_out` run at Auto-edit. They can edit files, and a command that needs approval is declined. Tools outside your access are not listed.",
+        "You are connected to RustCode, the app that owns the user's coding-agent threads, projects, settings and usage on this computer and on the machines paired with it. Each thread runs on a harness (the built-in one, Codex, Claude Code, Gemini CLI, OpenCode or Pi). You are “{}” with {} access: {}.{ask}\n\nStart with `{WHOAMI}`: it lists this connection's access, the tools it has and lacks, the projects, machines and harnesses that exist. `list_threads` finds threads, `read_thread` reads one, and `list_jobs` lists jobs. `thread_usage` and `query_data` answer usage questions. With Threads access `start_thread` starts a standalone thread in a project `{WHOAMI}` lists, `fan_out` starts the same task on two to four harnesses, `message_thread` sends an existing thread a message, `interrupt_thread` stops a running turn, and `wait_thread` returns an answer. With Manage access `create_job`, `update_job`, `run_job` and `delete_job` manage jobs (once, recurring or webhook) in the project you name, and `merge_when_green`, `cleanup_worktree`, `update_thread` and `configure_thread` act on a thread you name with `thread_id`. `manage_settings` and `manage_capabilities` read RustCode's settings, skills, MCP servers, harnesses and themes; with Full access they also change them. Local starts run at most at Auto-edit under Threads and Full under Manage or Admin. Login usage can require separate approval even with ask=false. Tools outside your access are not listed.",
         grant.name,
         grant.scope.label(),
         grant.scope.meaning(),
@@ -1397,7 +1397,7 @@ pub fn tools_for(scope: Scope) -> Vec<Value> {
                 "\n\n[Outside agent: needs {} access; the user may be asked to approve it in RustCode.{}]",
                 needed.label(),
                 if name == super::START_SESSION || name == super::FAN_OUT {
-                    " The thread starts standalone and runs at Auto-edit."
+                    " The thread starts standalone. Login usage may need separate approval."
                 } else {
                     ""
                 }
@@ -1454,13 +1454,14 @@ async fn whoami(
             "level": grant.scope.as_str(),
             "meaning": grant.scope.meaning(),
             "asksBeforeChanging": grant.ask && grant.scope > Scope::ReadOnly,
+            "localStartMayRequireAccountApproval": can.contains(&"start_thread"),
             "can": can,
             "needsMoreAccess": needs_more,
             "notAvailableToOutsideAgentsYet": not_yet,
         },
         "notes": [
             "Threads you start are standalone threads of the user's, not delegates of a thread.",
-            "Work you start runs at Auto-edit: files can be edited, a command that needs approval is declined.",
+            "Local starts are capped at Auto-edit under Threads and Full under Manage or Admin. Login approval is separate from asksBeforeChanging, even for the default sign-in.",
         ],
     });
     let context = runner.context(caller, cancel).await;
@@ -2316,6 +2317,10 @@ mod tests {
         let value: Value = serde_json::from_str(&answer.content).unwrap();
         assert_eq!(value["client"]["name"], "Cursor");
         assert_eq!(value["access"]["level"], "read_only");
+        assert_eq!(
+            value["access"]["localStartMayRequireAccountApproval"],
+            false
+        );
         let can: Vec<&str> = value["access"]["can"]
             .as_array()
             .unwrap()

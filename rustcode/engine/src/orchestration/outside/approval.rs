@@ -124,6 +124,11 @@ pub(super) async fn run(
             Err(_) => return call.await,
         },
     };
+    if settings.needs_approver && !approver_connected() {
+        return refusal(
+            "Account approval is separate from connection access and ask=false. No RustCode app is connected to this machine to approve the login. No thread was started. Ask the user to connect an authorized RustCode desktop to this machine and open Needs you before requesting a retry with the same arguments and client_request_id.",
+        );
+    }
     let key = args[super::super::CLIENT_REQUEST_ID]
         .as_str()
         .map(str::to_owned);
