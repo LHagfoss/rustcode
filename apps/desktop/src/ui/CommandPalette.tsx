@@ -683,6 +683,9 @@ export function CommandPalette() {
     return sections;
   }, [results, q, sort, modelSublist.harnessName]);
 
+  const searchLabel =
+    page === "themes" ? "Filter themes" : page === "models" ? "Filter models" : "Search threads and actions";
+
   const choose = (r: Result) => {
     if (r.kind === "thread") {
       selectThread(r.id);
@@ -763,13 +766,7 @@ export function CommandPalette() {
         >
           <Dialog.Title className="sr-only">Command palette</Dialog.Title>
           <Command
-            label={
-              page === "themes"
-                ? "Filter themes"
-                : page === "models"
-                  ? "Filter models"
-                  : "Search threads and actions"
-            }
+            label={searchLabel}
             shouldFilter={false}
             loop
             value={activeValue}
@@ -800,6 +797,7 @@ export function CommandPalette() {
                 </span>
               )}
               <Command.Input
+                aria-label={searchLabel}
                 autoFocus
                 value={query}
                 onValueChange={setQuery}
