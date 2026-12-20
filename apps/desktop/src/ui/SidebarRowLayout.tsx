@@ -51,7 +51,7 @@ export function RowActions({ children }: { children: ReactNode }) {
   return (
     <div
       data-row-actions
-      className="absolute right-1 z-1 flex h-6 animate-[rc-fade_120ms_ease-out] items-center rounded-md bg-fill"
+      className="absolute right-1 z-1 flex h-6 animate-[rc-fade_120ms_ease-out] items-center rounded-md border border-border bg-surface-2 shadow-1"
       style={{ top: ROW_PAD - 2 }}
     >
       {children}

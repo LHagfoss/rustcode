@@ -1242,7 +1242,12 @@ export function Sidebar() {
               style={{ maskImage: fade, WebkitMaskImage: fade }}
             >
               <div className="relative flex min-h-full flex-col">
-                <GlideHighlight clip radius={SIDEBAR_ROW_RADIUS} currentFill="bg-accent/12" />
+                <GlideHighlight
+                  clip
+                  radius={SIDEBAR_ROW_RADIUS}
+                  hoverFill="bg-fill-subtle"
+                  currentFill="bg-accent/12"
+                />
                 {scope.otherProjects && <ProjectScope />}
                 {listing && <ThreadRowsSkeleton compact={compact} />}
                 {search.results && (
@@ -1318,14 +1323,19 @@ export function Sidebar() {
                                       data-project-id={p.key}
                                       className={cx(
                                         !manual && "mb-3",
-                                        "relative rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed",
+                                        "relative rounded-lg last:mb-0 data-[drop-into]:bg-accent/10 data-[drop-into]:outline-2 data-[drop-into]:-outline-offset-2 data-[drop-into]:outline-accent data-[drop-into]:outline-dashed",
                                       )}
                                     >
                                       {byProject &&
                                         custom &&
                                         section.id === "threads" &&
                                         (index === 0 || (!manual && !isProjectKey(list[index - 1]!.key))) && (
-                                          <div className="px-2 py-1 text-caption text-fg-muted">
+                                          <div
+                                            className={cx(
+                                              "mb-1 px-2 font-medium text-caption text-fg-faint",
+                                              manual ? "mt-1" : "mt-3",
+                                            )}
+                                          >
                                             {manual ? "Groups" : "Projects"}
                                           </div>
                                         )}
