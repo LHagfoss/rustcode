@@ -2078,7 +2078,7 @@ describe("engine controller with the mock engine", () => {
     expect(useApp.getState().panel).toBeNull();
   });
 
-  test("toggling Thread info docks the full panel and closes it", () => {
+  test("toggling Thread info docks the full panel and closes back to the peeking card", () => {
     useApp.setState({ panel: "details", detailsDocked: false, infoFits: true, infoOverlay: false });
 
     toggleRightPanel();

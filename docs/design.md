@@ -52,7 +52,7 @@ files and the engine snapshot the names use underscores (`surface_2`,
 | `text` | Primary text and icons | `#f5f5f5` | `#18181b` |
 | `text-muted` | Secondary text, idle icons | `#a3a3a3` | `#52525b` |
 | `text-faint` | Metadata, placeholders, disabled | `#8f8f8f` | `#63636b` |
-| `accent` | Links, progress, selection marks | `#60a5fa` | `#1b4ed8` |
+| `accent` | Links, toggles on, progress, selection marks | `#60a5fa` | `#1b4ed8` |
 | `accent-text` | Text and icons drawn on `accent` | `#0a0a0a` | `#ffffff` |
 | `danger` | Errors, destructive actions | `#f87171` | `#b91c1c` |
 | `success` | Passed, connected, added lines | `#34d399` | `#065f46` |
@@ -110,8 +110,8 @@ the accent marks state (on, selected, linked), it does not shout.
 | lg | 14 | `rounded-lg` | Cards (tool output, error card), settings rows, pictures in replies |
 | xl | 20 | `rounded-xl` | Settings group cards, dialogs, the command palette, large panels, hover cards, toasts |
 | menu | 14 (`xs` + 8) | `rounded-menu` | Menus and popovers use the `xs` step for rows |
-| 2xl | 24 | `rounded-2xl` | Large bubbles |
-| composer | 20 | `--rc-composer-radius` | The composer uses the `xl` step |
+| 2xl | 24 | `rounded-2xl` | The settings panel |
+| composer | 24 | `--rc-composer-radius` | The composer's box: the `2xl` step, around its round controls |
 | 3xl | 30 | `rounded-3xl` | The largest floating surface (nothing uses it yet) |
 | full | — | `rounded-full` | Every button: labelled (`Pill`) and icon-only; selects, segmented controls, status chips, toolbar clusters, switches, avatars, dots, trackbars |
 
@@ -124,7 +124,7 @@ one of the steps above, so a theme's radius still scales it:
 | chip | sm (10) | `rounded-chip` | Compact controls H20–28: footer actions, tool rows' hover fill, thread chips |
 | row | lg (14) | `rounded-row` | Standard controls H32–40 and single-line rows |
 | block | xl (20) | `rounded-block` | Diffs, tool output bodies, file and preview cards, a sent message |
-| bubble | 2xl (24) | `rounded-bubble` | Independent cards |
+| bubble | 2xl (24) | `rounded-bubble` | Independent cards, a queued message |
 | panel | 3xl (30) | `rounded-panel` | The composer, dialogs, panels |
 
 A nested inset takes the outer radius minus the inset, and a hover fill keeps
@@ -294,10 +294,8 @@ read as one surface. Only their radius differs. Latest is both the
 surface and the control, so its hover is a fill layer over the glass
 rather than a `hover:bg-…` utility a class rule would beat.
 
-The composer floats over the transcript. A single-line editor grows with the
-draft. Attachment, voice and send controls sit at the trailing edge. The tray
-below holds workspace, model and access controls and wraps at narrow widths.
-Its `/` and `@` menus are a solid drawer attached to the box's top
+The composer floats over the transcript as one card: the field, and under it one control row with
+every control the send needs. Its `/` and `@` menus are a solid drawer attached to the box's top
 edge, each opened by the token at the caret, at the start of the message or after whitespace
 anywhere in it: `/` lists commands, and `@` lists agents, machines, threads and the project's
 files under those quiet headings, in that order. Machines are listed once another computer is
@@ -322,9 +320,15 @@ field. A line under the hint counts down the two-second window (hidden under red
 A second Escape within that window stops the turn. The hint clears when its window expires or the
 turn ends.
 
-The editor uses the raised surface over a resting tray, with an inset
-hairline that strengthens on focus. The keyboard focus ring encloses the
-card. Queued work and approval requests appear above the editor.
+The composer takes the shared glass in the sidebar's own hue: `--rc-glass-alpha` of
+`--rc-sidebar` behind the shared filter, a step denser over a
+new thread's picture, so what it floats over shows through instead of stopping
+at a slab. It has no edge of its own: the lift under it
+(`0 3px 12px -4px` of `--rc-shadow-soft`) says it floats, and the only rim it
+ever draws is the keyboard's focus-within ring, `focus` at 40%. The strip under
+a new thread's card has no fill and no ring. The new thread's picture cards
+stay the see-through step (`.rc-glass-faint`) and everything becomes solid under
+Reduce transparency.
 
 ## Spacing
 
@@ -365,8 +369,8 @@ all start on the same 16px line, so the surfaces agree at their edges:
 - **Cards:** `cardInset` (16) for a card that holds content; a compact tile or
   a row inside a card takes 12, never 14.
 
-The chat lane is **720px**
-(`--rc-chat-content-max-width`, 45rem) for the transcript's rows and the
+The chat lane is **736px**
+(`--rc-chat-content-max-width`, 46rem) for the transcript's rows and the
 composer alike, inset by a 12px gutter, 48px from the `sm` breakpoint. The
 gutter sits outside the cap, on the transcript's scroller (with
 `scrollbar-gutter: stable both-edges`, so a classic scrollbar does not move the
@@ -799,7 +803,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   stays an error card over the composer. No banners.
 - **Title row:** the window's title row is one row (48px on macOS, 36px elsewhere) with no brand in it:
   the traffic lights (`trafficLightPosition` x 27, y 34, centred on the row) and the
-  sidebar's toggle: one 32px round button with an 18px icon, alone in the sidebar's row and beside Settings in the header while the sidebar is hidden (⌘K and the list's own search field are the way to search). **Settings** is the gear at the sidebar's foot, beside Pull requests, Issues and Statistics (`ui/SidebarFooter.tsx`); the X in the panel or Esc returns to the workspace. The gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
+  sidebar's toggle: one 32px round button with an 18px icon, alone in the sidebar's row and beside Settings in the header while the sidebar is hidden (⌘K and the list's own search field are the way to search). **Settings** is the gear at the sidebar's foot, beside Pull requests, Issues and Statistics (`ui/SidebarFooter.tsx`); the close button sits at the top of the Settings rail. The gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
   height and line (`ui/Titlebar.tsx`). The app's name and version live in
   Settings › About.
 - **Sidebar sections:** one Threads list, always open, under Pinned when
@@ -962,14 +966,17 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   spinner with "Loading…". A container of skeletons has `role="status"`
   and a label. Long waits on something that is not content (the engine
   starting) get a toast after 2s instead.
-- **Header** places history beside the sidebar toggle. The project's mark
-  opens the folder picker inside the selected thread tab. The selected tab
-  shares the chat surface. Native window controls keep their own inset.
-- **Settings** floats over the mounted, inert workspace. Its independent rail
-  holds search and navigation. The close button sits at the upper right.
-  Scope and actions share a sticky breadcrumb above a centered 688px column
-  (960px for Usage). Long pages offer section shortcuts under On this page.
-  Restore defaults resets the changed settings together.
+- **Header:** `MainHeader`, the sidebar's 52px title row's height, so the two
+  are one line through the traffic lights, `.rc-header-glass` floating over its
+  view (`absolute`, z 10): the view starts its content `HEADER_HEIGHT`
+  down and scrolls under it, and the glass fades out over 24px below the
+  header's edge, as the transcript fades above the composer. Every view
+  that has a header uses this one (the chat, new or open); the Settings
+  panel brings its own. On Windows it keeps the window's own controls
+  (`ui/WindowControls.tsx`) their room at the window's right edge.
+- **Settings** fills the window with an independent search and navigation
+  rail. The breadcrumb, scope and actions stay visible as the page scrolls.
+  Center the content in an 808px column (960px for Usage).
 - **Settings subpages** expand inline. Search opens the matching section and
   highlights the setting with `rc-setting-hit`. Esc closes Settings.
 - **Settings section and row:** a section is its name in `text-base
@@ -1143,10 +1150,18 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   window closes), so an unsent message is still there after a restart:
   sending clears the entry, a draft over 100 KB is not kept, and only the
   200 newest survive (`state/drafts.ts`).
-- **Queued messages** stay in a scrollable tray directly above the composer,
-  capped at 24% of the window height. Each row shows its state and reveals
-  controls for editing, sending, moving or removing a message. The side
-  preview keeps these rows at the end of its transcript. Send now follows one rule, shared with ⌘⏎, the
+- **Queued message:** what waits for the thread, at the end of its transcript
+  (`ui/QueuedMessages.tsx`), as a sent bubble's twin: right-aligned, at most
+  80% wide, `rounded-2xl`, a dashed `border-strong` edge and `bg-message/40`
+  instead of the fill, the command and links as chips over the text, pictures
+  and files above it. The dashed edge is what says it waits, so under it the
+  `Clock` and `Queued` and its 22px icon buttons — Send now, edit, move up and
+  down (with two or more), remove — are one `.rc-meta-reveal`, hidden at rest
+  on the row's reserved 22px and in together on hover or keyboard focus, the
+  way a sent message's time and actions are (and shown on a coarse pointer,
+  which cannot hover). `Held` stays at rest when a stopped or failed turn left
+  the queue waiting, since that is why nothing runs; so does `Editing in the
+  composer` with Cancel. Send now follows one rule, shared with ⌘⏎, the
   composer's running-state hint and `state/queue.ts` (`sendDecision`): plain
   text steers; pictures steer on a harness whose steer takes them (Codex, and
   Claude Code through `_session/steering`); a command, a link chip or a file
@@ -1390,11 +1405,12 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   pointer, so nothing it draws can be reached. The panel belongs to the
   thread: each thread keeps the view it was last showing, and opening a thread
   restores exactly that (`state/store.ts` `panelByThread`, next to the width it
-  keeps in `ui/RightPanel.tsx`). A thread never seen starts with the panel closed.
-  The workspace button below the editor toggles compact Thread info. When
-  there is room it sits beside the conversation. The header toggle docks
-  the full panel and closes it again. The panel's float button restores
-  the compact card. A view the thread cannot show when it comes
+  keeps in `ui/RightPanel.tsx`). A thread never seen opens on Overview in a wide window and closed in a narrow one.
+  In a wide window Thread info always shows as a compact card at the chat's right edge and never covers
+  the transcript by default: with a chat column of 1056px or more (`INFO_BESIDE_MIN`) the lane moves left
+  just enough to clear it (`--rc-info-room`), and below that the card folds into the header's toggle
+  until there is room again. The header toggle or the card's expand button docks the full panel, and
+  the panel's float button or the toggle returns it to the compact card. A view the thread cannot show when it comes
   back (Pull requests in a project without them, the Thread tab with nothing
   peeked) opens nothing rather than a view the user did not pick. ⌘⇧B toggles
   it, opening the thread's own view when it has one, else its overview

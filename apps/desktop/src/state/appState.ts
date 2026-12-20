@@ -575,7 +575,7 @@ export const SETTINGS_DEFAULTS = {
   windowTransparency: 0,
   chatWidth: CHAT_WIDTH_DEFAULT,
   activityDetail: ACTIVITY_DETAIL_DEFAULT,
-  showNewThreadPrompts: false,
+  showNewThreadPrompts: true,
   headerButtons: DEFAULT_HEADER_BUTTONS,
   resumeAfterRestart: true,
   systemNotifications: true,

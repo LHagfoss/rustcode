@@ -51,7 +51,7 @@ export const DIRECTIONAL: readonly LivePattern[] = ["streaks", "tubes"];
  * most of the pane plain ground. The presets are the louder steps.
  */
 export const LIVE_BACKDROP_DEFAULT: LiveBackdrop = {
-  source: "off",
+  source: "pattern",
   pattern: "streaks",
   style: "dither",
   amount: 8,
@@ -76,7 +76,7 @@ export interface LivePreset {
 const preset = (id: string, name: string, patch: Partial<LiveBackdrop>): LivePreset => ({
   id,
   name,
-  config: { ...LIVE_BACKDROP_DEFAULT, source: "pattern", ...patch },
+  config: { ...LIVE_BACKDROP_DEFAULT, ...patch },
 });
 
 /** The whole pane evenly (the default keeps its light low instead). */

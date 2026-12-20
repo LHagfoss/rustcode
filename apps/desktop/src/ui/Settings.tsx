@@ -1,6 +1,7 @@
 import "./Settings.css";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { create } from "zustand";
+import { appPlatform } from "../lib/platform";
 import { ComputerUseGroup } from "./ComputerUseGroup";
 import { CustomModels } from "./CustomModels";
 import { DesktopControlGroup } from "./DesktopControlGroup";
@@ -10,9 +11,11 @@ import { GeneralPage } from "./SettingsGeneral";
 import { SettingsPreviewChoice } from "./SettingsPreviewChoice";
 import { findSetting, focusSetting, LANDING_FRAMES, SettingsSubpages } from "./SettingsSubpages";
 import { TextGeneration } from "./TextGeneration";
+import { TitlebarRow } from "./Titlebar";
 import { VoiceGroup } from "./VoiceGroup";
+import { onTitleRowDoubleClick, windowControlsInset } from "./WindowControls";
 
-// Settings floats over the workspace. The shell stays mounted behind it,
+// Settings fills the window. The shell stays mounted behind it,
 // inert, so closing Settings shows the thread exactly where it was.
 // A grouped nav on the left searches every row's title and keywords
 // (settingsIndex.ts) and shows one page at a time beside it; picking a result
@@ -169,12 +172,6 @@ const NAV: { heading?: string; pages: Page[] }[] = [
         icon: MessageSquare,
       },
       {
-        id: "permissions",
-        label: "Permissions",
-        description: "Default access and approvals.",
-        icon: ShieldCheck,
-      },
-      {
         id: "appearance",
         label: "Appearance",
         description: "Themes, text, and backgrounds.",
@@ -232,8 +229,14 @@ const NAV: { heading?: string; pages: Page[] }[] = [
   },
   {
     // Other computers, phones and agents that work with this app.
-    heading: "Devices & access",
+    heading: "Access & devices",
     pages: [
+      {
+        id: "permissions",
+        label: "Permissions",
+        description: "Default access and approvals.",
+        icon: ShieldCheck,
+      },
       {
         id: "machines",
         label: "Machines",
@@ -255,7 +258,7 @@ const NAV: { heading?: string; pages: Page[] }[] = [
     ],
   },
   {
-    heading: "System",
+    heading: "Activity",
     pages: [
       {
         id: "usage",
@@ -269,6 +272,11 @@ const NAV: { heading?: string; pages: Page[] }[] = [
         description: "Activity, tokens, and costs.",
         icon: ChartColumn,
       },
+    ],
+  },
+  {
+    heading: "System",
+    pages: [
       {
         id: "diagnostics",
         label: "Diagnostics",
@@ -695,7 +703,7 @@ function chooseResult(entry: SettingEntry) {
   openSettingAt(entry.section, entry.title, settingTarget(entry.section, entry.title));
 }
 
-export function SettingsNav() {
+function SettingsNav() {
   const section = useApp((s) => s.settings) ?? "general";
   const { query, active } = useSettingsSearch();
   useEffect(() => clearSearch, []);
@@ -940,43 +948,39 @@ function SearchPreview() {
   );
 }
 
-/** Settings over the current workspace, independent of the sidebar. */
 export function SettingsPage() {
   return (
-    <div className="rc-settings-layer fixed inset-0 z-30 grid place-items-center">
-      <button
-        type="button"
-        aria-label="Dismiss settings"
-        tabIndex={-1}
-        className="absolute inset-0"
-        onClick={() => openSettings(null)}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Settings"
-        data-focus-scope=""
-        data-tab-free
-        className="rc-settings-window rc-in relative flex overflow-hidden bg-bg text-fg"
-      >
-        <div className="rc-settings-rail flex min-h-0 shrink-0 flex-col bg-sidebar pt-3">
-          <SettingsNav />
-        </div>
-        <SettingsContent />
-        <button
-          type="button"
-          aria-label="Close Settings"
-          className="rc-icon-button absolute top-3 right-3 z-30 flex size-7"
-          onClick={() => openSettings(null)}
-        >
-          <X size={16} />
-        </button>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Settings"
+      data-focus-scope=""
+      data-tab-free
+      className="rc-in fixed inset-0 z-30 flex overflow-hidden bg-bg text-fg"
+    >
+      <div className="rc-settings-rail flex min-h-0 shrink-0 flex-col">
+        <TitlebarRow className="mb-2 gap-2 pr-3">
+          <span data-tauri-drag-region className="flex-1 truncate font-semibold text-body">
+            Settings
+          </span>
+          <button
+            type="button"
+            aria-label="Close Settings"
+            className="rc-icon-button flex size-7 shrink-0"
+            onClick={() => openSettings(null)}
+          >
+            <X size={16} />
+          </button>
+        </TitlebarRow>
+        <SettingsNav />
       </div>
+      <SettingsContent />
     </div>
   );
 }
 
 function SettingsContent() {
+  const platform = appPlatform();
   const searching = useSettingsSearch((s) => Boolean(s.query.trim()));
   const section = useApp((s) => s.settings) ?? "general";
   const machine = useApp((s) => s.settingsMachine);
@@ -1055,7 +1059,9 @@ function SettingsContent() {
             >
               <header
                 data-tauri-drag-region
-                className="sticky top-0 z-10 flex min-h-13 flex-wrap items-center gap-2 bg-bg px-5 py-2 pr-12"
+                onDoubleClick={platform === "windows" ? onTitleRowDoubleClick : undefined}
+                style={{ paddingRight: windowControlsInset(platform) + 20 }}
+                className="sticky top-0 z-10 flex min-h-13 flex-wrap items-center gap-2 bg-bg px-5 py-2"
               >
                 <div className="flex min-w-0 flex-1 basis-40 items-center gap-2 text-body text-fg-muted">
                   {pageMeta?.back ? (
@@ -1083,7 +1089,7 @@ function SettingsContent() {
                 key={pageKey}
                 className={cx(
                   "rc-in @container mx-auto w-full px-6 pt-8 pb-24",
-                  section === "usage" ? "max-w-[960px]" : "max-w-[688px]",
+                  section === "usage" ? "max-w-[960px]" : "max-w-[808px]",
                 )}
               >
                 {pageMeta?.description && (

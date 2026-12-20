@@ -380,7 +380,9 @@ Part of [docs/desktop.md](../desktop.md).
   colour only, in 60 ms and out 120 ms; focus rings show for the keyboard
   only; scrollbars are thin and appear on hover, with a stable gutter on
   long scrollers.
-- **Command palette** (⌘K): recent threads, then actions: new thread (on
+- **Command palette** (⌘K) starts with common actions, then recent threads.
+  Type `>` for actions only. Tab changes project scope. Backspace in an empty
+  theme or model search goes back. More actions include new thread (on
   any harness, or in a worktree), board, review, mark for review, settle the
   open thread (unsettle it while it is settled),
   compare a fan-out, panels, every Settings page, appearance, restart.
@@ -521,13 +523,20 @@ Part of [docs/desktop.md](../desktop.md).
   A docked side panel's card starts at the window's top as on macOS, with
   the controls over its tab row's end (which keeps them clear); the chat
   header leaves them room only when it reaches the window's edge. macOS keeps its traffic lights and Linux its native title bar.
-- **One shell.** The sidebar holds thread history next to the sidebar
-  toggle. When hidden, the history buttons move beside the open tabs.
-- **Thread header buttons.** The header keeps the plan and Thread info
-  controls at the right. The project mark opens the folder picker. Select
-  the active tab title to rename the thread or open its menu. The branch
-  or folder in the composer toggles compact Thread info. The header toggle
-  opens the full side panel or closes it. Settings › Chat › Thread
+- **One shell.** The sidebar and the main header (`src/ui/MainHeader.tsx`)
+  stay mounted for every view. The header floats in glass over its view
+  (the chat, new or open), with a soft fade at its foot, and content
+  scrolls under it; views leave `HEADER_HEIGHT` (the title row's 52 px) at
+  their top.
+- **Thread header buttons.** The chat header's buttons come from one
+  registry (`ui/ChatView.tsx`, ids in `state/headerButtons.ts`): the
+  plan's progress and the side panel's toggle, each on its own with no shared
+  pill behind them. The toggle is a quiet pill, its icon then "Thread info". While
+  the panel is open on a wide window its card, beside the chat's, carries the
+  toggle at the right end of its tab band, and the header leaves it out
+  (`ui/PanelToggle.tsx`). The title is a breadcrumb after the
+  project (t3code-style): it opens the thread's menu, the sidebar row's own,
+  with a chevron on hover, and its Rename edits the title in place. Settings › Chat › Thread
   header buttons lists them as Shown and Hidden: drag a row to reorder it or
   move it across (pointer capture, so the webview's own drops never see it),
   ⌥↑/⌥↓ moves a focused row, and each row's Show/Hide button does the same
@@ -542,26 +551,12 @@ Part of [docs/desktop.md](../desktop.md).
   `rustcode.headerButtons` (`{shown, known}`), so a button added in a later
   release shows by default. A saved layout keeps
   what it shows.
-- **Thread tabs** keep visited threads available in the current window.
-  Click another tab to switch or use its side panel button to read it beside
-  the current thread. Drag tabs or press Alt+Shift+Left/Right on a focused
-  tab to reorder them. Close a tab with its X or a middle click. Closing
-  leaves the thread in the sidebar. Press ⌘T or click + to search projects
-  and tools. Choose a project to start a thread, choose a tool to open it
-  alongside the conversation, or press Escape to return. Press ⌘⇧T to
-  restore a closed tab (Ctrl on Windows and Linux). Reopen closed
-  tab is also in the command palette. The window remembers up to 20 closed
-  tabs until reload.
-- **Split pane** (⌘\ or Ctrl+\) opens the side panel, then splits it
-  into two rows. Drag the divider or focus it and use the arrow keys to
-  resize. Double-click to reset. Use + in a row to add tools, drag a tab
-  onto another to move it, or close the last tab to remove the row.
-- **Settings** opens over the workspace with its own search and navigation
-  rail, even with the sidebar hidden. Click outside, press Esc or use the
-  X at the top right to return to the same draft. Small windows use all
-  available space.
-  Section headings sit above cards. The breadcrumb keeps scope and actions
-  available while scrolling. Chat width, light or dark mode and toast position
+- **Settings** takes the whole window: the shell (sidebar, chat, right
+  panel) stays mounted and laid out underneath, hidden and `inert`, so the
+  thread comes back exactly where it was (scroll, drafts, open rows). A
+  dedicated navigation rail on the left holds the search field and then the pages, under
+  short headings. The breadcrumb stays above the grouped cards while
+  scrolling. Close with the X above search, Esc or ⌘,. Chat width, light or dark mode and toast position
   have selectable previews. Search opens folded sections automatically.
   Pages open with the last engine answers and refresh behind them, with
   skeleton rows the first time; a row whose value differs from its default

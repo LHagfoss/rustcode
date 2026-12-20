@@ -340,13 +340,8 @@ export function useDictation(
 
 /** Over the composer's tray: the microphone is refused, and where to allow it. */
 export function MicrophoneNotice({ dictation }: { dictation: Dictation }) {
-  const notice = dictation.blocked
-    ? micBlockedNotice(dictation.blocked)
-    : dictation.state.kind === "error"
-      ? { text: dictation.state.message, canOpenSettings: false }
-      : null;
-  if (!notice) return null;
-  const { text, canOpenSettings } = notice;
+  if (!dictation.blocked) return null;
+  const { text, canOpenSettings } = micBlockedNotice(dictation.blocked);
   return (
     <div role="status" className="mx-3 mt-1 flex items-start gap-2 rounded-lg bg-fill-subtle px-3 py-2 rc-in">
       <MicOff size={14} className="mt-0.5 shrink-0 text-warning" aria-hidden />
@@ -367,7 +362,7 @@ export function MicrophoneNotice({ dictation }: { dictation: Dictation }) {
         <button
           type="button"
           aria-label="Dismiss the microphone notice"
-          onClick={dictation.blocked ? dictation.dismissBlocked : dictation.discard}
+          onClick={dictation.dismissBlocked}
           className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
         >
           <X size={12} strokeWidth={2.25} />
@@ -381,19 +376,8 @@ export function MicrophoneNotice({ dictation }: { dictation: Dictation }) {
 export function DictationButton({ dictation }: { dictation: Dictation }) {
   const { state, elapsed, hold } = dictation;
   const binding = shortcutHint("dictate");
-  if (!dictation.enabled && (state.kind === "idle" || state.kind === "error"))
-    return (
-      <Tooltip label="Set up voice input">
-        <button
-          type="button"
-          className="flex size-8 rc-icon-button"
-          aria-label="Set up voice input"
-          onClick={() => openSettings("voice")}
-        >
-          <MicOff size={16} />
-        </button>
-      </Tooltip>
-    );
+  // Off, there is no microphone; a recording already under way still shows until it ends.
+  if (!dictation.enabled && (state.kind === "idle" || state.kind === "error")) return null;
   if (state.kind === "recording" || state.kind === "starting") {
     return (
       <div className="flex items-center gap-1 rc-in" role="status" aria-live="polite">

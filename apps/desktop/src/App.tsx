@@ -32,7 +32,6 @@ import {
   useApp,
 } from "./state/store";
 import { installThreadHistory, navigateThreadHistory } from "./state/threadHistory";
-import { installThreadTabs } from "./state/threadTabs";
 import { startUpdateChecks, useUpdates } from "./state/updates";
 import { whenPrimaryWindow } from "./state/windowRole";
 import { useChatRecapWatch } from "./ui/ChatRecap";
@@ -288,7 +287,6 @@ export function App() {
   useTheme();
   useFocusReturn();
   useShortcuts();
-  useEffect(installThreadTabs, []);
   useChatRecapWatch();
   useCrashReportNotice();
   useEffect(() => restoreZoom(), []);

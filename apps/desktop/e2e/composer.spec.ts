@@ -108,9 +108,7 @@ test("keeps a queued screenshot and its edit across reloads", async ({ page }) =
   await send(page, "Keep working while I queue a screenshot");
   await composer(page).fill(text);
   await queueScreenshot(page);
-  const queued = page
-    .getByRole("region", { name: "Message queue" })
-    .getByRole("group", { name: /^Held message/ });
+  const queued = page.getByRole("group", { name: /^Held message/ });
   const image = queued.getByRole("img", { name: "screenshot.png" });
   await page.getByRole("button", { name: "Stop turn" }).click();
   await expect(image).toBeVisible();
@@ -175,9 +173,7 @@ test.describe("legacy queue", () => {
     const title = "Bump the bun lockfile";
     await expect(composer(page)).toBeVisible();
     await openThread(page, title);
-    const queued = page
-      .getByRole("region", { name: "Message queue" })
-      .getByRole("group", { name: /^Held message/ });
+    const queued = page.getByRole("group", { name: /^Held message/ });
     await expect(queued.getByText("A saved message")).toBeVisible();
     await queued.hover();
     await queued.getByRole("button", { name: "Edit in the composer" }).click();

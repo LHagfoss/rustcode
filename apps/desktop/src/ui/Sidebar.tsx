@@ -140,7 +140,7 @@ import { useProjectFolds } from "./useProjectFolds";
 const MIN = LIGHTS_INSET + 140;
 const MAX = 460;
 /** What the sidebar is wide before it is dragged, and what a double-click on its edge puts back. */
-const DEFAULT_WIDTH = 256;
+const DEFAULT_WIDTH = 288;
 
 const SHELF_ICONS: Record<ShelfId, typeof AlarmClock> = {
   working: CircleDashed,
@@ -1242,7 +1242,7 @@ export function Sidebar() {
               style={{ maskImage: fade, WebkitMaskImage: fade }}
             >
               <div className="relative flex min-h-full flex-col">
-                <GlideHighlight clip radius={SIDEBAR_ROW_RADIUS} currentFill="bg-fill" />
+                <GlideHighlight clip radius={SIDEBAR_ROW_RADIUS} currentFill="bg-accent/12" />
                 {scope.otherProjects && <ProjectScope />}
                 {listing && <ThreadRowsSkeleton compact={compact} />}
                 {search.results && (

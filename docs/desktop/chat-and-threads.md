@@ -236,13 +236,9 @@ Part of [docs/desktop.md](../desktop.md).
   Revoke drops it. Keys 1–9 still pick in the engine's order. A child thread's approval or question
   also appears at the foot of the transcript of the thread above it, under a
   header naming the child (a click opens it); answering there answers the
-  child through the same card, and it leaves both chats. The editor starts on
-  one line with attachment, voice and send controls. Use the branch or folder
-  below the editor to show or hide Thread info. The model and permissions
-  menus stay beside it. The microphone beside Send
-  opens voice setup when dictation is off. Recording errors stay visible
-  until dismissed or retried. Queued messages stay in a scrollable tray
-  above the composer and can be
+  child through the same card, and it leaves both chats. The composer is glass
+  (`--rc-composer-bg`: 80% of the raised surface, 88% on focus; blur 12px,
+  16px in dark), solid under Reduce transparency. Queued messages are rows above the composer that can be
   edited in place, moved up, sent now as a steer, or removed. Whether a message
   steers is the harness's `steering` record and the turn's state read by one
   rule (`state/queue.ts` `sendDecision`), the same one the composer's

@@ -169,8 +169,10 @@ export function WorkingRow({
           <span className="rc-shimmer">Working…</span>
         )}
       </span>
-      {time && done && <span className="-mx-1">{" for "}</span>}
-      {time && <span className="shrink-0 tabular">{time}</span>}
+      {time && done && <span className="sr-only">{" for "}</span>}
+      {time && (
+        <span className="shrink-0 rounded-xs bg-fill-subtle px-1.5 py-0.5 text-caption tabular">{time}</span>
+      )}
       {!!steps && (
         <ChevronDown
           size={13}
@@ -180,9 +182,14 @@ export function WorkingRow({
       )}
     </>
   );
-  const style = "flex h-8 w-full items-center gap-2 border-b border-separator text-callout text-fg-muted";
+  const style = "flex h-7 max-w-full items-center gap-2 text-body font-medium text-fg-muted";
   return steps ? (
-    <button type="button" className={cx(style, "hover:text-fg")} aria-expanded={expanded} onClick={onToggle}>
+    <button
+      type="button"
+      className={cx(style, "rounded-full hover:text-fg")}
+      aria-expanded={expanded}
+      onClick={onToggle}
+    >
       {content}
     </button>
   ) : (

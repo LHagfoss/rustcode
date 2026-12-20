@@ -23,10 +23,10 @@ describe("floating vs docked Thread info mode", () => {
     }
   });
 
-  test("closing the panel also hides the floating card", () => {
-    expect(isFloatingDetails(null, false, false)).toBe(false);
+  test("closed panel keeps the peeking floating card on wide windows", () => {
+    expect(isFloatingDetails(null, false, false)).toBe(true);
     expect(isDockedPanel(null, false, false)).toBe(false);
-    expect(isFloatingDetails(null, true, false)).toBe(false);
+    expect(isFloatingDetails(null, true, false)).toBe(true);
     expect(isDockedPanel(null, true, false)).toBe(false);
     expect(isFloatingDetails(null, false, true)).toBe(false);
   });

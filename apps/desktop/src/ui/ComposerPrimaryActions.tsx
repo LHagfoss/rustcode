@@ -6,10 +6,10 @@ const CARD_BOTTOM_PADDING = 8;
 const TOOLTIP_GAP = 8;
 const tooltipBelowCard = { side: "bottom", sideOffset: CARD_BOTTOM_PADDING + TOOLTIP_GAP } as const;
 
-const round = "flex size-8 shrink-0 items-center justify-center rounded-sm";
+const round = "flex size-8 shrink-0 items-center justify-center rounded-full";
 const sendCircle = cx(
   round,
-  "bg-fg text-bg enabled:hover:bg-fg/90 disabled:bg-sidebar disabled:text-fg-faint",
+  "bg-send text-send-fg enabled:hover:bg-send/90 disabled:bg-fill disabled:text-fg-faint",
 );
 
 export type PrimaryAction = "save" | "stop" | "queue" | "send";

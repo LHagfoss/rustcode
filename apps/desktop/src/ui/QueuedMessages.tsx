@@ -1,3 +1,10 @@
+// What waits at the end of a thread: the messages queued for it, drawn as the bubbles of the
+// messages already sent but on a dashed edge, and one quiet line for a turn the app will wake it
+// with. The dashed edge says it is waiting at rest; its state and what can be done with it appear
+// on hover or keyboard focus, as a sent message's do. A queue a stopped or failed turn left reads
+// Held at rest, with Resume under it. The composer edits a queued message in place (its pencil, or
+// ↑), so a row never opens a field of its own.
+
 import { memo } from "react";
 import { type Attachment, splicePastes } from "../state/compose";
 import {
@@ -117,7 +124,7 @@ const QueuedBubble = memo(function QueuedBubble({
       {attachments.length > 0 && <QueuedAttachments list={attachments} />}
       <div
         className={cx(
-          "max-w-full rounded-sm border border-border-strong bg-fill-subtle px-3 py-2 text-callout text-fg",
+          "max-w-[70%] rounded-bubble border border-border-strong border-dashed bg-message/40 px-4 py-2 text-fg",
           editing && "border-accent/50",
         )}
       >
@@ -167,8 +174,8 @@ export const LeavingQueuedRow = memo(function LeavingQueuedRow({ item }: { item:
 });
 
 /**
- * One queued message in the composer tray.
- * Under it its state, and on hover or focus what can be
+ * One queued message, at the end of the thread: right-aligned like a sent one, with a dashed edge
+ * instead of a fill so it reads as waiting. Under it its state, and on hover or focus what can be
  * done with it: send it into the running turn, edit it in the composer, move it, remove it.
  */
 export const QueuedMessageRow = memo(function QueuedMessageRow({
@@ -208,13 +215,23 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
   const send = sendDecision(item.extras, steering, turn);
   const why = send.action === "queue" ? QUEUE_REASON[send.reason] : "Stops this turn and sends this one";
   return (
-    <div className="group flex flex-col items-stretch" role="group" aria-label={label}>
+    <div className="group flex flex-col items-end" role="group" aria-label={label}>
       {/* A message another thread sent is that thread's, not the user's: it says whose it is, and
           it cannot be edited here. */}
       {from && <p className="mb-1 text-caption text-fg-faint">From “{from}”</p>}
       <QueuedBubble item={item} editing={editing} />
+      {/* Its state, and what can be done with it, in one reveal: hidden at rest (the dashed edge says
+          it waits) and in together on hover of the row or keyboard focus inside it. A held queue says
+          Held at rest, since that is why nothing runs; one being edited says so at rest too. A wake is
+          never a row (it is one quiet line), and a message another thread sent is not the user's to
+          edit. */}
       <div className="mt-1 flex h-[22px] items-center gap-1.5 text-caption text-fg-muted">
-        <span className="flex items-center gap-1">
+        <span
+          className={cx(
+            "flex items-center gap-1",
+            !held && !editing && !checking && !steeringRow && "rc-meta-reveal",
+          )}
+        >
           <Clock size={12} className="text-fg-faint" />
           {state}
         </span>

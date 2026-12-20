@@ -14,7 +14,7 @@ import { searchThreads } from "../state/store";
 import { startNewThreadFromContext } from "../state/threadOpen";
 import { FolderControls } from "./FolderControls";
 import { Clock, Search, SquarePen, X } from "./icons";
-import { MenuContent, menuItem, menuSeparator, noTextHelpers, Tooltip } from "./primitives";
+import { cx, MenuContent, menuItem, menuSeparator, noTextHelpers, Tooltip } from "./primitives";
 import { FilterMenu, SortMenu, TOOL_BUTTON } from "./SidebarToolbar";
 
 const SEARCH_DELAY_MS = 200;
@@ -76,7 +76,7 @@ export function SidebarSearch({
   const input = useRef<HTMLInputElement>(null);
   return (
     <div className="flex shrink-0 items-center gap-1 px-3 pb-2">
-      <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-sm bg-fill px-2 text-callout text-fg-muted focus-within:text-fg focus-within:bg-fill">
+      <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md bg-fill-subtle px-2 text-callout text-fg-muted focus-within:text-fg focus-within:bg-fill">
         <span className="flex size-5 shrink-0 items-center justify-center">
           <Search size={14} aria-hidden />
         </span>
@@ -158,7 +158,7 @@ export function SidebarSearch({
         <button
           type="button"
           aria-label="New thread"
-          className={TOOL_BUTTON}
+          className={cx(TOOL_BUTTON, "rounded-full bg-fg text-bg hover:bg-fg/90 hover:text-bg")}
           onClick={() => startNewThreadFromContext()}
         >
           <SquarePen size={18} />

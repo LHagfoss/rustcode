@@ -18,7 +18,6 @@ export function SidebarTitlebar({ mac, hidden }: { mac: boolean; hidden: boolean
           RustCode
         </span>
       )}
-      <div id="thread-history" />
       <div data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />
     </TitlebarRow>
   );

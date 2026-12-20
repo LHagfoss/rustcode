@@ -18,7 +18,7 @@ export function ThreadTitle({ thread, title }: { thread?: ThreadState; title: st
   const [draft, setDraft] = useState("");
   if (!session)
     return (
-      <h1 dir="auto" className="flex h-7 min-w-0 items-center px-2 font-medium text-callout text-fg">
+      <h1 dir="auto" className="flex h-7 min-w-0 items-center px-2 font-medium text-body text-fg">
         <span className="truncate">{title}</span>
       </h1>
     );
@@ -55,9 +55,9 @@ export function ThreadTitle({ thread, title }: { thread?: ThreadState; title: st
         <button
           type="button"
           aria-label={`Thread actions for ${title}`}
-          className="group flex h-7 min-w-0 items-center gap-0.5 rounded-sm px-1 text-left hover:bg-fill-subtle data-[state=open]:bg-fill-subtle"
+          className="group flex h-7 min-w-0 items-center gap-0.5 rounded-full px-2 text-left hover:bg-fill-subtle data-[state=open]:bg-fill-subtle"
         >
-          <h1 dir="auto" className="min-w-0 truncate font-medium text-callout text-fg">
+          <h1 dir="auto" className="min-w-0 truncate font-medium text-body text-fg">
             {title}
           </h1>
           <ChevronDown

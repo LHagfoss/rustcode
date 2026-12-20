@@ -498,7 +498,9 @@ export function ApprovalNotice({
       aria-label="Approval needed"
       className={cx(
         "elevated flex flex-col rc-in",
-        expanded || from ? "gap-2 rounded-md p-3" : "min-h-10 justify-center rounded-md px-3 py-1.5",
+        expanded || from
+          ? "gap-1.5 rounded-xl px-2 py-1.5"
+          : "min-h-8 justify-center rounded-xl px-2 py-1 sm:rounded-full sm:py-0.5",
         risk.level === "destructive" && "bg-danger/10",
       )}
     >

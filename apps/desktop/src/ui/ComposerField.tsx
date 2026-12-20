@@ -12,7 +12,8 @@ import type { RichFieldProps } from "./RichField";
 const LINE = 22.75;
 /** Padding inside the scroller, so it scrolls with the text. */
 const PAD = 6;
-const MIN_HEIGHT = Math.ceil(LINE + PAD * 2);
+/** Whole lines, so the first new line never moves the card. */
+const MIN_HEIGHT = Math.ceil(LINE * 2 + PAD * 2);
 const MAX_HEIGHT = 240;
 
 type Rich = React.ComponentType<RichFieldProps>;

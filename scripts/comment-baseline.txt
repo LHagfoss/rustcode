@@ -470,16 +470,16 @@
 85 apps/desktop/src/ui/ChatView.tsx
 11 apps/desktop/src/ui/CommandPalette.tsx
 5 apps/desktop/src/ui/Compare.tsx
-127 apps/desktop/src/ui/Composer.tsx
+147 apps/desktop/src/ui/Composer.tsx
 29 apps/desktop/src/ui/ComposerDrawer.tsx
-12 apps/desktop/src/ui/ComposerFooter.tsx
+23 apps/desktop/src/ui/ComposerFooter.tsx
 1 apps/desktop/src/ui/ComputerUseGroup.tsx
 9 apps/desktop/src/ui/ConnectRequests.tsx
 6 apps/desktop/src/ui/DelegatePresets.tsx
 6 apps/desktop/src/ui/DelegateStatus.tsx
 17 apps/desktop/src/ui/DelegateTree.tsx
 8 apps/desktop/src/ui/DiagnosticsPage.tsx
-15 apps/desktop/src/ui/Dictation.tsx
+16 apps/desktop/src/ui/Dictation.tsx
 5 apps/desktop/src/ui/DiffView.tsx
 37 apps/desktop/src/ui/DitherField.tsx
 13 apps/desktop/src/ui/EarlierAttempts.tsx
@@ -531,7 +531,7 @@
 20 apps/desktop/src/ui/ProjectPicker.tsx
 13 apps/desktop/src/ui/PullDiff.tsx
 20 apps/desktop/src/ui/PullRequests.tsx
-7 apps/desktop/src/ui/QueuedMessages.tsx
+18 apps/desktop/src/ui/QueuedMessages.tsx
 4 apps/desktop/src/ui/Recover.tsx
 16 apps/desktop/src/ui/RemoteAccessPage.tsx
 3 apps/desktop/src/ui/RemoteConnect.tsx
@@ -571,7 +571,7 @@
 6 apps/desktop/src/ui/Titlebar.tsx
 27 apps/desktop/src/ui/Toaster.tsx
 7 apps/desktop/src/ui/Transcript.test.ts
-98 apps/desktop/src/ui/Transcript.tsx
+106 apps/desktop/src/ui/Transcript.tsx
 9 apps/desktop/src/ui/TurnChanges.tsx
 27 apps/desktop/src/ui/TurnTrace.tsx
 4 apps/desktop/src/ui/Updates.tsx

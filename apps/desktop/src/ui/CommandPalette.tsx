@@ -48,7 +48,6 @@ import {
 import { isRunning, relativeAge } from "../state/thread";
 import { canNavigateThreadHistory, navigateThreadHistory } from "../state/threadHistory";
 import { createSkillWithAgent, startNewThreadFromContext, triageIssueWithAgent } from "../state/threadOpen";
-import { launchTab, restoreTab, splitPane, useTabs } from "../state/threadTabs";
 import {
   Check,
   ChevronRight,
@@ -292,32 +291,6 @@ export function baseActions(): PaletteAction[] {
         run: () => setView({ kind: "compare", fanOut: f.id }),
       }),
     ),
-    {
-      id: "new-thread-tab",
-      label: "New tab",
-      icon: Columns3,
-      keys: shortcutHint("new-thread-tab"),
-      run: launchTab,
-    },
-    {
-      id: "split-pane",
-      label: "Split pane",
-      icon: Columns3,
-      keys: shortcutHint("split-pane"),
-      run: splitPane,
-    },
-    ...(useTabs.getState().closed.length
-      ? [
-          {
-            id: "reopen-thread-tab",
-            label: "Reopen closed tab",
-            icon: ArrowLeft,
-            keys: shortcutHint("reopen-thread-tab"),
-            words: "restore thread",
-            run: restoreTab,
-          } satisfies PaletteAction,
-        ]
-      : []),
     ...(canNavigateThreadHistory(-1)
       ? [
           {
@@ -485,7 +458,8 @@ function groupOf(result: Result | undefined, q: string, sort: string, harnessNam
   if (!result) return "";
   if (result.kind === "theme") return "Themes";
   if (result.kind === "model") return `Models · ${harnessName}`;
-  if (result.kind === "thread") return q || sort !== "recent" ? "Threads" : "Recent threads";
+  if (result.kind === "thread")
+    return q || sort === "title" || sort === "activity" ? "Threads" : "Recent threads";
   return result.lead ? "Best matches" : (result.action.group ?? "Actions");
 }
 
@@ -639,7 +613,17 @@ export function CommandPalette() {
           open: s.id === selectedId,
         };
       });
-    if (!q) return [...threads, ...actions];
+    if (!q) {
+      const primary = ["new", "new-worktree", "switch-model", "switch-theme", "settings-general"];
+      const quick = primary.flatMap((id) => actions.filter((r) => r.action.id === id && !r.action.disabled));
+      const more = actions
+        .filter((r) => !quick.includes(r))
+        .map((r) => ({
+          ...r,
+          action: { ...r.action, group: r.action.group ?? "More actions" },
+        }));
+      return [...quick, ...threads, ...more];
+    }
 
     // Direct destinations are useful immediately. Keep keyword-only matches below threads.
     const destinations = [...actions.slice(0, 12), ...found];
@@ -754,9 +738,9 @@ export function CommandPalette() {
             setQuery("");
           }}
           style={{
-            background: "var(--rc-composer-bg)",
-            width: "min(576px, 100vw - 56px)",
-            maxHeight: "min(420px, 80vh, 100vh - 64px)",
+            background: "var(--rc-surface)",
+            width: "min(640px, 100vw - 32px)",
+            maxHeight: "min(34rem, 80vh, 100vh - 48px)",
           }}
           className="rc-command-palette elevated fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden"
           onKeyDown={(e) => {
@@ -779,14 +763,20 @@ export function CommandPalette() {
         >
           <Dialog.Title className="sr-only">Command palette</Dialog.Title>
           <Command
-            label="Search threads and actions"
+            label={
+              page === "themes"
+                ? "Filter themes"
+                : page === "models"
+                  ? "Filter models"
+                  : "Search threads and actions"
+            }
             shouldFilter={false}
             loop
             value={activeValue}
             onValueChange={setActiveValue}
             className="flex min-h-0 flex-col"
           >
-            <div className="flex h-13 shrink-0 items-center gap-3 border-b border-border px-5">
+            <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
               {page ? (
                 <>
                   <button
@@ -805,8 +795,8 @@ export function CommandPalette() {
                   </span>
                 </>
               ) : (
-                <span className="flex size-5 shrink-0 items-center justify-center text-accent">
-                  <Search size={18} />
+                <span className="flex size-5 shrink-0 items-center justify-center text-fg-muted">
+                  <Search size={16} />
                 </span>
               )}
               <Command.Input
@@ -818,17 +808,10 @@ export function CommandPalette() {
                     ? "Filter themes…"
                     : page === "models"
                       ? `Filter ${modelSublist.harnessName} models…`
-                      : "Search threads, settings, projects, or > for actions…"
-                }
-                aria-label={
-                  page === "themes"
-                    ? "Filter themes"
-                    : page === "models"
-                      ? "Filter models"
-                      : "Search threads and actions"
+                      : "Search threads, projects, and commands…"
                 }
                 {...noTextHelpers}
-                className="min-w-0 flex-1 bg-transparent text-title3 leading-6 outline-none placeholder:text-fg-faint"
+                className="min-w-0 flex-1 bg-transparent text-body leading-6 outline-none placeholder:text-fg-faint"
               />
               {searching && results.length > 0 && (
                 <span
@@ -845,6 +828,7 @@ export function CommandPalette() {
                   <FilterMenu filtering={scope === "project"} />
                 </div>
               )}
+              <Kbd>Esc</Kbd>
             </div>
             <Command.List
               aria-label="Results"
@@ -882,8 +866,8 @@ export function CommandPalette() {
                             data-disabled={disabled ? "true" : undefined}
                             onSelect={() => choose(r)}
                             className={cx(
-                              "relative flex w-full cursor-pointer items-center gap-3 rounded-menu-item px-3 text-left outline-none",
-                              r.kind === "thread" ? "min-h-11 py-1.5" : "min-h-9 py-2",
+                              "relative flex w-full cursor-pointer items-center gap-2 rounded-menu-item px-2 text-left outline-none",
+                              r.kind === "thread" ? "min-h-10 py-1" : "min-h-8 py-1",
                               disabled && "cursor-default opacity-45",
                             )}
                           >
@@ -891,19 +875,19 @@ export function CommandPalette() {
                               <SpringHighlight
                                 layoutId="palette-active-row"
                                 transition={SPRING_POINTER}
-                                className="rounded-menu-item bg-accent/12"
+                                className="rounded-menu-item bg-fill"
                               />
                             )}
                             {r.kind === "thread" ? (
                               <>
-                                <span className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-xs bg-fill">
+                                <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
                                   <MessageSquare
                                     size={16}
-                                    className={selected ? "text-accent" : "text-fg-muted"}
+                                    className={selected ? "text-fg" : "text-fg-muted"}
                                   />
                                 </span>
                                 <span className="relative z-10 min-w-0 flex-1">
-                                  <span className="block truncate text-body leading-5 text-fg">
+                                  <span className="block truncate text-callout leading-5 text-fg">
                                     {highlight(r.title, q)}
                                   </span>
                                   <span className="block truncate text-caption leading-4 text-fg-muted">
@@ -930,14 +914,11 @@ export function CommandPalette() {
                                     />
                                   </span>
                                 ) : (
-                                  <span className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-xs bg-fill">
-                                    <SunMoon
-                                      size={16}
-                                      className={selected ? "text-accent" : "text-fg-muted"}
-                                    />
+                                  <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
+                                    <SunMoon size={16} className={selected ? "text-fg" : "text-fg-muted"} />
                                   </span>
                                 )}
-                                <span className="relative z-10 min-w-0 flex-1 truncate text-body leading-5 text-fg">
+                                <span className="relative z-10 min-w-0 flex-1 truncate text-callout leading-5 text-fg">
                                   {highlight(r.theme.label, q)}
                                 </span>
                                 <span className="relative z-10 shrink-0 text-caption leading-5 text-fg-muted">
@@ -955,11 +936,11 @@ export function CommandPalette() {
                               </>
                             ) : r.kind === "model" ? (
                               <>
-                                <span className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-xs bg-fill">
-                                  <Cpu size={16} className={selected ? "text-accent" : "text-fg-muted"} />
+                                <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
+                                  <Cpu size={16} className={selected ? "text-fg" : "text-fg-muted"} />
                                 </span>
                                 <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
-                                  <span className="truncate text-body leading-5 text-fg">
+                                  <span className="truncate text-callout leading-5 text-fg">
                                     {highlight(r.model.label, q)}
                                   </span>
                                   {r.model.detail && (
@@ -974,14 +955,14 @@ export function CommandPalette() {
                               </>
                             ) : (
                               <>
-                                <span className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-xs bg-fill">
+                                <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
                                   <r.action.icon
                                     size={16}
-                                    className={selected ? "text-accent" : "text-fg-muted"}
+                                    className={selected ? "text-fg" : "text-fg-muted"}
                                   />
                                 </span>
                                 <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
-                                  <span className="truncate text-body leading-5 text-fg">
+                                  <span className="truncate text-callout leading-5 text-fg">
                                     {highlight(r.action.label, q)}
                                   </span>
                                   {r.action.id === "machines" && machinesStatus}
@@ -1019,24 +1000,25 @@ export function CommandPalette() {
                 </LayoutGroup>
               </MotionRoot>
             </Command.List>
-            <div className="flex h-10 shrink-0 items-center gap-4 border-t border-border px-5 text-caption leading-none text-fg-muted">
+            <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-2 text-caption leading-none text-fg-muted">
               <span className="inline-flex items-center gap-1.5 leading-none">
-                <Kbd>↑↓</Kbd> move
+                <Kbd>↑</Kbd>
+                <Kbd>↓</Kbd> Navigate
               </span>
               <span className="inline-flex items-center gap-1.5 leading-none">
-                <Kbd>⏎</Kbd> {page ? "select" : "open"}
+                <Kbd>Enter</Kbd> {page ? "Select" : "Open"}
               </span>
               {page ? (
                 <span className="inline-flex items-center gap-1.5 leading-none">
-                  <Kbd>⎋</Kbd> back
+                  <Kbd>Esc</Kbd> Back
                 </span>
               ) : (
                 <>
                   <span className="inline-flex items-center gap-1.5 leading-none">
-                    <Kbd>&gt;</Kbd> actions
+                    <Kbd>&gt;</Kbd> Actions
                   </span>
                   <span className="inline-flex items-center gap-1.5 leading-none">
-                    <Kbd>⇥</Kbd> all / project
+                    <Kbd>Tab</Kbd> Scope
                   </span>
                 </>
               )}

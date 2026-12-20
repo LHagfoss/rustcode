@@ -93,8 +93,6 @@ describe("shortcut bindings", () => {
     const defaults = Object.fromEntries(APP_COMMANDS.map((c) => [c.id, c.binding]));
     expect(defaults).toMatchObject({
       "new-thread": "mod+n",
-      "new-thread-tab": "mod+t",
-      "reopen-thread-tab": "mod+shift+t",
       "thread-folder": "mod+o",
       "default-folder": "mod+shift+o",
       "command-palette": "mod+k",

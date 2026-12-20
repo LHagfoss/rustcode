@@ -233,7 +233,7 @@ export const UserRow = memo(function UserRow({
         className={cx(
           // A card a step off the pane, not a fill that moves with the text colour. Messages sent
           // one after another soften the corners they share, so they read as one run.
-          "relative max-w-full selectable rounded-lg bg-message px-4 py-2 leading-chat",
+          "relative max-w-full selectable rounded-block bg-message px-4 py-3 leading-chat shadow-1",
           // A message after another softens its top-right corner; one before another softens its bottom-right.
           after && "rounded-tr-md",
           before && "rounded-br-md",
@@ -1253,12 +1253,14 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       aria-expanded={fold.open}
       onClick={() => onToggle(fold.key)}
       className={cx(
-        "group flex w-full items-center gap-1.5 pt-1 text-left text-callout leading-chat-sub text-fg-muted hover:text-fg aria-expanded:text-fg",
+        "group flex w-full items-center gap-1.5 pt-1 text-left text-callout leading-chat-sub text-fg-muted hover:text-fg aria-expanded:text-accent",
         rule && "after:ml-1 after:h-px after:flex-1 after:bg-border",
       )}
     >
       {fold.stopped && <SquareStop size={12} className="shrink-0" aria-hidden />}
-      <span className="shrink-0 py-1 font-medium tabular">{foldLabel(fold, formatDuration)}</span>
+      <span className="shrink-0 rounded-md bg-fill-subtle px-2 py-1 font-medium tabular">
+        {foldLabel(fold, formatDuration)}
+      </span>
       {fold.summary && <span className="min-w-0 truncate text-fg-muted">· {fold.summary}</span>}
       {!fold.answered && fold.time !== undefined && (
         <span className="shrink-0 text-caption text-fg-muted tabular">· {messageTime(fold.time)}</span>

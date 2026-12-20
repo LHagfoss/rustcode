@@ -76,9 +76,10 @@ test("Settings opens from the sidebar's foot and its X closes it", async ({ page
   const aside = sidebar(page);
   await aside.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("region", { name: "Settings" })).toBeVisible();
-  const dialog = page.getByRole("dialog", { name: "Settings" });
-  await expect(dialog.getByRole("button", { name: "Statistics" })).toBeVisible();
-  await dialog.getByRole("button", { name: "Close Settings", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings.getByRole("button", { name: "Statistics" })).toBeVisible();
+  expect(await settings.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
+  await settings.getByRole("button", { name: "Close Settings", exact: true }).click();
   await expect(aside.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
 });
 
@@ -190,51 +191,4 @@ test("the highlight follows the pointer and the open thread", async ({ page }) =
   await on(open, "Bump the bun lockfile");
   await page.mouse.move(900, 120);
   await expect(hover).toHaveAttribute("data-shown", "false");
-});
-
-test("thread tabs keep the current conversation when another tab closes and reopen it", async ({ page }) => {
-  await row(page, "Bump the bun lockfile").click();
-  const tabs = page.getByRole("navigation", { name: "Thread tabs" });
-  await page.getByRole("button", { name: "New thread tab" }).click();
-  await expect(tabs.getByText("New tab", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Start new thread", exact: true }).click();
-  await expect(tabs.getByText("New thread", { exact: true })).toBeVisible();
-  await tabs.getByRole("button", { name: "Close thread tab" }).click();
-  await expect(tabs.getByText("Bump the bun lockfile")).toHaveCount(0);
-  await page.getByRole("button", { name: "Reopen closed tab" }).click();
-  await expect(tabs.getByRole("heading", { name: "Bump the bun lockfile" })).toBeVisible();
-});
-
-test("reorders tabs and reads a second thread beside the selected one", async ({ page }) => {
-  await row(page, "Review agent screenshots").click();
-  await row(page, "Bump the bun lockfile").click();
-  const tabs = page.getByRole("navigation", { name: "Thread tabs" });
-  const items = tabs.locator("[data-thread]");
-  await expect(items.first()).toContainText("Review agent screenshots");
-  await items.first().dragTo(items.last());
-  await expect(items.first()).toContainText("Bump the bun lockfile");
-  await tabs.getByRole("button", { name: "Open thread beside current thread" }).click();
-  await expect(page.locator(".rc-peek")).toContainText("Review agent screenshots");
-  await expect(tabs.getByRole("heading")).toHaveText("Bump the bun lockfile");
-});
-
-test("launches a tool, splits the pane, and closes the split without losing the chat", async ({ page }) => {
-  await row(page, "Add the login form").click();
-  await page.keyboard.press("Meta+t");
-  const launcher = page.getByRole("region", { name: "New tab" });
-  await launcher.getByRole("button", { name: "Changes", exact: true }).click();
-  const panel = page.getByRole("complementary", { name: "Side panel" });
-  await expect(panel.getByRole("tab", { name: "Changes" })).toBeVisible();
-  await panel.getByRole("button", { name: "Split pane down" }).click();
-  const bottom = panel.getByRole("region", { name: "Lower pane" });
-  await expect(bottom.getByRole("tab", { name: "Thread info" })).toBeVisible();
-  await bottom.getByRole("button", { name: "Add tool tab" }).click();
-  await page.getByRole("menuitem", { name: "Issues", exact: true }).click();
-  await bottom.getByRole("tab", { name: "Issues" }).dragTo(panel.getByRole("tab", { name: "Changes" }));
-  await expect(
-    panel.getByRole("region", { name: "Tool pane" }).getByRole("tab", { name: "Issues" }),
-  ).toHaveAttribute("aria-selected", "true");
-  await bottom.getByRole("button", { name: "Close Thread info tab" }).click();
-  await expect(bottom).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Add the login form", level: 1 })).toBeVisible();
 });

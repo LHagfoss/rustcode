@@ -40,7 +40,6 @@ import {
 import { isRunning, type ThreadState } from "../state/thread";
 import { retryStalledFirstMessage, retryThread } from "../state/threadActions";
 import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
-import { useTabs } from "../state/threadTabs";
 import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
 import { isTriageDraft } from "../state/triage";
 import { failureHarness, turnErrorAdvice } from "../state/turnError";
@@ -66,10 +65,6 @@ import { Callout, cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { RollingNumber } from "./RollingNumber";
 import { useThreadStatus } from "./Status";
-
-const NewTabLauncher = lazy(() => import("./NewTabLauncher"));
-const ThreadTabs = lazy(() => import("./ThreadTabs").then((m) => ({ default: m.ThreadTabs })));
-
 import { ThreadTitle } from "./ThreadTitle";
 
 const loadTranscript = () => import("./Transcript");
@@ -84,7 +79,6 @@ const RightPanel = lazy(() => import("./RightPanel").then((m) => ({ default: m.R
 const FloatingThreadInfo = lazy(() =>
   import("./threadInfo/FloatingThreadInfo").then((m) => ({ default: m.FloatingThreadInfo })),
 );
-const ComposerQueue = lazy(() => import("./ComposerQueue").then((m) => ({ default: m.ComposerQueue })));
 const AttentionCard = lazy(() => import("./AttentionCards").then((m) => ({ default: m.AttentionCard })));
 const ResolvedApprovalBar = lazy(() =>
   import("./AttentionCards").then((m) => ({ default: m.ResolvedApprovalBar })),
@@ -164,7 +158,6 @@ function Header({
   // the chat, so its control is the rightmost one whatever order the user saved. Each one decides
   // whether this thread shows it. They stand on their own, without a shared pill behind them.
   const kept = [...shown.filter((id) => id !== "details"), ...shown.filter((id) => id === "details")];
-  const threadLabel = <ThreadTitle thread={pending ? undefined : thread} title={title} />;
   const right = kept.map((id) => {
     const Button = HEADER_BUTTONS[id].Button;
     return <Button key={id} thread={thread} />;
@@ -172,40 +165,42 @@ function Header({
   return (
     <MainHeader
       // Glass like every header; over a new thread's banner a lighter tint, so the picture shows.
-      className={cx("rc-pane-header", overBanner && "rc-frost")}
+      className={overBanner ? "rc-frost" : undefined}
       title={
         <>
-          <Suspense fallback={threadLabel}>
-            <ThreadTabs>
-              {cwd && (
-                // The app's own project picker (ui/ProjectPicker.tsx), the same panel as the folder
-                // button under the composer: it moves this thread to another project, or picks where
-                // a new one starts. ⌘O still opens the system's folder dialog.
-                <ProjectPicker
-                  thread={pending ? undefined : thread}
-                  cwd={cwd}
-                  host={thread ? machineHost : newThreadHost}
-                  side="bottom"
-                  align="start"
-                  tooltip={
-                    moveBlocked
-                      ? `${displayPath(cwd)} · ${moveBlocked}`
-                      : `${displayPath(cwd)} · change project (${folderKey})`
-                  }
-                  trigger={
-                    <button
-                      type="button"
-                      aria-label={`Project: ${project}`}
-                      className="flex size-6 shrink-0 items-center justify-center rounded-full text-body text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle data-[state=open]:text-fg"
-                    >
-                      <ProjectMark name={project} />
-                    </button>
-                  }
-                />
-              )}
-              {threadLabel}
-            </ThreadTabs>
-          </Suspense>
+          {cwd && (
+            // The app's own project picker (ui/ProjectPicker.tsx), the same panel as the folder
+            // button under the composer: it moves this thread to another project, or picks where
+            // a new one starts. ⌘O still opens the system's folder dialog.
+            <ProjectPicker
+              thread={pending ? undefined : thread}
+              cwd={cwd}
+              host={thread ? machineHost : newThreadHost}
+              side="bottom"
+              align="start"
+              tooltip={
+                moveBlocked
+                  ? `${displayPath(cwd)} · ${moveBlocked}`
+                  : `${displayPath(cwd)} · change project (${folderKey})`
+              }
+              trigger={
+                <button
+                  type="button"
+                  aria-label={`Project: ${project}`}
+                  className="flex h-7 min-w-0 max-w-[min(35%,220px)] items-center gap-2 rounded-full px-2 text-body text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle data-[state=open]:text-fg"
+                >
+                  <ProjectMark name={project} />
+                  <span className="min-w-0 truncate">{project}</span>
+                </button>
+              }
+            />
+          )}
+          {cwd && (
+            <span aria-hidden className="shrink-0 text-body text-fg-faint">
+              /
+            </span>
+          )}
+          <ThreadTitle thread={pending ? undefined : thread} title={title} />
           {/* A fork, a side chat or a delegate links back to the thread it came from. */}
           {thread && <OriginChip threadId={thread.id} />}
           {/* A paired device is attached, or the thread is shared with them (RemoteAccessPage.tsx). */}
@@ -511,7 +506,7 @@ function NewThreadHeading({ project, banner }: { project: string | null; banner:
     return (
       <div
         className={cx(
-          "relative isolate flex min-w-0 max-w-full flex-col items-start gap-1 px-1 pb-4 text-left",
+          "relative isolate flex min-w-0 max-w-full flex-col items-center gap-1 px-4 pb-3 text-center",
           banner && "rc-heading-over-image",
         )}
       >
@@ -533,7 +528,7 @@ function NewThreadHeading({ project, banner }: { project: string | null; banner:
   return (
     <div
       className={cx(
-        "relative isolate flex min-w-0 max-w-full flex-col items-start gap-1 px-1 pb-4 text-left",
+        "relative isolate flex min-w-0 max-w-full flex-col items-center gap-1 px-4 pb-3 text-center",
         banner && "rc-heading-over-image",
       )}
     >
@@ -694,7 +689,6 @@ export function ChatView() {
   // carry the cap alone) and `rc-lane-inset` here, so the field's edges and a message's edges are
   // one line at every width, with the right panel's card open or not (index.css).
   // The new-thread screen always has the picture; an open thread has it when Settings says so.
-  const launcher = useTabs((s) => s.launcher);
   const showsBanner = !!banner.name && (isNew || banner.inThreads);
   const veil = showsBanner ? darkenOverlay(banner.darken) : null;
 
@@ -744,12 +738,7 @@ export function ChatView() {
         The right panel draws as a card of its own beside this one (ui/RightPanel.tsx), so the
         column keeps its card's whole width. The header floats above it, over the row.
       */}
-      {launcher && (
-        <Suspense fallback={null}>
-          <NewTabLauncher />
-        </Suspense>
-      )}
-      <div inert={launcher} className={cx("relative flex min-h-0 min-w-0 flex-1", launcher && "invisible")}>
+      <div className="relative flex min-h-0 min-w-0 flex-1">
         <div
           data-info-beside={(infoBeside && showsInfo) || undefined}
           className="rc-chat-column relative flex min-h-0 min-w-0 flex-1 flex-col"
@@ -789,7 +778,7 @@ export function ChatView() {
             // ease its `right` with the rest of the lane.
             style={isNew ? { bottom: `max(16px, calc(50% - ${Math.round(stackHeight / 2)}px))` } : undefined}
             className={cx(
-              "rc-lane-inset rc-lane-stack absolute bottom-4 mx-auto flex flex-col gap-2",
+              "rc-lane-inset rc-lane-stack absolute bottom-6 mx-auto flex flex-col gap-2",
               // An empty thread's cards are a dashboard, not a lane: they take the wider measure
               // (up to 1100px) while the field and everything over it keep the chat's own.
               isNew ? "max-w-[1100px]" : "max-w-[var(--rc-chat-content-max-width)]",
@@ -848,13 +837,6 @@ export function ChatView() {
                 <LaneItem over>
                   <Suspense fallback={null}>
                     <ReportPanel text={report.text} />
-                  </Suspense>
-                </LaneItem>
-              )}
-              {thread && !showsPending && (thread.queue.length > 0 || !!thread.departing?.length) && (
-                <LaneItem over>
-                  <Suspense fallback={null}>
-                    <ComposerQueue key={thread.id} thread={thread} />
                   </Suspense>
                 </LaneItem>
               )}

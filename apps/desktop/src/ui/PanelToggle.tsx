@@ -26,7 +26,7 @@ export function PanelToggle() {
   const open = useApp((s) => !infoCollapsed(s, !wide) && isDockedPanel(s.panel, s.detailsDocked, !wide));
   const key = useShortcutHint("toggle-panel");
   return (
-    <Tooltip label={open ? `Close side panel (${key})` : `Expand thread info (${key})`} side="bottom">
+    <Tooltip label={open ? `Collapse to compact card (${key})` : `Expand thread info (${key})`} side="bottom">
       <button
         type="button"
         aria-label={PANEL_TOGGLE_LABEL}

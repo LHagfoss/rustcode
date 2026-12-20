@@ -33,7 +33,7 @@ import {
 } from "../state/store";
 import { TOAST_POSITIONS, useToastPosition } from "../state/toastPosition";
 import { DiscordPresenceCard } from "./DiscordPresenceCard";
-import { AlarmClock, Laptop, Layers, MessageSquare, RefreshCw } from "./icons";
+import { AlarmClock, Folder, Laptop, Layers, MessageSquare, RefreshCw } from "./icons";
 import { Bell } from "./iconsExtra";
 import { Switch } from "./primitives";
 import { SchemeWarning } from "./SchemeWarning";
@@ -296,6 +296,20 @@ export function GeneralPage() {
             ),
           },
           {
+            title: "New threads",
+            icon: Folder,
+            headed: true,
+            content: (
+              <Group title="New threads">
+                <Row title="Default project folder" status={defaultCwd || "None chosen"}>
+                  <Action onClick={() => void pickFolder(defaultCwd).then((p) => p && setDefaultCwd(p))}>
+                    {defaultCwd ? "Change folder" : "Choose folder"}
+                  </Action>
+                </Row>
+              </Group>
+            ),
+          },
+          {
             title: "In-app notices",
             icon: Bell,
             preview: TOAST_POSITIONS.find((item) => item.id === position)?.label,
@@ -488,13 +502,6 @@ export function GeneralPage() {
           },
         ]}
       />
-      <Group title="New threads">
-        <Row title="Default project folder" status={defaultCwd || "None chosen"}>
-          <Action onClick={() => void pickFolder(defaultCwd).then((p) => p && setDefaultCwd(p))}>
-            {defaultCwd ? "Change folder" : "Choose folder"}
-          </Action>
-        </Row>
-      </Group>
     </>
   );
 }

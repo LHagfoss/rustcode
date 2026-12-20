@@ -233,32 +233,8 @@
   border-radius: 8px;
   box-shadow: inset 0 0 0 1px var(--rc-border);
 }
-.rc-settings-layer {
-  background: color-mix(in srgb, var(--rc-sidebar) 68%, transparent);
-  padding: clamp(8px, 5vh, 60px) clamp(8px, 4vw, 72px);
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-}
-.rc-settings-window {
-  width: min(100%, 1200px);
-  height: min(100%, 880px);
-  border-radius: var(--rc-radius-xl);
-  box-shadow:
-    0 0 0 1px var(--rc-border-strong),
-    0 20px 72px -16px var(--rc-shadow-color);
-}
 .rc-settings-rail {
   width: clamp(194px, 23vw, 232px);
   background: color-mix(in srgb, var(--rc-sidebar) 50%, var(--rc-bg));
   border-right: 1px solid var(--rc-separator);
-}
-@media (max-width: 760px), (max-height: 540px) {
-  .rc-settings-layer {
-    padding: 0;
-  }
-  .rc-settings-window {
-    border-radius: 0;
-  }
-}
-:root:is([data-platform="windows"], [data-platform="mac"]) .rc-settings-layer {
-  padding-top: max(52px, 5vh);
 }
