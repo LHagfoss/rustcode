@@ -591,7 +591,7 @@
 2 apps/desktop/src/ui/machineMentions.tsx
 3 apps/desktop/src/ui/overview.test.ts
 11 apps/desktop/src/ui/overview.ts
-6 apps/desktop/src/ui/paletteActions.test.ts
+5 apps/desktop/src/ui/paletteActions.test.ts
 8 apps/desktop/src/ui/paletteActions.ts
 6 apps/desktop/src/ui/paletteSearch.ts
 4 apps/desktop/src/ui/primitives.test.tsx

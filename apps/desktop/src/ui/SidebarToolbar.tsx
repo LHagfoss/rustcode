@@ -11,6 +11,7 @@ import {
   useSidebarSort,
 } from "../state/sidebarPrefs";
 import { toast, useApp } from "../state/store";
+import { importRepositoryFolders } from "../state/threadFolders";
 import { ArrowDownUp, Check, ListFilter, X } from "./icons";
 import { cx, MenuContent, menuItem, menuLabel, menuSeparator, Tooltip } from "./primitives";
 
@@ -81,7 +82,6 @@ export function SortMenu() {
 export function FilterMenu({ filtering }: { filtering: boolean }) {
   const projectCwd = useApp((s) => s.projectCwd);
   const [onlyProject, setOnlyProject] = usePref(PREF.onlyProject, false);
-  const [byProject, setByProject] = usePref(PREF.groupByProject, false);
   const [working, setWorking] = usePref(PREF.workingSection, true);
   const [density, setDensity] = useSidebarDensity();
   const [, setToolbar] = usePref(PREF.toolbar, true);
@@ -113,15 +113,14 @@ export function FilterMenu({ filtering }: { filtering: boolean }) {
           </span>
           {check(onlyProject)}
         </DropdownMenu.CheckboxItem>
-        <DropdownMenu.CheckboxItem
+        <DropdownMenu.Item
           className={menuItem}
-          checked={byProject}
-          onCheckedChange={(on) => setByProject(on === true)}
-          onSelect={(e) => e.preventDefault()}
+          onSelect={() => {
+            importRepositoryFolders(useApp.getState().sessions);
+          }}
         >
-          Group by project
-          {check(byProject)}
-        </DropdownMenu.CheckboxItem>
+          Create folders from repositories
+        </DropdownMenu.Item>
         <DropdownMenu.CheckboxItem
           className={menuItem}
           checked={working}

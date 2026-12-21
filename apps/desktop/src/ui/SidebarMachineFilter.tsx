@@ -1,11 +1,11 @@
 import { DropdownMenu } from "radix-ui";
 import { machineName, useMachines } from "../state/machines";
-import { useShownThreads } from "../state/sidebarHidden";
+import { folderKeyOf, hideFolderHere, useShownThreads } from "../state/sidebarHidden";
 import { PREF, usePref } from "../state/sidebarPrefs";
 import { useApp } from "../state/store";
 import { showMachineHere } from "../state/threadVisibility";
-import { Check } from "./icons";
-import { menuItem, menuLabel, menuSeparator } from "./primitives";
+import { Check, ChevronRight } from "./icons";
+import { menuItem, menuLabel, menuSeparator, menuSurface } from "./primitives";
 
 const NONE: string[] = [];
 
@@ -16,6 +16,10 @@ export default function HiddenThreadItems() {
   const sessions = useApp((s) => s.sessions);
   const hidden = sessions.length - useShownThreads(sessions).length;
   const [showHidden, setShowHidden] = usePref(PREF.showHidden, false);
+  const [hiddenFolders] = usePref<string[]>(PREF.hiddenFolders, NONE);
+  const repositories = [...new Set([...hiddenFolders, ...sessions.map(folderKeyOf)])]
+    .filter((key) => key.startsWith("name:") || hiddenFolders.includes(key))
+    .sort();
   const [hiddenMachines] = usePref<string[]>(PREF.hiddenMachines, NONE);
   const machines = useMachines((s) => s.machines);
   const failed = useMachines((s) => s.listFailed);
@@ -33,6 +37,34 @@ export default function HiddenThreadItems() {
         Show hidden on this computer{hidden ? ` (${hidden})` : ""}
         {mark(showHidden)}
       </DropdownMenu.CheckboxItem>
+      {repositories.length > 0 && (
+        <DropdownMenu.Sub>
+          <DropdownMenu.SubTrigger className={menuItem}>
+            Repository visibility
+            <ChevronRight size={12} className="ms-auto text-fg-muted" />
+          </DropdownMenu.SubTrigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.SubContent className={menuSurface} sideOffset={4}>
+              {repositories.map((key) => {
+                const label = key === "no-folder:" ? "No folder" : key.slice(5);
+                const visible = !hiddenFolders.includes(key);
+                return (
+                  <DropdownMenu.CheckboxItem
+                    key={key}
+                    className={menuItem}
+                    checked={visible}
+                    onCheckedChange={(on) => hideFolderHere(key, label, on !== true)}
+                    onSelect={(e) => e.preventDefault()}
+                  >
+                    <span className="max-w-56 truncate">{label}</span>
+                    {mark(visible)}
+                  </DropdownMenu.CheckboxItem>
+                );
+              })}
+            </DropdownMenu.SubContent>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Sub>
+      )}
       {machines.length > 0 && (
         <>
           <DropdownMenu.Separator className={menuSeparator} />

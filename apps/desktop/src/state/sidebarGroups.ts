@@ -1,4 +1,4 @@
-// The sidebar's project folders, for the "Group by project" pref. The list is one flat list of
+// Repository choices for sidebar folders and workspace moves. The list is one flat list of
 // every computer's threads (docs/desktop.md › Several machines); matching folder names share a group.
 
 import type { SessionSummary } from "../acp/types";

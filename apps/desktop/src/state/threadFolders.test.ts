@@ -7,7 +7,7 @@ import {
   groupSections,
   moveGroup,
   projectFoldersForThreads,
-  projectRows,
+  repositoryFolders,
 } from "./threadFolders";
 
 test("custom filing keeps workspaces intact and unfiles members when their folder goes away", () => {
@@ -78,7 +78,7 @@ test("a folder can be dragged between loose threads in manual order", () => {
   ]);
 });
 
-test("manual groups, project worktrees and loose threads share one list without duplicates", () => {
+test("repository import preserves manual moves and loose threads across repeated imports", () => {
   const items = [
     { id: "grouped", cwd: "/repo" },
     { id: "project", cwd: "/checkout", worktree: { repo: "/repo" } },
@@ -90,13 +90,35 @@ test("manual groups, project worktrees and loose threads share one list without 
     { key: "folder-a", label: "Research", ids: ["grouped", "other"] },
     { key: "unassigned", label: "Unassigned", ids: ["loose", "project"], looseIds: ["loose"] },
   ];
+  const migrated = repositoryFolders(folders, items);
+  expect(migrated).toHaveLength(3);
+  expect(migrated[0]).toEqual(folders[0]!);
+  expect(migrated[1]?.ids).toEqual(["loose"]);
+  expect(migrated[2]).toMatchObject({ label: "repo", defaultCwd: "/repo", ids: ["project"] });
+  expect(repositoryFolders(migrated, items)).toEqual(migrated);
+  const remote = { id: "remote", cwd: "/other/repo", host: "remote" } as SessionSummary;
+  const effective = projectFoldersForThreads(migrated, [remote]);
+  expect(effective[2]?.ids).toEqual(["remote", "project"]);
   for (const manual of [true, false]) {
-    const rows = groupSections(folders, items, [], manual);
-    const { groups, projects, loose } = projectRows(rows.active, folders);
-    expect(groups.flatMap((g) => g.items.map((t) => t.id))).toEqual(["grouped", "other"]);
-    expect(projects.map((p) => [p.project, p.items.map((t) => t.id)])).toEqual([["/repo", ["project"]]]);
-    expect(loose.items.map((t) => t.id).sort()).toEqual(["loose", "none"]);
+    const rows = groupSections(migrated, items, [], manual);
+    expect(rows.active.flatMap((g) => g.items.map((t) => t.id)).sort()).toEqual(
+      items.map((t) => t.id).sort(),
+    );
   }
+});
+
+test("repository import reuses matching folders and disambiguates a conflicting default", () => {
+  const existing = [
+    { key: "a", label: "App", defaultCwd: "/else", ids: [] },
+    { key: "b", label: "Docs", ids: [] },
+  ];
+  const items = [
+    { id: "x", cwd: "/app" },
+    { id: "y", cwd: "/docs" },
+  ] as SessionSummary[];
+  const result = repositoryFolders(existing, items);
+  expect(result[1]?.ids).toEqual(["y"]);
+  expect(result[2]).toMatchObject({ label: "app (2)", ids: ["x"] });
 });
 
 test("unfiled rows follow their repository while explicit moves and loose rows win", () => {

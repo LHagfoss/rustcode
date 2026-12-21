@@ -5,7 +5,7 @@ import { create } from "zustand";
 import { pickFolder } from "../lib/native";
 import type { ProjectGroup } from "../state/sidebarGroups";
 import { setPinned, useApp } from "../state/store";
-import { changeFolder, isProjectKey, readFolders, saveFolders, useFolders } from "../state/threadFolders";
+import { changeFolder, readFolders, saveFolders, useFolders } from "../state/threadFolders";
 import { AlarmClock, CircleCheck, CornerUpLeft, Ellipsis, FolderPlus, Pencil, Pin, PinOff } from "./icons";
 import { MenuContent, menuItem, Tooltip } from "./primitives";
 import { ThreadsHeading } from "./SidebarTitlebar";
@@ -34,10 +34,10 @@ export function FolderControls({ group }: { group?: ProjectGroup }) {
   const pinned = useApp((s) => group?.items.some((t) => s.pinned.includes(t.id)));
   if (!group)
     return (
-      <Tooltip label="New group">
+      <Tooltip label="New folder">
         <button
           type="button"
-          aria-label="New group"
+          aria-label="New folder"
           className={TOOL_BUTTON}
           onClick={() => openGroupEditor([])}
         >
@@ -46,12 +46,14 @@ export function FolderControls({ group }: { group?: ProjectGroup }) {
       </Tooltip>
     );
   function setDefault(defaultCwd?: string) {
-    saveFolders(readFolders().map((f) => (f.key === group?.key ? { ...f, defaultCwd } : f)));
+    saveFolders(
+      readFolders().map((f) => (f.key === group?.key ? { ...f, defaultCwd, repositoryName: undefined } : f)),
+    );
   }
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
-        <button type="button" aria-label={`Group actions for ${group.label}`} className={TOOL_BUTTON}>
+        <button type="button" aria-label={`Folder actions for ${group.label}`} className={TOOL_BUTTON}>
           <Ellipsis size={16} />
         </button>
       </DropdownMenu.Trigger>
@@ -87,28 +89,26 @@ export function FolderControls({ group }: { group?: ProjectGroup }) {
             }}
           >
             {pinned ? <PinOff size={14} /> : <Pin size={14} />}
-            {pinned ? "Unpin group" : "Pin group"}
+            {pinned ? "Unpin folder" : "Pin folder"}
           </DropdownMenu.Item>
         )}
         <DropdownMenu.Item className={menuItem} onSelect={() => openGroupEditor([], group)}>
           <Pencil size={14} />
-          Rename group…
+          Rename folder…
         </DropdownMenu.Item>
         <DropdownMenu.Item className={menuItem} onSelect={() => changeFolder("delete", group.label)}>
-          {group.items.length ? "Ungroup threads" : "Delete group"}
+          Delete folder
         </DropdownMenu.Item>
       </MenuContent>
     </DropdownMenu.Root>
   );
 }
 
-export function FolderHeading({ manual, previous }: { manual: boolean; previous?: string }) {
-  if (previous && previous !== "unassigned" && (manual || isProjectKey(previous))) return null;
+export function FolderHeading({ previous }: { previous?: string }) {
+  if (previous && previous !== "unassigned") return null;
   return (
     <div className={previous ? "mt-2 border-border border-t pt-1" : undefined}>
-      <div className="flex min-h-8 items-center px-2 font-medium text-fg-muted text-sub">
-        {manual ? "Folders" : "Projects"}
-      </div>
+      <div className="flex min-h-8 items-center px-2 font-medium text-fg-muted text-sub">Folders</div>
     </div>
   );
 }
@@ -185,9 +185,9 @@ export function ThreadDropActions({
           {pinLabel}
         </div>
         {(active || pinned) && (
-          <div data-project-id="drop-new-folder" data-drop-label="New group" className={target}>
+          <div data-project-id="drop-new-folder" data-drop-label="New folder" className={target}>
             <FolderPlus size={14} />
-            New group
+            New folder
           </div>
         )}
         {home !== "settled" && home !== "snoozed" && (

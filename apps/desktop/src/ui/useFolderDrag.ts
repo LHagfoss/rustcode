@@ -13,7 +13,6 @@ import {
   dropInGroup,
   fileThreads,
   folderOrderKey,
-  isProjectKey,
   moveGroup,
   readFolders,
   saveFolders,
@@ -35,7 +34,6 @@ export function useFolderDrag(
   homes: Map<string, DragHome>,
   searched: boolean,
   sections: { id: string; projects?: ProjectGroup[] }[],
-  mode: "projects" | "folders" | "flat",
   layout: SidebarOrder,
 ) {
   const [sort] = useSidebarSort();
@@ -87,24 +85,18 @@ export function useFolderDrag(
     handleSelector: "[data-project-handle]",
     homeOf: (key) => {
       const section = sections.find((s) => s.projects?.some((p) => p.key === key));
-      const project = isProjectKey(key);
       const ids =
-        section?.projects
-          ?.filter((p) => project === isProjectKey(p.key) && !(mode === "projects" && p.key === "unassigned"))
-          .flatMap((p) =>
-            p.key === "unassigned"
-              ? p.items.map((t) => `row:${t.id}`)
-              : p.key === "loose-pinned"
-                ? []
-                : [p.key],
-          ) ?? [];
-      return { key: "projects", ids, fixed: !project && section?.id === "threads" && sort !== "manual" };
+        section?.projects?.flatMap((p) =>
+          p.key === "unassigned"
+            ? p.items.map((t) => `row:${t.id}`)
+            : p.key === "loose-pinned"
+              ? []
+              : [p.key],
+        ) ?? [];
+      return { key: "projects", ids, fixed: section?.id === "threads" && sort !== "manual" };
     },
     enabled: !searched,
-    drop: (home, id, index) =>
-      !isProjectKey(id)
-        ? saveFolders(moveGroup(readFolders(), home.ids, id, index))
-        : setSectionOrder(home.key, reorder(layout[home.key] ?? [], home.ids, id, index)),
+    drop: (home, id, index) => saveFolders(moveGroup(readFolders(), home.ids, id, index)),
   });
   return { orderRows, drag, projectDrag };
 }

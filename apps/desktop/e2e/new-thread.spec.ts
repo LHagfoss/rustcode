@@ -73,11 +73,13 @@ test("keeps an open thread's composer to its card and its details in Thread info
   await expect(info).toBeVisible();
 });
 
-test("collapses the open thread's project and keeps its place in the sidebar", async ({ page }) => {
+test("collapses the open thread's folder and keeps its place in the sidebar", async ({ page }) => {
   await page.getByRole("button", { name: "Filter threads" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Group by project" }).click();
+  await page.getByRole("menuitem", { name: "Create folders from repositories" }).click();
   await page.keyboard.press("Escape");
-  const project = page.locator('[data-project-id="name:rustcode"]');
+  const project = page
+    .locator('[data-project-id^="folder-"]')
+    .filter({ has: page.locator("[data-project-handle]").filter({ hasText: "rustcode" }) });
   const folder = project.locator("[data-project-handle]");
   const title = "Give the settings panel a search field";
   const thread = project.getByRole("button", { name: new RegExp(`^${title}`) });
@@ -100,7 +102,7 @@ test("project folders stay collapsible after drag, interrupted press, and rapid 
   page,
 }) => {
   await page.getByRole("button", { name: "Filter threads" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Group by project" }).click();
+  await page.getByRole("menuitem", { name: "Create folders from repositories" }).click();
   await page.keyboard.press("Escape");
 
   const projects = page.locator("[data-project-id]");

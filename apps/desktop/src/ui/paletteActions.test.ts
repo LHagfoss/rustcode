@@ -6,6 +6,7 @@ import { PREF, readPref, writePref } from "../state/sidebarPrefs";
 import { shelfKey } from "../state/sidebarRows";
 import { shortcutHint, useApp } from "../state/store";
 import { emptyThread } from "../state/thread";
+import { readFolders, saveFolders } from "../state/threadFolders";
 import { baseActions } from "./CommandPalette";
 import {
   beginContentSearch,
@@ -206,16 +207,19 @@ describe("the actions the sidebar's buttons and filter left for ⌘K", () => {
     expect(actions.some((a) => a.id === "unsnooze")).toBe(true);
   });
 
-  test("group by project and the Working section toggle the sidebar's stored options", () => {
-    sidebarActions()
-      .find((a) => a.id === "sidebar-group")
-      ?.run();
-    expect(readPref(PREF.groupByProject, false)).toBe(true);
-    // The Working section stays available while grouped: it draws above the folders.
+  test("importing repository folders leaves Working independent", () => {
+    const original = readFolders();
+    try {
+      useApp.setState({ sessions: [thread({ id: "imported", cwd: "/demo" })] });
+      sidebarActions()
+        .find((a) => a.id === "sidebar-group")
+        ?.run();
+      expect(readFolders().some((f) => f.label === "demo" && f.ids.includes("imported"))).toBe(true);
+      expect(readPref(PREF.groupByProject, false)).toBe(false);
+    } finally {
+      saveFolders(original);
+    }
     expect(sidebarActions().find((a) => a.id === "sidebar-working")?.disabled).toBeUndefined();
-    sidebarActions()
-      .find((a) => a.id === "sidebar-group")
-      ?.run();
     sidebarActions()
       .find((a) => a.id === "sidebar-working")
       ?.run();
