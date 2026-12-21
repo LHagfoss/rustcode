@@ -1106,7 +1106,7 @@
 21 rustcode/tui/src/runtime/transcript.rs
 6 rustcode/tui/src/terminal_probe.rs
 32 rustcode/tui/src/ui/assistant_render.rs
-24 rustcode/tui/src/ui/categorical.rs
+23 rustcode/tui/src/ui/categorical.rs
 63 rustcode/tui/src/ui/composer_render.rs
 2 rustcode/tui/src/ui/composer_selection.rs
 2 rustcode/tui/src/ui/context_usage.rs

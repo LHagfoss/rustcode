@@ -28,7 +28,36 @@ The active theme is `theme` in the config (`/theme`, `rc theme set`,
 `rustcode`, `catppuccin-mocha`, `default`, `rain`, `cozy-rain`, `light`,
 `nord`, `dracula`, `tokyo-night`, `sky`.
 
-## Format
+## Generate a palette
+
+Save a file like this in the directory printed by `rc theme path`. Run
+`rc theme validate ink` and select **ink** in Appearance or with `rc theme set ink`.
+
+```toml
+name = "ink"
+
+[palette]
+bg = "#000000"
+accent = "#346bf1"
+contrast = 4.5
+```
+
+Only `bg` and `accent` are required in `[palette]`. Both accept hex or RGB
+arrays. RustCode generates the terminal and desktop colours in OKLCH,
+reducing chroma where necessary to fit sRGB. It chooses light or dark text
+from the background and checks contrast after conversion to 8-bit RGB.
+
+`contrast` is an optional foreground contrast target from 4.5 to 7, default
+4.5. Body text always aims for 7. When the target is impossible, the
+generator uses the higher-contrast choice of black and white. It adjusts
+the accent for use as text and chooses a separate label colour for buttons.
+
+Explicit terminal keys above `[palette]` and colours in `[desktop]` override
+generated values. Check contrast again after overrides. Copies made with
+`rc theme new` contain the resolved colours. Files without `[palette]`
+keep the derivation rules below.
+
+## Full format
 
 ```toml
 name = "mine"                      # lowercase letters, digits, - and _

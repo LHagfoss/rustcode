@@ -8,6 +8,8 @@
 //! live in `<config>/themes/*.toml`, project themes in `.rustcode/themes/`.
 
 pub mod cli;
+pub mod color;
+mod palette;
 pub(crate) mod watch;
 
 use serde::{Deserialize, Serialize};
@@ -351,15 +353,7 @@ fn mix(a: Rgb, b: Rgb, t: f64) -> Rgb {
 }
 
 fn luminance(rgb: Rgb) -> f64 {
-    let linear = |c: u8| {
-        let c = c as f64 / 255.0;
-        if c <= 0.03928 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2])
+    color::relative_luminance(rgb.map(|c| f64::from(c) / 255.0))
 }
 
 /// WCAG contrast ratio of two colours.
@@ -542,7 +536,7 @@ pub fn validate(text: &str) -> (Option<ThemeFile>, Vec<Diagnostic>) {
         }
     };
     for key in table.keys() {
-        let known = matches!(key.as_str(), "name" | "description" | "desktop")
+        let known = matches!(key.as_str(), "name" | "description" | "desktop" | "palette")
             || TUI_KEYS.iter().any(|(tui, _)| tui == key);
         if !known {
             out.push(Diagnostic::warning(format!(
@@ -568,10 +562,10 @@ pub fn validate(text: &str) -> (Option<ThemeFile>, Vec<Diagnostic>) {
         }
         None => {}
     }
-    let file: ThemeFile = match toml::from_str(text) {
+    let file = match palette::parse(table) {
         Ok(file) => file,
         Err(error) => {
-            out.push(Diagnostic::error(error.message().to_owned()));
+            out.push(Diagnostic::error(error));
             return (None, out);
         }
     };
@@ -911,7 +905,10 @@ fn load_dir(dir: &Path, source: ThemeSource, into: &mut BTreeMap<String, Theme>)
         let Ok(content) = fs::read_to_string(&path) else {
             continue;
         };
-        let Ok(file) = toml::from_str::<ThemeFile>(&content) else {
+        let Ok(table) = toml::from_str(&content) else {
+            continue;
+        };
+        let Ok(file) = palette::parse(table) else {
             continue;
         };
         let source = if source == ThemeSource::User
