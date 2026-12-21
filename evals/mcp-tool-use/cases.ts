@@ -634,6 +634,15 @@ export const CASES: Case[] = [
     checks: { calls: [{ tool: "browser_click", args: { ref: "e12", wait_for: "Saved successfully" } }] },
   },
   {
+    id: "browser-key-submit",
+    source: "Submit a browser search without a clickable button (#5503)",
+    prompt: "In RustCode's isolated browser, type rust into search ref e4 and press Enter in one call.",
+    checks: {
+      calls: [{ tool: "browser_type", args: { ref: "e4", text: "rust", key: "Enter" } }],
+      never: [{ tool: "computer_key" }],
+    },
+  },
+  {
     id: "browser-history-back",
     source: "Navigate the current browser history without reconstructing a URL (#5499)",
     prompt: "In RustCode's isolated browser go back one page in history, then tell me the title.",

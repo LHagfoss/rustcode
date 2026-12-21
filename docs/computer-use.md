@@ -182,6 +182,16 @@ which cannot prove a server committed the change. On timeout or interruption
 (such as navigation), `outcome: "unconfirmed"` means to inspect the page with
 `browser_read` before considering another click. The tool never retries input.
 
+### Keyboard input
+
+Use `browser_type` with `{"ref":"e4","text":"rust","key":"Enter"}` to
+type and submit, or `{"key":"Tab"}` to move from the current focus. Text
+requires a ref or selector. A key alone can also target a ref or selector.
+Supported keys are Enter, Tab, Shift+Tab, Escape, Space, the four Arrow keys,
+Home, End, Backspace and Delete. A targeted key is skipped if focus cannot
+be confirmed. Check `text_sent` and inspect the page before retrying.
+The same approvals as typing apply. Verify submissions with `browser_read`.
+
 ### Checking click behavior
 
 With the desktop dependencies installed, run
