@@ -83,13 +83,20 @@ fn backend(
         if hyprland::detected(hyprland) {
             return Ok(Backend::Hyprland);
         }
+        if desktop.is_some_and(|names| {
+            names
+                .split(':')
+                .any(|name| name.eq_ignore_ascii_case("GNOME") || name.eq_ignore_ascii_case("KDE"))
+        }) {
+            return Ok(Backend::Portal);
+        }
         return Err(
-            "Desktop control on Wayland runs on Hyprland for now; GNOME, KDE and other compositors follow (docs/computer-use.md). An X11 session works too.",
+            "Desktop control on Wayland supports Hyprland and read-only access on GNOME and KDE (docs/computer-use.md). An X11 session works too.",
         );
     }
     if display.is_none_or(|value| value.trim().is_empty()) {
         return Err(
-            "Desktop control on Linux needs an X11 desktop or Hyprland, and DISPLAY is not set here (a server without a desktop has none).",
+            "Desktop control on Linux needs a supported Wayland session or an X11 desktop with DISPLAY set.",
         );
     }
     Ok(Backend::X11)
@@ -545,7 +552,7 @@ mod tests {
 
     #[test]
     fn desktop_session_selects_the_native_backend() {
-        for desktop in ["ubuntu:GNOME", "KDE"] {
+        for desktop in ["ubuntu:GNOME", "KDE", "gnome"] {
             assert_eq!(
                 backend(Some("wayland"), Some(":0"), None, Some(desktop)),
                 Ok(Backend::Portal)
@@ -559,7 +566,12 @@ mod tests {
         );
         assert_eq!(backend(None, Some(":1"), None, None), Ok(Backend::X11));
         assert_eq!(
-            backend(Some("wayland"), Some(":0"), Some("abc_123_456"), None),
+            backend(
+                Some("wayland"),
+                Some(":0"),
+                Some("abc_123_456"),
+                Some("KDE")
+            ),
             Ok(Backend::Hyprland)
         );
         assert_eq!(
