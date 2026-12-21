@@ -74,6 +74,20 @@ page state and history. Preview follows the active tab. Switching exits
 inspection mode. Take control pauses agent access to all tabs. Closing the
 thread browser ends every tab.
 
+### Follow computer activity
+
+In the desktop thread header, click **Activity** to see recent browser and
+desktop calls since the last prompt. The list shows up to 12 actions from
+the last 120 transcript items, newest first. **Done** means the tool
+finished. Check the result in the transcript for confirmation. The panel
+shows the latest available screenshot. A marker on a window capture shows
+the requested click position when the following action gives coordinates
+for that window and the capture dimensions are available.
+
+Choose **Open Preview** for browser takeover controls. **Stop turn** stops
+the entire running turn, including desktop work. Screenshots may contain
+sensitive information even though the summary omits typed values.
+
 ### Take control in Preview
 
 Open the thread’s Preview and press **Take control**. Wait for **You have
