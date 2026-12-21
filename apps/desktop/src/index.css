@@ -1567,7 +1567,15 @@
     0 4px 16px -4px var(--rc-shadow-soft),
     0 1px 2px var(--rc-shadow-soft);
 }
+.rc-floating-info-anchor {
+  max-height: calc(100% - 72px);
+}
+.rc-chat-column:has([aria-label="Find in thread"]) .rc-floating-info-anchor {
+  margin-top: calc(var(--spacing) * 11);
+  max-height: calc(100% - 116px);
+}
 .rc-floating-info {
+  width: 244px;
   z-index: 1;
   box-shadow: var(--rc-shadow-2);
 }

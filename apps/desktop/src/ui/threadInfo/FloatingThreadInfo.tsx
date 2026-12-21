@@ -98,7 +98,7 @@ function isDocumentVisible(): boolean {
 
 const METER_GRID_STYLE = { gridTemplateColumns: "auto minmax(2rem, 1fr) auto" } as const;
 
-const ROW_BASE = "flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-caption text-fg";
+const ROW_BASE = "flex min-h-6 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-caption text-fg";
 
 function CompactRow({
   label,
@@ -117,7 +117,7 @@ function CompactRow({
   wrap?: (body: ReactElement) => ReactNode;
   trailing?: ReactNode;
 }) {
-  const caption = <span className={showLabel ? "mr-auto shrink-0 text-fg-muted" : "sr-only"}>{label} </span>;
+  const caption = <span className="sr-only">{label} </span>;
   const body =
     onClick || wrap ? (
       <button type="button" onClick={onClick} className={cx(ROW_BASE, "hover:bg-fill")}>
@@ -132,6 +132,11 @@ function CompactRow({
     );
   return (
     <div className="flex min-w-0 items-center gap-1">
+      {showLabel && (
+        <span aria-hidden className="mr-auto shrink-0 px-1.5 text-caption text-fg-muted">
+          {label}
+        </span>
+      )}
       {wrap ? wrap(body) : tip ? <Tooltip label={tip}>{body}</Tooltip> : body}
       {trailing}
     </div>
@@ -156,7 +161,7 @@ function CompactProjectRow({ info }: { info: ThreadInfo }) {
   );
   const body = (
     <>
-      <ProjectMark name={info.project} size={12} />
+      <ProjectMark name={info.project} size={16} radius="rounded-inline" />
       <span className="truncate font-medium">{info.project}</span>
     </>
   );
@@ -316,7 +321,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
   return (
     <div
       style={{ top: HEADER_HEIGHT + 8 }}
-      className="pointer-events-none absolute right-0 z-20 flex max-h-[calc(100%-72px)] max-w-full [.rc-chat-column:has([aria-label='Find_in_thread'])_&]:mt-11 [.rc-chat-column:has([aria-label='Find_in_thread'])_&]:max-h-[calc(100%-116px)]"
+      className="rc-floating-info-anchor pointer-events-none absolute right-0 z-20 flex max-w-full"
     >
       <aside
         aria-label="Thread info"
@@ -328,7 +333,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
           e.stopPropagation();
           if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         }}
-        className="rc-floating-info glass-filter pointer-events-auto relative mx-3 flex min-h-0 min-w-0 w-[244px] flex-col gap-1.5 overflow-y-auto rounded-menu p-2 outline-none"
+        className="rc-floating-info glass-filter pointer-events-auto relative mx-3 flex min-h-0 min-w-0 flex-col gap-1.5 overflow-y-auto rounded-menu p-2 outline-none"
       >
         <div className="flex flex-col gap-0.5">
           <CompactProjectRow info={info} />
@@ -421,6 +426,44 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
           </nav>
         )}
 
+        {stats.length > 0 && (
+          <div className="flex justify-center border-border border-t px-1.5 pt-2 pb-1">
+            <Tooltip
+              label={
+                <span className="flex flex-col gap-1">
+                  {stats.map((stat) => (
+                    <span key={stat.label}>
+                      {stat.label} · {stat.tip}
+                    </span>
+                  ))}
+                  <span className="text-fg-muted">Open full usage and limits</span>
+                </span>
+              }
+              side="left"
+            >
+              <button
+                type="button"
+                onClick={dockDetails}
+                data-floating-thread-stats
+                style={{ maxWidth: stats.length * 96 }}
+                className="w-full rounded-lg text-left hover:bg-fill"
+              >
+                <dl className="flex gap-1.5">
+                  {stats.map((stat) => (
+                    <div
+                      key={stat.label}
+                      className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg border border-border bg-fill-subtle p-1.5"
+                    >
+                      <dd className="truncate font-medium text-sub text-fg tabular">{stat.value}</dd>
+                      <dt className="truncate text-caption text-fg-muted">{stat.label}</dt>
+                    </div>
+                  ))}
+                </dl>
+              </button>
+            </Tooltip>
+          </div>
+        )}
+
         <div className="border-border border-t pt-1.5">
           <Tooltip
             label={
@@ -430,11 +473,6 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
                     ? `Context · ${percent(ctx.fraction)} used (${ctx.used.toLocaleString()} of ${ctx.size.toLocaleString()} tokens)${compactAt ? ` · compacts at ${fmt.tokens(compactAt)}` : ""}`
                     : "Context · 0% used"}
                 </span>
-                {stats.map((stat) => (
-                  <span key={stat.label}>
-                    {stat.label} · {stat.value} — {stat.tip}
-                  </span>
-                ))}
                 <span className="text-fg-muted">Open full usage and limits</span>
               </span>
             }
@@ -443,7 +481,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
             <button
               type="button"
               onClick={dockDetails}
-              className="flex w-full flex-col gap-2 rounded-lg px-1.5 py-1 text-left hover:bg-fill"
+              className="block w-full rounded-lg px-1.5 py-1 text-left hover:bg-fill"
             >
               <div
                 style={METER_GRID_STYLE}
@@ -455,23 +493,6 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
                   {ctx ? `${fmt.tokens(ctx.used)} / ${fmt.tokens(ctx.size)}` : "0%"}
                 </span>
               </div>
-              {stats.length > 0 && (
-                <dl
-                  data-floating-thread-stats
-                  style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}
-                  className="grid w-full gap-1.5"
-                >
-                  {stats.map((stat) => (
-                    <div
-                      key={stat.label}
-                      className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-border bg-fill-subtle px-2 py-1.5"
-                    >
-                      <dd className="truncate font-medium text-sub text-fg tabular">{stat.value}</dd>
-                      <dt className="truncate text-caption text-fg-muted">{stat.label}</dt>
-                    </div>
-                  ))}
-                </dl>
-              )}
             </button>
           </Tooltip>
         </div>
