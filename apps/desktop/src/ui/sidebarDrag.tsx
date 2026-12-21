@@ -97,6 +97,7 @@ export function useThreadDrag({
   /** The section's new order: `id` dropped at `index` of the rows drawn there. */
   drop: (home: DragHome, id: string, index: number) => void;
 }) {
+  const preview = useRef<HTMLDivElement>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const press = useRef<Press | null>(null);
   const swallowTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -231,9 +232,8 @@ export function useThreadDrag({
         const label = action ? undefined : zone.dataset.dropLabel;
         if (label) {
           const parent = panel.getBoundingClientRect();
-          const rowBox = p.el.getBoundingClientRect();
-          const top = Math.max(8, Math.min(parent.height - 28, rowBox.bottom - parent.top - 10));
-          const right = Math.max(8, Math.min(parent.width - 80, parent.right - rowBox.right + 8));
+          const top = Math.max(8, Math.min(parent.height - 28, p.lastY - parent.top - 32));
+          const right = Math.max(8, Math.min(parent.width - 80, parent.right - p.lastX));
           badge.textContent = `→ ${label}`;
           badge.style.top = `${Math.round(top)}px`;
           badge.style.right = `${Math.round(right)}px`;
@@ -282,8 +282,22 @@ export function useThreadDrag({
 
     /** Carry the row with the pointer, the list's scroll since the press included. */
     const follow = (p: Press) => {
-      const scrolled = (opts.current.list.current?.scrollTop ?? p.scroll0) - p.scroll0;
       const zone = zoneAt(p);
+      const ghost = preview.current;
+      if (ghost) {
+        const x = Math.min(p.lastX + 16, window.innerWidth - ghost.offsetWidth - 8);
+        const bottom = zone?.closest("[data-bottom-actions]")?.getBoundingClientRect().top;
+        const y =
+          bottom !== undefined
+            ? bottom - ghost.offsetHeight - 8
+            : p.lastY + 16 + ghost.offsetHeight > window.innerHeight
+              ? p.lastY - ghost.offsetHeight - 16
+              : p.lastY + 16;
+        ghost.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        aim(p, zone);
+        return;
+      }
+      const scrolled = (opts.current.list.current?.scrollTop ?? p.scroll0) - p.scroll0;
       const dx = !p.reduced && zone ? Math.max(-12, Math.min(12, (p.lastX - p.drag.x) * 0.25)) : 0;
       const dy = p.lastY - p.drag.y + scrolled;
       p.el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
@@ -332,7 +346,10 @@ export function useThreadDrag({
       if (opts.current.rowAttribute === "data-project-id") {
         flushSync(() => setDraggedId(p.id));
         p.room = p.el.offsetHeight;
-      } else setDraggedId(p.id);
+      } else {
+        style.visibility = "hidden";
+        flushSync(() => setDraggedId(p.id));
+      }
       document.body.style.userSelect = "none";
       window.getSelection()?.removeAllRanges();
     };
@@ -360,6 +377,7 @@ export function useThreadDrag({
       }
       if (p.capture.hasPointerCapture(p.pointerId)) p.capture.releasePointerCapture(p.pointerId);
       const { style } = p.el;
+      style.visibility = "";
       style.rotate = "";
       style.scale = "";
       style.transform = "";
@@ -478,5 +496,5 @@ export function useThreadDrag({
     [controller],
   );
 
-  return { start: controller.start, draggedId };
+  return { start: controller.start, preview, draggedId };
 }

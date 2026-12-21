@@ -1,11 +1,12 @@
 import { DropdownMenu } from "radix-ui";
 import { lazy, Suspense } from "react";
+import { createPortal } from "react-dom";
 import { create } from "zustand";
 import { pickFolder } from "../lib/native";
 import type { ProjectGroup } from "../state/sidebarGroups";
 import { setPinned, useApp } from "../state/store";
 import { changeFolder, readFolders, saveFolders, useFolders } from "../state/threadFolders";
-import { CircleCheck, CornerUpLeft, Ellipsis, FolderOpen, FolderPlus, Pencil, Pin, PinOff } from "./icons";
+import { AlarmClock, CircleCheck, CornerUpLeft, Ellipsis, FolderPlus, Pencil, Pin, PinOff } from "./icons";
 import { MenuContent, menuItem, Tooltip } from "./primitives";
 import { TOOL_BUTTON } from "./SidebarToolbar";
 
@@ -143,10 +144,18 @@ export function LooseDropSpace({ home }: { home?: string }) {
   );
 }
 
-export function ThreadDropActions({ home }: { home?: string }) {
+export function ThreadDropActions({
+  home,
+  title,
+  preview,
+}: {
+  home?: string;
+  title?: string | null;
+  preview: React.RefObject<HTMLDivElement | null>;
+}) {
   const active = home?.startsWith("threads");
   const pinned = home?.startsWith("pinned");
-  const grouped = canKeepLoose(home);
+
   const pinLabel = active ? "Pin" : pinned ? "Unpin" : "Return to active";
   const target =
     "flex min-h-9 flex-1 items-center justify-center gap-1 rounded-sm px-2 font-medium text-caption text-fg-muted data-[drop-into]:bg-knob data-[drop-into]:text-knob-fg data-[drop-into]:shadow-knob";
@@ -171,22 +180,16 @@ export function ThreadDropActions({ home }: { home?: string }) {
             New group
           </div>
         )}
-        {home !== "settled" && (
-          <div data-project-id="drop-settled" data-drop-label="Settle" className={target}>
-            <CircleCheck size={14} />
-            Settle
-          </div>
-        )}
       </div>
-      {grouped && (
+      {createPortal(
         <div
-          data-project-id="drop-loose"
-          data-drop-label="Keep loose"
-          className={`${target} elevated absolute inset-x-3 bottom-2 z-30 gap-2 rounded-md p-2`}
+          ref={preview}
+          aria-hidden
+          className="elevated pointer-events-none fixed left-0 top-0 z-50 max-w-52 truncate rounded-md px-3 py-2 text-caption font-medium text-fg"
         >
-          <FolderOpen size={14} />
-          Keep loose
-        </div>
+          {title || "New thread"}
+        </div>,
+        document.body,
       )}
       <div
         hidden
@@ -207,6 +210,27 @@ export function DropPreview() {
       className="pointer-events-none absolute z-20 h-0.5 -translate-y-1/2 rounded-full bg-accent"
     >
       <span className="absolute -left-1 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-accent" />
+    </div>
+  );
+}
+
+export function BottomDropActions({ home }: { home?: string }) {
+  const target =
+    "flex flex-1 items-center justify-center gap-2 text-callout font-medium text-fg-muted data-[drop-into]:bg-knob data-[drop-into]:text-knob-fg";
+  if (home === "settled") return null;
+  return (
+    <div
+      data-bottom-actions
+      className="elevated absolute inset-x-0 bottom-0 z-30 flex h-16 overflow-hidden rounded-t-lg"
+    >
+      {home !== "snoozed" && (
+        <div data-project-id="drop-snooze" className={target}>
+          <AlarmClock size={16} /> Snooze
+        </div>
+      )}
+      <div data-project-id="drop-settled" className={target}>
+        <CircleCheck size={16} /> Settle
+      </div>
     </div>
   );
 }
