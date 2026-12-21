@@ -384,6 +384,7 @@ describe("what a finished turn keeps in view", () => {
         tool("r", "Read a.ts"),
         tool("a", "Agent", "Agent"),
         tool("s", "start_session"),
+        tool("m", "message_thread"),
         tool("f", "mcp__rustcode__fan_out"),
         { kind: "turnEnd", id: "e", outcome: "completed" },
       ],
@@ -391,7 +392,7 @@ describe("what a finished turn keeps in view", () => {
       new Set(),
     );
     const keys = rows.flatMap((r) => ("item" in r ? [r.item.id] : []));
-    expect(keys).toEqual(["u", "a", "s", "f", "e"]);
+    expect(keys).toEqual(["u", "a", "s", "m", "f", "e"]);
   });
 });
 

@@ -50,6 +50,7 @@ import {
   type TranscriptItem,
   thoughtHeadings,
   thoughtPreview,
+  threadActions,
   waitingOn,
   wakeLine,
   wakeTurn,
@@ -1134,7 +1135,11 @@ describe("the threads a run of start_session calls started", () => {
     started: true,
     createdAt: 1,
   });
-  const call = (id: string, input: Record<string, string>, output?: string): TranscriptItem => ({
+  const call = (
+    id: string,
+    input: Record<string, string>,
+    output?: string,
+  ): Extract<TranscriptItem, { kind: "tool" }> => ({
     kind: "tool",
     id,
     title: "start_session",
@@ -1145,6 +1150,26 @@ describe("the threads a run of start_session calls started", () => {
   });
   const targets = (items: TranscriptItem[], links: Link[]) =>
     [...startedLinks(items, links)].map(([id, link]) => [id, link.target]);
+
+  test("standalone starts, delegates and repeated messages keep their call order", () => {
+    const message = { ...call("m", { thread_id: "t", message: "Review it" }, "ok"), title: "message_thread" };
+    const actions = threadActions(
+      [
+        call("a", { title: "Standalone" }, '{"thread_id":"t"}'),
+        call("b", {}, '{"thread_id":"d"}'),
+        message,
+        { ...message, id: "failed", status: "failed" },
+        { ...message, id: "again" },
+        { ...message, id: "status", title: "thread_status" },
+      ],
+      [started("d", "Delegate")],
+    );
+    expect([...actions.keys()]).toEqual(["a", "b", "m", "again", "status"]);
+    expect(actions.get("status")?.check?.id).toBe("status");
+    expect(actions.get("a")).toMatchObject({ title: "Standalone", target: "t" });
+    expect(actions.get("b")?.link?.target).toBe("d");
+    expect(actions.get("again")).toMatchObject({ detail: "Review it", status: "Message sent" });
+  });
 
   test("a call that answered names its thread; one still starting matches its prompt", () => {
     const links = [started("t1", "Map the code"), started("t2", "Write tests")];

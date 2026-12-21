@@ -2027,6 +2027,7 @@
  * overlaps never shows through, and a soft shadow on its leading edge instead of a ring to keep
  * the two apart.
  */
+.rc-thread-stack .rc-agent-avatar,
 .rc-agent-mark {
   background: color-mix(in srgb, var(--rc-text) 13%, var(--rc-surface));
   /* design-lint: allow (shadow alpha, not a colour) */

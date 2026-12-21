@@ -1221,6 +1221,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   `done`), opening to a card with each agent's row. Over the composer,
   the turn's working line reads `2 agents working`, or the one agent's name
   and task.
+- **Thread activity.** Consecutive thread starts, delegate starts, messages and
+  delegate status checks share a card. Up to four overlapping harness icons
+  appear in call order, with the newest in front. Press the earlier icons to
+  expand the list. The latest title opens the thread or the status check details.
 - **Turn fold:** a shimmering `Working…` label and elapsed time head the
   running turn. Its three-row list follows new calls, thoughts and progress
   replies. Select a step to read its details directly beneath it. The list grows

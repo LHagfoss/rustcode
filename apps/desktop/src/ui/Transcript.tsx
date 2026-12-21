@@ -64,11 +64,12 @@ import {
   isRunning,
   noticeLine,
   type QueuedPrompt,
-  startedLinks,
   subagentOf,
+  type ThreadAction,
   type ThreadState,
   type TranscriptItem,
   type TurnCompletion,
+  threadActions,
 } from "../state/thread";
 import {
   cachedFoldedRows,
@@ -144,8 +145,8 @@ export type Row = {
   };
   /** Two or more subagents in a row, shown as one. */
   agents?: { items: Extract<TranscriptItem, { kind: "tool" }>[]; open: boolean };
-  /** The threads a run of `start_session` calls started, shown as one row or card. */
-  threads?: { links: Link[]; open: boolean };
+  /** Adjacent thread starts, messages and delegate updates. */
+  threads?: { actions: ThreadAction[]; open: boolean };
   /** A fork or side chat opened from this thread: its lifecycle line (state/branches.ts). */
   branch?: Branch;
   /** The thread's background work, when no turn of its own runs (state/waiting.ts). */
@@ -408,7 +409,7 @@ function TranscriptInner({
   const branches = useMemo<Branch[]>(() => JSON.parse(branchKey), [branchKey]);
   const started = useMemo(
     () =>
-      startedLinks(
+      threadActions(
         visible,
         links.filter((l) => l.orchestrator === thread.id),
       ),
@@ -434,8 +435,6 @@ function TranscriptInner({
           (row) => !(settleEnd && "fold" in row && row.fold?.key === turnFoldKey(settleEnd.id)),
         )
       : baseGrouped;
-    // Subagents started together read as one row (`3 agents · 2 working`), and so do the
-    // threads a run of `start_session` calls started (`2 threads · done`).
     const kindOf = (r?: Row): "agents" | "threads" | undefined => {
       const item = r?.item;
       if (item?.kind !== "tool") return undefined;
@@ -450,7 +449,7 @@ function TranscriptInner({
         while (j < grouped.length && kindOf(grouped[j]) === kind && grouped[j]!.inFold === grouped[i]!.inFold)
           j++;
       }
-      if (kind && j - i >= 2) {
+      if (kind === "threads" || (kind === "agents" && j - i >= 2)) {
         const key = `${kind}-${grouped[i]!.key}`;
         const items = grouped.slice(i, j).map((r) => r.item as Extract<TranscriptItem, { kind: "tool" }>);
         out.push({
@@ -460,7 +459,7 @@ function TranscriptInner({
             ? { agents: { items, open: shown.has(key) } }
             : {
                 threads: {
-                  links: items.flatMap((item) => started.get(item.id) ?? []),
+                  actions: items.flatMap((item) => started.get(item.id) ?? []),
                   open: shown.has(key),
                 },
               }),
@@ -468,17 +467,7 @@ function TranscriptInner({
         i = j;
         continue;
       }
-      const single = kind === "threads" ? started.get(grouped[i]!.item!.id) : undefined;
-      if (single) {
-        // One started thread is a row of its own, and stays hidden until its thread settles.
-        out.push({
-          key: grouped[i]!.key,
-          inFold: grouped[i]!.inFold,
-          threads: { links: [single], open: false },
-        });
-      } else {
-        out.push(grouped[i]!);
-      }
+      out.push(grouped[i]!);
       i++;
     }
     // The forks and side chats opened from here, after the turns that were done when they were
@@ -1290,7 +1279,8 @@ function TranscriptInner({
                         />
                       ) : row.threads ? (
                         <StartedThreadsRow
-                          links={row.threads.links}
+                          Detail={ActivityDetail}
+                          actions={row.threads.actions}
                           open={row.threads.open}
                           onToggle={() => toggleFold(row.key)}
                         />
