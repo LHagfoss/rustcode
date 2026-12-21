@@ -31,14 +31,14 @@ export function SidebarDensitySetting() {
   );
 }
 
-/** Settings › Appearance › Sidebar toolbar: the search, sort and New thread row over the list. */
+/** Settings › Appearance › Sidebar toolbar: the search and sort row over the list. */
 export function SidebarToolbarSetting() {
   const [on, setOn] = usePref(PREF.toolbar, true);
   return (
     <Row
       title="Sidebar toolbar"
       reset={on ? undefined : () => setOn(true)}
-      subtitle="New thread, search and the other actions above the thread list. ⌘K has them too."
+      subtitle="Search and the other actions above the thread list. ⌘K has them too."
     >
       <Switch label="Sidebar toolbar" checked={on} onChange={setOn} />
     </Row>

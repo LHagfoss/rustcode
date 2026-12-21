@@ -1,12 +1,11 @@
 import { toggleSidebar, useShortcutHint } from "../state/store";
 import { startNewThreadFromContext } from "../state/threadOpen";
 import { PanelLeft, SquarePen } from "./icons";
-import { ClusterButton } from "./primitives";
+import { ClusterButton, Tooltip } from "./primitives";
 import { TitlebarRow } from "./Titlebar";
 
 export function SidebarTitlebar({ mac, hidden }: { mac: boolean; hidden: boolean }) {
   const toggleKey = useShortcutHint("toggle-sidebar");
-  const newKey = useShortcutHint("new-thread");
   const label = hidden ? "Pin sidebar open" : "Hide sidebar";
   return (
     <TitlebarRow className="mt-2 mb-1 gap-1 pr-3">
@@ -27,15 +26,28 @@ export function SidebarTitlebar({ mac, hidden }: { mac: boolean; hidden: boolean
             <PanelLeft size={18} />
           </ClusterButton>
         )}
-        <ClusterButton
-          size="lg"
-          label="New thread"
-          tooltip={`New thread (${newKey})`}
-          onClick={() => startNewThreadFromContext()}
-        >
-          <SquarePen size={16} />
-        </ClusterButton>
       </div>
     </TitlebarRow>
+  );
+}
+
+export function ThreadsHeading({ create = true }: { create?: boolean }) {
+  const newKey = useShortcutHint("new-thread");
+  return (
+    <div className="flex min-h-8 items-center justify-between px-2 font-medium text-fg-muted text-sub">
+      Threads
+      {create && (
+        <Tooltip label={`New thread (${newKey})`}>
+          <button
+            type="button"
+            className="flex items-center gap-1.5 rounded-full px-2 py-1 text-accent hover:bg-fill"
+            onClick={() => startNewThreadFromContext()}
+          >
+            <SquarePen size={14} />
+            New thread
+          </button>
+        </Tooltip>
+      )}
+    </div>
   );
 }

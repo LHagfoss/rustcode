@@ -388,7 +388,7 @@ export const ThreadRow = memo(function ThreadRow({
   // Renaming edits the title in place, over the row's first line: the row keeps its height and
   // its other lines, so the list does not jump while you type.
   const renameBox = renaming && (
-    <div className="absolute z-10" style={renamePlace({ variant, depth })}>
+    <div className="absolute z-10" style={renamePlace(depth)}>
       <input
         dir="auto"
         autoFocus
