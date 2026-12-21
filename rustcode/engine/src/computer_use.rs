@@ -10,6 +10,7 @@ pub mod panel;
 mod proxy;
 mod record;
 mod snapshot;
+mod tabs;
 use crate::orchestration::{
     ask_user::Asker,
     tool_socket::{CallAnswer, CallRequest},
@@ -244,10 +245,8 @@ fn check_arguments(tool: &str, args: &Value) -> Result<(), String> {
     {
         return Err("console must be a boolean and requires wait_for when true".into());
     }
-    if tool == "browser_navigate"
-        && !matches!(args["action"].as_str(), Some("back" | "forward" | "reload"))
-    {
-        return Err("action must be back, forward or reload".into());
+    if tool == "browser_navigate" {
+        tabs::validate(args)?;
     }
     if tool == "browser_open" && !has("url") {
         return Err("Missing string: url".into());
@@ -277,7 +276,7 @@ pub fn tools(settings: &Settings) -> Vec<Value> {
     }
     NAMES.iter().map(|name| {
         let (properties, required, description) = match *name {
-            "browser_navigate" => (json!({"action":{"type":"string","enum":["back","forward","reload"]}}), json!(["action"]), "Back/forward one entry or reload. Always asks approval. Verify with browser_read for fresh refs."),
+            "browser_navigate" => (json!({"action":{"type":"string","enum":["back","forward","reload","new","list","switch","close"]},"tab":{"type":"integer"}}), json!(["action"]), "Always asks. New opens blank for browser_open. List tab IDs for switch/close (require tab). Read fresh refs."),
             "browser_open" => (json!({"url":{"type":"string"}}), json!(["url"]), "Open allowed HTTP(S) URL in isolated browser. Waits up to 15s. Requires approval."),
             "browser_click" => (json!({"wait_for":{"type":"string","minLength":1,"maxLength":512,"description":"New case-sensitive text within 10s in this document. Skips if present. Read before retrying if unconfirmed."},"ref":{"type":"string","description":"Latest browser_read ref (preferred)"},"selector":{"type":"string","description":"CSS fallback"}}), json!([]), "Mouse click by ref or selector. Requires approval."),
             "browser_type" => (json!({"ref":{"type":"string","description":"Latest browser_read ref (preferred)"},"selector":{"type":"string","description":"CSS fallback"},"text":{"type":"string"},"key":{"type":"string","enum":keyboard::names()}}), json!([]), "Insert text into a ref or selector, optionally followed by one key. Key alone uses current focus. Requires approval."),
@@ -676,13 +675,16 @@ async fn start(settings: &Settings, session_id: String) -> Result<Browser, Strin
         .spawn()
         .map_err(|e| e.to_string())?;
     let chrome = Chrome { child, profile };
-    let port = tokio::time::timeout(Duration::from_secs(10), async {
+    let (port, path) = tokio::time::timeout(Duration::from_secs(10), async {
         loop {
             if let Ok(body) =
                 tokio::fs::read_to_string(chrome.profile.join("DevToolsActivePort")).await
             {
-                if let Some(port) = body.lines().next().and_then(|s| s.parse::<u16>().ok()) {
-                    break port;
+                let mut lines = body.lines();
+                if let Some(port) = lines.next().and_then(|s| s.parse::<u16>().ok())
+                    && let Some(path) = lines.next().filter(|p| p.starts_with("/devtools/browser/"))
+                {
+                    break (port, path.to_owned());
                 }
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
@@ -690,28 +692,11 @@ async fn start(settings: &Settings, session_id: String) -> Result<Browser, Strin
     })
     .await
     .map_err(|_| "Chrome startup timed out")?;
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(5))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let pages: Value = client
-        .get(format!("http://127.0.0.1:{port}/json/list"))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?
-        .json()
-        .await
-        .map_err(|e| e.to_string())?;
-    let endpoint = pages
-        .as_array()
-        .and_then(|pages| pages.iter().find(|p| p["type"] == "page"))
-        .and_then(|p| p["webSocketDebuggerUrl"].as_str())
-        .ok_or("Chrome did not expose a page")?;
+    let endpoint = format!("ws://127.0.0.1:{port}{path}");
     let stream = TcpStream::connect(("127.0.0.1", port))
         .await
         .map_err(|e| e.to_string())?;
-    let (ws, _) = tokio_tungstenite::client_async(endpoint, stream)
+    let (ws, _) = tokio_tungstenite::client_async(endpoint.as_str(), stream)
         .await
         .map_err(|e| e.to_string())?;
     let (sender, mut jobs) = mpsc::channel::<Job>(16);
@@ -723,6 +708,7 @@ async fn start(settings: &Settings, session_id: String) -> Result<Browser, Strin
     tokio::spawn(async move {
         let mut chrome = chrome;
         let mut cdp = Cdp {
+            tabs: tabs::Tabs::default(),
             ws,
             console: None,
             next: 0,
@@ -737,29 +723,19 @@ async fn start(settings: &Settings, session_id: String) -> Result<Browser, Strin
             latest_frame: latest_out,
             last_frame_sent: None,
         };
-        if cdp
-            .command("Fetch.enable", json!({"patterns":[{"urlPattern":"*"}]}))
-            .await
-            .is_err()
-        {
+        let Ok(targets) = cdp.command("Target.getTargets", json!({})).await else {
+            return;
+        };
+        let Some(target) = targets["targetInfos"]
+            .as_array()
+            .and_then(|list| list.iter().find(|t| t["type"] == "page"))
+            .and_then(|t| t["targetId"].as_str())
+        else {
+            return;
+        };
+        if cdp.attach_page(target.to_owned()).await.is_err() {
             return;
         }
-        let _ = cdp
-            .command(
-                "Network.enable",
-                json!({"maxTotalBufferSize":0,"maxResourceBufferSize":0}),
-            )
-            .await;
-        let _ = cdp
-            .command(
-                "Network.setBlockedURLs",
-                json!({"urls":["file:*","ftp:*","data:*"]}),
-            )
-            .await;
-        let _ = cdp
-            .command("Page.setDownloadBehavior", json!({"behavior":"deny"}))
-            .await;
-        let _ = cdp.command("Page.enable", json!({})).await;
         let idle = tokio::time::sleep(IDLE_LIMIT);
         tokio::pin!(idle);
         loop {
@@ -796,6 +772,7 @@ async fn start(settings: &Settings, session_id: String) -> Result<Browser, Strin
     })
 }
 struct Cdp {
+    tabs: tabs::Tabs,
     console: Option<console::Sample>,
     ws: WebSocketStream<TcpStream>,
     next: u64,
@@ -813,18 +790,35 @@ struct Cdp {
 const LOAD_LIMIT: Duration = Duration::from_secs(15);
 impl Cdp {
     async fn send(&mut self, method: &str, params: Value) -> Result<u64, String> {
+        let session = if method.starts_with("Target.") {
+            None
+        } else {
+            self.tabs.session().map(str::to_owned)
+        };
+        self.send_to(method, params, session.as_deref()).await
+    }
+    async fn send_to(
+        &mut self,
+        method: &str,
+        params: Value,
+        session: Option<&str>,
+    ) -> Result<u64, String> {
         self.next += 1;
+        let mut command = json!({"id":self.next,"method":method,"params":params});
+        if let Some(id) = session {
+            command["sessionId"] = json!(id);
+        }
         self.ws
-            .send(Message::Text(
-                json!({"id":self.next,"method":method,"params":params})
-                    .to_string()
-                    .into(),
-            ))
+            .send(Message::Text(command.to_string().into()))
             .await
             .map_err(|e| e.to_string())?;
         Ok(self.next)
     }
     async fn intercept(&mut self, event: &Value) -> Result<(), String> {
+        let session = event["sessionId"].as_str();
+        if session != self.tabs.session() && event["method"] != "Fetch.requestPaused" {
+            return Ok(());
+        }
         if let Some(sample) = &mut self.console {
             sample.observe(event);
         }
@@ -883,13 +877,14 @@ impl Cdp {
             if !allowed {
                 params["errorReason"] = json!("BlockedByClient");
             }
-            self.send(
+            self.send_to(
                 if allowed {
                     "Fetch.continueRequest"
                 } else {
                     "Fetch.failRequest"
                 },
                 params,
+                session,
             )
             .await?;
         }
@@ -1105,6 +1100,14 @@ impl Cdp {
             let session_id = self.session_id.clone();
             return panel::handle_cdp_action(self, tool, args, &session_id, latest).await;
         }
+        if tool == "browser_navigate"
+            && matches!(
+                args["action"].as_str(),
+                Some("new" | "switch" | "close" | "list")
+            )
+        {
+            return self.tab_action(args).await;
+        }
         if tool == "browser_open" {
             let url = args["url"].as_str().ok_or("Missing URL")?;
             if !current_settings().reaches(url) {
@@ -1126,6 +1129,9 @@ impl Cdp {
             return Ok(result);
         }
         let location = self.main_frame().await?;
+        if location["url"] == "about:blank" {
+            return Ok(json!({"ok":false,"reason":"Blank tab. Use browser_open first."}));
+        }
         if !current_settings().reaches(location["url"].as_str().unwrap_or("")) {
             return Err("Current page is outside the allowlist; open an allowed URL".into());
         }

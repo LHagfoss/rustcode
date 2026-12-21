@@ -643,6 +643,19 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "browser-tab-switch",
+    source: "Return to an open page without reloading it (#5505)",
+    prompt: "RustCode's isolated browser has tabs 1 and 2. Switch from tab 1 to tab 2 and tell me its title without reloading it.",
+    results: {
+      browser_navigate: '{"ok":true,"active":2,"tabs":[1,2]}',
+      browser_read: '{"title":"Projects"}',
+    },
+    checks: {
+      calls: [{ tool: "browser_navigate", args: { action: "switch", tab: 2 } }, { tool: "browser_read" }],
+      never: [{ tool: "browser_open" }],
+    },
+  },
+  {
     id: "browser-history-back",
     source: "Navigate the current browser history without reconstructing a URL (#5499)",
     prompt: "In RustCode's isolated browser go back one page in history, then tell me the title.",
