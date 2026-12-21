@@ -247,7 +247,11 @@ export function receiveFollowUpQuestions(
   const cache = thread.questionAnswers ?? {};
   const batch = incoming.map((entry) => ({
     ...entry,
-    request: revision === undefined ? entry.request : { ...entry.request, followUpDeliveryId: deliveryId },
+    request: {
+      ...entry.request,
+      asyncFollowUp: true,
+      ...(revision === undefined ? {} : { followUpDeliveryId: deliveryId }),
+    },
     answer: revision === undefined ? (entry.answer ?? cache[entry.request.toolCallId]) : entry.answer,
   }));
   const dismissed = batch.some((entry) => entry.answer?.dismissed);

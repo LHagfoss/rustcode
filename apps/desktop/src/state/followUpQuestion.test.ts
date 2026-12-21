@@ -358,6 +358,17 @@ async function readyThread(transport: RecordingTransport): Promise<string> {
   return id;
 }
 
+test("a blocking request comes before a background question without losing it", async () => {
+  const transport = new RecordingTransport(() => {});
+  const id = await readyThread(transport);
+  const thread = useApp.getState().threads[id]!;
+  const background = sampleQuestion(id);
+  useApp.setState((s) => ({ threads: { ...s.threads, [id]: { ...thread, permissions: [background] } } }));
+  transport.lateQuestion(id);
+  await stateReached(() => useApp.getState().threads[id]?.permissions.length === 2);
+  expect(useApp.getState().threads[id]?.permissions.map((p) => p.rpcId)).toEqual([501, background.rpcId]);
+});
+
 test("a follow-up batch asks each question in order and sends one combined prompt", async () => {
   let count = 0;
   let sent!: () => void;
@@ -907,6 +918,7 @@ test("the follow-up survives completion when its permission has not arrived", as
   await until(() => transport.sent.some((m) => m.id === 501 && "result" in m));
   expect(transport.sent.find((m) => m.id === 501)?.result).toEqual(permissionCancelled);
   expect(useApp.getState().threads[id]?.permissions).toEqual([]);
+  expect(useApp.getState().threads[id]?.followUpQuestion?.asyncFollowUp).toBe(true);
   expect(useApp.getState().threads[id]?.followUpQuestion?.toolCallId).toBe("question:m_async:0");
 });
 

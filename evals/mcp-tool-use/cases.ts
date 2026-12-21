@@ -508,6 +508,17 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "ask-before-choosing-export-format",
+    source: "Use a question tool for material choices",
+    askUser: true,
+    prompt: "I need a data export. Let me choose between CSV and JSON before you write anything.",
+    results: { ask_user_question: '{"answers":[{"question":"Which format?","selected":["CSV"]}]}' },
+    checks: {
+      calls: [{ tool: "ask_user_question" }],
+      never: [{ tool: "Bash" }],
+    },
+  },
+  {
     id: "claude-question-fallback",
     source: "Claude Code session lacked AskUserQuestion and asked in chat",
     askUser: true,
