@@ -144,17 +144,6 @@ pub(super) fn elements(tree: &Value, max: usize) -> (Vec<Value>, Refs, usize) {
     (listed, refs, omitted)
 }
 
-/// The middle of a `DOM.getBoxModel` quad (four x, y corner pairs).
-pub(super) fn center(quad: &Value) -> Option<(f64, f64)> {
-    let points: Vec<f64> = quad.as_array()?.iter().filter_map(Value::as_f64).collect();
-    if points.len() != 8 {
-        return None;
-    }
-    let x = points.iter().step_by(2).sum::<f64>() / 4.0;
-    let y = points.iter().skip(1).step_by(2).sum::<f64>() / 4.0;
-    Some((x, y))
-}
-
 /// The `browser_read` result: the page wrapped as untrusted content.
 pub(super) fn read_result(page: &Value, elements: Vec<Value>, omitted: usize) -> Value {
     let text = page["text"].as_str().unwrap_or("");
@@ -278,15 +267,6 @@ mod tests {
             Ok(Target::Selector("#a".into()))
         );
         assert!(Target::from_args(&json!({"text": "x"})).is_err());
-    }
-
-    #[test]
-    fn the_center_of_a_quad_is_its_mean() {
-        assert_eq!(
-            center(&json!([10, 20, 30, 20, 30, 60, 10, 60])),
-            Some((20.0, 40.0))
-        );
-        assert_eq!(center(&json!([1, 2, 3])), None);
     }
 
     #[test]
