@@ -611,7 +611,7 @@ export function Kbd({ children, inverted }: { children: ReactNode; inverted?: bo
 }
 
 /**
- * A switch: a pill knob as tall as its track (docs/design.md › Active controls), so the
+ * A switch: a pill knob inset 2 px from its track (docs/design.md › Active controls), so the
  * button's own box is the track's 20 px and the row it sits in does not grow.
  */
 /** How far the switch's knob travels, in px: the track's width less the knob's and both insets. */
@@ -673,14 +673,14 @@ export function Switch({
       onPointerCancel={() => end(false)}
       onLostPointerCapture={() => gesture.current && end(false)}
       className={cx(
-        "relative inline-flex h-5 w-9 shrink-0 touch-none items-center rounded-full transition-[background-color] duration-200 ease-snappy disabled:opacity-40",
+        "relative inline-flex h-5 w-11 shrink-0 touch-none items-center rounded-full transition-[background-color] duration-200 ease-snappy disabled:opacity-40",
         (dragOffset === null ? checked : dragOffset > SWITCH_TRAVEL / 2) ? "bg-accent" : "bg-fill-strong",
       )}
     >
       <span
         className={cx(
           "absolute top-0.5 left-0.5 h-4 rounded-full bg-knob shadow-knob ease-snappy",
-          pressed ? "w-5" : "w-4",
+          pressed ? "w-7" : "w-6",
           dragOffset === null
             ? "transition-[transform,width] duration-200"
             : "transition-[width] duration-150",
