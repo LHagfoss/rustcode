@@ -11,7 +11,14 @@ import { currentChoice } from "../state/harness";
 import { hasPendingChange, useOutbox } from "../state/machineOutbox";
 import { machineName, useMachines } from "../state/machines";
 import type { PendingSetup } from "../state/setup";
-import { opensRowMenu, pendingRowStatus, type RowVariant, rowRecedes, rowStatus } from "../state/sidebarRows";
+import {
+  opensRowMenu,
+  pendingRowStatus,
+  type RowVariant,
+  rowRecedes,
+  rowStatus,
+  type SectionId,
+} from "../state/sidebarRows";
 import { snoozePresets, wakeLabel } from "../state/snooze";
 import type { AppState } from "../state/store";
 import {
@@ -260,7 +267,7 @@ export const ThreadRow = memo(function ThreadRow({
   variant,
   depth = 0,
   parent,
-  dim,
+  section,
 }: {
   session: SessionSummary;
   selected: boolean;
@@ -301,7 +308,7 @@ export const ThreadRow = memo(function ThreadRow({
   /** Rows hang from it. */
   parent?: boolean;
   /** A row of the Snoozed or Settled shelf: quiet until hovered. */
-  dim?: boolean;
+  section?: SectionId;
 }) {
   const host = useMachines((s) => s.machines.find((m) => m.id === session.host));
   const machine = host ? machineName(host) : undefined;
@@ -437,7 +444,10 @@ export const ThreadRow = memo(function ThreadRow({
     />
   );
   const outline = variant === "outline";
-  const shownChip = wake ? undefined : chip;
+  const shownChip =
+    wake || (section === "settled" && (chip?.kind === "working" || chip?.kind === "completed"))
+      ? undefined
+      : chip;
   const end = (delegates || pull || (outline && unsynced)) && (
     <span className="flex shrink-0 items-center gap-1.5 text-fg-muted text-sub">
       {delegates && (
@@ -570,7 +580,7 @@ export const ThreadRow = memo(function ThreadRow({
                   parent={parent}
                   compact={compact}
                   project={project}
-                  dim={dim && !lit}
+                  dim={(section === "settled" || section === "snoozed") && !lit}
                   model={modelLabel}
                   marks={renaming ? null : marks}
                   title={

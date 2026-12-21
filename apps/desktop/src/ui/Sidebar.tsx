@@ -184,7 +184,7 @@ interface Section {
   id: SectionId;
   label: string;
   items: SessionSummary[];
-  /** Active counts a folded section hides — and nothing for Snoozed (`state/sidebarRows.ts` `hiddenCounts`). */
+  /** Active counts a folded section hides — and nothing for Snoozed or Settled (`state/sidebarRows.ts` `hiddenCounts`). */
   hidden?: HiddenCounts;
   /** Threads, split by project when there are several, and by machine when one is paired. */
   projects?: ProjectGroup[];
@@ -1109,9 +1109,10 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     window.addEventListener("pointerup", up);
   };
 
+  type RowPlace = { inProject?: boolean; section?: SectionId };
   const rowFor = (
     s: SessionSummary,
-    place: { nested?: boolean; depth?: number; parent?: boolean; inProject?: boolean; shelved?: boolean },
+    place: RowPlace & { nested?: boolean; depth?: number; parent?: boolean },
   ) => (
     <ThreadRow
       session={s}
@@ -1135,11 +1136,11 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       variant={rowVariant({ nested: false, inProject: false, ...place, compact })}
       depth={place.depth}
       parent={place.parent}
-      dim={place.shelved}
+      section={place.section}
     />
   );
   const hasRowsUnder = (id: string) => !search.results && branchesUnder(id).rows.length > 0;
-  const rows = (items: SessionSummary[], place: { inProject?: boolean; shelved?: boolean } = {}) => (
+  const rows = (items: SessionSummary[], place: RowPlace = {}) => (
     <div className="flex flex-col" style={{ gap: ROW_GAP }}>
       {items.map((s) => (
         <Fragment key={s.id}>
@@ -1157,7 +1158,9 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
           {hasRowsUnder(s.id) && (
             <BranchRows
               under={branchesUnder(s.id)}
-              render={(kid, depth, parent) => rowFor(kid, { nested: true, depth, parent })}
+              render={(kid, depth, parent) =>
+                rowFor(kid, { section: place.section, nested: true, depth, parent })
+              }
               onMore={() => setAllBranches((prev) => new Set(prev).add(s.id))}
               onLess={() =>
                 setAllBranches((prev) => {
@@ -1394,9 +1397,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                     </div>
                                   );
                                 })
-                              : rows(drawnRows(section), {
-                                  shelved: section.id === "snoozed" || section.id === "settled",
-                                })}
+                              : rows(drawnRows(section), { section: section.id })}
                             {section.id === "settled" && open && (
                               <ShelfMore
                                 left={section.items.length - drawnRows(section).length}
