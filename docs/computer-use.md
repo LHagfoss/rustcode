@@ -145,9 +145,13 @@ or `checked`. Text fields' contents are never listed, so a password is not
 returned. The page's text and elements are wrapped as untrusted content, with a
 note telling the model not to follow instructions in them. `browser_click` and
 `browser_type` take a `ref` from the latest read (preferred) or a CSS
-`selector`. A click is a real mouse press and release at the element's center
-after scrolling it into view, so the page sees trusted input. A ref that is no
-longer on the page fails with a message to read again. Every script RustCode
+`selector`. A click uses a real mouse press and release
+after scrolling it into view. Before hover and again before pressing, RustCode
+waits up to two seconds for a stable, visible, enabled target that receives
+pointer input at the visible center. A blocked click returns `ok: false`
+and a reason without pressing or closing the page. Read again before retrying.
+`ok: true` means input was sent. Check the intended result with `browser_read`.
+A stale ref fails with a message to read again. Every script RustCode
 runs in the page runs in an isolated world, so the page's own scripts can
 neither see nor change it. `browser_open` waits up to 15 s for the page's load
 event and says when it had not finished.
@@ -157,6 +161,13 @@ Windows, Chrome or Chromium under Program Files or `%LOCALAPPDATA%`, else
 Microsoft Edge. Calls time out, and a failed or cancelled call closes that thread's
 browser. Popups are blocked. No arbitrary JavaScript tool, desktop control,
 uploads or downloads UI is provided.
+
+### Checking click behavior
+
+With the desktop dependencies installed, run
+`CHROMIUM=/path/to/chromium bun scripts/check-browser-click.mjs` from the
+repository root. This exercises the isolated click guard through Chrome DevTools
+and checks which elements received mouse presses without running a model.
 
 ## Desktop control
 

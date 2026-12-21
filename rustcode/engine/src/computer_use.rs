@@ -894,7 +894,7 @@ impl Cdp {
     }
     /// Evaluate in an isolated world: the page's own scripts can neither see
     /// nor change what this runs or reads.
-    async fn evaluate(&mut self, expression: &str) -> Result<Value, String> {
+    async fn isolated_context(&mut self) -> Result<Value, String> {
         let frame = self.main_frame().await?;
         let world = self
             .command(
@@ -902,10 +902,14 @@ impl Cdp {
                 json!({"frameId":frame["id"],"worldName":"rustcode"}),
             )
             .await?;
+        Ok(world["executionContextId"].clone())
+    }
+    async fn evaluate(&mut self, expression: &str) -> Result<Value, String> {
+        let context = self.isolated_context().await?;
         let response = self
             .command(
                 "Runtime.evaluate",
-                json!({"expression":expression,"awaitPromise":true,"contextId":world["executionContextId"],"returnByValue":true}),
+                json!({"expression":expression,"awaitPromise":true,"contextId":context,"returnByValue":true}),
             )
             .await?;
         if response.get("exceptionDetails").is_some() {
@@ -950,24 +954,52 @@ impl Cdp {
                 snapshot::Target::Selector(_) => error,
             })
     }
-    async fn click(&mut self, target: &snapshot::Target) -> Result<(), String> {
+    async fn click(&mut self, target: &snapshot::Target) -> Result<Value, String> {
         let node = self.target_node(target).await?;
-        self.on_node(target, node, "DOM.scrollIntoViewIfNeeded", json!({}))
+        let context = self.isolated_context().await?;
+        let resolved = self
+            .on_node(
+                target,
+                node,
+                "DOM.resolveNode",
+                json!({"executionContextId":context}),
+            )
             .await?;
-        let model = self
-            .on_node(target, node, "DOM.getBoxModel", json!({}))
-            .await?;
-        let (x, y) = snapshot::center(&model["model"]["content"])
-            .ok_or("The element has no box to click; it may be hidden")?;
-        for (kind, clicks) in [("mouseMoved", 0), ("mousePressed", 1), ("mouseReleased", 1)] {
-            let mut event = json!({"type":kind,"x":x,"y":y});
-            if clicks > 0 {
+        let object = resolved["object"]["objectId"]
+            .as_str()
+            .ok_or("Missing click target")?;
+        let result = self.click_object(object).await;
+        let _ = self
+            .command("Runtime.releaseObject", json!({"objectId":object}))
+            .await;
+        result
+    }
+    async fn click_object(&mut self, object: &str) -> Result<Value, String> {
+        let mut point = Value::Null;
+        for kind in ["mouseMoved", "mousePressed", "mouseReleased"] {
+            if kind != "mouseReleased" {
+                let check = self.command("Runtime.callFunctionOn", json!({
+                    "objectId": object, "functionDeclaration": include_str!("computer_use/click.js"),
+                    "arguments": [{"value":point}], "awaitPromise":true, "returnByValue":true
+                })).await?;
+                point = check["result"]["value"].clone();
+                if let Some(reason) = point["reason"].as_str() {
+                    return Ok(
+                        json!({"ok":false,"reason":reason,"note":"No press sent. Read the page again before deciding what to do."}),
+                    );
+                }
+                if !point["x"].is_number() || !point["y"].is_number() {
+                    return Err("Could not verify click target".into());
+                }
+            }
+            let mut event = json!({"type":kind,"x":point["x"],"y":point["y"]});
+            if kind != "mouseMoved" {
                 event["button"] = json!("left");
-                event["clickCount"] = json!(clicks);
+                event["clickCount"] = json!(1);
             }
             self.command("Input.dispatchMouseEvent", event).await?;
         }
-        Ok(())
+        Ok(json!({"ok":true}))
     }
     async fn read(&mut self, args: &Value, url: &str) -> Result<Value, String> {
         let wait = args.get("wait_for").and_then(Value::as_str);
@@ -1055,8 +1087,7 @@ impl Cdp {
             }
             "browser_click" => {
                 let target = snapshot::Target::from_args(args)?;
-                self.click(&target).await?;
-                Ok(json!({"ok":true}))
+                self.click(&target).await
             }
             "browser_type" => {
                 let target = snapshot::Target::from_args(args)?;
