@@ -57,7 +57,7 @@ export function MachinesViewMenu({ display }: { display: ReturnType<typeof useMa
         options={[...MACHINE_LAYOUTS]}
         onChange={display.setLayout}
       />
-      <DropdownMenu.Root>
+      <DropdownMenu.Root modal={false}>
         <DropdownMenu.Trigger asChild>
           <Action size="sm" quiet>
             <SlidersHorizontal size={14} />

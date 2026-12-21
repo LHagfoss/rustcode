@@ -41,7 +41,7 @@ export function SettingsSectionList({
       {groups.map((group) => (
         <div key={group.heading ?? group.pages[0]?.id} className="flex flex-col gap-0.5">
           {group.heading && (
-            <div className="px-2 pt-0.5 pb-0.5 font-medium text-caption text-fg-muted">{group.heading}</div>
+            <div className="px-3 py-1 font-medium text-caption text-fg-muted">{group.heading}</div>
           )}
           {group.pages.map((s) => {
             const current = s.id === section;
@@ -56,7 +56,7 @@ export function SettingsSectionList({
                   aria-description={attention[s.id]}
                   onClick={() => onOpen(s.id)}
                   className={cx(
-                    "rc-nav-item group/nav relative flex h-7 items-center gap-2 rounded-md px-2 text-left text-callout",
+                    "rc-nav-item group/nav relative flex min-h-9 items-center gap-2 rounded-md px-3 text-left text-callout",
                     current ? "font-semibold text-fg" : "text-fg-muted hover:text-fg",
                   )}
                 >

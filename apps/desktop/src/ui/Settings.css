@@ -14,7 +14,7 @@
 }
 
 .rc-settings-content .rc-setting-group {
-  border-radius: 12px;
+  border-radius: var(--rc-radius-xl);
   box-shadow: inset 0 0 0 1px var(--rc-border);
 }
 .rc-preview-choice {
@@ -30,7 +30,7 @@
   flex-wrap: wrap;
   gap: 7px;
   padding: 6px 6px 8px;
-  border-radius: 10px;
+  border-radius: var(--rc-radius-md);
   box-shadow: inset 0 0 0 1px var(--rc-border-strong);
   background: var(--rc-fill-subtle);
   cursor: pointer;
@@ -152,7 +152,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 11px;
+  padding: 8px 12px;
   background: var(--rc-surface);
   border-radius: 999px;
   box-shadow: inset 0 0 0 1px var(--rc-border);
@@ -181,32 +181,33 @@
   color: var(--rc-text);
 }
 .rc-settings-content details[data-settings-subpage] {
-  border-radius: 12px;
+  border-radius: var(--rc-radius-xl);
   background: var(--rc-surface);
   box-shadow: inset 0 0 0 1px var(--rc-border);
-  margin-block: 8px;
+  margin-block: 12px;
   overflow: clip;
   transition: box-shadow 140ms ease;
 }
 .rc-settings-content details[data-settings-subpage]:not([open]):hover {
   box-shadow: inset 0 0 0 1px var(--rc-border-strong);
 }
-.rc-settings-content details[data-settings-subpage][open] {
-  background: transparent;
-  box-shadow: none;
-  margin-block: 12px;
+.rc-settings-content details[data-settings-subpage] > summary {
+  min-height: 52px;
 }
-.rc-settings-content details[data-settings-subpage][open] > summary {
-  padding-inline: 0;
-  padding-block: 8px;
-  border-radius: 8px;
+.rc-settings-content details[data-settings-subpage] > section:not(:only-of-type) {
+  margin-inline: 16px;
+  margin-bottom: 16px;
+}
+.rc-settings-content details[data-settings-subpage] > section:only-of-type {
+  margin-bottom: 0;
+}
+.rc-settings-content details[data-settings-subpage] > section:only-of-type .rc-setting-group {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 1px var(--rc-border);
 }
 .rc-settings-content .rc-section-heading {
   padding-inline: 0;
-}
-.rc-settings-content .rc-setting-group :is(.rc-pill:not([aria-label]), [role="combobox"]) {
-  border-radius: 8px;
-  box-shadow: inset 0 0 0 1px var(--rc-border);
 }
 .rc-settings-rail {
   background: var(--rc-sidebar);
