@@ -1,3 +1,13 @@
+## [v1.71.16](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.16) - 2026-12-21
+
+### Features
+- See each thread’s model in the sidebar and start a new thread beside the Threads heading. Settled threads hide Working and Done badges. (#5521, #5526, #5528)
+- Preview where a dragged thread will land or drop it on Snooze or Settle at the bottom of the window. (#5522, #5531)
+- Type immediately after Cmd+K and find commands and threads even with abbreviations or typos. (#5536)
+- Compact Thread info labels the project and machine, shows context usage as a ring and keeps missing usage data compact. (#5524, #5533, #5535)
+- Review consecutive thread starts, messages and delegate status checks in one expandable card. (#5529)
+- Read larger captions and secondary labels, switch Settings menus with one click and use RustCode’s own right-click menus. (#5523, #5525, #5527, #5530)
+- Open release notes from the sidebar after updating or revisit them in Settings → About. (#5532)
 ## [v1.71.15](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.15) - 2026-12-21
 
 ### Features
