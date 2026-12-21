@@ -204,7 +204,16 @@ What the first slice built, and where it departs from the plan above:
   with any other characters on spare keys (`hyprland_keys.rs`). The pointer goes back after
   the whole action, because focus that follows the mouse would send later keys elsewhere.
   Compiled and unit tested in CI only; #5047 tracks the test on a real desktop.
-- **Not yet:** GNOME, KDE and other Wayland compositors; the agent
+- **GNOME and KDE Wayland (experimental, #4629).** Reuse the AT-SPI2
+  registry and identify top-level objects by bus and path. Require approval
+  for every read. A short-lived isolated system Python helper uses Gio for
+  [ScreenCast](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html)
+  and GStreamer for one PipeWire frame, avoiding build-time system dependencies.
+  The portal does not guarantee a mapping to the requested PID. Require
+  explicit single-window selection each time, refuse monitor streams and
+  omit unverified identifiers. This supersedes the restore-token plan above.
+  Live testing on both desktops remains pending.
+- **Not yet:** input on GNOME and KDE, other Wayland compositors and the agent
   cursor on Windows and Linux.
 
 ## Consequences

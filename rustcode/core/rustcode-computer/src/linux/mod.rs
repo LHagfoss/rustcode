@@ -14,6 +14,7 @@ mod hyprland;
 mod hyprland_input;
 mod hyprland_keys;
 mod input;
+pub(super) mod portal;
 mod x11;
 
 use super::{MAX_ELEMENTS, Op, drag, side_limit};
@@ -57,6 +58,7 @@ fn with_state<T>(act: impl FnOnce(&mut State) -> T) -> T {
 enum Backend {
     X11,
     Hyprland,
+    Portal,
 }
 
 impl Backend {
@@ -64,6 +66,7 @@ impl Backend {
         match self {
             Backend::X11 => "x11",
             Backend::Hyprland => "hyprland",
+            Backend::Portal => "wayland-portal",
         }
     }
 }
@@ -74,6 +77,7 @@ fn backend(
     session_type: Option<&str>,
     display: Option<&str>,
     hyprland: Option<&str>,
+    desktop: Option<&str>,
 ) -> Result<Backend, &'static str> {
     if session_type.is_some_and(|kind| kind.eq_ignore_ascii_case("wayland")) {
         if hyprland::detected(hyprland) {
@@ -96,7 +100,12 @@ fn current_backend() -> Result<Backend, &'static str> {
         std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
         std::env::var("DISPLAY").ok().as_deref(),
         std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok().as_deref(),
+        std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref(),
     )
+}
+
+pub fn portal() -> bool {
+    current_backend() == Ok(Backend::Portal)
 }
 
 pub fn current_reason() -> Option<&'static str> {
@@ -112,7 +121,7 @@ pub fn status() -> Value {
         "supported": reason.is_none(),
         "reason": reason,
         "accessibility": reason.is_none() && atspi::available(),
-        "screen_recording": reason.is_none(),
+        "screen_recording": reason.is_none() && backend != Ok(Backend::Portal),
         "executable": std::env::current_exe().ok().map(|path| path.display().to_string()),
     })
 }
@@ -122,6 +131,7 @@ fn windows() -> Result<Vec<Window>, String> {
     match current_backend()? {
         Backend::X11 => x11::windows(),
         Backend::Hyprland => hyprland::windows(),
+        Backend::Portal => atspi::windows(),
     }
 }
 
@@ -131,6 +141,9 @@ pub fn handle(op: Op) -> Result<Value, String> {
         && let Some(reason) = current_reason()
     {
         return Err(reason.to_owned());
+    }
+    if portal() {
+        portal::check(&op)?;
     }
     match op {
         Op::Status | Op::RequestPermissions => Ok(status()),
@@ -300,6 +313,7 @@ impl Hands {
                 input::bring_to_front(window.window_id)?;
                 Hands::X11
             }
+            Backend::Portal => return Err(portal::READ_ONLY.into()),
             Backend::Hyprland => Hands::Hyprland(Box::new(hyprland_input::Hands::on(window)?)),
         })
     }
@@ -373,6 +387,7 @@ fn screenshot(
 ) -> Result<Value, String> {
     let window = window_of(pid, Some(window_id))?;
     let mut shot = match current_backend()? {
+        Backend::Portal => return portal::capture(max_side, region),
         Backend::X11 => x11::screenshot(window.window_id, max_side)?,
         Backend::Hyprland => hyprland::screenshot(window.window_id, window.bounds, max_side)?,
     };
@@ -453,6 +468,7 @@ fn target_point(
         };
         let rect = with_ref(pid, element, |found| {
             match backend {
+                Backend::Portal => return Err(portal::READ_ONLY.into()),
                 Backend::X11 => found.rect(),
                 Backend::Hyprland => found
                     .rect_in_window()
@@ -528,29 +544,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_x11_session_or_hyprland_is_driven() {
-        assert_eq!(backend(Some("x11"), Some(":0"), None), Ok(Backend::X11));
-        assert_eq!(backend(None, Some(":1"), None), Ok(Backend::X11));
+    fn desktop_session_selects_the_native_backend() {
+        for desktop in ["ubuntu:GNOME", "KDE"] {
+            assert_eq!(
+                backend(Some("wayland"), Some(":0"), None, Some(desktop)),
+                Ok(Backend::Portal)
+            );
+        }
+        assert!(backend(Some("wayland"), Some(":0"), None, Some("sway")).is_err());
+
         assert_eq!(
-            backend(Some("wayland"), Some(":0"), Some("abc_123_456")),
+            backend(Some("x11"), Some(":0"), None, None),
+            Ok(Backend::X11)
+        );
+        assert_eq!(backend(None, Some(":1"), None, None), Ok(Backend::X11));
+        assert_eq!(
+            backend(Some("wayland"), Some(":0"), Some("abc_123_456"), None),
             Ok(Backend::Hyprland)
         );
         assert_eq!(
-            backend(Some("wayland"), None, Some("abc_123_456")),
+            backend(Some("wayland"), None, Some("abc_123_456"), None),
             Ok(Backend::Hyprland)
         );
         assert!(
-            backend(Some("wayland"), Some(":0"), None)
+            backend(Some("wayland"), Some(":0"), None, None)
                 .unwrap_err()
                 .contains("Hyprland")
         );
         assert!(
-            backend(Some("x11"), None, None)
+            backend(Some("x11"), None, None, None)
                 .unwrap_err()
                 .contains("DISPLAY")
         );
         assert!(
-            backend(None, Some(" "), None)
+            backend(None, Some(" "), None, None)
                 .unwrap_err()
                 .contains("DISPLAY")
         );

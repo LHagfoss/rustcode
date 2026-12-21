@@ -251,8 +251,7 @@ Desktop control lets any harness see and use this computer's own apps with
 twelve tools from the same `rustcode` MCP server: `computer_windows`,
 `computer_snapshot`, `computer_wait`, `computer_screenshot`, `computer_click`, `computer_type`,
 `computer_key`, `computer_scroll`, `computer_drag`, `computer_drag_end`, `computer_batch` and `computer_open`. It runs on **macOS 14 or later**,
-**Windows 10 or later**, **Linux on an X11 session** and, read-only for now,
-**Hyprland** on Wayland; other Wayland desktops follow
+**Windows 10 or later**, **Linux X11** and **Hyprland**. GNOME and KDE Wayland have experimental read-only access
 ([ADR 0011](adr/0011-os-computer-use.md)).
 The built-in harness offers them too, loaded on demand (see Enable), with the same
 per-app approval card; it drives this computer only, never another machine's.
@@ -330,11 +329,21 @@ was allowed.
 
 ### On Linux
 
-- **X11 sessions and Hyprland for now.** The engine needs `DISPLAY` from an
-  X11 desktop session, or a Hyprland session (`HYPRLAND_INSTANCE_SIGNATURE`).
-  On other Wayland desktops (GNOME, KDE, sway) and on a server without a
-  desktop, Settings says why and the tools are not offered. No permissions
-  to grant.
+- **GNOME and KDE Wayland (experimental, live verification pending).**
+  Enable Desktop control in Settings › Voice & computer use. Each read asks
+  for approval, including window lists. AT-SPI2 supplies accessible windows,
+  snapshots and waits. Windows may be missing or unordered. Use an explicit
+  window ID. Bounds are window-relative and can be unavailable.
+  For each screenshot, select the requested window in the system picker.
+  Cancel if unsure. The portal cannot confirm which process owns your selection.
+  RustCode reads one frame and closes the session without saving a grant.
+  The picker and frame must finish within 16 seconds. Capture needs
+  `/usr/bin/python3`, PyGObject, GStreamer 1 with PipeWire, PNG and appsink
+  plugins, and a ScreenCast portal that reports window sources. Input,
+  batches and app launches are disabled, including actions by ref.
+- **X11 and Hyprland** need an X11 desktop with `DISPLAY` or a Hyprland
+  session with `HYPRLAND_INSTANCE_SIGNATURE`. Other Wayland compositors and
+  servers without a desktop are unsupported.
 - **On Hyprland**, `computer_windows` lists Hyprland's windows (front to back:
   the workspaces on screen first, most recently focused first) through its
   IPC socket, and `computer_screenshot` captures one window through
@@ -351,7 +360,7 @@ was allowed.
 - **Apps are named by their executable**, such as `firefox`. GNOME Settings,
   KDE System Settings, Seahorse, KeePassXC, 1Password, Bitwarden and the
   polkit password prompt always ask.
-- **Background actions go through AT-SPI2.** `computer_snapshot` reads the
+- **Background actions on X11 and Hyprland go through AT-SPI2.** `computer_snapshot` reads the
   accessibility bus (RustCode turns `org.a11y.Status.IsEnabled` on, so apps
   started afterwards expose their tree; Chrome and Electron apps read that
   switch when they start, so restart one opened before, or start it with

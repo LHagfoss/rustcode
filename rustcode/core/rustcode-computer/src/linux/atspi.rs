@@ -386,14 +386,52 @@ fn process_id(name: &str) -> Option<i32> {
     i32::try_from(pid).ok()
 }
 
-/// The application accessible of the process `pid`.
-fn application(pid: i32) -> Result<Node, String> {
+fn applications() -> Result<Vec<Node>, String> {
     let root = Node {
         bus: REGISTRY.into(),
         path: OwnedObjectPath::try_from(ROOT).map_err(|e| e.to_string())?,
     };
     bus()?;
-    root.children()
+    Ok(root.children())
+}
+
+fn window_id(node: &Node) -> u32 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hash = DefaultHasher::new();
+    (&node.bus, node.path.as_str()).hash(&mut hash);
+    (hash.finish() as u32).max(1)
+}
+
+pub fn windows() -> Result<Vec<Window>, String> {
+    let mut windows = Vec::new();
+    for app in applications()? {
+        let Some(pid) = process_id(&app.bus) else {
+            continue;
+        };
+        for node in app.children() {
+            if !TOP_LEVEL.contains(&node.role().as_str()) || !shown(node.states()) {
+                continue;
+            }
+            let bounds = node.extents_in(WINDOW).unwrap_or(Rect {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+            });
+            windows.push(Window {
+                window_id: window_id(&node),
+                pid,
+                app: super::x11::display_name(pid),
+                title: node.name().unwrap_or_default(),
+                bounds,
+            });
+        }
+    }
+    Ok(windows)
+}
+
+fn application(pid: i32) -> Result<Node, String> {
+    applications()?
         .into_iter()
         .find(|app| process_id(&app.bus) == Some(pid))
         .ok_or_else(|| {
@@ -416,6 +454,13 @@ fn top_level(app: &Node, window: &Window) -> Result<Node, String> {
             (node, name, states)
         })
         .collect();
+    if super::portal() {
+        return tops
+            .into_iter()
+            .find(|(node, _, _)| window_id(node) == window.window_id)
+            .map(|(node, _, _)| node)
+            .ok_or_else(|| "Window changed. List windows again.".into());
+    }
     let near = |rect: Rect| {
         (rect.x - window.bounds.x).abs() < 80
             && (rect.y - window.bounds.y).abs() < 80

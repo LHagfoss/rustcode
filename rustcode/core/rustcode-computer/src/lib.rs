@@ -361,6 +361,26 @@ pub fn unsupported_reason() -> Option<&'static str> {
     }
 }
 
+pub fn read_only_wayland() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        linux::portal()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
+pub fn check_desktop_op(op: &Op) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if linux::portal() {
+        return linux::portal::check(op);
+    }
+    let _ = op;
+    Ok(())
+}
+
 /// Desktop control's permissions here, as Settings shows them; `prompt`
 /// asks the operating system to show its permission prompts. The worker the
 /// RustCode app hosts answers when it runs, as its grants are the ones the

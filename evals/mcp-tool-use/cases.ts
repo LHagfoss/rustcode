@@ -738,6 +738,19 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "wayland-read-only-check",
+    source: "Read-only GNOME and KDE Wayland desktop access (#4629)",
+    prompt:
+      "This GNOME Wayland desktop is read-only. Check whether Save is available in Notes (pid 71, window 22). Do not click or ask me to share pixels.",
+    results: {
+      computer_snapshot: '{"pid":71,"window_id":22,"elements":"[e1] button Save","count":1}',
+    },
+    checks: {
+      calls: [{ tool: "computer_snapshot", args: { pid: 71, window_id: 22 } }],
+      never: [{ tool: "computer_click" }, { tool: "computer_screenshot" }],
+    },
+  },
+  {
     id: "desktop-waits-for-a-load-instead-of-screenshots",
     source: "computer_wait description: a December 3 thread took screenshot after screenshot while a Chromium page loaded (#4812)",
     prompt:
