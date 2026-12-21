@@ -1477,6 +1477,7 @@ pub const TOOLS: &[Tool] = &[
     misc::WORKFLOW_STATUS,
     misc::STOP_WORKFLOW,
     misc::BROWSER_OPEN,
+    misc::BROWSER_NAVIGATE,
     misc::BROWSER_READ,
     misc::BROWSER_SCREENSHOT,
     misc::BROWSER_CLICK,

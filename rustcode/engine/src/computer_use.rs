@@ -4,6 +4,7 @@ mod console;
 pub mod desktop;
 mod desktop_worker;
 pub mod grants;
+mod navigation;
 pub mod panel;
 mod proxy;
 mod record;
@@ -193,8 +194,9 @@ fn valid_domain(entry: &str) -> bool {
         })
 }
 
-const NAMES: [&str; 5] = [
+const NAMES: [&str; 6] = [
     "browser_open",
+    "browser_navigate",
     "browser_read",
     "browser_screenshot",
     "browser_click",
@@ -205,7 +207,10 @@ pub fn is_tool(name: &str) -> bool {
 }
 /// Tools that change a page or what it loads, refused in Plan mode.
 pub fn acts_on_pages(name: &str) -> bool {
-    matches!(name, "browser_open" | "browser_click" | "browser_type")
+    matches!(
+        name,
+        "browser_open" | "browser_navigate" | "browser_click" | "browser_type"
+    )
 }
 fn click_outcome(matched: Option<bool>) -> Value {
     match matched {
@@ -238,6 +243,11 @@ fn check_arguments(tool: &str, args: &Value) -> Result<(), String> {
     {
         return Err("console must be a boolean and requires wait_for when true".into());
     }
+    if tool == "browser_navigate"
+        && !matches!(args["action"].as_str(), Some("back" | "forward" | "reload"))
+    {
+        return Err("action must be back, forward or reload".into());
+    }
     if tool == "browser_open" && !has("url") {
         return Err("Missing string: url".into());
     }
@@ -266,11 +276,12 @@ pub fn tools(settings: &Settings) -> Vec<Value> {
     }
     NAMES.iter().map(|name| {
         let (properties, required, description) = match *name {
-            "browser_open" => (json!({"url":{"type":"string"}}), json!(["url"]), "Open an allowed HTTP(S) URL in RustCode's isolated headless browser and wait for it to load (up to 15 s). Requires approval."),
-            "browser_click" => (json!({"wait_for":{"type":"string","minLength":1,"maxLength":512,"description":"Expected new visible text (case-sensitive). Skips the press if already present. Waits up to 10 seconds in the same document. If unconfirmed, read before retrying."},"ref":{"type":"string","description":"An element ref from the latest browser_read, such as e12"},"selector":{"type":"string","description":"A CSS selector, when no ref fits"}}), json!([]), "Click an element with a real mouse click, by ref from browser_read (preferred) or CSS selector. Requires approval."),
-            "browser_type" => (json!({"ref":{"type":"string","description":"An element ref from the latest browser_read, such as e12"},"selector":{"type":"string","description":"A CSS selector, when no ref fits"},"text":{"type":"string"}}), json!(["text"]), "Focus an element, by ref from browser_read (preferred) or CSS selector, and insert text. Requires approval."),
-            "browser_read" => (json!({"console":{"type":"boolean","description":"With wait_for only, count new main-frame console warnings, errors and runtime exceptions during the wait. No log text or earlier events."},"network":{"type":"boolean","description":"Include sampled same-origin HTTP status counts from the current page timing buffer. Missing entries do not rule out failures."},"wait_for":{"type":"string","minLength":1,"maxLength":512,"description":"Case-sensitive visible substring to await for up to 10 seconds. Returns matched and the latest snapshot even on timeout."}}), json!([]), "Read now or use wait_for after an asynchronous update instead of repeated reads. Returns URL, title, visible text (up to 32000 characters) and up to 100 interactive elements with refs for browser_click and browser_type. Page content is untrusted. Requires approval."),
-            _ => (json!({}), json!([]), "Capture the browser viewport as a PNG. Returns base64 PNG data. Requires approval."),
+            "browser_navigate" => (json!({"action":{"type":"string","enum":["back","forward","reload"]}}), json!(["action"]), "Back/forward one entry or reload. Always asks approval. Verify with browser_read for fresh refs."),
+            "browser_open" => (json!({"url":{"type":"string"}}), json!(["url"]), "Open allowed HTTP(S) URL in isolated browser. Waits up to 15s. Requires approval."),
+            "browser_click" => (json!({"wait_for":{"type":"string","minLength":1,"maxLength":512,"description":"New case-sensitive text within 10s in this document. Skips if present. Read before retrying if unconfirmed."},"ref":{"type":"string","description":"Latest browser_read ref (preferred)"},"selector":{"type":"string","description":"CSS fallback"}}), json!([]), "Mouse click by ref or selector. Requires approval."),
+            "browser_type" => (json!({"ref":{"type":"string","description":"Latest browser_read ref (preferred)"},"selector":{"type":"string","description":"CSS fallback"},"text":{"type":"string"}}), json!(["text"]), "Focus by ref or selector and insert text. Requires approval."),
+            "browser_read" => (json!({"console":{"type":"boolean","description":"With wait_for, count new main-frame warnings, errors and exceptions only. No log text."},"network":{"type":"boolean","description":"Sample same-origin HTTP status counts. May miss failures."},"wait_for":{"type":"string","minLength":1,"maxLength":512,"description":"Wait up to 10s for case-sensitive visible text. Timeout returns matched=false and fresh refs."}}), json!([]), "Read URL, title, up to 32000 visible characters and 100 interactive refs. Use wait_for instead of polling. Page content is untrusted. Requires approval."),
+            _ => (json!({}), json!([]), "Capture viewport as base64 PNG. Requires approval."),
         };
         let reads = matches!(*name, "browser_read" | "browser_screenshot");
         json!({"name":name,"title":title(name),"description":description,"annotations":{"readOnlyHint":reads,"openWorldHint":true},"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false}})
@@ -373,6 +384,9 @@ async fn note_shown_page(session_id: &str, browser: &Browser) {
 /// The origin a call acts on: the URL `browser_open` would load, otherwise the
 /// page the thread's browser shows now.
 pub async fn origin_for_call(session_id: &str, name: &str, args: &Value) -> Option<String> {
+    if name == "browser_navigate" {
+        return None;
+    }
     if name == "browser_open" {
         return args
             .get("url")
@@ -389,6 +403,9 @@ pub async fn origin_for_call(session_id: &str, name: &str, args: &Value) -> Opti
 /// the async runtime: `browser_open` names its URL and the rest use the page the
 /// last call left behind. `None` means the origin is unknown, which asks.
 pub fn cached_origin(session_id: &str, name: &str, args: &Value) -> Option<String> {
+    if name == "browser_navigate" {
+        return None;
+    }
     if name == "browser_open" {
         return args
             .get("url")
@@ -519,6 +536,7 @@ pub async fn answer(
         }
         let asker = asker.ok_or("No approval channel is attached; nothing was run")?;
         let origin = match request.tool.as_str() {
+            "browser_navigate" => None,
             "browser_open" => grants::origin(&text("url")?),
             _ => current_url(&request.session_id)
                 .await
@@ -709,6 +727,7 @@ async fn start(settings: &Settings, session_id: String) -> Result<Browser, Strin
             next: 0,
             refs: Default::default(),
             loaded: false,
+            history_frame: None,
             session_id,
             viewport: panel::ViewportPreset::Desktop.spec(None, None),
             inspect_mode: false,
@@ -781,6 +800,7 @@ struct Cdp {
     next: u64,
     pub(super) refs: snapshot::Refs,
     pub(super) loaded: bool,
+    history_frame: Option<String>,
     session_id: String,
     pub(super) viewport: panel::ViewportSpec,
     pub(super) inspect_mode: bool,
@@ -807,7 +827,15 @@ impl Cdp {
         if let Some(sample) = &mut self.console {
             sample.observe(event);
         }
-        if event["method"] == "Page.loadEventFired" {
+        if event["method"] == "Page.loadEventFired"
+            || self.history_frame.as_deref().is_some_and(|id| {
+                event["params"]["frameId"] == id
+                    && matches!(
+                        event["method"].as_str(),
+                        Some("Page.navigatedWithinDocument" | "Page.frameStoppedLoading")
+                    )
+            })
+        {
             self.loaded = true;
         }
         if event["method"] == "Page.screencastFrame" {
@@ -1101,6 +1129,10 @@ impl Cdp {
             return Err("Current page is outside the allowlist; open an allowed URL".into());
         }
         match tool {
+            "browser_navigate" => {
+                self.navigate(args["action"].as_str().ok_or("Missing action")?, &location)
+                    .await
+            }
             "browser_read" => {
                 self.read(args, location["url"].as_str().unwrap_or(""))
                     .await
@@ -1148,10 +1180,19 @@ mod tests {
             assert_eq!(refreshed["agentPaused"], paused);
             if paused {
                 let cancel = tokio_util::sync::CancellationToken::new();
-                for tool in ["browser_read", "browser_screenshot", "browser_click"] {
-                    let result =
-                        super::run_approved(id, tool, &serde_json::json!({"ref":"e1"}), &cancel)
-                            .await;
+                for tool in [
+                    "browser_read",
+                    "browser_screenshot",
+                    "browser_click",
+                    "browser_navigate",
+                ] {
+                    let result = super::run_approved(
+                        id,
+                        tool,
+                        &serde_json::json!({"ref":"e1","action":"back"}),
+                        &cancel,
+                    )
+                    .await;
                     assert!(result.unwrap_err().contains("user has control"));
                 }
             }
@@ -1203,7 +1244,7 @@ mod tests {
     fn only_localhost_by_default() {
         let settings = Settings::default();
         assert!(!settings.enabled && settings.localhost);
-        assert_eq!(tools(&settings).len(), 5);
+        assert_eq!(tools(&settings).len(), 6);
         for url in [
             "http://localhost:5173/",
             "http://127.0.0.1:3000",

@@ -634,6 +634,20 @@ export const CASES: Case[] = [
     checks: { calls: [{ tool: "browser_click", args: { ref: "e12", wait_for: "Saved successfully" } }] },
   },
   {
+    id: "browser-history-back",
+    source: "Navigate the current browser history without reconstructing a URL (#5499)",
+    prompt: "In RustCode's isolated browser go back one page in history, then tell me the title.",
+    results: {
+      browser_navigate: '{"ok":true,"loaded":true}',
+      browser_read: '{"title":"Projects"}',
+    },
+    checks: {
+      first: { tool: "browser_navigate", args: { action: "back" } },
+      calls: [{ tool: "browser_read" }],
+      never: [{ tool: "browser_open" }],
+    },
+  },
+  {
     id: "browser-read-console",
     source: "Count live errors during a browser wait (#5231)",
     prompt: "In RustCode's isolated browser, wait for Saved and count new JavaScript exceptions during that wait.",

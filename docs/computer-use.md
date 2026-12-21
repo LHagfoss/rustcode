@@ -1,7 +1,7 @@
 # Computer use: browser preview
 
-RustCode can expose five browser tools through its own `rustcode` MCP server:
-`browser_open`, `browser_read`, `browser_screenshot`, `browser_click` and
+RustCode can expose six browser tools through its own `rustcode` MCP server:
+`browser_open`, `browser_navigate`, `browser_read`, `browser_screenshot`, `browser_click` and
 `browser_type`. External harnesses use the same injected server as the thread
 and orchestration tools; the built-in harness exposes matching tools through
 its normal tool permission gate. Every call is forwarded to the engine, authenticated
@@ -42,9 +42,19 @@ an allowed URL, approve the action in RustCode, then read, click a CSS selector,
 or type into a CSS selector. Each step asks for approval, including reads and
 screenshots, until you allow the site for the thread. Auto-approve does not skip these cards on any harness,
 and a headless `rc` run, which has nobody to ask, refuses the tools. Plan mode
-refuses `browser_open`, `browser_click` and `browser_type`; reads and
+refuses `browser_open`, `browser_navigate`, `browser_click` and `browser_type`; reads and
 screenshots still ask. Turn `enabled` and `localhost` off to refuse subsequent calls. No browser is
 installed or launched until the first approved action.
+
+### Navigate the current page
+
+Use `browser_navigate` with `{"action":"back"}`, `{"action":"forward"}` or
+`{"action":"reload"}`. Each call asks for approval, even with a site grant.
+History can cross origins. RustCode checks the destination against the current
+browser settings and returns `ok: false` without navigating if the entry is
+unavailable or disallowed. A dispatched navigation clears element refs.
+Use `browser_read` to verify the result and obtain fresh refs, especially
+when `loaded` is false after the 15-second wait.
 
 ### Take control in Preview
 

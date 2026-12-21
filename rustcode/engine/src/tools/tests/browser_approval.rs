@@ -8,6 +8,7 @@ use serde_json::json;
 fn browser_tools_ask_even_with_auto_approve() {
     for name in [
         "browser_open",
+        "browser_navigate",
         "browser_read",
         "browser_screenshot",
         "browser_click",
@@ -69,6 +70,10 @@ fn a_site_grant_skips_the_card_for_reads_on_the_origin_it_covered() {
         decision("browser_screenshot", &json!({})),
         AuthorizationDecision::Allow
     );
+    assert_eq!(
+        decision("browser_navigate", &json!({"action":"back"})),
+        AuthorizationDecision::RequireConfirmation
+    );
     let actions = if crate::computer_use::Settings::load().grant_covers_actions {
         AuthorizationDecision::Allow
     } else {
@@ -101,7 +106,12 @@ fn a_site_grant_skips_the_card_for_reads_on_the_origin_it_covered() {
 
 #[test]
 fn plan_mode_refuses_browser_actions_but_still_asks_for_reads() {
-    for name in ["browser_open", "browser_click", "browser_type"] {
+    for name in [
+        "browser_open",
+        "browser_navigate",
+        "browser_click",
+        "browser_type",
+    ] {
         assert!(!allowed_in_plan_mode(name), "{name}");
         let decision = authorize_tool_with_args(name, &json!({}), AgentMode::Plan, true, true);
         assert!(
