@@ -5,9 +5,10 @@ import { create } from "zustand";
 import { pickFolder } from "../lib/native";
 import type { ProjectGroup } from "../state/sidebarGroups";
 import { setPinned, useApp } from "../state/store";
-import { changeFolder, readFolders, saveFolders, useFolders } from "../state/threadFolders";
+import { changeFolder, isProjectKey, readFolders, saveFolders, useFolders } from "../state/threadFolders";
 import { AlarmClock, CircleCheck, CornerUpLeft, Ellipsis, FolderPlus, Pencil, Pin, PinOff } from "./icons";
 import { MenuContent, menuItem, Tooltip } from "./primitives";
+import { ThreadsHeading } from "./SidebarTitlebar";
 import { TOOL_BUTTON } from "./SidebarToolbar";
 
 export type GroupRequest = { ids: string[]; group?: ProjectGroup };
@@ -101,24 +102,37 @@ export function FolderControls({ group }: { group?: ProjectGroup }) {
   );
 }
 
+export function FolderHeading({ manual, previous }: { manual: boolean; previous?: string }) {
+  if (previous && previous !== "unassigned" && (manual || isProjectKey(previous))) return null;
+  return (
+    <div className={previous ? "mt-2 border-border border-t pt-1" : undefined}>
+      <div className="flex min-h-8 items-center px-2 font-medium text-fg-muted text-sub">
+        {manual ? "Folders" : "Projects"}
+      </div>
+    </div>
+  );
+}
+
 export function LooseThreads({
-  id,
+  group,
   children,
   mixed,
 }: {
-  mixed?: boolean;
-  id: string;
+  group: ProjectGroup;
   children: React.ReactNode;
+  mixed: boolean;
 }) {
+  const { key: id, runKey } = group;
+  const active = id === "unassigned";
   return (
     <div
       data-project-id={id}
       data-drop-label="Loose"
       className="min-h-8 rounded-lg data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40"
     >
-      {mixed && (
-        <div className="mt-2 mb-1 border-border border-t px-2 pt-2 font-medium text-caption text-fg-muted">
-          Loose threads
+      {(active || (mixed && group.items.length > 0)) && (
+        <div className={mixed ? "mt-2 border-border border-t pt-1" : undefined}>
+          <ThreadsHeading create={active && (!runKey || runKey === "loose-0")} />
         </div>
       )}
       {children}

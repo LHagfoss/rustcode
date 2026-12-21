@@ -837,7 +837,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   the threads it finds in the list's place (title, project, branch, then what
   was said; ↓ moves into them, ⏎ opens the first, Esc clears), the **Sort** and **Filter** menus
   (sort by Title, Activity or Last updated; Only this project, Group by
-  project, Working at the top, Compact rows), and **New thread**. A filter that
+  project, Working at the top, Compact rows). **New thread** sits beside the first **Threads** heading. A filter that
   hides threads always shows: "Only <project>" is a chip under the field with
   its own clear button, and the menu button carries an accent dot while
   anything differs from the default. Title is the default sort, so rows stay put

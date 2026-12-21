@@ -55,6 +55,7 @@ function sweep(root: Element) {
 
 /** Starts watching the document; call once at start. */
 export function quietNativeChrome(): void {
+  document.addEventListener("contextmenu", (event) => event.preventDefault());
   sweep(document.documentElement);
   new MutationObserver((records) => {
     for (const r of records) {

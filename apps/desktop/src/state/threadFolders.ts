@@ -209,7 +209,7 @@ export function projectRows(rows: ProjectGroup[], folders: Folder[]) {
   return {
     groups: rows.filter((g) => g.key !== "unassigned"),
     projects,
-    loose: { key: "unassigned", label: "Loose threads", items: others },
+    loose: { key: "unassigned", label: "Threads", items: others },
   };
 }
 
