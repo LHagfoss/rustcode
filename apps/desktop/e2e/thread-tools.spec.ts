@@ -80,7 +80,7 @@ test("keeps full cards in project groups and files them independently of sort an
   await row.hover();
   await page.mouse.down();
   await page.mouse.move(10, 10, { steps: 5 });
-  const loose = page.locator('[data-project-id="drop-loose"]');
+  const loose = page.locator('[data-project-id="drop-loose-space"]');
   await loose.hover({ force: true });
   await expect(loose).toHaveAttribute("data-drop-into", "");
   await page.mouse.up();
@@ -155,4 +155,29 @@ test("groups selected threads, inserts at the drop position and moves the group 
   await page.getByRole("menuitem", { name: "Ungroup threads" }).click();
   await expect(page.locator('[data-project-id^="folder-"]')).toHaveCount(0);
   await expect(third).toBeVisible();
+});
+
+test("floating drop actions reach the bottom edge without moving the list or Settings", async ({ page }) => {
+  const row = page.getByRole("button", { name: /^Give the settings panel a search field/ });
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const list = page.getByRole("navigation", { name: "Thread list" });
+  await expect(row).toBeVisible();
+  const footer = await settings.boundingBox();
+  const bounds = (await list.boundingBox())!;
+  for (const action of ["snooze", "settled"]) {
+    await row.hover();
+    await page.mouse.down();
+    const x = bounds.x + bounds.width * (action === "snooze" ? 0.25 : 0.75);
+    await page.mouse.move(x, page.viewportSize()!.height - 1);
+    await expect(page.locator(`[data-project-id="drop-${action}"]`)).toHaveAttribute("data-drop-into", "");
+    expect(await settings.boundingBox()).toEqual(footer);
+    expect(await list.boundingBox()).toEqual(bounds);
+    await page.mouse.up();
+    if (action === "snooze") {
+      await expect(page.getByRole("dialog", { name: "Snooze until" })).toBeVisible();
+      await page.keyboard.press("Escape");
+    } else {
+      await expect(row).toBeHidden();
+    }
+  }
 });

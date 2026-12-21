@@ -108,6 +108,7 @@ import { useWaitingMap } from "../state/waiting";
 import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
 import {
+  BottomDropActions,
   DropPreview,
   FolderControls,
   FolderHeading,
@@ -816,7 +817,9 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const list = useRef<HTMLElement>(null);
   const mode = byProject ? "projects" : custom ? "folders" : "flat";
   const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, !!searched, sections, mode, layout);
+  const dragTitle = drag.draggedId && sessions.find((s) => s.id === drag.draggedId)?.title;
   const dragHome = drag.draggedId ? homes.get(drag.draggedId)?.key : undefined;
+  const showDrops = drag.draggedId && dragHome !== "settled";
   // The forks, side chats and delegates below a row, drawn as indented rows so a thread that handed
   // out work shows it without being opened. Capped to the newest few, with a "+N more" row that
   // opens the rest; the row holding the open thread shows all, so the open one is always drawn.
@@ -1227,13 +1230,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
               </div>
             )}
             {toolbarOn && (
-              <div
-                aria-hidden={!!drag.draggedId}
-                className={cx(
-                  "transition-opacity duration-150",
-                  drag.draggedId && "pointer-events-none opacity-0",
-                )}
-              >
+              <div className={drag.draggedId ? "invisible" : undefined}>
                 <SidebarSearch
                   query={search.query}
                   onQuery={search.setQuery}
@@ -1255,7 +1252,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
             )}
             <GroupDialog />
             <DropPreview />
-            {drag.draggedId && <ThreadDropActions home={dragHome} />}
+            {drag.draggedId && <ThreadDropActions home={dragHome} preview={drag.preview} title={dragTitle} />}
             <nav
               ref={list}
               data-focus-default
@@ -1413,6 +1410,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                   {!firstShelf && <LooseDropSpace home={dragHome} />}
                 </div>
               </div>
+              {showDrops && <div data-drop-spacer aria-hidden className="h-18" />}
             </nav>
             <SidebarRowMotion
               list={list}
@@ -1471,7 +1469,10 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
             )}
           </div>
         </div>
-        <SidebarFooter />
+        <div className="relative shrink-0">
+          <SidebarFooter />
+          {showDrops && <BottomDropActions home={dragHome} />}
+        </div>
       </div>
       <CustomSnooze />
       {!hidden && (
