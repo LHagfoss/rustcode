@@ -55,6 +55,8 @@ mod approval_tests;
 /// A connection's id, unique for the life of the engine.
 pub(crate) type ClientId = u64;
 
+mod topics;
+
 /// What one client advertised in `initialize`. Read when a session is
 /// created or loaded, so a session's prompt never changes under it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -156,6 +158,7 @@ struct Slot {
 }
 
 struct Entry {
+    theme_workspace: Option<std::path::PathBuf>,
     connection: ConnectionTo<Client>,
     info: ClientInfo,
     /// When it initialized, on the registry's clock.
@@ -495,6 +498,7 @@ impl Registry {
             since,
             sessions: HashMap::new(),
             topics: HashSet::new(),
+            theme_workspace: None,
         })
     }
 }
@@ -716,66 +720,6 @@ impl Clients {
     #[cfg(test)]
     pub(crate) fn turn_running(&self, session_id: &str) -> bool {
         self.registry().turns.contains_key(session_id)
-    }
-
-    /// `id` also gets the notifications of `topic`.
-    pub(crate) fn subscribe(&self, id: ClientId, topic: Topic) {
-        if let Some(entry) = self.registry().entries.get_mut(&id) {
-            entry.topics.insert(topic);
-        }
-    }
-
-    /// Whether a connected client asked for `topic`.
-    pub(crate) fn has_topic(&self, topic: Topic) -> bool {
-        self.registry()
-            .entries
-            .values()
-            .any(|entry| entry.topics.contains(&topic))
-    }
-
-    /// Tell every connected client.
-    pub(crate) fn broadcast<N: JsonRpcNotification>(&self, notification: N) {
-        self.send_where(notification, |_| true);
-    }
-
-    /// Tell every client with `capability`.
-    pub(crate) fn broadcast_to<N: JsonRpcNotification>(
-        &self,
-        capability: Capability,
-        notification: N,
-    ) {
-        self.send_where(notification, |entry| entry.info.has(capability));
-    }
-
-    /// Tell every client that asked for `topic`.
-    pub(crate) fn publish<N: JsonRpcNotification>(&self, topic: Topic, notification: N) {
-        self.send_where(notification, |entry| entry.topics.contains(&topic));
-    }
-
-    /// Tell every client that lists threads and does not have `session_id`: a
-    /// thread's name is kept in a thread list, not only in the chat it was
-    /// opened in. Sent outside the logged stream, so it has no cursor.
-    pub(crate) fn publish_thread_title(&self, session_id: &str, update: SessionUpdate) {
-        self.send_where(snapshot(session_id, update), |entry| {
-            entry.info.has(Capability::Threads) && !entry.sessions.contains_key(session_id)
-        });
-    }
-
-    fn send_where<N: JsonRpcNotification>(&self, notification: N, to: impl Fn(&Entry) -> bool) {
-        let connections = self
-            .registry()
-            .entries
-            .values()
-            .filter(|entry| to(entry))
-            .map(|entry| entry.connection.clone())
-            .collect::<Vec<_>>();
-        if connections.is_empty() {
-            return;
-        }
-        let Ok(untyped) = notification.to_untyped_message() else {
-            return;
-        };
-        send_untyped_to_connections(connections, untyped);
     }
 
     fn attach(&self, id: ClientId, session_id: &str) {
@@ -1381,6 +1325,25 @@ impl Drop for PendingApproval<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn theme_workspaces_follow_each_connected_client() {
+        let clients = Clients::default();
+        let (first, _notes, _close) = connected(&clients).await;
+        let (second, _notes2, _close2) = connected(&clients).await;
+        let a = std::env::temp_dir().join("first");
+        let b = std::env::temp_dir().join("second");
+        clients.subscribe_themes(first.id(), Some(a.clone()));
+        clients.subscribe_themes(second.id(), Some(b.clone()));
+        assert_eq!(clients.subscribe_themes(first.id(), None), Some(a.clone()));
+        assert_eq!(
+            clients.theme_workspaces(),
+            [Some(a), Some(b.clone())].into()
+        );
+        clients.disconnect(first.id());
+        assert_eq!(clients.theme_workspaces(), [Some(b)].into());
+    }
+
     use agent_client_protocol::schema::v1::{
         AgentCapabilities, InitializeRequest, InitializeResponse,
     };

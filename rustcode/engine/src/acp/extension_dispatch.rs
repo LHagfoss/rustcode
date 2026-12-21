@@ -1370,21 +1370,25 @@ pub(super) async fn dispatch_request(
             responder.respond(answer)
         }
         "_rustcode/themes" => {
-            let request: themes::ThemesRequest = parse_params(params)?;
+            let mut request: themes::ThemesRequest = parse_params(params)?;
 
             // A client that lists themes restyles when they change.
-            server.clients.subscribe(client_id, clients::Topic::Themes);
+            request.cwd = server.clients.subscribe_themes(client_id, request.cwd);
             themes::start_watching(&server.clients);
             themes::respond_blocking(&connection, responder, move || Ok(themes::answer(request)))
         }
         "_rustcode/themes/set" | "_rustcode/themes/new" => {
-            let change = if method == "_rustcode/themes/new" {
+            let mut change = if method == "_rustcode/themes/new" {
                 themes::ThemeChange::New(parse_params(params)?)
             } else {
                 themes::ThemeChange::Set(parse_params(params)?)
             };
 
-            server.clients.subscribe(client_id, clients::Topic::Themes);
+            let cwd = match &mut change {
+                themes::ThemeChange::Set(request) => &mut request.cwd,
+                themes::ThemeChange::New(request) => &mut request.cwd,
+            };
+            *cwd = server.clients.subscribe_themes(client_id, cwd.take());
             themes::start_watching(&server.clients);
             themes::respond_blocking(&connection, responder, move || change.answer())
         }
