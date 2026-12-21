@@ -249,7 +249,7 @@ export function CardPopover({
             bottom: surfaceCollisionPadding,
             left: surfaceCollisionPadding,
           }}
-          collisionBoundary={collisionBoundary ?? paneBoundary()}
+          collisionBoundary={open ? (collisionBoundary ?? paneBoundary()) : undefined}
           avoidCollisions={avoidCollisions}
           role={role}
           aria-label={label}

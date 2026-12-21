@@ -4,11 +4,11 @@
 // group of its own under its heading, after the actions. Plain data over the store, so the tests
 // read the results without drawing the palette.
 
-import { projectName } from "../acp/types";
+import { projectName, type SessionSummary } from "../acp/types";
 import { APP_COMMANDS, type AppCommand } from "../lib/keys";
 import { openExternal } from "../lib/native";
 import { projectLabel, registeredProjects } from "../state/projectBook";
-import { projectsOn } from "../state/projects";
+import { type Project, projectsOn } from "../state/projects";
 import { cachedPulls, pullForBranch } from "../state/pulls";
 import { runShortcut } from "../state/shortcuts";
 import {
@@ -82,13 +82,23 @@ function settingItems(query: string, runnable: Set<string>): PaletteAction[] {
     );
 }
 
+const projectsCache = new WeakMap<readonly SessionSummary[], Project[]>();
+
+function cachedProjectsOn(sessions: SessionSummary[]): Project[] {
+  const hit = projectsCache.get(sessions);
+  if (hit) return hit;
+  const computed = projectsOn(sessions);
+  projectsCache.set(sessions, computed);
+  return computed;
+}
+
 /** This computer's projects: the folders its threads ran in and the ones added before any did. */
 function projectItems(query: string): PaletteAction[] {
   const s = useApp.getState();
   const seen = new Set<string>();
   const paths: string[] = [];
   for (const p of [
-    ...projectsOn(s.sessions).map((p) => p.path),
+    ...cachedProjectsOn(s.sessions).map((p) => p.path),
     ...registeredProjects().map((p) => p.path),
   ]) {
     if (seen.has(p)) continue;
@@ -115,7 +125,7 @@ function projectItems(query: string): PaletteAction[] {
 function pullItems(query: string): PaletteAction[] {
   const s = useApp.getState();
   const items: PaletteAction[] = [];
-  for (const project of projectsOn(s.sessions)) {
+  for (const project of cachedProjectsOn(s.sessions)) {
     for (const pull of cachedPulls(project.path) ?? []) {
       const thread = s.sessions.find(
         (t) => (t.worktree?.repo || t.cwd) === project.path && pullForBranch([pull], t.worktree?.branch),

@@ -7,7 +7,7 @@
 // (ui/MachineFolderBrowser.tsx), since its disk has no file dialog here.
 
 import { type ReactElement, type ReactNode, useMemo, useState } from "react";
-import { displayPath, projectName } from "../acp/types";
+import { displayPath, projectName, type SessionSummary } from "../acp/types";
 import { folderRows, matchSpans, middleEllipsis } from "../lib/folderList";
 import { canOpenTerminal, openFolderInEditor, openPath, openTerminalAt, pickFolder } from "../lib/native";
 import { fileManagerName } from "../lib/platform";
@@ -58,6 +58,8 @@ export function useMoveBlockedReason(thread?: ThreadState): string | undefined {
  * list into a wall of wrapping text. "Choose Folder…" ("Browse Folders…" on a paired machine) is
  * the last project row, and the last thing the arrow keys reach before the folder's own actions.
  */
+const EMPTY_SESSIONS: readonly SessionSummary[] = [];
+
 export function ProjectPicker({
   thread,
   cwd,
@@ -75,26 +77,30 @@ export function ProjectPicker({
   side?: "top" | "bottom";
   align?: "start" | "center" | "end";
 }) {
-  const sessions = useApp((s) => s.sessions);
-  const machineName = useApp((s) => s.machineNames[host]);
-  const threadMachine = useMachineOfThread(thread?.id);
+  const [open, setOpen] = useState(false);
+  const sessions = useApp((s) => (open ? s.sessions : EMPTY_SESSIONS));
+  const machineName = useApp((s) => (open ? s.machineNames[host] : undefined));
+  const threadMachine = useMachineOfThread(open ? thread?.id : undefined);
   const blocked = useMoveBlockedReason(thread);
   const [filter, setFilter] = useState("");
   const [browsing, setBrowsing] = useState(false);
   // A thread on another computer moves among that computer's folders: its threads' projects,
   // never this computer's paths, which are meaningless there.
   const sources = useMemo(
-    () => [
-      ...sessions
-        // A thread with no folder of its own lists a stand-in (its home), not a project (issue 3425).
-        .filter((s) => (s.host ?? "") === host && !s.workspaceUnknown)
-        .map((s) => ({ cwd: s.cwd, worktree: s.worktree, updatedAt: s.updatedAt })),
-      ...(!host ? registeredProjects().map(({ path }) => ({ cwd: path, registered: true })) : []),
-    ],
-    [sessions, host],
+    () =>
+      open
+        ? [
+            ...sessions
+              // A thread with no folder of its own lists a stand-in (its home), not a project (issue 3425).
+              .filter((s) => (s.host ?? "") === host && !s.workspaceUnknown)
+              .map((s) => ({ cwd: s.cwd, worktree: s.worktree, updatedAt: s.updatedAt })),
+            ...(!host ? registeredProjects().map(({ path }) => ({ cwd: path, registered: true })) : []),
+          ]
+        : [],
+    [open, sessions, host],
   );
-  const all = useMemo(() => folderRows(sources), [sources]);
-  const rows = useMemo(() => folderRows(sources, { filter }), [sources, filter]);
+  const all = useMemo(() => (open ? folderRows(sources) : []), [open, sources]);
+  const rows = useMemo(() => (open ? folderRows(sources, { filter }) : []), [open, sources, filter]);
   // The search appears once there is a list worth searching, and stays while it holds something.
   const searchable = all.length > 4 || !!filter.trim();
   const picked = thread
@@ -115,102 +121,108 @@ export function ProjectPicker({
         side={side}
         align={align}
         className="flex w-[300px] flex-col gap-1"
-        onOpenChange={(open) => {
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
           // A search is about the panel it was typed in, not a filter the next one inherits.
-          if (!open) setFilter("");
+          if (!next) setFilter("");
         }}
         trigger={trigger}
       >
-        {thread && <FolderActions cwd={cwd} host={host} remote={!!threadMachine} />}
-        {thread && (
-          // The path is the trigger's and Copy Path's already: one line says what a row does, or why
-          // it cannot now.
-          <div data-menu-static className="px-3 pt-1 pb-0.5">
-            {blocked ? (
-              <p role="note" className="text-caption text-fg-muted">
-                {blocked}
-              </p>
-            ) : (
-              <div className="text-caption text-fg-faint">Move to</div>
-            )}
-          </div>
-        )}
-        {/* The folders scroll under a search that filters them; "Choose Folder…" stays pinned under
-          them, last in the list and last to the arrow keys. */}
-        {searchable && (
-          <div data-menu-static className="pb-0.5">
-            <MenuSearchField
-              value={filter}
-              onChange={setFilter}
-              placeholder={thread ? "Search projects" : "Search folders"}
-              label={thread ? "Search projects" : "Search folders"}
-            />
-          </div>
-        )}
-        <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
-          {rows.map((row) => {
-            const current = isCurrentProject(picked, cwd, row.path);
-            // The thread's own project is no move; while a move is blocked no row is one either.
-            const disabled = !!thread && (!!blocked || current);
-            return (
-              <CardMenuItem
-                key={row.path}
-                onSelect={() => choose(row.path)}
-                disabled={disabled}
-                aria-current={current || undefined}
-                className={cx(
-                  "gap-2 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent",
-                  current && "bg-fill",
-                  row.repo && "pl-6",
-                )}
-              >
-                {/* A worktree is the repo's, not a project of its own: indented under it, marked by
-                  the branch it is. */}
-                {row.repo ? (
-                  <GitBranch size={12} className="shrink-0 text-fg-faint" />
+        {open && (
+          <>
+            {thread && <FolderActions cwd={cwd} host={host} remote={!!threadMachine} />}
+            {thread && (
+              // The path is the trigger's and Copy Path's already: one line says what a row does, or why
+              // it cannot now.
+              <div data-menu-static className="px-3 pt-1 pb-0.5">
+                {blocked ? (
+                  <p role="note" className="text-caption text-fg-muted">
+                    {blocked}
+                  </p>
                 ) : (
-                  <Folder size={13} className="shrink-0 text-fg-muted" />
+                  <div className="text-caption text-fg-faint">Move to</div>
                 )}
-                <span className="min-w-[40%] flex-1 truncate text-body text-fg">
-                  {matchSpans(row.name, filter).map((span, i) =>
-                    span.hit ? (
-                      <mark key={i} className="rounded-xs bg-fill-strong text-fg">
-                        {span.text}
-                      </mark>
+              </div>
+            )}
+            {/* The folders scroll under a search that filters them; "Choose Folder…" stays pinned under
+          them, last in the list and last to the arrow keys. */}
+            {searchable && (
+              <div data-menu-static className="pb-0.5">
+                <MenuSearchField
+                  value={filter}
+                  onChange={setFilter}
+                  placeholder={thread ? "Search projects" : "Search folders"}
+                  label={thread ? "Search projects" : "Search folders"}
+                />
+              </div>
+            )}
+            <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+              {rows.map((row) => {
+                const current = isCurrentProject(picked, cwd, row.path);
+                // The thread's own project is no move; while a move is blocked no row is one either.
+                const disabled = !!thread && (!!blocked || current);
+                return (
+                  <CardMenuItem
+                    key={row.path}
+                    onSelect={() => choose(row.path)}
+                    disabled={disabled}
+                    aria-current={current || undefined}
+                    className={cx(
+                      "gap-2 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent",
+                      current && "bg-fill",
+                      row.repo && "pl-6",
+                    )}
+                  >
+                    {/* A worktree is the repo's, not a project of its own: indented under it, marked by
+                  the branch it is. */}
+                    {row.repo ? (
+                      <GitBranch size={12} className="shrink-0 text-fg-faint" />
                     ) : (
-                      span.text
-                    ),
-                  )}
-                </span>
-                <span className="min-w-0 shrink truncate text-caption text-fg-faint">
-                  {middleEllipsis(displayPath(row.path), PATH_CHARS)}
-                </span>
-                {current && <Check size={13} className="shrink-0 text-fg-muted" />}
-              </CardMenuItem>
-            );
-          })}
-          {!rows.length && all.length > 0 && (
-            <p className="px-3 py-2 text-callout text-fg-muted">No folder matches</p>
-          )}
-          {!all.length && host && (
-            <p className="px-3 py-2 text-callout text-fg-muted">
-              No projects on {machineName ?? "that computer"} yet. Browse its folders, or make a new project
-              there.
-            </p>
-          )}
-        </div>
-        {all.length > 0 && <div className={menuSeparator} />}
-        <CardMenuItem onSelect={() => openNewProject({ host })}>
-          <FolderPlus size={13} className="text-fg-muted" /> New Project…
-        </CardMenuItem>
-        {/* Another computer's disk has no file dialog here: its engine lists the folders instead. */}
-        <CardMenuItem
-          disabled={!!thread && !!blocked}
-          className="disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
-          onSelect={() => (host ? setBrowsing(true) : void pickFolder(cwd).then((p) => p && choose(p)))}
-        >
-          <FolderOpen size={13} className="text-fg-muted" /> {host ? "Browse Folders…" : "Choose Folder…"}
-        </CardMenuItem>
+                      <Folder size={13} className="shrink-0 text-fg-muted" />
+                    )}
+                    <span className="min-w-[40%] flex-1 truncate text-body text-fg">
+                      {matchSpans(row.name, filter).map((span, i) =>
+                        span.hit ? (
+                          <mark key={i} className="rounded-xs bg-fill-strong text-fg">
+                            {span.text}
+                          </mark>
+                        ) : (
+                          span.text
+                        ),
+                      )}
+                    </span>
+                    <span className="min-w-0 shrink truncate text-caption text-fg-faint">
+                      {middleEllipsis(displayPath(row.path), PATH_CHARS)}
+                    </span>
+                    {current && <Check size={13} className="shrink-0 text-fg-muted" />}
+                  </CardMenuItem>
+                );
+              })}
+              {!rows.length && all.length > 0 && (
+                <p className="px-3 py-2 text-callout text-fg-muted">No folder matches</p>
+              )}
+              {!all.length && host && (
+                <p className="px-3 py-2 text-callout text-fg-muted">
+                  No projects on {machineName ?? "that computer"} yet. Browse its folders, or make a new
+                  project there.
+                </p>
+              )}
+            </div>
+            {all.length > 0 && <div className={menuSeparator} />}
+            <CardMenuItem onSelect={() => openNewProject({ host })}>
+              <FolderPlus size={13} className="text-fg-muted" /> New Project…
+            </CardMenuItem>
+            {/* Another computer's disk has no file dialog here: its engine lists the folders instead. */}
+            <CardMenuItem
+              disabled={!!thread && !!blocked}
+              className="disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
+              onSelect={() => (host ? setBrowsing(true) : void pickFolder(cwd).then((p) => p && choose(p)))}
+            >
+              <FolderOpen size={13} className="text-fg-muted" /> {host ? "Browse Folders…" : "Choose Folder…"}
+            </CardMenuItem>
+          </>
+        )}
       </CardPopover>
       {host && (
         <MachineFolderBrowser

@@ -785,9 +785,9 @@ function TranscriptInner({
     const el = scrollRef.current;
     if (!el) return;
     const end = threadEnd(el);
-    el.scrollTop = end;
-    lastPlace.current = { top: el.scrollTop, end };
-  }, [threadEnd]);
+    if (Math.abs(el.scrollTop - end) >= 0.5) el.scrollTop = end;
+    lastPlace.current = { top: attemptCount ? el.scrollTop : end, end };
+  }, [attemptCount, threadEnd]);
 
   // Opening a thread starts at its end.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the thread changes
@@ -835,6 +835,7 @@ function TranscriptInner({
     return () => observer.disconnect();
   }, [toBottom, threadEnd, setShowLatest]);
 
+  const totalSize = virtualizer.getTotalSize();
   const mountedPin = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new rows and a taller composer re-pin
   useLayoutEffect(() => {
@@ -843,7 +844,7 @@ function TranscriptInner({
       return;
     }
     if (activeRef.current && pinned.current && !selecting()) toBottom();
-  }, [rows, toBottom, bottomInset]);
+  }, [totalSize, rows.length, toBottom, bottomInset]);
 
   const turnsKey = useRef<{ sig: string; turns: Turn[] }>({ sig: "", turns: [] });
   const turns = useMemo(() => {
@@ -932,21 +933,23 @@ function TranscriptInner({
     pinned.current = followsEnd(pinned.current, lastPlace.current, place);
     lastPlace.current = place;
     setShowLatest(!pinned.current);
-    // The turn being read: the last one whose first line is above 30% of the visible part.
-    const reading = el.scrollTop + topInset + (el.clientHeight - bottomInset - topInset) * 0.3;
-    const starts = virtualizer.measurementsCache;
-    const bottom = el.scrollTop + el.clientHeight - bottomInset;
-    let at = 0;
-    let onScreen = 0;
-    for (let t = 0; t < turns.length; t++) {
-      const start = starts[turns[t]!.row]?.start;
-      if (start === undefined) continue;
-      if (start + 16 <= reading) at = t;
-      if (start >= bottom) break;
-      onScreen = t;
+    if (!pinned.current) {
+      // The turn being read: the last one whose first line is above 30% of the visible part.
+      const reading = el.scrollTop + topInset + (el.clientHeight - bottomInset - topInset) * 0.3;
+      const starts = virtualizer.measurementsCache;
+      const bottom = el.scrollTop + el.clientHeight - bottomInset;
+      let at = 0;
+      let onScreen = 0;
+      for (let t = 0; t < turns.length; t++) {
+        const start = starts[turns[t]!.row]?.start;
+        if (start === undefined) continue;
+        if (start + 16 <= reading) at = t;
+        if (start >= bottom) break;
+        onScreen = t;
+      }
+      setReadTurn(at);
+      setLastOnScreen(onScreen);
     }
-    setReadTurn(at);
-    setLastOnScreen(onScreen);
     updateStuck();
   };
 
@@ -1189,7 +1192,7 @@ function TranscriptInner({
           <div aria-hidden className="rc-chat-top-fade pointer-events-none sticky top-0 z-10 w-full" />
         )}
         <div className="rc-lane-pad flow-root min-h-full">
-          <div ref={innerRef} className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+          <div ref={innerRef} className="relative w-full" style={{ height: totalSize }}>
             {/* The rendered rows sit in normal flow under one offset: a row that grows pushes the
               ones after it in the same frame. Each row placed at its own measured offset left
               them overlapping it until the measurement landed a frame later (rows jumped). */}
