@@ -11,7 +11,7 @@ import {
   writeWebSurfacePreference,
 } from "../lib/pwa";
 import { hasShell } from "../lib/shell";
-import { BUILTIN_THEMES, cssName, type Theme, TOKENS } from "../lib/themes";
+import { BUILTIN_THEMES, cssName, ROLES, type Theme, TOKENS } from "../lib/themes";
 import { TRANSPARENCY_MAX, TRANSPARENCY_MIN } from "../lib/transparency";
 import { getZoom, stepZoom, subscribeZoom, ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN, zoomLabel } from "../lib/zoom";
 import { useSidebarDensity } from "../state/sidebarPrefs";
@@ -47,22 +47,29 @@ function ThemePreview({ theme }: { theme: Theme }) {
   return (
     <div className="flex h-[88px] w-full overflow-hidden" style={{ background: t.bg }} aria-hidden>
       <div className="flex w-[25%] flex-col gap-1 p-1.5" style={{ background: t.sidebar }}>
-        <div className="h-2.5" style={{ background: t.surface_2, borderRadius: r }} />
+        <div className="h-2.5" style={{ background: t.sidebar_selected ?? t.surface_2, borderRadius: r }} />
         <div className="h-1.5 w-4/5" style={{ background: t.text_muted, opacity: 0.5, borderRadius: 2 }} />
         <div className="h-1.5 w-3/5" style={{ background: t.text_faint, opacity: 0.5, borderRadius: 2 }} />
       </div>
       <div className="flex flex-1 flex-col justify-between p-1.5">
         <div className="flex flex-col gap-1">
-          <div className="ml-auto h-2.5 w-1/2" style={{ background: t.surface_2, borderRadius: r }} />
+          <div
+            className="ml-auto h-2.5 w-1/2"
+            style={{ background: t.message ?? t.surface_2, borderRadius: r }}
+          />
           <div className="h-1.5 w-4/5" style={{ background: t.text, opacity: 0.7, borderRadius: 2 }} />
           <div className="h-1.5 w-2/3" style={{ background: t.text_muted, opacity: 0.6, borderRadius: 2 }} />
         </div>
         <div
           className="flex h-4 items-center justify-between px-1"
-          style={{ background: t.surface, borderRadius: r + 2, boxShadow: `0 0 0 1px ${t.border}` }}
+          style={{
+            background: t.composer_hue ?? t.surface,
+            borderRadius: r + 2,
+            boxShadow: `0 0 0 1px ${t.composer_border ?? t.border}`,
+          }}
         >
           <div className="h-1 w-1/3 rounded-full" style={{ background: t.text_faint }} />
-          <div className="size-2 rounded-full" style={{ background: t.accent }} />
+          <div className="size-2 rounded-full" style={{ background: t.send ?? t.accent }} />
         </div>
       </div>
     </div>
@@ -262,7 +269,7 @@ export function AppearancePage() {
                 </div>
                 {creating && <NewTheme base={active} onDone={() => setCreating(false)} />}
               </Group>
-              <TokenList />
+              <TokenList theme={themes.find((theme) => theme.name === active)} />
             </>
           ),
         },
@@ -466,11 +473,12 @@ function WebLayoutSetting() {
 }
 
 /** The live tokens, for theme authors: what each variable resolves to now. */
-function TokenList() {
+function TokenList({ theme }: { theme: Theme | undefined }) {
+  const visible = [...TOKENS, ...ROLES.filter((role) => theme?.tokens[role])];
   return (
     <Group title="Tokens" collapsible>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-2 p-3">
-        {TOKENS.map((t) => (
+        {visible.map((t) => (
           <div key={t} className="flex items-center gap-2 rounded-lg bg-surface-2 px-2 py-1.5">
             <span
               className="size-4 shrink-0 rounded-xs ring-1 ring-inset ring-fg/10"

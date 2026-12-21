@@ -77,6 +77,8 @@
   --color-selection: var(--rc-selection);
   --color-code-bg: color-mix(in srgb, var(--rc-code-bg) var(--rc-window-tint), transparent);
   --color-code-inline: var(--rc-code-inline, var(--rc-text));
+  --color-sidebar-hover: var(--rc-sidebar-hover, var(--rc-fill-subtle));
+  --color-sidebar-selected: var(--rc-sidebar-selected, var(--rc-fill));
   --color-message: color-mix(in srgb, var(--rc-message) var(--rc-window-tint), transparent);
   /* Derived from the text colour, so they stay neutral on any surface. */
   --color-fill-subtle: var(--rc-fill-subtle);
@@ -233,7 +235,7 @@
   --rc-composer-hue: color-mix(in srgb, #ffffff 3%, var(--rc-bg));
 }
 
-/* Derived from the tokens above: never set by a theme. */
+/* Component defaults can be overridden by desktop theme roles. */
 :root {
   /* The one separator: a hairline between rows, under a header, above a footer, a panel edge. A few
      per cent of the text colour, so it is a soft step lighter than any surface in the dark theme
@@ -1593,7 +1595,7 @@
   background: var(--rc-composer-bg, var(--rc-composer-hue, var(--rc-sidebar)));
   @apply glass-filter;
   box-shadow:
-    inset 0 0 0 1px var(--rc-border),
+    inset 0 0 0 1px var(--rc-composer-border, var(--rc-border)),
     inset 0 1px 0 color-mix(in srgb, #ffffff 4%, transparent),
     0 4px 16px -4px var(--rc-shadow-soft),
     0 1px 2px var(--rc-shadow-soft);
@@ -1875,7 +1877,7 @@
   position: absolute;
   inset: 0 0 -24px 0;
   z-index: -1;
-  background: var(--rc-glass-pane);
+  background: var(--rc-header-bg, var(--rc-glass-pane));
   @apply header-glass-filter;
   /* design-lint: allow (mask alpha, not a colour) */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);

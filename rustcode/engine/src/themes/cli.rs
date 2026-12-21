@@ -70,8 +70,10 @@ pub fn show(name: &str, json: bool, workspace: Option<&Path>) -> Result<String, 
             .unwrap_or("")
     ));
     let explicit = theme.file.desktop.as_ref();
-    for (key, _) in super::TOKENS {
-        let value = entry.tokens.get(key).unwrap_or_default();
+    for (key, _) in super::TOKENS.iter().chain(super::ROLES) {
+        let Some(value) = entry.tokens.get(key) else {
+            continue;
+        };
         let derived = explicit
             .and_then(|table| table.token(key))
             .and_then(super::ColorSpec::rgb)
