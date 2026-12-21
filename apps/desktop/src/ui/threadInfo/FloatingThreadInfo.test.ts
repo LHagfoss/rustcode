@@ -3,7 +3,7 @@ import { infoCollapsed, isDockedPanel, isFloatingDetails } from "../../state/vie
 import {
   activeTodoLabel,
   compactLimitLabel,
-  compactThreadSummary,
+  compactThreadStats,
   isCompactNewThread,
 } from "./FloatingThreadInfo";
 
@@ -93,20 +93,33 @@ describe("compact new-thread card detection", () => {
   });
 });
 
-describe("compact thread summary and active to-do label", () => {
-  test("summarizes cost, worked duration and tokens, omitting missing pieces", () => {
+describe("compact thread stats and active to-do label", () => {
+  test("builds boxed stat entries for cost, worked duration and tokens, omitting missing pieces", () => {
     expect(
-      compactThreadSummary({
+      compactThreadStats({
         totals: { usd: 2.2, estimated: false, workedMs: 522_000, tokens: 288_000 },
         billing: "api",
-      }),
-    ).toBe("$2.20 · 8m 42s · 288k");
+      }).map(({ label, value }) => [label, value]),
+    ).toEqual([
+      ["Cost", "$2.20"],
+      ["Worked", "8m 42s"],
+      ["Tokens", "288k"],
+    ]);
     expect(
-      compactThreadSummary({
+      compactThreadStats({
+        totals: { usd: 1.5, estimated: true, workedMs: 0, tokens: 42_000 },
+        billing: "subscription",
+      }).map(({ label, value }) => [label, value]),
+    ).toEqual([
+      ["API value", "~$1.50"],
+      ["Tokens", "42k"],
+    ]);
+    expect(
+      compactThreadStats({
         totals: { usd: undefined, estimated: false, workedMs: 0, tokens: undefined },
         billing: "subscription",
       }),
-    ).toBe("");
+    ).toEqual([]);
   });
 
   test("picks the in-progress step, then pending, else falls back to To-dos", () => {

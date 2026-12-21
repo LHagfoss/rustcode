@@ -40,14 +40,33 @@ export function isCompactNewThread(
   );
 }
 
-/** One-line thread stats for the compact card: cost, worked duration and total tokens when recorded. */
-export function compactThreadSummary(info: Pick<ThreadInfo, "totals" | "billing">): string {
+/** One boxed headline stat shown in the compact card's context and usage layer. */
+export interface CompactStat {
+  label: string;
+  value: string;
+  tip: string;
+}
+
+/** Headline thread stats for the compact card: cost or API value, worked duration and total tokens when recorded. */
+export function compactThreadStats(info: Pick<ThreadInfo, "totals" | "billing">): CompactStat[] {
   const cost = costOf(info as ThreadInfo);
-  const parts: string[] = [];
-  if (cost.value !== "–") parts.push(cost.value);
-  if (info.totals.workedMs > 0) parts.push(fmt.duration(info.totals.workedMs));
-  if (info.totals.tokens !== undefined && info.totals.tokens > 0) parts.push(fmt.tokens(info.totals.tokens));
-  return parts.join(" · ");
+  const stats: CompactStat[] = [];
+  if (cost.value !== "–") stats.push({ label: cost.label, value: cost.value, tip: cost.tip });
+  if (info.totals.workedMs > 0) {
+    stats.push({
+      label: "Worked",
+      value: fmt.duration(info.totals.workedMs),
+      tip: "Time the agent spent on turns",
+    });
+  }
+  if (info.totals.tokens !== undefined && info.totals.tokens > 0) {
+    stats.push({
+      label: "Tokens",
+      value: fmt.tokens(info.totals.tokens),
+      tip: "Input and output tokens",
+    });
+  }
+  return stats;
 }
 
 /** Label for the compact To-dos row: the active or next step's title, else "To-dos". */
@@ -264,7 +283,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
   const compactTick = ctx && compactAt ? compactAt / ctx.size : undefined;
   const plan = usePlan(info.id);
   const fresh = isCompactNewThread(info);
-  const summary = fresh ? "" : compactThreadSummary(info);
+  const stats = fresh ? [] : compactThreadStats(info);
   const doneTodos = info.plan.filter((p) => p.status === "completed").length;
   const pull = info.pullsOn && !fresh ? pulls.rows[0] : undefined;
   const pill = pull && pullPill(pull);
@@ -400,17 +419,14 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
           <Tooltip
             label={
               <span className="flex flex-col gap-1">
-                {ctx && (
-                  <span>
-                    Context · {percent(ctx.fraction)} used ({ctx.used.toLocaleString()} of{" "}
-                    {ctx.size.toLocaleString()} tokens)
-                    {compactAt ? ` · compacts at ${fmt.tokens(compactAt)}` : ""}
-                  </span>
-                )}
-                {limits.map(({ title, label, left, reset, pace }, i) => (
-                  <span key={label ?? title + i}>
-                    {label || title} · {left}% left{reset && ` · ${reset}`}
-                    {pace ? ` · ${paceLabel(pace)}` : ""}
+                <span>
+                  {ctx
+                    ? `Context · ${percent(ctx.fraction)} used (${ctx.used.toLocaleString()} of ${ctx.size.toLocaleString()} tokens)${compactAt ? ` · compacts at ${fmt.tokens(compactAt)}` : ""}`
+                    : "Context · 0% used"}
+                </span>
+                {stats.map((stat) => (
+                  <span key={stat.label}>
+                    {stat.label} · {stat.value} — {stat.tip}
                   </span>
                 ))}
                 <span className="text-fg-muted">Open full usage and limits</span>
@@ -421,9 +437,8 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
             <button
               type="button"
               onClick={dockDetails}
-              className="flex w-full flex-col gap-1.5 rounded-lg px-1.5 py-1 text-left hover:bg-fill"
+              className="flex w-full flex-col gap-2 rounded-lg px-1.5 py-1 text-left hover:bg-fill"
             >
-              {summary && <span className="truncate text-caption text-fg-muted tabular">{summary}</span>}
               <div
                 style={METER_GRID_STYLE}
                 className="grid w-full items-center gap-x-2.5 gap-y-1.5 text-caption"
@@ -433,6 +448,50 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
                 <span className="text-right font-medium text-fg tabular">
                   {ctx ? `${fmt.tokens(ctx.used)} / ${fmt.tokens(ctx.size)}` : "0%"}
                 </span>
+              </div>
+              {stats.length > 0 && (
+                <dl
+                  data-floating-thread-stats
+                  style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}
+                  className="grid w-full gap-1.5"
+                >
+                  {stats.map((stat) => (
+                    <div
+                      key={stat.label}
+                      className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-border bg-fill-subtle px-2 py-1.5"
+                    >
+                      <dd className="truncate font-medium text-sub text-fg tabular">{stat.value}</dd>
+                      <dt className="truncate text-caption text-fg-muted">{stat.label}</dt>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </button>
+          </Tooltip>
+        </div>
+
+        {limits.length > 0 && (
+          <div className="border-border border-t pt-1.5">
+            <Tooltip
+              label={
+                <span className="flex flex-col gap-1">
+                  {limits.map(({ title, label, left, reset, pace }, i) => (
+                    <span key={label ?? title + i}>
+                      {label || title} · {left}% left{reset && ` · ${reset}`}
+                      {pace ? ` · ${paceLabel(pace)}` : ""}
+                    </span>
+                  ))}
+                  <span className="text-fg-muted">Open full usage and limits</span>
+                </span>
+              }
+              side="left"
+            >
+              <button
+                type="button"
+                onClick={dockDetails}
+                style={METER_GRID_STYLE}
+                className="grid w-full items-center gap-x-2.5 gap-y-1.5 rounded-lg px-1.5 py-1 text-left text-caption hover:bg-fill"
+              >
                 {limits.map(({ title, label, left, tone, runsOut, tick }, i) => (
                   <div key={label ?? title + i} className="contents">
                     <span className="max-w-14 truncate text-fg-muted">{title}</span>
@@ -451,10 +510,10 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
                     </span>
                   </div>
                 ))}
-              </div>
-            </button>
-          </Tooltip>
-        </div>
+              </button>
+            </Tooltip>
+          </div>
+        )}
 
         <MachineLoadSection host={info.host} name={info.machineLabel} />
       </aside>
