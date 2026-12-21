@@ -1,5 +1,5 @@
 // What the thread is waiting on: an approval is one line in the transcript (ApprovalRow), reviewed
-// and answered in the one bar over the composer (ApprovalNotice) that owns the buttons and
+// and answered in the composer (ApprovalNotice) that owns the buttons and
 // the keys (when no text field has focus): 1–9 pick an option in the engine's order reject → hour → always → allow once, and ⏎ approves
 // while esc declines. The line has no answers, so a batch never shows a second Approve beside it. An
 // answered approval settles into one line where the bar was (ResolvedApprovalBar), so the answer
@@ -17,6 +17,7 @@ import {
   approvalPreview,
   approvalPrompt,
   assessApproval,
+  commandOf,
   grantAllowed,
   optionScope,
   type PreviewRow,
@@ -167,16 +168,21 @@ function ApprovalActions({
   request,
   pending = 1,
   answers,
+  embedded = false,
   keys = true,
 }: {
   request: PermissionRequest;
   pending?: number;
+  embedded?: boolean;
   answers: ReturnType<typeof useApproval>;
   /** Whether these buttons answer the keys: a later approval's buttons are answered by click only. */
   keys?: boolean;
 }) {
   const { options, pick, decline, allow, hour, always, other, plan } = answers;
-  const grants = [hour, always].filter((o): o is PermissionOption => !!o);
+  const buttonSize = embedded ? "lg" : "sm";
+  const buttonClass = embedded ? undefined : "h-6 px-2 text-caption";
+  const menuAlways = embedded && always === allow ? undefined : always;
+  const grants = [hour, menuAlways].filter((o): o is PermissionOption => !!o);
   const menu = grants.length > 0 || other.length > 0 || pending > 1;
   const digit = (o: PermissionOption) => options.indexOf(o) + 1;
   return (
@@ -184,8 +190,12 @@ function ApprovalActions({
       {menu && (
         <DropdownMenu.Root modal={false}>
           <DropdownMenu.Trigger asChild>
-            <Pill size="sm" quiet aria-label={plan ? "More ways to build" : "Allow for longer"}>
-              {grants.length > 0 ? "Always" : "More"} <ChevronDown size={12} />
+            <Pill
+              size="sm"
+              quiet
+              aria-label={plan ? "More ways to build" : grants.length ? "Allow for longer" : "More options"}
+            >
+              {!embedded && grants.length > 0 ? "Always" : "More"} <ChevronDown size={12} />
             </Pill>
           </DropdownMenu.Trigger>
           <MenuContent side="top" align="end" className="max-w-[360px] min-w-[220px]">
@@ -197,11 +207,11 @@ function ApprovalActions({
                 {keys && <MenuShortcut>{digit(hour)}</MenuShortcut>}
               </DropdownMenu.Item>
             )}
-            {always && (
-              <DropdownMenu.Item onSelect={() => pick(options.indexOf(always))} className={menuItem}>
+            {menuAlways && (
+              <DropdownMenu.Item onSelect={() => pick(options.indexOf(menuAlways))} className={menuItem}>
                 <CheckCheck size={13} className="shrink-0 text-fg-muted" />
                 <span className="min-w-0 flex-1">Always allow</span>
-                {keys && <MenuShortcut>{digit(always)}</MenuShortcut>}
+                {keys && <MenuShortcut>{digit(menuAlways)}</MenuShortcut>}
               </DropdownMenu.Item>
             )}
             {grants.length > 0 && (other.length > 0 || pending > 1) && (
@@ -223,7 +233,7 @@ function ApprovalActions({
       )}
       {decline && (
         <Tooltip label={keys ? `${decline.name} (${digit(decline)})` : decline.name}>
-          <Pill size="sm" className="h-6 px-2 text-caption" onClick={() => pick(options.indexOf(decline))}>
+          <Pill size={buttonSize} className={buttonClass} onClick={() => pick(options.indexOf(decline))}>
             {plan ? "Keep planning" : "Deny"} {keys && <Kbd>Esc</Kbd>}
           </Pill>
         </Tooltip>
@@ -231,12 +241,13 @@ function ApprovalActions({
       {allow && (
         <Tooltip label={keys ? `${allow.name} (${digit(allow)})` : allow.name}>
           <Pill
-            size="sm"
+            size={buttonSize}
             prominent
-            className="h-6 px-2 text-caption"
+            className={buttonClass}
             onClick={() => pick(options.indexOf(allow))}
           >
-            {plan ? "Build" : "Allow"} {keys && <Kbd inverted>⏎</Kbd>}
+            {plan ? "Build" : !embedded ? "Allow" : allow === always ? "Always allow" : "Allow once"}{" "}
+            {keys && <Kbd inverted>⏎</Kbd>}
           </Pill>
         </Tooltip>
       )}
@@ -354,7 +365,7 @@ function ApprovalDetail({ request, risk }: { request: PermissionRequest; risk: R
 }
 
 /**
- * An approval as one line in the transcript, at the call it is about. The bar over the composer is
+ * An approval as one line in the transcript, at the call it is about. The composer is
  * where it is reviewed and answered; a press here opens the same detail, so any request of a batch
  * can be read before Allow all.
  */
@@ -452,6 +463,7 @@ export function ApprovalRow({
  * also the keyboard target (1–9, ⏎, esc), so it can be answered from anywhere in the thread.
  */
 export function ApprovalNotice({
+  embedded = false,
   request,
   pending = 1,
   number = 1,
@@ -460,6 +472,7 @@ export function ApprovalNotice({
   keys = true,
   project = "",
 }: {
+  embedded?: boolean;
   request: PermissionRequest;
   pending?: number;
   /** Which of `pending` approvals this is, from 1. */
@@ -498,6 +511,55 @@ export function ApprovalNotice({
       )}
     </>
   );
+  if (embedded) {
+    const command = commandOf(request);
+    return (
+      <section
+        aria-label="Approval needed"
+        data-permission-review=""
+        className="mx-4 flex min-w-0 flex-col gap-2 border-b border-border pt-3 pb-3 rc-in"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <ShieldAlert size={16} className={tone.icon} aria-hidden />
+          <span className="font-medium text-callout">Permission required</span>
+          {badges}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={expanded ? detailId : undefined}
+            onClick={() => setExpanded((v) => !v)}
+            className="group flex min-w-[min(100%,16rem)] flex-1 items-center gap-2 rounded-lg py-1 text-left text-body hover:text-accent"
+          >
+            <span
+              className={cx(
+                "selectable max-h-[16dvh] min-w-0 overflow-y-auto whitespace-pre-wrap break-words",
+                command && "font-mono text-callout",
+              )}
+            >
+              {command ? `Run ${command}` : prompt}
+            </span>
+            <ChevronDown
+              size={14}
+              aria-hidden
+              className={cx("shrink-0 text-fg-muted transition-transform", expanded && "rotate-180")}
+            />
+          </button>
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
+            <ApprovalActions embedded request={request} pending={pending} answers={answers} keys={keys} />
+          </div>
+        </div>
+        {expanded ? (
+          <div id={detailId} className="flex max-h-[30dvh] flex-col gap-2 overflow-y-auto">
+            <ApprovalDetail request={request} risk={risk} />
+          </div>
+        ) : (
+          risk.why && <span className="break-words text-caption text-fg-muted">{risk.why}</span>
+        )}
+      </section>
+    );
+  }
   return (
     <section
       aria-label="Approval needed"

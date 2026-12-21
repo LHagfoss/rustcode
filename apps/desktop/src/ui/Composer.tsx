@@ -28,7 +28,7 @@ import {
   useState,
 } from "react";
 import { useShallow } from "zustand/react/shallow";
-import type { SlashCommand } from "../acp/types";
+import type { PermissionRequest, SlashCommand } from "../acp/types";
 import { fieldBeat } from "../lib/backdrop/events";
 import { type ComposerFieldElement, editField } from "../lib/composerField";
 import { insertTranscript } from "../lib/dictation";
@@ -130,6 +130,7 @@ import { cx, Pill, Tooltip } from "./primitives";
 import { QueuedAnnouncer } from "./QueuedAnnouncer";
 import { ScheduledMessages } from "./ScheduledMessages";
 
+const ApprovalNotice = lazy(() => import("./AttentionCards").then((m) => ({ default: m.ApprovalNotice })));
 const SendLaterDialog = lazy(() => import("./SendLaterDialog").then((m) => ({ default: m.SendLaterDialog })));
 
 import { useMentionSources } from "./useMentionSources";
@@ -154,11 +155,8 @@ function overlayOpen(): boolean {
 }
 
 /** Re-render for what the composer shows, not for every streamed chunk (`items` is read live). */
-function sameComposer(
-  a: { thread?: ThreadState; compact?: boolean; className?: string },
-  b: { thread?: ThreadState; compact?: boolean; className?: string },
-): boolean {
-  if (a.compact !== b.compact || a.className !== b.className) return false;
+function sameComposer(a: ComposerProps, b: ComposerProps): boolean {
+  if (a.review !== b.review || a.compact !== b.compact || a.className !== b.className) return false;
   if (a.thread === b.thread) return true;
   if (!a.thread || !b.thread) return false;
   for (const key of Object.keys(b.thread) as (keyof ThreadState)[]) {
@@ -168,16 +166,15 @@ function sameComposer(
   return Object.keys(a.thread).length === Object.keys(b.thread).length;
 }
 
-export const Composer = memo(function Composer({
-  thread,
-  compact,
-  className,
-}: {
+interface ComposerProps {
+  review?: PermissionRequest;
   thread?: ThreadState;
   compact?: boolean;
   /** A modifier for the box itself: `rc-composer-over` on a new thread's picture (ui/ChatView.tsx). */
   className?: string;
-}) {
+}
+
+export const Composer = memo(function Composer({ thread, compact, className, review }: ComposerProps) {
   const key = useApp((s) => composerKey(thread?.id, s.pendingSetup));
   const queuedEdit = useApp((s) => s.queuedEdits[key]?.queuedId);
   const draft = useApp((s) => s.queuedEdits[key]?.text ?? s.drafts[key] ?? "");
@@ -1075,6 +1072,17 @@ export const Composer = memo(function Composer({
                 Drop files to attach
               </span>
             </div>
+          )}
+          {review && (
+            <Suspense fallback={null}>
+              <ApprovalNotice
+                key={JSON.stringify([review.sessionId, review.rpcId])}
+                embedded
+                request={review}
+                project={thread?.cwd}
+                pending={thread?.permissions.filter((p) => !p.question).length}
+              />
+            </Suspense>
           )}
           {thread && <LimitWaitRow threadId={thread.id} />}
           {queuedEdit && (

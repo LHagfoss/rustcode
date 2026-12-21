@@ -16,7 +16,14 @@ describe("a press on the composer card", () => {
   });
 
   test("leaves buttons, links, the field itself and menus their own click", () => {
-    for (const control of ["button", "a[href]", "textarea", "[role=menuitem]", "[role=button]"]) {
+    for (const control of [
+      "[data-permission-review]",
+      "button",
+      "a[href]",
+      "textarea",
+      "[role=menuitem]",
+      "[role=button]",
+    ]) {
       expect(COMPOSER_CONTROLS.split(", ")).toContain(control);
       const { target, card } = element([control]);
       expect(pressFocusesField(target, card)).toBe(false);
