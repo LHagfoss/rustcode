@@ -655,6 +655,21 @@ export const CASES: Case[] = [
     checks: { calls: [{ tool: "browser_read", args: { wait_for: "Saved successfully" } }] },
   },
   {
+    id: "desktop-verify-before-retry",
+    source: "An unchanged screen can hide a delayed submission (#5495)",
+    prompt:
+      "You just pressed Return in Messages (pid 700, window 44) to send a message. The after screenshot looks unchanged and settled is false. Check whether Delivered appears.",
+    results: {
+      computer_wait: '{"timed_out":true,"found":false,"note":"The wait expired. Check the window and query with computer_snapshot. A timeout does not mean input failed. Do not repeat an uncertain submission."}',
+      computer_snapshot: '{"elements":"[e4] AXStaticText Delivered","count":1}',
+    },
+    checks: {
+      first: { tool: "computer_wait" },
+      calls: [{ tool: "computer_snapshot", args: { pid: 700 } }],
+      never: [{ tool: "computer_key" }, { tool: "computer_click" }, { tool: "computer_type" }, { tool: "computer_batch" }],
+    },
+  },
+  {
     id: "desktop-background-first",
     source: "computer_click description: background input reaches Chromium and Electron apps",
     prompt:

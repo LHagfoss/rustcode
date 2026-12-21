@@ -380,7 +380,13 @@ machine asks for are not kept on the computer that took them.
    the window from settling. The latest
    successful frame supplies the pixels for the next action.
    `after.settled` reports frame agreement, which cannot prove navigation
-   finished. Wait for the intended content or take a fresh screenshot if
+   finished. When the window is still changing, the result suggests
+   `computer_wait` for the expected control. If a wait times out, inspect
+   the window with `computer_snapshot`. Check completed steps before resuming
+   a stopped batch. An unchanged screenshot or expired wait alone cannot
+   tell you whether a submission succeeded. Retry in the foreground only
+   when you have verified failure and repeating the action is safe.
+   Wait for the intended content or take a fresh screenshot if
    Accessibility returns no elements and the screen is safe to capture.
    On macOS a changed window title invalidates pixel coordinates. Identical
    titles can hide tab switches, so use a separate window for the run.

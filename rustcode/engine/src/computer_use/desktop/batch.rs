@@ -424,7 +424,7 @@ mod tests {
         assert!(report.add("wait", Ok(found.clone())));
         assert!(report.add("wait", Ok(json!({"elements": "[e2] Save", "window_id": 9}))));
         let mut answer = report.finish(2).unwrap();
-        super::super::wrap_snapshot_result(TOOL, "Editor", &mut answer);
+        super::super::prepare_desktop_result(TOOL, "Editor", &mut answer);
         let text = answer["elements"].as_str().unwrap();
         assert!(text.contains("<untrusted-screen-content") && text.contains("[e2] Save"));
         assert!(!text.contains("[e1]"));
