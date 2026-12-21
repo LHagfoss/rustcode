@@ -312,18 +312,35 @@ function subscribe(host: string, listener: () => void): () => void {
   };
 }
 
-/** The live stats of `host` (`""` is this computer), asked for every few seconds while the caller is mounted. */
-export function useMachineStats(host: string): MachineStatsState {
-  const listen = useCallback((listener: () => void) => subscribe(host, listener), [host]);
+/** The live stats of `host` (`""` is this computer), asked for every few seconds while mounted and enabled. */
+export function useMachineStats(host: string, enabled = true): MachineStatsState {
+  const listen = useCallback(
+    (listener: () => void) => (enabled ? subscribe(host, listener) : () => undefined),
+    [host, enabled],
+  );
   const state = useSyncExternalStore(
     listen,
     () => states.get(host) ?? EMPTY,
     () => EMPTY,
   );
   useEffect(() => {
-    if (!pollers.has(host)) void poll(host);
-  }, [host]);
+    if (enabled && !pollers.has(host)) void poll(host);
+  }, [host, enabled]);
   return state;
+}
+
+/** Highest warning severity for one resource kind, or null when clear. */
+export function machineWarningSeverity(
+  warnings: readonly MachineWarning[],
+  kind: MachineWarningKind,
+): "warn" | "high" | null {
+  let found: "warn" | "high" | null = null;
+  for (const warning of warnings) {
+    if (warning.kind !== kind) continue;
+    if (warning.severity === "high") return "high";
+    found = "warn";
+  }
+  return found;
 }
 
 /** The last stats read from `host`, without asking for more. */
@@ -342,6 +359,19 @@ export function formatBytes(bytes: number): string {
     unit++;
   }
   return unit === 0 ? `${Math.round(value)} B` : `${value.toFixed(1)} ${UNITS[unit]}`;
+}
+
+/** Compact used/total pair sharing one trailing unit when both land in the same scale, e.g. `2.2 / 7.7 GiB`. */
+export function formatBytePair(used: number, total: number): string {
+  let scale = 0;
+  let totalScaled = Math.max(0, total);
+  while (totalScaled >= 1024 && scale < UNITS.length - 1) {
+    totalScaled /= 1024;
+    scale++;
+  }
+  const usedScaled = Math.max(0, used) / 1024 ** scale;
+  const fmt = (n: number) => (scale === 0 || n >= 100 ? String(Math.round(n)) : n.toFixed(1));
+  return `${fmt(usedScaled)} / ${fmt(totalScaled)} ${UNITS[scale]}`;
 }
 
 /** How long the engine's runtime made a request wait, as `0.4 ms`, `35 ms` or `1.2 s`. */

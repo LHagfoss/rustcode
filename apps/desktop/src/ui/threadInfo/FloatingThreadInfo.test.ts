@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { infoCollapsed, isDockedPanel, isFloatingDetails } from "../../state/viewActions";
-import { isCompactNewThread } from "./FloatingThreadInfo";
+import {
+  activeTodoLabel,
+  compactLimitLabel,
+  compactThreadStats,
+  isCompactNewThread,
+} from "./FloatingThreadInfo";
 
 describe("floating vs docked Thread info mode", () => {
   test("Thread info floats on wide windows until explicitly docked", () => {
@@ -85,5 +90,58 @@ describe("compact new-thread card detection", () => {
         plan: [{ content: "Ship it", status: "in_progress" }],
       }),
     ).toBe(false);
+  });
+});
+
+describe("compact thread stats and active to-do label", () => {
+  test("builds boxed stat entries for cost, worked duration and tokens, omitting missing pieces", () => {
+    expect(
+      compactThreadStats({
+        totals: { usd: 2.2, estimated: false, workedMs: 522_000, tokens: 288_000 },
+        billing: "api",
+      }).map(({ label, value }) => [label, value]),
+    ).toEqual([
+      ["Cost", "$2.20"],
+      ["Worked", "8m 42s"],
+      ["Tokens", "288k"],
+    ]);
+    expect(
+      compactThreadStats({
+        totals: { usd: 1.5, estimated: true, workedMs: 0, tokens: 42_000 },
+        billing: "subscription",
+      }).map(({ label, value }) => [label, value]),
+    ).toEqual([
+      ["API value", "~$1.50"],
+      ["Tokens", "42k"],
+    ]);
+    expect(
+      compactThreadStats({
+        totals: { usd: undefined, estimated: false, workedMs: 0, tokens: undefined },
+        billing: "subscription",
+      }),
+    ).toEqual([]);
+  });
+
+  test("picks the in-progress step, then pending, else falls back to To-dos", () => {
+    expect(
+      activeTodoLabel([
+        { content: "Done step", status: "completed" },
+        { content: "Working step", status: "in_progress" },
+        { content: "Later step", status: "pending" },
+      ]),
+    ).toBe("Working step");
+    expect(
+      activeTodoLabel([
+        { content: "Done step", status: "completed" },
+        { content: "Next step", status: "pending" },
+      ]),
+    ).toBe("Next step");
+    expect(activeTodoLabel([{ content: "Done step", status: "completed" }])).toBe("To-dos");
+  });
+
+  test("shortens model-scoped weekly limit labels for the compact card", () => {
+    expect(compactLimitLabel("Weekly · Sonnet", "Weekly")).toBe("Sonnet");
+    expect(compactLimitLabel("5-hour", "5-hour")).toBe("5-hour");
+    expect(compactLimitLabel(undefined, "Weekly")).toBe("Weekly");
   });
 });
