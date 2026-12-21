@@ -191,8 +191,15 @@ const NON_INTERACTIVE_ENV: [(&str, &str); 6] = [
 /// thread on a current model never has one.
 const CLAUDE_CODE_TODO_TOOLS: (&str, &str) = ("CLAUDE_CODE_ENABLE_TODO_TOOLS", "1");
 
-fn foreground_env(harness: &str) -> Option<(&'static str, &'static str)> {
-    (harness == "claude-code").then_some(("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"))
+fn required_harness_env(harness: &str) -> &'static [(&'static str, &'static str)] {
+    match harness {
+        "claude-code" => &[
+            ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"),
+            ("CLAUDE_CODE_NO_MODEL_FALLBACK", "1"),
+            ("CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK", "1"),
+        ],
+        _ => &[],
+    }
 }
 
 /// The variables `harness_id` gets by default, unless the user's environment
@@ -334,7 +341,7 @@ pub(crate) fn spawn_with(
         env,
     ));
     builder.envs(env.iter().map(|(name, value)| (name, value)));
-    builder.envs(foreground_env(harness_id));
+    builder.envs(required_harness_env(harness_id).iter().copied());
     #[cfg(unix)]
     builder.process_group(0);
     apply_priority(&mut builder, priority);
@@ -404,12 +411,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_claude_runs_shell_tasks_in_the_foreground() {
-        assert_eq!(
-            foreground_env("claude-code"),
-            Some(("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"))
-        );
-        assert_eq!(foreground_env("codex"), None);
+    fn only_claude_requires_foreground_tasks_and_disables_model_fallback() {
+        let env = required_harness_env("claude-code");
+        assert!(env.contains(&("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1")));
+        assert!(env.contains(&("CLAUDE_CODE_NO_MODEL_FALLBACK", "1")));
+        assert!(env.contains(&("CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK", "1")));
+        assert!(required_harness_env("codex").is_empty());
     }
 
     #[test]
