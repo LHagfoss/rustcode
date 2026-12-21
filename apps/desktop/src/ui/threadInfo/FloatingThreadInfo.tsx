@@ -1,10 +1,9 @@
-import { type ReactElement, type ReactNode, useSyncExternalStore } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { leftPercent, resetLabel, windowTitle } from "../../acp/rustcode";
 import { openPath } from "../../lib/native";
 import { paceLabel, planPace } from "../../lib/planPace";
 import { appPlatform, fileManagerName } from "../../lib/platform";
 import { autoCompactThresholdFor } from "../../state/autoCompactRun";
-import { formatBytePair, machineWarningSeverity, useMachineStats } from "../../state/machineStats";
 import { useMachines } from "../../state/machines";
 import { dockDetails, showPanel, useApp } from "../../state/store";
 import { PermissionMenu } from "../ComposerFooter";
@@ -22,7 +21,7 @@ import { ProjectPicker } from "../ProjectPicker";
 import { cx, Tooltip } from "../primitives";
 import { DiffCount } from "../Rows";
 import { useBranchPulls } from "../ThreadDetails";
-import { contextOf, costOf, fmt, Meter, percent, usePlan } from "./parts";
+import { contextOf, costOf, fmt, Meter, percent, Ring, usePlan } from "./parts";
 import { type ThreadInfo, useThreadInfo } from "./useThreadInfo";
 
 const asTrigger = (body: ReactElement) => body as ReactElement<CardTriggerProps & Record<string, unknown>>;
@@ -84,16 +83,6 @@ export function compactLimitLabel(label: string | undefined, fallback: string): 
 function inField(target: EventTarget | null): boolean {
   const el = target instanceof HTMLElement ? target : null;
   return !!el?.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]');
-}
-
-function subscribeVisibility(onChange: () => void): () => void {
-  if (typeof document === "undefined") return () => undefined;
-  document.addEventListener("visibilitychange", onChange);
-  return () => document.removeEventListener("visibilitychange", onChange);
-}
-
-function isDocumentVisible(): boolean {
-  return typeof document === "undefined" || document.visibilityState !== "hidden";
 }
 
 const METER_GRID_STYLE = { gridTemplateColumns: "auto minmax(2rem, 1fr) auto" } as const;
@@ -226,64 +215,6 @@ function CompactMachineRow({ info }: { info: ThreadInfo }) {
   );
 }
 
-function severityTone(severity: "warn" | "high" | null): "muted" | "warn" | "danger" {
-  if (severity === "high") return "danger";
-  if (severity === "warn") return "warn";
-  return "muted";
-}
-
-function severityText(severity: "warn" | "high" | null): string {
-  if (severity === "high") return "text-danger";
-  if (severity === "warn") return "text-warning";
-  return "text-fg";
-}
-
-function MachineLoadSection({ host, name }: { host: string; name: string }) {
-  const visible = useSyncExternalStore(subscribeVisibility, isDocumentVisible, () => true);
-  const { stats } = useMachineStats(host, visible);
-  if (!stats) return null;
-  const { latest } = stats;
-  const cpuSeverity = machineWarningSeverity(latest.warnings, "cpu");
-  const memSeverity = machineWarningSeverity(latest.warnings, "memory");
-  const diskSeverity = machineWarningSeverity(latest.warnings, "disk");
-  const memFraction = latest.memoryTotalBytes > 0 ? latest.memoryUsedBytes / latest.memoryTotalBytes : 0;
-  const diskFraction = latest.diskTotalBytes > 0 ? latest.diskUsedBytes / latest.diskTotalBytes : 0;
-  const trigger = (
-    <button
-      type="button"
-      data-floating-machine-load
-      aria-label="Machine load"
-      style={METER_GRID_STYLE}
-      className="grid w-full items-center gap-x-2.5 gap-y-1.5 rounded-lg px-1.5 py-1 text-left text-caption hover:bg-fill"
-    >
-      <span className="text-fg-muted">CPU</span>
-      <Meter fraction={latest.cpuPercent / 100} thin tone={severityTone(cpuSeverity)} />
-      <span className={cx("text-right font-medium tabular", severityText(cpuSeverity))}>
-        {Math.round(latest.cpuPercent)}%
-      </span>
-      <span className="text-fg-muted">Memory</span>
-      <Meter fraction={memFraction} thin tone={severityTone(memSeverity)} />
-      <span className={cx("text-right font-medium tabular", severityText(memSeverity))}>
-        {formatBytePair(latest.memoryUsedBytes, latest.memoryTotalBytes)}
-      </span>
-      {latest.diskTotalBytes > 0 && (
-        <>
-          <span className="text-fg-muted">Disk</span>
-          <Meter fraction={diskFraction} thin tone={severityTone(diskSeverity)} />
-          <span className={cx("text-right font-medium tabular", severityText(diskSeverity))}>
-            {formatBytePair(latest.diskUsedBytes, latest.diskTotalBytes)}
-          </span>
-        </>
-      )}
-    </button>
-  );
-  return (
-    <div className="border-border border-t pt-1.5">
-      <MachineStatsPopover host={host} name={name} trigger={trigger} />
-    </div>
-  );
-}
-
 function FloatingCardBody({ info }: { info: ThreadInfo }) {
   const pulls = useBranchPulls(info.host, info.repo, info.branch, info.pullsOn);
   const ctx = contextOf(info);
@@ -291,10 +222,15 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
   const compactAt = [ctx?.compactAt, autoAt]
     .filter((v): v is number => v !== undefined && v > 0 && !!ctx && v < ctx.size)
     .sort((a, b) => a - b)[0];
-  const compactTick = ctx && compactAt ? compactAt / ctx.size : undefined;
   const plan = usePlan(info.id);
   const fresh = isCompactNewThread(info);
   const stats = fresh ? [] : compactThreadStats(info);
+  const pairedContext = stats.length === 1;
+  const contextValue = ctx ? `${fmt.tokens(ctx.used)} / ${fmt.tokens(ctx.size)}` : "0%";
+  const contextTip = ctx
+    ? `Context · ${percent(ctx.fraction)} used (${ctx.used.toLocaleString()} of ${ctx.size.toLocaleString()} tokens)${compactAt ? ` · compacts at ${fmt.tokens(compactAt)}` : ""}`
+    : "Context · 0% used";
+  const gauge = ctx && ctx.fraction > 0 ? <Ring fraction={ctx.fraction} diameter={16} stroke={3} /> : null;
   const doneTodos = info.plan.filter((p) => p.status === "completed").length;
   const pull = info.pullsOn && !fresh ? pulls.rows[0] : undefined;
   const pill = pull && pullPill(pull);
@@ -436,6 +372,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
                       {stat.label} · {stat.tip}
                     </span>
                   ))}
+                  {pairedContext && <span>{contextTip}</span>}
                   <span className="text-fg-muted">Open full usage and limits</span>
                 </span>
               }
@@ -445,7 +382,6 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
                 type="button"
                 onClick={dockDetails}
                 data-floating-thread-stats
-                style={{ maxWidth: stats.length * 96 }}
                 className="w-full rounded-lg text-left hover:bg-fill"
               >
                 <dl className="flex gap-1.5">
@@ -458,44 +394,44 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
                       <dt className="truncate text-caption text-fg-muted">{stat.label}</dt>
                     </div>
                   ))}
+                  {pairedContext && (
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-border bg-fill-subtle p-1.5">
+                      {gauge}
+                      <div className="min-w-0">
+                        <dd className="truncate font-medium text-sub text-fg tabular">{contextValue}</dd>
+                        <dt className="text-caption text-fg-muted">Context</dt>
+                      </div>
+                    </div>
+                  )}
                 </dl>
               </button>
             </Tooltip>
           </div>
         )}
 
-        <div className="border-border border-t pt-1.5">
-          <Tooltip
-            label={
-              <span className="flex flex-col gap-1">
-                <span>
-                  {ctx
-                    ? `Context · ${percent(ctx.fraction)} used (${ctx.used.toLocaleString()} of ${ctx.size.toLocaleString()} tokens)${compactAt ? ` · compacts at ${fmt.tokens(compactAt)}` : ""}`
-                    : "Context · 0% used"}
+        {!pairedContext && (
+          <div className="border-border border-t pt-1.5">
+            <Tooltip
+              label={
+                <span className="flex flex-col gap-1">
+                  <span>{contextTip}</span>
+                  <span className="text-fg-muted">Open full usage and limits</span>
                 </span>
-                <span className="text-fg-muted">Open full usage and limits</span>
-              </span>
-            }
-            side="left"
-          >
-            <button
-              type="button"
-              onClick={dockDetails}
-              className="block w-full rounded-lg px-1.5 py-1 text-left hover:bg-fill"
+              }
+              side="left"
             >
-              <div
-                style={METER_GRID_STYLE}
-                className="grid w-full items-center gap-x-2.5 gap-y-1.5 text-caption"
+              <button
+                type="button"
+                onClick={dockDetails}
+                className="flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1 text-left text-caption hover:bg-fill"
               >
-                <span className="max-w-14 truncate text-fg-muted">Context</span>
-                <Meter fraction={ctx?.fraction ?? 0} thin tick={compactTick} />
-                <span className="text-right font-medium text-fg tabular">
-                  {ctx ? `${fmt.tokens(ctx.used)} / ${fmt.tokens(ctx.size)}` : "0%"}
-                </span>
-              </div>
-            </button>
-          </Tooltip>
-        </div>
+                {gauge}
+                <span className="text-fg-muted">Context</span>
+                <span className="ml-auto font-medium text-fg tabular">{contextValue}</span>
+              </button>
+            </Tooltip>
+          </div>
+        )}
 
         {limits.length > 0 && (
           <div className="border-border border-t pt-1.5">
@@ -541,8 +477,6 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
             </Tooltip>
           </div>
         )}
-
-        <MachineLoadSection host={info.host} name={info.machineLabel} />
       </aside>
     </div>
   );
