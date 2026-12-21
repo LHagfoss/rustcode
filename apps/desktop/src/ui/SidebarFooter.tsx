@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { openSettings, setPanel, useApp } from "../state/store";
+import { useUpdates } from "../state/updates";
 import { ChartColumn, CircleDot, GitPullRequest } from "./icons";
 import { SettingsGear, useSettingsControl } from "./MainHeader";
 import { Tooltip } from "./primitives";
@@ -36,7 +37,23 @@ function FooterButton({
   );
 }
 
+const WhatsNewCard = lazy(() => import("./WhatsNewCard").then((m) => ({ default: m.WhatsNewCard })));
+
 export function SidebarFooter() {
+  const release = useUpdates((s) => (s.whatsNew?.requested ? null : s.whatsNew));
+  return (
+    <>
+      {release && (
+        <Suspense fallback={null}>
+          <WhatsNewCard release={release} />
+        </Suspense>
+      )}
+      <FooterActions />
+    </>
+  );
+}
+
+function FooterActions() {
   const settings = useSettingsControl();
   const pulls = useApp((s) => !!s.agent?.pullRequests);
   return (

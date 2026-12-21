@@ -1,39 +1,11 @@
-@keyframes rc-whatsnew-timer {
-  from {
-    scale: 1 1;
-  }
-  to {
-    scale: 0 1;
-  }
+.rc-release-card {
+  background-image: linear-gradient(
+    to bottom left,
+    color-mix(in oklab, var(--color-fg) 6%, transparent),
+    transparent
+  );
 }
 
-.rc-whatsnew-timer {
-  animation: rc-whatsnew-timer linear forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rc-whatsnew-timer {
-    display: none;
-  }
-}
-
-@keyframes rc-whatsnew-shine {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(100%);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .rc-whatsnew-shine::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(110deg, transparent 30%, var(--rc-fg) 50%, transparent 70%);
-    opacity: 0.07;
-    animation: rc-whatsnew-shine 800ms ease-in-out both;
-  }
+.rc-release-panel {
+  width: min(34vw, 480px);
 }

@@ -64,7 +64,7 @@ const Compare = lazy(() => import("./ui/Compare").then((m) => ({ default: m.Comp
 const NewProjectDialogHost = lazy(() =>
   import("./ui/NewProjectDialog").then((m) => ({ default: m.NewProjectDialogHost })),
 );
-const WhatsNewCard = lazy(() => import("./ui/WhatsNewCard").then((m) => ({ default: m.WhatsNewCard })));
+const ReleasePanel = lazy(() => import("./ui/WhatsNewCard").then((m) => ({ default: m.ReleasePanel })));
 const OutsideApprovals = lazy(() =>
   import("./ui/OutsideApprovals").then((m) => ({ default: m.OutsideApprovals })),
 );
@@ -318,19 +318,9 @@ export function App() {
   const switcherOpen = useApp((s) => s.switcherOpen);
   const onboarding = useApp((s) => s.onboardingOpen);
   const newProjectOpen = useNewProjectDialog((s) => s.request !== null);
-  const whatsNewOpen = useUpdates((s) => s.whatsNew !== null);
-  const [whatsNewLoaded, setWhatsNewLoaded] = useState(whatsNewOpen);
-  if (whatsNewOpen && !whatsNewLoaded) setWhatsNewLoaded(true);
+  const release = useUpdates((s) => (s.whatsNew?.requested ? s.whatsNew : null));
   const view = useApp((s) => s.view);
-  const notices = (
-    <Toaster contained={!settings}>
-      {whatsNewLoaded && (
-        <Suspense fallback={null}>
-          <WhatsNewCard />
-        </Suspense>
-      )}
-    </Toaster>
-  );
+  const notices = <Toaster contained={!settings} />;
   return (
     // Every tip times itself and shares one open/close behaviour (lib/hover.ts); the provider is
     // what Radix's Tooltip and HoverCard require, and nothing here waits on it.
@@ -367,8 +357,16 @@ export function App() {
               </div>
             </div>
             {!settings && notices}
+            {!settings && release && (
+              <Suspense fallback={null}>
+                <ReleasePanel release={release} />
+              </Suspense>
+            )}
           </div>
-          <div id={PANEL_SLOT_ID} className={cx("z-1 flex min-h-0 shrink-0", settings && "hidden")} />
+          <div
+            id={PANEL_SLOT_ID}
+            className={cx("z-1 flex min-h-0 shrink-0", (settings || release) && "hidden")}
+          />
         </div>
       </div>
       {settings && (
@@ -377,6 +375,11 @@ export function App() {
         </Suspense>
       )}
       {settings && notices}
+      {settings && release && (
+        <Suspense fallback={null}>
+          <ReleasePanel release={release} overlay />
+        </Suspense>
+      )}
       {switcherOpen && (
         <Suspense fallback={null}>
           <CommandPalette />

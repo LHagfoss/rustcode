@@ -21,7 +21,6 @@ import {
   type UpdateInfo,
   updateChannels,
 } from "../lib/updater";
-import { updateWave } from "../lib/updateWave";
 import { askConfirm, request, toast, useApp } from "./store";
 import { isRunning, type ThreadTurn } from "./thread";
 import { compareVersions, newerVersion, versionParts } from "./versions";
@@ -32,6 +31,7 @@ export { compareVersions, newerVersion };
 export const UPDATE_CHECK_MS = 30_000;
 /** How often it checks while hidden or in the background. */
 export const UPDATE_CHECK_HIDDEN_MS = 30 * 60_000;
+const PENDING_KEY = "rustcode.pendingWhatsNew";
 const SEEN_KEY = "rustcode.seenVersion";
 /** Written just before an in-app install: the next launch shows What's New whatever else it knows. */
 const UPDATED_FROM_KEY = "rustcode.updatedFrom";
@@ -143,7 +143,7 @@ export interface WhatsNew {
   version: string;
   notes: string | null;
   state: "loading" | "ready" | "error";
-  /** Opened from Settings › About: the card stays until closed. Either way it opens collapsed. */
+  /** True when the user has opened the release notes panel. */
   requested?: boolean;
 }
 
@@ -210,8 +210,9 @@ async function whatsNewOnLaunch() {
   const updatedFrom = read(UPDATED_FROM_KEY);
   write(SEEN_KEY, current);
   write(UPDATED_FROM_KEY, null);
-  if (!shouldShowWhatsNew(current, seen, isDevBuild(), updatedFrom)) return;
-  if (updatedFrom && newerVersion(current, updatedFrom)) updateWave();
+  if (isDevBuild()) return;
+  if (shouldShowWhatsNew(current, seen, false, updatedFrom)) write(PENDING_KEY, current);
+  else if (read(PENDING_KEY) !== current) return;
   await showWhatsNew(current, false);
 }
 
@@ -570,7 +571,6 @@ export function offersUpdate(info: UpdateInfo | null, channel: UpdateChannel): b
 export function startUpdateChecks() {
   // `?updatePreview` in a dev browser: the row and What's New with sample data, for screenshots.
   if (import.meta.env.DEV && !canUpdate() && new URLSearchParams(location.search).has("updatePreview")) {
-    updateWave();
     useUpdates.setState({
       info: {
         current: "0.115.0",
@@ -715,12 +715,21 @@ export function skipBeta(): string | null {
   return info.latest;
 }
 
+export function openReleasePanel() {
+  const current = useUpdates.getState().whatsNew;
+  if (!current) return;
+  write(PENDING_KEY, null);
+  useUpdates.setState({ whatsNew: { ...current, requested: true } });
+}
+
 export function closeWhatsNew() {
+  write(PENDING_KEY, null);
   useUpdates.setState({ whatsNew: null });
 }
 
 /** What's New for `version`: `requested` from Settings › About, not after an update. */
 export async function showWhatsNew(version: string, requested = true) {
+  if (requested) write(PENDING_KEY, null);
   const notes = cachedNotes(version);
   if (notes) {
     useUpdates.setState({ whatsNew: { version, notes, state: "ready", requested } });

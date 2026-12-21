@@ -1,6 +1,6 @@
 // The update row at the foot of the sidebar and the What's New notes
 // (state/updates.ts). The row shows only when a newer release is out; the
-// notes in the What's New card (WhatsNewCard.tsx) once, after the app updated.
+// notes in the What's New panel (WhatsNewCard.tsx) once, after the app updated.
 
 import { useMemo } from "react";
 import { openExternal } from "../lib/native";
@@ -15,12 +15,12 @@ import { cx, Skeleton } from "./primitives";
 export const REPO = "LHagfoss/rustcode";
 
 /**
- * The What's New card's notes: the notes' own shape while the shell looks them up, then
+ * The What's New panel's notes: the notes' own shape while the shell looks them up, then
  * the notes as one badge per category (lib/releaseNotes.ts), so a release reads
  * as what changed rather than as GitHub's generated pull request list.
  */
 export function Notes({ whatsNew, page }: { whatsNew: WhatsNew; page: string }) {
-  // One parse per answer: a re-render (the pointer moving over the card) keeps it.
+  // One parse per answer: a re-render (the panel resizing) keeps it.
   const notes = useMemo(
     () => (whatsNew.notes ? parseReleaseNotes(whatsNew.notes, REPO) : null),
     [whatsNew.notes],

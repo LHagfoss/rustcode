@@ -1999,7 +1999,7 @@
 
 /*
  * Motion on Linux: WebKitGTK often composites in software, so a `filter` or a `scale` repaints
- * the text on every frame. What opened by scaling (popovers, toasts, What's New) fades and slides
+ * the text on every frame. What opened by scaling (popovers, toasts) fades and slides
  * instead. Durations stay the design's; reduced motion still turns all of it off (its rules are
  * `!important` or collapse durations).
  */
