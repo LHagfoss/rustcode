@@ -158,7 +158,12 @@ pub(super) async fn call(
         }
     };
     let reply = tokio::select! {
-        _ = cancel.cancelled() => return Err("Cancelled".into()),
+        _ = cancel.cancelled() => {
+            if crate::computer_worker::read_only_wayland() {
+                *slot = None;
+            }
+            return Err("Cancelled".into());
+        },
         reply = tokio::time::timeout(limit, answer) => reply,
     };
     let reply = match reply {

@@ -615,6 +615,10 @@ async fn ask(
         PermissionOptionKind::RejectOnce,
     ));
     let title = match purpose {
+        _ if app.key == "wayland:windows" => "List accessible windows on this computer".into(),
+        _ if computer_worker::read_only_wayland() => {
+            format!("Read {} on this computer: {}", app.name, request.tool)
+        }
         _ if request.tool == open::TOOL => format!("Open {} on this computer", app.name),
         Some(purpose) => format!("Control {} on this computer: {purpose}", app.name),
         None => format!("Control {} on this computer: {}", app.name, request.tool),

@@ -26,7 +26,7 @@ impl Subject {
     pub fn claim(&self, session_id: &str) -> Result<(), String> {
         self.apps
             .iter()
-            .filter(|app| !app.key.starts_with(open::KEY_PREFIX))
+            .filter(|app| app.key != "wayland:windows" && !app.key.starts_with(open::KEY_PREFIX))
             .try_for_each(|app| claim(session_id, &app.key, &app.name))
     }
 }
@@ -54,6 +54,18 @@ pub(super) async fn subject(
     settings: &DesktopSettings,
     cancel: &CancellationToken,
 ) -> Result<Option<Subject>, String> {
+    crate::computer_worker::check_desktop_op(op)?;
+    if crate::computer_worker::read_only_wayland() && matches!(op, Op::Windows) {
+        let app = App {
+            key: "wayland:windows".into(),
+            name: "Wayland window list".into(),
+            sensitive: true,
+        };
+        return Ok(Some(Subject {
+            apps: vec![app.clone()],
+            approval: Some(app),
+        }));
+    }
     if let Op::Open(request) = op {
         return open::subject(request).map(Some);
     }
@@ -74,6 +86,9 @@ pub(super) async fn subject(
         if target.key != apps[0].key {
             apps.push(target);
         }
+    }
+    if crate::computer_worker::read_only_wayland() {
+        apps[0].sensitive = true;
     }
     let approval = Some(joined(&apps).approval_for(op));
     Ok(Some(Subject { apps, approval }))

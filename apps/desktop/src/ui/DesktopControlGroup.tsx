@@ -66,6 +66,7 @@ export function DesktopControlGroup() {
     );
   const enabled = settings.enabled === true;
   const supported = settings.supported === true;
+  const portal = settings.backend === "wayland-portal";
   const mac = settings.platform === "macos";
   const missing = mac && (settings.accessibility !== true || settings.screen_recording !== true);
   const executable = typeof settings.executable === "string" ? settings.executable : null;
@@ -75,13 +76,21 @@ export function DesktopControlGroup() {
     <Group
       title="Desktop control · Native apps"
       switchLabel="Desktop control"
-      intro="Let agents see and use apps on this computer with their own cursor."
+      intro={
+        portal
+          ? "Read-only on Wayland. Approve each read and choose the window to share for each screenshot. No screen access is saved."
+          : "Let agents see and use apps on this computer with their own cursor."
+      }
       enabled={enabled}
       disabled={!supported}
       onEnabledChange={(value) => {
         if (!pending) void save(value, { request_permissions: value });
       }}
-      footer="The first action on an app in a thread asks you; allow the app for the thread to stop asking. Password managers, system settings and the apps you list ask every time. Full access allows it without asking. Turn this off to end it at once."
+      footer={
+        portal
+          ? "Keyboard, pointer and app launching are unavailable. Turn desktop control off to stop sharing."
+          : "The first action on an app in a thread asks you; allow the app for the thread to stop asking. Password managers, system settings and the apps you list ask every time. Full access allows it without asking. Turn this off to end it at once."
+      }
     >
       {!supported && (
         <Row
