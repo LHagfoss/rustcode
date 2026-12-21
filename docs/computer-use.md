@@ -178,6 +178,20 @@ With the desktop dependencies installed, run
 `CHROMIUM=/path/to/chromium bun scripts/check-browser-click.mjs` from the
 repository root. This exercises the isolated click guard through Chrome DevTools
 and checks which elements received mouse presses without running a model.
+Append `--json` to capture a report for comparison on the same machine and
+Chromium version. Each scenario uses a fresh page. The command exits nonzero
+if any scenario fails.
+
+- `inputMs` measures the guard and input dispatch or refusal. `totalMs` also
+  includes the optional confirmation wait. Both exclude page setup. Compare
+  individual scenarios since some deliberately wait for a timeout.
+- `wrongTargetPresses` counts presses outside the original button.
+  `blockedCasePresses` counts presses in scenarios expecting refusal.
+  `extraPresses` counts presses beyond the first in each case. Counts can
+  overlap. Check `missingPressRecords` before interpreting zeros.
+
+These fixtures exercise the production JavaScript through a CDP driver.
+They do not measure Rust orchestration, agent task completion or model costs.
 
 ## Desktop control
 
