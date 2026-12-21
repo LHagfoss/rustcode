@@ -103,6 +103,9 @@ const loadTranscript = () => import("./Transcript");
 import { TranscriptPool } from "./TranscriptPool";
 
 const loadRows = () => import("./Rows");
+const ComputerActivity = lazy(() =>
+  import("./ComputerActivity").then((m) => ({ default: m.ComputerActivity })),
+);
 const PendingUserRow = lazy(() => loadRows().then((m) => ({ default: m.UserRow })));
 const PendingWorking = lazy(() => loadRows().then((m) => ({ default: m.WorkingRow })));
 const ReportPanel = lazy(() => import("./ReportPanel").then((m) => ({ default: m.ReportPanel })));
@@ -291,6 +294,11 @@ function Header({
           {thread && <OriginChip threadId={thread.id} />}
           {/* A paired device is attached, or the thread is shared with them (RemoteAccessPage.tsx). */}
           <RemoteThreadIndicator sessionId={thread?.id} />
+          {thread && !pending && (
+            <Suspense fallback={null}>
+              <ComputerActivity key={thread.id} thread={thread} />
+            </Suspense>
+          )}
           {thread && <BrowserGrantChip threadId={thread.id} />}
         </>
       }
