@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { infoCollapsed, isDockedPanel, isFloatingDetails } from "../../state/viewActions";
 import {
-  activeTodoLabel,
   compactLimitLabel,
   compactThreadStats,
+  compactTodos,
   isCompactNewThread,
 } from "./FloatingThreadInfo";
 
@@ -122,21 +122,16 @@ describe("compact thread stats and active to-do label", () => {
     ).toEqual([]);
   });
 
-  test("picks the in-progress step, then pending, else falls back to To-dos", () => {
-    expect(
-      activeTodoLabel([
-        { content: "Done step", status: "completed" },
-        { content: "Working step", status: "in_progress" },
-        { content: "Later step", status: "pending" },
-      ]),
-    ).toBe("Working step");
-    expect(
-      activeTodoLabel([
-        { content: "Done step", status: "completed" },
-        { content: "Next step", status: "pending" },
-      ]),
-    ).toBe("Next step");
-    expect(activeTodoLabel([{ content: "Done step", status: "completed" }])).toBe("To-dos");
+  test("keeps three neighboring steps around the active or next unfinished task", () => {
+    const done = { content: "Done", status: "completed" } as const;
+    const next = { content: "Next", status: "pending" } as const;
+    const active = { content: "Working", status: "in_progress" } as const;
+    const blocked = { content: "Waiting", status: "blocked" } as const;
+    expect(compactTodos([next, done, done, active, next, done])).toEqual([done, active, next]);
+    expect(compactTodos([done, done, done, next])).toEqual([done, done, next]);
+    expect(compactTodos([blocked, done, next, done])).toEqual([blocked, done, next]);
+    expect(compactTodos([done, next])).toEqual([done, next]);
+    expect(compactTodos([{ ...done, content: "First" }, done, done, done])).toEqual([done, done, done]);
   });
 
   test("shortens model-scoped weekly limit labels for the compact card", () => {
