@@ -1,3 +1,11 @@
+## [v1.71.14](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.14) - 2026-12-21
+
+### Features
+- Review commands and file changes in the composer, then deny, redirect or allow once. (#5480)
+- Answer short questions in one click and keep typing while background questions wait. (#5479)
+- Preview appearance and chat width in Settings, browse grouped sections and find common commands faster with ⌘K. (#5458, #5474)
+- See where a dragged thread will land and distinguish loose threads from folder contents in the sidebar. (#5477, #5478)
+- Hosted agents get immediate login instructions when no desktop is connected. (#5475)
 ## [v1.71.13](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.13) - 2026-12-18
 
 ### Features
