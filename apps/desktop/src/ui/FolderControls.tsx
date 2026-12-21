@@ -1,11 +1,12 @@
 import { DropdownMenu } from "radix-ui";
 import { lazy, Suspense } from "react";
+import { createPortal } from "react-dom";
 import { create } from "zustand";
 import { pickFolder } from "../lib/native";
 import type { ProjectGroup } from "../state/sidebarGroups";
 import { setPinned, useApp } from "../state/store";
 import { changeFolder, isProjectKey, readFolders, saveFolders, useFolders } from "../state/threadFolders";
-import { CircleCheck, CornerUpLeft, Ellipsis, FolderOpen, FolderPlus, Pencil, Pin, PinOff } from "./icons";
+import { AlarmClock, CircleCheck, CornerUpLeft, Ellipsis, FolderPlus, Pencil, Pin, PinOff } from "./icons";
 import { MenuContent, menuItem, Tooltip } from "./primitives";
 import { ThreadsHeading } from "./SidebarTitlebar";
 import { TOOL_BUTTON } from "./SidebarToolbar";
@@ -157,10 +158,18 @@ export function LooseDropSpace({ home }: { home?: string }) {
   );
 }
 
-export function ThreadDropActions({ home }: { home?: string }) {
+export function ThreadDropActions({
+  home,
+  title,
+  preview,
+}: {
+  home?: string;
+  title?: string | null;
+  preview: React.RefObject<HTMLDivElement | null>;
+}) {
   const active = home?.startsWith("threads");
   const pinned = home?.startsWith("pinned");
-  const grouped = canKeepLoose(home);
+
   const pinLabel = active ? "Pin" : pinned ? "Unpin" : "Return to active";
   const target =
     "flex min-h-9 flex-1 items-center justify-center gap-1 rounded-sm px-2 font-medium text-caption text-fg-muted data-[drop-into]:bg-knob data-[drop-into]:text-knob-fg data-[drop-into]:shadow-knob";
@@ -185,29 +194,18 @@ export function ThreadDropActions({ home }: { home?: string }) {
             New group
           </div>
         )}
-        {home !== "settled" && (
-          <div data-project-id="drop-settled" data-drop-label="Settle" className={target}>
-            <CircleCheck size={14} />
-            Settle
-          </div>
-        )}
       </div>
-      {grouped && (
+      {createPortal(
         <div
-          data-project-id="drop-loose"
-          data-drop-label="Keep loose"
-          className={`${target} elevated absolute inset-x-3 bottom-2 z-30 gap-2 rounded-md p-2`}
+          ref={preview}
+          aria-hidden
+          className="elevated pointer-events-none fixed left-0 top-0 z-50 max-w-52 rounded-md px-3 py-2 text-caption font-medium text-fg"
         >
-          <FolderOpen size={14} />
-          Keep loose
-        </div>
+          <div className="truncate">{title || "New thread"}</div>
+          <div data-drop-badge className="truncate text-accent" />
+        </div>,
+        document.body,
       )}
-      <div
-        hidden
-        aria-hidden
-        data-drop-badge
-        className="pointer-events-none absolute z-40 rounded-full bg-knob px-2 py-0.5 font-semibold text-caption text-knob-fg shadow-knob"
-      />
     </>
   );
 }
@@ -221,6 +219,27 @@ export function DropPreview() {
       className="pointer-events-none absolute z-20 h-0.5 -translate-y-1/2 rounded-full bg-accent"
     >
       <span className="absolute -left-1 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-accent" />
+    </div>
+  );
+}
+
+export function BottomDropActions({ home }: { home?: string }) {
+  const tile =
+    "pointer-events-none flex h-14 items-center justify-center gap-2 rounded-xl border border-border bg-surface shadow-1 text-callout font-medium text-fg-muted group-data-[drop-into]:border-current group-data-[drop-into]:bg-[color-mix(in_srgb,currentColor_10%,var(--color-surface))] motion-safe:transition-transform motion-safe:group-data-[drop-into]:-translate-y-1";
+  return (
+    <div data-bottom-actions className="absolute inset-x-0 -top-18 bottom-0 z-30 flex">
+      {home !== "snoozed" && (
+        <div data-project-id="drop-snooze" className="group flex-1 p-2 pr-1">
+          <div className={`${tile} group-data-[drop-into]:text-(--rc-chart-violet)`}>
+            <AlarmClock size={18} /> Snooze
+          </div>
+        </div>
+      )}
+      <div data-project-id="drop-settled" className="group flex-1 p-2 not-only:pl-1">
+        <div className={`${tile} group-data-[drop-into]:text-success`}>
+          <CircleCheck size={18} /> Settle
+        </div>
+      </div>
     </div>
   );
 }
