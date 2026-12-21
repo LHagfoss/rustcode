@@ -7,8 +7,8 @@
 //! agent writing a file in pieces sends one notification.
 
 use super::ThemesSnapshot;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 pub(crate) const DEBOUNCE: Duration = Duration::from_millis(200);
@@ -69,32 +69,10 @@ pub(crate) fn signature(dirs: &[PathBuf], files: &[PathBuf]) -> Signature {
     out
 }
 
-fn workspace_slot() -> &'static Mutex<Option<PathBuf>> {
-    static WORKSPACE: Mutex<Option<PathBuf>> = Mutex::new(None);
-    &WORKSPACE
-}
-
-/// Remember the client's project, whose themes are watched too.
-pub(crate) fn set_workspace(workspace: Option<&Path>) {
-    if let Some(workspace) = workspace.filter(|path| path.is_absolute()) {
-        *workspace_slot()
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = Some(workspace.to_path_buf());
-    }
-}
-
-pub(crate) fn workspace() -> Option<PathBuf> {
-    workspace_slot()
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .clone()
-}
-
-fn watched() -> Signature {
-    let workspace = workspace();
+fn watched(workspace: Option<&Path>) -> Signature {
     let mut dirs: Vec<PathBuf> = super::user_themes_dir().into_iter().collect();
     let mut files = Vec::new();
-    if let Some(workspace) = &workspace {
+    if let Some(workspace) = workspace {
         dirs.extend(super::project_themes_dirs(workspace));
     }
     if let Some(config) = crate::config::get_config_dir() {
@@ -105,22 +83,42 @@ fn watched() -> Signature {
 
 /// Poll forever, calling `tell` with a fresh snapshot after each settled
 /// change.
-pub(crate) async fn run(tell: impl Fn(ThemesSnapshot)) {
+pub(crate) async fn run(
+    workspaces: impl Fn() -> BTreeSet<Option<PathBuf>>,
+    tell: impl Fn(Option<&Path>, ThemesSnapshot),
+) {
     super::ensure_user_dir();
-    let mut debouncer = Debouncer::new(watched(), DEBOUNCE);
+    let mut watchers = BTreeMap::new();
     loop {
-        tokio::time::sleep(POLL).await;
-        let current = tokio::task::spawn_blocking(watched)
-            .await
-            .unwrap_or_default();
-        if debouncer.observe(current, Instant::now()) {
-            let workspace = workspace();
-            let snapshot =
-                tokio::task::spawn_blocking(move || super::snapshot(workspace.as_deref())).await;
-            if let Ok(snapshot) = snapshot {
-                tell(snapshot);
+        let active = workspaces();
+        watchers.retain(|workspace, _| active.contains(workspace));
+        if !active.is_empty() {
+            let result = tokio::task::spawn_blocking(move || {
+                let mut changes = Vec::new();
+                for workspace in active {
+                    let path = workspace.as_deref();
+                    let current = watched(path);
+                    match watchers.entry(workspace.clone()) {
+                        std::collections::btree_map::Entry::Vacant(slot) => {
+                            slot.insert(Debouncer::new(current, DEBOUNCE));
+                        }
+                        std::collections::btree_map::Entry::Occupied(mut slot) => {
+                            if slot.get_mut().observe(current, Instant::now()) {
+                                changes.push((workspace.clone(), super::snapshot(path)));
+                            }
+                        }
+                    }
+                }
+                (watchers, changes)
+            })
+            .await;
+            let (next, changes) = result.unwrap_or_default();
+            watchers = next;
+            for (workspace, snapshot) in changes {
+                tell(workspace.as_deref(), snapshot);
             }
         }
+        tokio::time::sleep(POLL).await;
     }
 }
 

@@ -145,7 +145,9 @@ rc theme path [<name>]                # user directory, or the theme's file
 ## ACP
 
 - `_rustcode/themes` (`{"cwd"?}`): the snapshot below. `cwd` adds that
-  project's themes and is remembered for the watcher.
+  project's themes and is remembered per connection. Windows in different
+  projects receive separate lists. The active theme name is shared. Put personal
+  themes in the directory printed by `rc theme path` to see them in every project.
 - `_rustcode/themes/set` (`{"name", "cwd"?}`): writes `theme` to the user
   config (as `/theme` does) and answers with the snapshot; an unknown name is
   `invalid_params`.

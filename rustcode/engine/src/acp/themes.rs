@@ -72,21 +72,15 @@ pub(crate) struct ThemesChangedNotification {
     pub snapshot: ThemesSnapshot,
 }
 
-fn workspace(cwd: Option<PathBuf>) -> Option<PathBuf> {
-    let cwd = cwd.filter(|cwd| cwd.is_absolute());
-    watch::set_workspace(cwd.as_deref());
-    cwd.or_else(watch::workspace)
-}
-
 pub(crate) fn answer(request: ThemesRequest) -> serde_json::Value {
-    let workspace = workspace(request.cwd);
+    let workspace = request.cwd;
     serde_json::to_value(crate::themes::snapshot(workspace.as_deref())).unwrap_or_default()
 }
 
 pub(crate) fn answer_set(
     request: SetThemeRequest,
 ) -> Result<serde_json::Value, agent_client_protocol::Error> {
-    let workspace = workspace(request.cwd);
+    let workspace = request.cwd;
     crate::themes::set_active(&request.name, workspace.as_deref())
         .map(|snapshot| serde_json::to_value(snapshot).unwrap_or_default())
         .map_err(|message| agent_client_protocol::Error::invalid_params().data(message))
@@ -95,7 +89,7 @@ pub(crate) fn answer_set(
 pub(crate) fn answer_new(
     request: NewThemeRequest,
 ) -> Result<serde_json::Value, agent_client_protocol::Error> {
-    let workspace = workspace(request.cwd);
+    let workspace = request.cwd;
     crate::themes::create(&request.name, request.from.as_deref(), workspace.as_deref())
         .map(|path| serde_json::json!({ "path": path }))
         .map_err(|message| agent_client_protocol::Error::invalid_params().data(message))
@@ -127,12 +121,12 @@ pub(crate) fn start_watching(clients: &super::clients::Clients) {
     }
     let notify = clients.clone();
     tokio::spawn(async move {
-        watch::run(|snapshot| {
-            notify.publish(
-                super::clients::Topic::Themes,
-                ThemesChangedNotification { snapshot },
-            );
-        })
+        watch::run(
+            || notify.theme_workspaces(),
+            |workspace, snapshot| {
+                notify.publish_themes(workspace, ThemesChangedNotification { snapshot });
+            },
+        )
         .await;
     });
 }
