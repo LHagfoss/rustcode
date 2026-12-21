@@ -243,7 +243,7 @@ export function TodayCard({ rows, onExpand }: { rows?: UsageRow[]; onExpand?: ()
         <ColumnsSkeleton lead wide={wide} />
       ) : (
         <div className={cx("flex min-h-0 flex-1 gap-5", wide ? "items-stretch" : "flex-col gap-2")}>
-          <div className="flex shrink-0 flex-col justify-end pb-0.5">
+          <div className="flex shrink-0 flex-col justify-between pt-0.5 pb-1">
             <span className="flex items-baseline gap-1.5">
               <RollingNumber value={data.now.turns} className="font-semibold text-title2 text-fg tabular" />
               <span className="text-caption text-fg-muted">{data.now.turns === 1 ? "turn" : "turns"}</span>

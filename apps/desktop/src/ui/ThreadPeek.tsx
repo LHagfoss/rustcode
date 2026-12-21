@@ -75,7 +75,16 @@ export function ThreadPeek() {
   const session = useApp((s) => s.sessions.find((x) => x.id === s.peekId));
   const choice = currentChoice(thread, session);
   const sideChat = session?.parent ? relationshipOf(session.parent) === "side_chat" : false;
-  if (!id) return <div className="flex-1" />;
+  if (!id) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-6 text-center">
+        <span className="font-medium text-callout text-fg">No thread open here</span>
+        <span className="max-w-[26ch] text-caption text-fg-muted">
+          Peek a delegate or linked thread from the chat to follow it side by side.
+        </span>
+      </div>
+    );
+  }
   return (
     <div className="rc-peek flex min-h-0 flex-1 flex-col">
       <div className="rule-b [--rc-rule-inset:0.75rem] flex h-9 shrink-0 items-center gap-2 px-3">

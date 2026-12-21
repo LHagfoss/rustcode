@@ -1200,7 +1200,7 @@
 }
 
 .rc-command-palette[role="dialog"][data-state="open"] {
-  animation-name: rc-pop;
+  animation: rc-pop 105ms var(--ease-snappy);
 }
 
 [role="dialog"][data-state="closed"] {
@@ -1457,7 +1457,7 @@
   --rc-glass-bg-strong: color-mix(in srgb, var(--rc-surface-2) var(--rc-glass-alpha-strong), transparent);
   --rc-glass-faint-bg: color-mix(in srgb, var(--rc-surface-2) var(--rc-glass-alpha-faint), transparent);
   --rc-scrim-bg: color-mix(in srgb, var(--rc-bg) 52%, transparent);
-  --rc-lightbox-scrim-bg: color-mix(in oklab, var(--rc-bg) 70%, transparent);
+  --rc-lightbox-scrim-bg: color-mix(in oklab, #000000 72%, transparent);
 }
 
 /*

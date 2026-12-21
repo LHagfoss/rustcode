@@ -265,7 +265,7 @@ const Formula = memo(function Formula({ tex, display }: { tex: string; display: 
   );
 });
 
-const PILL = "rounded-inline px-[0.35em] py-[0.1em]";
+const PILL = "rounded-inline px-[0.35em] py-[0.16em]";
 
 type AnchorProps = ComponentProps<"a">;
 

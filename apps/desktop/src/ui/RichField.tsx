@@ -463,13 +463,17 @@ const theme = EditorView.theme({
     borderTop: "1px solid var(--color-border-strong)",
   },
   ".rc-md-token": {
-    padding: "0.12em 0.4em",
+    padding: "0.12em 0.38em",
+    marginInline: "0.04em",
     borderRadius: "var(--radius-chip)",
     background: "var(--color-fill-strong)",
     boxDecorationBreak: "clone",
     WebkitBoxDecorationBreak: "clone",
   },
-  ".rc-md-pill, .rc-md-token": { paddingInline: "0.15em", marginInline: "-0.15em" },
+  ".rc-md-pill": {
+    padding: "0.1em 0.38em",
+    marginInline: "0.06em",
+  },
   ".rc-md-url": {
     color: "var(--color-accent)",
     background: "color-mix(in srgb, var(--color-accent) 15%, transparent)",
@@ -582,11 +586,25 @@ export function RichField(props: RichFieldProps) {
   const shown = useRef(draftKey);
 
   const start = useRef((doc: string) => {
+    const hasCollapsible = (doc: Text) => {
+      const lines = linesOf(doc);
+      return lines.some(
+        (line) =>
+          line.kind === "fenceOpen" ||
+          line.kind === "fenceClose" ||
+          line.kind === "rule" ||
+          inlineSpans(line.text.slice(line.prefix)).length > 0,
+      );
+    };
     const painter = ViewPlugin.define(
       (view) => ({
         decorations: decorate(view, latest.current.mentions),
+        interactive: hasCollapsible(view.state.doc),
         update(update: ViewUpdate) {
-          if (update.docChanged || update.selectionSet || update.focusChanged || refreshed(update)) {
+          if (update.docChanged || refreshed(update)) {
+            this.interactive = hasCollapsible(update.state.doc);
+            this.decorations = decorate(update.view, latest.current.mentions);
+          } else if (update.focusChanged || (update.selectionSet && this.interactive)) {
             this.decorations = decorate(update.view, latest.current.mentions);
           }
         },
@@ -693,7 +711,7 @@ export function RichField(props: RichFieldProps) {
     } else {
       syncTo(view, value);
     }
-  });
+  }, [draftKey, value]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: what the editor reads from its latest props
   useLayoutEffect(() => {
@@ -706,7 +724,7 @@ export function RichField(props: RichFieldProps) {
       {!value && placeholder && (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 line-clamp-2 px-1 py-1.5 text-fg-muted"
+          className="pointer-events-none absolute inset-x-0 top-0 line-clamp-2 px-1 py-1.5 text-fg-faint"
         >
           {placeholder}
         </div>
