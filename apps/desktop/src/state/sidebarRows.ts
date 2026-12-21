@@ -387,13 +387,13 @@ export interface HiddenRow {
 
 /**
  * Active status counts a folded group shows for what it hides: each row counts under its strongest
- * active state (`needs`, then `working`, then `finished`). A Snoozed shelf advertises nothing: the
+ * active state (`needs`, then `working`, then `finished`). Snoozed and Settled stay quiet. For Snoozed, the
  * user put those threads away, so a request, a turn at work or one that ended while they slept is
  * not news until the snooze ends (`placeThread`, state/notify.ts `wakeEvent`).
  */
 export function hiddenCounts(section: SectionId, rows: readonly HiddenRow[]): HiddenCounts {
   const counts: HiddenCounts = { needs: 0, working: 0, finished: 0 };
-  if (section === "snoozed") return counts;
+  if (section === "snoozed" || section === "settled") return counts;
   for (const row of rows) {
     if (row.needs) counts.needs += 1;
     else if (row.working) counts.working += 1;

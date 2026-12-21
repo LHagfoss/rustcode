@@ -495,7 +495,11 @@ describe("the status pills a folded group shows", () => {
         row(false, false, false),
       ]),
     ).toEqual({ needs: 1, working: 1, finished: 2 });
-    expect(hasHiddenStatus(hiddenCounts("settled", [row(false, false, true)]))).toBe(true);
+    expect(hiddenCounts("settled", [row(false, true, false), row(false, false, true)])).toEqual({
+      needs: 0,
+      working: 0,
+      finished: 0,
+    });
     expect(hasHiddenStatus(hiddenCounts("threads", [row(false, false, false)]))).toBe(false);
     expect(hasHiddenStatus(undefined)).toBe(false);
   });
