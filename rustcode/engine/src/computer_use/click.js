@@ -1,4 +1,4 @@
-async function checkClick(hovered) {
+async function checkClick(hovered, needle) {
   if (!hovered) this.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   const end = performance.now() + 2000;
   let previous;
@@ -19,7 +19,12 @@ async function checkClick(hovered) {
     else if (this.closest(":disabled, [aria-disabled=true], [inert]")) reason = "disabled";
     else if (!this.contains(hit)) reason = "covered or outside viewport";
     else if (hovered && (hovered.x !== x || hovered.y !== y)) return { reason: "moved on hover" };
-    else if (previous && previous.x === x && previous.y === y) return { x, y };
+    else if (previous && previous.x === x && previous.y === y) {
+      if (needle && document.body?.innerText.includes(needle)) {
+        return { reason: "expected text already visible" };
+      }
+      return { x, y };
+    }
     else reason = "moving";
     previous = { x, y };
     await new Promise(resolve => setTimeout(resolve, 50));

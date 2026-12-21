@@ -4,9 +4,13 @@ import { createRequire } from "node:module";
 const { chromium } = createRequire(new URL("../apps/desktop/package.json", import.meta.url))("@playwright/test");
 
 const guard = readFileSync(new URL("../rustcode/engine/src/computer_use/click.js", import.meta.url), "utf8");
+const outcome = readFileSync(new URL("../rustcode/engine/src/computer_use/click_outcome.js", import.meta.url), "utf8");
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
-  for (const [label, attributes, expected] of [
+  for (const [label, attributes, expected, needle = null, matched] of [
+    ["existing text", "", "expected text already visible", "Save"],
+    ["async save", `onclick="requestAnimationFrame(()=>this.textContent='Saved successfully')"`, null, "Saved successfully", true],
+    ["timeout", "", null, "Saved", false],
     ["child", "", null],
     ["disabled", "disabled", "disabled"],
     ["hidden", "hidden", "hidden"],
@@ -32,7 +36,7 @@ try {
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
       if (type !== "mouseReleased") {
         const { result } = await cdp.send("Runtime.callFunctionOn", {
-          objectId: object.objectId, functionDeclaration: guard, arguments: [{ value: point }],
+          objectId: object.objectId, functionDeclaration: guard, arguments: [{ value: point }, { value: needle }],
           awaitPromise: true, returnByValue: true,
         });
         point = result.value;
@@ -42,6 +46,13 @@ try {
         ...(type === "mouseMoved" ? {} : { button: "left", clickCount: 1 }) });
     }
     assert.equal(point.reason ?? null, expected, label);
+    if (needle && !point.reason) {
+      const { result } = await cdp.send("Runtime.callFunctionOn", {
+        objectId: object.objectId, functionDeclaration: outcome, arguments: [{ value: needle }],
+        awaitPromise: true, returnByValue: true,
+      });
+      assert.equal(result.value, matched, label);
+    }
     assert.deepEqual(await page.evaluate(() => window.presses), expected ? [] : ["save"], label);
     console.log("PASS", label);
     await page.close();

@@ -162,6 +162,16 @@ Microsoft Edge. Calls time out, and a failed or cancelled call closes that threa
 browser. Popups are blocked. No arbitrary JavaScript tool, desktop control,
 uploads or downloads UI is provided.
 
+To check a save in one call, use `browser_click` with
+`{"ref":"e12","wait_for":"Saved successfully"}`. Choose a case-sensitive
+substring that should appear only after this click. If it is already visible
+before pressing, the tool skips the press and returns `ok: false`. After a
+press, `ok: true` still means input was sent. The tool waits up to ten seconds
+in the original document. `outcome: "text_appeared"` records a visible match,
+which cannot prove a server committed the change. On timeout or interruption
+(such as navigation), `outcome: "unconfirmed"` means to inspect the page with
+`browser_read` before considering another click. The tool never retries input.
+
 ### Checking click behavior
 
 With the desktop dependencies installed, run
