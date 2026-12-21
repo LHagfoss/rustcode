@@ -387,7 +387,7 @@ that text as a prompt rather than reading it as an unknown command, and
 
 `_rustcode/themes` (`{"cwd"?}`) answers `{"active", "themes": [{"name",
 "description", "source", "path"?, "mode", "tokens", "radius"}]}` with every
-desktop token resolved; `_rustcode/themes/set` (`{"name", "cwd"?}`) makes a
+core desktop token resolved and optional component colours in `tokens`; `_rustcode/themes/set` (`{"name", "cwd"?}`) makes a
 theme active and answers the same; `_rustcode/themes/new` (`{"name",
 "from"?, "cwd"?}`) writes a user theme copied from `from` and answers
 `{"path"}`; `_rustcode/themes/changed` carries the

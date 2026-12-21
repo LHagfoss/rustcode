@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { BUILTIN_THEMES, cssName, parseThemes, resolveTheme } from "./themes";
+import { applyTheme, BUILTIN_THEMES, cssName, parseThemes, resolveTheme } from "./themes";
 
 describe("themes", () => {
   test("parses the engine snapshot, keeping only valid colours", () => {
@@ -33,4 +33,23 @@ describe("themes", () => {
     const listed = parseThemes({ active: "rustcode", themes: BUILTIN_THEMES as never });
     expect(resolveTheme(listed, "night", "dark", night).name).toBe("rustcode");
   });
+});
+
+test("switching away from Nightly Black restores CSS component defaults", () => {
+  const values = new Map<string, string>();
+  const root = {
+    dataset: {},
+    style: {
+      setProperty: (key: string, value: string) => values.set(key, value),
+      removeProperty: (key: string) => values.delete(key),
+    },
+  } as unknown as HTMLElement;
+  const snapshot = parseThemes({ active: "nightly-black", themes: BUILTIN_THEMES as never });
+  applyTheme(resolveTheme(snapshot, "nightly-black", "dark"), root);
+  expect(values.get("--rc-bg")).toBe("#000000");
+  expect(values.get("--rc-sidebar")).toBe("#000000");
+  expect(values.get("--rc-message")).toBe("#1e1e1e");
+  expect(values.get("--rc-composer-hue")).toBe("#111111");
+  applyTheme(resolveTheme(snapshot, "rustcode", "dark"), root);
+  expect(values.size).toBe(0);
 });

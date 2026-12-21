@@ -33,6 +33,10 @@ pub const BUILTIN_THEMES: &[(&str, &str)] = &[
     ("rain.toml", include_str!("builtin/rain.toml")),
     ("cozy-rain.toml", include_str!("builtin/cozy-rain.toml")),
     ("light.toml", include_str!("builtin/light.toml")),
+    (
+        "nightly-black.toml",
+        include_str!("builtin/nightly-black.toml"),
+    ),
     ("oled.toml", include_str!("builtin/oled.toml")),
     ("nord.toml", include_str!("builtin/nord.toml")),
     ("dracula.toml", include_str!("builtin/dracula.toml")),
@@ -131,7 +135,7 @@ fn hex([r, g, b]: Rgb) -> String {
 }
 
 macro_rules! desktop_tokens {
-    ($(($field:ident, $doc:literal)),* $(,)?) => {
+    ($(($field:ident, $doc:literal)),* ; $(($role:ident, $label:literal)),* $(,)?) => {
         /// The `[desktop]` table as written: every entry optional.
         #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
         pub struct DesktopTable {
@@ -143,12 +147,17 @@ macro_rules! desktop_tokens {
                 #[serde(default, skip_serializing_if = "Option::is_none")]
                 pub $field: Option<ColorSpec>,
             )*
+            $(
+                #[serde(default, skip_serializing_if = "Option::is_none")]
+                pub $role: Option<ColorSpec>,
+            )*
         }
 
         impl DesktopTable {
             fn token(&self, key: &str) -> Option<&ColorSpec> {
                 match key {
                     $(stringify!($field) => self.$field.as_ref(),)*
+                    $(stringify!($role) => self.$role.as_ref(),)*
                     _ => None,
                 }
             }
@@ -158,23 +167,30 @@ macro_rules! desktop_tokens {
         #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
         pub struct DesktopTokens {
             $(pub $field: String,)*
+            #[serde(flatten)]
+            roles: BTreeMap<String, String>,
         }
 
         impl DesktopTokens {
-            fn from_map(map: &BTreeMap<&'static str, Rgb>) -> Self {
-                Self { $($field: hex(map[stringify!($field)]),)* }
+            fn from_map(map: &BTreeMap<&'static str, Rgb>, table: &DesktopTable) -> Self {
+                let roles = ROLES.iter().filter_map(|(key, _)| {
+                    let rgb = table.token(key)?.rgb()?;
+                    Some(((*key).to_owned(), hex(rgb)))
+                }).collect();
+                Self { $($field: hex(map[stringify!($field)]),)* roles }
             }
 
             pub fn get(&self, key: &str) -> Option<&str> {
                 match key {
                     $(stringify!($field) => Some(&self.$field),)*
-                    _ => None,
+                    _ => self.roles.get(key).map(String::as_str),
                 }
             }
         }
 
         /// The desktop colour tokens, in file order, with what each colours.
         pub const TOKENS: &[(&str, &str)] = &[$((stringify!($field), $doc)),*];
+        pub const ROLES: &[(&str, &str)] = &[$((stringify!($role), $label)),*];
     };
 }
 
@@ -197,7 +213,35 @@ desktop_tokens!(
     (focus, "keyboard focus ring"),
     (selection, "selected text background"),
     (code_bg, "code blocks and terminal output"),
-    (scrollbar, "scrollbar thumb"),
+    (scrollbar, "scrollbar thumb");
+    (message, "outgoing message background"),
+    (message_text, "outgoing message text"),
+    (composer_hue, "composer surface before transparency"),
+    (composer_border, "composer outline"),
+    (composer_footer_bg, "composer footer"),
+    (send, "send button"),
+    (send_text, "send button foreground"),
+    (sidebar_hover, "sidebar row hover"),
+    (sidebar_selected, "current sidebar row"),
+    (sidebar_text, "sidebar foreground"),
+    (sidebar_muted, "sidebar secondary text"),
+    (header_bg, "header tint"),
+    (glass_bg, "floating surface"),
+    (glass_bg_strong, "popover surface"),
+    (separator, "dividers"),
+    (fill_subtle, "subtle hover"),
+    (fill, "hover"),
+    (fill_strong, "pressed fill"),
+    (knob, "selected control"),
+    (knob_fg, "selected control foreground"),
+    (code_inline, "inline code text"),
+    (diff_add, "added line"),
+    (diff_del, "deleted line"),
+    (diff_add_word, "added word"),
+    (diff_del_word, "deleted word"),
+    (chart_violet, "secondary chart series"),
+    (effort_peak, "highest reasoning effort"),
+
 );
 
 /// A theme file.
@@ -471,7 +515,7 @@ pub fn resolve_desktop(file: &ThemeFile) -> Desktop {
             .as_deref()
             .and_then(Radius::parse)
             .unwrap_or(Radius::Default),
-        tokens: DesktopTokens::from_map(&map),
+        tokens: DesktopTokens::from_map(&map, &table),
     }
 }
 
@@ -548,7 +592,7 @@ pub fn validate(text: &str) -> (Option<ThemeFile>, Vec<Diagnostic>) {
         Some(toml::Value::Table(desktop)) => {
             for key in desktop.keys() {
                 let known = matches!(key.as_str(), "mode" | "radius")
-                    || TOKENS.iter().any(|(token, _)| token == key);
+                    || TOKENS.iter().chain(ROLES).any(|(token, _)| token == key);
                 if !known {
                     out.push(Diagnostic::warning(format!(
                         "unknown key `desktop.{key}` is ignored"
@@ -578,7 +622,7 @@ pub fn validate(text: &str) -> (Option<ThemeFile>, Vec<Diagnostic>) {
         }
     }
     if let Some(desktop) = &file.desktop {
-        for (key, _) in TOKENS {
+        for (key, _) in TOKENS.iter().chain(ROLES) {
             match desktop.token(key).map(ColorSpec::parse) {
                 Some(Err(error)) => {
                     out.push(Diagnostic::error(format!("`desktop.{key}`: {error}")))
@@ -1057,8 +1101,10 @@ pub fn template(name: &str, base: &Theme) -> String {
         "{:<34} # sharp | default | round\n",
         pad("radius", radius)
     ));
-    for (key, doc) in TOKENS {
-        let value = base.desktop.tokens.get(key).unwrap_or_default();
+    for (key, doc) in TOKENS.iter().chain(ROLES) {
+        let Some(value) = base.desktop.tokens.get(key) else {
+            continue;
+        };
         out.push_str(&format!("{:<34} # {doc}\n", pad(key, value)));
     }
     out

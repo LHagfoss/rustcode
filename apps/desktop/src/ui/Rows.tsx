@@ -239,6 +239,7 @@ export const UserRow = memo(function UserRow({
           before && "rounded-br-md",
           !text && "hidden",
         )}
+        style={{ color: "var(--rc-message-text, var(--rc-text))" }}
       >
         {sender && (
           <div className="mb-1 text-callout text-fg-muted">

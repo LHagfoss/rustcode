@@ -460,3 +460,19 @@ fn compact_themes_load_with_overrides_and_reject_bad_seeds() {
         assert!(has_errors(&validate(&invalid).1));
     }
 }
+
+#[test]
+fn component_colors_survive_snapshots_and_copies_without_becoming_required() {
+    let themes = builtin_themes();
+    let black = find(&themes, "nightly-black").unwrap();
+    let value = serde_json::to_value(black.entry()).unwrap();
+    assert_eq!(value["tokens"]["message"], "#1e1e1e");
+    assert_eq!(value["tokens"]["composer_hue"], "#111111");
+    let copy = template("ink", black);
+    let (parsed, diagnostics) = validate(&copy);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(resolve_desktop(&parsed.unwrap()), black.desktop);
+    assert!(has_errors(&validate(&copy.replace("#346bf1", "reset")).1));
+    let default = find(&themes, "rustcode").unwrap();
+    assert!(default.desktop.tokens.get("message").is_none());
+}
