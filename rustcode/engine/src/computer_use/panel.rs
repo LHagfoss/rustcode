@@ -538,7 +538,7 @@ async fn read_navigation_state(
     })
 }
 
-async fn start_screencast(cdp: &mut Cdp) -> Result<(), String> {
+pub(super) async fn start_screencast(cdp: &mut Cdp) -> Result<(), String> {
     let _ = cdp.command("Page.stopScreencast", json!({})).await;
     cdp.command(
         "Page.startScreencast",
@@ -555,7 +555,7 @@ async fn start_screencast(cdp: &mut Cdp) -> Result<(), String> {
     Ok(())
 }
 
-async fn apply_viewport(cdp: &mut Cdp, spec: ViewportSpec) -> Result<(), String> {
+pub(super) async fn apply_viewport(cdp: &mut Cdp, spec: ViewportSpec) -> Result<(), String> {
     cdp.command(
         "Emulation.setDeviceMetricsOverride",
         json!({
@@ -573,7 +573,7 @@ async fn apply_viewport(cdp: &mut Cdp, spec: ViewportSpec) -> Result<(), String>
     Ok(())
 }
 
-async fn set_inspect_mode(cdp: &mut Cdp, enabled: bool) -> Result<(), String> {
+pub(super) async fn set_inspect_mode(cdp: &mut Cdp, enabled: bool) -> Result<(), String> {
     let _ = cdp.command("DOM.enable", json!({})).await;
     let _ = cdp.command("Overlay.enable", json!({})).await;
     let params = if enabled {

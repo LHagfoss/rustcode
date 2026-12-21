@@ -56,6 +56,24 @@ unavailable or disallowed. A dispatched navigation clears element refs.
 Use `browser_read` to verify the result and obtain fresh refs, especially
 when `loaded` is false after the 15-second wait.
 
+### Work with tabs
+
+Use `browser_navigate` for tab actions. Each call asks for approval and returns
+the active tab ID and the open tab IDs on success. IDs are local to the
+running browser. Listing does not expose background titles or URLs.
+
+- `{"action":"new"}` activates a blank tab. Use `browser_open` to load a URL.
+- `{"action":"list"}` shows up to eight tabs.
+- `{"action":"switch","tab":2}` brings tab 2 into Preview. Use `browser_read`
+  for fresh refs after switching.
+- `{"action":"close","tab":2}` closes tab 2. Closing the active tab selects
+  the oldest remaining tab. The last tab stays open.
+
+Tabs share the thread's browser profile and site grants. They keep separate
+page state and history. Preview follows the active tab. Switching exits
+inspection mode. Take control pauses agent access to all tabs. Closing the
+thread browser ends every tab.
+
 ### Take control in Preview
 
 Open the thread’s Preview and press **Take control**. Wait for **You have
@@ -166,7 +184,7 @@ runs in the page runs in an isolated world, so the page's own scripts can
 neither see nor change it. `browser_open` waits up to 15 s for the page's load
 event and says when it had not finished.
 
-This slice supports one page per thread and standard Chrome locations: on
+RustCode checks standard Chrome locations. On
 Windows, Chrome or Chromium under Program Files or `%LOCALAPPDATA%`, else
 Microsoft Edge. Calls time out, and a failed or cancelled call closes that thread's
 browser. Popups are blocked. No arbitrary JavaScript tool, desktop control,

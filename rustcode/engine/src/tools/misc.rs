@@ -1848,7 +1848,7 @@ fn browser_navigate_schema() -> Value {
 }
 pub const BROWSER_NAVIGATE: Tool = Tool {
     name: "browser_navigate",
-    description: "Go back or forward or reload in the isolated browser. Requires approval. Read again for fresh refs.",
+    description: "Navigate history, reload or manage isolated browser tabs. Requires approval. Read again for fresh refs.",
     arguments: "{}",
     handler: browser_unavailable,
     requires_confirmation: true,
