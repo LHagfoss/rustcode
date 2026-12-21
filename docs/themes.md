@@ -26,7 +26,7 @@ The active theme is `theme` in the config (`/theme`, `rc theme set`,
 `_rustcode/themes/set`). The default is `rustcode`, a neutral graphite dark
 (new configs only: an existing config keeps the theme it names). Built-ins:
 `rustcode`, `catppuccin-mocha`, `default`, `rain`, `cozy-rain`, `light`,
-`nord`, `dracula`, `tokyo-night`, `sky`.
+`nightly-black`, `oled`, `nord`, `dracula`, `tokyo-night`, `sky`.
 
 ## Generate a palette
 
@@ -109,6 +109,43 @@ key and token filled in from the base theme and a comment on each.
 | `turn_separator` | line between turns |
 | `notice_bg` | notice background |
 | `hover_bg` | hovered rows |
+
+### Component colours
+
+These optional `[desktop]` entries override the app’s component styles. Omit
+a key to keep the current CSS derivation. For example, `nightly-black` uses
+pure black for both panes, `message = "#1e1e1e"` for sent messages and
+`composer_hue = "#111111"` for the composer. Theme copies retain overrides.
+
+| Key | Controls |
+| --- | --- |
+| `message` | outgoing message background |
+| `message_text` | outgoing message text |
+| `composer_hue` | composer surface before transparency |
+| `composer_border` | composer outline |
+| `composer_footer_bg` | composer footer |
+| `send` | send button |
+| `send_text` | send button foreground |
+| `sidebar_hover` | sidebar row hover |
+| `sidebar_selected` | current sidebar row |
+| `sidebar_text` | sidebar foreground |
+| `sidebar_muted` | sidebar secondary text |
+| `header_bg` | header tint |
+| `glass_bg` | floating surface |
+| `glass_bg_strong` | popover surface |
+| `separator` | dividers |
+| `fill_subtle` | subtle hover |
+| `fill` | hover |
+| `fill_strong` | pressed fill |
+| `knob` | selected control |
+| `knob_fg` | selected control foreground |
+| `code_inline` | inline code text |
+| `diff_add` | added line |
+| `diff_del` | deleted line |
+| `diff_add_word` | added word |
+| `diff_del_word` | deleted word |
+| `chart_violet` | secondary chart series |
+| `effort_peak` | highest reasoning effort |
 
 ### Desktop tokens
 
@@ -215,7 +252,7 @@ rc theme path [<name>]                # user directory, or the theme's file
 ```
 
 `source` is `builtin`, `user` or `project`; `path` is absent for a built-in
-with no file on disk. Every token is always present, lowercase `#rrggbb`. The
+with no file on disk. Core tokens are always present in lowercase `#rrggbb`. Component colours appear only when set. The
 default theme comes first, the rest by name. `active` is the configured theme
 as the list spells it, or the default when the config names a missing theme.
 

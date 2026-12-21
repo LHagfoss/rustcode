@@ -1180,11 +1180,18 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       className={cx(
         "relative flex shrink-0 flex-col",
         !hidden && "z-1",
-        !settingsOpen && "[--color-fg-muted:color-mix(in_srgb,var(--rc-text-muted)_84%,var(--rc-text))]",
         !resizing && "rc-sidebar-slot",
         hidden && "rc-edge-peek rc-edge-peek-left",
       )}
-      style={{ width: hidden ? 0 : width }}
+      style={{
+        width: hidden ? 0 : width,
+        ...(!settingsOpen && {
+          color: "var(--rc-sidebar-text, var(--rc-text))",
+          "--color-fg": "var(--rc-sidebar-text, var(--rc-text))",
+          "--color-fg-muted":
+            "var(--rc-sidebar-muted, color-mix(in srgb, var(--rc-text-muted) 84%, var(--rc-text)))",
+        }),
+      }}
     >
       {hidden && <span aria-hidden className="rc-edge-peek-handle" />}
       <div
@@ -1266,8 +1273,8 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                 <GlideHighlight
                   clip
                   radius={SIDEBAR_ROW_RADIUS}
-                  hoverFill="bg-fill-subtle"
-                  currentFill="bg-fill"
+                  hoverFill="bg-sidebar-hover"
+                  currentFill="bg-sidebar-selected"
                 />
                 {scope.otherProjects && <ProjectScope />}
                 {listing && <ThreadRowsSkeleton compact={compact} />}

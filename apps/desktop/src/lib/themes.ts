@@ -38,6 +38,36 @@ export const TOKENS = [
   "scrollbar",
 ] as const;
 
+export const ROLES = [
+  "message",
+  "message_text",
+  "composer_hue",
+  "composer_border",
+  "composer_footer_bg",
+  "send",
+  "send_text",
+  "sidebar_hover",
+  "sidebar_selected",
+  "sidebar_text",
+  "sidebar_muted",
+  "header_bg",
+  "glass_bg",
+  "glass_bg_strong",
+  "separator",
+  "fill_subtle",
+  "fill",
+  "fill_strong",
+  "knob",
+  "knob_fg",
+  "code_inline",
+  "diff_add",
+  "diff_del",
+  "diff_add_word",
+  "diff_del_word",
+  "chart_violet",
+  "effort_peak",
+] as const;
+export type Role = (typeof ROLES)[number];
 export type Token = (typeof TOKENS)[number];
 export type ThemeMode = "dark" | "light";
 export type Radius = "sharp" | "default" | "round";
@@ -48,7 +78,7 @@ export interface Theme {
   source: "builtin" | "user" | "project";
   path?: string;
   mode: ThemeMode;
-  tokens: Record<Token, string>;
+  tokens: Record<Token, string> & Partial<Record<Role, string>>;
   radius: Radius;
 }
 
@@ -58,7 +88,7 @@ export interface ThemesSnapshot {
 }
 
 /** `surface_2` → `--rc-surface-2`. */
-export function cssName(token: Token): string {
+export function cssName(token: Token | Role): string {
   return `--rc-${token.replace(/_/g, "-")}`;
 }
 
@@ -139,6 +169,46 @@ export const BUILTIN_THEMES: Theme[] = [
     radius: "default",
   },
   {
+    name: "nightly-black",
+    description: "Pure black panes with raised messages and blue controls",
+    source: "builtin",
+    mode: "dark",
+    radius: "default",
+    tokens: {
+      bg: "#000000",
+      sidebar: "#000000",
+      surface: "#111111",
+      surface_2: "#141414",
+      surface_3: "#1e1e1e",
+      border: "#141414",
+      border_strong: "#242424",
+      text: "#f5f5f5",
+      text_muted: "#a3a3a3",
+      text_faint: "#8f8f8f",
+      accent: "#51a2ff",
+      accent_text: "#000000",
+      danger: "#ff6467",
+      success: "#00d492",
+      warning: "#ffb900",
+      focus: "#51a2ff",
+      selection: "#343a47",
+      code_bg: "#111111",
+      scrollbar: "#222222",
+      message: "#1e1e1e",
+      message_text: "#f5f5f5",
+      composer_hue: "#111111",
+      composer_border: "#242424",
+      send: "#346bf1",
+      send_text: "#ffffff",
+      sidebar_hover: "#141414",
+      sidebar_selected: "#121212",
+      sidebar_text: "#f1f3f7",
+      sidebar_muted: "#a3a3a3",
+      separator: "#141414",
+      glass_bg_strong: "#111111",
+    },
+  },
+  {
     name: "oled",
     description: "OLED black",
     source: "builtin",
@@ -165,10 +235,14 @@ function parseTheme(value: Json | undefined): Theme | undefined {
   const mode: ThemeMode = str(o.mode) === "light" ? "light" : "dark";
   const raw = obj(o.tokens) ?? {};
   const fallback = mode === "light" ? LIGHT : DARK;
-  const tokens = {} as Record<Token, string>;
+  const tokens = {} as Theme["tokens"];
   for (const t of TOKENS) {
     const v = str(raw[t]);
     tokens[t] = v && COLOR.test(v) ? v : fallback[t];
+  }
+  for (const role of ROLES) {
+    const value = str(raw[role]);
+    if (value && COLOR.test(value)) tokens[role] = value;
   }
   const radius = str(o.radius);
   const source = str(o.source);
@@ -223,9 +297,18 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
   const builtin = BUILTIN_THEMES.find((b) => b.name === theme.name && b.source === theme.source);
   for (const t of TOKENS) {
     // A built-in theme is index.css itself: no inline values to go stale.
-    if (builtin && builtin.name !== "oled" && builtin.tokens[t] === theme.tokens[t])
+    if (
+      builtin &&
+      (builtin.name === "rustcode" || builtin.name === "light") &&
+      builtin.tokens[t] === theme.tokens[t]
+    )
       root.style.removeProperty(cssName(t));
     else root.style.setProperty(cssName(t), theme.tokens[t]);
+  }
+  for (const role of ROLES) {
+    const value = theme.tokens[role];
+    if (value) root.style.setProperty(cssName(role), value);
+    else root.style.removeProperty(cssName(role));
   }
   root.dataset.radius = theme.radius;
   // Not kept in a private window: the next start paints the default first.
