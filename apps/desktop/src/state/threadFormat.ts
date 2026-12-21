@@ -525,6 +525,58 @@ export function startedLinks(items: readonly TranscriptItem[], links: readonly L
   return out;
 }
 
+export type ThreadAction = {
+  id: string;
+  target?: string;
+  check?: ToolItem;
+  link?: Link;
+  title?: string;
+  harness?: string;
+  status?: string;
+  detail?: string;
+};
+
+export function threadActions(items: readonly TranscriptItem[], links: readonly Link[]) {
+  const linked = startedLinks(items, links);
+  const actions = new Map<string, ThreadAction>();
+  for (const item of items) {
+    if (item.kind !== "tool" || item.status === "failed") continue;
+    const link = linked.get(item.id);
+    if (link) {
+      actions.set(item.id, { id: item.id, target: link.target, link });
+      continue;
+    }
+    if (item.status !== "completed") continue;
+    const tool = orchestrationTool(item.title);
+    const start = tool === "start_session";
+    if (!start && tool !== "message_session" && tool !== "thread_status") continue;
+    const args = item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input : {};
+    const field = (key: string) => (typeof args[key] === "string" ? args[key].trim() : undefined);
+    const target = start ? sessionIdOf(item.output) : field("thread_id") || field("session_id");
+    if (tool === "thread_status") {
+      actions.set(item.id, {
+        id: item.id,
+        target,
+        check: item,
+        title: "Delegate status",
+        status: "Status checked",
+      });
+      continue;
+    }
+    if (!target) continue;
+    const detail = field(start ? "prompt" : "message")?.split("\n")[0];
+    actions.set(item.id, {
+      id: item.id,
+      target,
+      title: start ? field("title") || detail : undefined,
+      harness: start ? field("harness") : undefined,
+      detail,
+      status: start ? "Thread started" : "Message sent",
+    });
+  }
+  return actions;
+}
+
 /**
  * The failed `start_session` calls a later call retried with the same prompt or title and
  * started: the thread they meant to start has its own card, so the failure says nothing more.

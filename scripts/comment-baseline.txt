@@ -456,7 +456,7 @@
 9 apps/desktop/src/ui/AddHarness.tsx
 16 apps/desktop/src/ui/AddMachineDialog.tsx
 13 apps/desktop/src/ui/AgentStack.tsx
-31 apps/desktop/src/ui/AgentViews.tsx
+30 apps/desktop/src/ui/AgentViews.tsx
 7 apps/desktop/src/ui/Attachments.tsx
 18 apps/desktop/src/ui/AttentionCards.tsx
 5 apps/desktop/src/ui/Branches.tsx
@@ -569,7 +569,7 @@
 6 apps/desktop/src/ui/Titlebar.tsx
 27 apps/desktop/src/ui/Toaster.tsx
 7 apps/desktop/src/ui/Transcript.test.ts
-106 apps/desktop/src/ui/Transcript.tsx
+103 apps/desktop/src/ui/Transcript.tsx
 9 apps/desktop/src/ui/TurnChanges.tsx
 27 apps/desktop/src/ui/TurnTrace.tsx
 4 apps/desktop/src/ui/Updates.tsx

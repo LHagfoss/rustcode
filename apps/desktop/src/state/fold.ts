@@ -157,8 +157,7 @@ export function writingRow(
   return id === undefined ? -1 : rows.findIndex((row) => row.item?.id === id);
 }
 
-/** The calls that start threads, whose rows lead to them. */
-const STARTS_THREADS = new Set(["start_session", "fan_out"]);
+const CARD_CALLS = new Set(["start_session", "fan_out", "message_session", "thread_status"]);
 
 /** Whether an item stays in view when its turn folds. */
 function staysVisible(item: TranscriptItem): boolean {
@@ -174,7 +173,7 @@ function staysVisible(item: TranscriptItem): boolean {
     // Who was sent off, and how it went: the row keeps saying after the turn ends.
     (item.kind === "tool" &&
       (!!subagentOf(item) ||
-        STARTS_THREADS.has(orchestrationTool(item.title) ?? "") ||
+        CARD_CALLS.has(orchestrationTool(item.title) ?? "") ||
         htmlRenderOf(item) !== undefined))
   );
 }
@@ -430,9 +429,6 @@ type GroupRow = {
   item: ToolItem | NoticeItem | Extract<TranscriptItem, { kind: "thought" }>;
   inFold?: string;
 };
-
-/** The calls whose rows lead to the threads they started or messaged, never folded into a run. */
-const CARD_CALLS = new Set([...STARTS_THREADS, "message_session"]);
 
 /** A finished tool call or thought that can fold into its neighbours; a subagent keeps its own row. */
 function groupable(row: FoldRow, live = false): row is GroupRow {
