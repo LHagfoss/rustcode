@@ -80,6 +80,7 @@ import {
   type ContentSearchState,
   EMPTY_CONTENT_SEARCH,
   finishContentSearch,
+  fuzzyTitle,
   matches,
   modelSublistItems,
   type PaletteAction,
@@ -491,7 +492,7 @@ function useMachinesNavStatus() {
   );
 }
 
-export function CommandPalette() {
+export function CommandPalette({ initialQuery }: { initialQuery: string }) {
   const machinesStatus = useMachinesNavStatus();
   const open = useApp((s) => s.switcherOpen);
   const sessions = useApp((s) => s.sessions);
@@ -502,7 +503,7 @@ export function CommandPalette() {
   const themeMode = useApp((s) => s.theme);
   const themeActive = useApp((s) => s.themeActive);
   const harnesses = useApp((s) => s.harnesses);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState<PaletteSublist | null>(null);
   const [onlyProject, setOnlyProject] = usePref(PREF.onlyProject, false);
   const [sort] = useSidebarSort();
@@ -559,7 +560,11 @@ export function CommandPalette() {
     }
     const all = baseActions();
     const actions = ranked(
-      all.filter((a) => (q ? matches(`${a.label} ${a.words ?? ""} ${a.detail ?? ""}`, q) : !a.searchOnly)),
+      all.filter((a) =>
+        q
+          ? matches(`${a.label} ${a.words ?? ""} ${a.detail ?? ""}`, q) || fuzzyTitle(a.label, q)
+          : !a.searchOnly,
+      ),
       q,
     ).map((action): Hit => ({ kind: "action", action }));
     // Settings rows, projects, pull requests and shortcuts, each under its heading after the actions.
@@ -568,17 +573,25 @@ export function CommandPalette() {
       all.map((a) => a.label),
     ).map((action): Hit => ({ kind: "action", action }));
     if (actionsOnly) return [...actions, ...found];
+    const fuzzyThreads = new Set<string>();
     const threads = sessions
       .filter((s) => scope === "all" || s.cwd === projectCwd || s.worktree?.repo === projectCwd)
       // By title, project, branch and pull request, or by what was said in it.
-      .filter((s) => !q || matches(threadHaystack(s), q) || s.id in contentHits)
-      .sort((a, b) =>
-        sort === "title"
-          ? (a.title || "New thread").localeCompare(b.title || "New thread")
-          : sort === "activity"
-            ? Number(isRunning(liveThreads[b.id])) - Number(isRunning(liveThreads[a.id])) ||
-              (b.updatedAt ?? 0) - (a.updatedAt ?? 0)
-            : (b.updatedAt ?? 0) - (a.updatedAt ?? 0),
+      .filter((s) => {
+        if (!q || matches(threadHaystack(s), q) || s.id in contentHits) return true;
+        if (!fuzzyTitle(s.title ?? "", q)) return false;
+        fuzzyThreads.add(s.id);
+        return true;
+      })
+      .sort(
+        (a, b) =>
+          Number(fuzzyThreads.has(a.id)) - Number(fuzzyThreads.has(b.id)) ||
+          (sort === "title"
+            ? (a.title || "New thread").localeCompare(b.title || "New thread")
+            : sort === "activity"
+              ? Number(isRunning(liveThreads[b.id])) - Number(isRunning(liveThreads[a.id])) ||
+                (b.updatedAt ?? 0) - (a.updatedAt ?? 0)
+              : (b.updatedAt ?? 0) - (a.updatedAt ?? 0)),
       )
       .slice(0, q ? 40 : 8)
       .map((s): Result => {

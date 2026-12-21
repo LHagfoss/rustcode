@@ -5,6 +5,7 @@
 
 import type { PullRequest } from "../acp/rustcode";
 import { type ConfigOption, type Harness, projectName, type SessionSummary } from "../acp/types";
+import { fuzzyScore } from "../lib/modelSearch";
 import { pickFolder } from "../lib/native";
 import { BUILTIN_THEMES, type Theme } from "../lib/themes";
 import {
@@ -310,6 +311,35 @@ export function matches(text: string, query: string): boolean {
   return words.every((w) => hay.includes(w));
 }
 
+function nearWord(word: string, q: string) {
+  if (word.length <= q.length * 2 && fuzzyScore(q, word) !== null) return true;
+  if (q.length < 4 || Math.abs(word.length - q.length) > 1) return false;
+  let i = 0;
+  while (i < q.length && q[i] === word[i]) i++;
+  if (word.length > q.length) return word.slice(i + 1) === q.slice(i);
+  if (word.length < q.length) return word.slice(i) === q.slice(i + 1);
+  return (
+    word.slice(i + 1) === q.slice(i + 1) ||
+    (word[i] === q[i + 1] && word[i + 1] === q[i] && word.slice(i + 2) === q.slice(i + 2))
+  );
+}
+
+export function fuzzyTitle(title: string, query: string) {
+  const lower = title.toLowerCase();
+  const words = lower.split(/[^\p{L}\p{N}]+/u);
+  return queryWords(query).every(
+    (q) =>
+      lower.includes(q) ||
+      (q.length >= 3 &&
+        /^\p{L}+$/u.test(q) &&
+        (words
+          .map((w) => w[0])
+          .join("")
+          .includes(q) ||
+          words.some((w) => nearWord(w, q)))),
+  );
+}
+
 /** Every word of the query starts a word of the title: what the action is called, not a hidden word. */
 export function titleMatches(title: string, query: string): boolean {
   const qWords = queryWords(query);
@@ -328,7 +358,7 @@ export function titleMatches(title: string, query: string): boolean {
 export function rankOf(a: PaletteAction, query: string): number {
   if (!query.trim()) return 0;
   if (titleMatches(a.label, query)) return 0;
-  return matches(a.label, query) ? 1 : 2;
+  return matches(a.label, query) ? 1 : fuzzyTitle(a.label, query) ? 2 : 3;
 }
 
 /**
