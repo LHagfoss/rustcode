@@ -949,7 +949,7 @@ function SearchPreview() {
   );
 }
 
-export function SettingsPage() {
+export function SettingsPage({ sidebarWidth }: { sidebarWidth: number }) {
   return (
     <div
       role="dialog"
@@ -959,8 +959,8 @@ export function SettingsPage() {
       data-tab-free
       className="rc-in fixed inset-0 z-30 flex overflow-hidden bg-bg text-fg"
     >
-      <div className="rc-settings-rail flex min-h-0 shrink-0 flex-col">
-        <TitlebarRow className="mb-1 gap-2 pr-3">
+      <div className="rc-settings-rail z-1 flex min-h-0 shrink-0 flex-col" style={{ width: sidebarWidth }}>
+        <TitlebarRow className="mt-2 mb-1 gap-2 pr-3">
           <span data-tauri-drag-region className="flex-1 truncate font-semibold text-callout">
             Settings
           </span>
@@ -1044,7 +1044,11 @@ function SettingsContent() {
   }, [landing, section]);
 
   return (
-    <section aria-label="Settings" data-tab-free className="relative flex min-w-0 flex-1 flex-col">
+    <section
+      aria-label="Settings"
+      data-tab-free
+      className="rc-main-panel relative flex min-w-0 flex-1 flex-col overflow-hidden bg-bg"
+    >
       {searching && <SearchPreview />}
       <div
         inert={searching}
