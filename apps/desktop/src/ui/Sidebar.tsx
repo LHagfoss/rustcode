@@ -43,8 +43,8 @@ import {
 import {
   cleanFolds,
   contextRow,
-  type HiddenKind,
-  hiddenKind,
+  type HiddenCounts,
+  hiddenCounts,
   isNestedKey,
   isShelf,
   keepListed,
@@ -183,9 +183,8 @@ interface Section {
   id: SectionId;
   label: string;
   items: SessionSummary[];
-  /** What a folded section hides: a thread that needs you, else one that works, else one just
-   * finished — and nothing for Snoozed (`state/sidebarRows.ts` `hiddenKind`). */
-  hidden?: HiddenKind;
+  /** Active counts a folded section hides — and nothing for Snoozed (`state/sidebarRows.ts` `hiddenCounts`). */
+  hidden?: HiddenCounts;
   /** Threads, split by project when there are several, and by machine when one is paired. */
   projects?: ProjectGroup[];
 }
@@ -681,17 +680,18 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       pinned.items = groups.pinnedItems;
       if (custom) pinned.projects = groups.pinned;
     }
+    const toHiddenRow = (x: SessionSummary) => ({
+      needs: flagged.has(`${x.id}:n`),
+      working: works(x.id),
+      unseen: isFresh(x.id) && !settledKids.has(x.id),
+    });
     for (const g of all) {
       // A Snoozed shelf advertises nothing: what its rows did while asleep is not news
-      // (state/sidebarRows.ts `hiddenKind`).
-      g.hidden = hiddenKind(
-        g.id,
-        g.items.map((x) => ({
-          needs: flagged.has(`${x.id}:n`),
-          working: works(x.id),
-          unseen: isFresh(x.id) && !settledKids.has(x.id),
-        })),
-      );
+      // (state/sidebarRows.ts `hiddenCounts`).
+      g.hidden = hiddenCounts(g.id, g.items.map(toHiddenRow));
+      if (g.projects) {
+        for (const p of g.projects) p.hidden = hiddenCounts(g.id, p.items.map(toHiddenRow));
+      }
     }
     return {
       sections: all.filter((g) => g.id === "threads" || g.items.length),
@@ -1371,15 +1371,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                         menu={manual && <FolderControls group={p} />}
                                         count={p.items.length}
                                         pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
-                                        hidden={
-                                          p.items.some((x) => flags.includes(`${x.id}:n`))
-                                            ? "needs"
-                                            : p.items.some((x) => flags.includes(`${x.id}:w`))
-                                              ? "working"
-                                              : p.items.some((x) => !!finished[x.id])
-                                                ? "finished"
-                                                : undefined
-                                        }
+                                        hidden={p.hidden}
                                         open={projectOpen && !dragging}
                                         containsCurrent={
                                           !pageOpen &&

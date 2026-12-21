@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { CircleCheck } from "./icons";
 import { ProjectHeader } from "./ProjectHeader";
 import { countOpenPulls } from "./projectPullCount";
 import { matchesQuoteShortcut } from "./QuoteSelection";
+import { ShelfHeader } from "./SidebarFolds";
 import { ThreadTitle } from "./ThreadTitle";
 
 test("project counts each linked open PR once", () => {
@@ -26,6 +28,75 @@ test("folded projects retain the PR count and mixed titles choose direction", ()
   expect(project).toContain("2 open pull requests");
   expect(project).toMatch(/<span dir="auto"[^>]*>مشروع Rust/);
   expect(renderToStaticMarkup(<ThreadTitle title="תיקון UI" />)).toContain('dir="auto"');
+});
+
+test("folded projects show multi-state status pills when active and hide them when open", () => {
+  const active = renderToStaticMarkup(
+    <ProjectHeader
+      label="mobile-app"
+      count={4}
+      open={false}
+      hidden={{ needs: 1, working: 2, finished: 1 }}
+      onToggle={() => {}}
+    />,
+  );
+  expect(active).toContain("1 thread needs you");
+  expect(active).toContain("2 threads are working");
+  expect(active).toContain("1 thread finished");
+  expect(active).toContain("rc-spin");
+
+  const opened = renderToStaticMarkup(
+    <ProjectHeader
+      label="mobile-app"
+      count={4}
+      open
+      hidden={{ needs: 1, working: 2, finished: 1 }}
+      onToggle={() => {}}
+    />,
+  );
+  expect(opened).not.toContain("threads are working");
+  expect(opened).not.toContain("thread finished");
+
+  const idle = renderToStaticMarkup(
+    <ProjectHeader
+      label="docs-site"
+      count={3}
+      open={false}
+      hidden={{ needs: 0, working: 0, finished: 0 }}
+      onToggle={() => {}}
+    />,
+  );
+  expect(idle).toContain(">3<");
+  expect(idle).not.toContain("working");
+  expect(idle).not.toContain("finished");
+});
+
+test("folded shelves show status pills and drop duplicate total counts when every row is active", () => {
+  const allWorking = renderToStaticMarkup(
+    <ShelfHeader
+      icon={CircleCheck}
+      label="Working"
+      count={2}
+      open={false}
+      hidden={{ needs: 0, working: 2, finished: 0 }}
+      onToggle={() => {}}
+    />,
+  );
+  expect(allWorking).toContain("2 threads are working");
+  expect(allWorking).not.toContain("bg-fill px-1.5");
+
+  const partialSettled = renderToStaticMarkup(
+    <ShelfHeader
+      icon={CircleCheck}
+      label="Settled"
+      count={12}
+      open={false}
+      hidden={{ needs: 0, working: 0, finished: 1 }}
+      onToggle={() => {}}
+    />,
+  );
+  expect(partialSettled).toContain("1 thread finished");
+  expect(partialSettled).toContain(">12<");
 });
 
 test("quote only handles an unused shortcut once", () => {

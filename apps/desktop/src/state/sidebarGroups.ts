@@ -4,6 +4,7 @@
 import type { SessionSummary } from "../acp/types";
 import { projectName } from "../acp/types";
 import { projectsOn } from "./projects";
+import type { HiddenCounts } from "./sidebarRows";
 import { LOCAL_HOST } from "./threadKeys";
 
 /** One project's rows. */
@@ -15,6 +16,8 @@ export interface ProjectGroup {
   items: SessionSummary[];
   /** The folder the group's threads run in on this computer: what **New thread** under it starts on. */
   project?: string;
+  /** Active thread counts shown as status pills while this folder is folded. */
+  hidden?: HiddenCounts;
 }
 
 /** A thread's machine: its host, or this computer when the list came from here. */

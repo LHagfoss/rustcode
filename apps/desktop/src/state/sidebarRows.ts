@@ -363,8 +363,17 @@ export interface Placement {
   layout: SidebarLayout;
 }
 
-/** What a folded group's dot says about the rows it hides, strongest first. */
-export type HiddenKind = "needs" | "working" | "finished";
+/** Active thread counts a folded group shows as status pills. */
+export interface HiddenCounts {
+  needs: number;
+  working: number;
+  finished: number;
+}
+
+/** Whether a folded group has any active status pills to display. */
+export function hasHiddenStatus(counts?: HiddenCounts): counts is HiddenCounts {
+  return !!counts && (counts.needs > 0 || counts.working > 0 || counts.finished > 0);
+}
 
 /** What one hidden row says, as the sidebar already reads it. */
 export interface HiddenRow {
@@ -377,17 +386,20 @@ export interface HiddenRow {
 }
 
 /**
- * The dot a folded group shows for what it hides: what needs the user first, then what works, then
- * what came back unseen. A Snoozed shelf shows none of it: the user put those threads away, so a
- * request, a turn at work or one that ended while they slept is not news until the snooze ends
- * (`placeThread`, state/notify.ts `wakeEvent`). Its count alone says the shelf has rows.
+ * Active status counts a folded group shows for what it hides: each row counts under its strongest
+ * active state (`needs`, then `working`, then `finished`). A Snoozed shelf advertises nothing: the
+ * user put those threads away, so a request, a turn at work or one that ended while they slept is
+ * not news until the snooze ends (`placeThread`, state/notify.ts `wakeEvent`).
  */
-export function hiddenKind(section: SectionId, rows: readonly HiddenRow[]): HiddenKind | undefined {
-  if (section === "snoozed") return undefined;
-  if (rows.some((row) => row.needs)) return "needs";
-  if (rows.some((row) => row.working)) return "working";
-  if (rows.some((row) => row.unseen)) return "finished";
-  return undefined;
+export function hiddenCounts(section: SectionId, rows: readonly HiddenRow[]): HiddenCounts {
+  const counts: HiddenCounts = { needs: 0, working: 0, finished: 0 };
+  if (section === "snoozed") return counts;
+  for (const row of rows) {
+    if (row.needs) counts.needs += 1;
+    else if (row.working) counts.working += 1;
+    else if (row.unseen) counts.finished += 1;
+  }
+  return counts;
 }
 
 export function placeSetup(setup: PendingSetup, layout: SidebarLayout): SectionId {

@@ -1,7 +1,18 @@
 // Shared controls for project folders and sidebar row actions.
 import { ContextMenu } from "radix-ui";
-import type { HiddenKind } from "../state/sidebarRows";
-import { ChevronDown, Eye, EyeOff, Folder, FolderOpen, GitPullRequest, Plus } from "./icons";
+import { type HiddenCounts, hasHiddenStatus } from "../state/sidebarRows";
+import {
+  Check,
+  ChevronDown,
+  CircleDashed,
+  Eye,
+  EyeOff,
+  Folder,
+  FolderOpen,
+  GitPullRequest,
+  Plus,
+  ShieldQuestion,
+} from "./icons";
 import { ProjectMark } from "./ProjectMark";
 import { ContextMenuSurface, cx, menuItem, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
@@ -37,31 +48,52 @@ export function RowAction({
   );
 }
 
-/** The dot a folded group shows for what it hides. */
-export function HiddenDot({ kind }: { kind?: HiddenKind }) {
-  if (!kind) return null;
+const STATUS_PILL =
+  "inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full px-1.5 font-semibold text-caption leading-none tabular-nums";
+
+/** The status pills a folded group shows for active threads inside it. */
+export function HiddenStatusPills({ counts }: { counts?: HiddenCounts }) {
+  if (!hasHiddenStatus(counts)) return null;
   return (
-    <span
-      role="img"
-      aria-label={
-        kind === "needs"
-          ? "A thread here needs you"
-          : kind === "working"
-            ? "A thread here is working"
-            : "A thread here finished"
-      }
-      className={cx(
-        "size-1.5 shrink-0 rounded-full",
-        kind === "needs" ? "bg-warning" : kind === "working" ? "bg-accent animate-pulse" : "bg-success",
+    <span className="flex shrink-0 items-center gap-1">
+      {counts.needs > 0 && (
+        <span
+          role="img"
+          aria-label={`${counts.needs} ${counts.needs === 1 ? "thread needs" : "threads need"} you`}
+          className={cx(STATUS_PILL, "bg-warning/14 text-warning")}
+        >
+          <ShieldQuestion size={10} />
+          {counts.needs}
+        </span>
       )}
-    />
+      {counts.working > 0 && (
+        <span
+          role="img"
+          aria-label={`${counts.working} ${counts.working === 1 ? "thread is" : "threads are"} working`}
+          className={cx(STATUS_PILL, "bg-accent/12 text-accent")}
+        >
+          <CircleDashed size={10} style={{ animation: "rc-spin 2.4s linear infinite" }} />
+          {counts.working}
+        </span>
+      )}
+      {counts.finished > 0 && (
+        <span
+          role="img"
+          aria-label={`${counts.finished} ${counts.finished === 1 ? "thread" : "threads"} finished`}
+          className={cx(STATUS_PILL, "bg-success/12 text-success")}
+        >
+          <Check size={10} />
+          {counts.finished}
+        </span>
+      )}
+    </span>
   );
 }
 
 /**
- * A project's folder: its mark and its name, a dot for
- * what it hides and its count only while folded, the chevron at the end, and
- * a new-thread button on hover just before the chevron, never over it, so the chevron always folds. Its threads' titles start under its name.
+ * A project's folder: its mark and its name, status pills (or its total count when idle) only while
+ * folded, the chevron at the end, and a new-thread button on hover just before the chevron, never
+ * over it, so the chevron always folds. Its threads' titles start under its name.
  */
 export function ProjectHeader({
   label,
@@ -82,7 +114,7 @@ export function ProjectHeader({
   pullCount?: number;
   open: boolean;
   containsCurrent?: boolean;
-  hidden?: HiddenKind;
+  hidden?: HiddenCounts;
   onToggle: (event: React.MouseEvent) => void;
   onNew?: () => void;
   menu?: React.ReactNode;
@@ -141,8 +173,11 @@ export function ProjectHeader({
               onNew && "group-hover:opacity-0 group-focus-within:opacity-0",
             )}
           >
-            <HiddenDot kind={hidden} />
-            <RollingNumber value={count} className="font-normal text-fg-muted text-sub tabular-nums" />
+            {hasHiddenStatus(hidden) ? (
+              <HiddenStatusPills counts={hidden} />
+            ) : (
+              <RollingNumber value={count} className="font-normal text-fg-muted text-sub tabular-nums" />
+            )}
           </span>
         )}
         <ChevronDown

@@ -3,7 +3,8 @@ import { moveBy } from "./sidebarOrder";
 import {
   cleanFolds,
   contextRow,
-  hiddenKind,
+  hasHiddenStatus,
+  hiddenCounts,
   isNestedKey,
   keepListed,
   listedPicks,
@@ -468,23 +469,35 @@ describe("which section a thread is drawn under", () => {
   });
 });
 
-describe("the dot a folded group shows", () => {
+describe("the status pills a folded group shows", () => {
   const row = (needs: boolean, working: boolean, unseen: boolean) => ({ needs, working, unseen });
 
   test("a Snoozed shelf says nothing, whatever its rows did while asleep", () => {
     // The user put them away: a request, work or a turn that ended is not news until the snooze
     // ends, and the shelf's count alone says it has rows.
-    expect(hiddenKind("snoozed", [row(true, true, true)])).toBeUndefined();
-    expect(hiddenKind("snoozed", [row(false, true, false), row(false, false, true)])).toBeUndefined();
-    expect(hiddenKind("snoozed", [])).toBeUndefined();
+    expect(hiddenCounts("snoozed", [row(true, true, true)])).toEqual({ needs: 0, working: 0, finished: 0 });
+    expect(hiddenCounts("snoozed", [row(false, true, false), row(false, false, true)])).toEqual({
+      needs: 0,
+      working: 0,
+      finished: 0,
+    });
+    expect(hasHiddenStatus(hiddenCounts("snoozed", [row(true, true, true)]))).toBe(false);
+    expect(hiddenCounts("snoozed", [])).toEqual({ needs: 0, working: 0, finished: 0 });
   });
 
-  test("the other shelves still say it, strongest first", () => {
-    expect(hiddenKind("settled", [row(false, false, true), row(true, false, false)])).toBe("needs");
-    expect(hiddenKind("working", [row(false, true, false), row(false, false, true)])).toBe("working");
-    expect(hiddenKind("settled", [row(false, false, true)])).toBe("finished");
-    expect(hiddenKind("threads", [row(false, false, false)])).toBeUndefined();
-    expect(hiddenKind("threads", [])).toBeUndefined();
+  test("counts each active row once under its strongest state across mixed folders and shelves", () => {
+    expect(
+      hiddenCounts("threads", [
+        row(true, true, false),
+        row(false, true, true),
+        row(false, false, true),
+        row(false, false, true),
+        row(false, false, false),
+      ]),
+    ).toEqual({ needs: 1, working: 1, finished: 2 });
+    expect(hasHiddenStatus(hiddenCounts("settled", [row(false, false, true)]))).toBe(true);
+    expect(hasHiddenStatus(hiddenCounts("threads", [row(false, false, false)]))).toBe(false);
+    expect(hasHiddenStatus(undefined)).toBe(false);
   });
 });
 
