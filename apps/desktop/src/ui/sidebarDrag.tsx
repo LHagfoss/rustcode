@@ -62,6 +62,7 @@ interface Press {
   zone?: HTMLElement;
 
   slot?: number;
+  reduced?: boolean;
   lastX: number;
   /** The pointer's last height, for the edge scroll that moves the list without a pointer move. */
   lastY: number;
@@ -170,7 +171,7 @@ export function useThreadDrag({
       p.index = index;
       p.others.forEach((row, k) => {
         const shift = k < p.from && k >= index ? p.room : k >= p.from && k < index ? -p.room : 0;
-        row.el.style.transition = SLIDE;
+        row.el.style.transition = p.reduced ? "none" : SLIDE;
         row.el.style.transform = shift ? `translateY(${shift}px)` : "";
       });
     };
@@ -182,25 +183,18 @@ export function useThreadDrag({
       const zone = under?.closest<HTMLElement>(`[${DROP_ZONE_ATTR}]`) ?? undefined;
       if (zone?.dataset.projectId?.startsWith("name:")) return undefined;
       if (zone) return zone.getAttribute(DROP_ZONE_ATTR) !== p.homeZone ? zone : undefined;
-      const listEl = opts.current.list.current;
-      const loose = listEl?.querySelector<HTMLElement>('[data-project-id="unassigned"]');
-      if (
-        loose &&
-        p.homeZone?.startsWith("folder-") &&
-        under &&
-        listEl?.contains(under) &&
-        !under.closest("[data-shelf]") &&
-        p.lastY >= loose.getBoundingClientRect().top
-      )
-        return loose;
       return undefined;
     };
 
     const setZone = (p: Press, zone: HTMLElement | undefined) => {
+      const space = zone?.dataset.projectId === "drop-loose-space";
+      const action = !space && zone?.dataset.projectId?.startsWith("drop-");
       if (p.zone !== zone) {
         p.zone?.removeAttribute(DROP_INTO_ATTR);
         p.zone = zone;
         zone?.setAttribute(DROP_INTO_ATTR, "");
+        if (zone && action && !p.reduced)
+          zone.animate([{ scale: "0.95" }, { scale: "1" }], { duration: 130, easing: "ease-out" });
       }
       const listEl = opts.current.list.current;
       const panel = listEl?.parentElement;
@@ -213,10 +207,9 @@ export function useThreadDrag({
         if (badge) badge.hidden = true;
         return;
       }
-      const isDock = !!zone.dataset.projectId?.startsWith("drop-");
-      p.el.style.opacity = isDock ? "0.3" : "";
+      p.el.style.opacity = space ? "0.75" : action ? "0.3" : "";
       if (panel && badge) {
-        const label = isDock ? undefined : zone.dataset.dropLabel;
+        const label = action ? undefined : zone.dataset.dropLabel;
         if (label) {
           const parent = panel.getBoundingClientRect();
           const rowBox = p.el.getBoundingClientRect();
@@ -230,7 +223,7 @@ export function useThreadDrag({
           badge.hidden = true;
         }
       }
-      if (isDock) {
+      if (action || space) {
         if (preview) preview.hidden = true;
         return;
       }
@@ -263,7 +256,7 @@ export function useThreadDrag({
         if (p.index === null) return;
         p.index = null;
         for (const row of p.others ?? []) {
-          row.el.style.transition = SLIDE;
+          row.el.style.transition = p.reduced ? "none" : SLIDE;
           row.el.style.transform = "";
         }
         return;
@@ -275,11 +268,9 @@ export function useThreadDrag({
     const follow = (p: Press) => {
       const scrolled = (opts.current.list.current?.scrollTop ?? p.scroll0) - p.scroll0;
       const zone = zoneAt(p);
-      const dx = zone ? Math.max(-12, Math.min(12, (p.lastX - p.drag.x) * 0.25)) : 0;
+      const dx = !p.reduced && zone ? Math.max(-12, Math.min(12, (p.lastX - p.drag.x) * 0.25)) : 0;
       const dy = p.lastY - p.drag.y + scrolled;
-      p.el.style.transform = zone
-        ? `translate3d(${dx}px, ${dy}px, 0) scale(1.015) rotate(-1.2deg)`
-        : `translate3d(0, ${dy}px, 0) scale(1.015)`;
+      p.el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
       aim(p, zone);
     };
 
@@ -317,7 +308,11 @@ export function useThreadDrag({
       const { style } = p.el;
       style.zIndex = "20";
       style.willChange = "transform";
-      style.transition = "none";
+      p.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      style.transition = p.reduced
+        ? "none"
+        : "rotate 120ms ease-out, scale 120ms ease-out, opacity 100ms ease-out";
+      if (!p.reduced) style.scale = "1.015";
       setDraggedId(p.id);
       document.body.style.userSelect = "none";
       window.getSelection()?.removeAllRanges();
@@ -346,6 +341,8 @@ export function useThreadDrag({
       }
       if (p.capture.hasPointerCapture(p.pointerId)) p.capture.releasePointerCapture(p.pointerId);
       const { style } = p.el;
+      style.rotate = "";
+      style.scale = "";
       style.transform = "";
       style.opacity = "";
       style.zIndex = "";
@@ -367,6 +364,8 @@ export function useThreadDrag({
       if (step.began) lift(p);
       if (!swallowsClick(p.drag)) return;
       if (e.cancelable) e.preventDefault();
+      if (!p.reduced && e.clientY !== p.lastY)
+        p.el.style.rotate = `${Math.sign(e.clientY - p.lastY) * 1.4}deg`;
       p.lastX = e.clientX;
       p.lastY = e.clientY;
       follow(p);

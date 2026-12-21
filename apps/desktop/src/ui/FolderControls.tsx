@@ -125,13 +125,31 @@ export function LooseThreads({
   );
 }
 
+function canKeepLoose(home?: string) {
+  return home && /^(threads|pinned):(folder-|name:|no-folder:)/.test(home);
+}
+
+export function LooseDropSpace({ home }: { home?: string }) {
+  return (
+    <div aria-hidden className="relative min-h-2 flex-1">
+      {canKeepLoose(home) && (
+        <div
+          data-project-id="drop-loose-space"
+          data-drop-label="Keep loose"
+          className="absolute inset-0 rounded-lg data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40"
+        />
+      )}
+    </div>
+  );
+}
+
 export function ThreadDropActions({ home }: { home?: string }) {
   const active = home?.startsWith("threads");
   const pinned = home?.startsWith("pinned");
-  const grouped = home && /^(threads|pinned):(folder-|name:|no-folder:)/.test(home);
+  const grouped = canKeepLoose(home);
   const pinLabel = active ? "Pin" : pinned ? "Unpin" : "Return to active";
   const target =
-    "flex min-h-8 flex-1 items-center justify-center gap-1 rounded-sm px-2 font-medium text-caption text-fg-muted data-[drop-into]:bg-knob data-[drop-into]:text-knob-fg data-[drop-into]:shadow-knob";
+    "flex min-h-9 flex-1 items-center justify-center gap-1 rounded-sm px-2 font-medium text-caption text-fg-muted data-[drop-into]:bg-knob data-[drop-into]:text-knob-fg data-[drop-into]:shadow-knob";
   return (
     <>
       <div className="elevated absolute inset-x-3 top-0 z-30 flex gap-1 rounded-md p-1">
