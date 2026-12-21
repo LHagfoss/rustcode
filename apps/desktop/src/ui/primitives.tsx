@@ -334,7 +334,7 @@ export const menuInset = "p-2";
  * past the window (16px at every edge) and takes at most the room it has, scrolling instead of
  * landing half off-screen: Radix publishes that room as `--radix-popper-available-height`.
  * Opening and closing motion comes from the one rule for portal surfaces in `index.css`
- * (`rc-pop` from the transform origin), so the surface itself carries no animation class.
+ * with a fade, so the surface itself carries no animation class.
  */
 export const menuSurface = `elevated rounded-menu z-50 max-h-[var(--radix-popper-available-height,80vh)] min-w-[200px] max-w-[calc(100vw-16px)] overflow-y-auto ${menuInset}`;
 export const menuItem =
