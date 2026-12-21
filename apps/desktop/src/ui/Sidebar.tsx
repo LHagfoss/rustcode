@@ -1378,17 +1378,13 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                         dragging={dragging}
                                       />
                                       <Fold open={projectOpen} className={dragging ? "hidden" : "pt-1"}>
-                                        <div
-                                          className={manual ? "ml-4 border-border border-l pl-1" : undefined}
-                                        >
-                                          {p.items.length ? (
-                                            rows(p.items, { inProject: !manual })
-                                          ) : (
-                                            <div className="px-2 py-1 text-fg-muted text-sub">
-                                              No threads yet
-                                            </div>
-                                          )}
-                                        </div>
+                                        {p.items.length ? (
+                                          rows(p.items, { inProject: !manual })
+                                        ) : (
+                                          <div className="px-2 py-1 text-fg-muted text-sub">
+                                            No threads yet
+                                          </div>
+                                        )}
                                       </Fold>
                                     </div>
                                   );
