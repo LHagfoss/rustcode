@@ -140,6 +140,7 @@ mod permission_tests {
 }
 
 pub(super) struct OutputPump {
+    pub(super) session: std::sync::Weak<ExternalSession>,
     pub(super) thread_id: String,
     pub(super) harness_id: String,
     pub(super) guard_cwd: PathBuf,
@@ -154,6 +155,7 @@ pub(super) struct OutputPump {
 
 pub(super) fn spawn_output_pump(pump: OutputPump) {
     let OutputPump {
+        session,
         thread_id,
         harness_id,
         guard_cwd,
@@ -166,6 +168,7 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
         mut outputs,
     } = pump;
     tokio::spawn(async move {
+        let mut notice = super::model_notice::Detector::default();
         let mut in_prompt_turn = false;
         let mut last_activity_running = false;
         let mut woken_turn: Option<(
@@ -182,6 +185,13 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
             note_output(&progress, &output);
             match output {
                 Output::Update(update) => {
+                    if harness_id == "claude-code"
+                        && let Some(message) = notice.observe(&update)
+                        && let Some(session) = session.upgrade()
+                    {
+                        session.block_model(message);
+                        session.cancel();
+                    }
                     // A refusal by the harness's own permission layer
                     // is marked on its row instead of passing as a
                     // plain failure (`harness::denial`).
@@ -340,6 +350,7 @@ pub(super) fn spawn_output_pump(pump: OutputPump) {
                         sink.turn_ended();
                         drop(guard);
                     }
+                    notice = Default::default();
                     in_prompt_turn = true;
                     // Counted here, after every update before it.
                     let history = transcript

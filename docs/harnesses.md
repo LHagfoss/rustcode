@@ -303,6 +303,13 @@ instead of retrying on another model. Compaction can also stop if it
 requires a different model. These settings do not undo a model switch
 already saved in a session.
 
+When Claude Code returns a refusal or reports a refusal fallback in the
+transcript, RustCode pauses the session and asks before sending more prompts.
+**Keep stopped** or dismissing the question leaves the pause in place across
+restarts. **Allow future prompts** releases the pause, including for queued
+prompts. It does not replay the stopped turn. If Claude Code already retried
+before reporting a switch, the retry can still appear in usage.
+
 ### Named accounts (Claude Code and Codex)
 
 A harness may have named logins, each only a config directory of its own:

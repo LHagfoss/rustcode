@@ -143,6 +143,10 @@ impl ExternalSession {
             .cancel
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = Some(Arc::clone(&cancel));
+        if self.model_blocked() && !self.confirm_model(&cancel).await {
+            *self.cancel.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            return Ok(StopReason::Cancelled);
+        }
         let started_at = chrono::Utc::now();
         let started_instant = std::time::Instant::now();
         let (history_from, usage_revision) = {
@@ -157,14 +161,32 @@ impl ExternalSession {
         // Dropped when this function returns, whichever way the turn leaves.
         let _poll = self.spawn_live_usage();
         let mut requested_service_tier = None;
-        let result = self
+        let mut result = self
             .run_turn(prompt, &recorded, &cancel, &mut requested_service_tier)
             .await;
-        *self
-            .cancel
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = None;
         self.flush().await;
+        if self.harness.id == "claude-code"
+            && matches!(result, Ok(StopReason::Refusal))
+            && !self.model_blocked()
+        {
+            let usage = self
+                .transcript
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .usage_since(usage_revision);
+            let model = usage
+                .as_ref()
+                .and_then(|usage| usage.get("_meta")?.get("_claude/model")?.as_str())
+                .map(str::to_owned)
+                .or_else(|| self.record().model)
+                .unwrap_or_else(|| "Claude Code".into());
+            self.block_model(format!("{model} declined this request."));
+        }
+        if self.model_blocked() {
+            result = Ok(StopReason::Refusal);
+        }
+        let approval_cancel = self.model_blocked().then(|| Arc::new(Notify::new()));
+        *self.cancel.lock().unwrap_or_else(|e| e.into_inner()) = approval_cancel.clone();
         let waiting_background =
             matches!(result, Ok(StopReason::EndTurn)) && self.progress.background_running();
         {
@@ -209,6 +231,10 @@ impl ExternalSession {
             &result,
         )
         .await;
+        if let Some(approval_cancel) = approval_cancel {
+            self.confirm_model(&approval_cancel).await;
+            *self.cancel.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
         result
     }
 

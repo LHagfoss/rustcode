@@ -6,6 +6,7 @@ mod adapter;
 #[path = "checkpoint.rs"]
 mod checkpoint;
 mod helpers;
+mod model_notice;
 mod output;
 #[cfg(test)]
 #[path = "reap_tests.rs"]
@@ -240,18 +241,6 @@ impl ExternalSession {
         let session_cwd = record.cwd.clone();
         let guard_cwd = record.cwd.clone();
         let record = Arc::new(StdMutex::new(record));
-        output::spawn_output_pump(output::OutputPump {
-            thread_id,
-            harness_id,
-            guard_cwd,
-            persist,
-            sink,
-            transcript: Arc::clone(&transcript),
-            record_shared: Arc::clone(&record),
-            progress: Arc::clone(&progress),
-            idle: Arc::clone(&idle),
-            outputs,
-        });
         let session = Arc::new(Self {
             id,
             cwd: session_cwd,
@@ -272,6 +261,19 @@ impl ExternalSession {
             progress,
             silence: StdMutex::new(None),
             idle,
+        });
+        output::spawn_output_pump(output::OutputPump {
+            session: Arc::downgrade(&session),
+            thread_id,
+            harness_id,
+            guard_cwd,
+            persist,
+            sink,
+            transcript: Arc::clone(&session.transcript),
+            record_shared: Arc::clone(&session.record),
+            progress: Arc::clone(&session.progress),
+            idle: Arc::clone(&session.idle),
+            outputs,
         });
         // Only a thread the engine keeps on disk is reaped: tests and scratch
         // threads have no record to resume.
@@ -667,6 +669,9 @@ impl ExternalSession {
     }
 
     pub(crate) async fn steer(&self, prompt: &[ContentBlock]) -> bool {
+        if self.model_blocked() {
+            return false;
+        }
         let adapter = self.adapter.lock().await.clone();
         let Some(adapter) = adapter else {
             return false;
