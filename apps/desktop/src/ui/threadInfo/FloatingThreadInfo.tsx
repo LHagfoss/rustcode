@@ -16,6 +16,7 @@ import { MachineSelector } from "../MachineSelector";
 import { MachineStatsPopover } from "../MachineStatsCard";
 import { HEADER_HEIGHT } from "../MainHeader";
 import { pullPill } from "../overview";
+import { PlanStepIcon } from "../PlanStepIcon";
 import { ProjectMark } from "../ProjectMark";
 import { ProjectPicker } from "../ProjectPicker";
 import { cx, Tooltip } from "../primitives";
@@ -68,10 +69,11 @@ export function compactThreadStats(info: Pick<ThreadInfo, "totals" | "billing">)
   return stats;
 }
 
-/** Label for the compact To-dos row: the active or next step's title, else "To-dos". */
-export function activeTodoLabel(plan: ThreadInfo["plan"]): string {
-  const active = plan.find((p) => p.status === "in_progress") ?? plan.find((p) => p.status === "pending");
-  return active?.content.trim() || "To-dos";
+export function compactTodos(plan: ThreadInfo["plan"]) {
+  const active = plan.findIndex((step) => step.status === "in_progress");
+  const focus = active >= 0 ? active : plan.findIndex((step) => step.status !== "completed");
+  const start = Math.max(0, Math.min(focus < 0 ? plan.length : focus - 1, plan.length - 3));
+  return plan.slice(start, start + 3);
 }
 
 /** Shortens model-scoped weekly labels like "Weekly · Sonnet" to "Sonnet" for the narrow compact card. */
@@ -96,7 +98,6 @@ function CompactRow({
   onClick,
   tip,
   wrap,
-  trailing,
 }: {
   label: string;
   showLabel?: boolean;
@@ -104,7 +105,6 @@ function CompactRow({
   onClick?: () => void;
   tip?: string;
   wrap?: (body: ReactElement) => ReactNode;
-  trailing?: ReactNode;
 }) {
   const caption = <span className="sr-only">{label} </span>;
   const body =
@@ -127,7 +127,6 @@ function CompactRow({
         </span>
       )}
       {wrap ? wrap(body) : tip ? <Tooltip label={tip}>{body}</Tooltip> : body}
-      {trailing}
     </div>
   );
 }
@@ -135,19 +134,6 @@ function CompactRow({
 function CompactProjectRow({ info }: { info: ThreadInfo }) {
   const thread = useApp((s) => s.threads[info.id]);
   const local = !info.host;
-  const dock = (
-    <Tooltip label="Dock full panel" side="bottom">
-      <button
-        type="button"
-        aria-label="Dock full panel"
-        data-floating-thread-info-expand
-        onClick={dockDetails}
-        className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
-      >
-        <Maximize2 size={12} />
-      </button>
-    </Tooltip>
-  );
   const body = (
     <>
       <ProjectMark name={info.project} size={16} radius="rounded-inline" />
@@ -161,7 +147,6 @@ function CompactProjectRow({ info }: { info: ThreadInfo }) {
         showLabel
         onClick={local ? () => openPath(info.cwd) : undefined}
         tip={local ? `Open in ${fileManagerName(appPlatform())}` : undefined}
-        trailing={dock}
       >
         {body}
       </CompactRow>
@@ -171,7 +156,6 @@ function CompactProjectRow({ info }: { info: ThreadInfo }) {
     <CompactRow
       label="Project"
       showLabel
-      trailing={dock}
       wrap={(trigger) => (
         <ProjectPicker
           thread={thread}
@@ -272,6 +256,20 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
         className="rc-floating-info glass-filter pointer-events-auto relative mx-3 flex min-h-0 min-w-0 flex-col gap-1.5 overflow-y-auto rounded-menu p-2 outline-none"
       >
         <div className="flex flex-col gap-0.5">
+          <div className="mb-1 flex items-center justify-between border-border border-b px-1.5 pb-1 font-medium text-caption">
+            Thread info
+            <Tooltip label="Dock full panel" side="bottom">
+              <button
+                type="button"
+                aria-label="Dock full panel"
+                data-floating-thread-info-expand
+                onClick={dockDetails}
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
+              >
+                <Maximize2 size={12} />
+              </button>
+            </Tooltip>
+          </div>
           <CompactProjectRow info={info} />
           <CompactMachineRow info={info} />
           {(info.branch || info.files.length > 0) && (
@@ -313,19 +311,36 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
               <button
                 type="button"
                 onClick={dockDetails}
-                className="flex min-h-6 w-full items-center gap-1.5 rounded-md px-1.5 text-left text-caption text-fg hover:bg-fill"
+                className="flex w-full flex-col gap-0.5 rounded-md px-1.5 text-left text-caption text-fg hover:bg-fill"
               >
-                <ListChecks size={12} className="shrink-0 text-fg-muted" />
-                <span className="min-w-0 flex-1 truncate">{activeTodoLabel(info.plan)}</span>
-                <span
-                  className={cx(
-                    "shrink-0 tabular",
-                    doneTodos === info.plan.length ? "text-success" : "text-fg-muted",
-                  )}
-                >
-                  {doneTodos}/{info.plan.length}
+                <span className="flex min-h-6 w-full items-center gap-1.5">
+                  <ListChecks size={12} className="shrink-0 text-fg-muted" />
+                  <span className="min-w-0 flex-1 truncate">To-dos</span>
+                  <span
+                    className={cx(
+                      "shrink-0 tabular",
+                      doneTodos === info.plan.length ? "text-success" : "text-fg-muted",
+                    )}
+                  >
+                    {doneTodos}/{info.plan.length}
+                  </span>
+                  <ChevronRight size={12} className="shrink-0 text-fg-muted" />
                 </span>
-                <ChevronRight size={12} className="shrink-0 text-fg-muted" />
+                {compactTodos(info.plan).map((step, i) => (
+                  <span
+                    key={`${i}-${step.content}`}
+                    className={cx(
+                      "flex h-5 w-full items-center gap-1.5",
+                      step.status !== "in_progress" && "text-fg-muted",
+                    )}
+                  >
+                    <span className="flex w-3 shrink-0 scale-75 justify-center">
+                      <PlanStepIcon status={step.status} live={info.running} />
+                    </span>
+                    <span className="sr-only">{step.status.replace("_", " ")} </span>
+                    <span className="truncate">{step.content}</span>
+                  </span>
+                ))}
               </button>
             )}
             {info.delegates > 0 && (
@@ -382,20 +397,20 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
                 type="button"
                 onClick={dockDetails}
                 data-floating-thread-stats
-                className="w-full rounded-lg text-left hover:bg-fill"
+                className="w-full rounded-lg text-center hover:bg-fill"
               >
                 <dl className="flex gap-1.5">
                   {stats.map((stat) => (
                     <div
                       key={stat.label}
-                      className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg border border-border bg-fill-subtle p-1.5"
+                      className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md bg-fill-subtle p-1.5"
                     >
                       <dd className="truncate font-medium text-sub text-fg tabular">{stat.value}</dd>
                       <dt className="truncate text-caption text-fg-muted">{stat.label}</dt>
                     </div>
                   ))}
                   {pairedContext && (
-                    <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-border bg-fill-subtle p-1.5">
+                    <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md bg-fill-subtle p-1.5">
                       {gauge}
                       <div className="min-w-0">
                         <dd className="truncate font-medium text-sub text-fg tabular">{contextValue}</dd>
