@@ -40,7 +40,7 @@ access" lists the same three:
 
 | What | Why | Where it is approved |
 | --- | --- | --- |
-| Questions and plan reviews | Only the user can answer them. | The card in the thread, the toast that opens it, or the Needs you inbox (Dashboard, ⌘K or ⌘⇧I). |
+| Questions and plan reviews | Only the user can answer them. | The card in the thread, the toast that opens it, or the thread opened from Dashboard › Needs you. |
 | A delegate on a named account | Starting a thread on a signed-in account spends that account's usage, and a thread's access does not cover spending another login. A delegate on the caller's own named login (the same harness with no `account`, or the same one named) is not asked. | The card, once per thread (kept in Settings › Permissions › Remembered approvals), or for all delegates with Settings › Delegation › "Let delegates use my named accounts without asking". That switch (on by default) covers named accounts at every access, and the default sign-in of a harness with named accounts for a thread at Full access on the same machine; otherwise that sign-in is approved per thread. |
 | Outside agents | An app connected under Settings › Outside agents is not one of the user's threads. | Its card in the app, or `rc outside update <name> --ask false`. |
 

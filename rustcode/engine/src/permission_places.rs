@@ -15,7 +15,7 @@ pub const TRUST_ACCOUNTS: &str =
     "Settings › Delegation › “Let delegates use my named accounts without asking”";
 
 /// Where every pending approval is answered.
-pub const NEEDS_YOU: &str = "the RustCode app's thread chat or its Needs you inbox (Dashboard, ⌘K › Needs you, or the Needs you inbox shortcut)";
+pub const NEEDS_YOU: &str = "the RustCode thread chat (open the thread from Dashboard › Needs you)";
 
 /// Remembered "Allow for This Thread" answers, to review or revoke.
 pub const REMEMBERED: &str = "Settings › Permissions › Remembered approvals";
@@ -59,8 +59,8 @@ mod tests {
         for label in ["\"Delegation\"", "\"Permissions\"", "\"Outside agents\""] {
             assert!(settings.contains(label), "{label}");
         }
-        let inbox = include_str!("../../../apps/desktop/src/ui/Inbox.tsx");
-        assert!(inbox.contains("aria-label=\"Needs you\""));
+        let dashboard = include_str!("../../../apps/desktop/src/ui/DashboardWidgets.tsx");
+        assert!(dashboard.contains("label=\"Needs you\""));
         let composer = include_str!("../../../apps/desktop/src/ui/ComposerFooter.tsx");
         assert!(composer.contains("label=\"Permissions\""));
     }

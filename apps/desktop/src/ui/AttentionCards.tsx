@@ -623,9 +623,9 @@ function focusComposerField() {
 }
 
 /**
- * A question over the composer, in place of nothing it covers: the composer stays below with its
- * draft, so the thread's context and the user's own words are where they were (issue 3696). It
- * says which of a set it is, the question (scrolling past `QUESTION_TEXT_MAX`), its answers with
+ * A blocking question takes the composer’s place while its draft stays mounted. Background
+ * questions leave the composer available. The card says which
+ * of a set it is, the question (scrolling past `QUESTION_TEXT_MAX`), its answers with
  * their descriptions, and a field for the user's own answer. ↑/↓ move between answers, 1–9 pick
  * one, esc declines when no field has focus.
  *
@@ -649,6 +649,11 @@ export function QuestionCard({
 }) {
   const q = request.question!;
   const answers = answerOptions(request);
+  const quick =
+    !embedded &&
+    !q.multiple &&
+    answers.length <= 4 &&
+    answers.every((o, i) => o.name.length <= 32 && !q.descriptions[i]);
   const reject = request.options.find((o) => o.kind === "reject_once" || o.kind === "reject_always");
   const [draft, setDraft] = useState<QuestionDraft>(() => questionDraft(request));
   const { ticked, text, attachments } = draft;
@@ -773,7 +778,7 @@ export function QuestionCard({
       className={cx(
         embedded
           ? "flex flex-col gap-3 pt-2 pb-1 outline-none rc-in"
-          : "rc-composer-card flex flex-col gap-3 px-5 py-4 outline-none rc-in",
+          : "rc-composer-card flex max-h-[55dvh] flex-col gap-3 overflow-y-auto! px-5 py-4 outline-none rc-in",
         dropping && "outline-2 outline-accent/60 outline-dashed -outline-offset-4",
       )}
       onDragOver={(e) => {
@@ -796,11 +801,16 @@ export function QuestionCard({
           {from ? `From ${from}: ` : ""}
           {q.header || "RustCode has a question"}
         </h2>
+        {!embedded && (
+          <span className="shrink-0 text-caption text-fg-muted">
+            {request.asyncFollowUp ? "Answer anytime" : "Waiting for you"}
+          </span>
+        )}
         {progress && <span className="shrink-0 text-caption text-fg-muted tabular">{progress}</span>}
       </div>
       <div
         id={textId}
-        className="selectable overflow-y-auto whitespace-pre-wrap break-words text-body"
+        className="selectable shrink-0 overflow-y-auto whitespace-pre-wrap break-words text-body font-medium"
         style={{ maxHeight: QUESTION_TEXT_MAX }}
       >
         {q.text}
@@ -809,7 +819,7 @@ export function QuestionCard({
         <div
           role="group"
           aria-label="Answers"
-          className={cx("flex flex-col", q.multiple ? "gap-1.5" : "gap-1")}
+          className={quick ? "flex flex-wrap gap-2" : cx("flex flex-col", q.multiple ? "gap-1.5" : "gap-1")}
         >
           {answers.map((o, i) =>
             q.multiple ? (
@@ -848,20 +858,25 @@ export function QuestionCard({
                     ? `Sends ${attachments.length === 1 ? "the file" : "the files"} with it`
                     : undefined
                 }
-                className="group flex w-full min-w-0 items-center gap-2 rounded-lg bg-fill-subtle px-3 py-[9px] text-left hover:bg-accent/14 focus-visible:bg-accent/14"
+                className={cx(
+                  "group flex min-w-0 items-center gap-2 bg-fill-subtle px-3 text-left hover:bg-accent/14 focus-visible:bg-accent/14",
+                  quick ? "rounded-full py-2" : "w-full rounded-lg py-[9px]",
+                )}
               >
-                {i < 9 && <Kbd>{i + 1}</Kbd>}
+                {keys && i < 9 && <Kbd>{i + 1}</Kbd>}
                 <span className="min-w-0 flex-1">
                   <span className="block break-words text-body">{o.name}</span>
                   {q.descriptions[i] && (
                     <span className="block break-words text-caption text-fg-muted">{q.descriptions[i]}</span>
                   )}
                 </span>
-                <CircleArrowUp
-                  size={16}
-                  aria-hidden
-                  className="shrink-0 text-accent opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-                />
+                {!quick && (
+                  <CircleArrowUp
+                    size={16}
+                    aria-hidden
+                    className="shrink-0 text-accent opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                  />
+                )}
               </button>
             ),
           )}

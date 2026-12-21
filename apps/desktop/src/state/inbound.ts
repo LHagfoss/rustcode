@@ -262,7 +262,10 @@ export async function handleInbound(
           // An approval holds its call: the turn's Trace draws that time apart
           // from the call's work (state/thread.ts `waitingOn`).
           const held = request.question ? t : waitingOn(t, request.toolCallId, request.at ?? Date.now());
-          return { ...held, permissions: [...held.permissions, request] };
+          const permissions = [...held.permissions];
+          const background = request.asyncFollowUp ? -1 : permissions.findIndex((p) => p.asyncFollowUp);
+          permissions.splice(background < 0 ? permissions.length : background, 0, request);
+          return { ...held, permissions };
         });
         // Its links stop their work clock while the user decides (state/delegates.ts).
         linkWaitStarted(request.sessionId);

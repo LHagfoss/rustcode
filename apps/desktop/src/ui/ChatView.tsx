@@ -572,12 +572,20 @@ function SettledBar({ threadId }: { threadId: string }) {
  * footer control — the composer with its drawer over it, an approval card, an error's actions —
  * above the rows the transcript draws.
  */
-function LaneItem({ over = false, children }: { over?: boolean; children: ReactNode }) {
+function LaneItem({
+  over = false,
+  hidden = false,
+  children,
+}: {
+  hidden?: boolean;
+  over?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div
       // `empty:hidden`: a child that renders nothing (no linked threads, no report, no approval)
       // leaves no flex item behind, so the stack's gap does not turn into a phantom one.
-      className={cx("empty:hidden", over && "relative z-30")}
+      className={cx("empty:hidden", hidden && "hidden", over && "relative z-30")}
     >
       {children}
     </div>
@@ -765,6 +773,7 @@ export function ChatView() {
     thread ? offlineSinceLabel(s.offlineSince[splitThreadKey(thread.id).host]) : undefined,
   );
   const ownRequest = thread?.permissions[0] ?? thread?.followUpQuestion;
+  const blockingQuestion = !!ownRequest?.question && !ownRequest.asyncFollowUp && !offline;
   // The approval just answered, which stands where its card was for a moment.
   const resolved = useApp((s) => (thread ? s.resolvedApprovals[thread.id] : undefined));
   const report = useApp((s) => s.report);
@@ -930,6 +939,7 @@ export function ChatView() {
                   <Suspense fallback={null}>
                     <AttentionCard
                       request={ownRequest}
+                      keys={!ownRequest.asyncFollowUp}
                       pending={thread?.permissions.filter((p) => !p.question).length ?? 1}
                       project={thread?.cwd}
                     />
@@ -948,7 +958,7 @@ export function ChatView() {
                   <SettledBar threadId={thread.id} />
                 </LaneItem>
               )}
-              <LaneItem over>
+              <LaneItem over hidden={blockingQuestion}>
                 {/* Over a new thread's picture the field is a step more opaque than its usual
                     glass, so it reads as a panel rather than as another window on the picture. */}
                 <Composer
