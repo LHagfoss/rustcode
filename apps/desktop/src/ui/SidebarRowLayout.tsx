@@ -314,7 +314,7 @@ export function RowLayout({
             {meta}
             {meta && branch && <span aria-hidden>·</span>}
             {branch}
-            <span className="ml-auto flex shrink-0 items-center gap-1.5">
+            <span className="ml-auto flex max-w-[50%] shrink-0 items-center gap-1.5">
               {end}
               {model}
             </span>
