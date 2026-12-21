@@ -9,7 +9,7 @@ const set = (patch: Partial<AppState> | ((state: AppState) => Partial<AppState>)
 // ---------------------------------------------------------------- themes
 
 /** The project whose `.rustcode/themes` the engine lists too. */
-function themeParams(): JsonObject {
+export function themeParams(): JsonObject {
   const s = get();
   const cwd = (s.selectedId ? s.threads[s.selectedId]?.cwd : undefined) ?? s.projectCwd;
   return cwd ? { cwd } : {};

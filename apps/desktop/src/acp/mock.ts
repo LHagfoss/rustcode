@@ -1373,6 +1373,24 @@ export class MockEngine {
         queueMicrotask(() => this.send({ method: "_rustcode/themes/changed", params: snapshot }));
         return snapshot;
       }
+      case "_rustcode/themes/edit": {
+        const edit = obj(params.edit);
+        const from = this.themes.find((t) => t.name === str(edit?.from));
+        if (!from) throw new Error("Unknown theme");
+        const name = str(edit?.name);
+        const tokens = { ...obj(from.tokens), ...obj(edit?.palette), ...obj(edit?.tokens) };
+        if (!name) return { ...from, tokens };
+        if (this.themes.some((t) => t.name === name)) throw new Error("Theme already exists");
+        const theme = {
+          ...from,
+          name,
+          tokens,
+          source: "user",
+          path: `~/.config/rustcode/themes/${name}.toml`,
+        };
+        this.themes.push(theme);
+        return theme;
+      }
       case "_rustcode/themes/new": {
         const name = str(params.name) ?? "";
         const from = this.themes.find((t) => t.name === (str(params.from) ?? "rustcode")) ?? this.themes[0]!;

@@ -9,6 +9,7 @@
 
 pub mod cli;
 pub mod color;
+pub(crate) mod edit;
 mod palette;
 pub(crate) mod watch;
 
@@ -1124,13 +1125,19 @@ pub fn create(name: &str, from: Option<&str>, workspace: Option<&Path>) -> Resul
     }
     let from = from.unwrap_or(DEFAULT_THEME_NAME);
     let base = find(&themes, from).ok_or_else(|| format!("no theme named '{from}'"))?;
+    write_new(name, &template(name, base))
+}
+
+fn write_new(name: &str, content: &str) -> Result<PathBuf, String> {
+    use std::io::Write;
     let dir = ensure_user_dir().ok_or("could not determine the config directory")?;
     let path = dir.join(format!("{name}.toml"));
-    if path.exists() {
-        return Err(format!("{} already exists", path.display()));
+    let mut file = fs::File::create_new(&path)
+        .map_err(|error| format!("failed to create {}: {error}", path.display()))?;
+    if let Err(error) = file.write_all(content.as_bytes()) {
+        let _ = fs::remove_file(&path);
+        return Err(format!("failed to write {}: {error}", path.display()));
     }
-    fs::write(&path, template(name, base))
-        .map_err(|error| format!("failed to write {}: {error}", path.display()))?;
     Ok(path)
 }
 

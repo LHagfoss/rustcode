@@ -1377,8 +1377,10 @@ pub(super) async fn dispatch_request(
             themes::start_watching(&server.clients);
             themes::respond_blocking(&connection, responder, move || Ok(themes::answer(request)))
         }
-        "_rustcode/themes/set" | "_rustcode/themes/new" => {
-            let mut change = if method == "_rustcode/themes/new" {
+        "_rustcode/themes/set" | "_rustcode/themes/new" | "_rustcode/themes/edit" => {
+            let mut change = if method == "_rustcode/themes/edit" {
+                themes::ThemeChange::Edit(parse_params(params)?)
+            } else if method == "_rustcode/themes/new" {
                 themes::ThemeChange::New(parse_params(params)?)
             } else {
                 themes::ThemeChange::Set(parse_params(params)?)
@@ -1387,6 +1389,7 @@ pub(super) async fn dispatch_request(
             let cwd = match &mut change {
                 themes::ThemeChange::Set(request) => &mut request.cwd,
                 themes::ThemeChange::New(request) => &mut request.cwd,
+                themes::ThemeChange::Edit(request) => &mut request.cwd,
             };
             *cwd = server.clients.subscribe_themes(client_id, cwd.take());
             themes::start_watching(&server.clients);

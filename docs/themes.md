@@ -28,6 +28,26 @@ The active theme is `theme` in the config (`/theme`, `rc theme set`,
 `rustcode`, `catppuccin-mocha`, `default`, `rain`, `cozy-rain`, `light`,
 `nightly-black`, `oled`, `nord`, `dracula`, `tokyo-night`, `sky`.
 
+## Live editor
+
+Choose **Settings → Appearance → Edit colors** or **Edit theme colors** in
+the command palette. Settings closes so the editor can preview changes over
+the current thread. **Move left** or **Move right** moves the editor out of
+the way.
+
+Search by colour name, or choose **Inspect** and click a component such as
+a message, sidebar row or the composer. The click selects a colour without
+activating the control. Escape leaves inspection. Unrecognised elements
+select the background. Use the colour picker or enter a six-digit hex value.
+**Auto** means the app supplies the component colour.
+
+The ratio compares body text with the main background. **Generate from
+background and accent** replaces the preview with a contrast-adjusted
+palette for desktop and terminal. **Undo** restores the previous preview.
+Individual colour edits affect desktop only. **Reset** reverts the selected
+override. **Cancel** discards the preview. **Save copy** creates and selects
+a new user theme. Existing files are never overwritten.
+
 ## Generate a palette
 
 Save a file like this in the directory printed by `rc theme path`. Run
@@ -221,6 +241,11 @@ rc theme path [<name>]                # user directory, or the theme's file
   copied from `from` (the default theme when absent), as `rc theme new` does,
   and answers `{"path"}`; a taken or invalid name is `invalid_params`.
   Settings › Appearance › New theme sends it and then makes the copy active.
+- `_rustcode/themes/edit` accepts `{"cwd"?, "edit":{"from","name"?,"tokens"?,"palette"?}}`.
+  It returns one theme entry. Omit `name` for preview or supply a unique name
+  to write a user copy. Optional `palette` contains `bg` and `accent` seed
+  colours. The engine applies the optional desktop `tokens` map last.
+  Saving and activation are separate requests.
 - `_rustcode/themes/changed` (notification, params = the snapshot): sent when
   a theme file in the user or project directory, or the user config, changed
   and then held still for 200 ms. It starts once the client first sends

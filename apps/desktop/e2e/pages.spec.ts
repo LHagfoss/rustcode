@@ -188,3 +188,36 @@ test.describe("keyboard shortcuts", () => {
     await expect(page.getByRole("heading", { name: /\(change folder\)/ })).toBeVisible();
   });
 });
+
+test("previews colors, inspects the composer and saves a separate theme", async ({ page }) => {
+  await openSettingsSection(page, "Appearance");
+  const open = page.getByRole("button", { name: "Edit colors" });
+  const editor = page.getByRole("dialog", { name: "Theme editor" });
+  const color = editor.getByRole("textbox", { name: "Hex color" });
+  const token = () =>
+    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--rc-bg").trim());
+  const original = await token();
+  await open.click();
+  await color.fill("#172132");
+  await expect.poll(token).toBe("#172132");
+  await editor.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(token).toBe(original);
+  await color.fill("#132139");
+  await editor.getByRole("button", { name: "Cancel" }).click();
+  await expect.poll(token).toBe(original);
+  await open.click();
+  await editor.getByRole("button", { name: "Inspect" }).click();
+  await page.getByRole("textbox", { name: "Message" }).click({ position: { x: 12, y: 12 } });
+  await expect(editor.getByRole("searchbox")).toHaveValue("composer hue");
+  await color.fill("#283747");
+  await editor.getByRole("textbox", { name: "New theme name" }).fill("after-hours");
+  await editor.getByRole("button", { name: "Save copy" }).click();
+  await expect(page.getByRole("radio", { name: /after-hours/ })).toHaveAttribute("aria-checked", "true");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue("--rc-composer-hue").trim(),
+      ),
+    )
+    .toBe("#283747");
+});

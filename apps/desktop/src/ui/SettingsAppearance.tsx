@@ -242,6 +242,16 @@ export function AppearancePage() {
                         Open folder
                       </Action>
                     )}
+                    <Action
+                      size="sm"
+                      disabled={!supported}
+                      onClick={async () => {
+                        const { openThemeEditor } = await import("./ThemeEditor");
+                        openThemeEditor();
+                      }}
+                    >
+                      Edit colors
+                    </Action>
                     <Action size="sm" onClick={() => setCreating(!creating)} aria-expanded={creating}>
                       New theme
                     </Action>

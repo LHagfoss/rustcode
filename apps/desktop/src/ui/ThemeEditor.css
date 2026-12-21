@@ -1,0 +1,49 @@
+.rc-theme-editor {
+  position: fixed;
+  z-index: 60;
+  top: 3rem;
+  right: 1rem;
+  width: min(21rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 4rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 1rem;
+  overflow: auto;
+  background: var(--rc-surface);
+  color: var(--rc-text);
+  border: 1px solid var(--rc-border-strong);
+  border-radius: 1rem;
+  box-shadow: var(--rc-shadow-2);
+}
+.rc-color-list {
+  overflow-y: auto;
+  min-height: 5rem;
+  max-height: 32vh;
+  padding: 0.25rem;
+  border-radius: 0.5rem;
+  background: var(--rc-bg);
+}
+.rc-color-list button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  border-radius: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  font-size: var(--text-callout);
+  text-transform: capitalize;
+}
+.rc-color-list button:hover {
+  background: var(--rc-fill-subtle);
+}
+.rc-color-list button[aria-pressed="true"] {
+  background: var(--rc-fill-strong);
+}
+.rc-inspect-color {
+  pointer-events: none;
+  position: fixed;
+  z-index: 59;
+  outline: 2px solid var(--rc-focus);
+  outline-offset: -2px;
+}
