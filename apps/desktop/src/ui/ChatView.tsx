@@ -7,6 +7,7 @@ import { BrowserGrantChip } from "./BrowserGrantChip";
 
 import {
   lazy,
+  memo,
   type ReactNode,
   Suspense,
   useEffect,
@@ -61,6 +62,7 @@ import {
 import { isRunning, type ThreadState } from "../state/thread";
 import { retryStalledFirstMessage, retryThread } from "../state/threadActions";
 import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
+import { sameThreadShell } from "../state/threadShell";
 import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
 import { isTriageDraft } from "../state/triage";
 import { failureHarness, turnErrorAdvice } from "../state/turnError";
@@ -217,7 +219,7 @@ function HeaderPullBadge({
   );
 }
 
-function Header({
+const Header = memo(function Header({
   thread,
   pending,
   overBanner,
@@ -296,7 +298,7 @@ function Header({
           <RemoteThreadIndicator sessionId={thread?.id} />
           {thread && !pending && (
             <Suspense fallback={null}>
-              <ComputerActivity key={thread.id} thread={thread} />
+              <ComputerActivity key={thread.id} threadId={thread.id} />
             </Suspense>
           )}
           {thread && <BrowserGrantChip threadId={thread.id} />}
@@ -305,7 +307,7 @@ function Header({
       right={right.length ? right : undefined}
     />
   );
-}
+});
 
 function ErrorBanner({
   text,
@@ -663,6 +665,16 @@ function NewThreadHeading({ project, banner }: { project: string | null; banner:
   );
 }
 
+function useActiveThreadShell(selectedId: string | null): ThreadState | undefined {
+  const prev = useRef<ThreadState | undefined>(undefined);
+  return useApp((s) => {
+    const next = selectedId ? s.threads[selectedId] : undefined;
+    if (sameThreadShell(prev.current, next)) return prev.current;
+    prev.current = next;
+    return next;
+  });
+}
+
 export function ChatView() {
   const selectedId = useApp((s) => s.selectedId);
   const stalled = useApp((s) => !!s.selectedId && statusOf(s, s.selectedId) === "stalled");
@@ -670,7 +682,7 @@ export function ChatView() {
   const showNewThreadPrompts = useApp((s) => s.showNewThreadPrompts);
   const isTriage = useApp((s) => isTriageDraft(s.drafts.new));
   const pending = useApp((s) => s.pendingSetup);
-  const thread = useApp((s) => (s.selectedId ? s.threads[s.selectedId] : undefined));
+  const thread = useActiveThreadShell(selectedId);
   const stackRef = useRef<HTMLDivElement>(null);
   const [stackHeight, setStackHeight] = useState(140);
   const [dismissed, setDismissed] = useState<string | undefined>();

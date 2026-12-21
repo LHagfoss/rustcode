@@ -1,9 +1,9 @@
 import { Popover } from "radix-ui";
-import { useMemo } from "react";
+import { useRef } from "react";
 import { type ComputerAction, computerActivity } from "../state/computerActivity";
 import { useStops } from "../state/stopTrace";
-import { cancel, showPanel } from "../state/store";
-import { isRunning, type ThreadState } from "../state/thread";
+import { cancel, showPanel, useApp } from "../state/store";
+import { isRunning } from "../state/thread";
 import { Globe, Monitor } from "./icons";
 import { openLightbox } from "./Lightbox";
 import { useStoredImages } from "./MessageGallery";
@@ -36,12 +36,40 @@ function Capture({ entry, threadId }: { entry: ComputerAction; threadId: string 
   );
 }
 
-export function ComputerActivity({ thread }: { thread: ThreadState }) {
-  const entries = useMemo(() => computerActivity(thread.items), [thread.items]);
-  const stopping = useStops((s) => !!s.pending[thread.id]);
+function sameEntries(a: readonly ComputerAction[], b: readonly ComputerAction[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!;
+    const y = b[i]!;
+    if (
+      x.id !== y.id ||
+      x.status !== y.status ||
+      x.label !== y.label ||
+      x.target !== y.target ||
+      x.browser !== y.browser ||
+      x.image?.src !== y.image?.src ||
+      x.image?.path !== y.image?.path
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function ComputerActivity({ threadId }: { threadId: string }) {
+  const prev = useRef<ComputerAction[]>([]);
+  const entries = useApp((s) => {
+    const items = s.threads[threadId]?.items;
+    const next = items?.length ? computerActivity(items) : [];
+    if (sameEntries(prev.current, next)) return prev.current;
+    prev.current = next;
+    return next;
+  });
+  const running = useApp((s) => isRunning(s.threads[threadId]));
+  const stopping = useStops((s) => !!s.pending[threadId]);
   const latest = entries[0];
   if (!latest) return null;
-  const running = isRunning(thread);
   const capture = entries.find((e) => e.image);
   const Icon = latest.browser ? Globe : Monitor;
   return (
@@ -68,7 +96,7 @@ export function ComputerActivity({ thread }: { thread: ThreadState }) {
             <span className="font-medium text-body">Computer activity</span>
             <span className="text-caption text-fg-muted">Newest first</span>
           </div>
-          {capture && <Capture key={capture.id} entry={capture} threadId={thread.id} />}
+          {capture && <Capture key={capture.id} entry={capture} threadId={threadId} />}
           <ol className="flex max-h-64 shrink-0 flex-col gap-2 overflow-y-auto">
             {entries.map((e) => {
               const ActionIcon = e.browser ? Globe : Monitor;
@@ -105,7 +133,7 @@ export function ComputerActivity({ thread }: { thread: ThreadState }) {
                 </Popover.Close>
               )}
               {running && (
-                <Pill danger disabled={stopping} onClick={() => void cancel(thread.id)}>
+                <Pill danger disabled={stopping} onClick={() => void cancel(threadId)}>
                   {stopping ? "Stopping…" : "Stop turn"}
                 </Pill>
               )}

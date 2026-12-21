@@ -48,6 +48,7 @@ import {
 import { isRunning, relativeAge } from "../state/thread";
 import { canNavigateThreadHistory, navigateThreadHistory } from "../state/threadHistory";
 import { createSkillWithAgent, startNewThreadFromContext, triageIssueWithAgent } from "../state/threadOpen";
+import { GlideHighlight } from "./GlideHighlight";
 import {
   Check,
   ChevronRight,
@@ -74,7 +75,6 @@ import {
   Zap,
 } from "./icons";
 import { ArrowLeft, ArrowRight, Bug, Columns3, CornerDownLeft, Cpu, Moon, Palette, Sun } from "./iconsExtra";
-import { LayoutGroup, MotionRoot, SPRING_POINTER, SpringHighlight } from "./motion";
 import {
   beginContentSearch,
   type ContentSearchState,
@@ -496,7 +496,6 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
   const machinesStatus = useMachinesNavStatus();
   const open = useApp((s) => s.switcherOpen);
   const sessions = useApp((s) => s.sessions);
-  const liveThreads = useApp((s) => s.threads);
   const selectedId = useApp((s) => s.selectedId);
   const projectCwd = useApp((s) => s.projectCwd);
   const themesSnapshot = useApp((s) => s.themes);
@@ -507,6 +506,17 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
   const [page, setPage] = useState<PaletteSublist | null>(null);
   const [onlyProject, setOnlyProject] = usePref(PREF.onlyProject, false);
   const [sort] = useSidebarSort();
+  const runningIds = useApp((s) =>
+    sort === "activity"
+      ? Object.values(s.threads)
+          .filter((t) => isRunning(t))
+          .map((t) => t.id)
+          .join("\u0000")
+      : "",
+  );
+  const selectedConfig = useApp((s) =>
+    page === "models" && s.selectedId ? s.threads[s.selectedId]?.configOptions : undefined,
+  );
   const scope = onlyProject && projectCwd ? "project" : "all";
   const [activeValue, setActiveValue] = useState("");
   useEffect(() => {
@@ -543,7 +553,25 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: sublists read live store state when open or themes/harnesses change
   const modelSublist = useMemo(
     () => (page === "models" ? modelSublistItems() : { harnessName: "", items: [] }),
-    [page, open, selectedId, liveThreads, harnesses],
+    [page, open, selectedId, selectedConfig, harnesses],
+  );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: actions read live state when the palette opens
+  const allActions = useMemo(
+    () => (page === null ? baseActions() : []),
+    [page, open, selectedId, harnesses, themesSnapshot, themeMode, themeActive, sort],
+  );
+  const allActionLabels = useMemo(() => allActions.map((a) => a.label), [allActions]);
+  const runningSet = useMemo(() => new Set(runningIds ? runningIds.split("\u0000") : []), [runningIds]);
+  const scopedThreads = useMemo(
+    () =>
+      sessions
+        .filter((s) => scope === "all" || s.cwd === projectCwd || s.worktree?.repo === projectCwd)
+        .map((session) => {
+          const pull = pullOfThread(session);
+          return { session, pull, haystack: threadHaystack(session, pull) };
+        }),
+    [sessions, scope, projectCwd],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: actions read live state when the palette opens
@@ -558,9 +586,8 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
         .filter((m) => !q || matches(`${m.label} ${m.id} ${m.detail ?? ""}`, q))
         .map((model): Result => ({ kind: "model", model }));
     }
-    const all = baseActions();
     const actions = ranked(
-      all.filter((a) =>
+      allActions.filter((a) =>
         q
           ? matches(`${a.label} ${a.words ?? ""} ${a.detail ?? ""}`, q) || fuzzyTitle(a.label, q)
           : !a.searchOnly,
@@ -568,40 +595,35 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
       q,
     ).map((action): Hit => ({ kind: "action", action }));
     // Settings rows, projects, pull requests and shortcuts, each under its heading after the actions.
-    const found = searchGroups(
-      q,
-      all.map((a) => a.label),
-    ).map((action): Hit => ({ kind: "action", action }));
+    const found = searchGroups(q, allActionLabels).map((action): Hit => ({ kind: "action", action }));
     if (actionsOnly) return [...actions, ...found];
     const fuzzyThreads = new Set<string>();
-    const threads = sessions
-      .filter((s) => scope === "all" || s.cwd === projectCwd || s.worktree?.repo === projectCwd)
+    const threads = scopedThreads
       // By title, project, branch and pull request, or by what was said in it.
-      .filter((s) => {
-        if (!q || matches(threadHaystack(s), q) || s.id in contentHits) return true;
+      .filter(({ session: s, haystack }) => {
+        if (!q || matches(haystack, q) || s.id in contentHits) return true;
         if (!fuzzyTitle(s.title ?? "", q)) return false;
         fuzzyThreads.add(s.id);
         return true;
       })
       .sort(
-        (a, b) =>
+        ({ session: a }, { session: b }) =>
           Number(fuzzyThreads.has(a.id)) - Number(fuzzyThreads.has(b.id)) ||
           (sort === "title"
             ? (a.title || "New thread").localeCompare(b.title || "New thread")
             : sort === "activity"
-              ? Number(isRunning(liveThreads[b.id])) - Number(isRunning(liveThreads[a.id])) ||
+              ? Number(runningSet.has(b.id)) - Number(runningSet.has(a.id)) ||
                 (b.updatedAt ?? 0) - (a.updatedAt ?? 0)
               : (b.updatedAt ?? 0) - (a.updatedAt ?? 0)),
       )
       .slice(0, q ? 40 : 8)
-      .map((s): Result => {
-        const pull = pullOfThread(s);
+      .map(({ session: s, pull, haystack }): Result => {
         return {
           kind: "thread",
           id: s.id,
           title: s.title || "New thread",
           detail:
-            q && contentHits[s.id] && !matches(threadHaystack(s, pull), q)
+            q && contentHits[s.id] && !matches(haystack, q)
               ? `“${contentHits[s.id]}”`
               : [
                   projectName(s.worktree?.repo || s.cwd),
@@ -643,16 +665,16 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
   }, [
     page,
     modelSublist,
-    sessions,
+    allActions,
+    allActionLabels,
+    scopedThreads,
     q,
-    scope,
-    projectCwd,
     selectedId,
     actionsOnly,
     open,
     contentHits,
     sort,
-    liveThreads,
+    runningSet,
     themesSnapshot,
     themeMode,
     themeActive,
@@ -850,164 +872,156 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
                   <>Nothing matches “{q}”.</>
                 )}
               </Command.Empty>
-              <MotionRoot layout>
-                <LayoutGroup id="command-palette-list">
-                  {grouped.map((section) => (
-                    <Command.Group
-                      key={section.heading}
-                      heading={section.heading}
-                      className="first:[&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-fg-muted"
-                    >
-                      {section.items.map((r) => {
-                        const itemValue = resultKey(r);
-                        const selected = activeValue === itemValue;
-                        const disabled = r.kind === "action" && !!r.action.disabled;
-                        return (
-                          <Command.Item
-                            key={itemValue}
-                            value={itemValue}
-                            data-disabled={disabled ? "true" : undefined}
-                            onSelect={() => choose(r)}
-                            className={cx(
-                              "relative flex w-full cursor-pointer items-center gap-2 rounded-menu-item px-2 text-left outline-none",
-                              r.kind === "thread" ? "min-h-10 py-1" : "min-h-8 py-1",
-                              disabled && "cursor-default opacity-45",
-                            )}
-                          >
-                            {selected && (
-                              <SpringHighlight
-                                layoutId="palette-active-row"
-                                transition={SPRING_POINTER}
-                                className="rounded-menu-item bg-fill"
-                              />
-                            )}
-                            {r.kind === "thread" ? (
-                              <>
-                                <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
-                                  <MessageSquare
-                                    size={16}
-                                    className={selected ? "text-fg" : "text-fg-muted"}
-                                  />
+              <div className="relative">
+                <GlideHighlight
+                  clip
+                  radius="rounded-menu-item"
+                  hoverFill="bg-transparent"
+                  currentFill="bg-fill"
+                />
+                {grouped.map((section) => (
+                  <Command.Group
+                    key={section.heading}
+                    heading={section.heading}
+                    className="first:[&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-fg-muted"
+                  >
+                    {section.items.map((r) => {
+                      const itemValue = resultKey(r);
+                      const selected = activeValue === itemValue;
+                      const disabled = r.kind === "action" && !!r.action.disabled;
+                      return (
+                        <Command.Item
+                          key={itemValue}
+                          value={itemValue}
+                          data-disabled={disabled ? "true" : undefined}
+                          data-glide-current={selected ? "" : undefined}
+                          onSelect={() => choose(r)}
+                          className={cx(
+                            "relative flex w-full cursor-pointer items-center gap-2 rounded-menu-item px-2 text-left outline-none",
+                            r.kind === "thread" ? "min-h-10 py-1" : "min-h-8 py-1",
+                            disabled && "cursor-default opacity-45",
+                          )}
+                        >
+                          {r.kind === "thread" ? (
+                            <>
+                              <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
+                                <MessageSquare size={16} className={selected ? "text-fg" : "text-fg-muted"} />
+                              </span>
+                              <span className="relative z-10 min-w-0 flex-1">
+                                <span className="block truncate text-callout leading-5 text-fg">
+                                  {highlight(r.title, q)}
                                 </span>
-                                <span className="relative z-10 min-w-0 flex-1">
-                                  <span className="block truncate text-callout leading-5 text-fg">
-                                    {highlight(r.title, q)}
-                                  </span>
-                                  <span className="block truncate text-sub leading-4 text-fg-muted">
-                                    {r.detail}
-                                  </span>
+                                <span className="block truncate text-sub leading-4 text-fg-muted">
+                                  {r.detail}
                                 </span>
-                                {r.open && (
-                                  <span className="relative z-10 shrink-0 text-caption font-medium text-fg-muted">
-                                    Open
-                                  </span>
-                                )}
-                              </>
-                            ) : r.kind === "theme" ? (
-                              <>
-                                {r.theme.swatches ? (
-                                  <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
-                                    <span
-                                      aria-hidden
-                                      className="flex size-4 items-end justify-end overflow-hidden rounded-xs border border-border-strong p-0.5"
-                                      style={{ backgroundColor: r.theme.swatches.bg }}
-                                    >
-                                      <span
-                                        className="size-1.5 rounded-full"
-                                        style={{ backgroundColor: r.theme.swatches.accent }}
-                                      />
-                                    </span>
-                                  </span>
-                                ) : (
-                                  <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
-                                    <SunMoon size={16} className={selected ? "text-fg" : "text-fg-muted"} />
-                                  </span>
-                                )}
-                                <span className="relative z-10 min-w-0 flex-1 truncate text-callout leading-5 text-fg">
-                                  {highlight(r.theme.label, q)}
+                              </span>
+                              {r.open && (
+                                <span className="relative z-10 shrink-0 text-caption font-medium text-fg-muted">
+                                  Open
                                 </span>
-                                <span className="relative z-10 shrink-0 text-sub leading-5 text-fg-muted">
-                                  {r.theme.source === "system"
-                                    ? "Match system"
-                                    : r.theme.source === "user" || r.theme.source === "project"
-                                      ? `${r.theme.mode === "light" ? "Light" : "Dark"} · Custom`
-                                      : r.theme.mode === "light"
-                                        ? "Light"
-                                        : "Dark"}
-                                </span>
-                                {r.theme.active && (
-                                  <Check size={14} className="relative z-10 shrink-0 text-accent" />
-                                )}
-                              </>
-                            ) : r.kind === "model" ? (
-                              <>
-                                <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
-                                  <Cpu size={16} className={selected ? "text-fg" : "text-fg-muted"} />
-                                </span>
-                                <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
-                                  <span className="truncate text-callout leading-5 text-fg">
-                                    {highlight(r.model.label, q)}
-                                  </span>
-                                  {r.model.detail && (
-                                    <span className="shrink-0 truncate text-caption leading-5 text-fg-muted">
-                                      {r.model.detail}
-                                    </span>
-                                  )}
-                                </span>
-                                {r.model.active && (
-                                  <Check size={14} className="relative z-10 shrink-0 text-accent" />
-                                )}
-                              </>
-                            ) : (
-                              <>
-                                <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
-                                  <r.action.icon
-                                    size={16}
-                                    className={selected ? "text-fg" : "text-fg-muted"}
-                                  />
-                                </span>
-                                <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
-                                  <span className="truncate text-callout leading-5 text-fg">
-                                    {highlight(r.action.label, q)}
-                                  </span>
-                                  {r.action.id === "machines" && machinesStatus}
-                                  {r.action.id === "loops" && <LoopsNavStatus />}
-                                  {r.action.group && !r.action.submenu && r.action.detail && (
-                                    <span className="shrink-0 truncate text-sub leading-5 text-fg-muted">
-                                      {r.action.detail}
-                                    </span>
-                                  )}
-                                </span>
-                                {r.action.disabled ? (
-                                  <span className="relative z-10 shrink-0 truncate text-sub leading-5 text-fg-muted">
-                                    {r.action.disabled}
-                                  </span>
-                                ) : r.action.submenu ? (
-                                  <span className="relative z-10 inline-flex shrink-0 items-center gap-1.5 text-caption text-fg-faint">
-                                    {r.action.detail && <span className="truncate">{r.action.detail}</span>}
-                                    <ChevronRight size={14} className="shrink-0" />
-                                  </span>
-                                ) : (
-                                  r.action.keys && (
-                                    <span className="relative z-10 inline-flex shrink-0 items-center">
-                                      <Kbd>{r.action.keys}</Kbd>
-                                    </span>
-                                  )
-                                )}
-                              </>
-                            )}
-                            {selected &&
-                              ((r.kind === "thread" && !r.open) ||
-                                (r.kind === "action" && !r.action.submenu && !r.action.keys)) && (
-                                <CornerDownLeft size={12} className="relative z-10 shrink-0 text-fg-faint" />
                               )}
-                          </Command.Item>
-                        );
-                      })}
-                    </Command.Group>
-                  ))}
-                </LayoutGroup>
-              </MotionRoot>
+                            </>
+                          ) : r.kind === "theme" ? (
+                            <>
+                              {r.theme.swatches ? (
+                                <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
+                                  <span
+                                    aria-hidden
+                                    className="flex size-4 items-end justify-end overflow-hidden rounded-xs border border-border-strong p-0.5"
+                                    style={{ backgroundColor: r.theme.swatches.bg }}
+                                  >
+                                    <span
+                                      className="size-1.5 rounded-full"
+                                      style={{ backgroundColor: r.theme.swatches.accent }}
+                                    />
+                                  </span>
+                                </span>
+                              ) : (
+                                <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
+                                  <SunMoon size={16} className={selected ? "text-fg" : "text-fg-muted"} />
+                                </span>
+                              )}
+                              <span className="relative z-10 min-w-0 flex-1 truncate text-callout leading-5 text-fg">
+                                {highlight(r.theme.label, q)}
+                              </span>
+                              <span className="relative z-10 shrink-0 text-sub leading-5 text-fg-muted">
+                                {r.theme.source === "system"
+                                  ? "Match system"
+                                  : r.theme.source === "user" || r.theme.source === "project"
+                                    ? `${r.theme.mode === "light" ? "Light" : "Dark"} · Custom`
+                                    : r.theme.mode === "light"
+                                      ? "Light"
+                                      : "Dark"}
+                              </span>
+                              {r.theme.active && (
+                                <Check size={14} className="relative z-10 shrink-0 text-accent" />
+                              )}
+                            </>
+                          ) : r.kind === "model" ? (
+                            <>
+                              <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
+                                <Cpu size={16} className={selected ? "text-fg" : "text-fg-muted"} />
+                              </span>
+                              <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
+                                <span className="truncate text-callout leading-5 text-fg">
+                                  {highlight(r.model.label, q)}
+                                </span>
+                                {r.model.detail && (
+                                  <span className="shrink-0 truncate text-caption leading-5 text-fg-muted">
+                                    {r.model.detail}
+                                  </span>
+                                )}
+                              </span>
+                              {r.model.active && (
+                                <Check size={14} className="relative z-10 shrink-0 text-accent" />
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
+                                <r.action.icon size={16} className={selected ? "text-fg" : "text-fg-muted"} />
+                              </span>
+                              <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
+                                <span className="truncate text-callout leading-5 text-fg">
+                                  {highlight(r.action.label, q)}
+                                </span>
+                                {r.action.id === "machines" && machinesStatus}
+                                {r.action.id === "loops" && <LoopsNavStatus />}
+                                {r.action.group && !r.action.submenu && r.action.detail && (
+                                  <span className="shrink-0 truncate text-sub leading-5 text-fg-muted">
+                                    {r.action.detail}
+                                  </span>
+                                )}
+                              </span>
+                              {r.action.disabled ? (
+                                <span className="relative z-10 shrink-0 truncate text-sub leading-5 text-fg-muted">
+                                  {r.action.disabled}
+                                </span>
+                              ) : r.action.submenu ? (
+                                <span className="relative z-10 inline-flex shrink-0 items-center gap-1.5 text-caption text-fg-faint">
+                                  {r.action.detail && <span className="truncate">{r.action.detail}</span>}
+                                  <ChevronRight size={14} className="shrink-0" />
+                                </span>
+                              ) : (
+                                r.action.keys && (
+                                  <span className="relative z-10 inline-flex shrink-0 items-center">
+                                    <Kbd>{r.action.keys}</Kbd>
+                                  </span>
+                                )
+                              )}
+                            </>
+                          )}
+                          {selected &&
+                            ((r.kind === "thread" && !r.open) ||
+                              (r.kind === "action" && !r.action.submenu && !r.action.keys)) && (
+                              <CornerDownLeft size={12} className="relative z-10 shrink-0 text-fg-faint" />
+                            )}
+                        </Command.Item>
+                      );
+                    })}
+                  </Command.Group>
+                ))}
+              </div>
             </Command.List>
             <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-2 text-caption leading-none text-fg-muted">
               <span className="inline-flex items-center gap-1.5 leading-none">

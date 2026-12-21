@@ -13,7 +13,7 @@ export function htmlRenderOf(item: {
   output?: string;
 }): string | undefined {
   if (item.kind !== "tool" || item.status !== "completed" || !item.title) return undefined;
-  if (!RENDER_TITLE.test(item.title.trim())) return undefined;
+  if (!item.title.includes("html_render") || !RENDER_TITLE.test(item.title.trim())) return undefined;
   const input = item.input;
   if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
   if (typeof input.html !== "string" || !input.html.trim()) return undefined;
