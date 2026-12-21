@@ -197,3 +197,14 @@ test("the highlight follows the pointer and the open thread", async ({ page }) =
   await page.mouse.move(900, 120);
   await expect(hover).toHaveAttribute("data-shown", "false");
 });
+
+test("right-click outside custom menus suppresses the browser menu", async ({ page }) => {
+  await expect(sidebar(page)).toBeVisible();
+  const canceled = await page.evaluate(() => {
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+    document.body.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(canceled).toBe(true);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+});
