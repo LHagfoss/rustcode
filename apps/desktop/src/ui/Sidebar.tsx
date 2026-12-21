@@ -1469,10 +1469,8 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
             )}
           </div>
         </div>
-        <div className="relative shrink-0">
-          <SidebarFooter />
-          {showDrops && <BottomDropActions home={dragHome} />}
-        </div>
+        <SidebarFooter />
+        {showDrops && <BottomDropActions home={dragHome} width={width} />}
       </div>
       <CustomSnooze />
       {!hidden && (

@@ -170,6 +170,11 @@ test("floating drop actions reach the bottom edge without moving the list or Set
     const x = bounds.x + bounds.width * (action === "snooze" ? 0.25 : 0.75);
     await page.mouse.move(x, page.viewportSize()!.height - 1);
     await expect(page.locator(`[data-project-id="drop-${action}"]`)).toHaveAttribute("data-drop-into", "");
+    const tray = page.locator("body > [data-bottom-actions]");
+    const box = (await tray.boundingBox())!;
+    expect(box.y + box.height).toBe(page.viewportSize()!.height);
+    expect(box.width).toBe(bounds.width);
+    expect(box.height).toBeGreaterThan(100);
     expect(await settings.boundingBox()).toEqual(footer);
     expect(await list.boundingBox()).toEqual(bounds);
     await page.mouse.up();
