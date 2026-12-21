@@ -149,7 +149,7 @@ const SHELF_ICONS: Record<ShelfId, typeof AlarmClock> = {
   settled: CircleCheck,
 };
 
-function useSidebarWidth() {
+export function useSidebarWidth() {
   const [width, setWidth] = useState(() =>
     Math.max(MIN, Number(readStorage("rustcode.sidebarWidth")) || DEFAULT_WIDTH),
   );
@@ -244,7 +244,7 @@ export function sidebarShelfOpen(
   };
 }
 
-export function Sidebar() {
+export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useSidebarWidth> }) {
   const mac = appPlatform() === "mac";
   const listedSessions = useApp((s) => s.sessions);
   const movingFolders = useMovingMachineFolders();
@@ -374,7 +374,7 @@ export function Sidebar() {
   useEffect(() => {
     writeStorage("rustcode.sidebar.childrenOpen", null);
   }, []);
-  const [width, setWidth] = useSidebarWidth();
+  const [width, setWidth] = sidebarWidth;
   const [resizing, setResizing] = useState(false);
   // Hiding or showing the sidebar glides its slot's width (`.rc-sidebar-slot`), like the right
   // panel docking: the card beside it narrows with it, so the centred chat moves half as far and

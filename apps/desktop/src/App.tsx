@@ -46,7 +46,7 @@ import { GrantDialog } from "./ui/Links";
 import { useLoopBadges } from "./ui/LoopBadge";
 import { PANEL_SLOT_ID } from "./ui/panelSlot";
 import { cx, Pill } from "./ui/primitives";
-import { Sidebar } from "./ui/Sidebar";
+import { Sidebar, useSidebarWidth } from "./ui/Sidebar";
 import { Toaster } from "./ui/Toaster";
 import { WindowControls } from "./ui/WindowControls";
 
@@ -305,6 +305,7 @@ export function App() {
     const timer = window.setTimeout(warm, 1500);
     return () => window.clearTimeout(timer);
   }, []);
+  const sidebarWidth = useSidebarWidth();
   const settings = useApp((s) => s.settings !== null);
   const switcherOpen = useApp((s) => s.switcherOpen);
   const onboarding = useApp((s) => s.onboardingOpen);
@@ -335,7 +336,7 @@ export function App() {
         */}
         <WindowControls />
         <div data-tauri-drag-region inert={settings} className="flex h-full w-full overflow-hidden">
-          <Sidebar />
+          <Sidebar sidebarWidth={sidebarWidth} />
           <div className="rc-main-panel relative flex min-w-0 flex-1 overflow-hidden bg-main">
             {/*
               The view and the terminal under it. The chat view's right panel draws
@@ -364,7 +365,7 @@ export function App() {
       </div>
       {settings && (
         <Suspense fallback={null}>
-          <SettingsPage />
+          <SettingsPage sidebarWidth={sidebarWidth[0]} />
         </Suspense>
       )}
       {settings && notices}

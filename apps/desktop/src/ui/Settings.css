@@ -209,7 +209,5 @@
   box-shadow: inset 0 0 0 1px var(--rc-border);
 }
 .rc-settings-rail {
-  width: clamp(212px, 22vw, 244px);
   background: var(--rc-sidebar);
-  border-right: 1px solid var(--rc-separator);
 }

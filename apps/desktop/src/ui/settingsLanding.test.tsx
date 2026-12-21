@@ -66,7 +66,7 @@ async function pageHtml(section: SettingsSection, subpage?: string): Promise<str
   });
   const { prelude } = await prerender(
     <Tooltip.Provider>
-      <SettingsPage />
+      <SettingsPage sidebarWidth={288} />
     </Tooltip.Provider>,
   );
   return await new Response(prelude).text();
