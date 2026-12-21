@@ -382,20 +382,20 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
                 type="button"
                 onClick={dockDetails}
                 data-floating-thread-stats
-                className="w-full rounded-lg text-left hover:bg-fill"
+                className="w-full rounded-lg text-center hover:bg-fill"
               >
                 <dl className="flex gap-1.5">
                   {stats.map((stat) => (
                     <div
                       key={stat.label}
-                      className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg border border-border bg-fill-subtle p-1.5"
+                      className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md bg-fill-subtle p-1.5"
                     >
                       <dd className="truncate font-medium text-sub text-fg tabular">{stat.value}</dd>
                       <dt className="truncate text-caption text-fg-muted">{stat.label}</dt>
                     </div>
                   ))}
                   {pairedContext && (
-                    <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-border bg-fill-subtle p-1.5">
+                    <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md bg-fill-subtle p-1.5">
                       {gauge}
                       <div className="min-w-0">
                         <dd className="truncate font-medium text-sub text-fg tabular">{contextValue}</dd>
