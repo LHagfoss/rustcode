@@ -186,12 +186,7 @@ function RowModelLabel({
   model?: string;
 }) {
   return (
-    <span
-      className="flex min-w-0 items-center gap-1 opacity-85"
-      role="img"
-      aria-label={model || harnessName || "RustCode"}
-    >
-      {model && <span className="truncate">{model}</span>}
+    <span className="shrink-0 opacity-85" role="img" aria-label={model || harnessName || "RustCode"}>
       <HarnessIcon id={harnessId || "rustcode"} name={harnessIconName} size={14} />
     </span>
   );
@@ -388,7 +383,7 @@ export const ThreadRow = memo(function ThreadRow({
   // Renaming edits the title in place, over the row's first line: the row keeps its height and
   // its other lines, so the list does not jump while you type.
   const renameBox = renaming && (
-    <div className="absolute z-10" style={renamePlace(depth)}>
+    <div className="absolute z-10" style={renamePlace({ variant, depth })}>
       <input
         dir="auto"
         autoFocus
