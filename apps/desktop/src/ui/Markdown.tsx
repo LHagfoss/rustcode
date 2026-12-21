@@ -559,10 +559,7 @@ export const Markdown = memo(function Markdown({
   return (
     <div
       ref={root}
-      className={cx(
-        "rc-markdown selectable min-w-0 text-body leading-relaxed text-fg/90 wrap-anywhere",
-        className,
-      )}
+      className={cx("rc-markdown selectable min-w-0 text-reading text-fg wrap-anywhere", className)}
     >
       {blocks.map((block, i) => (
         <Block

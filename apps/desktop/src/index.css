@@ -25,6 +25,8 @@
   --font-inter: "Inter Variable", Inter, -apple-system, system-ui, sans-serif;
 
   /* macOS text styles, one point up (= CSS px): the app reads at a laptop's distance. */
+  --text-reading: calc(var(--text-body) + 1px);
+  --text-reading--line-height: var(--leading-chat);
   --text-caption: 11px;
   --text-caption--line-height: 14px;
   --text-sub: 12px;
@@ -1955,6 +1957,10 @@
 :root[data-platform="mac"] {
   --rc-pane-corner: calc(16px - var(--rc-pane-inset));
 }
+:root[data-platform="mac"] body {
+  -webkit-font-smoothing: auto;
+  text-rendering: auto;
+}
 :root[data-platform="windows"] {
   --rc-pane-corner: max(4px, calc(8px - var(--rc-pane-inset)));
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -2056,15 +2062,18 @@
  */
 :root[data-font="inter"] {
   --font-sans: var(--font-inter);
+  --font-weight-semibold: 580;
 }
 
 /*
  * Settings › Appearance › Text size. Default (small) is the compact scale in @theme;
  * Large (medium) adds one point for reading sizes, and Larger (large) one more again.
- * Captions grow only at Larger, so dense metadata rows keep their height. The utilities read these
+ * Captions grow at both steps. The utilities read these
  * variables, so every `text-*` class follows.
  */
 :root[data-text-size="medium"] {
+  --text-caption: 12px;
+  --text-caption--line-height: 15px;
   --text-sub: 13px;
   --text-sub--line-height: 16px;
   --text-callout: 14px;
@@ -2079,8 +2088,8 @@
   --text-title--line-height: 30px;
 }
 :root[data-text-size="large"] {
-  --text-caption: 12px;
-  --text-caption--line-height: 15px;
+  --text-caption: 13px;
+  --text-caption--line-height: 16px;
   --text-sub: 14px;
   --text-sub--line-height: 17px;
   --text-callout: 15px;

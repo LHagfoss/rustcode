@@ -2,7 +2,7 @@
 // replies full width without a bubble, quiet thought disclosures, one-line
 // tool rows that open to their diff or output, and a turn footer.
 
-import { Fragment, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, memo, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { effortLabel, type HarnessDenial, modelName } from "../acp/types";
 import { type AnsiLine, ansiClass } from "../lib/ansi";
 import { displayCommand } from "../lib/command";
@@ -119,7 +119,9 @@ import {
 } from "./ThreadToolTarget";
 import { ToolImages } from "./ToolImages";
 import { ToolPreview } from "./ToolPreview";
-import { WorkflowCard } from "./WorkflowRuns";
+
+const WorkflowCard = lazy(() => import("./WorkflowRuns").then((m) => ({ default: m.WorkflowCard })));
+
 import { WaveWord } from "./WorkingIndicator";
 
 type Item<K extends TranscriptItem["kind"]> = Extract<TranscriptItem, { kind: K }>;
@@ -233,7 +235,7 @@ export const UserRow = memo(function UserRow({
         className={cx(
           // A card a step off the pane, not a fill that moves with the text colour. Messages sent
           // one after another soften the corners they share, so they read as one run.
-          "relative max-w-full selectable rounded-block bg-message px-4 py-3 leading-chat shadow-1",
+          "relative max-w-full selectable rounded-block bg-message px-4 py-3 text-reading shadow-1",
           // A message after another softens its top-right corner; one before another softens its bottom-right.
           after && "rounded-tr-md",
           before && "rounded-br-md",
@@ -556,7 +558,7 @@ function TextBox({
         <span className="font-semibold text-caption text-fg-muted">{label}</span>
         {text.trim() && <CopyButton text={text} iconOnly label={`Copy ${label.toLowerCase()}`} />}
       </div>
-      <pre className="selectable m-0 max-h-[420px] overflow-auto rounded-lg border border-border bg-code-bg px-4 py-3 font-mono text-caption leading-[18px] whitespace-pre-wrap break-all">
+      <pre className="selectable m-0 max-h-[420px] overflow-auto rounded-lg border border-border bg-code-bg px-4 py-3 font-mono text-sub leading-[18px] whitespace-pre-wrap break-all">
         {styled ? <StyledLines lines={shown as AnsiLine[]} /> : (shown as string[]).join("\n")}
       </pre>
       {folds && (
@@ -598,7 +600,7 @@ function ArgRows({ rows }: { rows: ArgRow[] }) {
   return (
     <div>
       <span className="mb-1 block font-semibold text-caption text-fg-muted">Arguments</span>
-      <dl className="m-0 flex flex-col gap-1 rounded-lg border border-border bg-code-bg px-4 py-3 text-caption">
+      <dl className="m-0 flex flex-col gap-1 rounded-lg border border-border bg-code-bg px-4 py-3 text-sub">
         {rows.map((row) => (
           <div
             key={row.key}
@@ -916,7 +918,11 @@ export const ToolRow = memo(function ToolRow({
       </div>
       {failed && item.denial && <HarnessDenialLine denial={item.denial} />}
       <McpAppSlot item={item} threadId={threadId} />
-      {startedRun && threadId && <WorkflowCard threadId={threadId} runId={startedRun} />}
+      {startedRun && threadId && (
+        <Suspense fallback={null}>
+          <WorkflowCard threadId={threadId} runId={startedRun} />
+        </Suspense>
+      )}
       {detailed && !open && <ToolPreview item={item} kind={kind} onOpen={() => setOpen(true)} />}
       {item.images && <ToolImages images={item.images} threadId={threadId ?? ""} />}
       <Fold open={open}>
