@@ -215,21 +215,21 @@ export function DropPreview() {
 }
 
 export function BottomDropActions({ home }: { home?: string }) {
-  const target =
-    "flex flex-1 items-center justify-center gap-2 text-callout font-medium text-fg-muted data-[drop-into]:bg-knob data-[drop-into]:text-knob-fg";
-  if (home === "settled") return null;
+  const tile =
+    "pointer-events-none flex h-full flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-fill-subtle text-callout font-medium text-fg-muted group-data-[drop-into]:border-current group-data-[drop-into]:bg-current/10 motion-safe:transition-transform motion-safe:group-data-[drop-into]:-translate-y-1";
   return (
-    <div
-      data-bottom-actions
-      className="elevated absolute inset-x-0 bottom-0 z-30 flex h-16 overflow-hidden rounded-t-lg"
-    >
+    <div data-bottom-actions className="relative z-30 flex h-26 shrink-0">
       {home !== "snoozed" && (
-        <div data-project-id="drop-snooze" className={target}>
-          <AlarmClock size={16} /> Snooze
+        <div data-project-id="drop-snooze" className="group flex-1 p-2 pr-1">
+          <div className={`${tile} group-data-[drop-into]:text-(--rc-chart-violet)`}>
+            <AlarmClock size={24} /> Snooze
+          </div>
         </div>
       )}
-      <div data-project-id="drop-settled" className={target}>
-        <CircleCheck size={16} /> Settle
+      <div data-project-id="drop-settled" className="group flex-1 p-2 not-only:pl-1">
+        <div className={`${tile} group-data-[drop-into]:text-success`}>
+          <CircleCheck size={24} /> Settle
+        </div>
       </div>
     </div>
   );

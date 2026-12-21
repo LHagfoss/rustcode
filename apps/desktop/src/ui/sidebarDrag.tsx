@@ -213,7 +213,7 @@ export function useThreadDrag({
         p.zone?.removeAttribute(DROP_INTO_ATTR);
         p.zone = zone;
         zone?.setAttribute(DROP_INTO_ATTR, "");
-        if (zone && action && !p.reduced)
+        if (zone && action && !p.reduced && !zone.closest("[data-bottom-actions]"))
           zone.animate([{ scale: "0.95" }, { scale: "1" }], { duration: 130, easing: "ease-out" });
       }
       const listEl = opts.current.list.current;

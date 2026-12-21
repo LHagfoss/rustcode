@@ -1472,8 +1472,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
             )}
           </div>
         </div>
-        <SidebarFooter />
-        {drag.draggedId && <BottomDropActions home={dragHome} />}
+        {drag.draggedId && dragHome !== "settled" ? <BottomDropActions home={dragHome} /> : <SidebarFooter />}
       </div>
       <CustomSnooze />
       {!hidden && (
