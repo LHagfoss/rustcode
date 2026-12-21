@@ -1,5 +1,6 @@
-import { toggleSidebar, useShortcutHint } from "../state/store";
+import { APP_VERSION, toggleSidebar, useShortcutHint } from "../state/store";
 import { startNewThreadFromContext } from "../state/threadOpen";
+import { useUpdates } from "../state/updates";
 import { PanelLeft, SquarePen } from "./icons";
 import { ClusterButton, Tooltip } from "./primitives";
 import { TitlebarRow } from "./Titlebar";
@@ -7,26 +8,24 @@ import { TitlebarRow } from "./Titlebar";
 export function SidebarTitlebar({ mac, hidden }: { mac: boolean; hidden: boolean }) {
   const toggleKey = useShortcutHint("toggle-sidebar");
   const label = hidden ? "Pin sidebar open" : "Hide sidebar";
+  const version = useUpdates((s) => s.info?.current ?? s.version ?? APP_VERSION);
+  const toggle = (
+    <ClusterButton size="lg" label={label} tooltip={`${label} (${toggleKey})`} onClick={toggleSidebar}>
+      <PanelLeft size={18} />
+    </ClusterButton>
+  );
   return (
-    <TitlebarRow className="mt-2 mb-1 gap-1 pr-3">
-      {!mac && (
-        <div className="flex shrink-0 items-center gap-1.5">
-          <ClusterButton size="lg" label={label} tooltip={`${label} (${toggleKey})`} onClick={toggleSidebar}>
-            <PanelLeft size={18} />
-          </ClusterButton>
-          <span data-tauri-drag-region className="shrink-0 font-semibold text-callout">
-            RustCode
-          </span>
+    <TitlebarRow className="mt-2 mb-1 gap-1.5 pr-3">
+      {!mac && toggle}
+      <div data-tauri-drag-region className="min-w-0 flex-1">
+        <div data-tauri-drag-region className="truncate font-semibold text-callout leading-tight">
+          RustCode
         </div>
-      )}
-      <div data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />
-      <div className="flex shrink-0 items-center gap-1">
-        {mac && (
-          <ClusterButton size="lg" label={label} tooltip={`${label} (${toggleKey})`} onClick={toggleSidebar}>
-            <PanelLeft size={18} />
-          </ClusterButton>
-        )}
+        <div data-tauri-drag-region className="truncate text-caption text-fg-muted leading-tight tabular">
+          v{version}
+        </div>
       </div>
+      {mac && toggle}
     </TitlebarRow>
   );
 }
