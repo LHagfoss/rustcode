@@ -404,7 +404,16 @@ machine asks for are not kept on the computer that took them.
    depend on what the window shows, and `key` on `computer_type` (such as
    `return`) to press it right after the text is in, in the same call.
 5. `computer_screenshot` captures one window (ScreenCaptureKit, longest side
-   1600 px). Pixel coordinates for `computer_click` and `computer_scroll`
+   1600 px). To inspect small controls, add `"region":[50,0,50,50]` for the
+   top right quarter. The four whole percentages are left, top, width and
+   height relative to the full window, even after another crop. The rectangle
+   must fit inside the window and have positive size. The worker captures
+   the whole window locally at up to 4096 pixels on its longest side, then
+   crops and scales the result to fit 1600 pixels. This is a detail aid,
+   not a privacy boundary. Use matching versions on paired machines.
+   Use the returned image’s top left as the origin for the next pixel input.
+   A full screenshot (omit `region`) or a new full-window `after` image
+   restores full-window coordinates. Pixel coordinates for `computer_click` and `computer_scroll`
    (`x`, `y` with `window_id`) are pixels of the latest screenshot of that
    window, for canvases and custom views without a usable tree. If macOS
    reports that the window moved or resized, take a fresh screenshot and

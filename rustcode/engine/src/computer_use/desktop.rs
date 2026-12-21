@@ -255,9 +255,9 @@ pub fn all_tools() -> Vec<Value> {
         ),
         (
             "computer_screenshot",
-            json!({"pid": pid, "window_id": property("integer", "The window to capture"), "purpose": purpose, "machine": machine}),
+            json!({"pid": pid, "window_id": property("integer", "The window to capture"), "region":{"type":"array","items":{"type":"integer","minimum":0,"maximum":100},"minItems":4,"maxItems":4,"description":"Zoom into [left, top, width, height] in whole percentages of the full window. Positive size, entirely inside. Top right quarter: [50,0,50,50]. Omit to reset."}, "purpose": purpose, "machine": machine}),
             json!(["pid", "window_id"]),
-            "Capture one app window as an image (longest side 1600 px). Its pixels are the x and y that computer_click and computer_scroll take. Needs Screen Recording permission.",
+            "Capture one app window as an image (longest side 1600 px). For small details use region. Click and scroll in pixels of the latest image, relative to its top left. An automatic after image restores full-window coordinates. Needs Screen Recording permission.",
         ),
         (
             "computer_click",
@@ -390,6 +390,7 @@ pub(crate) fn op_for(tool: &str, args: &Value) -> Result<Op, String> {
     let op = match verb {
         "windows" => "windows",
         "snapshot" | "wait" => "snapshot",
+        "screenshot" if fields.contains_key("region") => "screenshot_region",
         "screenshot" => "screenshot",
         "click" => "click",
         "type" => "type",
@@ -400,13 +401,18 @@ pub(crate) fn op_for(tool: &str, args: &Value) -> Result<Op, String> {
         _ => "scroll",
     };
     fields.insert("op".into(), json!(op));
-    serde_json::from_value::<Op>(Value::Object(fields))
-        .map_err(|e| format!("invalid {tool} call: {e}"))
+    let op = serde_json::from_value::<Op>(Value::Object(fields))
+        .map_err(|e| format!("invalid {tool} call: {e}"))?;
+    if let Op::ScreenshotRegion { region, .. } = &op {
+        crate::computer_worker::validate_region(*region)?;
+    }
+    Ok(op)
 }
 
 fn pid_of(op: &Op) -> Option<i32> {
     match op {
         Op::Snapshot { pid, .. }
+        | Op::ScreenshotRegion { pid, .. }
         | Op::Screenshot { pid, .. }
         | Op::Click { pid, .. }
         | Op::Type { pid, .. }
@@ -785,6 +791,14 @@ pub async fn answer_via_client(
                     .filter(|m| !m.is_empty())
                     .unwrap_or("the app refused the desktop call");
                 return CallAnswer::failure(format!("error: {} {code}: {message}", request.tool));
+            }
+            if request.tool == "computer_screenshot"
+                && let Some(region) = request.args.get("region")
+                && value.get("region") != Some(region)
+            {
+                return CallAnswer::failure(
+                    "The paired machine did not confirm the requested region. Update RustCode there and take a fresh screenshot before using coordinates.",
+                );
             }
             attach_budget(&mut value, &request.session_id, cap);
             CallAnswer {
@@ -1466,6 +1480,36 @@ mod tests {
         assert!(!snapshot_matches(&json!({"elements": "", "count": 0})));
         assert!(snapshot_matches(&json!({"elements": "[e1] button"})));
         assert!(!snapshot_matches(&json!({"elements": "  "})));
+    }
+
+    #[test]
+    fn regional_screenshots_keep_app_approval_and_reject_invalid_rectangles() {
+        let request = |region: Value| {
+            op_for(
+                "computer_screenshot",
+                &json!({"pid":42,"window_id":7,"region":region}),
+            )
+        };
+        let op = request(json!([50, 0, 50, 50])).unwrap();
+        assert_eq!(pid_of(&op), Some(42));
+        assert_eq!(
+            op,
+            Op::ScreenshotRegion {
+                pid: 42,
+                window_id: 7,
+                region: [50, 0, 50, 50]
+            }
+        );
+        for invalid in [
+            json!([0, 0, 0, 1]),
+            json!([0, 99, 1, 2]),
+            json!([1, 0, u32::MAX, 1]),
+            json!([-1, 0, 1, 1]),
+            json!([0, 1, 2]),
+            Value::Null,
+        ] {
+            assert!(request(invalid).is_err());
+        }
     }
 
     #[test]

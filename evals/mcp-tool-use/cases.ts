@@ -655,6 +655,14 @@ export const CASES: Case[] = [
     checks: { calls: [{ tool: "browser_read", args: { wait_for: "Saved successfully" } }] },
   },
   {
+    id: "desktop-regional-screenshot",
+    source: "Inspect small controls in a window region (#5497)",
+    prompt: "In the drawing app (pid 700, window 44), the canvas labels are too small to read in the full screenshot. Capture just the top right quarter of the window in detail.",
+    checks: {
+      calls: [{ tool: "computer_screenshot", args: { pid: 700, window_id: 44, region: [50, 0, 50, 50] } }],
+    },
+  },
+  {
     id: "desktop-verify-before-retry",
     source: "An unchanged screen can hide a delayed submission (#5495)",
     prompt:

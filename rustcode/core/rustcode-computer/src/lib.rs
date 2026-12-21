@@ -21,6 +21,7 @@ mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 pub mod open;
+mod region;
 #[cfg(windows)]
 mod win;
 
@@ -37,6 +38,13 @@ pub const MAX_ELEMENTS: usize = 1000;
 /// The longest side of a screenshot, in pixels, so it fits a model's image
 /// input.
 pub const MAX_SIDE: u32 = 1600;
+
+pub fn validate_region([x, y, w, h]: [u32; 4]) -> Result<(), String> {
+    if x >= 100 || y >= 100 || w == 0 || h == 0 || w > 100 - x || h > 100 - y {
+        return Err("region must be [left, top, width, height] in whole percentages inside the window with positive size".into());
+    }
+    Ok(())
+}
 
 /// The shortest longest side a capture is scaled to, so no request can shrink
 /// a screenshot past what a click can aim at.
@@ -101,6 +109,11 @@ pub enum Op {
     Windows,
     App {
         pid: i32,
+    },
+    ScreenshotRegion {
+        pid: i32,
+        window_id: u32,
+        region: [u32; 4],
     },
     Screenshot {
         pid: i32,
