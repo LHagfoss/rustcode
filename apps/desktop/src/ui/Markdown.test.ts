@@ -46,7 +46,7 @@ describe("blocks in a reply", () => {
 
 describe("the inline pills in a reply", () => {
   test("code sits on a quiet fill and a file reference is a plain link with its icon", () => {
-    expect(drawn("run `bun run check` now")).toContain("rounded-inline px-[0.35em] py-[0.1em]");
+    expect(drawn("run `bun run check` now")).toContain("rounded-inline px-[0.35em] py-[0.16em]");
     const ref = drawn("see `src/lib/keys.ts:12`");
     expect(ref).toContain('data-icon="FileText"');
     expect(ref).not.toContain("bg-accent");

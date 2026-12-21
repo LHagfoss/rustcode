@@ -63,7 +63,9 @@ export function SimulatorPanel() {
   };
   const showDevices = () => chooseSimulator(host, null);
   const axeInstall = machine?.status?.ios && !machine.status.axe ? machine.status.axeInstall : null;
-  const error = screen?.error ?? (device ? null : machine?.error);
+  const rawError = screen?.error ?? (device ? null : machine?.error);
+  const unsupported = rawError !== null && rawError !== undefined && /method not found/i.test(rawError);
+  const error = unsupported ? null : rawError;
 
   if (device?.booted) {
     return (

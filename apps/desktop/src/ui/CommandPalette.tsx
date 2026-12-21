@@ -711,7 +711,10 @@ export function CommandPalette() {
       }}
     >
       <Dialog.Portal>
-        <div data-state={open ? "open" : "closed"} className="rc-overlay rc-scrim fixed inset-0 z-40" />
+        <div
+          data-state={open ? "open" : "closed"}
+          className="rc-overlay rc-lightbox-scrim fixed inset-0 z-40"
+        />
         <Dialog.Content
           aria-describedby={undefined}
           aria-modal

@@ -266,7 +266,7 @@ export function ComposerDrawer({
   return (
     <div
       ref={drawerRef}
-      className="rc-composer-drawer rc-drawer-in absolute inset-x-2 bottom-[calc(100%-1rem)] z-0 flex max-h-64 flex-col gap-0.5 overflow-y-auto px-2 pt-2 pb-6"
+      className="rc-composer-drawer rc-drawer-in absolute inset-x-2 bottom-[calc(100%-1rem)] z-0 flex max-h-64 flex-col gap-0.5 overflow-y-auto px-2 pt-2 pb-5"
       role="listbox"
       aria-label={drawerLabel}
     >
@@ -291,7 +291,7 @@ export function ComposerDrawer({
             <div
               key={`h:${item.harness}`}
               role="presentation"
-              className="flex items-center gap-2 px-3 pt-1.5 pb-0.5 text-caption text-fg-muted"
+              className="flex items-center gap-2 px-3 pt-1.5 pb-1 text-caption text-fg-muted"
             >
               <span className="flex w-4 shrink-0 items-center justify-center">
                 <HarnessIcon id={item.harness} name={item.name} size={12} />

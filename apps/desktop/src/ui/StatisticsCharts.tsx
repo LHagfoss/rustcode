@@ -66,11 +66,13 @@ export function TrendPill({ trend, compare }: { trend: Trend; compare: string })
   }
   const up = trend.direction === "up";
   const Icon = up ? ArrowUp : ArrowDown;
+  const rounded = trend.percent === undefined ? undefined : Math.abs(Math.round(trend.percent));
+  const label = rounded === undefined ? "new" : rounded > 999 ? ">999%" : `${rounded}%`;
   return (
     <Tooltip label={trendSentence(trend, compare)}>
       <span className="inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full bg-fill px-1.5 font-medium text-caption text-fg-muted tabular">
         <Icon size={10} strokeWidth={2.5} aria-label={up ? "up" : "down"} />
-        {trend.percent === undefined ? "new" : `${Math.abs(Math.round(trend.percent))}%`}
+        {label}
       </span>
     </Tooltip>
   );

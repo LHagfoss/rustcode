@@ -292,18 +292,26 @@ export function App() {
   // The sidebar's Loop badges: which threads loops ran in (issue 3937).
   useLoopBadges(useApp((s) => sessionsListed(s.engine)));
   useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      void loadCommandPalette();
+    });
     const warm = () => {
       void import("./ui/IconMotion.css");
       void import("./ui/Transcript");
       void loadSettings();
-      void loadCommandPalette();
     };
     if (typeof requestIdleCallback === "function") {
       const id = requestIdleCallback(warm, { timeout: 1500 });
-      return () => cancelIdleCallback(id);
+      return () => {
+        cancelAnimationFrame(raf);
+        cancelIdleCallback(id);
+      };
     }
     const timer = window.setTimeout(warm, 1500);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
   }, []);
   const sidebarWidth = useSidebarWidth();
   const settings = useApp((s) => s.settings !== null);

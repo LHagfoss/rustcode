@@ -12,7 +12,7 @@ export const TOAST_POSITIONS: readonly { id: ToastPosition; label: string }[] = 
   { id: "top-center", label: "Top center" },
 ];
 
-export const DEFAULT_TOAST_POSITION: ToastPosition = "top-center";
+export const DEFAULT_TOAST_POSITION: ToastPosition = "bottom-right";
 
 /** A stored position, read leniently: anything unknown is the default. */
 export function toastPosition(raw: unknown): ToastPosition {
