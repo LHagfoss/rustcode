@@ -182,8 +182,8 @@ Sliders and segmented controls use a white thumb with a hairline ring
 and `shadow-knob`. Switches use a foreground thumb on a muted track when
 off and a background thumb on a foreground track when on.
 
-Every knob is 24 px, except a switch's: a 16×16 px circle inset 2 px inside a
-36×20 px track (the track shows around it), travelling 0 → 16 px, and both the
+Every knob is 24 px, except a switch's: a 24×16 px pill inset 2 px inside a
+44×20 px track (the track shows around it), travelling 0 → 16 px, and both the
 knob and the track's fill answer a toggle over 200 ms. The button's own box is
 the track's 20 px, so a switch in a Settings row does not make the row taller
 than its neighbours.
@@ -733,8 +733,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   (the usage card's Before / After) passes `fill` to `Segments`, and the
   segments share the width equally.
 - **Switch:** the track is 44×20 px (`bg-accent` on, `bg-fill-strong` off)
-  and its thumb a 28×20 px white pill knob (`bg-knob shadow-knob`), as tall as
-  the track and sliding from x=0 to x=16 over 200 ms.
+  and its thumb a 24×16 px white pill knob (`bg-knob shadow-knob`), inset 2 px
+  and sliding 16 px over 200 ms.
 - **Slider:** `Slider` (settingsKit) for a whole number in a short range, such
   as the delegates one thread may run at once: the native range (so arrows, Home
   and End work), a thin track filled with accent up to the white thumb, the value vertically centred beside it and the minimum and maximum flanking the rail.
