@@ -1318,7 +1318,10 @@ export function Sidebar() {
                                   if (p.key === "unassigned" || p.key === "loose-pinned") {
                                     return (
                                       <LooseThreads
-                                        mixed={byProject && p.key === "unassigned"}
+                                        mixed={
+                                          p.items.length > 0 &&
+                                          (index > 0 || (byProject && p.key === "unassigned"))
+                                        }
                                         key={p.runKey ?? p.key}
                                         id={p.key}
                                       >
@@ -1383,7 +1386,7 @@ export function Sidebar() {
                                         }
                                         dragging={projectDrag.draggedId === p.key}
                                       />
-                                      <Fold open={projectOpen} className="pt-1">
+                                      <Fold open={projectOpen} className="pt-1 pl-5">
                                         {rows(p.items, { inProject: !manual })}
                                       </Fold>
                                     </div>

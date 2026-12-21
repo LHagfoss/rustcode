@@ -503,7 +503,7 @@ export const ThreadRow = memo(function ThreadRow({
           className={cx(
             "group relative [contain:layout_style]",
             SIDEBAR_ROW_RADIUS,
-            dragging ? "z-20 cursor-grabbing bg-fill-subtle ring-1 ring-inset ring-border" : "rc-glass-faint",
+            dragging && "z-20 cursor-grabbing bg-fill-subtle ring-1 ring-inset ring-border",
             justBack && "rc-wake",
           )}
         >
@@ -695,10 +695,7 @@ export const PendingRow = memo(function PendingRow({
     </span>
   ) : undefined;
   return (
-    <div
-      className={cx("rc-glass-faint group relative [contain:layout_style]", SIDEBAR_ROW_RADIUS)}
-      data-glide-row
-    >
+    <div className={cx("group relative [contain:layout_style]", SIDEBAR_ROW_RADIUS)} data-glide-row>
       <Tooltip label={failure ? `${pending.title} · ${failure.text}` : pending.title}>
         <button
           type="button"

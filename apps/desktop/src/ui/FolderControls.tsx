@@ -115,7 +115,11 @@ export function LooseThreads({
       data-drop-label="Loose"
       className="min-h-8 rounded-lg data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40"
     >
-      {mixed && <div className="mt-3 mb-1 px-2 font-medium text-caption text-fg-faint">Loose threads</div>}
+      {mixed && (
+        <div className="mt-2 mb-1 border-border border-t px-2 pt-2 font-medium text-caption text-fg-muted">
+          Loose threads
+        </div>
+      )}
       {children}
     </div>
   );
