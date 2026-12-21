@@ -199,18 +199,13 @@ export function ThreadDropActions({
         <div
           ref={preview}
           aria-hidden
-          className="elevated pointer-events-none fixed left-0 top-0 z-50 max-w-52 truncate rounded-md px-3 py-2 text-caption font-medium text-fg"
+          className="elevated pointer-events-none fixed left-0 top-0 z-50 max-w-52 rounded-md px-3 py-2 text-caption font-medium text-fg"
         >
-          {title || "New thread"}
+          <div className="truncate">{title || "New thread"}</div>
+          <div data-drop-badge className="truncate text-accent" />
         </div>,
         document.body,
       )}
-      <div
-        hidden
-        aria-hidden
-        data-drop-badge
-        className="pointer-events-none absolute z-40 rounded-full bg-knob px-2 py-0.5 font-semibold text-caption text-knob-fg shadow-knob"
-      />
     </>
   );
 }
@@ -230,19 +225,19 @@ export function DropPreview() {
 
 export function BottomDropActions({ home }: { home?: string }) {
   const tile =
-    "pointer-events-none flex h-full flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-fill-subtle text-callout font-medium text-fg-muted group-data-[drop-into]:border-current group-data-[drop-into]:bg-current/10 motion-safe:transition-transform motion-safe:group-data-[drop-into]:-translate-y-1";
+    "pointer-events-none flex h-14 items-center justify-center gap-2 rounded-xl border border-border bg-surface shadow-1 text-callout font-medium text-fg-muted group-data-[drop-into]:border-current group-data-[drop-into]:bg-[color-mix(in_srgb,currentColor_10%,var(--color-surface))] motion-safe:transition-transform motion-safe:group-data-[drop-into]:-translate-y-1";
   return (
-    <div data-bottom-actions className="relative z-30 flex h-26 shrink-0">
+    <div data-bottom-actions className="absolute inset-x-0 -top-18 bottom-0 z-30 flex">
       {home !== "snoozed" && (
         <div data-project-id="drop-snooze" className="group flex-1 p-2 pr-1">
           <div className={`${tile} group-data-[drop-into]:text-(--rc-chart-violet)`}>
-            <AlarmClock size={24} /> Snooze
+            <AlarmClock size={18} /> Snooze
           </div>
         </div>
       )}
       <div data-project-id="drop-settled" className="group flex-1 p-2 not-only:pl-1">
         <div className={`${tile} group-data-[drop-into]:text-success`}>
-          <CircleCheck size={24} /> Settle
+          <CircleCheck size={18} /> Settle
         </div>
       </div>
     </div>

@@ -97,7 +97,7 @@ export function useThreadDrag({
   /** The section's new order: `id` dropped at `index` of the rows drawn there. */
   drop: (home: DragHome, id: string, index: number) => void;
 }) {
-  const preview = useRef<HTMLDivElement>(null);
+  const ghostRef = useRef<HTMLDivElement>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const press = useRef<Press | null>(null);
   const swallowTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -219,30 +219,11 @@ export function useThreadDrag({
       const listEl = opts.current.list.current;
       const panel = listEl?.parentElement;
       const preview = panel?.querySelector<HTMLElement>("[data-drop-preview]");
-      const badge = panel?.querySelector<HTMLElement>("[data-drop-badge]");
+      const badge = ghostRef.current?.querySelector<HTMLElement>("[data-drop-badge]");
+      const label = action ? undefined : zone?.dataset.dropLabel;
+      if (badge) badge.textContent = label ? `→ ${label}` : "";
       p.slot = 0;
-      if (!zone) {
-        p.el.style.opacity = "";
-        if (preview) preview.hidden = true;
-        if (badge) badge.hidden = true;
-        return;
-      }
-      p.el.style.opacity = space ? "0.75" : action ? "0.3" : "";
-      if (panel && badge) {
-        const label = action ? undefined : zone.dataset.dropLabel;
-        if (label) {
-          const parent = panel.getBoundingClientRect();
-          const top = Math.max(8, Math.min(parent.height - 28, p.lastY - parent.top - 32));
-          const right = Math.max(8, Math.min(parent.width - 80, parent.right - p.lastX));
-          badge.textContent = `→ ${label}`;
-          badge.style.top = `${Math.round(top)}px`;
-          badge.style.right = `${Math.round(right)}px`;
-          badge.hidden = false;
-        } else {
-          badge.hidden = true;
-        }
-      }
-      if (action || space) {
+      if (!zone || action || space) {
         if (preview) preview.hidden = true;
         return;
       }
@@ -283,7 +264,8 @@ export function useThreadDrag({
     /** Carry the row with the pointer, the list's scroll since the press included. */
     const follow = (p: Press) => {
       const zone = zoneAt(p);
-      const ghost = preview.current;
+      aim(p, zone);
+      const ghost = ghostRef.current;
       if (ghost) {
         const x = Math.min(p.lastX + 16, window.innerWidth - ghost.offsetWidth - 8);
         const bottom = zone?.closest("[data-bottom-actions]")?.getBoundingClientRect().top;
@@ -294,14 +276,11 @@ export function useThreadDrag({
               ? p.lastY - ghost.offsetHeight - 16
               : p.lastY + 16;
         ghost.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-        aim(p, zone);
         return;
       }
       const scrolled = (opts.current.list.current?.scrollTop ?? p.scroll0) - p.scroll0;
-      const dx = !p.reduced && zone ? Math.max(-12, Math.min(12, (p.lastX - p.drag.x) * 0.25)) : 0;
       const dy = p.lastY - p.drag.y + scrolled;
-      p.el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
-      aim(p, zone);
+      p.el.style.transform = `translate3d(0, ${dy}px, 0)`;
     };
 
     /** Near the list's top or bottom edge, scroll it a step a frame, faster the closer it is. */
@@ -312,7 +291,9 @@ export function useThreadDrag({
       const box = listEl.getBoundingClientRect();
       if (p.lastX < box.left || p.lastX > box.right) return;
       const above = box.top + EDGE - p.lastY;
-      const below = p.lastY - (box.bottom - EDGE);
+      const spacer = listEl.querySelector<HTMLElement>("[data-drop-spacer]");
+      const bottom = box.bottom - (spacer?.offsetHeight ?? 0);
+      const below = p.lastY - (bottom - EDGE);
       const step =
         above > 0
           ? -Math.ceil((Math.min(above, EDGE) / EDGE) * MAX_SCROLL_STEP)
@@ -339,9 +320,7 @@ export function useThreadDrag({
       style.zIndex = "20";
       style.willChange = "transform";
       p.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      style.transition = p.reduced
-        ? "none"
-        : "rotate 120ms ease-out, scale 120ms ease-out, opacity 100ms ease-out";
+      style.transition = p.reduced ? "none" : "rotate 120ms ease-out, scale 120ms ease-out";
       if (!p.reduced) style.scale = "1.015";
       if (opts.current.rowAttribute === "data-project-id") {
         flushSync(() => setDraggedId(p.id));
@@ -381,7 +360,6 @@ export function useThreadDrag({
       style.rotate = "";
       style.scale = "";
       style.transform = "";
-      style.opacity = "";
       style.zIndex = "";
       style.willChange = "";
       style.transition = "";
@@ -412,6 +390,11 @@ export function useThreadDrag({
     const onUp = (e: PointerEvent) => {
       const p = press.current;
       if (!p || e.pointerId !== p.pointerId) return;
+      if (ghostRef.current && (p.lastX !== e.clientX || p.lastY !== e.clientY)) {
+        p.lastX = e.clientX;
+        p.lastY = e.clientY;
+        aim(p, zoneAt(p));
+      }
       const index = p.index;
       const zone = p.zone?.getAttribute(DROP_ZONE_ATTR);
       const slot = p.slot ?? 0;
@@ -496,5 +479,5 @@ export function useThreadDrag({
     [controller],
   );
 
-  return { start: controller.start, preview, draggedId };
+  return { start: controller.start, preview: ghostRef, draggedId };
 }
