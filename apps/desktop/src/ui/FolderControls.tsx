@@ -191,17 +191,22 @@ export function ThreadDropActions({ home }: { home?: string }) {
       <div
         hidden
         aria-hidden
-        data-drop-preview
-        className="pointer-events-none absolute z-20 h-0.5 -translate-y-1/2 rounded-full bg-accent"
-      >
-        <span className="absolute -left-1 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-accent" />
-      </div>
-      <div
-        hidden
-        aria-hidden
         data-drop-badge
         className="pointer-events-none absolute z-40 rounded-full bg-knob px-2 py-0.5 font-semibold text-caption text-knob-fg shadow-knob"
       />
     </>
+  );
+}
+
+export function DropPreview() {
+  return (
+    <div
+      hidden
+      aria-hidden
+      data-drop-preview
+      className="pointer-events-none absolute z-20 h-0.5 -translate-y-1/2 rounded-full bg-accent"
+    >
+      <span className="absolute -left-1 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-accent" />
+    </div>
   );
 }

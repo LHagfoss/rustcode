@@ -108,6 +108,7 @@ import { useWaitingMap } from "../state/waiting";
 import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
 import {
+  DropPreview,
   FolderControls,
   GroupDialog,
   LooseDropSpace,
@@ -1242,6 +1243,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
               </div>
             )}
             <GroupDialog />
+            <DropPreview />
             {drag.draggedId && <ThreadDropActions home={dragHome} />}
             <nav
               ref={list}
@@ -1332,6 +1334,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                       </LooseThreads>
                                     );
                                   }
+                                  const dragging = projectDrag.draggedId === p.key;
                                   const projectOpen = isOpen(`project:${p.key}`);
                                   const manual = !isProjectKey(p.key);
                                   const onNew = manual
@@ -1346,6 +1349,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                       data-drop-label={p.label}
                                       className={cx(
                                         !manual && "mb-3",
+                                        dragging && "bg-surface shadow-knob ring-1 ring-border",
                                         "relative rounded-lg last:mb-0 data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40",
                                       )}
                                     >
@@ -1376,7 +1380,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                                 ? "finished"
                                                 : undefined
                                         }
-                                        open={projectOpen}
+                                        open={projectOpen && !dragging}
                                         containsCurrent={
                                           !pageOpen &&
                                           p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
@@ -1387,9 +1391,9 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                         onHide={
                                           manual ? undefined : (hide) => hideFolderHere(p.key, p.label, hide)
                                         }
-                                        dragging={projectDrag.draggedId === p.key}
+                                        dragging={dragging}
                                       />
-                                      <Fold open={projectOpen} className="pt-1">
+                                      <Fold open={projectOpen} className={dragging ? "hidden" : "pt-1"}>
                                         {rows(p.items, { inProject: !manual })}
                                       </Fold>
                                     </div>
