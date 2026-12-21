@@ -29,20 +29,20 @@ export function WhatsNewCard({ release }: { release: WhatsNew }) {
     >
       <button
         type="button"
-        className="flex w-full cursor-pointer flex-col gap-1 rounded-2xl p-3 text-left"
+        className="flex w-full cursor-pointer flex-col gap-2 rounded-2xl p-4 text-left"
         onClick={openReleasePanel}
       >
-        <span className="pr-5 font-medium text-callout">What's new in {release.version}</span>
-        <span className="line-clamp-2 text-caption text-fg-muted">{changeSummary(release.notes)}</span>
-        <span className="mt-1 text-caption">View changes　→</span>
+        <span className="pr-5 font-medium text-title3">What's new in {release.version}</span>
+        <span className="line-clamp-2 text-callout text-fg-muted">{changeSummary(release.notes)}</span>
+        <span className="mt-1 text-callout">View changes　→</span>
       </button>
       <button
         type="button"
         aria-label="Dismiss What's New"
-        className="absolute top-2 right-2 flex size-6 cursor-pointer items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+        className="absolute top-3 right-3 flex size-7 cursor-pointer items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
         onClick={closeWhatsNew}
       >
-        <X size={12} />
+        <X size={14} />
       </button>
     </section>
   );
