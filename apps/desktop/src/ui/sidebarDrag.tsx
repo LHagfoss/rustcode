@@ -13,6 +13,7 @@
 
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { insertIndex } from "../state/headerButtons";
 import { advanceDrag, type DragPhase, startDrag, swallowsClick } from "../state/sidebarOrder";
 
@@ -143,6 +144,13 @@ export function useThreadDrag({
       );
     };
 
+    const showPreview = (preview: HTMLElement, bounds: DOMRect, parent: DOMRect, edge: number) => {
+      preview.style.left = `${bounds.left - parent.left + 8}px`;
+      preview.style.right = `${parent.right - bounds.right + 8}px`;
+      preview.style.top = `${edge - parent.top}px`;
+      preview.hidden = false;
+    };
+
     /** The other rows of the section as the pointer sees them, in the list's scrolling coordinates. */
     const othersOf = (p: Press, listEl: HTMLElement) => {
       const box = listEl.getBoundingClientRect();
@@ -167,6 +175,17 @@ export function useThreadDrag({
       p.others ??= othersOf(p, listEl);
       const y = clientY - listEl.getBoundingClientRect().top + listEl.scrollTop;
       const index = insertIndex(p.others, y);
+      if (opts.current.rowAttribute === "data-project-id" && index !== p.from) {
+        const panel = listEl.parentElement;
+        const preview = panel?.querySelector<HTMLElement>("[data-drop-preview]");
+        const down = index > p.from;
+        const row = p.others[down ? index - 1 : index];
+        if (row && panel && preview) {
+          const edge = row.top + (down ? row.height - p.room : 0);
+          const bounds = listEl.getBoundingClientRect();
+          showPreview(preview, bounds, panel.getBoundingClientRect(), bounds.top + edge - listEl.scrollTop);
+        }
+      }
       if (index === p.index) return;
       p.index = index;
       p.others.forEach((row, k) => {
@@ -241,10 +260,7 @@ export function useThreadDrag({
       }
       const bounds = zone.getBoundingClientRect();
       const parent = panel.getBoundingClientRect();
-      preview.style.left = `${bounds.left - parent.left + 8}px`;
-      preview.style.right = `${parent.right - bounds.right + 8}px`;
-      preview.style.top = `${edge - parent.top}px`;
-      preview.hidden = false;
+      showPreview(preview, bounds, parent, edge);
     };
 
     /** Over another project the rows close up again: the drop moves, it does not arrange. */
@@ -313,7 +329,10 @@ export function useThreadDrag({
         ? "none"
         : "rotate 120ms ease-out, scale 120ms ease-out, opacity 100ms ease-out";
       if (!p.reduced) style.scale = "1.015";
-      setDraggedId(p.id);
+      if (opts.current.rowAttribute === "data-project-id") {
+        flushSync(() => setDraggedId(p.id));
+        p.room = p.el.offsetHeight;
+      } else setDraggedId(p.id);
       document.body.style.userSelect = "none";
       window.getSelection()?.removeAllRanges();
     };
