@@ -499,7 +499,7 @@ export function Row({
       )}
       <div
         className={cx(
-          "flex min-h-12 gap-y-2",
+          "flex min-h-14 gap-y-2",
           stacked ? "flex-col" : "flex-wrap items-center gap-x-6",
           rowInset,
         )}

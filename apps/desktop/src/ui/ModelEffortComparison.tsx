@@ -132,7 +132,7 @@ export function ModelEffortComparison({
             onChange={setView}
           />
 
-          <DropdownMenu.Root>
+          <DropdownMenu.Root modal={false}>
             <DropdownMenu.Trigger asChild>
               <Action
                 size="sm"

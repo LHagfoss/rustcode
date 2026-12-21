@@ -116,7 +116,7 @@ export function SidebarSearch({
           </button>
         )}
         {!query && history.length > 0 && (
-          <DropdownMenu.Root>
+          <DropdownMenu.Root modal={false}>
             <DropdownMenu.Trigger asChild>
               <button
                 type="button"
