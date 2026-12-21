@@ -157,7 +157,7 @@ test("groups selected threads, inserts at the drop position and moves the group 
   await expect(third).toBeVisible();
 });
 
-test("floating drop actions reach the bottom edge without moving the list or Settings", async ({ page }) => {
+test("thread actions share the top row without moving the list or Settings", async ({ page }) => {
   const row = page.getByRole("button", { name: /^Give the settings panel a search field/ });
   const settings = page.getByRole("button", { name: "Settings", exact: true });
   const list = page.getByRole("navigation", { name: "Thread list" });
@@ -167,14 +167,16 @@ test("floating drop actions reach the bottom edge without moving the list or Set
   for (const action of ["snooze", "settled"]) {
     await row.hover();
     await page.mouse.down();
-    const x = bounds.x + bounds.width * (action === "snooze" ? 0.25 : 0.75);
-    await page.mouse.move(x, page.viewportSize()!.height - 1);
-    await expect(page.locator(`[data-project-id="drop-${action}"]`)).toHaveAttribute("data-drop-into", "");
-    const tray = page.locator("body > [data-bottom-actions]");
-    const box = (await tray.boundingBox())!;
-    expect(box.y + box.height).toBe(page.viewportSize()!.height);
-    expect(box.width).toBe(bounds.width);
-    expect(box.height).toBeGreaterThan(100);
+    await page.mouse.move(bounds.x + bounds.width / 2, page.viewportSize()!.height - 1);
+    const target = page.locator(`[data-project-id="drop-${action}"]`);
+    await expect(target).toBeVisible();
+    await expect(target).not.toHaveAttribute("data-drop-into", "");
+    const pin = (await page.locator('[data-project-id="drop-pin"]').boundingBox())!;
+    const box = (await target.boundingBox())!;
+    expect(box.y).toBe(pin.y);
+    expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(target).toHaveAttribute("data-drop-into", "");
     expect(await settings.boundingBox()).toEqual(footer);
     expect(await list.boundingBox()).toEqual(bounds);
     await page.mouse.up();
