@@ -53,7 +53,8 @@ test("quotes reply text after typing in sidebar search", async ({ page }) => {
 test("finds a thread with the command palette", async ({ page }) => {
   await page.keyboard.press("Meta+k");
   const search = page.getByLabel("Search threads and actions");
-  await search.fill("pricing");
+  await page.keyboard.type("pricign");
+  await expect(search).toHaveValue("pricign");
   const palette = page.getByRole("dialog");
   await expect(palette.getByText("Tidy the pricing page copy")).toBeVisible();
   await expect(palette.getByText("Bump the bun lockfile")).toHaveCount(0);

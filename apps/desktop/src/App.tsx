@@ -26,6 +26,7 @@ import {
   dismissToast,
   openSettings,
   setOnboarding,
+  setSwitcher,
   setView,
   shortcutFor,
   toast,
@@ -380,11 +381,7 @@ export function App() {
           <ReleasePanel release={release} overlay />
         </Suspense>
       )}
-      {switcherOpen && (
-        <Suspense fallback={null}>
-          <CommandPalette />
-        </Suspense>
-      )}
+      {switcherOpen && <PaletteLoader />}
       <Suspense fallback={null}>{onboarding && <Onboarding onClose={() => setOnboarding(false)} />}</Suspense>
       <ConfirmDialog />
       <GrantDialog />
@@ -399,5 +396,29 @@ export function App() {
       <OutsideApprovalsHost />
       <Lightbox />
     </Tooltip.Provider>
+  );
+}
+
+function PaletteLoader() {
+  const [query, setQuery] = useState("");
+  return (
+    <Suspense
+      fallback={
+        <input
+          autoFocus
+          aria-label="Search threads and actions"
+          placeholder="Search threads, projects, and commands…"
+          className="fixed top-1/2 left-1/2 z-50 w-[min(640px,90vw)] -translate-x-1/2 -translate-y-1/2 rounded-xl bg-surface p-4 text-body elevated"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setSwitcher(false);
+            if (e.key === "Tab") e.preventDefault();
+          }}
+        />
+      }
+    >
+      <CommandPalette initialQuery={query} />
+    </Suspense>
   );
 }

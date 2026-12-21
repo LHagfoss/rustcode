@@ -11,6 +11,7 @@ import {
   beginContentSearch,
   EMPTY_CONTENT_SEARCH,
   finishContentSearch,
+  fuzzyTitle,
   matches,
   modelSublistItems,
   ranked,
@@ -386,4 +387,12 @@ describe("palette async search stability and sub-lists", () => {
     expect(sub.items.find((m) => m.id === "sonnet")?.active).toBe(true);
     expect(actions().find((a) => a.id === "switch-model")?.submenu).toBe("models");
   });
+});
+
+test("palette tolerates abbreviations and typos without guessing PR numbers", () => {
+  for (const q of ["stngs", "setitngs", "settngs", "setttings", "settimgs"]) {
+    expect(fuzzyTitle("Open settings", q)).toBe(true);
+  }
+  expect(fuzzyTitle("New project window", "npw")).toBe(true);
+  expect(fuzzyTitle("PR #1234", "#1324")).toBe(false);
 });
