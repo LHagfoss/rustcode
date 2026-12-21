@@ -49,7 +49,6 @@ import {
   isShelf,
   keepListed,
   listedPicks,
-  listSpread,
   nextRow,
   type OrderKey,
   type OrderRow,
@@ -429,7 +428,6 @@ export function Sidebar() {
   const unavailable = !!machineError || machines.some((m) => listFailed[m.id] || m.state !== "connected");
   const search = useSidebarSearch(filtered);
   const searched = search.results;
-  const spread = useMemo(() => listSpread(filtered), [filtered]);
   const filteredIds = useMemo(() => filtered.map((s) => s.id), [filtered]);
   const waitingMap = useWaitingMap(filteredIds);
 
@@ -1128,7 +1126,6 @@ export function Sidebar() {
       depth={place.depth}
       parent={place.parent}
       dim={place.shelved}
-      oneMachine={spread.oneMachine}
     />
   );
   const hasRowsUnder = (id: string) => !search.results && branchesUnder(id).rows.length > 0;
@@ -1143,7 +1140,6 @@ export function Sidebar() {
               navActive={s.id === currentId}
               compact={compact}
               variant={rowVariant({ nested: false, inProject: false, ...place, compact })}
-              oneMachine={spread.oneMachine}
             />
           ) : (
             rowFor(s, { ...place, parent: hasRowsUnder(s.id) })

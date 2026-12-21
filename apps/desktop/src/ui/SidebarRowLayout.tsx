@@ -206,7 +206,7 @@ export function RowMachine({ hostId, unsynced }: { hostId?: string; unsynced?: b
     ? machineGlyph(host)
     : (local.icon ?? platformIcon(platform === "mac" ? "macos" : platform));
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
+    <span className="flex min-w-18 items-center gap-1.5">
       <DeviceGlyphIcon glyph={glyph} tint={host ? machineTint(host) : local.tint} size={14} />
       <span className="min-w-0 truncate">{name}</span>
       {unsynced && <CloudUpload size={12} className="shrink-0" aria-label="Waiting to sync" />}
