@@ -187,15 +187,14 @@ describe("theme contrast and token invariants", () => {
     }
   });
 
-  test("faint text clears contrast floors on bg and sidebar", () => {
+  test("faint text meets WCAG AA on primary reading surfaces", () => {
     for (const theme of themes) {
-      const floor = theme.mode === "dark" ? 3.0 : 2.6;
-      for (const surface of ["bg", "sidebar"] as const) {
+      for (const surface of ["bg", "sidebar", "surface", "surface_2"] as const) {
         const ratio = contrastRatio(theme.tokens.text_faint, theme.tokens[surface], theme.tokens.bg);
         expect(
           ratio,
           `${theme.label} text_faint on ${surface} (${ratio.toFixed(2)}:1)`,
-        ).toBeGreaterThanOrEqual(floor);
+        ).toBeGreaterThanOrEqual(4.5);
       }
     }
   });

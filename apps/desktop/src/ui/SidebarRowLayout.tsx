@@ -299,7 +299,7 @@ export function RowLayout({
           </span>
         </span>
         {detailed && (
-          <span className="mt-0.5 flex h-4 min-w-0 items-center gap-1.5 text-caption text-fg-muted">
+          <span className="mt-0.5 flex h-4 min-w-0 items-center gap-1.5 text-sub leading-4 text-fg-muted">
             {variant === "card" && <span className="min-w-0 max-w-[40%] truncate">{project}</span>}
             {variant === "card" && meta && <span aria-hidden>·</span>}
             {meta}

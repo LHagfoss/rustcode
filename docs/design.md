@@ -386,21 +386,18 @@ its lane and re-centres in the room that is left (Right panel below).
 Inter (bundled, `@fontsource-variable/inter`, the same face on every OS) /
 SF Mono. Settings › Appearance › Font picks Inter, System (the platform's own
 face, below) or Rounded (SF Pro Rounded on Mac, Nunito on Linux). Settings › Appearance › Text size
-picks Default (the original compact scale in `@theme`), Large
-(one more point for the reading sizes, captions unchanged) or
-Larger (one more again, captions too); `:root[data-text-size]` swaps the
-`--text-*` variables, so every `text-*` class follows. Sizes below are Default /
-Large / Larger. Replies read at `text-body` on a 1.625 line height
-(`leading-relaxed`, set on the reply's own scope so the app's rows keep
-theirs), in `fg` at 90%, with headings at 20/18/16/14 (`h1`–`h4`) in
-semibold:
+picks Default, Large or Larger. Each step adds one pixel to reading and caption sizes.
+On macOS the webview uses native smoothing and text rendering. Inter uses 580 for semibold.
+Sizes below are Default / Large / Larger. Sent messages and replies share
+`text-reading` and the chat line height. Replies use the primary foreground.
 
 | Class | Size / line (Default · Large · Larger) | Use |
 |---|---|---|
-| `text-caption` | 11/14 · 11/14 · 12/15 | Metadata, badges |
+| `text-caption` | 11/14 · 12/15 · 13/16 | Metadata, badges |
 | `text-sub` | 12/15 · 13/16 · 14/17 | Sidebar secondary lines, section headers |
 | `text-callout` | 13/17 · 14/18 · 15/19 | Controls, chips, secondary copy |
 | `text-body` | 14/19 · 15/20 · 16/21 | Body, rows, tool rows |
+| `text-reading` | 15/24 · 16/25 · 17/26 | Conversation prose |
 | `text-title3` | 16/21 · 17/22 · 18/23 | Card titles |
 | `text-title2` | 18/23 · 19/24 · 20/25 | Onboarding, a document's headings |
 | `text-title` | 23/29 · 24/30 · 25/31 | Empty-state heading |

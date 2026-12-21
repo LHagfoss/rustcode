@@ -880,7 +880,7 @@ export function CommandPalette() {
                                   <span className="block truncate text-callout leading-5 text-fg">
                                     {highlight(r.title, q)}
                                   </span>
-                                  <span className="block truncate text-caption leading-4 text-fg-muted">
+                                  <span className="block truncate text-sub leading-4 text-fg-muted">
                                     {r.detail}
                                   </span>
                                 </span>
@@ -913,7 +913,7 @@ export function CommandPalette() {
                                 <span className="relative z-10 min-w-0 flex-1 truncate text-callout leading-5 text-fg">
                                   {highlight(r.theme.label, q)}
                                 </span>
-                                <span className="relative z-10 shrink-0 text-caption leading-5 text-fg-faint">
+                                <span className="relative z-10 shrink-0 text-sub leading-5 text-fg-muted">
                                   {r.theme.source === "system"
                                     ? "Match system"
                                     : r.theme.source === "user" || r.theme.source === "project"
@@ -960,13 +960,13 @@ export function CommandPalette() {
                                   {r.action.id === "machines" && machinesStatus}
                                   {r.action.id === "loops" && <LoopsNavStatus />}
                                   {r.action.group && !r.action.submenu && r.action.detail && (
-                                    <span className="shrink-0 truncate text-caption leading-5 text-fg-faint">
+                                    <span className="shrink-0 truncate text-sub leading-5 text-fg-muted">
                                       {r.action.detail}
                                     </span>
                                   )}
                                 </span>
                                 {r.action.disabled ? (
-                                  <span className="relative z-10 shrink-0 truncate text-caption leading-5 text-fg-faint">
+                                  <span className="relative z-10 shrink-0 truncate text-sub leading-5 text-fg-muted">
                                     {r.action.disabled}
                                   </span>
                                 ) : r.action.submenu ? (

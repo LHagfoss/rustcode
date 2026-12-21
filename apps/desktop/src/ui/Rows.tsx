@@ -233,7 +233,7 @@ export const UserRow = memo(function UserRow({
         className={cx(
           // A card a step off the pane, not a fill that moves with the text colour. Messages sent
           // one after another soften the corners they share, so they read as one run.
-          "relative max-w-full selectable rounded-block bg-message px-4 py-3 leading-chat shadow-1",
+          "relative max-w-full selectable rounded-block bg-message px-4 py-3 text-reading shadow-1",
           // A message after another softens its top-right corner; one before another softens its bottom-right.
           after && "rounded-tr-md",
           before && "rounded-br-md",
@@ -556,7 +556,7 @@ function TextBox({
         <span className="font-semibold text-caption text-fg-muted">{label}</span>
         {text.trim() && <CopyButton text={text} iconOnly label={`Copy ${label.toLowerCase()}`} />}
       </div>
-      <pre className="selectable m-0 max-h-[420px] overflow-auto rounded-lg border border-border bg-code-bg px-4 py-3 font-mono text-caption leading-[18px] whitespace-pre-wrap break-all">
+      <pre className="selectable m-0 max-h-[420px] overflow-auto rounded-lg border border-border bg-code-bg px-4 py-3 font-mono text-sub leading-[18px] whitespace-pre-wrap break-all">
         {styled ? <StyledLines lines={shown as AnsiLine[]} /> : (shown as string[]).join("\n")}
       </pre>
       {folds && (
@@ -598,7 +598,7 @@ function ArgRows({ rows }: { rows: ArgRow[] }) {
   return (
     <div>
       <span className="mb-1 block font-semibold text-caption text-fg-muted">Arguments</span>
-      <dl className="m-0 flex flex-col gap-1 rounded-lg border border-border bg-code-bg px-4 py-3 text-caption">
+      <dl className="m-0 flex flex-col gap-1 rounded-lg border border-border bg-code-bg px-4 py-3 text-sub">
         {rows.map((row) => (
           <div
             key={row.key}
