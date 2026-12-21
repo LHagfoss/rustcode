@@ -261,7 +261,6 @@ export const ThreadRow = memo(function ThreadRow({
   depth = 0,
   parent,
   dim,
-  oneMachine,
 }: {
   session: SessionSummary;
   selected: boolean;
@@ -303,8 +302,6 @@ export const ThreadRow = memo(function ThreadRow({
   parent?: boolean;
   /** A row of the Snoozed or Settled shelf: quiet until hovered. */
   dim?: boolean;
-  /** When a branch is present, omit the machine shared by every row. */
-  oneMachine?: boolean;
 }) {
   const host = useMachines((s) => s.machines.find((m) => m.id === session.host));
   const machine = host ? machineName(host) : undefined;
@@ -424,9 +421,7 @@ export const ThreadRow = memo(function ThreadRow({
     </>
   );
   const meta =
-    unsynced || (!oneMachine && !!session.host && variant !== "outline") ? (
-      <RowMachine hostId={session.host} unsynced={unsynced} />
-    ) : undefined;
+    unsynced || variant !== "outline" ? <RowMachine hostId={session.host} unsynced={unsynced} /> : undefined;
   const worktreeLabel = worktree?.branch ? (
     <span className="flex min-w-0 items-center gap-1">
       <GitBranch size={12} className="shrink-0" />
@@ -659,7 +654,6 @@ export const PendingRow = memo(function PendingRow({
   navActive,
   compact,
   variant,
-  oneMachine,
 }: {
   pending: PendingSetup;
   selected: boolean;
@@ -667,8 +661,6 @@ export const PendingRow = memo(function PendingRow({
   /** The sidebar's compact density: the first line alone. */
   compact?: boolean;
   variant: RowVariant;
-  /** Every listed thread runs on one machine: the detailed row does not name it. */
-  oneMachine?: boolean;
 }) {
   const harnesses = useApp((s) => harnessesOn(s, pending.host) ?? s.harnesses);
   const { harness, harnessName, model } = rowModelInfo(harnesses, pending.harness, pending.model);
@@ -686,14 +678,16 @@ export const PendingRow = memo(function PendingRow({
   const status = pendingRowStatus(pending);
   const meta = failure ? (
     <span className="min-w-0 truncate">{failure.text}</span>
-  ) : !oneMachine && variant !== "outline" ? (
+  ) : variant !== "outline" ? (
     <RowMachine hostId={pending.host} />
-  ) : pending.worktree?.branch && variant === "folder" ? (
-    <span className="flex min-w-0 items-center gap-1">
-      <GitBranch size={12} className="shrink-0" />
-      <span className="min-w-0 truncate">{pending.worktree.branch}</span>
-    </span>
   ) : undefined;
+  const branch =
+    !failure && pending.worktree?.branch && variant === "folder" ? (
+      <span className="flex min-w-0 items-center gap-1">
+        <GitBranch size={12} className="shrink-0" />
+        <span className="min-w-0 truncate">{pending.worktree.branch}</span>
+      </span>
+    ) : undefined;
   return (
     <div className={cx("group relative [contain:layout_style]", SIDEBAR_ROW_RADIUS)} data-glide-row>
       <Tooltip label={failure ? `${pending.title} · ${failure.text}` : pending.title}>
@@ -726,6 +720,7 @@ export const PendingRow = memo(function PendingRow({
                   <RowStatusLabel status={status} startedAt={pending.startedAt} />
                 )
               }
+              branch={branch}
               meta={meta}
             />
           </span>

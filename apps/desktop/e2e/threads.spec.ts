@@ -19,6 +19,11 @@ async function startRename(page: Page, title: string) {
   await page.getByRole("menuitem", { name: "Rename…" }).click();
 }
 
+test("detailed rows identify local and remote machines", async ({ page }) => {
+  await expect(row(page, "Give the settings panel a search field")).toContainText("This Mac");
+  await expect(row(page, "Draft the release notes")).toContainText("Lars's Linux box");
+});
+
 test("renames a thread in place from its menu", async ({ page }) => {
   await startRename(page, "Bump the bun lockfile");
 

@@ -7,7 +7,6 @@ import {
   isNestedKey,
   keepListed,
   listedPicks,
-  listSpread,
   nestedKey,
   nextRow,
   type OrderKey,
@@ -627,12 +626,6 @@ describe("the compact row's leading mark", () => {
     expect(rowRecedes(rowStatus({ running: false, waiting }))).toBe(true);
     expect(rowRecedes(rowStatus({ running: false, review: true }))).toBe(false);
     expect(rowRecedes(rowStatus({ running: false }))).toBe(true);
-  });
-
-  test("a list on one machine lets rows drop it", () => {
-    expect(listSpread([])).toEqual({ oneMachine: true });
-    expect(listSpread([{ host: "vps" }, { host: "vps" }])).toEqual({ oneMachine: true });
-    expect(listSpread([{ host: "vps" }, {}])).toEqual({ oneMachine: false });
   });
 
   test("a row's layout follows where it is drawn", () => {

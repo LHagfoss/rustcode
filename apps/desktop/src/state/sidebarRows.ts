@@ -263,18 +263,6 @@ export function workingLabel(elapsedMs: number): string {
   return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
-/** What every listed thread shares, so a row need not repeat it. */
-export interface ListSpread {
-  /** One machine: a detailed row's machine says nothing the list does not. */
-  oneMachine: boolean;
-}
-
-/** Whether the listed threads share one machine (`ui/Sidebar.tsx`). */
-export function listSpread(rows: readonly { host?: string }[]): ListSpread {
-  const hosts = new Set(rows.map((r) => r.host ?? ""));
-  return { oneMachine: hosts.size <= 1 };
-}
-
 /**
  * How the list stacks its threads. `top` is the default: one Threads list, with the threads that
  * work first, so running work is the first thing in it. `shelf` is the layout before that one,
