@@ -47,7 +47,7 @@ export function FolderControls({ group }: { group?: ProjectGroup }) {
     saveFolders(readFolders().map((f) => (f.key === group?.key ? { ...f, defaultCwd } : f)));
   }
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
         <button type="button" aria-label={`Group actions for ${group.label}`} className={TOOL_BUTTON}>
           <Ellipsis size={16} />

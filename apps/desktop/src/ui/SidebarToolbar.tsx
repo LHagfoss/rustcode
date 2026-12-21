@@ -46,7 +46,7 @@ export function ProjectFilterChip() {
 export function SortMenu() {
   const [sort] = useSidebarSort();
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root modal={false}>
       <Tooltip label="Sort threads">
         <DropdownMenu.Trigger asChild>
           <button type="button" aria-label="Sort threads" className={TOOL_BUTTON}>
@@ -87,7 +87,7 @@ export function FilterMenu({ filtering }: { filtering: boolean }) {
   const [, setToolbar] = usePref(PREF.toolbar, true);
   const check = (on: boolean) => (on ? <Check size={16} className="ms-auto shrink-0 text-accent" /> : null);
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root modal={false}>
       <Tooltip label="Filter threads">
         <DropdownMenu.Trigger asChild>
           <button type="button" aria-label="Filter threads" className={TOOL_BUTTON}>
