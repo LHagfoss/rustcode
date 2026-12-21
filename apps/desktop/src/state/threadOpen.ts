@@ -1,3 +1,4 @@
+import { PREF, readPref } from "./sidebarPrefs";
 import { isLoaded, isLoading, shownWhileLoading } from "./thread";
 // Selecting, opening and creating threads: the thread on screen, a new thread's folder, machine and
 // harness, opening a thread's history and repairing one that will not open, creating its session,
@@ -79,7 +80,13 @@ import {
 } from "./store";
 import { emptyThread, finishLoad, isRunning, localId, rejoinTurn, type ThreadState } from "./thread";
 import { renameThread } from "./threadActions";
-import { awaitFolderMatch, fileThreads, readFolders, saveFolders } from "./threadFolders";
+import {
+  awaitFolderMatch,
+  fileThreads,
+  projectFoldersForThreads,
+  readFolders,
+  saveFolders,
+} from "./threadFolders";
 import { LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import { patchKeptUnlisted } from "./threadListGuards";
 import { clearFinished } from "./threadNotices";
@@ -190,11 +197,25 @@ export { HOME_FOLDER };
 /** Start beside the current thread. From a new draft, return to the machine’s default folder. */
 export function startNewThreadFromContext(folderKey?: string) {
   const s = get();
-  const defaultCwd = folderKey && readFolders().find((f) => f.key === folderKey)?.defaultCwd;
-  if (defaultCwd) return startNewThread(defaultCwd, LOCAL_HOST, folderKey);
+  const folders = readFolders();
+  if (folderKey) {
+    const folder = projectFoldersForThreads(folders, s.sessions).find((f) => f.key === folderKey);
+    const ids = new Set(folder?.ids);
+    const cwd = folder?.defaultCwd;
+    const candidates = cwd
+      ? s.sessions
+      : s.sessions.filter((t) => ids.has(t.id) && !t.workspaceUnknown && t.cwd);
+    if (cwd || candidates.length) return startFromLatest(candidates, cwd, folderKey);
+  }
   if (!folderKey && !s.selectedId && s.view.kind === "chat" && !s.settings) {
     const folder = s.newThreadHost === LOCAL_HOST ? s.defaultCwd : undefined;
-    startNewThread(folder || HOME_FOLDER, s.newThreadHost);
+    startNewThread(
+      folder || HOME_FOLDER,
+      s.newThreadHost,
+      readPref(PREF.groupByProject, false) || folders.some((f) => f.key !== "unassigned")
+        ? "unassigned"
+        : undefined,
+    );
     return;
   }
   const selected = s.selectedId
@@ -203,8 +224,41 @@ export function startNewThreadFromContext(folderKey?: string) {
   startNewThread(
     selected?.cwd || s.projectCwd || undefined,
     selected ? splitThreadKey(selected.id).host : s.newThreadHost,
-    folderKey,
+    folderKey ??
+      folders.find((f) => f.key !== "unassigned" && s.selectedId && f.ids.includes(s.selectedId))?.key,
   );
+}
+
+function started(thread: SessionSummary) {
+  const match = /^([0-9a-f]{12})-7/.exec(splitThreadKey(thread.id).id);
+  return match ? Number.parseInt(match[1]!, 16) : (thread.updatedAt ?? 0);
+}
+
+export function startFromLatest(items: SessionSummary[], cwd?: string, folderKey?: string) {
+  const candidates = cwd
+    ? items.filter(
+        (t) => !t.workspaceUnknown && !splitThreadKey(t.id).host && (t.worktree?.repo || t.cwd) === cwd,
+      )
+    : items;
+  const latest = candidates.reduce<SessionSummary | undefined>(
+    (best, item) => (!best || started(item) > started(best) ? item : best),
+    undefined,
+  );
+  const host = latest ? splitThreadKey(latest.id).host : LOCAL_HOST;
+  startNewThread(cwd || latest?.worktree?.repo || latest?.cwd, host, folderKey);
+  if (!latest?.harness) return;
+  const snapshot = harnessesOn(get(), host);
+  const restored =
+    snapshot &&
+    restoreChoice(snapshot, latest.harness, host ? undefined : appChoices(snapshot), effortMemory());
+  set({
+    newThread: {
+      harness: latest.harness,
+      model: latest.model ?? restored?.model ?? null,
+      effort: restored?.effort ?? null,
+    },
+    newThreadAccount: latest.account ?? null,
+  });
 }
 
 export function startNewThread(cwd?: string, host?: string, folderKey?: string) {
@@ -233,6 +287,7 @@ export function startNewThread(cwd?: string, host?: string, folderKey?: string) 
   const remembered =
     s.newThreadHost === target && hostOfProject(s, s.projectCwd) === target ? s.projectCwd : "";
   // Nothing chosen and nothing to go on: the machine's home folder, so a new thread can always start.
+  const keepPicker = s.newThreadHost === target && !s.newThreadFolderKey;
   const projectCwd = cwd ?? (preferred || remembered || HOME_FOLDER);
   dismissOverlays();
   set({
@@ -244,11 +299,11 @@ export function startNewThread(cwd?: string, host?: string, folderKey?: string) 
     // Each host keeps its own unstarted picker draft: visiting a thread (on this machine or
     // another) and returning to the new-thread screen restores what was picked for this host
     // rather than reverting to a default or to what a thread ran.
-    newThread: s.newThreadDrafts[target] ?? (s.newThreadHost === target ? s.newThread : null),
+    newThread: s.newThreadDrafts[target] ?? (keepPicker ? s.newThread : null),
     newThreadAccount:
       target in s.newThreadAccounts
         ? (s.newThreadAccounts[target] ?? null)
-        : s.newThreadHost === target
+        : keepPicker
           ? s.newThreadAccount
           : null,
     // The panel belongs to a thread: the new-thread screen has none, and a

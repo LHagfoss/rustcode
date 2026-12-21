@@ -50,13 +50,14 @@ project**. A destination on another machine shows the machine name.
 project headings. Each thread appears once. Right-click a thread and choose
 **Keep loose** to list it below the projects or **Show under project** to
 return it to its project. You can also drag a grouped thread onto **Keep loose**
-at the bottom of the list. Press Escape to cancel the drag. Turning off project grouping keeps your groups.
+at the bottom of the list or into the highlighted empty space below the rows. Press Escape to cancel the drag. Turning off project grouping keeps your groups.
 
-The **+** on a project starts a thread in its local directory. The **+** on a
-group files the new thread there and uses the current working directory and
-machine. Choose **Set default directory…** from the group menu to start its
-threads in a specific local directory. Clear the default to follow the
-current thread again.
+The **+** on a project uses its local directory. The **+** on a group files the
+new thread there and follows the newest thread started in the group, including
+its machine, directory, harness and model when available. Worktrees use their
+main checkout. An empty group follows the current thread. Choose **Set default
+directory…** to use a specific local directory and its latest thread settings.
+Clear the default to follow the group again.
 
 Agents connected to this desktop can use `organize_threads` with `folder_action` set to
 `list`, `create`, `reorder`, `move` or `delete`. Give the `folder` name except for list,
@@ -143,7 +144,7 @@ draws everything so you can pick. Hiding only leaves a thread out of the sidebar
 Board, Recent threads and the phone layout's All machines list: ⌘K and agents
 still find it, and the Needs you inbox and Dock badge still count it. A project folder's right-click
 menu hides the folder here. Settling is the way to take a thread out of every list. A thread on a connected paired machine also has
-**Delete on ‹machine›**, which removes it there for good after a confirmation. New thread and ⌘N reuse the current thread’s folder and machine. Press ⌘N again to use the default folder on this computer or home if unset. On a paired machine the second press uses its home folder. ⌘⇧N always starts here in the configured default folder. The draft's Run on selector picks another machine (each with its status and address, and *Add machine…* at the end), and Settings › Machines keeps the
+**Delete on ‹machine›**, which removes it there for good after a confirmation. New thread and ⌘N reuse the current thread’s folder and machine. Press ⌘N or New thread again to keep the draft loose and use the default folder on this computer or home if unset. On a paired machine the second press uses its home folder. ⌘⇧N always starts here in the configured default folder. The draft's Run on selector picks another machine (each with its status and address, and *Add machine…* at the end), and Settings › Machines keeps the
 pairing, Reconnect and each machine's own page. A machine that is away while
 the app retries it on its own reads **Reconnecting…** rather than Offline (in
 Settings › Machines and in the notice of its open thread), because it is coming

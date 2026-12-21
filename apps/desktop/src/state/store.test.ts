@@ -2223,6 +2223,41 @@ describe("a message sent from the new-thread screen", () => {
     }
   });
 
+  test("folder drafts follow creation order and a second New Thread stays loose", async () => {
+    await ready();
+    const { readFolders, saveFolders } = await import("./threadFolders");
+    const { startNewThreadFromContext } = await import("./threadOpen");
+    const original = readFolders();
+    const older = { id: "019000000001-7000", cwd: "/old", updatedAt: 200 };
+    const latest = {
+      id: "019000000002-7000",
+      cwd: "/notes",
+      updatedAt: 100,
+      harness: "codex",
+      model: "latest",
+    };
+    try {
+      saveFolders([...original, { key: "notes", label: "Notes", ids: [older.id, latest.id] }]);
+      useApp.setState({ sessions: [older, latest], selectedId: older.id, defaultCwd: "/notes" });
+      startNewThreadFromContext();
+      expect(useApp.getState().newThreadFolderKey).toBe("notes");
+      startNewThreadFromContext("notes");
+      expect(useApp.getState()).toMatchObject({
+        projectCwd: "/notes",
+        newThread: { harness: "codex", model: "latest" },
+        newThreadFolderKey: "notes",
+      });
+      startNewThreadFromContext();
+      expect(useApp.getState()).toMatchObject({ projectCwd: "/notes", newThreadFolderKey: "unassigned" });
+      expect(await submit("Notes")).toBe(true);
+      expect(readFolders().find((f) => f.key === "unassigned")?.looseIds).toContain(
+        useApp.getState().selectedId!,
+      );
+    } finally {
+      saveFolders(original);
+    }
+  });
+
   test("a sidebar folder follows the starting thread when another draft opens", async () => {
     await ready();
     const { readFolders, saveFolders } = await import("./threadFolders");

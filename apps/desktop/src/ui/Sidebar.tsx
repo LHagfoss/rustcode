@@ -94,7 +94,7 @@ import {
 } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { projectMovingFolders, useMovingMachineFolders } from "../state/threadMoveMachine";
-import { startNewThread, startNewThreadFromContext } from "../state/threadOpen";
+import { startFromLatest, startNewThreadFromContext } from "../state/threadOpen";
 import { useVisibility } from "../state/threadVisibility";
 import {
   listedSinceOf,
@@ -107,7 +107,13 @@ import { showsPage } from "../state/viewActions";
 import { useWaitingMap } from "../state/waiting";
 import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
-import { FolderControls, GroupDialog, LooseThreads, ThreadDropActions } from "./FolderControls";
+import {
+  FolderControls,
+  GroupDialog,
+  LooseDropSpace,
+  LooseThreads,
+  ThreadDropActions,
+} from "./FolderControls";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
 import { GlideHighlight } from "./GlideHighlight";
 import { AlarmClock, CircleCheck, CircleDashed, FolderPlus } from "./icons";
@@ -808,6 +814,7 @@ export function Sidebar() {
   const list = useRef<HTMLElement>(null);
   const mode = byProject ? "projects" : custom ? "folders" : "flat";
   const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, !!searched, sections, mode, layout);
+  const dragHome = drag.draggedId ? homes.get(drag.draggedId)?.key : undefined;
   // The forks, side chats and delegates below a row, drawn as indented rows so a thread that handed
   // out work shows it without being opened. Capped to the newest few, with a "+N more" row that
   // opens the rest; the row holding the open thread shows all, so the open one is always drawn.
@@ -1235,7 +1242,7 @@ export function Sidebar() {
               </div>
             )}
             <GroupDialog />
-            {drag.draggedId && <ThreadDropActions home={homes.get(drag.draggedId)?.key} />}
+            {drag.draggedId && <ThreadDropActions home={dragHome} />}
             <nav
               ref={list}
               data-focus-default
@@ -1283,7 +1290,7 @@ export function Sidebar() {
                     const shelf = isShelf(section.id, layoutMode);
                     return (
                       <Fragment key={section.id}>
-                        {section.id === firstShelf && <div aria-hidden className="min-h-2 flex-1" />}
+                        {section.id === firstShelf && <LooseDropSpace home={dragHome} />}
                         <section
                           className={cx(shelf ? "mt-1" : "mt-3 first:mt-0")}
                           aria-label={section.label}
@@ -1330,7 +1337,7 @@ export function Sidebar() {
                                   const onNew = manual
                                     ? () => startNewThreadFromContext(p.key)
                                     : p.project
-                                      ? () => startNewThread(p.project)
+                                      ? () => startFromLatest(p.items, p.project)
                                       : undefined;
                                   return (
                                     <div
@@ -1404,6 +1411,7 @@ export function Sidebar() {
                       </Fragment>
                     );
                   })}
+                  {!firstShelf && <LooseDropSpace home={dragHome} />}
                 </div>
               </div>
             </nav>
