@@ -1590,17 +1590,13 @@
 .rc-floating-info,
 .rc-composer-card,
 .rc-composer {
-  --rc-composer-edge: var(--rc-border);
   background: var(--rc-composer-bg, var(--rc-composer-hue, var(--rc-sidebar)));
   @apply glass-filter;
   box-shadow:
-    inset 0 0 0 1px var(--rc-composer-edge),
+    inset 0 0 0 1px var(--rc-border),
     inset 0 1px 0 color-mix(in srgb, #ffffff 4%, transparent),
     0 4px 16px -4px var(--rc-shadow-soft),
     0 1px 2px var(--rc-shadow-soft);
-}
-.rc-composer:is(:hover, :focus-within) {
-  --rc-composer-edge: var(--rc-border-strong);
 }
 .rc-floating-info {
   z-index: 1;
