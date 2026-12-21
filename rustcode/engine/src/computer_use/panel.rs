@@ -672,15 +672,7 @@ pub(super) async fn handle_cdp_action(
                 }
                 "back" | "forward" => {
                     let history = cdp.command("Page.getNavigationHistory", json!({})).await?;
-                    let index = history["currentIndex"].as_i64().unwrap_or(0);
-                    let target = if action == "back" {
-                        index - 1
-                    } else {
-                        index + 1
-                    };
-                    if let Some(entry_id) = usize::try_from(target)
-                        .ok()
-                        .and_then(|i| history["entries"].as_array()?.get(i))
+                    if let Some(entry_id) = super::navigation::adjacent(&history, action)
                         .and_then(|entry| entry["id"].as_i64())
                     {
                         cdp.loaded = false;

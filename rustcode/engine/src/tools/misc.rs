@@ -1836,6 +1836,27 @@ pub const BROWSER_OPEN: Tool = Tool {
     safety: ToolSafety::Interactive,
 };
 
+fn browser_navigate_schema() -> Value {
+    crate::computer_use::tools(&crate::computer_use::Settings {
+        enabled: true,
+        ..Default::default()
+    })
+    .into_iter()
+    .find(|tool| tool["name"] == "browser_navigate")
+    .unwrap()["inputSchema"]
+        .clone()
+}
+pub const BROWSER_NAVIGATE: Tool = Tool {
+    name: "browser_navigate",
+    description: "Go back or forward or reload in the isolated browser. Requires approval. Read again for fresh refs.",
+    arguments: "{}",
+    handler: browser_unavailable,
+    requires_confirmation: true,
+    schema: browser_navigate_schema,
+    capabilities: &[ToolCapability::Network],
+    safety: ToolSafety::Interactive,
+};
+
 fn browser_read_schema() -> Value {
     crate::computer_use::tools(&crate::computer_use::Settings {
         enabled: true,
