@@ -1386,7 +1386,7 @@ export function Sidebar() {
                                         }
                                         dragging={projectDrag.draggedId === p.key}
                                       />
-                                      <Fold open={projectOpen} className="pt-1 pl-5">
+                                      <Fold open={projectOpen} className="pt-1">
                                         {rows(p.items, { inProject: !manual })}
                                       </Fold>
                                     </div>
