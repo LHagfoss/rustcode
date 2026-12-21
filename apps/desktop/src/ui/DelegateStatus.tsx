@@ -2,7 +2,7 @@
 // refreshed while it is open, and the row a bare "status" message gets as its local reply. Both draw
 // `DelegateStatusRow`s (state/delegateStatus.ts), so they say the same thing in the same words.
 
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   canStop,
   type DelegateStatusRow,
@@ -25,7 +25,10 @@ import { AgentMarks } from "./AgentStack";
 import { HarnessIcon } from "./HarnessIcon";
 import { Bot, Check, ChevronDown, Layers, X } from "./icons";
 import { cx, Spinner, Tooltip } from "./primitives";
-import { WorkflowStatusRow } from "./WorkflowRuns";
+
+const WorkflowStatusRow = lazy(() =>
+  import("./WorkflowRuns").then((m) => ({ default: m.WorkflowStatusRow })),
+);
 
 const TINT: Record<AgentState, string> = {
   working: "bg-accent",
@@ -235,7 +238,9 @@ export function DelegateStatusPanel({ threadId }: { threadId: string }) {
       className="flex flex-col gap-0.5"
     >
       {active.map((run) => (
-        <WorkflowStatusRow key={run.id} run={run} threadId={threadId} />
+        <Suspense key={run.id} fallback={null}>
+          <WorkflowStatusRow run={run} threadId={threadId} />
+        </Suspense>
       ))}
       {live && only && <PanelRow row={only} stop={stop} />}
       {live && !only && (

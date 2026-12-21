@@ -2,7 +2,7 @@
 // replies full width without a bubble, quiet thought disclosures, one-line
 // tool rows that open to their diff or output, and a turn footer.
 
-import { Fragment, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, memo, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { effortLabel, type HarnessDenial, modelName } from "../acp/types";
 import { type AnsiLine, ansiClass } from "../lib/ansi";
 import { displayCommand } from "../lib/command";
@@ -119,7 +119,9 @@ import {
 } from "./ThreadToolTarget";
 import { ToolImages } from "./ToolImages";
 import { ToolPreview } from "./ToolPreview";
-import { WorkflowCard } from "./WorkflowRuns";
+
+const WorkflowCard = lazy(() => import("./WorkflowRuns").then((m) => ({ default: m.WorkflowCard })));
+
 import { WaveWord } from "./WorkingIndicator";
 
 type Item<K extends TranscriptItem["kind"]> = Extract<TranscriptItem, { kind: K }>;
@@ -916,7 +918,11 @@ export const ToolRow = memo(function ToolRow({
       </div>
       {failed && item.denial && <HarnessDenialLine denial={item.denial} />}
       <McpAppSlot item={item} threadId={threadId} />
-      {startedRun && threadId && <WorkflowCard threadId={threadId} runId={startedRun} />}
+      {startedRun && threadId && (
+        <Suspense fallback={null}>
+          <WorkflowCard threadId={threadId} runId={startedRun} />
+        </Suspense>
+      )}
       {detailed && !open && <ToolPreview item={item} kind={kind} onOpen={() => setOpen(true)} />}
       {item.images && <ToolImages images={item.images} threadId={threadId ?? ""} />}
       <Fold open={open}>
