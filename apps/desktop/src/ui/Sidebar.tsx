@@ -108,7 +108,6 @@ import { useWaitingMap } from "../state/waiting";
 import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
 import {
-  BottomDropActions,
   DropPreview,
   FolderControls,
   FolderHeading,
@@ -819,7 +818,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, !!searched, sections, mode, layout);
   const dragTitle = drag.draggedId && sessions.find((s) => s.id === drag.draggedId)?.title;
   const dragHome = drag.draggedId ? homes.get(drag.draggedId)?.key : undefined;
-  const showDrops = drag.draggedId && dragHome !== "settled";
   // The forks, side chats and delegates below a row, drawn as indented rows so a thread that handed
   // out work shows it without being opened. Capped to the newest few, with a "+N more" row that
   // opens the rest; the row holding the open thread shows all, so the open one is always drawn.
@@ -1410,7 +1408,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                   {!firstShelf && <LooseDropSpace home={dragHome} />}
                 </div>
               </div>
-              {showDrops && <div data-drop-spacer aria-hidden className="h-18" />}
             </nav>
             <SidebarRowMotion
               list={list}
@@ -1470,7 +1467,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
           </div>
         </div>
         <SidebarFooter />
-        {showDrops && <BottomDropActions home={dragHome} width={width} />}
       </div>
       <CustomSnooze />
       {!hidden && (

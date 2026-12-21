@@ -1126,21 +1126,6 @@
 }
 
 @layer components {
-  [data-bottom-actions] {
-    > div > div {
-      @apply pointer-events-none flex h-24 flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-surface shadow-1 text-callout font-medium text-fg-muted motion-safe:transition-transform;
-    }
-
-    [data-drop-into] > div {
-      @apply border-current text-success motion-safe:-translate-y-1;
-      background: color-mix(in srgb, currentColor 10%, var(--color-surface));
-    }
-
-    [data-project-id="drop-snooze"][data-drop-into] > div {
-      color: var(--rc-chart-violet);
-    }
-  }
-
   .rc-icon-button {
     @apply items-center justify-center rounded-full text-fg-muted enabled:hover:bg-fill enabled:hover:text-fg enabled:active:bg-fill-strong disabled:opacity-40;
   }

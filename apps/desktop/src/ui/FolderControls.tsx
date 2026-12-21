@@ -172,7 +172,7 @@ export function ThreadDropActions({
 
   const pinLabel = active ? "Pin" : pinned ? "Unpin" : "Return to active";
   const target =
-    "flex min-h-9 flex-1 items-center justify-center gap-1 rounded-sm px-2 font-medium text-caption text-fg-muted data-[drop-into]:bg-knob data-[drop-into]:text-knob-fg data-[drop-into]:shadow-knob";
+    "flex min-h-9 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm font-medium text-caption text-fg-muted data-[drop-into]:bg-knob data-[drop-into]:text-knob-fg data-[drop-into]:shadow-knob";
   return (
     <>
       <div className="elevated absolute inset-x-3 top-0 z-30 flex gap-1 rounded-md p-1">
@@ -185,13 +185,21 @@ export function ThreadDropActions({
           {pinLabel}
         </div>
         {(active || pinned) && (
-          <div
-            data-project-id="drop-new-folder"
-            data-drop-label="New group"
-            className={`${target} whitespace-nowrap`}
-          >
+          <div data-project-id="drop-new-folder" data-drop-label="New group" className={target}>
             <FolderPlus size={14} />
             New group
+          </div>
+        )}
+        {home !== "settled" && home !== "snoozed" && (
+          <div data-project-id="drop-snooze" className={target}>
+            <AlarmClock size={14} />
+            Snooze
+          </div>
+        )}
+        {home !== "settled" && (
+          <div data-project-id="drop-settled" className={target}>
+            <CircleCheck size={14} />
+            Settle
           </div>
         )}
       </div>
@@ -220,25 +228,5 @@ export function DropPreview() {
     >
       <span className="absolute -left-1 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-accent" />
     </div>
-  );
-}
-
-export function BottomDropActions({ home, width }: { home?: string; width: number }) {
-  return createPortal(
-    <div data-bottom-actions className="fixed bottom-0 left-0 z-40 flex bg-sidebar" style={{ width }}>
-      {home !== "snoozed" && (
-        <div data-project-id="drop-snooze" className="flex-1 p-2 pr-1">
-          <div>
-            <AlarmClock size={24} /> Snooze
-          </div>
-        </div>
-      )}
-      <div data-project-id="drop-settled" className="flex-1 p-2 not-only:pl-1">
-        <div>
-          <CircleCheck size={24} /> Settle
-        </div>
-      </div>
-    </div>,
-    document.body,
   );
 }

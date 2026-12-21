@@ -213,7 +213,7 @@ export function useThreadDrag({
         p.zone?.removeAttribute(DROP_INTO_ATTR);
         p.zone = zone;
         zone?.setAttribute(DROP_INTO_ATTR, "");
-        if (zone && action && !p.reduced && !zone.closest("[data-bottom-actions]"))
+        if (zone && action && !p.reduced)
           zone.animate([{ scale: "0.95" }, { scale: "1" }], { duration: 130, easing: "ease-out" });
       }
       const listEl = opts.current.list.current;
@@ -268,13 +268,10 @@ export function useThreadDrag({
       const ghost = ghostRef.current;
       if (ghost) {
         const x = Math.min(p.lastX + 16, window.innerWidth - ghost.offsetWidth - 8);
-        const bottom = zone?.closest("[data-bottom-actions]")?.getBoundingClientRect().top;
         const y =
-          bottom !== undefined
-            ? bottom - ghost.offsetHeight - 8
-            : p.lastY + 16 + ghost.offsetHeight > window.innerHeight
-              ? p.lastY - ghost.offsetHeight - 16
-              : p.lastY + 16;
+          p.lastY + 16 + ghost.offsetHeight > window.innerHeight
+            ? p.lastY - ghost.offsetHeight - 16
+            : p.lastY + 16;
         ghost.style.transform = `translate3d(${x}px, ${y}px, 0)`;
         return;
       }
@@ -291,9 +288,7 @@ export function useThreadDrag({
       const box = listEl.getBoundingClientRect();
       if (p.lastX < box.left || p.lastX > box.right) return;
       const above = box.top + EDGE - p.lastY;
-      const spacer = listEl.querySelector<HTMLElement>("[data-drop-spacer]");
-      const bottom = box.bottom - (spacer?.offsetHeight ?? 0);
-      const below = p.lastY - (bottom - EDGE);
+      const below = p.lastY - (box.bottom - EDGE);
       const step =
         above > 0
           ? -Math.ceil((Math.min(above, EDGE) / EDGE) * MAX_SCROLL_STEP)
