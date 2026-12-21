@@ -102,6 +102,7 @@ const ROW_BASE = "flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-md px
 
 function CompactRow({
   label,
+  showLabel = false,
   children,
   onClick,
   tip,
@@ -109,21 +110,23 @@ function CompactRow({
   trailing,
 }: {
   label: string;
+  showLabel?: boolean;
   children: ReactNode;
   onClick?: () => void;
   tip?: string;
   wrap?: (body: ReactElement) => ReactNode;
   trailing?: ReactNode;
 }) {
+  const caption = <span className={showLabel ? "mr-auto shrink-0 text-fg-muted" : "sr-only"}>{label} </span>;
   const body =
     onClick || wrap ? (
       <button type="button" onClick={onClick} className={cx(ROW_BASE, "hover:bg-fill")}>
-        <span className="sr-only">{label} </span>
+        {caption}
         {children}
       </button>
     ) : (
       <div className={ROW_BASE}>
-        <span className="sr-only">{label} </span>
+        {caption}
         {children}
       </div>
     );
@@ -161,6 +164,7 @@ function CompactProjectRow({ info }: { info: ThreadInfo }) {
     return (
       <CompactRow
         label="Project"
+        showLabel
         onClick={local ? () => openPath(info.cwd) : undefined}
         tip={local ? `Open in ${fileManagerName(appPlatform())}` : undefined}
         trailing={dock}
@@ -172,6 +176,7 @@ function CompactProjectRow({ info }: { info: ThreadInfo }) {
   return (
     <CompactRow
       label="Project"
+      showLabel
       trailing={dock}
       wrap={(trigger) => (
         <ProjectPicker
@@ -196,6 +201,7 @@ function CompactMachineRow({ info }: { info: ThreadInfo }) {
   return (
     <CompactRow
       label="Machine"
+      showLabel
       wrap={(body) =>
         paired && thread ? (
           <MachineSelector thread={thread} trigger={asTrigger(body)} side="bottom" noTooltip />
