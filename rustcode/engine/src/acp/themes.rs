@@ -47,10 +47,20 @@ pub(crate) struct NewThemeRequest {
     pub cwd: Option<PathBuf>,
 }
 
-/// A request that changes the themes: both answer off the async runtime.
+#[derive(
+    Debug, Clone, serde::Serialize, serde::Deserialize, agent_client_protocol::JsonRpcRequest,
+)]
+#[request(method = "_rustcode/themes/edit", response = serde_json::Value)]
+pub(crate) struct EditThemeRequest {
+    pub cwd: Option<PathBuf>,
+    pub edit: crate::themes::edit::Edit,
+}
+
+/// Theme requests run off the async runtime.
 pub(crate) enum ThemeChange {
     Set(SetThemeRequest),
     New(NewThemeRequest),
+    Edit(EditThemeRequest),
 }
 
 impl ThemeChange {
@@ -58,6 +68,11 @@ impl ThemeChange {
         match self {
             Self::Set(request) => answer_set(request),
             Self::New(request) => answer_new(request),
+            Self::Edit(request) => request
+                .edit
+                .apply(request.cwd.as_deref())
+                .map(|entry| serde_json::json!(entry))
+                .map_err(|message| agent_client_protocol::Error::invalid_params().data(message)),
         }
     }
 }
@@ -203,5 +218,41 @@ mod tests {
         let snapshot: ThemesSnapshot = serde_json::from_value(set.clone()).unwrap();
         let notification = serde_json::to_value(ThemesChangedNotification { snapshot }).unwrap();
         assert_eq!(notification, set, "the params are the snapshot itself");
+    }
+}
+
+#[cfg(test)]
+mod editor_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn preview_is_transient_and_saves_never_replace_a_theme() {
+        let edit = |data| {
+            ThemeChange::Edit(serde_json::from_value(json!({"edit": data})).unwrap()).answer()
+        };
+        let mut data = json!({"from":"nightly-black", "palette":{"bg":"#ffffff","accent":"#ffffff"}, "tokens":{"message":"#abcdff"}});
+        let preview = edit(data.clone()).unwrap();
+        assert_eq!(preview["mode"], "light");
+        assert_ne!(preview["tokens"]["accent"], "#ffffff");
+        assert_eq!(preview["tokens"]["message"], "#abcdff");
+        assert!(preview.get("path").is_none());
+        data["name"] = json!("my-ink");
+        let saved = edit(data.clone()).unwrap();
+        assert_eq!(preview["tokens"], saved["tokens"]);
+        assert!(edit(data).is_err());
+        let themes = crate::themes::load_themes(None);
+        let copy = crate::themes::find(&themes, "my-ink").unwrap();
+        assert_eq!(copy.desktop.tokens.get("message"), Some("#abcdff"));
+        for bad in [json!({"message":"reset"}), json!({"unknown":"#123456"})] {
+            assert!(edit(json!({"from":"rustcode","tokens":bad,"name":"invalid"})).is_err());
+        }
+        assert!(edit(json!({"from":"rustcode","name":"../escape"})).is_err());
+        assert!(edit(json!({"from":"rustcode","name":"nightly-black"})).is_err());
+        let copy =
+            edit(json!({"from":"nightly-black","name":"copy-black","tokens":{"bg":"#010203"}}))
+                .unwrap();
+        assert_eq!(copy["tokens"]["bg"], "#010203");
+        assert_eq!(copy["tokens"]["message"], "#1e1e1e");
     }
 }

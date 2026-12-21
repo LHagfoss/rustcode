@@ -228,7 +228,7 @@ export const BUILTIN_THEMES: Theme[] = [
 
 const COLOR = /^#[0-9a-fA-F]{3,8}$/;
 
-function parseTheme(value: Json | undefined): Theme | undefined {
+export function parseTheme(value: Json | undefined): Theme | undefined {
   const o = obj(value);
   const name = str(o?.name);
   if (!o || !name) return undefined;
@@ -293,7 +293,7 @@ const CACHE = "rustcode.themeTokens";
  * index.css), `data-theme` for the mode and `data-radius` for the scale.
  * React does not re-render; everything reads the variables.
  */
-export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement): void {
+export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement, persist = true): void {
   const builtin = BUILTIN_THEMES.find((b) => b.name === theme.name && b.source === theme.source);
   for (const t of TOKENS) {
     // A built-in theme is index.css itself: no inline values to go stale.
@@ -312,7 +312,7 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
   }
   root.dataset.radius = theme.radius;
   // Not kept in a private window: the next start paints the default first.
-  writeStorage(CACHE, JSON.stringify(theme));
+  if (persist) writeStorage(CACHE, JSON.stringify(theme));
 }
 
 /** The last theme applied, kept for the next start: it stands in until the engine lists its themes. */

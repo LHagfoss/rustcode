@@ -392,7 +392,8 @@ theme active and answers the same; `_rustcode/themes/new` (`{"name",
 "from"?, "cwd"?}`) writes a user theme copied from `from` and answers
 `{"path"}`; `_rustcode/themes/changed` carries the
 same snapshot when a theme file or the active theme changes (debounced
-200 ms). See [themes.md](themes.md).
+200 ms). `_rustcode/themes/edit` previews a palette or creates a named
+copy with desktop overrides and returns one theme entry. See [themes.md](themes.md).
 
 ## Subscription resets
 

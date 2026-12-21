@@ -355,6 +355,13 @@ export function baseActions(): PaletteAction[] {
       run: () => {},
     },
     {
+      id: "edit-theme",
+      label: "Edit theme colors",
+      icon: Palette,
+      words: "appearance custom inspect palette contrast",
+      run: () => void import("./ThemeEditor").then(({ openThemeEditor }) => openThemeEditor()),
+    },
+    {
       id: "switch-model",
       label: "Switch model",
       detail: models.harnessName,
