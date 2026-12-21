@@ -110,6 +110,7 @@ import { Fold } from "./Fold";
 import {
   DropPreview,
   FolderControls,
+  FolderHeading,
   GroupDialog,
   LooseDropSpace,
   LooseThreads,
@@ -135,7 +136,7 @@ import { ThreadRowsSkeleton } from "./SidebarRowLayout";
 import { SidebarRowMotion } from "./SidebarRowMotion";
 import { SidebarSearch, useSidebarSearch } from "./SidebarSearch";
 import { PendingRow, ThreadRow } from "./SidebarThreadRow";
-import { SidebarTitlebar } from "./SidebarTitlebar";
+import { SidebarTitlebar, ThreadsHeading } from "./SidebarTitlebar";
 import { ProjectFilterChip, ProjectScope } from "./SidebarToolbar";
 import type { DragHome } from "./sidebarDrag";
 import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
@@ -1318,6 +1319,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                               onToggle={() => toggle(section.id)}
                             />
                           )}
+                          {section.id === "threads" && !section.projects && <ThreadsHeading />}
                           {section.id === "threads" && !listing && !filtered.length && (
                             <div className="px-2 py-3 text-body text-fg-muted">
                               {unavailable
@@ -1332,14 +1334,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                               ? section.projects.map((p, index, list) => {
                                   if (p.key === "unassigned" || p.key === "loose-pinned") {
                                     return (
-                                      <LooseThreads
-                                        mixed={
-                                          p.items.length > 0 &&
-                                          (index > 0 || (byProject && p.key === "unassigned"))
-                                        }
-                                        key={p.runKey ?? p.key}
-                                        id={p.key}
-                                      >
+                                      <LooseThreads mixed={index > 0} group={p} key={p.runKey ?? p.key}>
                                         {rows(p.items)}
                                       </LooseThreads>
                                     );
@@ -1363,19 +1358,9 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                         "relative rounded-lg last:mb-0 data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40",
                                       )}
                                     >
-                                      {byProject &&
-                                        custom &&
-                                        section.id === "threads" &&
-                                        (index === 0 || (!manual && !isProjectKey(list[index - 1]!.key))) && (
-                                          <div
-                                            className={cx(
-                                              "mb-1 px-2 font-medium text-caption text-fg-faint",
-                                              manual ? "mt-1" : "mt-3",
-                                            )}
-                                          >
-                                            {manual ? "Groups" : "Projects"}
-                                          </div>
-                                        )}
+                                      {section.id === "threads" && (
+                                        <FolderHeading manual={manual} previous={list[index - 1]?.key} />
+                                      )}
                                       <ProjectHeader
                                         label={p.label}
                                         menu={manual && <FolderControls group={p} />}
@@ -1396,7 +1381,17 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                         dragging={dragging}
                                       />
                                       <Fold open={projectOpen} className={dragging ? "hidden" : "pt-1"}>
-                                        {rows(p.items, { inProject: !manual })}
+                                        <div
+                                          className={manual ? "ml-4 border-border border-l pl-1" : undefined}
+                                        >
+                                          {p.items.length ? (
+                                            rows(p.items, { inProject: !manual })
+                                          ) : (
+                                            <div className="px-2 py-1 text-fg-muted text-sub">
+                                              No threads yet
+                                            </div>
+                                          )}
+                                        </div>
                                       </Fold>
                                     </div>
                                   );
