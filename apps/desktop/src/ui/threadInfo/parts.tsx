@@ -44,25 +44,52 @@ function tintFor(fraction: number) {
   return fraction < 0.8 ? "var(--rc-accent)" : fraction < 0.95 ? "var(--rc-warning)" : "var(--rc-danger)";
 }
 
-/** A thin horizontal meter on the panel's fill. */
+function toneBackground(tone: "default" | "muted" | "warn" | "danger", fraction: number) {
+  if (tone === "danger") return "var(--rc-danger)";
+  if (tone === "warn") return "var(--rc-warning)";
+  if (tone === "muted") return "var(--rc-text-muted)";
+  return tintFor(fraction);
+}
+
+/** A thin horizontal meter on the panel's fill, with an optional threshold or pace tick. */
 export function Meter({
   fraction,
   remaining,
+  thin,
+  tick,
+  tone = "default",
   className,
 }: {
   fraction: number;
   remaining?: boolean;
+  thin?: boolean;
+  tick?: number;
+  tone?: "default" | "muted" | "warn" | "danger";
   className?: string;
 }) {
+  const clamped = Math.max(0, Math.min(1, fraction));
+  const width = remaining ? clamped * 100 : clamped > 0 ? Math.max(2, clamped * 100) : 0;
   return (
-    <div className={cx("h-1.5 overflow-hidden rounded-full bg-fill", className)}>
-      <div
-        className="h-full rounded-full"
-        style={{
-          width: `${remaining ? fraction * 100 : Math.max(2, fraction * 100)}%`,
-          background: tintFor(remaining ? 1 - fraction : fraction),
-        }}
-      />
+    <div
+      style={thin ? { height: 3 } : undefined}
+      className={cx("relative rounded-full bg-fill", !thin && "h-1.5 overflow-hidden", className)}
+    >
+      {width > 0 && (
+        <div
+          className="h-full rounded-full"
+          style={{
+            width: `${width}%`,
+            background: toneBackground(tone, remaining ? 1 - clamped : clamped),
+          }}
+        />
+      )}
+      {tick !== undefined && tick > 0 && tick < 1 && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute h-2 w-px -translate-x-1/2 rounded-full bg-fg opacity-70"
+          style={{ top: -2.5, left: `clamp(2px, ${tick * 100}%, calc(100% - 2px))` }}
+        />
+      )}
     </div>
   );
 }

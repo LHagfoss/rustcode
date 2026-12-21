@@ -2,8 +2,10 @@ import { expect, test } from "bun:test";
 import { RpcError } from "../acp/jsonrpc";
 import {
   engineHealth,
+  formatBytePair,
   formatBytes,
   formatUptime,
+  machineWarningSeverity,
   nextStats,
   parseMachineSample,
   statsErrorText,
@@ -138,4 +140,21 @@ test("older engines without pressure fields fall back to client-side assessment"
   })!;
   expect(severe.pressure).toBe("high");
   expect(severe.warnings.every((w) => w.severity === "high")).toBe(true);
+});
+
+test("compact byte pairs share the total's unit and round large numbers", () => {
+  expect(formatBytePair(2.2 * 1024 ** 3, 7.7 * 1024 ** 3)).toBe("2.2 / 7.7 GiB");
+  expect(formatBytePair(420 * 1024 ** 3, 500 * 1024 ** 3)).toBe("420 / 500 GiB");
+  expect(formatBytePair(512, 1024)).toBe("0.5 / 1.0 KiB");
+});
+
+test("warning severity picks the highest alert for one resource kind", () => {
+  const warnings = [
+    { kind: "disk" as const, severity: "warn" as const, summary: "Low disk", detail: "" },
+    { kind: "disk" as const, severity: "high" as const, summary: "Disk full", detail: "" },
+    { kind: "memory" as const, severity: "warn" as const, summary: "Pressure", detail: "" },
+  ];
+  expect(machineWarningSeverity(warnings, "disk")).toBe("high");
+  expect(machineWarningSeverity(warnings, "memory")).toBe("warn");
+  expect(machineWarningSeverity(warnings, "cpu")).toBeNull();
 });

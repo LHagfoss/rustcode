@@ -211,6 +211,7 @@ export function PermissionMenu({
   threadId,
   cwd,
   compact,
+  dense,
   className,
 }: {
   threadId?: string;
@@ -219,6 +220,8 @@ export function PermissionMenu({
   /** A new thread's folder, whose project may have its own default. */
   cwd?: string;
   compact?: boolean;
+  /** Smaller caption-sized trigger for compact surfaces like floating Thread info. */
+  dense?: boolean;
 }) {
   const mode = useApp((s) => permissionModeOf(s, threadId, cwd));
   const own = useApp((s) =>
@@ -241,15 +244,16 @@ export function PermissionMenu({
           type="button"
           aria-label={`Permissions: ${current.label}${own ? "" : ", the default"}`}
           className={cx(
-            footerButton,
-            "shrink-0 data-[state=open]:bg-fill",
+            dense
+              ? "flex h-6 shrink-0 items-center gap-1 rounded-full px-1.5 font-medium text-caption text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill"
+              : cx(footerButton, "shrink-0 data-[state=open]:bg-fill"),
             mode === "full" && "text-warning hover:text-warning",
             className,
           )}
         >
-          <Icon size={14} />
+          <Icon size={dense ? 12 : 14} />
           {!compact && <span className="@max-md/composer:hidden">{current.label}</span>}
-          <ChevronDown size={12} className="text-fg-muted" />
+          <ChevronDown size={dense ? 11 : 12} className="text-fg-muted" />
         </button>
       }
     >

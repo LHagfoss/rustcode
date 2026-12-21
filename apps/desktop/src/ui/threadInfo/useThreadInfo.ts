@@ -104,6 +104,7 @@ export function useThreadInfo() {
     machineLabel:
       machine ?? (host ? "Paired computer" : appPlatform() === "mac" ? "This Mac" : "This computer"),
     project: projectName(worktree?.repo || thread.cwd),
+    isWorktree: !!worktree,
     branch: worktree?.branch ?? changes?.branch,
     changes,
     files,
