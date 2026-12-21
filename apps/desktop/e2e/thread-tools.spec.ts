@@ -80,7 +80,7 @@ test("keeps full cards in project groups and files them independently of sort an
   await row.hover();
   await page.mouse.down();
   await page.mouse.move(10, 10, { steps: 5 });
-  const loose = page.locator('[data-project-id="drop-loose"]');
+  const loose = page.locator('[data-project-id="drop-loose-space"]');
   await loose.hover({ force: true });
   await expect(loose).toHaveAttribute("data-drop-into", "");
   await page.mouse.up();
