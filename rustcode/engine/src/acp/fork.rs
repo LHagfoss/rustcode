@@ -193,6 +193,7 @@ pub(super) async fn fork_session(
             cwd: fork_cwd,
             title: Some(title.clone()),
             model: record.model,
+            pending_model_notice: record.pending_model_notice,
             effort: record.effort,
             fast: record.fast,
             usage: None,
