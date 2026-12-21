@@ -296,6 +296,13 @@ completion cannot wake Claude after the turn ends. Stop closes the Claude
 process and the next prompt resumes the saved session. This setting does
 not disable MCP tasks or Monitor.
 
+RustCode sets `CLAUDE_CODE_NO_MODEL_FALLBACK=1` and
+`CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1` when starting Claude Code.
+On versions that support these settings, a refusal stops the request
+instead of retrying on another model. Compaction can also stop if it
+requires a different model. These settings do not undo a model switch
+already saved in a session.
+
 ### Named accounts (Claude Code and Codex)
 
 A harness may have named logins, each only a config directory of its own:
