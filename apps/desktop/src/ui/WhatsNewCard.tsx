@@ -1,3 +1,4 @@
+import "./WhatsNewCard.css";
 import { Dialog } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 import { openExternal } from "../lib/native";
@@ -24,7 +25,7 @@ export function WhatsNewCard({ release }: { release: WhatsNew }) {
   return (
     <section
       data-testid="whats-new"
-      className="relative mx-3 my-2 shrink-0 rounded-2xl border border-border bg-surface bg-linear-to-bl from-fg/6 to-transparent hover:bg-surface-2"
+      className="relative mx-3 my-2 shrink-0 rounded-2xl border border-border bg-surface rc-release-card hover:bg-surface-2"
     >
       <button
         type="button"
@@ -97,7 +98,7 @@ export function ReleasePanel({ release, overlay = false }: { release: WhatsNew; 
             closeWhatsNew();
           }
         }}
-        className="flex w-[min(34vw,480px)] shrink-0 flex-col border-border border-l bg-surface"
+        className="flex rc-release-panel shrink-0 flex-col border-border border-l bg-surface"
       >
         {content}
       </aside>

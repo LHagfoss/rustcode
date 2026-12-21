@@ -1,0 +1,11 @@
+.rc-release-card {
+  background-image: linear-gradient(
+    to bottom left,
+    color-mix(in oklab, var(--color-fg) 6%, transparent),
+    transparent
+  );
+}
+
+.rc-release-panel {
+  width: min(34vw, 480px);
+}
