@@ -1,3 +1,11 @@
+## [v1.71.15](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.15) - 2026-12-21
+
+### Features
+- Create a theme from two colors, inspect chat colors live, or choose Nightly Black. Project themes stay in their own workspace.
+- Manage up to eight isolated browser tabs, navigate with the keyboard, and check for confirmation before repeating a click.
+- Follow browser and desktop actions in Activity. Agents can zoom into screenshots and request read-only access on GNOME and KDE Wayland.
+- See thread status in collapsed folders, preview drag destinations, and check live resource usage in Thread info.
+- Claude Code threads pause for your decision after a refusal or reported model fallback. Compatible versions also disable automatic fallback.
 ## [v1.71.14](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.14) - 2026-12-21
 
 ### Features
