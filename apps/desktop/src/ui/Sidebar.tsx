@@ -120,15 +120,7 @@ import { AlarmClock, CircleCheck, CircleDashed, FolderPlus } from "./icons";
 import { ProjectHeader } from "./ProjectHeader";
 import { cx, Pill, Tooltip } from "./primitives";
 import { countOpenPulls } from "./projectPullCount";
-import {
-  BranchRows,
-  MAX_BRANCH_ROWS,
-  ROW_GAP,
-  SHELF_FIRST,
-  SHELF_STEP,
-  ShelfHeader,
-  ShelfMore,
-} from "./SidebarFolds";
+import { BranchRows, MAX_BRANCH_ROWS, SHELF_FIRST, SHELF_STEP, ShelfHeader, ShelfMore } from "./SidebarFolds";
 import { SidebarFooter } from "./SidebarFooter";
 import { ThreadRowsSkeleton } from "./SidebarRowLayout";
 import { SidebarRowMotion } from "./SidebarRowMotion";
@@ -136,6 +128,7 @@ import { SidebarSearch, useSidebarSearch } from "./SidebarSearch";
 import { PendingRow, ThreadRow } from "./SidebarThreadRow";
 import { SidebarTitlebar, ThreadsHeading } from "./SidebarTitlebar";
 import { ProjectFilterChip, ProjectScope } from "./SidebarToolbar";
+import { SidebarVirtualList, useListViewportHub } from "./SidebarVirtualList";
 import type { DragHome } from "./sidebarDrag";
 import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 import { LIGHTS_INSET } from "./Titlebar";
@@ -284,22 +277,30 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const selectedId = useApp((s) => s.selectedId);
   const pageOpen = useApp((s) => showsPage(s.view));
   // Which threads need you or work, as a string so a streamed chunk does not change it.
-  const flags = useApp((s) =>
-    Object.values(s.threads)
-      .map((t) => (t.permissions.length ? `${t.id}:n` : isRunning(t) ? `${t.id}:w` : ""))
-      .join(" "),
-  );
+  const flags = useApp((s) => {
+    let out = "";
+    for (const id in s.threads) {
+      const t = s.threads[id]!;
+      if (t.permissions.length) out += out ? ` ${id}:n` : `${id}:n`;
+      else if (isRunning(t)) out += out ? ` ${id}:w` : `${id}:w`;
+    }
+    return out;
+  });
   // When each request reached the app and each running turn started, as one string for the same
   // reason: the Threads list and the Working shelf order by them (state/sidebarRows.ts `sortSection`).
-  const clocked = useApp((s) =>
-    Object.values(s.threads)
-      .flatMap((t) => {
-        const asked = t.permissions[0]?.at;
-        const sent = t.turn?.startedAt;
-        return asked === undefined && sent === undefined ? [] : [`${t.id}:${asked ?? ""}:${sent ?? ""}`];
-      })
-      .join(" "),
-  );
+  const clocked = useApp((s) => {
+    let out = "";
+    for (const id in s.threads) {
+      const t = s.threads[id]!;
+      const asked = t.permissions[0]?.at;
+      const sent = t.turn?.startedAt;
+      if (asked !== undefined || sent !== undefined) {
+        const entry = `${id}:${asked ?? ""}:${sent ?? ""}`;
+        out += out ? ` ${entry}` : entry;
+      }
+    }
+    return out;
+  });
   const timings = useMemo(() => {
     const askedAt = new Map<string, number>();
     const sentAt = new Map<string, number>();
@@ -468,21 +469,22 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   // Every delegated thread's state, as its parent's stack reads it: one string, so a streamed
   // chunk that changes nothing about them does not redraw the list.
   const childStates = useApp((s) => {
+    if (!ownerOf.size) return "";
     // A child reads by the same live state its own row and the delegate tree use: a link a restart
     // marked interrupted says nothing when its thread kept working (`state/host.ts` `stateOf`).
     const linked = new Map(s.links.links.filter((l) => l.started).map((l) => [l.target, l] as const));
-    return sessions
-      .map((c) => {
-        if (!ownerOf.has(c.id)) return "";
-        const link = linked.get(c.id);
-        const info = childInfo(c.id, {
-          status: statusOf(s, c.id),
-          link: link ? stateOf(s, link) : undefined,
-          failed: !!s.failed[c.id],
-        });
-        return `${info.id}:${info.state}`;
-      })
-      .join(" ");
+    let out = "";
+    for (const id of ownerOf.keys()) {
+      const link = linked.get(id);
+      const info = childInfo(id, {
+        status: statusOf(s, id),
+        link: link ? stateOf(s, link) : undefined,
+        failed: !!s.failed[id],
+      });
+      const entry = `${info.id}:${info.state}`;
+      out += out ? ` ${entry}` : entry;
+    }
+    return out;
   });
   const infos = useMemo(() => {
     const by = new Map<string, ChildInfo>();
@@ -804,6 +806,10 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const [activeId, setActiveId] = useState<string | null>(null);
   const anchor = useRef<string | null>(null);
   const list = useRef<HTMLElement>(null);
+  const viewportHub = useListViewportHub(list);
+  useEffect(() => {
+    if (search.query && list.current) list.current.scrollTop = 0;
+  }, [search.query]);
   const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, !!searched, sections, layout);
   const dragTitle = drag.draggedId && sessions.find((s) => s.id === drag.draggedId)?.title;
   const dragHome = drag.draggedId ? homes.get(drag.draggedId)?.key : undefined;
@@ -906,18 +912,26 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const allPickedPinned = pickedSessions.length > 0 && pickedSessions.every((s) => pinnedSet.has(s.id));
   // Whether any or every picked thread is settled, read from the same list the bar acts on.
   // Unsettle moves only the settled ones, so a Review mark on the rest of the selection stays.
-  const pickedSettled = useApp((s) =>
-    listedPicks(s.sessions, picked).some((x) => statusOf(s, x.id) === "done"),
+  const pickedSettled = useApp(
+    (s) => picked.size > 0 && listedPicks(s.sessions, picked).some((x) => statusOf(s, x.id) === "done"),
   );
   const allPickedSettled = useApp((s) => {
+    if (!picked.size) return false;
     const picks = listedPicks(s.sessions, picked);
     return picks.length > 0 && picks.every((x) => statusOf(s, x.id) === "done");
   });
   const clearSelection = useCallback(() => setPicked(NO_PICKS), []);
   const focusRow = (id: string) => {
     const row = list.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`);
-    row?.focus();
-    return !!row;
+    if (row) {
+      row.focus();
+      return true;
+    }
+    if (!viewportHub.scrollToRow(id)) return false;
+    requestAnimationFrame(() => {
+      list.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`)?.focus();
+    });
+    return true;
   };
 
   // P pins and D settles the rows the keyboard acts on: a multi-selection when there is one, else
@@ -1128,42 +1142,55 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       section={place.section}
     />
   );
-  const hasRowsUnder = (id: string) => !search.results && branchesUnder(id).rows.length > 0;
-  const rows = (items: SessionSummary[], place: RowPlace = {}) => (
-    <div className="flex flex-col" style={{ gap: ROW_GAP }}>
-      {items.map((s) => (
-        <Fragment key={s.id}>
-          {pendingById[s.id] ? (
-            <PendingRow
-              pending={pendingById[s.id]!}
-              selected={!pageOpen && !selectedId && pending?.id === s.id}
-              navActive={s.id === currentId}
-              compact={compact}
-              variant={rowVariant({ nested: false, inProject: false, ...place, compact })}
-            />
-          ) : (
-            rowFor(s, { ...place, parent: hasRowsUnder(s.id) })
-          )}
-          {hasRowsUnder(s.id) && (
-            <BranchRows
-              under={branchesUnder(s.id)}
-              render={(kid, depth, parent) =>
-                rowFor(kid, { section: place.section, nested: true, depth, parent })
-              }
-              onMore={() => setAllBranches((prev) => new Set(prev).add(s.id))}
-              onLess={() =>
-                setAllBranches((prev) => {
-                  const next = new Set(prev);
-                  next.delete(s.id);
-                  return next;
-                })
-              }
-            />
-          )}
-        </Fragment>
-      ))}
-    </div>
+  const branchesOf = useCallback(
+    (id: string) => (search.results ? undefined : branchesUnder(id)),
+    [search.results, branchesUnder],
   );
+  const hasRowsUnder = (id: string) => (branchesOf(id)?.rows.length ?? 0) > 0;
+  const rows = (items: SessionSummary[], place: RowPlace = {}) => {
+    const variant = rowVariant({ nested: false, inProject: false, ...place, compact });
+    return (
+      <SidebarVirtualList
+        items={items}
+        hub={viewportHub}
+        variant={variant}
+        compact={compact}
+        branchesOf={branchesOf}
+        draggedId={drag.draggedId}
+        renderItem={(s) => (
+          <>
+            {pendingById[s.id] ? (
+              <PendingRow
+                pending={pendingById[s.id]!}
+                selected={!pageOpen && !selectedId && pending?.id === s.id}
+                navActive={s.id === currentId}
+                compact={compact}
+                variant={variant}
+              />
+            ) : (
+              rowFor(s, { ...place, parent: hasRowsUnder(s.id) })
+            )}
+            {hasRowsUnder(s.id) && (
+              <BranchRows
+                under={branchesUnder(s.id)}
+                render={(kid, depth, parent) =>
+                  rowFor(kid, { section: place.section, nested: true, depth, parent })
+                }
+                onMore={() => setAllBranches((prev) => new Set(prev).add(s.id))}
+                onLess={() =>
+                  setAllBranches((prev) => {
+                    const next = new Set(prev);
+                    next.delete(s.id);
+                    return next;
+                  })
+                }
+              />
+            )}
+          </>
+        )}
+      />
+    );
+  };
 
   return (
     <aside

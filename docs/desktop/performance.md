@@ -140,11 +140,30 @@ A later round, measured with `perf prod` on a Linux server without a GPU
   transcript change, `whenText` built two `Intl` formatters per draw of a
   scheduled message, and every shortcut label read the user agent.
 
-Still open: the sidebar's 500 rows are not virtualized, so every store
-notification runs their selectors (about 3 % of the main thread while
-streaming) and filtering re-renders them. (The vibrancy and
-`backdrop-filter` cost this paragraph used to suspect was measured
-natively; see below: it is not measurable.)
+A follow-up round addressed the streaming shell, command palette, and
+sidebar list (measured with alternating `perf prod --seconds 12 --rate 100`
+runs on one Linux host):
+
+- **Streaming shell & command palette**: `ChatView` now subscribes to a
+  thread shell that ignores streaming `items`/`toolIndex`/`usage` churn
+  (`state/threadShell.ts`), `CardPopover` defers `paneBoundary()` until open,
+  `ProjectPicker` skips its sessions subscription while closed, `Transcript`
+  avoids redundant pinned `scrollTop` writes and `onScroll` scans, and
+  `CommandPalette` uses `GlideHighlight` with cached search haystacks.
+  Streaming `renderRootSync` fell ~30 % and main-thread busy time dropped
+  from 67.6 % to 64.1 %.
+- **Sidebar virtualization & selector narrowing**: lists above 30 rows now
+  window to the visible viewport plus overscan (`state/sidebarVirtual.ts`,
+  `ui/SidebarVirtualList.tsx`) while preserving section landmarks, custom
+  folders, keyboard navigation and drag-and-drop; `Sidebar` and `waiting.ts`
+  selectors short-circuit when there are no delegates, picks or links.
+  Against the 500-thread perf fixture: `startup.threadListMs` dropped from
+  1,512 to 716 ms (−53 %), `startup.heapMb` from 26.9 to 10.1 MB (−62 %),
+  `stream.mainThreadBusyPct` from 62.8 % to 58.2 % (−4.6 pp),
+  `stream.heapMb` from 41.5 to 21.6 MB (−48 %), `sidebar.keyToFrameP95Ms`
+  from 118 to 75 ms (−37 %), and `sidebar.longestTaskMs` from 117 to 0 ms.
+  (The vibrancy and `backdrop-filter` cost this section used to suspect was
+  measured natively; see below: it is not measurable.)
 
 ### The word reveal is not the streaming cost
 
