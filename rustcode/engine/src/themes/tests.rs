@@ -400,3 +400,63 @@ fn cli_commands_report_and_fail_clearly() {
     let (_, ok) = cli::validate_command(Some("nord"), None);
     assert!(ok);
 }
+
+#[test]
+fn palette_generates_readable_terminal_and_desktop_colors() {
+    for bg in [
+        "#000000", "#ffffff", "#777777", "#081e3a", "#00ff00", "#f12380",
+    ] {
+        let source = format!("name = 'ink'\n[palette]\nbg = '{bg}'\naccent = '{bg}'");
+        let (file, diagnostics) = validate(&source);
+        assert!(diagnostics.is_empty(), "{bg}: {diagnostics:?}");
+        let file = file.unwrap();
+        let tokens = resolve_desktop(&file).tokens;
+        assert_eq!(tokens.bg, bg);
+        assert_eq!(tokens.sidebar, bg);
+        assert_eq!(file.primary.rgb(), Some(rgb(&tokens.accent)));
+        assert!(contrast(rgb(&tokens.accent_text), rgb(&tokens.accent)) >= MIN_TEXT_CONTRAST);
+        for surface in [
+            &tokens.bg,
+            &tokens.surface,
+            &tokens.surface_2,
+            &tokens.surface_3,
+        ] {
+            for fg in [
+                &tokens.text,
+                &tokens.text_muted,
+                &tokens.text_faint,
+                &tokens.accent,
+                &tokens.danger,
+                &tokens.warning,
+                &tokens.success,
+            ] {
+                assert!(
+                    contrast(rgb(fg), rgb(surface)) >= MIN_TEXT_CONTRAST,
+                    "{fg} on {surface}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn compact_themes_load_with_overrides_and_reject_bad_seeds() {
+    let source = "name = 'ink'\nprimary = '#aabbcc'\n[palette]\nbg = '#000000'\naccent = '#151515'\ncontrast = 7\n[desktop]\naccent = '#ffffff'";
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("ink.toml"), source).unwrap();
+    let mut themes = BTreeMap::new();
+    load_dir(dir.path(), ThemeSource::User, &mut themes);
+    let theme = &themes["ink"];
+    assert_eq!(theme.file.primary.rgb(), Some([170, 187, 204]));
+    let tokens = &theme.desktop.tokens;
+    assert_eq!(tokens.accent, "#ffffff");
+    assert_eq!(tokens.accent_text, "#000000");
+    assert!(contrast(rgb(&tokens.text_muted), rgb(&tokens.surface_3)) >= 7.0);
+    for invalid in [
+        source.replace("#000000", "reset"),
+        source.replace("contrast = 7", "contrast = 8"),
+        source.replace("accent = '#151515'", "typo = true"),
+    ] {
+        assert!(has_errors(&validate(&invalid).1));
+    }
+}
