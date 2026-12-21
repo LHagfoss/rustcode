@@ -1,5 +1,6 @@
 /** Anything in the composer card that takes a click of its own; a press elsewhere on the card focuses the field. */
 export const COMPOSER_CONTROLS = [
+  "[data-permission-review]",
   "button",
   "a[href]",
   "input",

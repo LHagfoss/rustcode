@@ -99,6 +99,24 @@ describe("the approval rows of a batch", () => {
     expect(render(<ApprovalRow request={edit} detailed />)).toContain("disabled");
   });
 
+  test("composer review exposes the command and distinguishes one-time from standing access", () => {
+    const html = render(<ApprovalNotice embedded request={install} pending={2} />);
+    expect(html).toContain("Permission required");
+    expect(html).toContain("Run rm -rf node_modules &amp;&amp; bun install");
+    expect(html).toContain("deletes a tree");
+    expect(html).toContain(">Allow once ");
+    expect(html).toContain(">Deny ");
+    expect(html).not.toContain("Always allow");
+    const standing = render(
+      <ApprovalNotice
+        embedded
+        request={{ ...push, options: push.options.filter((o) => o.kind !== "allow_once") }}
+      />,
+    );
+    expect(standing).toContain(">Always allow ");
+    expect(standing).not.toContain(">Allow once ");
+  });
+
   test("the bar answers the first request with concise wording, Allow, Deny, and full destructive detail", () => {
     const html = render(<ApprovalNotice request={install} pending={2} number={1} />);
     expect(count(html, ">Allow ")).toBe(1);

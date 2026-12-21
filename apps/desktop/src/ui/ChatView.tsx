@@ -16,6 +16,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { displayPath, projectName } from "../acp/types";
+import { proposedPlan } from "../lib/approval";
 import { darkenOverlay, useBanner } from "../lib/banner";
 import { openExternal } from "../lib/native";
 import { observeSize } from "../lib/resize";
@@ -773,6 +774,14 @@ export function ChatView() {
     thread ? offlineSinceLabel(s.offlineSince[splitThreadKey(thread.id).host]) : undefined,
   );
   const ownRequest = thread?.permissions[0] ?? thread?.followUpQuestion;
+  const review =
+    ownRequest &&
+    !offline &&
+    !ownRequest.question &&
+    !ownRequest.secret &&
+    proposedPlan(ownRequest) === undefined
+      ? ownRequest
+      : undefined;
   const blockingQuestion = !!ownRequest?.question && !ownRequest.asyncFollowUp && !offline;
   // The approval just answered, which stands where its card was for a moment.
   const resolved = useApp((s) => (thread ? s.resolvedApprovals[thread.id] : undefined));
@@ -934,7 +943,7 @@ export function ChatView() {
                   </Suspense>
                 </LaneItem>
               )}
-              {ownRequest && !offline && (
+              {ownRequest && !offline && !review && (
                 <LaneItem over>
                   <Suspense fallback={null}>
                     <AttentionCard
@@ -962,6 +971,7 @@ export function ChatView() {
                 {/* Over a new thread's picture the field is a step more opaque than its usual
                     glass, so it reads as a panel rather than as another window on the picture. */}
                 <Composer
+                  review={review}
                   thread={thread}
                   compact={width < 600}
                   className={
