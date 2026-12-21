@@ -47,7 +47,7 @@ interface Press {
    * The other rows, in the order the list draws them, with their boxes in the list's scrolling
    * coordinates: read once, since a drag only translates rows and a scroll moves all of them.
    */
-  others?: { el: HTMLElement; top: number; height: number }[];
+  others?: { el: HTMLElement; top: number; height: number; targetIndex: number }[];
   /** Where the dragged row sits among the rows drawn in its section. */
   from: number;
   /** How far a row slides to make room: the dragged row's height. */
@@ -155,13 +155,16 @@ export function useThreadDrag({
     /** The other rows of the section as the pointer sees them, in the list's scrolling coordinates. */
     const othersOf = (p: Press, listEl: HTMLElement) => {
       const box = listEl.getBoundingClientRect();
-      const rows: { el: HTMLElement; top: number; height: number }[] = [];
+      const rows: { el: HTMLElement; top: number; height: number; targetIndex: number }[] = [];
+      let targetIndex = 0;
       for (const id of p.home.ids) {
         if (id === p.id) continue;
         const el = rowOf(id);
-        if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        rows.push({ el, top: rect.top - box.top + listEl.scrollTop, height: rect.height });
+        if (el) {
+          const rect = el.getBoundingClientRect();
+          rows.push({ el, top: rect.top - box.top + listEl.scrollTop, height: rect.height, targetIndex });
+        }
+        targetIndex++;
       }
       return rows;
     };
@@ -229,12 +232,25 @@ export function useThreadDrag({
       }
       const loose = zone.dataset.projectId === "unassigned";
       const container = loose ? (listEl ?? zone) : zone;
-      const rects = Array.from(container.querySelectorAll<HTMLElement>("[data-row-id]"))
-        .filter((row) => opts.current.homeOf(row.dataset.rowId!)?.key.endsWith(`:${zone.dataset.projectId}`))
-        .map((row) => row.getBoundingClientRect());
-      p.slot = insertIndex(rects, p.lastY);
+      const rows = Array.from(container.querySelectorAll<HTMLElement>("[data-row-id]")).filter((row) =>
+        opts.current.homeOf(row.dataset.rowId!)?.key.endsWith(`:${zone.dataset.projectId}`),
+      );
+      const rects = rows.map((row) => row.getBoundingClientRect());
+      const localSlot = insertIndex(rects, p.lastY);
+      const targetHome = rows.length ? opts.current.homeOf(rows[0]!.dataset.rowId!) : undefined;
+      if (targetHome && rows.length) {
+        if (localSlot < rows.length) {
+          const idx = targetHome.ids.indexOf(rows[localSlot]!.dataset.rowId!);
+          p.slot = idx >= 0 ? idx : localSlot;
+        } else {
+          const lastIdx = targetHome.ids.indexOf(rows.at(-1)!.dataset.rowId!);
+          p.slot = lastIdx >= 0 ? lastIdx + 1 : localSlot;
+        }
+      } else {
+        p.slot = localSlot;
+      }
       if (!panel || !preview) return;
-      const edge = rects[p.slot]?.top ?? rects.at(-1)?.bottom;
+      const edge = rects[localSlot]?.top ?? rects.at(-1)?.bottom;
       if (edge === undefined) {
         preview.hidden = true;
         return;
@@ -391,13 +407,21 @@ export function useThreadDrag({
         aim(p, zoneAt(p));
       }
       const index = p.index;
+      const targetIndex =
+        index === null
+          ? null
+          : !p.others?.length
+            ? index
+            : index < p.others.length
+              ? p.others[index]!.targetIndex
+              : p.others.at(-1)!.targetIndex + 1;
       const zone = p.zone?.getAttribute(DROP_ZONE_ATTR);
       const slot = p.slot ?? 0;
       const dragged = swallowsClick(p.drag);
       release(p, dragged);
       if (!dragged) return;
       if (zone) opts.current.dropInto?.(p.id, zone, slot);
-      else if (index !== null && !p.home.fixed) opts.current.drop(p.home, p.id, index);
+      else if (targetIndex !== null && !p.home.fixed) opts.current.drop(p.home, p.id, targetIndex);
     };
 
     const abort = () => {

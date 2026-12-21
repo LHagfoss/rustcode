@@ -95,6 +95,18 @@ export function waitingNext(wait: Waiting): string {
 export const waitingTitle = (wait: Waiting) =>
   [...new Map(wait.links.map((link) => [link.target, link.targetTitle])).values()].join(", ");
 
+const EMPTY_STRINGS: ReadonlySet<string> = new Set();
+const EMPTY_STATES: ReadonlyMap<string, LinkState> = new Map();
+const EMPTY_WAITING: ReadonlyMap<string, Waiting> = new Map();
+
+function runningThreadKeys(threads: Record<string, { turn?: unknown }>): string {
+  let out = "";
+  for (const id in threads) {
+    if (isRunning(threads[id] as Parameters<typeof isRunning>[0])) out += out ? ` ${id}` : id;
+  }
+  return out;
+}
+
 /**
  * A thread's background work, read once for the transcript and the sidebar. The
  * store's threads object changes with every streamed chunk, so the turns that
@@ -103,20 +115,16 @@ export const waitingTitle = (wait: Waiting) =>
  * so.
  */
 export function useWaiting(threadId: string, listedCommands = 0): Waiting | undefined {
-  const turns = useApp((s) =>
-    Object.keys(s.threads)
-      .filter((id) => isRunning(s.threads[id]!))
-      .join(" "),
-  );
-  const running = useMemo(() => new Set(turns.split(" ")), [turns]);
+  const turns = useApp((s) => runningThreadKeys(s.threads));
+  const running = useMemo(() => (turns ? new Set(turns.split(" ")) : EMPTY_STRINGS), [turns]);
   const commands = useApp((s) => s.threads[threadId]?.waiting ?? listedCommands);
   const links = useApp((s) => s.links.links);
   // The links this thread handed out: the ones `waitingOn` asks about, and no other thread's.
   const mine = useMemo(() => links.filter((link) => link.orchestrator === threadId), [links, threadId]);
   // What each of them shows now, as one string: a link reads its target's own status (`stateOf`), so
   // a delegate starting, asking or finishing changes this even when no turn of this thread's moves.
-  const shown = useApp((s) => mine.map((link) => stateOf(s, link)).join(" "));
-  const states = useMemo(() => statesOf(mine, shown), [mine, shown]);
+  const shown = useApp((s) => (mine.length ? mine.map((link) => stateOf(s, link)).join(" ") : ""));
+  const states = useMemo(() => (mine.length ? statesOf(mine, shown) : EMPTY_STATES), [mine, shown]);
   return useMemo(
     () =>
       waitingOn({
@@ -194,24 +202,32 @@ export function waitingIds(read: WaitingIdsRead): Set<string> {
  * neither and the map keeps its identity.
  */
 export function useWaitingMap(ids: readonly string[]): ReadonlyMap<string, Waiting> {
-  const turns = useApp((s) =>
-    Object.keys(s.threads)
-      .filter((id) => isRunning(s.threads[id]!))
-      .join(" "),
-  );
-  const running = useMemo(() => new Set(turns.split(" ")), [turns]);
-  const parked = useApp((s) =>
-    Object.keys(s.threads)
-      .flatMap((id) => (s.threads[id]!.waiting ? [`${id}:${s.threads[id]!.waiting}`] : []))
-      .join(" "),
-  );
-  const listed = useApp((s) =>
-    s.sessions.flatMap((row) => (row.waitingCommands ? [`${row.id}:${row.waitingCommands}`] : [])).join(" "),
-  );
+  const turns = useApp((s) => runningThreadKeys(s.threads));
+  const running = useMemo(() => (turns ? new Set(turns.split(" ")) : EMPTY_STRINGS), [turns]);
+  const parked = useApp((s) => {
+    let out = "";
+    for (const id in s.threads) {
+      const w = s.threads[id]!.waiting;
+      if (w) out += out ? ` ${id}:${w}` : `${id}:${w}`;
+    }
+    return out;
+  });
+  const sessions = useApp((s) => s.sessions);
+  const listed = useMemo(() => {
+    let out = "";
+    for (const row of sessions) {
+      if (row.waitingCommands) {
+        const entry = `${row.id}:${row.waitingCommands}`;
+        out += out ? ` ${entry}` : entry;
+      }
+    }
+    return out;
+  }, [sessions]);
   const links = useApp((s) => s.links.links);
-  const shown = useApp((s) => links.map((link) => stateOf(s, link)).join(" "));
-  const states = useMemo(() => statesOf(links, shown), [links, shown]);
+  const shown = useApp((s) => (links.length ? links.map((link) => stateOf(s, link)).join(" ") : ""));
+  const states = useMemo(() => (links.length ? statesOf(links, shown) : EMPTY_STATES), [links, shown]);
   return useMemo(() => {
+    if (!links.length && !listed && !parked) return EMPTY_WAITING;
     const counts = new Map<string, number>();
     for (const row of `${listed} ${parked}`.split(" ")) {
       if (!row) continue;
