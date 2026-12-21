@@ -1543,15 +1543,16 @@ mod lifecycle_tests {
 
 fn screenshot_metadata(body: &Value) -> Option<String> {
     let budget = body.get("action_limit")?;
-    Some(
-        serde_json::json!({
-            "action_limit":budget,
-            "window_id":body["window_id"],
-            "width":body["width"],
-            "height":body["height"],
-        })
-        .to_string(),
-    )
+    let mut metadata = json!({
+        "action_limit":budget,
+        "window_id":body["window_id"],
+        "width":body["width"],
+        "height":body["height"],
+    });
+    if let Some(region) = body.get("region") {
+        metadata["region"] = region.clone();
+    }
+    Some(metadata.to_string())
 }
 
 pub(crate) fn screenshot_content(body: &Value) -> Option<Value> {

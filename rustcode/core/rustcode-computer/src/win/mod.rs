@@ -28,6 +28,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 /// screen pixels.
 #[derive(Clone, Copy)]
 struct ShotGeometry {
+    view: crate::region::View,
     bounds: RECT,
     width: f64,
     height: f64,
@@ -69,7 +70,12 @@ pub fn handle(op: Op) -> Result<Value, String> {
             pid,
             window_id,
             max_side,
-        } => screenshot(pid, window_id, side_limit(max_side)),
+        } => screenshot(pid, window_id, side_limit(max_side), None),
+        Op::ScreenshotRegion {
+            pid,
+            window_id,
+            region,
+        } => screenshot(pid, window_id, crate::region::CAPTURE_SIDE, Some(region)),
         Op::Snapshot {
             pid,
             window_id,
@@ -260,20 +266,31 @@ fn window_of(pid: i32, window_id: Option<u32>) -> Result<HWND, String> {
     }
 }
 
-fn screenshot(pid: i32, window_id: u32, max_side: u32) -> Result<Value, String> {
+fn screenshot(
+    pid: i32,
+    window_id: u32,
+    max_side: u32,
+    region: Option<[u32; 4]>,
+) -> Result<Value, String> {
     let window = window_of(pid, Some(window_id))?;
-    let shot = capture::screenshot(window, max_side)?;
+    let mut shot = capture::screenshot(window, max_side)?;
+    let view = crate::region::crop(&mut shot.png, &mut shot.width, &mut shot.height, region)?;
     STATE.with(|state| {
         state.borrow_mut().shots.insert(
             (pid, window_id),
             ShotGeometry {
+                view,
                 bounds: shot.bounds,
                 width: f64::from(shot.width),
                 height: f64::from(shot.height),
             },
         )
     });
-    Ok(shot.json(pid, window_id))
+    let mut result = shot.json(pid, window_id);
+    if let Some(rect) = region {
+        result["region"] = json!(rect);
+    }
+    Ok(result)
 }
 
 fn with_ref<T>(
@@ -353,13 +370,14 @@ fn target_point(
             shot.width, shot.height
         ));
     }
+    let (x, y) = shot.view.point(x / shot.width, y / shot.height);
     let window = window_of(pid, Some(window_id))?;
     let frame_width = f64::from(shot.bounds.right - shot.bounds.left);
     let frame_height = f64::from(shot.bounds.bottom - shot.bounds.top);
     Ok((
         POINT {
-            x: shot.bounds.left + (x / shot.width * frame_width).round() as i32,
-            y: shot.bounds.top + (y / shot.height * frame_height).round() as i32,
+            x: shot.bounds.left + (x * frame_width).round() as i32,
+            y: shot.bounds.top + (y * frame_height).round() as i32,
         },
         window,
     ))

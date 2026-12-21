@@ -27,6 +27,7 @@ pub use ui::run_main_thread;
 /// and its size in pixels, to turn screenshot pixels back into points.
 #[derive(Clone)]
 struct ShotGeometry {
+    view: crate::region::View,
     title: Option<String>,
     bounds: CGRect,
     width: f64,
@@ -60,7 +61,12 @@ fn dispatch(op: Op) -> Result<Value, String> {
             pid,
             window_id,
             max_side,
-        } => screenshot(pid, window_id, side_limit(max_side)),
+        } => screenshot(pid, window_id, side_limit(max_side), None),
+        Op::ScreenshotRegion {
+            pid,
+            window_id,
+            region,
+        } => screenshot(pid, window_id, crate::region::CAPTURE_SIDE, Some(region)),
         Op::Snapshot {
             pid,
             window_id,
@@ -263,7 +269,12 @@ fn app(pid: i32) -> Result<Value, String> {
     }
 }
 
-fn screenshot(pid: i32, window_id: u32, max_side: u32) -> Result<Value, String> {
+fn screenshot(
+    pid: i32,
+    window_id: u32,
+    max_side: u32,
+    region: Option<[u32; 4]>,
+) -> Result<Value, String> {
     let listed = capture::windows()
         .into_iter()
         .find(|window| window.window_id == window_id)
@@ -271,11 +282,13 @@ fn screenshot(pid: i32, window_id: u32, max_side: u32) -> Result<Value, String> 
     if listed.pid != pid {
         return Err(format!("Window {window_id} belongs to another app"));
     }
-    let shot = capture::screenshot(window_id, f64::from(max_side))?;
+    let mut shot = capture::screenshot(window_id, f64::from(max_side))?;
+    let view = crate::region::crop(&mut shot.png, &mut shot.width, &mut shot.height, region)?;
     STATE.with(|state| {
         state.borrow_mut().shots.insert(
             (pid, window_id),
             ShotGeometry {
+                view,
                 title: listed.title,
                 bounds: shot.bounds,
                 width: f64::from(shot.width),
@@ -283,7 +296,11 @@ fn screenshot(pid: i32, window_id: u32, max_side: u32) -> Result<Value, String> 
             },
         )
     });
-    Ok(shot.json(pid, window_id))
+    let mut result = shot.json(pid, window_id);
+    if let Some(rect) = region {
+        result["region"] = json!(rect);
+    }
+    Ok(result)
 }
 
 fn with_ref<T>(
@@ -349,10 +366,11 @@ fn target_point(
             shot.width, shot.height
         ));
     }
+    let (x, y) = shot.view.point(x / shot.width, y / shot.height);
     Ok((
         CGPoint {
-            x: shot.bounds.origin.x + x / shot.width * shot.bounds.size.width,
-            y: shot.bounds.origin.y + y / shot.height * shot.bounds.size.height,
+            x: shot.bounds.origin.x + x * shot.bounds.size.width,
+            y: shot.bounds.origin.y + y * shot.bounds.size.height,
         },
         Some(window_id),
     ))

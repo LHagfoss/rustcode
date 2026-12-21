@@ -26,6 +26,7 @@ const BACKGROUND_INPUT: &str = "On Linux only ref actions run behind your window
 
 #[derive(Clone, Copy)]
 struct ShotGeometry {
+    view: crate::region::View,
     bounds: Rect,
     width: f64,
     height: f64,
@@ -141,7 +142,12 @@ pub fn handle(op: Op) -> Result<Value, String> {
             pid,
             window_id,
             max_side,
-        } => screenshot(pid, window_id, side_limit(max_side)),
+        } => screenshot(pid, window_id, side_limit(max_side), None),
+        Op::ScreenshotRegion {
+            pid,
+            window_id,
+            region,
+        } => screenshot(pid, window_id, crate::region::CAPTURE_SIDE, Some(region)),
         Op::Snapshot {
             pid,
             window_id,
@@ -359,23 +365,34 @@ fn window_of(pid: i32, window_id: Option<u32>) -> Result<Window, String> {
     }
 }
 
-fn screenshot(pid: i32, window_id: u32, max_side: u32) -> Result<Value, String> {
+fn screenshot(
+    pid: i32,
+    window_id: u32,
+    max_side: u32,
+    region: Option<[u32; 4]>,
+) -> Result<Value, String> {
     let window = window_of(pid, Some(window_id))?;
-    let shot = match current_backend()? {
+    let mut shot = match current_backend()? {
         Backend::X11 => x11::screenshot(window.window_id, max_side)?,
         Backend::Hyprland => hyprland::screenshot(window.window_id, window.bounds, max_side)?,
     };
+    let view = crate::region::crop(&mut shot.png, &mut shot.width, &mut shot.height, region)?;
     with_state(|state| {
         state.shots.insert(
             (pid, window_id),
             ShotGeometry {
+                view,
                 bounds: shot.bounds,
                 width: f64::from(shot.width),
                 height: f64::from(shot.height),
             },
         )
     });
-    Ok(shot.json(pid, window_id))
+    let mut result = shot.json(pid, window_id);
+    if let Some(rect) = region {
+        result["region"] = json!(rect);
+    }
+    Ok(result)
 }
 
 fn with_ref<T>(
@@ -412,9 +429,10 @@ fn screen_point(shot: ShotGeometry, x: f64, y: f64) -> Result<(i32, i32), String
             shot.width, shot.height
         ));
     }
+    let (x, y) = shot.view.point(x / shot.width, y / shot.height);
     Ok((
-        shot.bounds.x + (x / shot.width * f64::from(shot.bounds.width)).round() as i32,
-        shot.bounds.y + (y / shot.height * f64::from(shot.bounds.height)).round() as i32,
+        shot.bounds.x + (x * f64::from(shot.bounds.width)).round() as i32,
+        shot.bounds.y + (y * f64::from(shot.bounds.height)).round() as i32,
     ))
 }
 
@@ -541,6 +559,7 @@ mod tests {
     #[test]
     fn screenshot_pixels_map_back_to_the_screen() {
         let shot = ShotGeometry {
+            view: crate::region::View::FULL,
             bounds: Rect {
                 x: 100,
                 y: 50,
@@ -563,11 +582,13 @@ mod tests {
             height: 1600,
         };
         let full = ShotGeometry {
+            view: crate::region::View::FULL,
             bounds,
             width: 1600.0,
             height: 800.0,
         };
         let after = ShotGeometry {
+            view: crate::region::View::FULL,
             bounds,
             width: 1024.0,
             height: 512.0,
