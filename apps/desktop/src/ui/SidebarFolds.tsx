@@ -1,9 +1,9 @@
 import { type ComponentType, Fragment, type ReactNode, useMemo } from "react";
 import type { SessionSummary } from "../acp/types";
 import { type BranchRow, branchRails } from "../state/branches";
-import type { HiddenKind } from "../state/sidebarRows";
+import type { HiddenCounts } from "../state/sidebarRows";
 import { ChevronDown } from "./icons";
-import { HiddenDot } from "./ProjectHeader";
+import { HiddenStatusPills } from "./ProjectHeader";
 import { cx } from "./primitives";
 import {
   nestInset,
@@ -23,8 +23,8 @@ export const SHELF_FIRST = 10;
 export const SHELF_STEP = 25;
 
 /**
- * A shelf's header, an icon and the label, a dot for what a folded shelf hides, its count, and a
- * chevron that turns as the shelf opens. The rows under it come and go at once.
+ * A shelf's header, an icon and the label, status pills for active rows in a folded shelf, its
+ * count, and a chevron that turns as the shelf opens. The rows under it come and go at once.
  */
 export function ShelfHeader({
   icon: Icon,
@@ -37,10 +37,11 @@ export function ShelfHeader({
   icon: ComponentType<{ size?: number }>;
   label: string;
   count: number;
-  hidden?: HiddenKind;
+  hidden?: HiddenCounts;
   open: boolean;
   onToggle: () => void;
 }) {
+  const activeTotal = !open && hidden ? hidden.needs + hidden.working + hidden.finished : 0;
   return (
     <button
       type="button"
@@ -56,10 +57,12 @@ export function ShelfHeader({
         <Icon size={14} />
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      <HiddenDot kind={open ? undefined : hidden} />
-      <span className="shrink-0 rounded-full bg-fill px-1.5 text-center text-caption text-fg-muted tabular">
-        {count}
-      </span>
+      {!open && <HiddenStatusPills counts={hidden} />}
+      {(open || activeTotal < count) && (
+        <span className="shrink-0 rounded-full bg-fill px-1.5 text-center text-caption text-fg-muted tabular">
+          {count}
+        </span>
+      )}
       <ChevronDown
         size={12}
         className={cx("shrink-0 transition-transform duration-150", !open && "-rotate-90")}
