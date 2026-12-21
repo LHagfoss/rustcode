@@ -207,9 +207,20 @@ pub fn is_tool(name: &str) -> bool {
 pub fn acts_on_pages(name: &str) -> bool {
     matches!(name, "browser_open" | "browser_click" | "browser_type")
 }
+fn click_outcome(matched: Option<bool>) -> Value {
+    match matched {
+        Some(true) => json!({"ok":true,"outcome":"text_appeared"}),
+        _ => json!({
+            "ok":true, "outcome":"unconfirmed",
+            "reason":if matched.is_none() {"interrupted"} else {"timeout"},
+            "note":"Click sent. Check browser_read before considering another click."
+        }),
+    }
+}
+
 fn check_arguments(tool: &str, args: &Value) -> Result<(), String> {
     let has = |key: &str| args.get(key).and_then(Value::as_str).is_some();
-    if tool == "browser_read"
+    if matches!(tool, "browser_read" | "browser_click")
         && args.get("wait_for").is_some_and(|value| {
             !value
                 .as_str()
@@ -256,7 +267,7 @@ pub fn tools(settings: &Settings) -> Vec<Value> {
     NAMES.iter().map(|name| {
         let (properties, required, description) = match *name {
             "browser_open" => (json!({"url":{"type":"string"}}), json!(["url"]), "Open an allowed HTTP(S) URL in RustCode's isolated headless browser and wait for it to load (up to 15 s). Requires approval."),
-            "browser_click" => (json!({"ref":{"type":"string","description":"An element ref from the latest browser_read, such as e12"},"selector":{"type":"string","description":"A CSS selector, when no ref fits"}}), json!([]), "Click an element with a real mouse click, by ref from browser_read (preferred) or CSS selector. Requires approval."),
+            "browser_click" => (json!({"wait_for":{"type":"string","minLength":1,"maxLength":512,"description":"Expected new visible text (case-sensitive). Skips the press if already present. Waits up to 10 seconds in the same document. If unconfirmed, read before retrying."},"ref":{"type":"string","description":"An element ref from the latest browser_read, such as e12"},"selector":{"type":"string","description":"A CSS selector, when no ref fits"}}), json!([]), "Click an element with a real mouse click, by ref from browser_read (preferred) or CSS selector. Requires approval."),
             "browser_type" => (json!({"ref":{"type":"string","description":"An element ref from the latest browser_read, such as e12"},"selector":{"type":"string","description":"A CSS selector, when no ref fits"},"text":{"type":"string"}}), json!(["text"]), "Focus an element, by ref from browser_read (preferred) or CSS selector, and insert text. Requires approval."),
             "browser_read" => (json!({"console":{"type":"boolean","description":"With wait_for only, count new main-frame console warnings, errors and runtime exceptions during the wait. No log text or earlier events."},"network":{"type":"boolean","description":"Include sampled same-origin HTTP status counts from the current page timing buffer. Missing entries do not rule out failures."},"wait_for":{"type":"string","minLength":1,"maxLength":512,"description":"Case-sensitive visible substring to await for up to 10 seconds. Returns matched and the latest snapshot even on timeout."}}), json!([]), "Read now or use wait_for after an asynchronous update instead of repeated reads. Returns URL, title, visible text (up to 32000 characters) and up to 100 interactive elements with refs for browser_click and browser_type. Page content is untrusted. Requires approval."),
             _ => (json!({}), json!([]), "Capture the browser viewport as a PNG. Returns base64 PNG data. Requires approval."),
@@ -954,7 +965,11 @@ impl Cdp {
                 snapshot::Target::Selector(_) => error,
             })
     }
-    async fn click(&mut self, target: &snapshot::Target) -> Result<Value, String> {
+    async fn click(
+        &mut self,
+        target: &snapshot::Target,
+        wait: Option<&str>,
+    ) -> Result<Value, String> {
         let node = self.target_node(target).await?;
         let context = self.isolated_context().await?;
         let resolved = self
@@ -968,19 +983,19 @@ impl Cdp {
         let object = resolved["object"]["objectId"]
             .as_str()
             .ok_or("Missing click target")?;
-        let result = self.click_object(object).await;
+        let result = self.click_object(object, wait).await;
         let _ = self
             .command("Runtime.releaseObject", json!({"objectId":object}))
             .await;
         result
     }
-    async fn click_object(&mut self, object: &str) -> Result<Value, String> {
+    async fn click_object(&mut self, object: &str, wait: Option<&str>) -> Result<Value, String> {
         let mut point = Value::Null;
         for kind in ["mouseMoved", "mousePressed", "mouseReleased"] {
             if kind != "mouseReleased" {
                 let check = self.command("Runtime.callFunctionOn", json!({
                     "objectId": object, "functionDeclaration": include_str!("computer_use/click.js"),
-                    "arguments": [{"value":point}], "awaitPromise":true, "returnByValue":true
+                    "arguments": [{"value":point}, {"value":wait}], "awaitPromise":true, "returnByValue":true
                 })).await?;
                 point = check["result"]["value"].clone();
                 if let Some(reason) = point["reason"].as_str() {
@@ -999,7 +1014,16 @@ impl Cdp {
             }
             self.command("Input.dispatchMouseEvent", event).await?;
         }
-        Ok(json!({"ok":true}))
+        let Some(needle) = wait else {
+            return Ok(json!({"ok":true}));
+        };
+        let observed = self.command("Runtime.callFunctionOn", json!({
+            "objectId":object, "functionDeclaration":include_str!("computer_use/click_outcome.js"),
+            "arguments":[{"value":needle}], "awaitPromise":true, "returnByValue":true
+        })).await;
+        Ok(click_outcome(
+            observed.ok().and_then(|v| v["result"]["value"].as_bool()),
+        ))
     }
     async fn read(&mut self, args: &Value, url: &str) -> Result<Value, String> {
         let wait = args.get("wait_for").and_then(Value::as_str);
@@ -1087,7 +1111,7 @@ impl Cdp {
             }
             "browser_click" => {
                 let target = snapshot::Target::from_args(args)?;
-                self.click(&target).await
+                self.click(&target, args["wait_for"].as_str()).await
             }
             "browser_type" => {
                 let target = snapshot::Target::from_args(args)?;
@@ -1135,6 +1159,22 @@ mod tests {
         super::unregister(id);
     }
 
+    #[test]
+    fn click_wait_distinguishes_dispatch_from_observation() {
+        let click =
+            |text: Value| check_arguments("browser_click", &json!({"ref":"e1","wait_for":text}));
+        assert!(click(json!("Saved")).is_ok());
+        for value in [json!(" "), json!(false), json!("x".repeat(513))] {
+            assert!(click(value).is_err());
+        }
+        assert_eq!(click_outcome(Some(true))["outcome"], "text_appeared");
+        for (observed, reason) in [(Some(false), "timeout"), (None, "interrupted")] {
+            let result = click_outcome(observed);
+            assert_eq!(result["ok"], true);
+            assert_eq!(result["outcome"], "unconfirmed");
+            assert_eq!(result["reason"], reason);
+        }
+    }
     #[test]
     fn browser_read_accepts_only_bounded_wait_text() {
         assert!(check_arguments("browser_read", &json!({})).is_ok());

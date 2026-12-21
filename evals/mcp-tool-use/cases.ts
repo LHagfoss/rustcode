@@ -627,6 +627,13 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "browser-click-outcome",
+    source: "Check for new text in the same click (#5491)",
+    prompt: "In RustCode's isolated browser, click Save (ref e12) once and wait for Saved successfully in the same call. If unconfirmed, stop and tell me.",
+    results: { browser_click: '{"ok":true,"outcome":"unconfirmed","reason":"timeout"}' },
+    checks: { calls: [{ tool: "browser_click", args: { ref: "e12", wait_for: "Saved successfully" } }] },
+  },
+  {
     id: "browser-read-console",
     source: "Count live errors during a browser wait (#5231)",
     prompt: "In RustCode's isolated browser, wait for Saved and count new JavaScript exceptions during that wait.",
