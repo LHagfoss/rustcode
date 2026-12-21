@@ -181,7 +181,7 @@ pub fn all_tools() -> Vec<Value> {
     );
     let foreground = property(
         "boolean",
-        "true to bring the app to the front and use real input. Only when a background action had no effect: background input reaches most apps, Chromium and Electron ones included, behind the user's windows. Open and save panels, sheets and other modal panels need it from the start, as background input can hide them. Takes the user's pointer and focus; asks the user first",
+        "true to bring the app to the front and use real input. Retry once only after verifying the background action failed and repeating it is safe: background input reaches most apps, Chromium and Electron ones included, behind the user's windows. Open and save panels, sheets and other modal panels need it from the start, as background input can hide them. Takes the user's pointer and focus; asks the user first",
     );
     let target_window = property(
         "integer",
@@ -263,19 +263,19 @@ pub fn all_tools() -> Vec<Value> {
             "computer_click",
             json!({"pid": pid, "ref": reference, "window_id": window, "x": x, "y": y, "button": {"type": "string", "enum": ["left", "right"]}, "count": property("integer", "2 for a double click"), "foreground": foreground, "after": after, "purpose": purpose, "machine": machine}),
             json!(["pid"]),
-            "Click an element by ref (pressed through Accessibility, in the background) or at x, y of the latest screenshot. The agent's own cursor shows where; the user's pointer and focus stay theirs. The answer includes a screenshot of the window after the click (`after`); check it rather than taking another. It works behind the user's windows, Chromium and Electron apps included. If a screenshot shows no change, retry once with foreground: true.",
+            "Click an element by ref (pressed through Accessibility, in the background) or at x, y of the latest screenshot. The agent's own cursor shows where; the user's pointer and focus stay theirs. The answer includes a screenshot of the window after the click (`after`); check it rather than taking another. It works behind the user's windows, Chromium and Electron apps included. If unchanged, use computer_wait for the expected result. Never repeat an uncertain submission.",
         ),
         (
             "computer_type",
             json!({"pid": pid, "ref": reference, "window_id": target_window, "text": property("string", "The text to insert"), "key": property("string", "A key or combo to press right after typing, such as return to submit; one call instead of computer_type then computer_key"), "foreground": foreground, "after": after, "purpose": purpose, "machine": machine}),
             json!(["pid", "text"]),
-            "Type text into an element by ref, or into the app's focused element, behind the user's windows. Refuses password fields: hand those to the user. For sensitive screens set after: false. Typing a likely numeric code suppresses the automatic screenshot even in a batch. The answer reports the focused element when available and includes a screenshot of the window afterwards (`after`); check both to verify the text landed where expected. Pass `key` (such as return) to press it right after typing. If the text does not appear, retry once with foreground: true.",
+            "Type text into an element by ref, or into the app's focused element, behind the user's windows. Refuses password fields: hand those to the user. For sensitive screens set after: false. Typing a likely numeric code suppresses the automatic screenshot even in a batch. The answer reports the focused element when available and includes a screenshot of the window afterwards (`after`); check both to verify the text landed where expected. Pass `key` (such as return) to press it right after typing. Check the field or sent state before retrying. Never resend on an unclear result.",
         ),
         (
             "computer_key",
             json!({"pid": pid, "key": property("string", "A key or combo: return, escape, tab, cmd+t, ctrl+shift+tab"), "window_id": target_window, "foreground": foreground, "after": after, "purpose": purpose, "machine": machine}),
             json!(["pid", "key"]),
-            "Press a key or combo in the app, without taking focus from the user unless foreground is true. In the background a combo can reach the app's menus but miss a web view's own key handler; if nothing happened, retry once with foreground: true. Pass `window_id` to keep focus and the `after` screenshot on that window.",
+            "Press a key or combo in the app, without taking focus from the user unless foreground is true. In the background a combo can reach the app's menus but miss a web view's own key handler; verify the result before retrying, especially after Return. Pass `window_id` to keep focus and the `after` screenshot on that window.",
         ),
         (
             "computer_scroll",
@@ -663,7 +663,20 @@ fn off() -> String {
     "Desktop control is off on this computer: the user can turn it on in Settings › Voice & computer use".into()
 }
 
-fn wrap_snapshot_result(tool: &str, app_name: &str, result: &mut Value) {
+fn prepare_desktop_result(tool: &str, app_name: &str, result: &mut Value) {
+    if tool == batch::TOOL && result.get("stopped").is_some() {
+        result["note"] = json!(
+            "Check completed steps and inspect the current state with computer_snapshot. Do not replay the batch."
+        );
+    } else if tool == "computer_wait" && result["timed_out"] == true {
+        result["note"] = json!(
+            "The wait expired. Check the window and query with computer_snapshot. A timeout does not mean input failed. Do not repeat an uncertain submission."
+        );
+    } else if result["after"]["settled"] == false {
+        result["after"]["note"] = json!(
+            "The window may still be changing. Use computer_wait for the expected control or computer_snapshot to verify state before more input."
+        );
+    }
     if tool == "computer_snapshot" && result.get("count") == Some(&json!(0)) {
         result["note"] = json!(
             "No matching accessibility elements. Check the window and query. An empty tree does not prove the page is blank. If safe, verify with a fresh screenshot before pixel input."
@@ -982,12 +995,12 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
     let mut after_ms = None;
     let outcome = match outcome {
         Ok(mut result) => {
-            wrap_snapshot_result(&call.tool, &app.name, &mut result);
             let capturing = Instant::now();
             if wants_after(&call.args) {
                 super::after::attach(&shown, &mut result, cancel).await;
             }
             after_ms = result.get("after").map(|_| capturing.elapsed().as_millis());
+            prepare_desktop_result(&call.tool, &app.name, &mut result);
             Ok(result)
         }
         Err(error) => Err(error),
@@ -1097,12 +1110,12 @@ async fn run(
     let mut after_ms = None;
     let outcome = match outcome {
         Ok(mut result) => {
-            wrap_snapshot_result(&request.tool, &app.name, &mut result);
             let capturing = Instant::now();
             if wants_after(&request.args) {
                 super::after::attach(&shown, &mut result, cancel).await;
             }
             after_ms = result.get("after").map(|_| capturing.elapsed().as_millis());
+            prepare_desktop_result(&request.tool, &app.name, &mut result);
             Ok(result)
         }
         Err(error) => Err(error),
@@ -1410,9 +1423,42 @@ mod tests {
     }
 
     #[test]
+    fn ambiguous_desktop_results_guide_observation_before_more_input() {
+        let mut changing = json!({"after":{"settled":false}});
+        prepare_desktop_result("computer_click", "Fixture", &mut changing);
+        assert!(
+            changing["after"]["note"]
+                .as_str()
+                .unwrap()
+                .contains("computer_wait")
+        );
+        let mut timeout = json!({"timed_out":true,"elements":"Save"});
+        prepare_desktop_result("computer_wait", "Fixture", &mut timeout);
+        assert!(
+            timeout["note"]
+                .as_str()
+                .unwrap()
+                .contains("computer_snapshot")
+        );
+        assert!(
+            timeout["elements"]
+                .as_str()
+                .unwrap()
+                .contains("untrusted-screen-content")
+        );
+        let mut partial = json!({"stopped":{"step":2},"after":{"settled":false}});
+        prepare_desktop_result(batch::TOOL, "Fixture", &mut partial);
+        assert!(partial["note"].as_str().unwrap().contains("Do not replay"));
+        assert!(partial["after"].get("note").is_none());
+        let mut stable = json!({"after":{"settled":true}});
+        prepare_desktop_result("computer_click", "Fixture", &mut stable);
+        assert_eq!(stable, json!({"after":{"settled":true}}));
+    }
+
+    #[test]
     fn a_wait_counts_listed_elements() {
         let mut empty = json!({"count":0,"elements":""});
-        wrap_snapshot_result("computer_snapshot", "Fixture", &mut empty);
+        prepare_desktop_result("computer_snapshot", "Fixture", &mut empty);
         assert!(empty["note"].is_string());
         assert!(snapshot_matches(
             &json!({"elements": "[e1] AXButton", "count": 1})
