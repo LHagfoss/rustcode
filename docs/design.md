@@ -833,15 +833,13 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   turned off in Settings › Appearance or ⌘K: a search field that shows
   the threads it finds in the list's place (title, project, branch, then what
   was said; ↓ moves into them, ⏎ opens the first, Esc clears), the **Sort** and **Filter** menus
-  (sort by Title, Activity or Last updated; Only this project, Group by
-  project, Working at the top, Compact rows). **New thread** sits beside the first **Threads** heading. A filter that
+  (sort by Title, Activity or Last updated; Only this project, Create folders from repositories, Working at the top, Compact rows). **New thread** sits beside the first **Threads** heading. A filter that
   hides threads always shows: "Only <project>" is a chip under the field with
   its own clear button, and the menu button carries an accent dot while
   anything differs from the default. Title is the default sort, so rows stay put
   while threads work and finish; Activity is the only one that moves rows as
-  turns start and end. With Group by project on, manual groups come first,
-  followed by projects and loose threads. Projects start in alphabetical order.
-  Collapsing either kind of heading hides all its rows, including the open thread. Threads settle after 3 idle days
+  turns start and end. Repository import creates editable folders alongside manual ones.
+  Collapsing a folder hides all its rows, including the open thread. Threads settle after 3 idle days
   unless Settings › Appearance › Settle idle threads says otherwise (Never, 1,
   3, 7 or 14 days). The foot carries no buttons: **Settings** lives in the
   title row. ⌘K finds threads too and holds every one of these options, plus

@@ -1,4 +1,3 @@
-import { PREF, readPref } from "./sidebarPrefs";
 import { isLoaded, isLoading, shownWhileLoading } from "./thread";
 // Selecting, opening and creating threads: the thread on screen, a new thread's folder, machine and
 // harness, opening a thread's history and repairing one that will not open, creating its session,
@@ -212,9 +211,7 @@ export function startNewThreadFromContext(folderKey?: string) {
     startNewThread(
       folder || HOME_FOLDER,
       s.newThreadHost,
-      readPref(PREF.groupByProject, false) || folders.some((f) => f.key !== "unassigned")
-        ? "unassigned"
-        : undefined,
+      folders.some((f) => f.key !== "unassigned") ? "unassigned" : undefined,
     );
     return;
   }

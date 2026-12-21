@@ -16,7 +16,6 @@ import { addDroppedFolders } from "../state/folders";
 import { stateOf } from "../state/host";
 import { isJobRunThread, useLoopThreads } from "../state/loops";
 import { useMachines } from "../state/machines";
-import { projectLabel } from "../state/projectBook";
 import {
   cachedPulls,
   linkedPullNumber,
@@ -28,8 +27,8 @@ import {
   subscribePulls,
 } from "../state/pulls";
 import { pendingSummary, setupInProgress } from "../state/setup";
-import { byProjectName, type ProjectGroup } from "../state/sidebarGroups";
-import { hideFolderHere, useShownThreads } from "../state/sidebarHidden";
+import type { ProjectGroup } from "../state/sidebarGroups";
+import { useShownThreads } from "../state/sidebarHidden";
 import { applyOrder, moveBy, rememberOrder, type SidebarOrder, sectionOrderKey } from "../state/sidebarOrder";
 import {
   PREF,
@@ -87,14 +86,13 @@ import { rememberSidebarOrder } from "../state/threadActions";
 import {
   folderOrderKey,
   groupSections,
-  isProjectKey,
+  migrateProjectGroups,
   projectFoldersForThreads,
-  projectRows,
   useFolders,
 } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { projectMovingFolders, useMovingMachineFolders } from "../state/threadMoveMachine";
-import { startFromLatest, startNewThreadFromContext } from "../state/threadOpen";
+import { startNewThreadFromContext } from "../state/threadOpen";
 import { useVisibility } from "../state/threadVisibility";
 import {
   listedSinceOf,
@@ -281,7 +279,8 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     [backgroundSetups, pending],
   );
   // Loading until this computer's list is in; a restart keeps the rows it already shows.
-  const listing = useApp((s) => !sessionsListed(s.engine) && !s.sessions.length);
+  const listed = useApp((s) => sessionsListed(s.engine));
+  const listing = !listed && !listedSessions.length;
   const selectedId = useApp((s) => s.selectedId);
   const pageOpen = useApp((s) => showsPage(s.view));
   // Which threads need you or work, as a string so a streamed chunk does not change it.
@@ -339,10 +338,12 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const pullsOn = useApp((s) => !!s.agent?.pullRequests);
   // The cache's version: a landed read re-renders the rows that read it.
   useSyncExternalStore(subscribePulls, pullsVersion);
-  // By state, with the project on each row; grouping by project is an option.
+  // By state, with the project on each row.
   // The view options are changed from ⌘K (ui/CommandPalette.tsx), so they are shared, not local.
   const folders = useFolders();
-  const [byProject] = usePref(PREF.groupByProject, false);
+  useEffect(() => {
+    if (listed) migrateProjectGroups(sessions);
+  }, [listed, sessions]);
   const custom = folders.some((folder) => folder.key !== "unassigned");
   // Running work leads the one Threads list, or folds into a shelf at its foot with the preference
   // off: the layout the sidebar had before it put running work first (state/sidebarRows.ts
@@ -362,7 +363,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const [sort] = useSidebarSort();
   const [settleDays] = usePref<number>(PREF.settleAfterDays, SETTLE_AFTER_DEFAULT_DAYS);
   const settleMs = settleAfterMs(settleAfterDays(settleDays));
-  // The projects folded under "group by project" (`project:<path>`); the shelves keep their own.
+  // The folded sidebar folders (`project:<path>`); the shelves keep their own.
   const [foldedRaw, setFolded] = usePref<string[]>(PREF.folded, NO_FOLDS);
   const folded = Array.isArray(foldedRaw) ? foldedRaw : NO_FOLDS;
   // A section header never folds, so a `working` or `threads` entry an older release stored would
@@ -413,7 +414,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   // design-lint: allow (mask alpha, not a colour)
   const fade = "linear-gradient(to bottom, #000 calc(100% - 12px), transparent)";
 
-  const [hiddenFolders] = usePref<string[]>(PREF.hiddenFolders, NO_FOLDS);
   const [showHidden] = usePref(PREF.showHidden, false);
   const shownThreads = useShownThreads(sessions);
   const visibility = useVisibility();
@@ -662,24 +662,15 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       label: LABELS[id],
       items: arranged(id, placed[id]),
     }));
-    if (custom || byProject) {
+    if (custom) {
       const threads = all.find((g) => g.id === "threads")!;
       const pinned = all.find((g) => g.id === "pinned")!;
-      const effective = byProject ? folders : projectFoldersForThreads(folders, threads.items);
+      const effective = projectFoldersForThreads(folders, threads.items);
       const groups = groupSections(effective, threads.items, pinned.items, sort === "manual");
-      if (byProject) {
-        const { groups: manual, projects, loose } = projectRows(groups.active, folders);
-        for (const project of projects) {
-          if (project.project) project.label = projectLabel(project.project);
-          project.items = arranged("threads", project.items, project.key);
-        }
-        const named = byProjectName(projects).map((p) => ({ ...p, id: p.key }));
-        seenOrder.projects = named.map((p) => p.id);
-        threads.projects = [...manual, ...applyOrder(named, layout.projects), loose];
-      } else threads.projects = groups.active;
+      threads.projects = groups.active;
       threads.items = groups.threads;
       pinned.items = groups.pinnedItems;
-      if (custom) pinned.projects = groups.pinned;
+      pinned.projects = groups.pinned;
     }
     const toHiddenRow = (x: SessionSummary) => ({
       needs: flagged.has(`${x.id}:n`),
@@ -714,7 +705,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     settledKids,
     custom,
     folders,
-    byProject,
     now,
     snoozed,
     layoutMode,
@@ -814,8 +804,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const [activeId, setActiveId] = useState<string | null>(null);
   const anchor = useRef<string | null>(null);
   const list = useRef<HTMLElement>(null);
-  const mode = byProject ? "projects" : custom ? "folders" : "flat";
-  const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, !!searched, sections, mode, layout);
+  const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, !!searched, sections, layout);
   const dragTitle = drag.draggedId && sessions.find((s) => s.id === drag.draggedId)?.title;
   const dragHome = drag.draggedId ? homes.get(drag.draggedId)?.key : undefined;
   // The forks, side chats and delegates below a row, drawn as indented rows so a thread that handed
@@ -1336,29 +1325,22 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                   }
                                   const dragging = projectDrag.draggedId === p.key;
                                   const projectOpen = isOpen(`project:${p.key}`);
-                                  const manual = !isProjectKey(p.key);
-                                  const onNew = manual
-                                    ? () => startNewThreadFromContext(p.key)
-                                    : p.project
-                                      ? () => startFromLatest(p.items, p.project)
-                                      : undefined;
                                   return (
                                     <div
                                       key={p.key}
                                       data-project-id={p.key}
                                       data-drop-label={p.label}
                                       className={cx(
-                                        !manual && "mb-3",
                                         dragging && "bg-surface shadow-knob ring-1 ring-border",
                                         "relative rounded-lg last:mb-0 data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40",
                                       )}
                                     >
                                       {section.id === "threads" && (
-                                        <FolderHeading manual={manual} previous={list[index - 1]?.key} />
+                                        <FolderHeading previous={list[index - 1]?.key} />
                                       )}
                                       <ProjectHeader
                                         label={p.label}
-                                        menu={manual && <FolderControls group={p} />}
+                                        menu={<FolderControls group={p} />}
                                         count={p.items.length}
                                         pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
                                         hidden={p.hidden}
@@ -1368,16 +1350,12 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                           p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
                                         }
                                         onToggle={(event) => toggle(`project:${p.key}`, event.shiftKey)}
-                                        onNew={onNew}
-                                        hiddenHere={hiddenFolders.includes(p.key)}
-                                        onHide={
-                                          manual ? undefined : (hide) => hideFolderHere(p.key, p.label, hide)
-                                        }
+                                        onNew={() => startNewThreadFromContext(p.key)}
                                         dragging={dragging}
                                       />
                                       <Fold open={projectOpen} className={dragging ? "hidden" : "pt-1"}>
                                         {p.items.length ? (
-                                          rows(p.items, { inProject: !manual })
+                                          rows(p.items)
                                         ) : (
                                           <div className="px-2 py-1 text-fg-muted text-sub">
                                             No threads yet

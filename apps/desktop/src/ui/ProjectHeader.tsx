@@ -1,20 +1,16 @@
 // Shared controls for project folders and sidebar row actions.
-import { ContextMenu } from "radix-ui";
 import { type HiddenCounts, hasHiddenStatus } from "../state/sidebarRows";
 import {
   Check,
   ChevronDown,
   CircleDashed,
-  Eye,
-  EyeOff,
   Folder,
   FolderOpen,
   GitPullRequest,
   Plus,
   ShieldQuestion,
 } from "./icons";
-import { ProjectMark } from "./ProjectMark";
-import { ContextMenuSurface, cx, menuItem, Tooltip } from "./primitives";
+import { cx, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
 import { SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 
@@ -105,8 +101,6 @@ export function ProjectHeader({
   onToggle,
   onNew,
   menu,
-  hiddenHere = false,
-  onHide,
   dragging = false,
 }: {
   label: string;
@@ -118,14 +112,10 @@ export function ProjectHeader({
   onToggle: (event: React.MouseEvent) => void;
   onNew?: () => void;
   menu?: React.ReactNode;
-  /** The folder is hidden on this computer and drawn only because "Show hidden" is on. */
-  hiddenHere?: boolean;
-  /** Hide the folder on this computer (true) or show it again (false), from its context menu. */
-  onHide?: (hide: boolean) => void;
   /** Being dragged to another place: the shared hover fill lets it go. */
   dragging?: boolean;
 }) {
-  const header = (
+  return (
     <div
       className={cx("group relative flex h-8 items-center", SIDEBAR_ROW_RADIUS)}
       data-glide-row={dragging ? undefined : ""}
@@ -143,15 +133,18 @@ export function ProjectHeader({
         )}
       >
         <span className={SIDEBAR_MARK_COLUMN}>
-          {onHide ? (
-            <ProjectMark name={label} size={14} radius="rounded-inline" />
-          ) : open ? (
+          {open ? (
             <FolderOpen size={18} className="text-accent" />
           ) : (
             <Folder size={18} className="text-fg-muted" />
           )}
         </span>
-        <span className={cx("flex min-w-0 flex-1 items-center gap-1.5", open && onNew && "pr-6")}>
+        <span
+          className={cx(
+            "flex min-w-0 flex-1 items-center gap-1.5",
+            open && onNew && (menu ? "pr-12" : "pr-6"),
+          )}
+        >
           <span dir="auto" className="min-w-0 truncate">
             {label}
           </span>
@@ -184,7 +177,6 @@ export function ProjectHeader({
           size={12}
           className={cx(
             "shrink-0 text-fg-muted transition-transform duration-200 ease-snappy",
-            !!menu && "group-hover:opacity-0 group-focus-within:opacity-0",
             !open && "-rotate-90",
           )}
         />
@@ -194,29 +186,15 @@ export function ProjectHeader({
           data-row-actions
           className={cx(
             "pointer-events-none absolute flex items-center opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100",
-            menu ? "right-0" : "right-7",
+            "right-7",
           )}
         >
-          <RowAction label={`New thread in ${onHide ? "project" : "group"} ${label}`} onClick={onNew}>
+          <RowAction label={`New thread in folder ${label}`} onClick={onNew}>
             <Plus size={14} />
           </RowAction>
           {menu}
         </span>
       )}
     </div>
-  );
-  if (!onHide) return header;
-  return (
-    <ContextMenu.Root>
-      <ContextMenu.Trigger asChild>
-        <div className={cx(hiddenHere && "opacity-60")}>{header}</div>
-      </ContextMenu.Trigger>
-      <ContextMenuSurface className="w-[240px]">
-        <ContextMenu.Item className={menuItem} onSelect={() => onHide(!hiddenHere)}>
-          {hiddenHere ? <Eye size={13} /> : <EyeOff size={13} />}
-          {hiddenHere ? "Show on This Computer" : "Hide on This Computer"}
-        </ContextMenu.Item>
-      </ContextMenuSurface>
-    </ContextMenu.Root>
   );
 }

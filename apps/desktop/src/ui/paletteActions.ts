@@ -1,3 +1,4 @@
+import { importRepositoryFolders } from "../state/threadFolders";
 // What ⌘K can do that the sidebar no longer has a button for, and how it finds a thread: the
 // project folder picker, the pull requests, usage and statistics pages, the sidebar's view
 // options, pinning and snoozing the open thread, and the Settled shelf. Plain data over the
@@ -407,7 +408,6 @@ function hasSettled(s: ReturnType<typeof useApp.getState>, now: number): boolean
 /** The actions for the places and options the sidebar's buttons and filter menu used to hold. */
 export function sidebarActions(now = Date.now()): PaletteAction[] {
   const s = useApp.getState();
-  const grouped = readPref(PREF.groupByProject, false);
   const working = readPref(PREF.workingSection, true);
   const only = readPref(PREF.onlyProject, false);
   const compact = sidebarDensity(readPref(PREF.density, "detailed")) === "compact";
@@ -497,12 +497,11 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
     },
     {
       id: "sidebar-group",
-      label: "Sidebar: Group by project",
-      detail: state(grouped),
+      label: "Sidebar: Create folders from repositories",
       icon: Layers,
       words: "view folders projects list",
       run: () => {
-        writePref(PREF.groupByProject, !grouped);
+        importRepositoryFolders(useApp.getState().sessions);
       },
     },
     {

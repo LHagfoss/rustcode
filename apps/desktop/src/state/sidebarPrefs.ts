@@ -1,4 +1,4 @@
-// The sidebar's view preferences (group by project, the Working shelf, one project only, which
+// The sidebar's view preferences (the Working shelf, one project only, which
 // shelves are open, how dense the rows are), kept in localStorage and shared: the sidebar draws from them and ⌘K changes
 // them (ui/CommandPalette.tsx), so both read one store rather than two copies of a flag.
 

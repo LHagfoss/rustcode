@@ -1,5 +1,6 @@
 import { projectName, type SessionSummary } from "../acp/types";
-import { type ProjectGroup, sidebarProjects } from "./sidebarGroups";
+import { projectLabel } from "./projectBook";
+import { byProjectName, type ProjectGroup, sidebarProjects } from "./sidebarGroups";
 import { reorder } from "./sidebarOrder";
 import { PREF, readPref, usePref, writePref } from "./sidebarPrefs";
 
@@ -7,6 +8,7 @@ export type Folder = {
   key: string;
   label: string;
   defaultCwd?: string;
+  repositoryName?: string;
   looseIds?: string[];
   looseBefore?: number;
   ids: string[];
@@ -57,13 +59,12 @@ export function changeFolder(action: string, name: string, ids: string[] = [], p
   const folder = folders.find((f) => f.label.toLowerCase() === label.toLowerCase());
   let next = folders.filter((f) => f !== folder);
   if (action === "create") {
-    if (!label || label.length > 80 || folder) return "Choose a unique group name of 1–80 characters.";
+    if (!label || label.length > 80 || folder) return "Choose a unique folder name of 1–80 characters.";
     const key = `folder-${crypto.randomUUID()}`;
     next.splice(position - 1, 0, { key, label, ids: [] });
     next = fileThreads(next, key, ids);
   } else {
-    if (!folder)
-      return "Custom sidebar folder not found. Projects are separate. List or create a folder first.";
+    if (!folder) return "Custom sidebar folder not found. List or create a folder first.";
     if (action === "move") {
       next = fileThreads(folders, folder.key, ids, position - 1);
     } else if (action === "reorder") next.splice(position - 1, 0, folder);
@@ -107,7 +108,9 @@ export function matchingFolder(folders: Folder[], path: string) {
   const matches = folders.filter(
     (f) =>
       f.key !== "unassigned" &&
-      (f.defaultCwd ? f.defaultCwd === path : f.label.trim().toLowerCase() === name),
+      (f.defaultCwd === path ||
+        f.repositoryName?.toLowerCase() === name ||
+        (!f.defaultCwd && f.label.trim().toLowerCase() === name)),
   );
   return matches.length === 1 ? matches[0] : undefined;
 }
@@ -186,7 +189,7 @@ export function moveGroup(folders: Folder[], visible: readonly string[], key: st
 export const awaitingTitle = new Map<string, string>();
 
 export function awaitFolderMatch(id: string, preview: string, path: string) {
-  if (readPref(PREF.groupByProject, false) || !readFolders().some((f) => f.key !== "unassigned")) return;
+  if (!readFolders().some((f) => f.key !== "unassigned")) return;
   if (matchingFolder(readFolders(), path)) return;
   if (awaitingTitle.size >= 256) awaitingTitle.delete(awaitingTitle.keys().next().value!);
   awaitingTitle.set(id, preview);
@@ -201,25 +204,42 @@ export function isProjectKey(key: string) {
   return key.startsWith("name:") || key === "no-folder:";
 }
 
-export function projectRows(rows: ProjectGroup[], folders: Folder[]) {
-  const loose = new Set(folders.find((f) => f.key === "unassigned")?.looseIds);
-  const items = rows.filter((g) => g.key === "unassigned").flatMap((g) => g.items);
-  const projects = sidebarProjects(items.filter((t) => !loose.has(t.id) && (t.worktree?.repo || t.cwd)));
-  const others = items.filter((t) => loose.has(t.id) || !(t.worktree?.repo || t.cwd));
-  return {
-    groups: rows.filter((g) => g.key !== "unassigned"),
-    projects,
-    loose: { key: "unassigned", label: "Threads", items: others },
-  };
+export function repositoryFolders(folders: Folder[], items: SessionSummary[]) {
+  const assigned = new Set(folders.flatMap((f) => (f.key === "unassigned" ? (f.looseIds ?? []) : f.ids)));
+  const candidates = items.filter((t) => !assigned.has(t.id) && (t.worktree?.repo || t.cwd));
+  let next = folders;
+  for (const group of byProjectName(sidebarProjects(candidates))) {
+    const path = group.project ?? (group.items[0]?.worktree?.repo || group.items[0]?.cwd);
+    if (!path) continue;
+    const match = matchingFolder(next, path);
+    const key = match?.key ?? `folder-${crypto.randomUUID()}`;
+    if (!match) {
+      const base = (group.project ? projectLabel(path) : group.label).trim().slice(0, 80);
+      let label = base;
+      for (let n = 2; next.some((f) => f.label.toLowerCase() === label.toLowerCase()); n++) {
+        const suffix = ` (${n})`;
+        label = base.slice(0, 80 - suffix.length) + suffix;
+      }
+      next = [...next, { key, label, defaultCwd: group.project, repositoryName: group.label, ids: [] }];
+    }
+    next = fileThreads(
+      next,
+      key,
+      group.items.map((t) => t.id),
+    );
+  }
+  return next;
 }
 
-export function showUnderProject(ids: string[]) {
-  const moving = new Set(ids);
-  saveFolders(
-    readFolders().map((f) => ({
-      ...f,
-      ids: f.ids.filter((id) => !moving.has(id)),
-      looseIds: f.looseIds?.filter((id) => !moving.has(id)),
-    })),
-  );
+export function importRepositoryFolders(items: SessionSummary[]) {
+  const folders = readFolders();
+  const next = repositoryFolders(folders, items);
+  if (next !== folders) saveFolders(next);
+  return next.length - folders.length;
+}
+
+export function migrateProjectGroups(items: SessionSummary[]) {
+  if (!readPref(PREF.groupByProject, false)) return;
+  importRepositoryFolders(items);
+  writePref(PREF.groupByProject, false);
 }

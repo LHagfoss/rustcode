@@ -23,41 +23,30 @@ the SwiftUI app had are not ported yet; see [Not yet ported](desktop/release.md#
 - [Performance](desktop/performance.md) — browser/native frame-rate harnesses, budgets and [Native frame rate](desktop/performance.md#native-frame-rate)
 - [Release and remaining ports](desktop/release.md) — sidecar bundling, signing, notarization, [Updater](desktop/release.md#updater) and [Not yet ported](desktop/release.md#not-yet-ported)
 
-## Thread groups and projects
+## Thread folders
 
-Right-click one or more threads and choose **Add to group** to create or join a
-group. **New group** beside Search creates an empty one. Groups live on this
-desktop and can include threads from different projects and machines.
+Choose **New folder** beside Search or right-click threads and choose **Add to folder**.
+Folders live on this desktop and can include threads from different machines.
+**Filter threads → Create folders from repositories** imports repository groups
+as editable folders. The same action is in the command palette. If you previously
+enabled grouping by project, the desktop imports your groups once. Repeating
+the import keeps existing assignments and threads you explicitly left loose.
 
-When the agent first names a new desktop thread, the desktop checks its opening
-preview and title for a folder name as whole words, ignoring case. If exactly
-one group matches, the thread joins it. Otherwise it stays loose.
-Explicit placement wins, and grouping by project disables automatic filing.
+Unfiled threads follow a matching default directory or repository name.
+Worktrees follow their main checkout. If there is no match, the first title
+and opening message can place a new thread when exactly one folder name
+matches as whole words. Other threads stay under **Threads**.
 
-Drag a thread under a heading or between its members. The insertion line shows
-where it will land in Manual order. Drag it into the loose list or choose
-**Remove from group** to take it out. Drag a heading to reorder the whole group.
-Sorting keeps groups together and orders their members. The group menu can
-rename, pin or ungroup threads. Pinning one member brings the group's other
-active threads with it. Collapsing a group or project hides every row and leaves the conversation open.
+Drag threads between folders or choose **Remove from folder** to keep them
+loose. Manual placement wins. Dragging never changes the working directory.
+Use **Move to project** to change it. Delete a folder to release its threads
+without deleting them. Pinning one member brings the folder's active threads
+with it. Shift-click headings to keep several open.
 
-Opening a heading collapses the other active groups and projects. Shift-click to keep several open. Selecting a thread reveals its collapsed heading. With project grouping off, unfiled threads appear in a matching group by default folder or, for groups without one, repository name. Explicit filing wins.
-
-With project grouping off, each group in a sorted view appears at its first matching thread. In Manual order, drag a heading between loose threads to place it there. Drop an active or pinned thread on **New group**, type a name and press Enter. Escape cancels. The toolbar also offers Pin or Unpin and Settle during a drag. Dragging never changes
-the working directory. To change it, right-click a thread and choose **Move to
-project**. A destination on another machine shows the machine name.
-**Filter threads → Group by project** keeps your groups above the automatic
-project headings. Each thread appears once. Right-click a thread and choose
-**Keep loose** to list it below the projects or **Show under project** to
-return it to its project. You can also drag a grouped thread onto **Keep loose**
-at the bottom of the list or into the highlighted empty space below the rows. Press Escape to cancel the drag. Turning off project grouping keeps your groups.
-
-The **+** on a project uses its local directory. The **+** on a group files the
-new thread there and follows the newest thread started in the group, including
-its machine, directory, harness and model when available. Worktrees use their
-main checkout. An empty group follows the current thread. Choose **Set default
-directory…** to use a specific local directory and its latest thread settings.
-Clear the default to follow the group again.
+The **+** on a folder starts a thread there. Choose **Set default directory…**
+to use a local directory and its latest thread settings. Otherwise the folder
+follows its newest thread, including machine, directory, harness and model
+when available. An empty folder follows the current thread.
 
 Agents connected to this desktop can use `organize_threads` with `folder_action` set to
 `list`, `create`, `reorder`, `move` or `delete`. Give the `folder` name except for list,
@@ -142,8 +131,7 @@ threads from** (and **Show its threads in the sidebar** on the machine's Setting
 page) lists a whole machine, and **Show hidden on this computer** (also in ⌘K)
 draws everything so you can pick. Hiding only leaves a thread out of the sidebar,
 Board, Recent threads and the phone layout's All machines list: ⌘K and agents
-still find it, and the Needs you inbox and Dock badge still count it. A project folder's right-click
-menu hides the folder here. Settling is the way to take a thread out of every list. A thread on a connected paired machine also has
+still find it, and the Needs you inbox and Dock badge still count it. Use **Filter threads → Repository visibility** to hide or restore a repository on this computer. Settling is the way to take a thread out of every list. A thread on a connected paired machine also has
 **Delete on ‹machine›**, which removes it there for good after a confirmation. New thread and ⌘N reuse the current thread’s folder and machine. Press ⌘N or New thread again to keep the draft loose and use the default folder on this computer or home if unset. On a paired machine the second press uses its home folder. ⌘⇧N always starts here in the configured default folder. The draft's Run on selector picks another machine (each with its status and address, and *Add machine…* at the end), and Settings › Machines keeps the
 pairing, Reconnect and each machine's own page. A machine that is away while
 the app retries it on its own reads **Reconnecting…** rather than Offline (in

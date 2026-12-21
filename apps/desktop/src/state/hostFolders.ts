@@ -2,7 +2,6 @@ import type { JsonObject } from "../acp/jsonrpc";
 import { permitted } from "./host";
 import { manageTarget } from "./hostManage";
 import { failure, failureJson, isFailure, type parseCall, type RuleThread } from "./orchestration";
-import { PREF, readPref } from "./sidebarPrefs";
 import { awaitingTitle, changeFolder, fileThreads, readFolders, saveFolders } from "./threadFolders";
 
 function words(text: string) {
@@ -18,7 +17,7 @@ function words(text: string) {
 export function fileOnFirstTitle(id: string, title?: string) {
   const preview = awaitingTitle.get(id);
   awaitingTitle.delete(id);
-  if (!title || preview === undefined || readPref(PREF.groupByProject, false)) return;
+  if (!title || preview === undefined) return;
   const folders = readFolders();
   if (folders.some((f) => f.ids.includes(id))) return;
   const texts = [words(preview), words(title)];
