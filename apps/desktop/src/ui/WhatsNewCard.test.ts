@@ -1,20 +1,11 @@
-import { describe, expect, test } from "bun:test";
-import { changeCount, changeSummary } from "./WhatsNewCard";
+import { expect, test } from "bun:test";
+import { changeSummary } from "./WhatsNewCard";
 
-describe("changeCount", () => {
-  test("counts notes across categories", () => {
-    expect(changeCount("## New\n- One\n- Two\n\n## Faster\n- Three\n- Four\n- Five")).toBe(5);
-  });
-
-  test("has nothing to count without notes", () => {
-    expect(changeCount(null)).toBe(0);
-  });
-});
-
-describe("changeSummary", () => {
-  test("names the count on the collapsed card", () => {
-    expect(changeSummary(1)).toBe("RustCode updated · 1 change");
-    expect(changeSummary(12)).toBe("RustCode updated · 12 changes");
-    expect(changeSummary(0)).toBe("RustCode updated.");
-  });
+test("previews the first note and counts remaining changes across categories", () => {
+  expect(changeSummary("## New\n- One\n- Two\n\n## Faster\n- Three\n- Four\n- Five")).toBe(
+    "One and 4 more changes.",
+  );
+  expect(changeSummary("- One.\n- Two")).toBe("One and 1 more change.");
+  expect(changeSummary("- **One** (#123)")).toBe("One");
+  expect(changeSummary(null)).toBe("See what changed in this update.");
 });

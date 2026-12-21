@@ -7,12 +7,14 @@ import {
   autoRetryDelay,
   busyThreads,
   cachedNotesFor,
+  closeWhatsNew,
   compareVersions,
   failedInstallBackoff,
   installNowLabel,
   installProgress,
   isPrerelease,
   newerVersion,
+  openReleasePanel,
   readAutoInstall,
   readChannel,
   shouldShowWhatsNew,
@@ -338,7 +340,16 @@ describe("cachedNotesFor", () => {
 });
 
 describe("showWhatsNew", () => {
-  test("the card after an update is not marked requested, so it keeps its countdown", async () => {
+  test("opening a sidebar card reuses its notes and closing clears it", () => {
+    const release = { version: "9.9.9", notes: "- One", state: "ready" as const };
+    useUpdates.setState({ whatsNew: release });
+    openReleasePanel();
+    expect(useUpdates.getState().whatsNew).toEqual({ ...release, requested: true });
+    closeWhatsNew();
+    expect(useUpdates.getState().whatsNew).toBeNull();
+  });
+
+  test("only a user request opens the release panel", async () => {
     await showWhatsNew("9.9.9", false);
     expect(useUpdates.getState().whatsNew?.requested).toBe(false);
     await showWhatsNew("9.9.9");

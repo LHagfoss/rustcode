@@ -587,7 +587,7 @@ painted there either: the effects worker bakes it into the picture once
 | Glass | the recipe above | the recipe above | the recipe above; solid `surface-2` without compositing |
 | Window material | `sidebar` vibrancy, through the sidebar's tint | Mica on Windows 11, through the sidebar's tint; none on Windows 10 | none |
 | Word reveal | fade + 4px blur | fade only | fade only |
-| Popovers, toasts, What's New open | scale + fade | scale + fade | slide/fade, no scale |
+| Popovers, toasts open | scale + fade | scale + fade | slide/fade, no scale |
 
 - Windows and Linux keep the frosted surfaces. On Linux, WebKitGTK paints a
   `backdrop-filter` only with accelerated compositing, which the environment
