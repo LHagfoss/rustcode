@@ -862,7 +862,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   `RowLayout`, `state/sidebarRows.ts` `rowVariant`). Where a row is drawn picks its layout:
   - A **card** in the flat list, folders, project groups, Snoozed and Settled shows the project mark and name opposite the status.
     The single-line title sits below them. The footer shows the machine or branch on the left,
-    with delegates, pull request and harness icon on the right. Hover for the full model.
+    with delegates, pull request, model name and harness icon on the right. Hover for the full model name.
   - A compact **folder** row shows the title under its project header.
   - An **outline** row sits under the thread that started it, joined by a rail
     (`ui/SidebarFolds.tsx`).
