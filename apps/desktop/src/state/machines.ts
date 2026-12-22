@@ -1,3 +1,4 @@
+import { readSessionPages } from "./sessionPages";
 import { captureUnorderedStatuses } from "./sidebarEvents";
 import { guardListedSnooze } from "./threadNotices";
 import { guardListedFolder } from "./threadOpen";
@@ -838,23 +839,13 @@ async function readThreads(id: string, connection: AcpConnection): Promise<void>
     const guardFolder = guardListedFolder();
     const guardSnooze = guardListedSnooze();
     const reconcileUnordered = captureUnorderedStatuses();
-    const sessions: SessionSummary[] = [];
-    let cursor: string | undefined;
-    for (let page = 0; page < 10; page++) {
-      const answer = await connection.request("session/list", cursor ? { cursor } : {}, 10_000);
-      const result = parseSessionList(answer);
-      sessions.push(...result.sessions);
-      cursor = result.nextCursor;
-      if (!cursor) break;
-    }
-    if (
-      connection.isClosed ||
-      threadListReads.get(id) !== read ||
-      linkConnection(links.get(id)) !== connection
-    )
-      return;
-    // A cursor left over is a list that stopped at its cap: a thread missing from it is not gone.
-    noteThreadList(id, !cursor);
+    const isCurrent = () =>
+      !connection.isClosed &&
+      threadListReads.get(id) === read &&
+      linkConnection(links.get(id)) === connection;
+    const sessions = await readSessionPages(connection, 10_000, isCurrent);
+    if (!sessions || !isCurrent()) return;
+    noteThreadList(id, true);
     // Rows the app keeps that this read does not name yet stay: a snapshot from before a thread
     // was announced is not news that it is gone. The ones it names now need no keeping.
     // A thread trashed while this read was out is not news that it came back.

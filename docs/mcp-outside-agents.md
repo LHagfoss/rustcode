@@ -290,6 +290,40 @@ membership permissions. It requires the headless MCP query route; desktop
 clients at orchestration version 25 do not offer the `machine` argument for
 `query_data`.
 
+### Find a thread to read
+
+Use `list_threads` for metadata and counts. An outside agent can ask for
+`{"view":"open","sort":"attention","harness":"codex","limit":5}` to find
+open Codex threads. Pass the chosen `thread_id` and `last_turns: 1` to
+`read_thread` to check the latest exchange. Keep the same machine selector
+for a remote read. With a Threads grant, use `message_thread` to continue
+existing work or `start_thread` to start separate work in a chosen project.
+
+| View | Matches |
+| --- | --- |
+| `all` (default) | Every thread in scope |
+| `open` | Active or in review, including snoozed threads unless `include_snoozed` is false |
+| `working` | Running or waiting for input, including a settled thread still running |
+| `done` | Settled |
+| `snoozed` | A wake time in the future |
+
+Filters combine. For example, `{"view":"open","execution":"running"}`
+excludes both settled threads and requests for input. Use `sort` to order
+the matches before paging. Options are `recent` (default), `oldest`, `title`
+(case insensitive), and `attention` (needs input, stalled, in review,
+running, other active, then settled). Within each attention group, recent
+activity comes first. The thread ID breaks ties.
+
+For counts alone use `{"summary_only":true}`. The result has no rows or
+next page. Omit `after`. The top-level `total` and `counts.matching` cover
+every match, while `counts.total` covers the project and machine scope
+before filtering. Open and done partition the matches. Working overlaps
+both. Execution counts include idle, running, needs input and stalled.
+
+From a shell inside a thread the same tool is available with
+`rc tools call list_threads '{"view":"working","all_projects":true}'`.
+The calling thread is omitted. `rc threads list` reads saved folders.
+
 ### Remote thread inventory
 
 Copy the target’s `selector` from `list_machines` into

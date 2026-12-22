@@ -5,23 +5,9 @@
 // request; the app checks these rules, asks the user, and carries it out
 // (state/host.ts). Pure: no store, no engine.
 
-import { bytes, type Failure, failure, failureJson } from "./orchestrationCalls";
+import { bytes, type Failure, failure } from "./orchestrationCalls";
 import { type LinkActivity, mergeEvents } from "./orchestrationWake";
 import { accountCovered, type PermissionMode } from "./permissions";
-import {
-  countsJson,
-  countsOf,
-  type Execution,
-  entryOf,
-  type InventoryEntry,
-  type InventoryFilter,
-  isPageError,
-  type Lifecycle,
-  limitOf,
-  matches,
-  newestFirst,
-  pageBy,
-} from "./threadInventory";
 
 export {
   type ActivityItem,
@@ -518,6 +504,7 @@ export interface RuleThread {
   running: boolean;
   harness?: string;
   status?: ThreadStatus;
+  storedStatus?: ThreadStatus;
 }
 
 // macOS links /tmp, /var and /etc into /private, and the engine reports the resolved path: one place.
@@ -562,7 +549,6 @@ export const startedBy = (caller: RuleThread, target: RuleThread) =>
 export const reachesThread = (caller: RuleThread, target: RuleThread) =>
   sameReach(caller, target) || startedBy(caller, target);
 
-/** `list_sessions`: the other threads of the caller's project, newest first, metadata only. */
 /** Why a thread may not manage `target`, the project rule every management tool shares. */
 export function checkManage(caller: RuleThread, target: RuleThread | undefined): Failure | null {
   if (!target) return failure("not_found", "no thread has that id; use list_sessions");
@@ -573,105 +559,6 @@ export function checkManage(caller: RuleThread, target: RuleThread | undefined):
     );
   }
   return null;
-}
-
-/**
- * `list_sessions`: the other threads, newest first, metadata only. The caller's
- * project unless `allProjects`, where every entry names its project. One page at
- * a time with the counts behind it, so nothing is cut at fifty without saying so
- * (issue 4856); lifecycle and execution are separate fields, never one status.
- */
-export function listSessions(
-  threads: RuleThread[],
-  caller: RuleThread,
-  query: string,
-  allProjects = false,
-  page: SessionPage = {},
-): JsonObject {
-  const limit = limitOf(page.limit);
-  if (typeof limit !== "number") return failureJson(failure("invalid", limit.error));
-  const requestedProject = page.project?.trim() ? cleanProjectPath(page.project.trim()) : undefined;
-  const filter: InventoryFilter = {
-    words: query.toLowerCase().split(/\s+/).filter(Boolean),
-    lifecycle: page.lifecycle,
-    execution: page.execution,
-    children: page.includeChildren !== false,
-    worktrees: page.includeWorktrees !== false,
-    unassigned: page.includeUnassigned !== false,
-    snoozed: page.includeSnoozed !== false,
-  };
-  const scope = threads
-    .filter(
-      (t) =>
-        t.id !== caller.id &&
-        (requestedProject
-          ? sameProject(projectOf(t), requestedProject)
-          : allProjects || reachesThread(caller, t)),
-    )
-    .map((t) => entryOf(t, projectOf(t)));
-  newestFirst(scope);
-  const counts = countsOf(scope, filter);
-  const matching = scope.filter((entry) => matches(filter, entry));
-  const paged = pageBy(matching, (entry) => entry.id, page.after, limit);
-  if (isPageError(paged)) return failureJson(failure("invalid", paged.error));
-  const includeProject = allProjects || !!requestedProject;
-  const sessions = matching.slice(paged.start, paged.end).map((entry) => {
-    const row: JsonObject = {
-      session_id: entry.id,
-      title: entry.title,
-      working: entry.execution === "running" || entry.execution === "needs_input",
-      lifecycle: entry.lifecycle,
-      execution: entry.execution,
-      status: mergedStatus(entry),
-      harness: entry.harness,
-    };
-    if (includeProject) row.project = entry.project;
-    if (entry.snoozed) {
-      row.snoozed = true;
-      if (entry.snoozedUntil) row.snoozed_until = entry.snoozedUntil;
-    }
-    if (entry.updatedAt) row.updated_at = entry.updatedAt;
-    if (entry.thread.worktree) {
-      const { path, branch, repo } = entry.thread.worktree;
-      row.worktree = { path, branch, repo };
-    }
-    return row;
-  });
-  const scopeInfo: JsonObject = {
-    projects: requestedProject ?? (allProjects ? "all" : "current"),
-    include_children: filter.children,
-    include_worktrees: filter.worktrees,
-    include_unassigned: filter.unassigned,
-    include_snoozed: filter.snoozed,
-    ...(filter.lifecycle ? { lifecycle: filter.lifecycle } : {}),
-    ...(filter.execution ? { execution: filter.execution } : {}),
-  };
-  return {
-    scope: scopeInfo,
-    sessions,
-    total: counts.matching,
-    returned: sessions.length,
-    has_more: paged.hasMore,
-    ...(paged.next ? { next: paged.next } : {}),
-    counts: countsJson(counts),
-  };
-}
-
-/** `status` as the tools stated it before lifecycle and execution were told apart. */
-const mergedStatus = (entry: InventoryEntry) =>
-  entry.lifecycle === "settled" ? "done" : entry.lifecycle === "review" ? "review" : entry.execution;
-
-/** What a `list_sessions` call narrows and pages by. */
-export interface SessionPage {
-  project?: string;
-  limit?: number;
-  after?: string;
-  lifecycle?: Lifecycle;
-  execution?: Execution;
-  includeChildren?: boolean;
-  includeWorktrees?: boolean;
-  includeUnassigned?: boolean;
-  includeSnoozed?: boolean;
 }
 
 /**

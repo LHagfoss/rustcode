@@ -434,6 +434,21 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "open-threads-attention-first",
+    source: "Find the most urgent open thread without losing threads in review.",
+    prompt: "Across all projects, find the first open Codex thread in attention order and read its latest turn.",
+    results: {
+      list_threads: JSON.stringify({threads:[{thread_id:"review-1",title:"Check changes",lifecycle:"review",execution:"idle"}],total:1,has_more:false}),
+      read_thread: JSON.stringify({thread_id:"review-1",text:"The changes are ready for review."}),
+    },
+    checks: {
+      calls: [
+        {tool:"list_threads",args:{view:"open",sort:"attention",harness:"codex",all_projects:true}},
+        {tool:"read_thread",args:{thread_id:"review-1"}},
+      ],
+    },
+  },
+  {
     id: "page-a-cut-thread-list",
     source: "issue 4856: list_sessions cut at 50 rows with no total, no cursor and no has_more",
     prompt: "Every thread I have in the acme/app project: tell me how many there are and list them all.",

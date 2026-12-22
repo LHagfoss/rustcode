@@ -310,7 +310,7 @@
 3 apps/desktop/src/state/machineUpdate.test.ts
 15 apps/desktop/src/state/machineUpdate.ts
 40 apps/desktop/src/state/machines.test.ts
-65 apps/desktop/src/state/machines.ts
+64 apps/desktop/src/state/machines.ts
 36 apps/desktop/src/state/machinesOrchestration.test.ts
 47 apps/desktop/src/state/machinesThreads.test.ts
 4 apps/desktop/src/state/mcpAppRoute.ts
@@ -382,7 +382,7 @@
 8 apps/desktop/src/state/schedule.ts
 12 apps/desktop/src/state/scheduledSends.ts
 35 apps/desktop/src/state/sendActions.ts
-19 apps/desktop/src/state/sessionSync.ts
+18 apps/desktop/src/state/sessionSync.ts
 3 apps/desktop/src/state/settingsActions.ts
 10 apps/desktop/src/state/settingsAttention.ts
 2 apps/desktop/src/state/settingsFollow.test.ts

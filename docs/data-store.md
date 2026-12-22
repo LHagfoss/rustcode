@@ -161,6 +161,9 @@ narrowed read says how much it hid:
 
 | Filter | Means |
 | --- | --- |
+| `view` | `all` (default), `open` (active or review), `working` (running or needs input), `done` (settled), or `snoozed` |
+| `harness` | Exact harness ID from `list_harnesses` |
+| `include_snoozed` | Include snoozed threads (default true) |
 | `lifecycle` `active` \| `review` \| `settled` | What the user decided: `settled` is a stored `done` (`settled_at` in `threads`), `review` a stored `review`, `active` everything else |
 | `execution` `idle` \| `running` \| `needs_input` \| `stalled` | What its turn does now, which is never stored: a settled thread can still be running |
 | `include_children` | Threads another thread started (`parent_id`) |
@@ -533,8 +536,8 @@ mirror/<machine id>/threads/<id>.json   the transcript last read from it
   machine stops listing (deleted there, or the machine wiped) stays.
 - **Conflict-free.** A machine is the only writer of its own folder, and writes
   commute. An incoming row replaces the stored one only when it is at least as
-  new by the origin's own `updatedAt` (a tie breaks on the row's JSON, so the
-  order is total); an incoming transcript replaces the stored one only when its
+  new by the origin's own `updatedAt` (ties prefer the higher stored
+  `statusVersion`, then the row's JSON); an incoming transcript replaces the stored one only when its
   `revision` (the time the app read it) is not older. Replaying a read, or
   applying reads in any order, leaves the same files. Two machines never share a
   folder, so the same thread id on two machines cannot collide.

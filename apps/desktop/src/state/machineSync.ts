@@ -36,6 +36,7 @@ export const remoteStatusPending = new Map<
   {
     status: "review" | "done" | "idle";
     confirmed: ThreadStatus;
+    ownerVersion?: number;
     sent?: ThreadStatus;
     refresh?: boolean;
     tail: Promise<void>;

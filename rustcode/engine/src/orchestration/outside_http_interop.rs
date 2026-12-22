@@ -1792,6 +1792,10 @@ async fn hosted_inventory_exposes_scope_filters_snoozed_and_recovery_steps() {
         "include_worktrees",
         "include_unassigned",
         "include_snoozed",
+        "view",
+        "sort",
+        "harness",
+        "summary_only",
     ] {
         assert!(
             list_threads_schema["inputSchema"]["properties"][field].is_object(),
@@ -1870,6 +1874,48 @@ async fn hosted_inventory_exposes_scope_filters_snoozed_and_recovery_steps() {
     for row in all["threads"].as_array().unwrap() {
         assert_eq!(row["machine_id"], "mac-id");
     }
+    assert_eq!(all["counts"]["open"], 4);
+    assert_eq!(all["counts"]["done"], 1);
+    assert_eq!(all["counts"]["idle"], 4);
+    let summary = parse(
+        call(
+            "list_threads",
+            json!({
+                "machine":"mac-id", "view":"working", "summary_only":true,
+            }),
+        )
+        .await,
+    );
+    assert_eq!(summary["total"], 1);
+    assert_eq!(summary["counts"]["working"], 1);
+    assert_eq!(summary["threads"], json!([]));
+    assert_eq!(summary["has_more"], false);
+    for (sort, first) in [
+        ("oldest", "wt-1"),
+        ("title", "active-run"),
+        ("attention", "wt-1"),
+    ] {
+        let sorted = parse(
+            call(
+                "list_threads",
+                json!({
+                    "machine":"mac-id", "view":"open", "sort":sort, "harness":"codex","limit":1
+                }),
+            )
+            .await,
+        );
+        assert_eq!(sorted["total"], 4);
+        assert_eq!(sorted["next"], first);
+        assert_eq!(sorted["threads"][0]["thread_id"], first);
+    }
+    let missing = parse(
+        call(
+            "list_threads",
+            json!({"machine":"mac-id","harness":"claude"}),
+        )
+        .await,
+    );
+    assert_eq!(missing["total"], 0);
     let snoozed_row = all["threads"]
         .as_array()
         .unwrap()

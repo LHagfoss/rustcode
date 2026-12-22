@@ -1,10 +1,10 @@
 import type { Json, JsonObject } from "../acp/jsonrpc";
 import { threadReference } from "../lib/deepLinks";
 import { MAX_ATTACHMENT_FILES } from "./attachments";
+import type { SessionPage } from "./listSessions";
 import type { PermissionMode } from "./permissions";
 import { snoozeAt } from "./snooze";
-import type { Execution as InventoryExecution, Lifecycle as InventoryLifecycle } from "./threadInventory";
-import { DEFAULT_PAGE, EXECUTIONS, LIFECYCLES, limitOf } from "./threadInventory";
+import { DEFAULT_PAGE, EXECUTIONS, LIFECYCLES, limitOf, THREAD_SORTS, THREAD_VIEWS } from "./threadInventory";
 
 // The orchestration tool calls a thread can make (`Call`), checked and parsed from the MCP
 // arguments (`parseCall`, `parseSchedule`). Split out of orchestration.ts, which re-exports it.
@@ -56,21 +56,12 @@ export interface HarnessChoice {
 }
 
 export type Call =
-  | {
+  | (SessionPage & {
       tool: "list_sessions";
       query: string;
       allProjects: boolean;
-      project?: string;
-      limit?: number;
-      after?: string;
-      lifecycle?: InventoryLifecycle;
-      execution?: InventoryExecution;
-      includeChildren?: boolean;
-      includeWorktrees?: boolean;
-      includeUnassigned?: boolean;
-      includeSnoozed?: boolean;
       machine?: string;
-    }
+    })
   | { tool: "read_session"; target: string; lastTurns: number; offset: number; machine?: string }
   /** `attachments` are absolute paths, under the caller's project or worktree. */
   | {
@@ -375,18 +366,27 @@ function sessionReference(value: unknown): string | undefined {
 }
 
 /** The paging and filter fields of `list_sessions`, or the refusal they earn. */
-function sessionPage(args: JsonObject): SessionPageFields | { error: Failure } {
+function sessionPage(args: JsonObject): SessionPage | { error: Failure } {
   const limit = limitOf(args.limit);
   if (typeof limit !== "number") {
     return { error: failure("invalid", limit.error) };
   }
   const one = <T extends string>(key: string, allowed: T[]): T | undefined | Failure => {
-    const value = s(args[key])?.trim();
-    if (!value) return undefined;
+    if (args[key] == null) return undefined;
+    const value = s(args[key]) ?? "";
     return allowed.includes(value as T)
       ? (value as T)
       : failure("invalid", `${key} must be one of ${allowed.join(", ")}`);
   };
+  const view = one("view", THREAD_VIEWS);
+  if (view && typeof view === "object") return { error: view };
+  const sort = one("sort", THREAD_SORTS);
+  if (sort && typeof sort === "object") return { error: sort };
+  const harness = s(args.harness)?.trim();
+  if (args.harness != null && (!harness || harness.length > 200))
+    return { error: failure("invalid", "harness must be a short non-empty string") };
+  if (args.summary_only === true && args.after != null)
+    return { error: failure("invalid", "summary_only cannot be combined with after") };
   const lifecycle = one("lifecycle", LIFECYCLES);
   if (lifecycle && typeof lifecycle === "object") return { error: lifecycle };
   const execution = one("execution", EXECUTIONS);
@@ -397,7 +397,10 @@ function sessionPage(args: JsonObject): SessionPageFields | { error: Failure } {
     return typeof value === "boolean" ? value : null;
   };
   const project = s(args.project)?.trim() || undefined;
-  const page: SessionPageFields = {
+  const page: SessionPage = {
+    ...(view ? { view } : {}),
+    ...(sort ? { sort } : {}),
+    ...(harness ? { harness } : {}),
     ...(project ? { project } : {}),
     ...(limit === DEFAULT_PAGE ? {} : { limit }),
     ...(s(args.after)?.trim() ? { after: s(args.after)?.trim() } : {}),
@@ -409,25 +412,13 @@ function sessionPage(args: JsonObject): SessionPageFields | { error: Failure } {
     ["include_worktrees", "includeWorktrees"],
     ["include_unassigned", "includeUnassigned"],
     ["include_snoozed", "includeSnoozed"],
+    ["summary_only", "summaryOnly"],
   ] as const) {
     const value = field(key);
     if (value === null) return { error: failure("invalid", `${key} must be true or false`) };
     if (value !== undefined) page[into] = value;
   }
   return page;
-}
-
-/** What a `list_sessions` call narrows and pages by. */
-interface SessionPageFields {
-  project?: string;
-  limit?: number;
-  after?: string;
-  lifecycle?: InventoryLifecycle;
-  execution?: InventoryExecution;
-  includeChildren?: boolean;
-  includeWorktrees?: boolean;
-  includeUnassigned?: boolean;
-  includeSnoozed?: boolean;
 }
 
 /** The call in a request's params, or the failure to answer with. */

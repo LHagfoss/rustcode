@@ -72,6 +72,11 @@ pub(super) fn session_info(
     // Orchestrator v2: the thread's status and worktree (`docs/orchestrator.md`).
     let status = crate::threads::status::current(&session_id).as_str();
     extra = crate::worktrees::merge_rustcode_meta(Some(extra), "status", status.into());
+    extra = crate::worktrees::merge_rustcode_meta(
+        Some(extra),
+        "statusVersion",
+        metadata.as_ref().map_or(0, |m| m.status_version).into(),
+    );
     let execution = crate::threads::status::execution(&session_id).as_str();
     extra = crate::worktrees::merge_rustcode_meta(Some(extra), "execution", execution.into());
     extra = crate::worktrees::merge_rustcode_meta(

@@ -56,13 +56,13 @@ describe("mirroring what a machine listed", () => {
     engine(() => ({}));
     mirrorThreadList("laptop", [
       row("a", { status: "running" as never, host: "laptop" } as never),
-      row("b", { status: "done" as never }),
+      row("b", { status: "done", statusVersion: 7 }),
     ]);
     await new Promise((resolve) => setTimeout(resolve, 80));
     const sent = calls[0]!.sessions as Record<string, unknown>[];
     expect(sent[0]).not.toHaveProperty("status");
     expect(sent[0]).not.toHaveProperty("host");
-    expect(sent[1]!.status).toBe("done");
+    expect(sent[1]).toMatchObject({ status: "done", statusVersion: 7 });
   });
 
   test("sends nothing for this computer, an empty list or without an engine", () => {

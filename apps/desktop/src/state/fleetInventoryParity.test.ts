@@ -5,8 +5,9 @@ import type { SessionSummary } from "../acp/types";
 import { setShellTransport } from "../lib/shell";
 import { useFleet } from "./fleet";
 import { answerOrchestration, forgetMachineProjectsForTests, ruleThread } from "./host";
+import { listSessions } from "./listSessions";
 import { type Machine, refreshMachines, resetMachinesForTests, useMachines } from "./machines";
-import { listSessions } from "./orchestration";
+import { parseCall } from "./orchestration";
 import { folderKeyOf } from "./sidebarHidden";
 import { placeThread, type SectionId } from "./sidebarRows";
 import { resetForTests, startMachineRouting, useApp, watchMachineConnection } from "./store";
@@ -238,6 +239,18 @@ describe("desktop sidebar vs MCP inventory parity", () => {
     expect(allCounts.worktrees).toBe(1);
     expect(allCounts.unassigned).toBe(1);
 
+    expect(allCounts).toMatchObject({ open: 10, done: 2, working: 2, idle: 10, stalled: 0 });
+    const working = listSessions(threads, caller, "", true, { view: "working", summaryOnly: true });
+    expect(working).toMatchObject({
+      total: 2,
+      returned: 0,
+      has_more: false,
+      sessions: [],
+      counts: { done: 1, open: 1 },
+    });
+    expect(listSessions(threads, caller, "", true, { view: "done", execution: "running" }).total).toBe(1);
+    expect(listSessions(threads, caller, "", true, { view: "snoozed" }).total).toBe(1);
+
     const projectA = listSessions(threads, caller, "", true, {
       project: PROJECT_A,
       lifecycle: "active",
@@ -262,6 +275,39 @@ describe("desktop sidebar vs MCP inventory parity", () => {
     expect(filteredCounts.unassigned).toBe(0);
     expect(filteredCounts.matching).toBe(10);
   });
+});
+
+test("agent filters and sort apply before a stable cursor page", () => {
+  const args = { view: "open", sort: "attention", harness: "codex", limit: 1 };
+  const page = parseCall({ tool: "list_sessions", args });
+  if (!("tool" in page) || page.tool !== "list_sessions") throw new Error("expected list_sessions");
+  const caller = { id: "caller", folder: PROJECT_A, title: "caller", running: false };
+  const threads = (["stalled", "needs_input", "review", "done", "idle"] as const).map((status, i) => ({
+    ...caller,
+    id: String(i),
+    title: ["C", "B", "A", "D", "E"][i]!,
+    status,
+    harness: i === 4 ? "claude" : "codex",
+    updatedAt: 500 - i,
+  }));
+  const first = listSessions(threads, caller, "", true, page);
+  expect(first).toMatchObject({
+    total: 3,
+    next: "1",
+    counts: { working: 1, needs_input: 1, stalled: 1, review: 1 },
+  });
+  expect(listSessions(threads, caller, "", true, { ...page, after: "1" }).next).toBe("0");
+  expect(listSessions(threads, caller, "", true, { ...page, sort: "title" }).next).toBe("2");
+  expect(listSessions(threads, caller, "", true, { ...page, sort: "oldest" }).next).toBe("2");
+  const invalid: JsonObject[] = [
+    { view: "bad" },
+    { sort: "bad" },
+    { summary_only: "no" },
+    { summary_only: true, after: "1" },
+  ];
+  for (const bad of invalid) {
+    expect(parseCall({ tool: "list_sessions", args: bad })).toMatchObject({ code: "invalid" });
+  }
 });
 
 describe("Mac desktop viewing VPS-hosted thread and paired vs discovered-only machines", () => {
@@ -418,5 +464,18 @@ describe("Mac desktop viewing VPS-hosted thread and paired vs discovered-only ma
     expect((macResult.sessions as JsonObject[])[0]?.session_id).toBe(macSettledKey);
 
     expect(ruleThread(useApp.getState(), macSettledKey)?.status).toBe("done");
+    useApp.setState({ engineRunning: { [macSettledKey]: true } });
+    const stillWorking = await answerOrchestration({
+      sessionId: vpsWorkingKey,
+      tool: "list_sessions",
+      args: {
+        machine: "local",
+        all_projects: true,
+        view: "working",
+        lifecycle: "settled",
+        summary_only: true,
+      },
+    });
+    expect(stillWorking).toMatchObject({ total: 1, sessions: [], counts: { working: 1, done: 1, open: 0 } });
   });
 });

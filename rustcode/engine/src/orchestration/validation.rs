@@ -177,6 +177,13 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
         LIST_SESSIONS => {
             optional_flag(args, "all_projects")?;
             optional_page(args)?;
+            optional_choice(args, "view", &crate::threads::inventory::VIEWS)?;
+            optional_choice(args, "sort", &crate::threads::inventory::SORTS)?;
+            optional_name(args, "harness")?;
+            optional_flag(args, "summary_only")?;
+            if args["summary_only"] == true && !args["after"].is_null() {
+                return Err("summary_only cannot be combined with after".into());
+            }
             optional_choice(
                 args,
                 "lifecycle",

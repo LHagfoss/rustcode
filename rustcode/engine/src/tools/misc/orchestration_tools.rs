@@ -9,7 +9,7 @@ fn orchestration_unavailable(_args: &Value) -> Result<String, String> {
 /// message goes, and runs it as an attributed turn of the target thread.
 pub const LIST_SESSIONS: Tool = Tool {
     name: crate::orchestration::LIST_SESSIONS,
-    description: "List threads (what the user has been working on), newest first. Paged (`after`) with scope, counts, total, has_more. Settled can still run; snoozed stays active. `machine`: `list_machines` selector or unique name, omit/`local` for here. `project`/`all_projects` and `include_*` match sidebar scope.",
+    description: "Find threads to read_thread by thread_id. Newest activity first. Filter by project/all_projects, view, lifecycle, execution and harness. Counts cover every match. Pass next as after with unchanged filters and sort. Use list_machines selector or unique name for machine, omit for here.",
     arguments: r#"{"query": "optional words in the title", "limit": 50}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -20,6 +20,10 @@ pub const LIST_SESSIONS: Tool = Tool {
                 "query": {"type": "string"},
                 "all_projects": {"type": "boolean"},
                 "project": {"type": "string"},
+                "view": {"type": "string", "enum": crate::threads::inventory::VIEWS, "description": "Open includes active and review. Working includes running and needs_input, even if done (settled). All includes snoozed by default."},
+                "sort": {"type": "string", "enum": crate::threads::inventory::SORTS, "description": "Default recent. Attention puts needs_input, stalled, review and running first."},
+                "harness": {"type": "string", "minLength": 1, "maxLength": 200},
+                "summary_only": {"type": "boolean", "description": "Return counts without thread rows or pagination. Omit after."},
                 "lifecycle": {"type": "string", "enum": crate::threads::inventory::Lifecycle::VALUES},
                 "execution": {"type": "string", "enum": crate::threads::inventory::Execution::VALUES},
                 "include_children": {"type": "boolean"},

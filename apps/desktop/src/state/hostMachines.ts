@@ -18,6 +18,7 @@ import {
   ranWith,
   remoteAccountFor,
 } from "./hostStart";
+import type { listSessions as listThreadPage, SessionPage } from "./listSessions";
 import { accountLabelOf, accountSignedOut } from "./logins";
 import {
   LOCAL_MACHINE_ID,
@@ -43,11 +44,9 @@ import {
   isFailure,
   type Link,
   linksLeft,
-  listSessions,
   MAX_PROJECTS,
   projectOf,
   type RuleThread,
-  type SessionPage,
   sameProject,
 } from "./orchestration";
 import {
@@ -1110,7 +1109,8 @@ export function sessionsOnMachine(
   caller: RuleThread,
   query: string,
   allProjects: boolean,
-  page: SessionPage = {},
+  page: SessionPage,
+  listSessions: typeof listThreadPage,
 ): JsonObject {
   const s = useApp.getState();
   const among = { ...s, sessions: s.sessions.filter((x) => (x.host ?? LOCAL_HOST) === machine.host) };

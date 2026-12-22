@@ -284,10 +284,7 @@ export interface SessionSummary {
   harness?: string;
   /** The worktree the thread runs in (`_meta.rustcode.worktree`). */
   worktree?: Worktree;
-  /**
-   * The repository the thread's folder belongs to (`_meta.rustcode.repo`), so a
-   * main checkout and its worktrees are one project for the orchestration tools.
-   */
+  /** Repository shared by the main checkout and its worktrees (`_meta.rustcode.repo`). */
   repo?: string;
   /**
    * The git remote of the project the thread's folder belongs to (`_meta.rustcode.remote`),
@@ -299,6 +296,7 @@ export interface SessionSummary {
   account?: string;
   /** Engine-reported status (`_meta.rustcode.status`). */
   status?: ThreadStatus;
+  statusVersion?: number;
   execution?: "idle" | "running" | "needs_input" | "stalled";
   waitingCommands?: number;
   /** Pinned in the engine (`_meta.rustcode.pinned`). */
@@ -377,6 +375,7 @@ export function parseSessionList(result: Json): { sessions: SessionSummary[]; ne
       repo: str(rc?.repo),
       remote: str(rc?.remote),
       status: parseStatus(rc?.status),
+      statusVersion: num(rc?.statusVersion),
       execution:
         rc?.execution === "idle" ||
         rc?.execution === "running" ||

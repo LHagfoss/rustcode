@@ -244,6 +244,8 @@ pub struct SessionMetadata {
     /// Stored thread status (`review`, `done`, or `stalled`; `idle` is absent).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<SessionStatusRecord>,
+    #[serde(default)]
+    pub status_version: u64,
     /// Whether the thread is pinned; replaces the legacy `pin.json` sidecar.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pinned: bool,
@@ -371,6 +373,7 @@ impl SessionMetadata {
             user_titled: false,
             title: None,
             status: None,
+            status_version: 0,
             pinned: false,
             snoozed_until: None,
             scheduled_job: None,

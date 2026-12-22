@@ -125,7 +125,14 @@ async function flushList(host: string): Promise<void> {
   const sessions = pendingLists.get(host);
   pendingLists.delete(host);
   if (!sessions?.length || switchedOn === false) return;
-  await ask({ action: "putList", host, sessions: sessions.map(rowToMirror) });
+  const batchSize = 5_000;
+  for (let offset = 0; offset < sessions.length; offset += batchSize) {
+    await ask({
+      action: "putList",
+      host,
+      sessions: sessions.slice(offset, offset + batchSize).map(rowToMirror),
+    });
+  }
 }
 
 /** A row as it is mirrored: what the machine reported, without what is only true while it answers. */

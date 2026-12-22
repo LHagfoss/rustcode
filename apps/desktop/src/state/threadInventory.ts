@@ -6,8 +6,6 @@
  */
 
 import type { JsonObject } from "../acp/jsonrpc";
-import type { ThreadStatus } from "../acp/v2";
-import type { RuleThread } from "./orchestration";
 
 /** Entries one page returns when the call names no `limit`, and the most it may ask for. */
 export const DEFAULT_PAGE = 50;
@@ -19,124 +17,10 @@ export type Execution = "idle" | "running" | "needs_input" | "stalled";
 export const LIFECYCLES: Lifecycle[] = ["active", "review", "settled"];
 export const EXECUTIONS: Execution[] = ["idle", "running", "needs_input", "stalled"];
 
-/** What the user decided about a thread, apart from what its turn does now. */
-export function lifecycleOf(status: ThreadStatus | undefined): Lifecycle {
-  if (status === "done") return "settled";
-  if (status === "review") return "review";
-  return "active";
-}
-
-/** What the thread's turn does now. A settled thread can still be running. */
-export function executionOf(t: Pick<RuleThread, "running" | "status">): Execution {
-  if (t.status === "needs_input") return "needs_input";
-  if (t.running || t.status === "running") return "running";
-  if (t.status === "stalled") return "stalled";
-  return "idle";
-}
-
-const ISO = (at: number | undefined) => (at ? new Date(at).toISOString() : "");
-
-export interface InventoryEntry {
-  thread: RuleThread;
-  id: string;
-  title: string;
-  /** The thread's project, empty when it has none (`unassigned`). */
-  project: string;
-  lifecycle: Lifecycle;
-  execution: Execution;
-  snoozed: boolean;
-  /** RFC 3339 wake time when snoozed. */
-  snoozedUntil?: string;
-  child: boolean;
-  worktree: boolean;
-  harness: string;
-  /** RFC 3339, empty when nothing recorded one. */
-  updatedAt: string;
-}
-
-export function entryOf(t: RuleThread, project: string, now = Date.now()): InventoryEntry {
-  const snoozed = t.snoozedUntil !== undefined && t.snoozedUntil > now;
-  return {
-    thread: t,
-    id: t.id,
-    title: t.title,
-    project,
-    lifecycle: lifecycleOf(t.status),
-    execution: executionOf(t),
-    snoozed,
-    ...(snoozed ? { snoozedUntil: ISO(t.snoozedUntil) } : {}),
-    child: !!t.parent,
-    worktree: !!t.worktree,
-    harness: t.harness ?? "rustcode",
-    updatedAt: ISO(t.updatedAt),
-  };
-}
-
-export interface InventoryFilter {
-  words: string[];
-  lifecycle?: Lifecycle;
-  execution?: Execution;
-  children: boolean;
-  worktrees: boolean;
-  unassigned: boolean;
-  snoozed: boolean;
-}
-
-export function matches(filter: InventoryFilter, entry: InventoryEntry): boolean {
-  const title = entry.title.toLowerCase();
-  if (!filter.words.every((word) => title.includes(word))) return false;
-  if (filter.lifecycle && filter.lifecycle !== entry.lifecycle) return false;
-  if (filter.execution && filter.execution !== entry.execution) return false;
-  if (!filter.children && entry.child) return false;
-  if (!filter.worktrees && entry.worktree) return false;
-  if (!filter.unassigned && !entry.project) return false;
-  if (!filter.snoozed && entry.snoozed) return false;
-  return true;
-}
-
-export interface Counts {
-  total: number;
-  matching: number;
-  active: number;
-  review: number;
-  settled: number;
-  running: number;
-  needs_input: number;
-  snoozed: number;
-  children: number;
-  worktrees: number;
-  unassigned: number;
-}
-
-export function countsOf(scope: InventoryEntry[], filter: InventoryFilter): Counts {
-  const counts: Counts = {
-    total: scope.length,
-    matching: 0,
-    active: 0,
-    review: 0,
-    settled: 0,
-    running: 0,
-    needs_input: 0,
-    snoozed: 0,
-    children: 0,
-    worktrees: 0,
-    unassigned: 0,
-  };
-  for (const entry of scope.filter((one) => matches(filter, one))) {
-    counts.matching += 1;
-    counts[entry.lifecycle] += 1;
-    if (entry.execution === "running") counts.running += 1;
-    if (entry.execution === "needs_input") counts.needs_input += 1;
-    if (entry.snoozed) counts.snoozed += 1;
-    if (entry.child) counts.children += 1;
-    if (entry.worktree) counts.worktrees += 1;
-    if (!entry.project) counts.unassigned += 1;
-  }
-  return counts;
-}
-
-/** The counts as a JSON object, so an answer carries them beside its rows. */
-export const countsJson = (counts: Counts): JsonObject => ({ ...counts });
+export type ThreadView = "all" | "open" | "working" | "done" | "snoozed";
+export type ThreadSort = "recent" | "oldest" | "title" | "attention";
+export const THREAD_VIEWS: ThreadView[] = ["all", "open", "working", "done", "snoozed"];
+export const THREAD_SORTS: ThreadSort[] = ["recent", "oldest", "title", "attention"];
 
 export interface Paged {
   start: number;
@@ -177,10 +61,6 @@ export function limitOf(asked: unknown): number | { error: string } {
   if (Number.isInteger(value) && value >= 1 && value <= MAX_PAGE) return value;
   return { error: `limit must be 1 to ${MAX_PAGE}` };
 }
-
-/** Newest first, ties broken by id so two pages never overlap. */
-export const newestFirst = (entries: InventoryEntry[]) =>
-  entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
 
 export interface ProjectEntry {
   path: string;

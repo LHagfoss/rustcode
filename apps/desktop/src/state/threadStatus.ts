@@ -102,7 +102,9 @@ export function noteUnorderedStatus(id: string): void {
   if (pending) pending.refresh = true;
 }
 
-export function receiveStatus(id: string, status: ThreadStatus): boolean {
+export function receiveStatus(id: string, status: ThreadStatus, version?: number): boolean {
+  const remote = remoteStatusPending.get(id);
+  if (remote && remote.sent === status && version !== undefined) remote.ownerVersion = version;
   statusVersions.set(id, (statusVersions.get(id) ?? 0) + 1);
   const pending = localStatusWrites.get(id) ?? remoteStatusPending.get(id);
   if (!pending) return true;
@@ -130,7 +132,7 @@ export function guardListedStatus() {
       localStatusWrites.has(id) ||
       remoteStatusPending.has(id)
     )
-      return { ...row, status: current };
+      return { ...row, status: current, statusVersion: sessionById(state, id)?.statusVersion };
     return row;
   };
 }
@@ -236,6 +238,7 @@ export async function setThreadsStatus(ids: string[], status: "review" | "done" 
     let failed = false;
     const request = entry.tail.then(async () => {
       entry.sent = status;
+      entry.ownerVersion = undefined;
       try {
         await conn.request(V2Method.sessionStatus, { session_id: splitThreadKey(id).id, status }, 10_000);
         entry.confirmed = status;
@@ -252,7 +255,10 @@ export async function setThreadsStatus(ids: string[], status: "review" | "done" 
             sessions: s.sessions.map((x) => (x.id === id ? { ...x, status: entry.confirmed } : x)),
           }));
         const { host, id: sessionId } = splitThreadKey(id);
-        patchMachineSession(host, sessionId, { status: entry.confirmed });
+        patchMachineSession(host, sessionId, {
+          status: entry.confirmed,
+          ...(!failed && entry.ownerVersion !== undefined ? { statusVersion: entry.ownerVersion } : {}),
+        });
         if (entry.refresh) requestSidebarRefresh(host);
       }
     });

@@ -8,6 +8,7 @@ import {
   suggestBranch,
   validBranch,
 } from "../acp/v2";
+import { listSessions } from "./listSessions";
 import {
   ALL_ANSWER_CHARS,
   accountsNeedApproval,
@@ -52,7 +53,6 @@ import {
   linkResult,
   linksLeft,
   linkThreads,
-  listSessions,
   MACHINE_LOST_TURN,
   MAX_ACTIVITY_ITEMS,
   MAX_DEPTH,
