@@ -304,7 +304,14 @@ function orchestrationLabel(
       // Where it runs, when not this computer: the row says it as the sidebar does.
       const where = text(args.machine) ? `on ${text(args.machine)}` : "";
       const summary = [named ? cut(named, 60) : "", harness, where].filter(Boolean).join(" · ");
-      return { title: "Started thread", summary: summary || undefined };
+      return {
+        title: running(status)
+          ? "Starting thread"
+          : status === "failed"
+            ? "Thread launch failed"
+            : "Started thread",
+        summary: summary || undefined,
+      };
     }
     case "message_session": {
       const files = Array.isArray(args.attachments) ? args.attachments.length : 0;

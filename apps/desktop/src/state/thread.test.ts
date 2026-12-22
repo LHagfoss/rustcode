@@ -1164,8 +1164,8 @@ describe("the threads a run of start_session calls started", () => {
       ],
       [started("d", "Delegate")],
     );
-    expect([...actions.keys()]).toEqual(["a", "b", "m", "again", "status"]);
-    expect(actions.get("status")?.check?.id).toBe("status");
+    expect([...actions.keys()]).toEqual(["a", "b", "m", "again"]);
+    expect(actions.has("status")).toBe(false);
     expect(actions.get("a")).toMatchObject({ title: "Standalone", target: "t" });
     expect(actions.get("b")?.link?.target).toBe("d");
     expect(actions.get("again")).toMatchObject({ detail: "Review it", status: "Message sent" });

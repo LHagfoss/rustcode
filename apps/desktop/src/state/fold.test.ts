@@ -715,6 +715,23 @@ test("the harness's ToolSearch plumbing is left out of the transcript", () => {
   );
 });
 
+test("status checks stay in Worked with their original output, away from launch cards", () => {
+  const check: TranscriptItem = {
+    kind: "tool",
+    id: "status",
+    title: "mcp__rustcode__thread_status",
+    status: "completed",
+    output: '{"delegates":[]}',
+    diffs: [],
+  };
+  const items = [user("u"), tool("start_thread"), check, tool("thread_status"), reply("r"), end("e")];
+  const fold = turnFoldKey("e");
+  expect(keys(foldTurns(items, false, new Set()))).toEqual(["u", "start_thread", `[${fold}]`, "r", "e"]);
+  const open = foldTurns(items, false, new Set([fold]));
+  expect(open).toContainEqual({ key: "status", item: check, inFold: fold });
+  expect(keys(open)).toContain("thread_status");
+});
+
 describe("Show tool calls off", () => {
   const items = [
     user("u1"),

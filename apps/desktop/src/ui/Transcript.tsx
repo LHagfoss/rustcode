@@ -80,7 +80,7 @@ import {
 } from "../state/transcriptModel";
 import type { UpdateRun } from "../state/updateRuns";
 import { useWaiting, type Waiting } from "../state/waiting";
-import { StartedThreadsRow, SubagentGroupRow, SubagentRow } from "./AgentViews";
+import { SubagentGroupRow, SubagentRow } from "./AgentViews";
 import { ApprovalRow, ChildRequestCard } from "./AttentionCards";
 import { BranchRow } from "./Branches";
 import { ChatRecapCard } from "./ChatRecap";
@@ -111,6 +111,7 @@ import {
   WorkingRow,
 } from "./Rows";
 import { turnFooterHidden } from "./replyActions";
+import { StartedThreadsRow } from "./StartedThreadsRow";
 import { useStuckFold } from "./StuckFold";
 import { plainPreview, type RailNode, TimelineRail, type Turn, turnTitle } from "./TimelineRail";
 import { TurnChanges } from "./TurnChanges";
@@ -145,8 +146,8 @@ export type Row = {
   };
   /** Two or more subagents in a row, shown as one. */
   agents?: { items: Extract<TranscriptItem, { kind: "tool" }>[]; open: boolean };
-  /** Adjacent thread starts, messages and delegate updates. */
-  threads?: { actions: ThreadAction[]; open: boolean };
+  /** Adjacent thread starts and messages. */
+  threads?: ThreadAction[];
   /** A fork or side chat opened from this thread: its lifecycle line (state/branches.ts). */
   branch?: Branch;
   /** The thread's background work, when no turn of its own runs (state/waiting.ts). */
@@ -412,8 +413,9 @@ function TranscriptInner({
       threadActions(
         visible,
         links.filter((l) => l.orchestrator === thread.id),
+        running,
       ),
-    [visible, links, thread.id],
+    [visible, links, thread.id, running],
   );
   // The rows the last render drew: an unchanged row keeps its object, so its memoised component
   // skips a streamed chunk (state/fold.ts keepUnchangedRows).
@@ -458,10 +460,7 @@ function TranscriptInner({
           ...(kind === "agents"
             ? { agents: { items, open: shown.has(key) } }
             : {
-                threads: {
-                  actions: items.flatMap((item) => started.get(item.id) ?? []),
-                  open: shown.has(key),
-                },
+                threads: items.flatMap((item) => started.get(item.id) ?? []),
               }),
         });
         i = j;
@@ -1281,12 +1280,7 @@ function TranscriptInner({
                           onToggle={() => toggleFold(row.key)}
                         />
                       ) : row.threads ? (
-                        <StartedThreadsRow
-                          Detail={ActivityDetail}
-                          actions={row.threads.actions}
-                          open={row.threads.open}
-                          onToggle={() => toggleFold(row.key)}
-                        />
+                        <StartedThreadsRow Detail={ActivityDetail} actions={row.threads} />
                       ) : row.group ? (
                         <ToolGroupRow group={row.group} onToggle={toggleFold} />
                       ) : row.updates ? (

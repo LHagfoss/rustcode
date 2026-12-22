@@ -108,6 +108,8 @@ describe("displayTool", () => {
   });
 
   test("orchestration calls say what they did", () => {
+    expect(displayTool("start_thread", {}, "pending").title).toBe("Starting thread");
+    expect(displayTool("start_thread", {}, "failed").title).toBe("Thread launch failed");
     expect(
       displayTool("mcp__rustcode__start_session", { prompt: "Fix the login bug\nand the rest" }),
     ).toEqual({

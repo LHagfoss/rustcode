@@ -1,6 +1,6 @@
 import { sessionById } from "../state/threadStatus";
-// Subagents, one way for every harness: a row per agent a turn started (the
-// same row the threads this one delegated to get), that says what it is doing
+// Subagents, one way for every harness: a row per agent a turn started
+// that says what it is doing
 // while it works and what it answered once done, and how long it took.
 // RustCode's own agents (`spawn_agent`) take the same row, fed by
 // `_rustcode/agents`; a harness's own agent at work reads in the same strip
@@ -13,28 +13,23 @@ import { modelName } from "../acp/types";
 import { useNow } from "../lib/useNow";
 import type { StackAgent } from "../state/agentStack";
 import { answerPreview } from "../state/answerPreview";
-import { AGENT_WORD, type AgentState, LINK_AGENT_STATE } from "../state/delegates";
-import { failureText } from "../state/failureText";
-import { dismissLink, stateOf } from "../state/host";
-import { isActive, type Link, type LinkEvent, linkEventText, linkStatusText } from "../state/orchestration";
-import { agentHistory, peekThread, selectThread, useApp } from "../state/store";
+import { AGENT_WORD, type AgentState } from "../state/delegates";
+import { type LinkEvent, linkEventText } from "../state/orchestration";
+import { agentHistory, useApp } from "../state/store";
 import {
   agentStepLabel,
   formatDuration,
-  isRunning,
   relativeAge,
   stepLabel,
   stripHarnessMarkup,
   subagentAnswerUnfolds,
   subagentOf,
   subagentTitle,
-  type ThreadAction,
   type TranscriptItem,
-  workingLabel,
 } from "../state/thread";
 import { AgentStack } from "./AgentStack";
 import { HarnessIcon } from "./HarnessIcon";
-import { Bot, Check, ChevronDown, ChevronRight, CircleX, Minus, PanelRight, X } from "./icons";
+import { Bot, Check, ChevronDown, ChevronRight, CircleX, Minus, X } from "./icons";
 import { cx, Skeleton, Spinner, Tooltip } from "./primitives";
 
 const ReplySegments = lazy(() => import("./ReplySegments").then((m) => ({ default: m.ReplySegments })));
@@ -207,13 +202,7 @@ export function AgentTip({
 }
 
 /**
- * A row control that rests invisible and fades in on hover or keyboard focus without shifting layout.
- */
-const HOVER_REVEAL =
-  "mr-1 flex size-[22px] shrink-0 items-center justify-center rounded-full text-fg-muted opacity-0 transition-opacity duration-100 hover:bg-fill hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100";
-
-/**
- * Every agent row, one shape: subagents, the threads this one delegated to, and
+ * Every agent row, one shape: subagents and
  * the header of a group of them. A mark of the harness with a badge for how it
  * goes, the name over the line it is on, then how long, and a chevron. What it
  * was asked and the model are in the hover tip, not the row.
@@ -378,113 +367,6 @@ function useAgentMeta(harness: string | undefined, model: string | undefined): s
     harness ? (s.harnesses?.harnesses.find((h) => h.id === harness)?.name ?? harness) : undefined,
   );
   return [name, modelName(model)].filter(Boolean).join(" · ");
-}
-
-/**
- * A thread this one started (`start_session`), messaged, or is waiting on, as
- * an agent row: which harness and model it runs on, what it was asked (or what
- * it answered), how it goes, and for how long. Clicking opens it.
- */
-export function ThreadAgentRow({
-  link,
-  model,
-  messages,
-  action,
-  peek = true,
-  popover = false,
-}: {
-  link: Link;
-  model?: string;
-  /** How many links this thread has: a message sent again is still one row. */
-  messages?: number;
-  /** A control of the caller's, after the row's own: stop this work, or dismiss it. */
-  action?: ReactNode;
-  /**
-   * The "show beside this thread" control. Off in the strip above the composer, where the row is
-   * already that thread's one way in and a control that only shows on hover would leave a gap
-   * between the way in and stop.
-   */
-  peek?: boolean;
-  /**
-   * One line of columns, for a popover's list: the state word always, how long when it is known,
-   * and the arrow left out because the row itself is the way in.
-   */
-  popover?: boolean;
-}) {
-  const state = useApp((s) => stateOf(s, link));
-  const session = useApp((s) => sessionById(s, link.target));
-  const active = isActive(state);
-  // What the thread does now, when this one has it open: its live line is the row's own step.
-  const step = useApp((s) =>
-    active && isRunning(s.threads[link.target])
-      ? workingLabel(s.threads[link.target]!.items, true)
-      : undefined,
-  );
-  const now = useNow(active);
-  const harness = link.harness ?? session?.harness;
-  const meta = useAgentMeta(harness, session?.model ?? model);
-  const end = active ? now : link.settledAt;
-  const elapsedMs = end !== undefined && end - link.createdAt >= 1000 ? end - link.createdAt : undefined;
-  const elapsed = elapsedMs === undefined ? undefined : formatDuration(elapsedMs);
-  // The chip's status is the link's own last event: `Started`, `Message sent`, `Asked you`,
-  // `Answered`, `Merged`. A link saved before this build keeps its state word.
-  const status = linkStatusText(link, state);
-  const events = link.events ?? [];
-  const title = session?.title || link.targetTitle;
-  return (
-    <AgentRow
-      harness={harness}
-      state={LINK_AGENT_STATE[state]}
-      status={status}
-      title={title}
-      // The prompt is in the tip: its first line is boilerplate, and the title already says the job.
-      detail={
-        active
-          ? state === "queued"
-            ? undefined
-            : (step ?? "Working")
-          : state === "failed" && link.error
-            ? failureText(link)
-            : firstLine(stripHarnessMarkup(link.answer ?? ""))
-      }
-      elapsed={elapsed}
-      note={messages !== undefined && messages > 1 ? `${messages} messages` : undefined}
-      label={`Open ${title}`}
-      tooltip={
-        <AgentTip
-          title={title}
-          meta={meta}
-          relationship={link.started ? "Thread it started" : "Thread it messaged"}
-          state={LINK_AGENT_STATE[state]}
-          status={status}
-          elapsed={elapsed}
-          task={link.message}
-          events={events}
-        />
-      }
-      onClick={() => selectThread(link.target)}
-      showWord={popover || LINK_AGENT_STATE[state] !== "working"}
-      oneLine={popover}
-      arrow={!popover}
-      action={
-        <>
-          {peek && (
-            <Tooltip label="Show beside this thread">
-              <button
-                type="button"
-                aria-label={`Show ${title} beside this thread`}
-                onClick={() => peekThread(link.target)}
-                className={HOVER_REVEAL}
-              >
-                <PanelRight size={12} />
-              </button>
-            </Tooltip>
-          )}
-          {action}
-        </>
-      }
-    />
-  );
 }
 
 /**
@@ -790,110 +672,6 @@ export function SubagentGroupRow({
         <SubagentRow key={item.id} item={item} steps={stepsOf(item.id)} threadId={threadId} />
       ))}
     </AgentGroupCard>
-  );
-}
-
-/** Take a settled thread's row out of the transcript: it dismisses the link. */
-function RemoveLink({ link }: { link: Link }) {
-  const active = useApp((s) => isActive(stateOf(s, link)));
-  if (active) return null;
-  return (
-    <Tooltip label="Remove">
-      <button
-        type="button"
-        aria-label={`Remove ${link.targetTitle}`}
-        onClick={() => dismissLink(link.id)}
-        className={HOVER_REVEAL}
-      >
-        <X size={12} strokeWidth={2.5} />
-      </button>
-    </Tooltip>
-  );
-}
-
-export function StartedThreadsRow({
-  Detail,
-  actions,
-  open,
-  onToggle,
-}: {
-  Detail: (props: { item: ToolItem }) => ReactNode;
-  actions: ThreadAction[];
-  open: boolean;
-  onToggle: () => void;
-}) {
-  const [checked, setChecked] = useState<string>();
-  const sessions = useApp((s) => s.sessions);
-  const entries = actions.map((action) => {
-    const session = sessionById({ sessions }, action.target);
-    return {
-      ...action,
-      title: session?.title || action.link?.targetTitle || action.title || action.target || "Thread",
-      harness: action.link?.harness ?? session?.harness ?? action.harness,
-    };
-  });
-  const latest = entries.at(-1)!;
-  const earlier = entries.slice(0, -1);
-  const row = (entry: typeof latest) =>
-    entry.link ? (
-      <ThreadAgentRow key={entry.id} link={entry.link} action={<RemoveLink link={entry.link} />} />
-    ) : entry.check ? (
-      <div key={entry.id}>
-        <AgentRow
-          harness={entry.harness}
-          state="done"
-          title={entry.title}
-          status={entry.status}
-          expanded={checked === entry.id}
-          onClick={() => setChecked(checked === entry.id ? undefined : entry.id)}
-        />
-        {checked === entry.id && <Detail item={entry.check} />}
-      </div>
-    ) : (
-      <AgentRow
-        key={entry.id}
-        harness={entry.harness}
-        state="done"
-        title={entry.title}
-        status={entry.status}
-        detail={entry.detail || undefined}
-        label={`Open ${entry.title}`}
-        onClick={entry.target ? () => selectThread(entry.target!) : undefined}
-      />
-    );
-  return (
-    <div className="rounded-lg bg-surface p-1">
-      {open && earlier.map(row)}
-      <div className="flex items-center">
-        {earlier.length > 0 && (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label={open ? "Hide earlier actions" : "Show earlier actions"}
-            className="flex shrink-0 items-center rounded-lg py-2 pl-3 text-caption text-fg-muted hover:text-fg"
-            onClick={onToggle}
-          >
-            {open ? (
-              <ChevronDown size={14} />
-            ) : (
-              <>
-                {earlier.length > 3 && <span className="mr-1">+{earlier.length - 3}</span>}
-                {earlier.slice(-3).map((entry) => (
-                  <Tooltip key={entry.id} label={entry.title}>
-                    <span className="rc-agent-mark relative -mr-2 flex size-6 items-center justify-center rounded-full ring-2 ring-surface">
-                      {entry.harness ? <HarnessIcon id={entry.harness} size={13} /> : <Bot size={13} />}
-                    </span>
-                  </Tooltip>
-                ))}
-              </>
-            )}
-          </button>
-        )}
-        <div className={cx("min-w-0 flex-1", earlier.length > 0 && !open && "rc-thread-stack -ml-3")}>
-          {row(latest)}
-        </div>
-      </div>
-    </div>
   );
 }
 

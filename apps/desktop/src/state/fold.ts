@@ -157,7 +157,7 @@ export function writingRow(
   return id === undefined ? -1 : rows.findIndex((row) => row.item?.id === id);
 }
 
-const CARD_CALLS = new Set(["start_session", "fan_out", "message_session", "thread_status"]);
+const CARD_CALLS = new Set(["start_session", "fan_out", "message_session"]);
 
 /** Whether an item stays in view when its turn folds. */
 function staysVisible(item: TranscriptItem): boolean {

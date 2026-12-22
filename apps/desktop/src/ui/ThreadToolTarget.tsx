@@ -1,8 +1,7 @@
 import type { Json } from "../acp/jsonrpc";
-import { selectThread, useApp } from "../state/store";
+import { useApp } from "../state/store";
 import { sessionById } from "../state/threadStatus";
 import { orchestrationTool } from "../state/toolNames";
-import { AgentRow } from "./AgentViews";
 import { HarnessIcon } from "./HarnessIcon";
 import { Bot } from "./icons";
 
@@ -90,31 +89,4 @@ export function targetSummary(targets: ThreadTarget[]): string | undefined {
   if (!targets.length) return undefined;
   const first = targets[0]!.title;
   return targets.length === 1 ? first : `${first} and ${targets.length - 1} more`;
-}
-
-/**
- * A message sent to another thread with no reply asked for (no link to follow): the same card a
- * started thread gets, saying who got it and what it said. Pressing it opens that thread.
- */
-export function MessagedThreadCard({ target, message }: { target: ThreadTarget; message: string }) {
-  const sent = message.split("\n").find((line) => line.trim()) ?? "";
-  return (
-    <div className="rounded-lg bg-surface p-1">
-      <AgentRow
-        harness={target.harness}
-        state="done"
-        title={target.title}
-        status="Message sent"
-        detail={sent.trim() || undefined}
-        label={`Open ${target.title}`}
-        onClick={() => selectThread(target.id)}
-      />
-    </div>
-  );
-}
-
-/** The text a `message_session` call sent. */
-export function messageOf(input: Json | undefined): string {
-  const args = input && typeof input === "object" && !Array.isArray(input) ? input : {};
-  return typeof args.message === "string" ? args.message : "";
 }
