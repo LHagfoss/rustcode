@@ -502,6 +502,7 @@ export const ThreadRow = memo(function ThreadRow({
     >
       <ContextMenu.Trigger asChild>
         <div
+          data-drag-part
           data-glide-row={!dragging && !picked ? "" : undefined}
           data-glide-inset={nestInset(depth) || undefined}
           onPointerEnter={() => setHovered(true)}

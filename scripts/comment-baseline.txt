@@ -600,7 +600,7 @@
 5 apps/desktop/src/ui/settingsIndex.test.ts
 25 apps/desktop/src/ui/settingsIndex.ts
 30 apps/desktop/src/ui/settingsKit.tsx
-19 apps/desktop/src/ui/sidebarDrag.tsx
+18 apps/desktop/src/ui/sidebarDrag.tsx
 1 apps/desktop/src/ui/syncRows.test.ts
 4 apps/desktop/src/ui/syncRows.ts
 8 apps/desktop/src/ui/transcriptHeight.ts

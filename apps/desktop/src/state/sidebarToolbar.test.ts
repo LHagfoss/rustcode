@@ -60,6 +60,7 @@ test("opening an old thread restarts its idle interval after switching away", ()
   const now = 15 * day;
   const old = { id: "old", updatedAt: day };
   expect(sidebarIdle({}, null)(old, now, 3 * day)).toBe(true);
+  expect(sidebarIdle({}, null, { old: now })(old, now, 3 * day)).toBe(false);
   expect(sidebarIdle({}, "old")(old, now, 3 * day)).toBe(false);
   const switched = sidebarIdle({ old: now }, "other");
   expect(switched(old, now + day, 3 * day)).toBe(false);

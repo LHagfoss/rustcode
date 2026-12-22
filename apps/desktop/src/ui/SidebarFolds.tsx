@@ -47,6 +47,7 @@ export function ShelfHeader({
       type="button"
       onClick={onToggle}
       aria-expanded={open}
+      data-drag-part
       data-glide-row
       className={cx(
         "relative flex h-8 w-full items-center gap-2 px-2 text-left font-medium text-callout text-fg-muted hover:text-fg",

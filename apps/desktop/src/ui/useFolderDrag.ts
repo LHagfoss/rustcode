@@ -1,6 +1,7 @@
+import { pruneSeen } from "../state/recap";
 import type { ProjectGroup } from "../state/sidebarGroups";
 import { reorder, type SidebarOrder } from "../state/sidebarOrder";
-import { useSidebarSort } from "../state/sidebarPrefs";
+import { PREF, readPref, useSidebarSort, writePref } from "../state/sidebarPrefs";
 import {
   askCustomSnooze,
   setPinned,
@@ -8,6 +9,7 @@ import {
   settleThreads,
   snoozeThread,
   unsettleThreads,
+  useApp,
 } from "../state/store";
 import {
   dropInGroup,
@@ -52,17 +54,32 @@ export function useFolderDrag(
       ),
     dropInto: (id, key, index) => {
       const home = homes.get(id)?.key;
+      if (!home) return;
       if (key === "drop-loose-space") return saveFolders(fileThreads(readFolders(), "unassigned", [id]));
       if (key === "drop-new-folder") return openGroupEditor([id]);
       if (key === "drop-snooze") return askCustomSnooze(id);
       if (key === "drop-settled") return void settleThreads([id]);
+      if (home === "settled" || home === "snoozed") {
+        writePref(
+          PREF.restored,
+          pruneSeen({ ...readPref<Record<string, number>>(PREF.restored, {}), [id]: Date.now() }),
+        );
+      }
       if (home === "settled") unsettleThreads([id], { quiet: true });
       if (home === "snoozed") void snoozeThread(id, null);
+      const wasPinned = useApp.getState().pinned.includes(id);
       if (key === "drop-pin" || key === "drop-active") {
-        setPinned([id], key === "drop-pin");
+        if (wasPinned !== (key === "drop-pin")) setPinned([id], key === "drop-pin");
         return;
       }
-      if (home === "settled" || home === "snoozed") return;
+      if (key === "threads" || key === "pinned") {
+        if (wasPinned !== (key === "pinned")) setPinned([id], key === "pinned");
+        if (key === "pinned" || sort === "manual") {
+          const ids = [...homes].filter(([, h]) => h.key === key).map(([row]) => row);
+          setSectionOrder(key, reorder(layout[key] ?? [], ids, id, index));
+        }
+        return;
+      }
       const section = sections.find((s) => s.projects?.some((p) => p.key === key));
       const group = dragGroups(section?.projects ?? []).find((p) => p.key === key);
       if (!section || !group) return;
@@ -73,7 +90,6 @@ export function useFolderDrag(
       } else {
         saveFolders(dropInGroup(readFolders(), key, id, visible, index));
       }
-      const wasPinned = homes.get(id)?.key.startsWith("pinned");
       if (wasPinned !== (section.id === "pinned")) setPinned([id], section.id === "pinned");
     },
   });

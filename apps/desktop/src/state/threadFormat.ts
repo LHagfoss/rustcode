@@ -121,10 +121,14 @@ export function idleSettled(at: number | undefined, now = Date.now(), afterMs = 
   return afterMs > 0 && at !== undefined && now - at >= afterMs;
 }
 
-export function sidebarIdle(seen: Readonly<Record<string, number>>, selectedId: string | null) {
+export function sidebarIdle(
+  seen: Readonly<Record<string, number>>,
+  selectedId: string | null,
+  restored?: Readonly<Record<string, number>>,
+) {
   return ({ id, updatedAt }: Pick<SessionSummary, "id" | "updatedAt">, now: number, afterMs: number) => {
     if (id === selectedId) return false;
-    const viewed = seen[id];
+    const viewed = Math.max(seen[id] ?? 0, restored?.[id] ?? 0);
     return idleSettled(viewed ? Math.max(viewed, updatedAt ?? 0) : updatedAt, now, afterMs);
   };
 }

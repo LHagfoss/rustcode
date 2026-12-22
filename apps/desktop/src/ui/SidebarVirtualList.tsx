@@ -197,8 +197,12 @@ export function SidebarVirtualList({
   const start = Math.min(activeWin.start, items.length);
   const end = Math.min(activeWin.end, items.length);
   const dragIdx = draggedId ? items.findIndex((s) => s.id === draggedId) : -1;
-  const keepDragBefore = dragIdx >= 0 && dragIdx < start;
-  const keepDragAfter = dragIdx >= end;
+  const visible = items.slice(start, end);
+  const carried = dragIdx >= 0 && (dragIdx < start || dragIdx >= end) ? items[dragIdx] : undefined;
+  if (carried) {
+    if (dragIdx < start) visible.unshift(carried);
+    else visible.push(carried);
+  }
 
   return (
     <div
@@ -206,21 +210,15 @@ export function SidebarVirtualList({
       className="relative flex flex-col"
       style={{ gap: ROW_GAP, paddingTop: activeWin.paddingTop, paddingBottom: activeWin.paddingBottom }}
     >
-      {keepDragBefore && (
-        <div key={items[dragIdx]!.id} className="pointer-events-none invisible absolute inset-x-0 top-0">
-          {renderItem(items[dragIdx]!)}
-        </div>
-      )}
-      {items.slice(start, end).map((s) => (
-        <div key={s.id} className="contents">
+      {visible.map((s) => (
+        <div
+          key={s.id}
+          className={s === carried ? "pointer-events-none invisible absolute inset-x-0" : "contents"}
+          style={s === carried ? { top: metrics.tops[dragIdx] } : undefined}
+        >
           {renderItem(s)}
         </div>
       ))}
-      {keepDragAfter && (
-        <div key={items[dragIdx]!.id} className="pointer-events-none invisible absolute inset-x-0 top-0">
-          {renderItem(items[dragIdx]!)}
-        </div>
-      )}
     </div>
   );
 }

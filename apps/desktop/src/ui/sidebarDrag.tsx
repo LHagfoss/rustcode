@@ -14,8 +14,9 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { insertIndex } from "../state/headerButtons";
 import { advanceDrag, type DragPhase, startDrag, swallowsClick } from "../state/sidebarOrder";
+import { SIDEBAR_ROW_GAP } from "../state/sidebarVirtual";
+import { type DropSlot, dropSlot, groupEdge, layoutTop, sectionDrop } from "./sidebarDrop";
 
 /** What the row being dragged belongs to: the section key it arranges, and the rows drawn there. */
 export interface DragHome {
@@ -41,13 +42,20 @@ interface Press {
   home: DragHome;
   pointerId: number;
   drag: DragPhase;
-  /** The slot the pointer names, among the rows with this one taken out. */
-  index: number | null;
-  /**
-   * The other rows, in the order the list draws them, with their boxes in the list's scrolling
-   * coordinates: read once, since a drag only translates rows and a scroll moves all of them.
-   */
-  others?: { el: HTMLElement; top: number; height: number; targetIndex: number }[];
+  top: number;
+  contentHeight: number;
+  origin: number;
+  inset: number;
+  indices: Map<string, number>;
+  observer?: MutationObserver;
+  measured?: {
+    container: HTMLElement;
+    scroll: number;
+    rows: { top: number; height: number; index: number }[];
+  };
+  drop?: { key?: string; index: number };
+  edge?: number;
+  shifted: Set<HTMLElement>;
   /** Where the dragged row sits among the rows drawn in its section. */
   from: number;
   /** How far a row slides to make room: the dragged row's height. */
@@ -62,7 +70,6 @@ interface Press {
   /** Another project's group the pointer is over: the drop moves the thread there. */
   zone?: HTMLElement;
 
-  slot?: number;
   reduced?: boolean;
   lastX: number;
   /** The pointer's last height, for the edge scroll that moves the list without a pointer move. */
@@ -129,157 +136,125 @@ export function useThreadDrag({
       swallowTimer.current = setTimeout(unswallow, 0);
     };
 
-    const rowOf = (id: string) => {
-      const { list: listRef, rowAttribute: attr } = opts.current;
-      if (attr === "data-project-id" && id.startsWith("row:"))
-        return (
-          listRef.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id.slice(4))}"]`) ?? null
-        );
-      return (
-        Array.from(listRef.current?.querySelectorAll<HTMLElement>(`[${attr}]`) ?? []).find(
-          (row) => row.getAttribute(attr) === id,
-        ) ?? null
-      );
-    };
-
-    const showPreview = (preview: HTMLElement, bounds: DOMRect, parent: DOMRect, edge: number) => {
-      preview.style.left = `${bounds.left - parent.left + 8}px`;
-      preview.style.right = `${parent.right - bounds.right + 8}px`;
-      preview.style.top = `${edge - parent.top}px`;
-      preview.hidden = false;
-    };
-
-    /** The other rows of the section as the pointer sees them, in the list's scrolling coordinates. */
-    const othersOf = (p: Press, listEl: HTMLElement) => {
-      const box = listEl.getBoundingClientRect();
-      const rows: { el: HTMLElement; top: number; height: number; targetIndex: number }[] = [];
-      let targetIndex = 0;
-      for (const id of p.home.ids) {
-        if (id === p.id) continue;
-        const el = rowOf(id);
-        if (el) {
-          const rect = el.getBoundingClientRect();
-          rows.push({ el, top: rect.top - box.top + listEl.scrollTop, height: rect.height, targetIndex });
-        }
-        targetIndex++;
+    const clearProjection = (p: Press, animate: boolean) => {
+      for (const el of p.shifted) {
+        if (!animate) el.style.transition = "";
+        el.style.transform = "";
       }
-      return rows;
+      if (!animate) p.shifted.clear();
     };
 
-    /**
-     * Where the pointer would drop the row: the rows between its place and that one slide aside by
-     * its height, so the list shows the gap it would fill.
-     */
-    const place = (p: Press, clientY: number) => {
-      const listEl = opts.current.list.current;
+    const project = (p: Press, listEl: HTMLElement, edge: number, folder: boolean) => {
+      const room = p.room + (folder ? 4 : SIDEBAR_ROW_GAP);
+      const down = edge > p.top;
+      const start = down ? p.top + p.room : edge;
+      const end = down ? edge : p.top;
+      const moving: HTMLElement[] = [];
+      const selector = folder ? "[data-project-id], [data-row-id]" : "[data-drag-part]";
+      for (const el of listEl.querySelectorAll<HTMLElement>(selector)) {
+        if (el === p.el || p.el.contains(el)) continue;
+        if (folder && !p.indices.has(el.dataset.projectId ?? `row:${el.dataset.rowId}`)) continue;
+        const top = layoutTop(el, listEl);
+        if (top >= start && top < end) moving.push(el);
+      }
+      clearProjection(p, true);
+      for (const el of moving) {
+        p.shifted.add(el);
+        el.style.transition = p.reduced ? "none" : SLIDE;
+        el.style.transform = `translateY(${down ? -room : room}px)`;
+      }
+    };
+
+    const aim = (p: Press) => {
+      const { list, homeOf, rowAttribute } = opts.current;
+      const listEl = list.current;
       if (!listEl) return;
-      p.others ??= othersOf(p, listEl);
-      const y = clientY - listEl.getBoundingClientRect().top + listEl.scrollTop;
-      const index = insertIndex(p.others, y);
-      if (opts.current.rowAttribute === "data-project-id" && index !== p.from) {
-        const panel = listEl.parentElement;
-        const preview = panel?.querySelector<HTMLElement>("[data-drop-preview]");
-        const down = index > p.from;
-        const row = p.others[down ? index - 1 : index];
-        if (row && panel && preview) {
-          const edge = row.top + (down ? row.height - p.room : 0);
-          const bounds = listEl.getBoundingClientRect();
-          showPreview(preview, bounds, panel.getBoundingClientRect(), bounds.top + edge - listEl.scrollTop);
+      const bounds = listEl.getBoundingClientRect();
+      const preview = listEl.querySelector<HTMLElement>("[data-drop-preview]");
+      const folder = rowAttribute === "data-project-id";
+      const outside =
+        p.lastX < bounds.left || p.lastX > bounds.right || p.lastY < bounds.top || p.lastY > bounds.bottom;
+      const ghost = ghostRef.current;
+      if (ghost) {
+        ghost.hidden = !outside;
+        p.el.style.visibility = outside ? "hidden" : "visible";
+      }
+      let y = p.lastY - bounds.top + listEl.scrollTop;
+      let zone: HTMLElement | undefined;
+      let key: string | undefined;
+      let canReorder = !outside && !p.home.fixed;
+      if (!folder) {
+        const under = document.elementsFromPoint(p.lastX, p.lastY).find((el) => !p.el.contains(el));
+        const part = under?.closest<HTMLElement>("[data-drag-part]");
+        if (part && p.shifted.has(part)) {
+          y += bounds.top - listEl.scrollTop + layoutTop(part, listEl) - part.getBoundingClientRect().top;
+        }
+        zone = under?.closest<HTMLElement>("[data-project-id], [data-drop-section]") ?? undefined;
+        const section = zone?.dataset.dropSection;
+        if (zone && section) {
+          canReorder &&= p.home.key === section;
+          key = sectionDrop(p.home.key, section, zone.hasAttribute("data-grouped"));
+          if (!key) zone = undefined;
+        } else if (zone) {
+          key = zone.dataset.projectId;
+          if (key === p.homeZone || key?.startsWith("name:")) {
+            zone = undefined;
+            key = undefined;
+          }
         }
       }
-      if (index === p.index) return;
-      p.index = index;
-      p.others.forEach((row, k) => {
-        const shift = k < p.from && k >= index ? p.room : k >= p.from && k < index ? -p.room : 0;
-        row.el.style.transition = p.reduced ? "none" : SLIDE;
-        row.el.style.transform = shift ? `translateY(${shift}px)` : "";
-      });
-    };
-
-    /** Another project's group under the pointer, looking past the row being carried. */
-    const zoneAt = (p: Press) => {
-      if (!opts.current.dropInto) return undefined;
-      const under = document.elementsFromPoint(p.lastX, p.lastY).find((el) => !p.el.contains(el));
-      const zone = under?.closest<HTMLElement>(`[${DROP_ZONE_ATTR}]`) ?? undefined;
-      if (zone?.dataset.projectId?.startsWith("name:")) return undefined;
-      if (zone) return zone.getAttribute(DROP_ZONE_ATTR) !== p.homeZone ? zone : undefined;
-      return undefined;
-    };
-
-    const setZone = (p: Press, zone: HTMLElement | undefined) => {
-      const space = zone?.dataset.projectId === "drop-loose-space";
-      const action = !space && zone?.dataset.projectId?.startsWith("drop-");
-      if (p.zone !== zone) {
+      if (zone !== p.zone) {
         p.zone?.removeAttribute(DROP_INTO_ATTR);
         p.zone = zone;
         zone?.setAttribute(DROP_INTO_ATTR, "");
-        if (zone && action && !p.reduced)
-          zone.animate([{ scale: "0.95" }, { scale: "1" }], { duration: 130, easing: "ease-out" });
+        if (zone?.dataset.projectId?.startsWith("drop-") && !p.reduced)
+          zone?.animate([{ scale: "0.95" }, { scale: "1" }], { duration: 130, easing: "ease-out" });
       }
-      const listEl = opts.current.list.current;
-      const panel = listEl?.parentElement;
-      const preview = panel?.querySelector<HTMLElement>("[data-drop-preview]");
-      const badge = ghostRef.current?.querySelector<HTMLElement>("[data-drop-badge]");
-      const label = action ? undefined : zone?.dataset.dropLabel;
-      if (badge) badge.textContent = label ? `→ ${label}` : "";
-      p.slot = 0;
-      if (!zone || action || space) {
-        if (preview) preview.hidden = true;
-        return;
-      }
-      const loose = zone.dataset.projectId === "unassigned";
-      const container = loose ? (listEl ?? zone) : zone;
-      const rows = Array.from(container.querySelectorAll<HTMLElement>("[data-row-id]")).filter((row) =>
-        opts.current.homeOf(row.dataset.rowId!)?.key.endsWith(`:${zone.dataset.projectId}`),
-      );
-      const rects = rows.map((row) => row.getBoundingClientRect());
-      const localSlot = insertIndex(rects, p.lastY);
-      const targetHome = rows.length ? opts.current.homeOf(rows[0]!.dataset.rowId!) : undefined;
-      if (targetHome && rows.length) {
-        if (localSlot < rows.length) {
-          const idx = targetHome.ids.indexOf(rows[localSlot]!.dataset.rowId!);
-          p.slot = idx >= 0 ? idx : localSlot;
-        } else {
-          const lastIdx = targetHome.ids.indexOf(rows.at(-1)!.dataset.rowId!);
-          p.slot = lastIdx >= 0 ? lastIdx + 1 : localSlot;
+      const inFolder = (key ?? p.homeZone)?.startsWith("folder-") ?? false;
+      p.inset = !folder && inFolder ? 10 : 0;
+      const action = key?.startsWith("drop-");
+      const fixed = zone?.closest("[data-fixed]");
+      let slot: DropSlot | undefined;
+      if (zone ? !action && !fixed : canReorder) {
+        const container = zone ?? listEl;
+        if (p.measured?.container !== container || p.measured.scroll !== listEl.scrollTop) {
+          const rows = [];
+          const selector = folder ? "[data-project-id], [data-row-id]" : "[data-row-id]";
+          for (const el of container.querySelectorAll<HTMLElement>(selector)) {
+            const id = folder ? (el.dataset.projectId ?? `row:${el.dataset.rowId}`) : el.dataset.rowId!;
+            let index = p.indices.get(id);
+            if (zone) {
+              const target = homeOf(id);
+              if (!target || (target.key !== key && !target.key.endsWith(`:${key}`))) continue;
+              index = target.ids.indexOf(id);
+            }
+            if (index !== undefined)
+              rows.push({ top: layoutTop(el, listEl), height: el.offsetHeight, index });
+          }
+          p.measured = { container, scroll: listEl.scrollTop, rows };
         }
-      } else {
-        p.slot = localSlot;
+        const { rows } = p.measured;
+        const probe = folder ? groupEdge(p.top, p.room, y - p.origin) : y;
+        const fallback = zone ? layoutTop(zone, listEl) + zone.offsetHeight : p.top;
+        slot = dropSlot(rows, probe, fallback, folder && probe > p.top);
+        if (!zone && (slot.index === p.from || !rows.length)) slot = undefined;
       }
-      if (!panel || !preview) return;
-      const edge = rects[localSlot]?.top ?? rects.at(-1)?.bottom;
-      if (edge === undefined) {
-        preview.hidden = true;
-        return;
-      }
-      const bounds = zone.getBoundingClientRect();
-      const parent = panel.getBoundingClientRect();
-      showPreview(preview, bounds, parent, edge);
+      p.drop = key ? { key, index: slot?.index ?? 0 } : slot && { index: slot.index };
+      if (preview) preview.hidden = !slot || (!zone && !folder);
+      if (slot) {
+        const edge = slot.edge > p.top ? slot.edge - p.room : slot.edge;
+        if (preview && (zone || folder)) {
+          preview.style.top = `${edge}px`;
+        }
+        if (p.edge !== slot.edge) project(p, listEl, slot.edge, folder);
+      } else if (p.edge !== undefined) clearProjection(p, true);
+      p.edge = slot?.edge;
     };
 
-    /** Over another project the rows close up again: the drop moves, it does not arrange. */
-    const aim = (p: Press, zone: HTMLElement | undefined) => {
-      setZone(p, zone);
-      const bounds = opts.current.list.current?.getBoundingClientRect();
-      const outside = bounds && (p.lastX < bounds.left || p.lastX > bounds.right);
-      if (zone || p.home.fixed || outside) {
-        if (p.index === null) return;
-        p.index = null;
-        for (const row of p.others ?? []) {
-          row.el.style.transition = p.reduced ? "none" : SLIDE;
-          row.el.style.transform = "";
-        }
-        return;
-      }
-      place(p, p.lastY);
-    };
-
-    /** Carry the row with the pointer, the list's scroll since the press included. */
     const follow = (p: Press) => {
-      const zone = zoneAt(p);
-      aim(p, zone);
+      aim(p);
       const ghost = ghostRef.current;
-      if (ghost) {
+      if (ghost && !ghost.hidden) {
         const x = Math.min(p.lastX + 16, window.innerWidth - ghost.offsetWidth - 8);
         const y =
           p.lastY + 16 + ghost.offsetHeight > window.innerHeight
@@ -288,9 +263,18 @@ export function useThreadDrag({
         ghost.style.transform = `translate3d(${x}px, ${y}px, 0)`;
         return;
       }
-      const scrolled = (opts.current.list.current?.scrollTop ?? p.scroll0) - p.scroll0;
-      const dy = p.lastY - p.drag.y + scrolled;
-      p.el.style.transform = `translate3d(0, ${dy}px, 0)`;
+      const list = opts.current.list.current;
+      if (!list) return;
+      const delta = p.lastY - p.drag.y + list.scrollTop - p.scroll0;
+      const dy = Math.max(-p.top, Math.min(delta, Math.max(0, p.contentHeight - p.top - p.room)));
+      const offset = p.top - layoutTop(p.el, list);
+      p.el.style.transform = `translate3d(${p.inset}px, ${dy + offset}px, 0)`;
+      p.el.style.width = p.inset ? `calc(100% - ${p.inset}px)` : "";
+    };
+
+    const onScroll = (event: Event) => {
+      const p = press.current;
+      if (p && event.target === opts.current.list.current && swallowsClick(p.drag)) follow(p);
     };
 
     /** Near the list's top or bottom edge, scroll it a step a frame, faster the closer it is. */
@@ -312,7 +296,6 @@ export function useThreadDrag({
       const before = listEl.scrollTop;
       listEl.scrollTop = before + step;
       if (listEl.scrollTop === before) return;
-      follow(p);
       p.frame = requestAnimationFrame(() => edgeScroll(p));
     };
 
@@ -328,15 +311,19 @@ export function useThreadDrag({
       style.zIndex = "20";
       style.willChange = "transform";
       p.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      style.transition = p.reduced ? "none" : "rotate 120ms ease-out, scale 120ms ease-out";
-      if (!p.reduced) style.scale = "1.015";
-      if (opts.current.rowAttribute === "data-project-id") {
-        flushSync(() => setDraggedId(p.id));
-        p.room = p.el.offsetHeight;
-      } else {
-        style.visibility = "hidden";
-        flushSync(() => setDraggedId(p.id));
+      for (const id of p.home.ids) if (id !== p.id) p.indices.set(id, p.indices.size);
+      flushSync(() => setDraggedId(p.id));
+      const list = opts.current.list.current;
+      if (list) {
+        p.observer = new MutationObserver(() => {
+          p.measured = undefined;
+          p.edge = undefined;
+          clearProjection(p, true);
+          follow(p);
+        });
+        p.observer.observe(list, { childList: true, subtree: true });
       }
+      document.addEventListener("scroll", onScroll, true);
       document.body.style.userSelect = "none";
       window.getSelection()?.removeAllRanges();
     };
@@ -349,6 +336,8 @@ export function useThreadDrag({
      */
     const release = (p: Press, landed: boolean) => {
       press.current = null;
+      p.observer?.disconnect();
+      document.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", abort);
@@ -356,17 +345,14 @@ export function useThreadDrag({
       window.removeEventListener("blur", abort);
       p.capture.removeEventListener("lostpointercapture", abort);
       if (p.frame !== undefined) cancelAnimationFrame(p.frame);
-      setZone(p, undefined);
-      // The rows that slid aside go back without sliding: the drop redraws them in their new order.
-      for (const row of p.others ?? []) {
-        row.el.style.transition = "";
-        row.el.style.transform = "";
-      }
+      p.zone?.removeAttribute(DROP_INTO_ATTR);
+      const preview = opts.current.list.current?.querySelector<HTMLElement>("[data-drop-preview]");
+      if (preview) preview.hidden = true;
+      clearProjection(p, false);
       if (p.capture.hasPointerCapture(p.pointerId)) p.capture.releasePointerCapture(p.pointerId);
       const { style } = p.el;
       style.visibility = "";
-      style.rotate = "";
-      style.scale = "";
+      style.width = "";
       style.transform = "";
       style.zIndex = "";
       style.willChange = "";
@@ -387,8 +373,6 @@ export function useThreadDrag({
       if (step.began) lift(p);
       if (!swallowsClick(p.drag)) return;
       if (e.cancelable) e.preventDefault();
-      if (!p.reduced && e.clientY !== p.lastY)
-        p.el.style.rotate = `${Math.sign(e.clientY - p.lastY) * 1.4}deg`;
       p.lastX = e.clientX;
       p.lastY = e.clientY;
       follow(p);
@@ -398,27 +382,17 @@ export function useThreadDrag({
     const onUp = (e: PointerEvent) => {
       const p = press.current;
       if (!p || e.pointerId !== p.pointerId) return;
-      if (ghostRef.current && (p.lastX !== e.clientX || p.lastY !== e.clientY)) {
+      const dragged = swallowsClick(p.drag);
+      if (dragged && (p.lastX !== e.clientX || p.lastY !== e.clientY)) {
         p.lastX = e.clientX;
         p.lastY = e.clientY;
-        aim(p, zoneAt(p));
+        aim(p);
       }
-      const index = p.index;
-      const targetIndex =
-        index === null
-          ? null
-          : !p.others?.length
-            ? index
-            : index < p.others.length
-              ? p.others[index]!.targetIndex
-              : p.others.at(-1)!.targetIndex + 1;
-      const zone = p.zone?.getAttribute(DROP_ZONE_ATTR);
-      const slot = p.slot ?? 0;
-      const dragged = swallowsClick(p.drag);
+      const target = p.drop;
       release(p, dragged);
-      if (!dragged) return;
-      if (zone) opts.current.dropInto?.(p.id, zone, slot);
-      else if (targetIndex !== null && !p.home.fixed) opts.current.drop(p.home, p.id, targetIndex);
+      if (!dragged || !target) return;
+      if (target.key) opts.current.dropInto?.(p.id, target.key, target.index);
+      else opts.current.drop(p.home, p.id, target.index);
     };
 
     const abort = () => {
@@ -458,18 +432,25 @@ export function useThreadDrag({
       const home = findHome(id);
       if (!home || ((home.ids.length < 2 || home.fixed) && !onDropInto)) return;
 
-      const drawn = home.ids.filter((other) => other === id || rowOf(other));
+      const list = listRef.current;
+      if (!list) return;
+      const el = row.closest<HTMLElement>("[data-drag-part]") ?? row;
       press.current = {
         id,
         home,
         pointerId: e.pointerId,
         drag: startDrag(e.clientX, e.clientY),
-        index: null,
-        from: Math.max(0, drawn.indexOf(id)),
-        room: row.getBoundingClientRect().height,
-        el: row,
+        from: home.ids.indexOf(id),
+        room: el.offsetHeight,
+        top: layoutTop(el, list),
+        contentHeight: list.scrollHeight,
+        origin: e.clientY - list.getBoundingClientRect().top + list.scrollTop,
+        inset: 0,
+        indices: new Map(),
+        shifted: new Set(),
+        el,
         capture: handle ?? row,
-        scroll0: listRef.current?.scrollTop ?? 0,
+        scroll0: list.scrollTop,
         homeZone: row.parentElement?.closest(`[${DROP_ZONE_ATTR}]`)?.getAttribute(DROP_ZONE_ATTR) ?? null,
         lastX: e.clientX,
         lastY: e.clientY,

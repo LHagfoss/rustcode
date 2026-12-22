@@ -12,6 +12,7 @@ export const PREF = {
   folded: "rustcode.sidebar.folded",
   density: "rustcode.sidebar.rows",
   toolbar: "rustcode.sidebar.toolbar",
+  restored: "rustcode.sidebar.restored",
   settleAfterDays: "rustcode.sidebar.settleAfterDays",
   hiddenThreads: "rustcode.sidebar.hiddenThreads",
   hiddenFolders: "rustcode.sidebar.hiddenFolders",

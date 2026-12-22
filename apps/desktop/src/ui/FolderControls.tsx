@@ -108,7 +108,7 @@ export function FolderControls({ group }: { group?: ProjectGroup }) {
 export function FolderHeading({ previous, actions }: { previous?: string; actions?: React.ReactNode }) {
   if (previous && previous !== "unassigned") return null;
   return (
-    <div className={previous ? "mt-2 border-border border-t pt-1" : undefined}>
+    <div data-drag-part className={previous ? "mt-2 border-border border-t pt-1" : undefined}>
       <div className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub">
         Folders
         {actions}
@@ -193,7 +193,7 @@ export function ThreadDropActions({
     "flex min-h-9 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm font-medium text-caption text-fg-muted data-[drop-into]:bg-knob data-[drop-into]:text-knob-fg data-[drop-into]:shadow-knob";
   return (
     <>
-      <div className="elevated absolute inset-x-3 top-0 z-30 flex gap-1 rounded-md p-1">
+      <div className="elevated absolute inset-x-3 bottom-full z-30 flex gap-1 rounded-md p-1">
         <div
           data-project-id={active ? "drop-pin" : "drop-active"}
           data-drop-label={pinLabel}
@@ -224,11 +224,11 @@ export function ThreadDropActions({
       {createPortal(
         <div
           ref={preview}
+          hidden
           aria-hidden
           className="elevated pointer-events-none fixed left-0 top-0 z-50 max-w-52 rounded-md px-3 py-2 text-caption font-medium text-fg"
         >
           <div className="truncate">{title || "New thread"}</div>
-          <div data-drop-badge className="truncate text-accent" />
         </div>,
         document.body,
       )}
@@ -242,7 +242,7 @@ export function DropPreview() {
       hidden
       aria-hidden
       data-drop-preview
-      className="pointer-events-none absolute z-20 h-0.5 -translate-y-1/2 rounded-full bg-accent"
+      className="pointer-events-none absolute inset-x-2 z-10 h-0.5 -translate-y-1/2 rounded-full bg-accent"
     >
       <span className="absolute -left-1 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-accent" />
     </div>

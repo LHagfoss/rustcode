@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 
-test("compacts an open group only while dragging it", async ({ page }) => {
+test("carries the open group past a neighbor by its leading edge", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem(
       "rustcode.sidebar.threadFolders",
@@ -22,7 +22,9 @@ test("compacts an open group only while dragging it", async ({ page }) => {
     const box = (await handle.boundingBox())!;
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height * 1.9);
-    await expect(row).toBeHidden();
+    await expect(row).toBeVisible();
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    expect((await row.boundingBox())!.y).toBeGreaterThan(box.y + box.height * 2);
     await expect(page.locator("[data-drop-preview]")).toBeVisible();
     if (cancel) await page.keyboard.press("Escape");
     await page.mouse.up();
@@ -30,4 +32,74 @@ test("compacts an open group only while dragging it", async ({ page }) => {
     await expect(first).toHaveAttribute("data-project-id", cancel ? "folder-a" : "folder-b");
     await expect(page.locator("[data-drop-preview]")).toBeHidden();
   }
+});
+
+test("previews a settled thread inside a folder, cancels cleanly, then restores and files it", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("rustcode.sidebar.threadFolders")) return;
+    localStorage.setItem(
+      "rustcode.sidebar.threadFolders",
+      JSON.stringify([
+        { key: "folder-a", label: "Launch", ids: ["mock-thread-1", "mock-thread-claude"] },
+        { key: "unassigned", label: "Unassigned", ids: [] },
+      ]),
+    );
+    localStorage.setItem("rustcode.sidebar.settleAfterDays", "1");
+    localStorage.setItem("rustcode.sidebar.settledOpen", "true");
+    localStorage.setItem("rustcode.sidebar.rows", JSON.stringify("compact"));
+  });
+  await page.goto("/");
+  const folder = page.locator('[data-project-id="folder-a"]');
+  const settled = page.locator('[data-shelf="settled"]');
+  const row = page.locator('[data-row-id="mock-quiet-1"]');
+  const peer = folder.locator('[data-row-id="mock-thread-claude"]');
+  await expect(peer).toBeVisible();
+  await expect(settled.locator('[data-row-id="mock-quiet-1"]')).toBeVisible();
+  const before = (await peer.boundingBox())!;
+  for (const cancel of [true, false]) {
+    await row.hover();
+    await page.mouse.down();
+    await page.mouse.move(before.x + 50, before.y + 5);
+    await expect(folder).toHaveAttribute("data-drop-into", "");
+    await expect(row).toBeVisible();
+    await expect(page.locator("[data-drop-preview]")).toBeVisible();
+    await expect.poll(async () => (await peer.boundingBox())!.y).toBeGreaterThan(before.y + 10);
+    if (cancel) await page.keyboard.press("Escape");
+    await page.mouse.up();
+    if (cancel) {
+      await expect(settled.locator('[data-row-id="mock-quiet-1"]')).toBeVisible();
+      await expect(folder).not.toHaveAttribute("data-drop-into", "");
+    }
+  }
+  await expect(folder.locator("[data-row-id]").nth(1)).toHaveAttribute("data-row-id", "mock-quiet-1");
+  await page.reload();
+  await expect(folder.locator("[data-row-id]").nth(1)).toHaveAttribute("data-row-id", "mock-quiet-1");
+});
+
+test("drops directly into pinned, active and settled sections", async ({ page }) => {
+  await page.goto("/");
+  const row = page.locator('[data-row-id="mock-thread-attempts"]');
+  const first = page.locator('[data-row-id="mock-thread-1"]');
+  const active = page.locator('[data-drop-section="threads"]');
+  const pinned = page.locator('[data-drop-section="pinned"]');
+  const settled = page.locator('[data-shelf="settled"]');
+  await expect(row).toBeVisible();
+  await first.hover();
+  await page.mouse.down();
+  await page.mouse.move(10, 10);
+  await page.locator('[data-project-id="drop-pin"]').hover({ force: true });
+  await page.mouse.up();
+  await expect(pinned).toBeVisible();
+  await row.dragTo(first);
+  await expect(pinned.locator("[data-row-id]")).toHaveCount(2);
+  await row.dragTo(active.locator('[data-row-id="mock-thread-claude"]'));
+  await expect(active.locator('[data-row-id="mock-thread-attempts"]')).toBeVisible();
+  await row.dragTo(settled.locator("button").first());
+  await expect(row).toBeHidden();
+  await settled.locator("button").first().click();
+  await expect(settled.locator('[data-row-id="mock-thread-attempts"]')).toBeVisible();
+  await row.dragTo(first);
+  await expect(pinned.locator('[data-row-id="mock-thread-attempts"]')).toBeVisible();
 });

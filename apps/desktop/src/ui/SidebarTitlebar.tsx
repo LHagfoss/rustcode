@@ -53,7 +53,10 @@ export function SidebarTitlebar({
 export function ThreadsHeading({ create = true }: { create?: boolean }) {
   const newKey = useShortcutHint("new-thread");
   return (
-    <div className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub">
+    <div
+      data-drag-part
+      className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub"
+    >
       Threads
       {create && (
         <ChromeButton
