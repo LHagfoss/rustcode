@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { MockTransport } from "../acp/mock";
 import {
+  attachAnnotations,
   attachPickedElementToComposer,
+  editAnnotation,
   formatPickedElementChipLabel,
   formatPickedElementMarkdown,
   normalizePreviewUrl,
@@ -12,6 +14,7 @@ import {
   pickedElementAttachments,
   resetBrowserPreviewForTests,
   scalePointerCoords,
+  setAnnotating,
   setBrowserAgentPaused,
   setBrowserViewport,
   useBrowserPreview,
@@ -104,6 +107,40 @@ describe("browserPreview ACP flow", () => {
       expect(manual?.url).toBe("http://localhost:5173/form");
       expect(other?.agentPaused).toBeFalsy();
     }
+  });
+
+  test("keeps delayed picks, edits and existing attachments in the originating thread", async () => {
+    await connect(new MockTransport());
+    const id = "feedback";
+    await openBrowserPreview(id, "localhost:5173/?token=secret");
+    await pickBrowserElement(id, 1, 1);
+    setAnnotating(id, true);
+    const pending = pickBrowserElement(id, 2, 2);
+    useApp.setState({ selectedId: "other" });
+    await pending;
+    const items = () => useBrowserPreview.getState().byThread[id]?.annotations?.items;
+    editAnnotation(id, items()![0]!.id, "Increase contrast");
+    await pickBrowserElement(id, 3, 3);
+    editAnnotation(id, items()![1]!.id, null);
+    await pickBrowserElement(id, 4, 4);
+    expect(useApp.getState().extras[id]?.attachments).toHaveLength(2);
+    attachAnnotations("other");
+    expect(useApp.getState().extras.other?.attachments ?? []).toHaveLength(0);
+    useApp.setState({ selectedId: id });
+    attachAnnotations(id);
+    const files = useApp.getState().extras[id]?.attachments.slice(2);
+    expect(files).toHaveLength(4);
+    expect(files?.[0]).toMatchObject({
+      text: '1. CheckoutButton <button> "Submit order"\nIncrease contrast',
+    });
+    expect(files?.[2]).toMatchObject({ text: '2. CheckoutButton <button> "Submit order"' });
+    expect(items()).toBeUndefined();
+    setAnnotating(id, true);
+    const cancelled = pickBrowserElement(id, 5, 5);
+    setAnnotating(id, false);
+    setAnnotating(id, true);
+    await cancelled;
+    expect(items()).toEqual([]);
   });
 
   test("opens preview, switches viewport, and picks an element into the composer", async () => {
