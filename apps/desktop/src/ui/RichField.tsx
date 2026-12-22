@@ -39,7 +39,7 @@ export interface RichFieldProps {
   minHeight: number;
   maxHeight: number;
   /** The selection of the plain field this one takes over from, when that had focus. */
-  resume: { start: number; end: number } | null;
+  resume: React.RefObject<{ start: number; end: number } | null>;
   /** False when the change is refused: the field goes back to `value`. */
   onChange: (value: string, start: number, end: number) => boolean;
   onSelect: (start: number, end: number) => void;
@@ -684,7 +684,8 @@ export function RichField(props: RichFieldProps) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the editor is made once
   useLayoutEffect(() => {
-    const { resume, value } = latest.current;
+    const { value } = latest.current;
+    const resume = latest.current.resume.current;
     const view = new EditorView({ state: start.current(value), parent: host.current! });
     view.scrollDOM.style.maxHeight = `${maxHeight}px`;
     view.contentDOM.style.minHeight = `${minHeight}px`;

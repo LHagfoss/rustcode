@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ComposerFieldElement } from "../lib/composerField";
 import { FIELD_FADE, type FieldFade, fieldFade } from "../lib/fade";
 import { measuredFieldHeight } from "../lib/fieldHeight";
@@ -52,7 +52,7 @@ export function ComposerField({
 }) {
   const wanted = useSyncExternalStore(onRichComposerChange, richComposerEnabled, richComposerEnabled);
   const [rich, setRich] = useState<Rich | null>(() => loaded);
-  const resume = useRef<RichFieldProps["resume"]>(null);
+  const resume: RichFieldProps["resume"] = useRef(null);
   const box = useRef<HTMLDivElement>(null);
   const gauge = useRef<HTMLTextAreaElement>(null);
   const [fade, setFade] = useState<FieldFade>("none");
@@ -65,9 +65,6 @@ export function ComposerField({
       (module) => {
         loaded = module.RichField;
         if (!live) return;
-        const el = field.current;
-        resume.current =
-          el && document.activeElement === el ? { start: el.selectionStart, end: el.selectionEnd } : null;
         setRich(() => module.RichField);
       },
       () => undefined,
@@ -75,7 +72,20 @@ export function ComposerField({
     return () => {
       live = false;
     };
-  }, [wanted, rich, field]);
+  }, [wanted, rich]);
+
+  const attachPlain = useCallback(
+    (el: HTMLTextAreaElement | null) => {
+      if (!el) return;
+      field.current = el;
+      return () => {
+        resume.current =
+          document.activeElement === el ? { start: el.selectionStart, end: el.selectionEnd } : null;
+        field.current = null;
+      };
+    },
+    [field],
+  );
 
   const plain = () => (field.current instanceof HTMLTextAreaElement ? field.current : null);
 
@@ -146,7 +156,7 @@ export function ComposerField({
           describedBy={describedBy}
           minHeight={MIN_HEIGHT}
           maxHeight={MAX_HEIGHT}
-          resume={resume.current}
+          resume={resume}
           onChange={onChange}
           onSelect={onSelect}
           onLayout={syncFade}
@@ -163,7 +173,7 @@ export function ComposerField({
             style={{ height: 0, width: 0 }}
           />
           <textarea
-            ref={field as React.RefObject<HTMLTextAreaElement | null>}
+            ref={attachPlain}
             value={value}
             onChange={(e) => onChange(e.target.value, e.target.selectionStart, e.target.selectionEnd)}
             onFocus={(e) => onSelect(e.currentTarget.selectionStart, e.currentTarget.selectionEnd)}
