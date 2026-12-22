@@ -31,7 +31,8 @@ rustcode/
 
 rustcode/tui/   `rustcode-harness`, the standalone terminal harness. Owns the
                 `rustcode` binary (interactive TUI, `-p`/`--loop`, standalone
-                ACP mode); depends on the root library, never the reverse.
+                ACP mode), its agent/ library and private core/ crates.
+                Only the Cargo workspace and release process are shared.
 ```
 
 The desktop app in `apps/desktop` (Tauri + React, see [desktop](desktop.md))

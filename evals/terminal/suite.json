@@ -1,0 +1,20 @@
+{
+  "agents": [
+    {"name": "terminal", "command": ["rustcode", "--acp"]},
+    {"name": "pi", "command": ["pi-acp"]}
+  ],
+  "tasks": [
+    {
+      "name": "independent-settings",
+      "fixture": "fixtures/config",
+      "prompt": "Fix terminal.py so the standalone terminal uses RUSTCODE_CLI_CONFIG_DIR when nonempty and otherwise ~/.config/rustcode-cli under the supplied home. The ADE override must never affect it. Edit only terminal.py, work independently and leave real user settings alone.",
+      "check": ["python3", "-c", "from terminal import config_dir; from pathlib import Path; import os; home=Path('/example'); os.environ['RUSTCODE_CONFIG_DIR']='/ade'; os.environ['RUSTCODE_CLI_CONFIG_DIR']=''; assert config_dir(home)==home/'.config/rustcode-cli'; os.environ.pop('RUSTCODE_CLI_CONFIG_DIR'); assert config_dir(home)==home/'.config/rustcode-cli'; os.environ['RUSTCODE_CLI_CONFIG_DIR']='/cli'; assert config_dir(home)==Path('/cli')"]
+    },
+    {
+      "name": "no-profile-fallback",
+      "fixture": "fixtures/profiles",
+      "prompt": "Change select in terminal.py to return the exact named profile even if two accounts use the same model. Raise KeyError(name) for an unknown profile or an empty list. Keep the public signature and work only in terminal.py.",
+      "check": ["python3", "-c", "from terminal import select; rows=[dict(name=n,model='shared') for n in ('alpha','beta')]; assert select(rows,'beta') is rows[1];\nfor profiles in (rows,[]):\n try: select(profiles,'missing')\n except KeyError as e: assert e.args==('missing',)\n else: raise AssertionError('unsafe fallback')"]
+    }
+  ]
+}

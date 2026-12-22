@@ -4,7 +4,7 @@ Follow the [repository instructions](../../AGENTS.md) when working in the standa
 
 ## What this is
 
-`rustcode-harness` (`rustcode/tui/`), which builds the standalone `rustcode` binary: the interactive terminal UI (TUI), `-p`/`--loop` headless modes, and standalone ACP mode. It depends on the root `rustcode` engine crate (`default-features = false`) and core crates, never the reverse.
+`rustcode-harness` (`rustcode/tui/`), which builds the standalone `rustcode` binary: the interactive terminal UI (TUI), `-p`/`--loop` headless modes, and standalone ACP mode. Keep all local dependencies under this directory. The private library `terminal_agent` lives in `agent/` and its domain crates in `core/`. Use stdio ACP for integrations. Run `python3 scripts/check-harness-boundary.py` from the repository root to verify isolation.
 
 All terminal UI dependencies (`ratatui`, `crossterm`, `syntect`, `pulldown-cmark`) live here and must never leak into `rustcode/core`, `rustcode/engine`, or `rustcode/cli`. See `docs/tui.md` and `docs/frontends.md`.
 
@@ -27,12 +27,12 @@ All terminal UI dependencies (`ratatui`, `crossterm`, `syntect`, `pulldown-cmark
   - `render.rs`, `render_snapshot.rs`, `frame_requester.rs` — frame projection and immutable snapshots.
   - `conversation_render.rs`, `assistant_render.rs`, `history_cell.rs`, `transcript.rs`, `tool_transcript.rs`, `tool_result.rs`, `scrollback.rs`, `follow_control.rs` — virtualised transcript scrolling and cell caching.
   - `selection.rs`, `composer_selection.rs`, `composer_render.rs` — mouse selection and composer layout.
-  - `markdown.rs`, `highlight.rs`, `theme.rs`, `status_render.rs`, `context_usage.rs`, `visualization.rs`, `modals.rs`, `modals/` — presentation helpers and overlays.
+  - `markdown.rs`, `highlight.rs`, `theme.rs`, `status_render.rs`, `context_usage.rs`, `modals.rs`, `modals/` — presentation helpers and overlays.
   - `tests.rs`, `fixtures/` — UI rendering and interaction tests.
 
 ## Invariants
 
 - **Transcript scrolling:** zero scroll offset follows the newest row; manual scrolling preserves the reading anchor across streamed output, completion handoffs, and height changes (`docs/architecture.md` › TUI transcript scrolling).
 - **Immutable selection snapshots:** mouse selections project from an immutable render snapshot so streaming output never mutates selected or copied text.
-- **Test isolation:** use `src/test_isolation.rs` so tests never touch `~/.config/rustcode` or the user's real terminal state.
+- **Test isolation:** use `src/test_isolation.rs` so tests never touch `~/.config/rustcode-cli` or the user's real terminal state.
 - **Separate from `rc`:** `rustcode` is its own product. It never starts, finds or updates `rc`, and remote access (phone sharing) belongs to the RustCode app.

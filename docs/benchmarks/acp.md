@@ -7,7 +7,7 @@ put a small project and its tests in `addition/` next to `suite.json`.
 ```json
 {
   "agents": [
-    {"name":"rustcode","command":["rustcode","acp"],"model":"replace-with-model-id"},
+    {"name":"rustcode","command":["rustcode","acp"],"model":"replace-with-terminal-profile-name"},
     {"name":"pi","command":["pi-acp"],"model":"replace-with-pi-model-id"}
   ],
   "tasks": [
@@ -43,3 +43,12 @@ billing rules. Checks inside a fixture can be edited by agents, so use an
 external grader for scored runs. The runner discards working copies.
 
 Run `python3 scripts/test-bench-acp.py` for the offline protocol smoke test.
+
+## Starter suite
+
+Run `python3 scripts/bench-acp.py evals/terminal/suite.json` for a dry run.
+The two fixtures exercise account selection and separation of terminal settings
+from ADE settings. Before a real run, copy the suite next to the original and
+set each agent's `model` to the corresponding ID. The terminal uses the
+profile name printed by `rustcode auth status`. Pi uses the model ID exposed
+by its ACP adapter. The sample leaves both on their configured defaults.

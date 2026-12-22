@@ -27,7 +27,7 @@ irm https://rustcode.lhagfoss.com/install.ps1 | iex          # Windows
 ```
 
 This installs two things: the **RustCode app**, the ADE, and the
-**`rustcode` command**: the terminal UI and the built-in harness it runs.
+**[`rustcode` command](rustcode/tui/README.md)** with its own terminal UI, agent and accounts.
 Details and other options are in the [install guide](docs/install.md).
 
 ## What you get
@@ -45,7 +45,7 @@ Details and other options are in the [install guide](docs/install.md).
 
 ```bash
 rustcode                 # the terminal UI in this project
-rustcode --prompt "…"    # one prompt on the built-in harness, no UI
+rustcode --prompt "…"    # one prompt on the terminal harness, no UI
 rustcode --acp           # serve ACP over stdio (the app uses this)
 ```
 
