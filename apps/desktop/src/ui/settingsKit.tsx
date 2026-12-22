@@ -177,15 +177,17 @@ export function Group({
       onChange={onEnabledChange}
     />
   ) : null;
+  const boxedHeader = folded || (onOpenChange !== undefined && !open);
   return (
     <section
       className="mb-7 scroll-mt-16"
       data-setting={setting ?? (typeof title === "string" ? title : undefined)}
       aria-disabled={disabled || undefined}
     >
-      <div>
+      <div className={cx(boxedHeader && "rounded-xl bg-surface px-4 py-3")}>
         <SectionTitle
           minor={minor}
+          className={cx(boxedHeader && "mb-0 px-0")}
           title={
             title ? (
               <>
@@ -223,13 +225,17 @@ export function Group({
             )
           }
         />
-        {intro && <p className="mb-3 text-sub leading-normal text-fg-muted">{intro}</p>}
+        {intro && (
+          <p className={cx("text-sub leading-normal text-fg-muted", boxedHeader ? "mt-1" : "mb-3")}>
+            {intro}
+          </p>
+        )}
       </div>
       <Fold open={!folded && (open ?? true)}>
         <fieldset
           disabled={disabled}
           className={cx(
-            "rc-setting-group rule-rows m-0 min-w-0 overflow-hidden rounded-xl bg-surface p-0 shadow-1",
+            "rc-setting-group rule-rows m-0 min-w-0 overflow-hidden rounded-xl bg-surface p-0",
             disabled && "opacity-60",
           )}
         >

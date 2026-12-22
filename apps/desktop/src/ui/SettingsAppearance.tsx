@@ -83,14 +83,9 @@ function ThemeCard({ theme, active, onPick }: { theme: Theme; active: boolean; o
       role="radio"
       aria-checked={active}
       onClick={onPick}
-      className="rc-theme-card group flex min-w-0 flex-col gap-1.5 text-left"
+      className="rc-theme-card group flex min-w-0 flex-col gap-1.5 rounded-lg p-1.5 text-left"
     >
-      <span
-        className={cx(
-          "relative block overflow-hidden rounded-lg ring-1 ring-inset ring-fg/10",
-          active && "outline-2 outline-offset-2 outline-accent",
-        )}
-      >
+      <span className="relative block overflow-hidden rounded-md ring-1 ring-inset ring-fg/10">
         <ThemePreview theme={theme} />
         {active && (
           <span className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-accent text-accent-fg">
@@ -98,16 +93,18 @@ function ThemeCard({ theme, active, onPick }: { theme: Theme; active: boolean; o
           </span>
         )}
       </span>
-      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 px-0.5">
-        <span className={cx("truncate text-callout", active ? "font-medium text-fg" : "text-fg-muted")}>
-          {theme.name}
-        </span>
-        {(theme.source !== "builtin" || theme.name.toLowerCase() !== theme.mode.toLowerCase()) && (
-          <span className="shrink-0 text-caption text-fg-muted">
-            {theme.source === "builtin" ? theme.mode : theme.source}
+      <span className="flex flex-nowrap items-center gap-1.5 px-0.5">
+        <span className="flex min-w-0 flex-1 items-baseline gap-1">
+          <span className={cx("truncate text-callout", active ? "font-medium text-fg" : "text-fg-muted")}>
+            {theme.name}
           </span>
-        )}
-        <span aria-hidden className="ml-auto flex -space-x-0.5">
+          {(theme.source !== "builtin" || theme.name.toLowerCase() !== theme.mode.toLowerCase()) && (
+            <span className="shrink-0 text-caption text-fg-muted">
+              {theme.source === "builtin" ? theme.mode : theme.source}
+            </span>
+          )}
+        </span>
+        <span aria-hidden className="flex shrink-0 -space-x-0.5">
           {(["accent", "success", "warning", "danger"] as const).map((token) => (
             <span
               key={token}
@@ -266,7 +263,7 @@ export function AppearancePage() {
                 <div
                   role="radiogroup"
                   aria-label="Theme"
-                  className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-4 p-4"
+                  className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3 p-3"
                 >
                   {themes.map((t) => (
                     <ThemeCard

@@ -1479,7 +1479,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
             onPointerDown={onResize}
             // Back to the width a fresh window has, kept like any other width.
             onDoubleClick={() => setWidth(DEFAULT_WIDTH)}
-            className="group absolute top-0 right-[-3px] bottom-0 z-10 w-[7px] cursor-col-resize"
+            className="group absolute top-0 right-0 bottom-0 z-10 w-2 cursor-col-resize"
           >
             <div className="mx-auto h-full w-px bg-transparent group-hover:bg-fill" />
           </div>

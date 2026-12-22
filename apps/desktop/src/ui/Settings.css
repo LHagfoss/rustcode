@@ -15,7 +15,6 @@
 
 .rc-settings-content .rc-setting-group {
   border-radius: var(--rc-radius-xl);
-  box-shadow: inset 0 0 0 1px var(--rc-border);
 }
 .rc-preview-choice {
   display: grid;
@@ -28,31 +27,31 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 7px;
-  padding: 6px 6px 8px;
+  gap: 8px;
+  padding: 8px;
   border-radius: var(--rc-radius-md);
-  box-shadow: inset 0 0 0 1px var(--rc-border-strong);
   background: var(--rc-fill-subtle);
   cursor: pointer;
   font-size: var(--text-callout);
 }
 .rc-preview-choice label > span:last-of-type {
-  padding-inline-start: 5px;
+  padding-inline-start: 4px;
   overflow-wrap: anywhere;
 }
 .rc-preview-choice label > svg {
   color: var(--rc-accent);
-  margin-inline: auto 5px;
+  margin-inline: auto 4px;
+  flex-shrink: 0;
 }
 .rc-preview-choice label:hover {
   background: var(--rc-fill);
 }
 .rc-preview-choice label:has(:checked) {
-  background: var(--rc-fill);
-  box-shadow: inset 0 0 0 1.5px var(--rc-accent);
+  background: var(--rc-fill-strong);
+  font-weight: 500;
 }
-.rc-preview-choice label:has(:focus-visible) {
-  outline: 2px solid var(--rc-text);
+:root[data-keyboard-nav] .rc-preview-choice label:has(:focus-visible) {
+  outline: 2px solid color-mix(in srgb, var(--rc-focus) 40%, transparent);
   outline-offset: 2px;
 }
 .rc-preview-frame {
@@ -128,15 +127,16 @@
 }
 @container (width < 24rem) {
   .rc-preview-choice {
-    gap: 5px;
+    gap: 4px;
   }
   .rc-preview-choice label {
     font-size: var(--text-caption);
     padding: 4px;
+    gap: 4px;
     align-content: start;
   }
   .rc-preview-choice label > svg {
-    display: none;
+    margin-inline: auto 0;
   }
   .rc-preview-choice label > span:last-of-type {
     padding: 0;
@@ -155,15 +155,13 @@
   padding: 8px 12px;
   background: var(--rc-surface);
   border-radius: 999px;
-  box-shadow: inset 0 0 0 1px var(--rc-border);
   text-align: left;
   color: var(--rc-text-muted);
   font-size: var(--text-caption);
   font-weight: 500;
   transition:
     background-color 140ms ease,
-    color 140ms ease,
-    box-shadow 140ms ease;
+    color 140ms ease;
 }
 .rc-settings-jumps button svg {
   flex-shrink: 0;
@@ -172,7 +170,6 @@
 .rc-settings-jumps button:is(:hover, :focus-visible) {
   color: var(--rc-text);
   background: var(--rc-fill);
-  box-shadow: inset 0 0 0 1px var(--rc-border-strong);
 }
 .rc-settings-jumps button:is(:hover, :focus-visible) svg {
   opacity: 1;
@@ -183,13 +180,8 @@
 .rc-settings-content details[data-settings-subpage] {
   border-radius: var(--rc-radius-xl);
   background: var(--rc-surface);
-  box-shadow: inset 0 0 0 1px var(--rc-border);
   margin-block: 12px;
   overflow: clip;
-  transition: box-shadow 140ms ease;
-}
-.rc-settings-content details[data-settings-subpage]:not([open]):hover {
-  box-shadow: inset 0 0 0 1px var(--rc-border-strong);
 }
 .rc-settings-content details[data-settings-subpage] > summary {
   min-height: 52px;
@@ -211,4 +203,10 @@
 }
 .rc-settings-rail {
   background: var(--rc-sidebar);
+}
+.rc-theme-card:hover {
+  background: var(--rc-fill-subtle);
+}
+.rc-theme-card[aria-checked="true"] {
+  background: var(--rc-fill);
 }

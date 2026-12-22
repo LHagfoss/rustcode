@@ -8,6 +8,7 @@
 // its own: the picker at the top shows any connected machine, so a sign-in
 // on a server is approved from this window.
 
+import { DropdownMenu } from "radix-ui";
 import { useEffect, useState } from "react";
 import {
   lastUsedLabel,
@@ -45,12 +46,12 @@ import { useScopeMachines } from "../state/settingsScope";
 import { askConfirm, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { HarnessIcon } from "./HarnessIcon";
-import { Globe } from "./icons";
+import { Check, ChevronDown, Globe } from "./icons";
 import { Plug } from "./iconsExtra";
 import { AgentTile, LevelPoints, SignInCard } from "./OutsideSignIn";
-import { copyText, cx, Switch } from "./primitives";
+import { copyText, cx, MenuContent, menuItem, menuLabel, Pill, Switch, Tooltip } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
-import { Action, Chip, fieldClass, Group, Loading, Row, Select } from "./settingsKit";
+import { Action, Chip, fieldClass, Group, Loading, Row, Select, SettingsTitleMeta } from "./settingsKit";
 
 const SCOPE_OPTIONS = OUTSIDE_SCOPES.map((scope) => ({ value: scope, label: SCOPE_LABEL[scope] }));
 const PLATFORM_OPTIONS = OUTSIDE_PLATFORMS.map((platform) => ({
@@ -143,20 +144,44 @@ export function OutsideAgentsPage() {
   }, [engine, host]);
 
   // The same bar as the other machine pages (SettingsScope), so "which machine" sits in one place.
+  const activeMachineLabel =
+    machines.find((m) => m.host === host)?.local === false ? (machineName ?? host) : "This machine";
   const picker =
     machines.length > 1 ? (
-      <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl bg-surface px-4 py-3">
-        <div className="min-w-0 flex-1 font-medium text-body text-fg">Showing</div>
-        <Select
-          label="Showing machine"
-          value={host}
-          options={machines.map((m) => ({ value: m.host, label: m.local ? "This machine" : m.name }))}
-          onChange={(next) => {
-            setPicked(next);
-            setCreated(null);
-          }}
-        />
-      </div>
+      <SettingsTitleMeta>
+        <DropdownMenu.Root modal={false}>
+          <Tooltip side="bottom" label="Outside agent grants belong to the machine you pick.">
+            <DropdownMenu.Trigger asChild>
+              <Pill className="min-w-0 max-w-80" aria-label={`Showing ${activeMachineLabel}`}>
+                <span className="min-w-0 truncate">{activeMachineLabel}</span>
+                <ChevronDown size={12} />
+              </Pill>
+            </DropdownMenu.Trigger>
+          </Tooltip>
+          <MenuContent align="end" className="min-w-[200px]">
+            <DropdownMenu.Label className={menuLabel}>Machine</DropdownMenu.Label>
+            <DropdownMenu.RadioGroup
+              value={host}
+              onValueChange={(next) => {
+                setPicked(next);
+                setCreated(null);
+              }}
+            >
+              {machines.map((m) => {
+                const optionLabel = m.local ? "This machine" : m.name;
+                return (
+                  <DropdownMenu.RadioItem key={m.host} value={m.host} className={menuItem}>
+                    <span className="flex w-4 shrink-0 items-center justify-center">
+                      {m.host === host && <Check size={14} className="text-accent" />}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{optionLabel}</span>
+                  </DropdownMenu.RadioItem>
+                );
+              })}
+            </DropdownMenu.RadioGroup>
+          </MenuContent>
+        </DropdownMenu.Root>
+      </SettingsTitleMeta>
     ) : null;
 
   if (!status)

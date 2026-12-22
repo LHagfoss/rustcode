@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { type GlideBox, glideMotion, hoverBloom, sameBox } from "../state/glide";
+import { type GlideBox, glideMotion, hoverBloom, relativeBox, sameBox } from "../state/glide";
 import { cx } from "./primitives";
 
 const ROW = "[data-glide-row]";
@@ -69,16 +69,9 @@ class Pill {
   }
 }
 
-const relativeTo = (origin: DOMRect, rect: DOMRect): GlideBox => ({
-  x: rect.left - origin.left,
-  y: rect.top - origin.top,
-  width: rect.width,
-  height: rect.height,
-});
-
 /** Where a row's fill goes: the whole row, or from its `data-glide-inset` on. */
-const fillBox = (origin: DOMRect, row: HTMLElement): GlideBox => {
-  const box = relativeTo(origin, row.getBoundingClientRect());
+const fillBox = (origin: DOMRect, row: HTMLElement, layer: HTMLElement): GlideBox => {
+  const box = relativeBox(origin, row.getBoundingClientRect(), layer.offsetWidth, layer.offsetHeight);
   const inset = Number(row.closest<HTMLElement>(ROW)?.dataset.glideInset ?? 0);
   return { ...box, x: box.x + inset, width: box.width - inset };
 };
@@ -139,12 +132,12 @@ export function GlideHighlight({
         (el) => !el.closest('[data-fold="closed"]'),
       );
       if (!row) return current.hide();
-      const box = fillBox(origin, row);
+      const box = fillBox(origin, row, layer);
       if (!current.row) {
         const others = layer.closest("[data-glide-group]")?.querySelectorAll<HTMLElement>(CURRENT_PILL) ?? [];
         for (const el of others) {
           const from = el === currentEl ? undefined : new Pill(el).trail();
-          if (from) current.startFrom(row, relativeTo(origin, from));
+          if (from) current.startFrom(row, relativeBox(origin, from, layer.offsetWidth, layer.offsetHeight));
         }
       }
       current.moveTo(row, box);
@@ -154,14 +147,16 @@ export function GlideHighlight({
     const drawHover = (origin: DOMRect) => {
       if (hovered && (!hovered.isConnected || !hovered.matches(ROW))) hovered = null;
       if (!hovered) return hover.hide();
-      const box = fillBox(origin, hovered);
+      const box = fillBox(origin, hovered, layer);
       const shows = !hovered.matches(CURRENT) && !hovered.querySelector(CURRENT);
       if (hover.row !== hovered || !shows) reveal?.cancel();
       if (entry && !hover.row && shows && !stillMotion() && typeof hoverEl.animate === "function") {
+        const sx = layer.offsetWidth > 0 && origin.width > 0 ? origin.width / layer.offsetWidth : 1;
+        const sy = layer.offsetHeight > 0 && origin.height > 0 ? origin.height / layer.offsetHeight : 1;
         const frames = hoverBloom(
           box,
-          entry.clientX - origin.left,
-          entry.clientY - origin.top,
+          (entry.clientX - origin.left) / sx,
+          (entry.clientY - origin.top) / sy,
           entry.movementX,
           entry.movementY,
         );
