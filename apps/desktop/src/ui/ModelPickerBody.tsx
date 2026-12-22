@@ -605,7 +605,10 @@ function ModelPanel({
         id="model-list"
         role="listbox"
         aria-label="Models"
-        className="scroll-stable min-h-0 min-w-0 flex-1 overscroll-contain px-2 py-1 pb-2"
+        className={cx(
+          "scroll-stable min-h-0 min-w-0 flex-1 overscroll-contain px-2 py-1",
+          rows.length > 6 ? "fade-bottom [--rc-fade:16px] pb-3" : "pb-2",
+        )}
       >
         {rows.map((item, i) => {
           const name = modelDisplayName(item.model);

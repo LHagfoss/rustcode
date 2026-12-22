@@ -142,7 +142,7 @@ export function ConnectorGallery() {
           </Action>
         }
       />
-      <p className="mb-3 max-w-[70ch] px-4 text-callout text-fg-muted">
+      <p className="mb-3 text-callout text-fg-muted">
         Connect an app to give every thread its tools. Sign-ins open in your browser and stay on this
         computer.
         {connectedCount > 0 ? ` ${connectedCount} connected.` : ""}
@@ -237,7 +237,10 @@ function ConnectorCard({
         </span>
         <span
           title={problem ? server?.error : undefined}
-          className={cx("block truncate text-caption", problem ? "text-danger" : "text-fg-muted")}
+          className={cx(
+            "block text-caption",
+            problem ? "line-clamp-2 break-words text-danger" : "truncate text-fg-muted",
+          )}
         >
           {status}
         </span>
