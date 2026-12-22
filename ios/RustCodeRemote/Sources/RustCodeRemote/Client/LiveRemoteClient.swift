@@ -42,13 +42,31 @@ public actor LiveRemoteClient: RemoteClient {
     /// translated at the socket, and the codec keeps working in v1 names.
     private var threadNames = false
 
+    private let protected: Bool
+    private var sealed: GatewaySession?
+    private var pending: (any RemoteTransport)?
+    private var attempt = 0
+
     public init(
+        codec: any RemoteCodec = WireCodec(),
+        requestTimeout: Duration = .seconds(20),
+        sessionStartTimeout: Duration = .seconds(75),
+        installID: @escaping @Sendable () -> String? = { nil }
+    ) {
+        self.init(protected: true, codec: codec, requestTimeout: requestTimeout,
+                  sessionStartTimeout: sessionStartTimeout, transport: { URLSessionWebSocketTransport() },
+                  installID: installID)
+    }
+
+    init(
+        protected: Bool = false,
         codec: any RemoteCodec,
         requestTimeout: Duration = .seconds(20),
         sessionStartTimeout: Duration = .seconds(75),
-        transport: @escaping TransportFactory = { URLSessionWebSocketTransport() },
+        transport: @escaping TransportFactory,
         installID: @escaping @Sendable () -> String? = { nil }
     ) {
+        self.protected = protected
         self.installID = installID
         self.codec = codec
         self.requestTimeout = requestTimeout
@@ -60,6 +78,20 @@ public actor LiveRemoteClient: RemoteClient {
 
     public func pair(_ request: PairingRequest, deviceName: String) async throws -> StoredCredential {
         let target = try codec.pairingTarget(for: request)
+        if protected {
+            guard case .scanned(let text) = request,
+                  let qr = try? JSONDecoder().decode(WirePairingPayload.self, from: Data(text.utf8)),
+                  qr.protocolVersion == remoteProtocolVersion, let pin = qr.sealedKey, !qr.credential.isEmpty else {
+                throw RemoteError.pairingFailed("Scan a gateway QR code with a sealed key.")
+            }
+            let installation = installID()
+            return try await withGateway([target.address] + (qr.alternates ?? []).compactMap { try? HostAddress.parse($0) },
+                                         gatewayID: qr.gatewayID, pin: pin) { session, address in
+                var session = session
+                let stored = try await session.register(qr: qr, address: address, name: deviceName, installID: installation)
+                return (stored, nil)
+            }
+        }
         try await open(target.address)
         do {
             let reply = try await self.request(
@@ -92,6 +124,18 @@ public actor LiveRemoteClient: RemoteClient {
 
     @discardableResult
     public func connect(using credential: StoredCredential) async throws -> ConnectionIdentity {
+        if protected {
+            guard let pin = credential.sealedKey, let key = credential.signingKey else { throw RemoteError.unauthorized }
+            let host = credential.host
+            return try await withGateway([host.address] + (credential.alternates ?? []),
+                                         gatewayID: host.gatewayID, pin: pin) { session, _ in
+                var session = session
+                let reply = try await session.authenticate(deviceID: host.device.id, key: key)
+                let identity = ConnectionIdentity(gatewayID: reply.gatewayID, instanceID: reply.instanceID,
+                                                  hostName: reply.hostName, linkExpiresAt: WireCodec.linkExpiry(reply.expiresAt))
+                return (identity, (session, reply.wireNames == WireNames.thread))
+            }
+        }
         try await open(credential.host.address)
         do {
             let reply = try await request(
@@ -117,6 +161,10 @@ public actor LiveRemoteClient: RemoteClient {
     }
 
     public func disconnect() async {
+        attempt += 1
+        let opening = pending
+        pending = nil
+        await opening?.close()
         await teardown(with: .connectionClosed)
     }
 
@@ -292,6 +340,55 @@ public actor LiveRemoteClient: RemoteClient {
 
     // MARK: Plumbing
 
+    private func withGateway<Value: Sendable>(
+        _ addresses: [HostAddress], gatewayID: String, pin: String,
+        operation: @Sendable (GatewaySession, HostAddress) async throws -> (Value, (GatewaySession, Bool)?)
+    ) async throws -> Value {
+        guard pending == nil else { throw RemoteError.connectionClosed }
+        attempt += 1
+        let ticket = attempt
+        await teardown(with: .connectionClosed)
+        var seen = Set<HostAddress>()
+        for address in addresses where seen.insert(address).inserted {
+            try Task.checkCancellation()
+            guard ticket == attempt else { throw RemoteError.connectionClosed }
+            let endpoint = try WireCodec().endpoint(for: address)
+            let socket = makeTransport()
+            pending = socket
+            defer { if ticket == attempt { pending = nil } }
+            do {
+                try await socket.connect(to: endpoint.url, headers: [:])
+            } catch {
+                await socket.close()
+                continue
+            }
+            let timer = Task { [requestTimeout] in
+                try? await Task.sleep(for: requestTimeout)
+                if !Task.isCancelled { await socket.close() }
+            }
+            defer { timer.cancel() }
+            do {
+                let session = try await GatewaySession.establish(socket: socket, gatewayID: gatewayID, pin: pin)
+                try Task.checkCancellation()
+                guard ticket == attempt else { throw RemoteError.connectionClosed }
+                let (value, active) = try await operation(session, address)
+                try Task.checkCancellation()
+                guard ticket == attempt else { throw RemoteError.connectionClosed }
+                if let (session, names) = active {
+                    sealed = session
+                    startReceiving(socket, names: names)
+                } else {
+                    await socket.close()
+                }
+                return value
+            } catch {
+                await socket.close()
+                throw (error as? RemoteError) ?? RemoteError.connectionClosed
+            }
+        }
+        throw RemoteError.transport("Could not reach the gateway.")
+    }
+
     private func open(_ address: HostAddress) async throws {
         await teardown(with: .connectionClosed)
         let endpoint = try codec.endpoint(for: address)
@@ -301,9 +398,13 @@ public actor LiveRemoteClient: RemoteClient {
         } catch {
             throw Self.remoteError(from: error)
         }
+        startReceiving(transport, names: false)
+    }
+
+    private func startReceiving(_ transport: any RemoteTransport, names: Bool) {
         generation += 1
         let generation = generation
-        threadNames = false
+        threadNames = names
         self.transport = transport
         receiveTask = Task { [weak self] in
             var failure: RemoteError?
@@ -341,8 +442,13 @@ public actor LiveRemoteClient: RemoteClient {
         }
 
         do {
+            if protected {
+                guard let ciphertext = try sealed?.outbound.seal(Data(frame.utf8)) else { throw RemoteError.notConnected }
+                frame = ciphertext.gatewayText
+            }
             try await transport.send(frame)
         } catch {
+            if protected, waiters[id] != nil { await teardown(with: .connectionClosed) }
             throw Self.remoteError(from: error)
         }
         for await result in replies {
@@ -372,6 +478,14 @@ public actor LiveRemoteClient: RemoteClient {
     private func receive(_ frame: String, generation: Int) async {
         guard generation == self.generation else { return }
         var frame = frame
+        if protected {
+            guard let bytes = try? sealed?.inbound.open(Data(gatewayText: frame)),
+                  let text = String(data: bytes, encoding: .utf8) else {
+                await teardown(with: .invalidFrame("sealed message"))
+                return
+            }
+            frame = text
+        }
         if threadNames {
             frame = WireNames.toSessionNames(frame)
         } else if WireNames.confirmed(in: frame) {
@@ -476,6 +590,7 @@ public actor LiveRemoteClient: RemoteClient {
     private func teardown(with error: RemoteError) async {
         guard let transport else { return }
         self.transport = nil
+        sealed = nil
         generation += 1
         receiveTask?.cancel()
         receiveTask = nil

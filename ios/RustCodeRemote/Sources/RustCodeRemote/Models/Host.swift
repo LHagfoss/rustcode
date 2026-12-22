@@ -204,6 +204,9 @@ public struct PairingGrant: Hashable, Sendable {
 }
 
 public struct StoredCredential: Hashable, Sendable, Codable {
+    public internal(set) var sealedKey: String?
+    public internal(set) var alternates: [HostAddress]?
+    var signingKey: Data?
     public var host: PairedHost
     public var deviceToken: String
 

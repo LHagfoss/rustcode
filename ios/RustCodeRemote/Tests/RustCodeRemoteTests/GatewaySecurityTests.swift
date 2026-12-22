@@ -1,0 +1,110 @@
+import CryptoKit
+import Foundation
+import Testing
+@testable import RustCodeRemote
+
+@Suite struct GatewaySecurityTests {
+    private let pin = "pOCSkrZRwni5dyxWn1-puxPZBrRqtoyd-dwrRAn4ogk"
+    private let challenge = Data(repeating: 4, count: 32).gatewayText
+
+    private func hex(_ text: String) throws -> Data {
+        var bytes = Data()
+        var rest = text[...]
+        while !rest.isEmpty {
+            bytes.append(try #require(UInt8(rest.prefix(2), radix: 16)))
+            rest = rest.dropFirst(2)
+        }
+        return bytes
+    }
+
+    @Test func cacophonyNK() throws {
+        var noise = try GatewayNoise(
+            pin: hex("31e0303fd6418d2f8c0e78b91f22e8caed0fbe48656dcf4767e4834f701b8f62"),
+            ephemeral: .init(rawRepresentation: hex("893e28b9dc6ca8d611ab664754b8ceb7bac5117349a4439a6b0569da977c464a")),
+            prologue: Data("John Galt".utf8), payload: Data("Ludwig von Mises".utf8)
+        )
+        let first = try hex("ca35def5ae56cec33dc2036731ab14896bc4c75dbb07a61f879f8e3afa4c79448134d00711fdb390a0d178fa008f6d47d2891e5ea18ae136c3b4c23ac384efb0")
+        #expect(noise.first == first)
+        var keys = try noise.finish(hex("95ebc60d2b1fa672c1f46a8aa265ef51bfe38e7ccb39ec5be34069f1448088438ea16e3701bc0d77744f117bee22451c9afa7f4cdbbcff00c04a8ee0913c88"))
+        #expect(keys.payload == Data("Murray Rothbard".utf8))
+        let sent = try keys.send.seal(Data("F. A. Hayek".utf8))
+        let expected = try hex("a62de29ce27cb80245d440d986ed816c156e9d757d7008df2198b0")
+        #expect(sent == expected)
+        let fourth = try hex("174a35f11c689f4530d7208618e0564ae12f2f50ba8eb4df5382ff")
+        let received = try keys.receive.open(fourth)
+        #expect(received == Data("Carl Menger".utf8))
+        #expect(throws: (any Error).self) { try keys.receive.open(fourth) }
+    }
+
+    private func script(_ response: String, gateway: String = "gw") async throws -> ScriptedTransport {
+        let socket = ScriptedTransport()
+        try await socket.connect(to: WireCodec().endpoint(for: .init(host: "localhost", port: 1234)).url, headers: [:])
+        await socket.push(#"{"type":"sealed","message":"Xf7dO2vUf2-ijuFdlp1bsOpTd01Ii9r53xxuASSz7yKYbvLAF7SOElxKLK7G2ozc"}"#)
+        var cipher = GatewayCipher(SymmetricKey(data: try Data(gatewayText: "78HMXGgA2_OtIkvZv36BNbnRqZRWSIgTQ12wnmbFT18")))
+        let describe = #"{"type":"described","protocol_version":1,"gateway_id":"\#(gateway)","instance_id":"i","sealed_key":"\#(pin)","challenge":"\#(challenge)","capabilities":["key_auth","sealed"]}"#
+        for text in [describe, response] {
+            await socket.push(try cipher.seal(Data(text.utf8)).gatewayText)
+        }
+        return socket
+    }
+
+    private func session(_ socket: ScriptedTransport, key: String) async throws -> GatewaySession {
+        try await GatewaySession.establish(socket: socket, gatewayID: "gw", pin: key,
+                                           ephemeral: .init(rawRepresentation: Data(repeating: 2, count: 32)))
+    }
+
+    private func request(_ socket: ScriptedTransport) async throws -> WireHandshakeRequest {
+        var cipher = GatewayCipher(SymmetricKey(data: try Data(gatewayText: "tEa2US4UabLw-vTmwvb2hjVJK2ggSjTMHF08s9-6kB0")))
+        let sent = await socket.sent
+        try #require(sent.count == 3)
+        _ = try cipher.open(Data(gatewayText: sent[1]))
+        let bytes = try cipher.open(Data(gatewayText: sent[2]))
+        return try JSONDecoder().decode(WireHandshakeRequest.self, from: bytes)
+    }
+
+    @Test func pairAndSignAfterCredentialRoundTrip() async throws {
+        let first = try await script(#"{"type":"paired","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone","key_registered":true}"#)
+        var pairing = try await session(first, key: pin)
+        let qr = WirePairingPayload(protocolVersion: 1, address: "localhost:1234", gatewayID: "gw",
+                                    credential: "one-use", alternates: ["other:1234"], sealedKey: pin)
+        let stored = try await pairing.register(qr: qr, address: HostAddress.parse(qr.address), name: "phone", installID: nil)
+        let saved = try JSONDecoder().decode(StoredCredential.self, from: JSONEncoder().encode(stored))
+        #expect(saved.sealedKey == pin && saved.deviceToken.isEmpty)
+        #expect(saved.alternates?.first?.host == "other")
+        let second = try await script(#"{"type":"authenticated","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone"}"#)
+        var reconnect = try await session(second, key: pin)
+        _ = try await reconnect.authenticate(deviceID: saved.host.device.id, key: #require(saved.signingKey))
+        guard case .pair(let pair) = try await request(first),
+              case .authenticate(let auth) = try await request(second) else { Issue.record("Wrong handshake"); return }
+        #expect(pair.secret == "one-use" && auth.token == nil)
+        let key = try Curve25519.Signing.PublicKey(rawRepresentation: Data(gatewayText: #require(pair.publicKey)))
+        let signature = try Data(gatewayText: #require(auth.signature))
+        let message = Data("rustcode-remote-auth-v1\0gw\0\(challenge)\0d\0".utf8)
+        #expect(key.isValidSignature(signature, for: message))
+    }
+
+    @Test func rejectsWrongPinAndIdentityBeforeRegistration() async throws {
+        for wrongPin in [false, true] {
+            let socket = try await script("", gateway: wrongPin ? "gw" : "other")
+            await #expect(throws: RemoteError.hostIdentityChanged) {
+                try await session(socket, key: wrongPin ? Data(repeating: 7, count: 32).gatewayText : pin)
+            }
+            #expect(await socket.sent.count == (wrongPin ? 1 : 2))
+        }
+    }
+
+    @Test func noPlaintextFallback() async throws {
+        let socket = ScriptedTransport { _ in [#"{"type":"error","code":"invalid_frame"}"#] }
+        let client = LiveRemoteClient(protected: true, codec: WireCodec(), transport: { socket })
+        let qr = #"{"protocol_version":1,"address":"localhost:1234","gateway_id":"gw","credential":"one-use","sealed_key":"\#(pin)"}"#
+        await #expect(throws: RemoteError.hostIdentityChanged) {
+            try await client.pair(.scanned(qr), deviceName: "phone")
+        }
+        let frames = await socket.sent
+        #expect(frames.count == 1 && !frames.joined().contains("one-use"))
+        #expect(await socket.isClosed)
+        await #expect(throws: (any Error).self) {
+            try await LiveRemoteClient().pair(.manual(address: .init(host: "localhost", port: 1), code: "code"), deviceName: "phone")
+        }
+    }
+}
