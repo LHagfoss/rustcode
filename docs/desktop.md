@@ -60,6 +60,8 @@ Agents connected to this desktop can use `organize_threads` with `folder_action`
 
 ## Status and roadmap
 
+The active thread header shows the shortest current plan window, prioritizing an exhausted window. Hover for reset details or click to open Usage. Narrow panes drop the countdown first. Remote threads use only their own report.
+
 Where the desktop work stands, so the next session (in any harness) can pick
 it up. Direction: this app is the product; external coding agents
 run threads as harnesses ([harnesses.md](harnesses.md)); agents can start

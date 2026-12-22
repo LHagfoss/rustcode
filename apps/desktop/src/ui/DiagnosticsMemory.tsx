@@ -1,8 +1,14 @@
 /** Settings › Diagnostics › Memory: what RustCode itself uses, and what each harness it runs does. */
 
-import { describeProcesses, memoryTotals, useMachineMemory } from "../state/machineMemory";
+import {
+  describeProcesses,
+  type HarnessMemory,
+  harnessOwner,
+  memoryTotals,
+  useMachineMemory,
+} from "../state/machineMemory";
 import { formatBytes } from "../state/machineStats";
-import { useApp } from "../state/store";
+import { selectThread, sessionById, statusOf, useApp } from "../state/store";
 import { Group, Row } from "./settingsKit";
 
 function Amount({ bytes, strong }: { bytes: number; strong?: boolean }) {
@@ -15,8 +21,7 @@ function Amount({ bytes, strong }: { bytes: number; strong?: boolean }) {
 
 export function MemoryGroups() {
   const memory = useMachineMemory();
-  const sessions = useApp((s) => s.sessions);
-  const harnessList = useApp((s) => s.harnesses?.harnesses);
+
   const { engine, app, error } = memory;
   const totals = memoryTotals(memory);
   const harnesses = engine?.harnesses ?? [];
@@ -47,24 +52,16 @@ export function MemoryGroups() {
       <Group
         title="Running harnesses"
         hint="Each harness with every process it started: tools, MCP servers and apps opened from the thread. Memory that processes share counts in each."
+        footer={
+          harnesses.length > 0 &&
+          "RustCode can stop idle harnesses after 30 minutes by default, or sooner if over the process limit. The next message resumes the session."
+        }
         action={totals.harnesses > 0 && <Amount bytes={totals.harnesses} strong />}
       >
         {error ? (
           <Row title="Harness memory could not be read" subtitle={error} />
         ) : harnesses.length ? (
-          harnesses.map((harness) => {
-            const name = harnessList?.find((h) => h.id === harness.harness)?.name ?? harness.harness;
-            const title = sessions.find((s) => s.id === harness.thread)?.title;
-            return (
-              <Row
-                key={harness.pid}
-                title={title ?? name}
-                subtitle={[title && name, describeProcesses(harness.processes)].filter(Boolean).join(" · ")}
-              >
-                <Amount bytes={harness.bytes} />
-              </Row>
-            );
-          })
+          harnesses.map((harness) => <HarnessRow key={harness.pid} harness={harness} />)
         ) : (
           <Row title={engine ? "No harness is running" : "Reading memory…"} />
         )}
@@ -81,5 +78,35 @@ export function MemoryGroups() {
         </Group>
       )}
     </>
+  );
+}
+
+function HarnessRow({ harness }: { harness: HarnessMemory }) {
+  const name = useApp(
+    (s) => s.harnesses?.harnesses.find((h) => h.id === harness.harness)?.name ?? harness.harness,
+  );
+  const session = useApp((s) => sessionById(s, harness.thread ?? undefined));
+  const live = useApp((s) => session && statusOf(s, session.id));
+  const { id, title, label } = harnessOwner(harness, session, live);
+  return (
+    <Row
+      title={
+        id ? (
+          <button
+            type="button"
+            className="max-w-full truncate text-left hover:underline"
+            aria-label={`Open thread: ${title}`}
+            onClick={() => selectThread(id)}
+          >
+            {title} ↗
+          </button>
+        ) : (
+          name
+        )
+      }
+      subtitle={[id && name, label, describeProcesses(harness.processes)].filter(Boolean).join(" · ")}
+    >
+      <Amount bytes={harness.bytes} />
+    </Row>
   );
 }
