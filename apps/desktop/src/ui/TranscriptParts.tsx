@@ -1,0 +1,52 @@
+import type { ReactNode } from "react";
+import { ChevronRight } from "./icons";
+import { cx } from "./primitives";
+
+export const messageBubble = "rounded-block px-4 py-3 text-reading";
+export const sentBubble = `${messageBubble} bg-message shadow-1`;
+export const requestCard =
+  "flex w-full min-w-0 max-w-xl flex-col gap-3 rounded-block border border-border bg-surface p-3 rc-in";
+export const agentCard = "w-full max-w-md rounded-row bg-surface ring-1 ring-inset ring-border";
+export const compactRow = "w-fit max-w-[min(100%,36rem)]";
+export const activityButton =
+  "group -mx-1.5 flex min-h-6 w-fit min-w-0 max-w-[min(calc(100%+0.75rem),36rem)] items-center gap-2 rounded-chip px-1.5 text-left text-callout leading-chat-sub hover:bg-fill-subtle focus-visible:bg-fill-subtle";
+
+export const stepDetail = "mt-0.5 mb-1 ml-3 border-border border-l pl-5";
+
+const markTone = {
+  neutral: "bg-fill-subtle text-fg-muted",
+  accent: "bg-accent/10 text-accent",
+  success: "bg-success/10 text-success",
+  warning: "bg-warning/10 text-warning",
+};
+
+export function RowMark({
+  children,
+  tone = "neutral",
+}: {
+  children: ReactNode;
+  tone?: keyof typeof markTone;
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cx("flex size-6 shrink-0 items-center justify-center rounded-chip", markTone[tone])}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function RowChevron({ open, end }: { open: boolean; end?: boolean }) {
+  return (
+    <ChevronRight
+      size={14}
+      aria-hidden
+      className={cx(
+        "shrink-0 text-fg-faint group-hover:text-fg-muted motion-safe:transition-transform duration-200 ease-snappy",
+        end && "ml-auto",
+        open && "rotate-90",
+      )}
+    />
+  );
+}

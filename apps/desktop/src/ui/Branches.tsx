@@ -1,3 +1,4 @@
+import { NoticeShell } from "./NoticeShell";
 // Where a fork or a side chat came from, and what came of a thread: the header's "Forked from
 // ‹title›" link on the child, and the lifecycle row ("Forked to ‹title›", "Side chat ‹title›") in
 // the parent's transcript. Both are read from the sessions' recorded parents (state/branches.ts),
@@ -80,18 +81,18 @@ function DelegateOriginChip({ threadId }: { threadId: string }) {
 export function BranchRow({ branch }: { branch: Branch }) {
   const line = branchLine(branch);
   return (
-    <div className="flex h-6 items-center justify-center gap-1.5 text-caption text-fg-faint">
+    <NoticeShell>
       <Glyph kind={branch.kind} size={12} />
       <span>{line.label}</span>
       <Tooltip label={branch.kind === "fork" ? "Open the fork" : "Open the side chat beside this thread"}>
         <button
           type="button"
           onClick={() => (branch.kind === "fork" ? selectThread(branch.id) : peekThread(branch.id))}
-          className="min-w-0 max-w-[60%] truncate rounded-sm font-medium text-fg-muted hover:text-fg hover:underline"
+          className="min-w-0 truncate rounded-sm font-medium text-fg hover:underline"
         >
           {line.title}
         </button>
       </Tooltip>
-    </div>
+    </NoticeShell>
   );
 }

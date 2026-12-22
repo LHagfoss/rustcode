@@ -67,6 +67,7 @@ import {
 } from "./primitives";
 import { DiffView } from "./Rows";
 import { SecretCard } from "./SecretCard";
+import { RowMark, requestCard } from "./TranscriptParts";
 
 export function orderedOptions(options: PermissionOption[]): PermissionOption[] {
   const rank = (o: PermissionOption) =>
@@ -419,7 +420,7 @@ export function ApprovalRow({
         aria-expanded={open}
         aria-controls={open ? detailId : undefined}
         onClick={() => setChosen(!open)}
-        className="flex min-h-7 w-full min-w-0 items-center gap-2 rounded-chip text-left text-callout hover:bg-fill-subtle"
+        className="flex min-h-7 w-fit min-w-0 max-w-full items-center gap-2 rounded-chip text-left text-callout hover:bg-fill-subtle"
       >
         <span className="flex w-[18px] shrink-0 justify-center">
           <Hand size={14} className={tone.icon} fill="currentColor" fillOpacity={0.2} aria-hidden />
@@ -496,14 +497,12 @@ export function ApprovalNotice({
   if (embedded) {
     const command = commandOf(request);
     return (
-      <section
-        aria-label="Approval needed"
-        data-permission-review=""
-        className="flex min-w-0 flex-col gap-2 rounded-block border border-border bg-surface p-3 rc-in"
-      >
+      <section aria-label="Approval needed" data-permission-review="" className={requestCard}>
         <div className="flex flex-wrap items-center gap-2">
-          <ShieldAlert size={16} className={tone.icon} aria-hidden />
-          <span className="font-medium text-callout">Permission required</span>
+          <RowMark>
+            <ShieldAlert size={16} className={tone.icon} />
+          </RowMark>
+          <span className="font-medium text-body">Permission required</span>
           {badges}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -822,7 +821,7 @@ export function QuestionCard({
       className={cx(
         embedded
           ? "flex flex-col gap-3 pt-2 pb-1 outline-none rc-in"
-          : "flex max-h-[55dvh] flex-col gap-3 overflow-y-auto rounded-block border border-border bg-surface p-4 outline-none rc-in",
+          : cx(requestCard, "max-h-[55dvh] overflow-y-auto outline-none"),
         dropping && "outline-2 outline-accent/60 outline-dashed -outline-offset-4",
       )}
       onDragOver={(e) => {
@@ -840,8 +839,10 @@ export function QuestionCard({
       }}
     >
       <div className="flex min-w-0 items-center gap-2">
-        <MessageCircleQuestion size={16} className="shrink-0 text-accent" aria-hidden />
-        <h2 id={headId} className="m-0 min-w-0 flex-1 truncate font-semibold text-accent text-body">
+        <RowMark tone="accent">
+          <MessageCircleQuestion size={16} />
+        </RowMark>
+        <h2 id={headId} className="m-0 min-w-0 flex-1 truncate font-medium text-fg text-body">
           {from ? `From ${from}: ` : ""}
           {q.header || "RustCode has a question"}
         </h2>
@@ -1114,7 +1115,7 @@ export function ChildRequestCard({
   }
   return (
     <div
-      className="flex flex-col gap-1"
+      className="flex max-w-xl flex-col gap-1"
       role="group"
       aria-label={`${request.question ? "Question" : "Approval"} from ${from}`}
     >

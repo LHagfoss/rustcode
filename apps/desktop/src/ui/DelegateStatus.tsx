@@ -19,8 +19,9 @@ import { selectThread, useApp } from "../state/store";
 import { liveRuns, loadWorkflowRuns, useThreadRuns } from "../state/workflows";
 import { AgentMarks } from "./AgentStack";
 import { HarnessIcon } from "./HarnessIcon";
-import { Bot, Check, ChevronDown, Layers, X } from "./icons";
+import { Bot, Check, Layers, X } from "./icons";
 import { cx, Spinner, Tooltip } from "./primitives";
+import { agentCard, RowChevron, RowMark } from "./TranscriptParts";
 
 const WorkflowStatusRow = lazy(() =>
   import("./WorkflowRuns").then((m) => ({ default: m.WorkflowStatusRow })),
@@ -240,7 +241,7 @@ export function DelegateStatusPanel({
         setFolded(true);
         header.current?.focus();
       }}
-      className="flex flex-col gap-0.5"
+      className={cx("flex flex-col gap-0.5", live && agentCard)}
     >
       {active.map((run) => (
         <Suspense key={run.id} fallback={null}>
@@ -274,14 +275,7 @@ export function DelegateStatusPanel({
                   </span>
                 ))}
               </span>
-              <ChevronDown
-                size={12}
-                aria-hidden
-                className={cx(
-                  "ml-auto shrink-0 text-fg-faint transition-transform duration-200",
-                  folded && "rotate-180",
-                )}
-              />
+              <RowChevron end open={!folded} />
             </button>
           </div>
           {!folded && (
@@ -299,11 +293,7 @@ export function DelegateStatusPanel({
                   onClick={() => setShowEnded(!showEnded)}
                   className={cx(PANEL_ROW, "flex-none text-caption text-fg-faint")}
                 >
-                  <ChevronDown
-                    size={12}
-                    aria-hidden
-                    className={cx("mx-0.5 transition-transform duration-200", !showEnded && "-rotate-90")}
-                  />
+                  <RowChevron open={showEnded} />
                   {showEnded ? "Hide finished" : `${ended.length} finished`}
                 </button>
               )}
@@ -323,10 +313,12 @@ export function StatusReplyRow({ rows }: { rows: readonly DelegateStatusRow[] })
   const settled = rows.filter(settledStatus);
   const visible = rows.filter((row) => !settledStatus(row));
   return (
-    <div className="flex flex-col gap-1 rounded-xl bg-fill-subtle px-1 py-1.5">
-      <div className="flex items-center gap-1.5 px-2 text-caption text-fg-muted">
-        <Layers size={12} aria-hidden className="shrink-0 text-fg-faint" />
-        <span className="font-medium text-fg">Status</span>
+    <div className={cx(agentCard, "flex flex-col gap-1 p-1")}>
+      <div className="flex flex-wrap items-center gap-2 px-2 py-1 text-sub text-fg-muted">
+        <RowMark>
+          <Layers size={16} />
+        </RowMark>
+        <span className="font-medium text-fg text-callout">Status</span>
         <span className="min-w-0 truncate">· {statusSummary(rows)}</span>
         <span className="ml-auto shrink-0 text-fg-faint">Local reply · no model turn</span>
       </div>

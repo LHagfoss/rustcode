@@ -1,4 +1,5 @@
 import { sessionById } from "../state/threadStatus";
+import { agentCard, RowChevron } from "./TranscriptParts";
 // Subagents, one way for every harness: a row per agent a turn started
 // that says what it is doing
 // while it works and what it answered once done, and how long it took.
@@ -29,7 +30,7 @@ import {
 } from "../state/thread";
 import { AgentStack } from "./AgentStack";
 import { HarnessIcon } from "./HarnessIcon";
-import { Bot, Check, ChevronDown, ChevronRight, CircleX, Minus, X } from "./icons";
+import { Bot, Check, ChevronDown, CircleX, Minus, X } from "./icons";
 import { cx, Skeleton, Spinner, Tooltip } from "./primitives";
 
 const ReplySegments = lazy(() => import("./ReplySegments").then((m) => ({ default: m.ReplySegments })));
@@ -346,11 +347,7 @@ export function AgentRow({
                 onClick={onClick}
                 className="mr-1 flex size-[22px] shrink-0 rc-icon-button"
               >
-                <ChevronRight
-                  size={12}
-                  aria-hidden
-                  className={cx("transition-transform duration-200 ease-snappy", expanded && "rotate-90")}
-                />
+                <RowChevron open={!!expanded} />
               </button>
             </Tooltip>
           )}
@@ -378,9 +375,11 @@ function useAgentMeta(harness: string | undefined, model: string | undefined): s
 export function SubagentRow({
   item,
   steps: inline,
+  grouped,
   threadId,
 }: {
   item: ToolItem;
+  grouped?: boolean;
   steps: readonly ToolItem[];
   threadId: string;
 }) {
@@ -424,7 +423,7 @@ export function SubagentRow({
   );
   const state: AgentState = running ? "working" : failed ? "failed" : "done";
   return (
-    <div>
+    <div className={grouped ? undefined : agentCard}>
       <AgentRow
         harness={parentHarness}
         state={state}
@@ -447,7 +446,7 @@ export function SubagentRow({
         showWord={state !== "working"}
       />
       {open && (
-        <div className="rc-expand mt-0.5 mb-1 ml-[42px] flex flex-col rounded-xl bg-fill-subtle px-3 py-2">
+        <div className="rc-expand mr-3 mb-2 ml-6 flex flex-col border-l border-border py-1 pl-5">
           {loadingSteps && <StepsSkeleton />}
           {steps.map((step) => (
             <div key={step.id} className="flex h-5 min-w-0 items-center gap-1.5 text-caption text-fg-muted">
@@ -546,14 +545,7 @@ export function AgentGroupHeader({
       {chevron === "down" ? (
         <ChevronDown size={14} aria-hidden className="shrink-0 text-fg-muted group-hover:text-fg" />
       ) : (
-        <ChevronRight
-          size={14}
-          aria-hidden
-          className={cx(
-            "shrink-0 text-fg-muted transition-transform duration-200 group-hover:text-fg",
-            open && "rotate-90",
-          )}
-        />
+        <RowChevron open={open} />
       )}
     </>
   );
@@ -588,7 +580,7 @@ export function AgentGroupCard({
   children: ReactNode;
 }) {
   return (
-    <div className={cx("rounded-xl bg-surface p-1", faint && "opacity-80")}>
+    <div className={cx(agentCard, "p-1", faint && "opacity-80")}>
       <button
         type="button"
         aria-expanded={open}
@@ -669,7 +661,7 @@ export function SubagentGroupRow({
       faint={!working && !open}
     >
       {items.map((item) => (
-        <SubagentRow key={item.id} item={item} steps={stepsOf(item.id)} threadId={threadId} />
+        <SubagentRow grouped key={item.id} item={item} steps={stepsOf(item.id)} threadId={threadId} />
       ))}
     </AgentGroupCard>
   );

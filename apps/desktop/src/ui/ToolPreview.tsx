@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { toolPreview } from "../lib/toolPreview";
 import type { TranscriptItem } from "../state/thread";
 import { cx } from "./primitives";
+import { stepDetail } from "./TranscriptParts";
 
 /** A finished call's first lines of output under its row (`lib/toolPreview.ts`). */
 export function ToolPreview({
@@ -16,7 +17,7 @@ export function ToolPreview({
   const preview = useMemo(() => toolPreview(item, kind), [item, kind]);
   if (!preview) return null;
   return (
-    <div className="mt-0.5 mb-1 ml-[11px] border-border border-l pl-4">
+    <div className={stepDetail}>
       <button type="button" onClick={onOpen} className="flex w-full min-w-0 flex-col text-left">
         <pre
           className={cx(

@@ -3,6 +3,7 @@ import type { TurnCompletion } from "../state/thread";
 import { Fold } from "./Fold";
 import { ChevronRight, CircleX, FileDiff, FileText } from "./icons";
 import { cx, Tooltip } from "./primitives";
+import { compactRow } from "./TranscriptParts";
 
 const CHECK_TIP_LIMIT = 5;
 
@@ -82,7 +83,7 @@ export function CompletionFiles({ completion, open }: { completion: TurnCompleti
   if (!completion.files.length) return null;
   return (
     <Fold open={open}>
-      <div className="mt-1.5 rounded-block bg-surface px-3 py-2">
+      <div className={cx(compactRow, "mt-1.5 rounded-block bg-surface px-3 py-2")}>
         {completion.files.map((f) => (
           <div key={f.path} className="flex h-[22px] items-center gap-2 text-caption">
             <FileText size={12} className="shrink-0 text-fg-muted" />

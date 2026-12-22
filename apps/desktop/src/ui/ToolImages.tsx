@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { ToolImage } from "../lib/toolImages";
 import { type GalleryPicture, MessageGallery, useStoredImages } from "./MessageGallery";
+import { stepDetail } from "./TranscriptParts";
 
 /**
  * The pictures a tool call returned, under its row: a screenshot shows as the step happens, not
@@ -20,7 +21,7 @@ export function ToolImages({ images, threadId }: { images: readonly ToolImage[];
     });
   }, [images, stored]);
   return (
-    <div className="mt-0.5 mb-1 ml-[11px] border-border border-l pl-4">
+    <div className={stepDetail}>
       <MessageGallery pictures={pictures} start />
     </div>
   );

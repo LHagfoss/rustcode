@@ -123,8 +123,8 @@ one of the steps above, so a theme's radius still scales it:
 | inline | xs − 2 (4) | `rounded-inline` | Inline code in a reply, keycaps |
 | chip | sm (10) | `rounded-chip` | Compact controls H20–28: footer actions, tool rows' hover fill, thread chips |
 | row | lg (14) | `rounded-row` | Standard controls H32–40 and single-line rows |
-| block | xl (20) | `rounded-block` | Diffs, tool output bodies, file and preview cards, a sent message |
-| bubble | 2xl (24) | `rounded-bubble` | Independent cards, a queued message |
+| block | xl (20) | `rounded-block` | Diffs, tool output bodies, file and preview cards, sent and queued messages and answers |
+| bubble | 2xl (24) | `rounded-bubble` | Independent cards |
 | panel | 3xl (30) | `rounded-panel` | The composer, dialogs, panels |
 
 A nested inset takes the outer radius minus the inset, and a hover fill keeps
@@ -370,8 +370,14 @@ The chat lane is **736px**
 composer alike, inset by a 12px gutter, 48px from the `sm` breakpoint. The
 gutter sits outside the cap, on the transcript's scroller (with
 `scrollbar-gutter: stable both-edges`, so a classic scrollbar does not move the
-lane) and on the composer's wrapper, so a row's edge and the card's edge are
-the same line at every width.
+lane) and on the composer's wrapper, so activity and the composer share a left edge.
+
+Short activity headers, alerts and file summaries fit their content up to
+36rem. The chevron follows the label. Agent cards share a 28rem cap so their
+status columns line up. Requests have up to 36rem for controls. A narrower
+lane takes precedence. Event dividers have short rules on each side.
+Replies, code, diffs and interactive output can use the whole lane.
+
 Settings › Chat › Chat width moves that one cap and nothing else: Wide is
 72rem, Full is the pane's own width. The right panel is the one thing that
 narrows the column: it is docked beside it in the same row, so the chat keeps
@@ -404,8 +410,8 @@ and `leading-chat-sub` (callout + 7px, 20px) for a row's secondary line. Its
 rhythm is tight, then airy (`ui/transcriptHeight.ts`): the steps of the work
 (tool rows, thoughts, groups) sit 4px apart, 4px below `Worked for …` for a step or 8px for prose,
 other items of a turn 12px apart, a reply's blocks 10px apart, the footer 16px
-under the answer and turns 28px apart. A sent message is `p-3` on
-`rounded-block`, at most 80% of the lane. Its actions fade in to the left
+under the answer and turns 28px apart. Sent messages, steers and answers use `px-4 py-3` on
+`rounded-block`, at most 80% of the lane. A sent message’s actions fade in to the left
 of its metadata, keeping the timestamp aligned with the bubble’s right edge.
 A tool row is its 16px icon, a `text-callout` title, a 2px dot and a `text-callout` summary
 on one line. A failed command keeps its title grey and ends on
@@ -1145,7 +1151,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   200 newest survive (`state/drafts.ts`).
 - **Queued message:** what waits for the thread, at the end of its transcript
   (`ui/QueuedMessages.tsx`), as a sent bubble's twin: right-aligned, at most
-  80% wide, `rounded-2xl`, a dashed `border-strong` edge and `bg-message/40`
+  80% wide, `rounded-block`, a dashed `border-strong` edge and `bg-message/40`
   instead of the fill, the command and links as chips over the text, pictures
   and files above it. The dashed edge is what says it waits, so under it the
   `Clock` and `Queued` and its 22px icon buttons — Send now, edit, move up and
@@ -1181,38 +1187,24 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Latest to follow it again. When a pending request is offscreen, Needs you
   takes the reader to the first actionable request. The request keeps its
   draft and the jump leaves room for the header.
-- **Tool group:** two or more finished tool calls in a row (with the
-  thoughts between them) are one row, closed by a hairline
-  (`border-b border-border/60`, `pb-2`) so the answer below it is told
-  apart from the work: the icon of the kind most of them are in the 24px
-  column, then a sentence of the two most frequent actions,
-  `Read 4 files and ran 2 commands`, the rest as `performed N other
-  actions`, in `text-body text-fg-muted`, the failed count in `danger`,
-  and the fold chevron. The transcript's gap sets its air, not the row: 8px
-  (`ITEM_GAP`) from a neighbouring tool row, from a narration paragraph or from
-  a group, the same value everywhere inside a turn, and 16px (`TURN_GAP`) where
-  a message starts a turn and a footer ends it. A tool row itself is quiet:
-  24px high (`min-h-6`), a 16px icon in a 24px column, its title in
-  `text-body text-fg-muted`, the summary in `text-callout text-fg-faint`, the
-  chevron at the lane's right edge. It stays that one line while it runs, a spinner in
-  the icon's place: what a call printed is never drawn under it by itself, only
-  in the card its chevron opens (Command or Arguments, then Output), so a running command does
-  not push the turn around as it prints. A command the harness sent to the
-  background returned when it started, and says so quietly after its summary
-  (`Started in background` in `text-caption text-fg-faint`): its task is the
-  thread's own waiting line, not a spinner on a call that already answered.
-- **Subagent row:** a subagent (Claude Code's `Agent`/`Task` call,
-  RustCode's `spawn_agent`) is one row in the tool rows' grammar: its
-  avatar (the harness logo, or `Bot`) with a corner badge, a `Spinner` in
-  accent while it works, else `Check`, `X` or `Minus`; its type in `font-medium`,
-  the task in `text-fg-muted`, and while it works its current step in
-  `text-accent`, done `3 steps · 42s`. Its own steps never become
-  transcript rows; the chevron opens a card (`rounded-xl bg-surface-2`) of
-  one-line steps and its answer. Two or more subagents in a row are one row:
-  `3 subagents`, then `2 working · 42s` in accent (or `1 failed`,
-  `done`), opening to a card with each agent's row. Over the composer,
-  the turn's working line reads `2 agents working`, or the one agent's name
-  and task.
+- **Transcript rows.** Use the shared parts in `ui/TranscriptParts.tsx`.
+  Working, thinking, tools and questions have a 24px icon slot followed by an
+  8px gap. Align previews and expanded details with the label. Fold controls
+  point right when closed and down when open. The icon can carry accent,
+  waiting or success color while the label still names the state. Questions,
+  approvals and secrets share a bordered request card. Answers keep the
+  question in place with a sent bubble below it. Forks, side chats, switches,
+  handoffs and notices use the same centered divider (`ui/NoticeShell.tsx`).
+- **Tool group.** In Compact, consecutive finished calls can share a row
+  such as `Read 4 files and ran 2 commands`. Its icon represents the most
+  common action. Failures keep a visible count. In Detailed, individual
+  calls can show output previews, pictures and diffs below the label.
+  A command sent to the background says so after its summary. The thread’s
+  waiting line tracks its ongoing work.
+- **Subagent row.** A subagent has a harness avatar, state badge and name.
+  Open its row to see its steps and answer. Consecutive subagents share
+  one card, with a stack of avatars and the group’s status. Thread actions
+  and delegate status use the same surface and inset.
 - **Thread activity.** Consecutive starts and messages share one line. Each
   distinct thread gets one icon. The latest title opens its thread. Press the
   overlapping icons to pick an earlier thread without expanding the transcript.
@@ -1239,8 +1231,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   nothing under it to copy or fork. A turn with no steps folds nothing and
   so has no header, and its duration goes with it: a short direct answer
   needs no `Worked for 2s`, and its footer says only the time.
-  What stays visible: the message sent (a `rounded-2xl bg-message` bubble at
-  most 80% wide, `p-3`; consecutive messages soften the corners they share,
+  What stays visible: the message sent (a `rounded-block bg-message` bubble at
+  most 80% wide, `px-4 py-3`; consecutive messages soften the corners they share,
   `rounded-tr-md` / `rounded-br-md`; a link in it keeps the words that were
   sent, underlined in the accent, never a chip, so the bubble's text is the
   user's own and every link sits on the line's own padding; its time and
