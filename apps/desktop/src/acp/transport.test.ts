@@ -49,7 +49,9 @@ describe("the hub's web app transport", () => {
     send(line: string) {
       this.sent.push(line);
     }
-    close() {}
+    close() {
+      this.readyState = 3;
+    }
   }
 
   test("trades the cookie for a ticket, opens the socket and relays lines", async () => {
@@ -172,6 +174,93 @@ describe("the hub's web app transport", () => {
     }
   });
 
+  test("a stalled ticket expires and a stop cancels its replacement even if fetch ignores abort", async () => {
+    const realFetch = globalThis.fetch;
+    const realSocket = globalThis.WebSocket;
+    const realTimer = globalThis.setTimeout;
+    const signals: AbortSignal[] = [];
+    let expire = () => {};
+    let release = (_response: Response) => {};
+    const ticket = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    globalThis.setTimeout = ((callback: () => void) => {
+      expire = callback;
+      return 1;
+    }) as unknown as typeof setTimeout;
+    globalThis.fetch = ((_input: unknown, init: RequestInit) => {
+      if (init.signal) signals.push(init.signal);
+      return ticket;
+    }) as unknown as typeof fetch;
+    globalThis.WebSocket = FakeSocket as unknown as typeof WebSocket;
+    setShellTransport(new HubTransport("https://rc.example.com"));
+    try {
+      const previous = FakeSocket.last;
+      const events: TransportEvent[] = [];
+      const remote = new MachineTransport("studio", "Studio");
+      const first = remote.start((event) => events.push(event));
+      expire();
+      await first;
+      const second = remote.restart();
+      await remote.stop();
+      await second;
+      expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+      release(Response.json({ ticket: "late" }));
+      await ticket;
+      await Promise.resolve();
+      expect(FakeSocket.last).toBe(previous);
+      expect(events).toEqual([{ type: "closed", reason: "Connecting to Studio timed out." }]);
+    } finally {
+      globalThis.setTimeout = realTimer;
+      setShellTransport(null);
+      globalThis.fetch = realFetch;
+      globalThis.WebSocket = realSocket;
+    }
+  });
+
+  test("a silent socket fails queued requests and cannot replay them on the next dial", async () => {
+    const realFetch = globalThis.fetch;
+    const realSocket = globalThis.WebSocket;
+    const realTimer = globalThis.setTimeout;
+    let expire = () => {};
+    globalThis.setTimeout = ((callback: () => void) => {
+      expire = callback;
+      return 1;
+    }) as unknown as typeof setTimeout;
+    globalThis.fetch = (async () => Response.json({ ticket: "t" })) as unknown as typeof fetch;
+    globalThis.WebSocket = FakeSocket as unknown as typeof WebSocket;
+    setShellTransport(new HubTransport("https://rc.example.com"));
+    try {
+      const events: TransportEvent[] = [];
+      const remote = new MachineTransport("studio", "Studio");
+      const opening = FakeSocket.next();
+      const first = remote.start((event) => events.push(event));
+      const stale = await opening;
+      remote.send('{"id":7,"method":"session/prompt"}');
+      expire();
+      await first;
+      expect(stale.readyState).toBe(3);
+      const answer = events.find((event) => event.type === "line");
+      expect(JSON.parse(answer?.line ?? "null")).toMatchObject({ id: 7, error: { code: -32000 } });
+      expect(events.at(-1)?.type).toBe("closed");
+      events.length = 0;
+      const next = FakeSocket.next();
+      const restarted = remote.restart();
+      const socket = await next;
+      stale.onmessage?.({ data: "late" });
+      stale.onclose?.({ reason: "late" });
+      socket.onmessage?.({ data: '{"type":"acp_opened"}' });
+      await restarted;
+      expect(socket.sent).toEqual([]);
+      expect(events).toEqual([{ type: "open", engine: "Studio" }]);
+    } finally {
+      globalThis.setTimeout = realTimer;
+      setShellTransport(null);
+      globalThis.fetch = realFetch;
+      globalThis.WebSocket = realSocket;
+    }
+  });
+
   test("a restart that takes over a connecting start lets that start settle", async () => {
     const realFetch = globalThis.fetch;
     const realSocket = globalThis.WebSocket;
@@ -193,6 +282,7 @@ describe("the hub's web app transport", () => {
       await first;
       const next = await second;
       expect(next).not.toBe(connecting);
+      expect(connecting.readyState).toBe(3);
       next.onmessage?.({ data: '{"type":"acp_opened"}' });
       await restarted;
       expect(events).toEqual([{ type: "open", engine: "Mac Studio" }]);

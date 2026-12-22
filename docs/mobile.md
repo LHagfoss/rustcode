@@ -22,8 +22,10 @@ client: sign in once, pick a machine, and its threads open like local ones.
 - `GET /app/machines` lists the fleet, `POST /app/ticket` mints a single-use
   socket ticket from the `__Host-` session cookie, and `WS /app/acp?ticket=…&machine=…`
   relays ACP to that member through the hub link
-  (`rustcode/engine/src/remote_gateway/hub_acp.rs`). A dropped socket is
-  reopened by the page on a backoff (`apps/desktop/src/state/hubLinkRetry.ts`).
+  (`rustcode/engine/src/remote_gateway/hub_acp.rs`). Each member has 15 seconds to get a
+  ticket and receive its first ACP frame. The page retries failed or dropped
+  connections independently on a backoff. Returning to the page or coming
+  online can end the wait early (`apps/desktop/src/state/hubLinkRetry.ts`).
 - `public/manifest.webmanifest`, the icons and `public/sw.js` make it installable:
   the worker answers navigations network-first and falls back to a cached app
   shell, so an installed copy opens with no network and shows the thread lists

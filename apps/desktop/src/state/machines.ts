@@ -265,7 +265,7 @@ const links = new LinkTable();
 /** Hear when a machine's connection opens or drops, so the store can route its threads there. */
 const linkListeners = new Set<(id: string, connection: AcpConnection | null) => void>();
 /** A hub-served app's own attempts at a dropped link, one per machine. */
-const hubRetries = new Map<string, () => void>();
+const hubRetries = new Map<string, ReturnType<typeof startHubLinkRetry>>();
 /** Hear when a machine connection completes its initial thread-list read. */
 const threadsReadyListeners = new Set<(id: string, connection: AcpConnection) => void>();
 const threadsReadConnections = new WeakSet<AcpConnection>();
@@ -446,7 +446,7 @@ async function readMachines(id: number): Promise<void> {
       else if (machine.state === "connected") {
         const link = links.get(machine.id);
         if (link?.phase === "closed") {
-          if (!hubRetries.has(machine.id)) void link.transport.restart();
+          keepHubLinkUp(machine.id);
         } else void attach(machine);
       }
     }
@@ -961,6 +961,9 @@ let lastRetryAt = 0;
  */
 export async function retryMachines(id?: string): Promise<string[]> {
   if (isHubTransport()) {
+    for (const [host, retry] of hubRetries) {
+      if (!id || id === host) retry.wake();
+    }
     await refreshMachines();
     return [];
   }
@@ -1441,6 +1444,12 @@ export function reconnectMachine(machine: Pick<Machine, "id">): void {
   }));
   linkConnection(link)?.close("Reconnecting.");
   links.step(machine.id, { type: "reconnect" });
+  if (isHubTransport()) {
+    const retry = hubRetries.get(machine.id);
+    if (retry) retry.wake();
+    else keepHubLinkUp(machine.id);
+    return;
+  }
   void link.transport
     .restart()
     .then(() => refreshMachines())
