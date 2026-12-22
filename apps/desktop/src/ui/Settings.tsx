@@ -957,7 +957,7 @@ export function SettingsPage({ sidebarWidth }: { sidebarWidth: number }) {
       aria-label="Settings"
       data-focus-scope=""
       data-tab-free
-      className="rc-in fixed inset-0 z-30 flex overflow-hidden bg-bg text-fg"
+      className="rc-in fixed inset-0 z-30 flex overflow-hidden text-fg"
     >
       <div className="rc-settings-rail z-1 flex min-h-0 shrink-0 flex-col" style={{ width: sidebarWidth }}>
         <TitlebarRow className="mt-2 mb-1 gap-2 pr-3">
@@ -1047,7 +1047,7 @@ function SettingsContent() {
     <section
       aria-label="Settings"
       data-tab-free
-      className="rc-main-panel relative flex min-w-0 flex-1 flex-col overflow-hidden bg-bg"
+      className="rc-main-panel relative flex min-w-0 flex-1 flex-col overflow-hidden bg-main"
     >
       {searching && <SearchPreview />}
       <div
@@ -1060,13 +1060,16 @@ function SettingsContent() {
               ref={mainRef}
               aria-label={pageAriaLabel}
               data-focus-area="section"
-              className="rc-settings-content scroll-stable-both min-h-0 flex-1"
+              className="rc-settings-content scroll-stable min-h-0 flex-1"
             >
               <header
                 data-tauri-drag-region
                 onDoubleClick={platform === "windows" ? onTitleRowDoubleClick : undefined}
-                style={{ minHeight: TITLEBAR_HEIGHT, paddingRight: windowControlsInset(platform) + 20 }}
-                className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-separator bg-bg px-6 py-2"
+                style={{
+                  minHeight: TITLEBAR_HEIGHT,
+                  paddingRight: windowControlsInset(platform) || undefined,
+                }}
+                className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-2 p-2"
               >
                 <div className="flex min-w-0 flex-1 basis-40 items-center gap-1.5 text-callout text-fg-muted">
                   {pageMeta?.back ? (

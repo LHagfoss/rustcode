@@ -340,7 +340,11 @@ export function App() {
           native title bar draw themselves.
         */}
         <WindowControls />
-        <div data-tauri-drag-region inert={settings} className="flex h-full w-full overflow-hidden">
+        <div
+          data-tauri-drag-region
+          inert={settings}
+          className={cx("flex h-full w-full overflow-hidden", settings && "invisible")}
+        >
           <Sidebar sidebarWidth={sidebarWidth} />
           <div className="rc-main-panel relative flex min-w-0 flex-1 overflow-hidden bg-main">
             {/*

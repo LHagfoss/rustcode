@@ -974,7 +974,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   panel brings its own. On Windows it keeps the window's own controls
   (`ui/WindowControls.tsx`) their room at the window's right edge.
 - **Settings** fills the window with an independent search and navigation
-  rail. The breadcrumb, scope and actions stay visible as the page scrolls.
+  rail. The rail, pane and cards follow Window transparency. The breadcrumb,
+  scope and actions stay pinned over the same fading glass as the thread header.
   Center the content in an 808px column (960px for Usage).
 - **Settings subpages** expand inline. Search opens the matching section and
   highlights the setting with `rc-setting-hit`. Esc closes Settings.
