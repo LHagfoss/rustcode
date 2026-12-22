@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// `RemoteClient` over a `RemoteTransport`. Owns the connection plumbing that does not depend
@@ -46,12 +47,19 @@ public actor LiveRemoteClient: RemoteClient {
     private var sealed: GatewaySession?
     private var pending: (any RemoteTransport)?
     private var attempt = 0
-    private(set) var activeAddress: HostAddress?
+    enum Route: Equatable, Sendable {
+        case direct(HostAddress)
+        case relay
+    }
+
+    private(set) var activeRoute: Route?
+    private let fetchChallenge: RelayDial.Fetch
+    private let ephemeral: @Sendable () -> Curve25519.KeyAgreement.PrivateKey
 
     func alternateClient() -> LiveRemoteClient {
         LiveRemoteClient(protected: protected, codec: codec, requestTimeout: requestTimeout,
                          sessionStartTimeout: sessionStartTimeout, transport: makeTransport,
-                         installID: installID)
+                         fetchChallenge: fetchChallenge, ephemeral: ephemeral, installID: installID)
     }
 
     func cursor(for ref: SessionRef, sequence: UInt64) -> ResumeCursor? {
@@ -81,9 +89,13 @@ public actor LiveRemoteClient: RemoteClient {
         requestTimeout: Duration = .seconds(20),
         sessionStartTimeout: Duration = .seconds(75),
         transport: @escaping TransportFactory,
+        fetchChallenge: @escaping RelayDial.Fetch = RelayDial.fetch,
+        ephemeral: @escaping @Sendable () -> Curve25519.KeyAgreement.PrivateKey = { .init() },
         installID: @escaping @Sendable () -> String? = { nil }
     ) {
         self.protected = protected
+        self.fetchChallenge = fetchChallenge
+        self.ephemeral = ephemeral
         self.installID = installID
         self.codec = codec
         self.requestTimeout = requestTimeout
@@ -102,8 +114,9 @@ public actor LiveRemoteClient: RemoteClient {
                 throw RemoteError.pairingFailed("Scan a gateway QR code with a sealed key.")
             }
             let installation = installID()
-            return try await withGateway([target.address] + (qr.alternates ?? []).compactMap { try? HostAddress.parse($0) },
-                                         gatewayID: qr.gatewayID, pin: pin) { session, address in
+            return try await withGateway([target.address] + (qr.alternates ?? []).prefix(4).compactMap { try? HostAddress.parse($0) },
+                                         gatewayID: qr.gatewayID, pin: pin) { session, route in
+                guard case .direct(let address) = route else { throw RemoteError.notConnected }
                 var session = session
                 let stored = try await session.register(qr: qr, address: address, name: deviceName, installID: installation)
                 return (stored, nil)
@@ -146,7 +159,8 @@ public actor LiveRemoteClient: RemoteClient {
                   let key = credential.signingKey else { throw RemoteError.unauthorized }
             let host = credential.host
             return try await withGateway([host.address] + (credential.alternates ?? []),
-                                         gatewayID: host.gatewayID, pin: pin) { session, _ in
+                                         gatewayID: host.gatewayID, pin: pin,
+                                         relay: credential.relay.map { RelayDial(address: $0, key: key) }) { session, _ in
                 var session = session
                 let reply = try await session.authenticate(deviceID: host.device.id, key: key)
                 let identity = ConnectionIdentity(gatewayID: reply.gatewayID, instanceID: reply.instanceID,
@@ -359,41 +373,63 @@ public actor LiveRemoteClient: RemoteClient {
     // MARK: Plumbing
 
     private func withGateway<Value: Sendable>(
-        _ addresses: [HostAddress], gatewayID: String, pin: String,
-        operation: @Sendable (GatewaySession, HostAddress) async throws -> (Value, (GatewaySession, Bool)?)
+        _ addresses: [HostAddress], gatewayID: String, pin: String, relay: RelayDial? = nil,
+        operation: @Sendable (GatewaySession, Route) async throws -> (Value, (GatewaySession, Bool)?)
     ) async throws -> Value {
         guard pending == nil else { throw RemoteError.connectionClosed }
         attempt += 1
         let ticket = attempt
         await teardown(with: .connectionClosed)
         var seen = Set<HostAddress>()
-        for address in addresses where seen.insert(address).inserted {
+        var routes = addresses.prefix(5).filter { seen.insert($0).inserted }.map(Route.direct)
+        if relay != nil { routes.append(.relay) }
+        for route in routes {
             try Task.checkCancellation()
             guard ticket == attempt else { throw RemoteError.connectionClosed }
-            let endpoint = try WireCodec().endpoint(for: address)
             let socket = makeTransport()
             pending = socket
             defer { if ticket == attempt { pending = nil } }
-            do {
-                try await socket.connect(to: endpoint.url, headers: [:])
-            } catch {
-                await socket.close()
-                continue
+            let endpoint: ConnectionEndpoint
+            switch route {
+            case .direct(let target):
+                endpoint = try WireCodec().endpoint(for: target)
+            case .relay:
+                guard let relay else { throw RemoteError.notConnected }
+                do {
+                    endpoint = try await relay.endpoint(machine: gatewayID, fetch: fetchChallenge)
+                } catch {
+                    await socket.close()
+                    try Task.checkCancellation()
+                    throw RemoteError.transport("Could not obtain a relay challenge.")
+                }
             }
+            try Task.checkCancellation()
+            guard ticket == attempt else { throw RemoteError.connectionClosed }
             let timer = Task { [requestTimeout] in
                 try? await Task.sleep(for: requestTimeout)
                 if !Task.isCancelled { await socket.close() }
             }
             defer { timer.cancel() }
             do {
-                let session = try await GatewaySession.establish(socket: socket, gatewayID: gatewayID, pin: pin)
+                try await socket.connect(to: endpoint.url, headers: endpoint.headers)
+            } catch {
+                await socket.close()
+                try Task.checkCancellation()
+                if let failure = error as? RemoteError, failure == .hostIdentityChanged || failure == .unauthorized {
+                    throw failure
+                }
+                continue
+            }
+            do {
+                let session = try await GatewaySession.establish(socket: socket, gatewayID: gatewayID, pin: pin,
+                                                                 ephemeral: ephemeral())
                 try Task.checkCancellation()
                 guard ticket == attempt else { throw RemoteError.connectionClosed }
-                let (value, active) = try await operation(session, address)
+                let (value, active) = try await operation(session, route)
                 try Task.checkCancellation()
                 guard ticket == attempt else { throw RemoteError.connectionClosed }
                 if let (session, names) = active {
-                    activeAddress = address
+                    activeRoute = route
                     sealed = session
                     startReceiving(socket, names: names)
                 } else {
@@ -417,7 +453,7 @@ public actor LiveRemoteClient: RemoteClient {
         } catch {
             throw Self.remoteError(from: error)
         }
-        activeAddress = address
+        activeRoute = .direct(address)
         startReceiving(transport, names: false)
     }
 
@@ -609,7 +645,7 @@ public actor LiveRemoteClient: RemoteClient {
 
     private func teardown(with error: RemoteError) async {
         guard let transport else { return }
-        activeAddress = nil
+        activeRoute = nil
         self.transport = nil
         sealed = nil
         generation += 1
