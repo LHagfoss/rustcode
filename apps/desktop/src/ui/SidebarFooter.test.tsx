@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { Tooltip } from "radix-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { UpdateInfo } from "../lib/updater";
+import { APP_VERSION } from "../state/store";
 import { SidebarFooter } from "./SidebarFooter";
 import { resolveUpdateButtonView } from "./SidebarUpdateButton";
 
@@ -25,6 +26,7 @@ test("footer renders Settings and Statistics controls", () => {
   );
   expect(html).toContain('aria-label="Settings"');
   expect(html).toContain('aria-label="Statistics"');
+  expect(html).toContain(`v${APP_VERSION}`);
 });
 
 test("update button hides when updates are unavailable and no release is offered", () => {

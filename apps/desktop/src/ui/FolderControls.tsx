@@ -9,7 +9,7 @@ import { changeFolder, readFolders, saveFolders, useFolders } from "../state/thr
 import { AlarmClock, CircleCheck, CornerUpLeft, Ellipsis, FolderPlus, Pencil, Pin, PinOff } from "./icons";
 import { MenuContent, menuItem, Tooltip } from "./primitives";
 import { ThreadsHeading } from "./SidebarTitlebar";
-import { TOOL_BUTTON } from "./SidebarToolbar";
+import { FilterMenu, SortMenu, TOOL_BUTTON } from "./SidebarToolbar";
 import { ROW_BUTTON } from "./sidebarRowStyle";
 
 export type GroupRequest = { ids: string[]; group?: ProjectGroup };
@@ -105,11 +105,28 @@ export function FolderControls({ group }: { group?: ProjectGroup }) {
   );
 }
 
-export function FolderHeading({ previous }: { previous?: string }) {
+export function FolderHeading({ previous, actions }: { previous?: string; actions?: React.ReactNode }) {
   if (previous && previous !== "unassigned") return null;
   return (
     <div className={previous ? "mt-2 border-border border-t pt-1" : undefined}>
-      <div className="flex min-h-8 items-center px-2 font-medium text-fg-muted text-sub">Folders</div>
+      <div className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub">
+        Folders
+        {actions}
+      </div>
+    </div>
+  );
+}
+
+export function FolderActions({ toolbar, filtering }: { toolbar: boolean; filtering: boolean }) {
+  return (
+    <div className="flex items-center gap-1">
+      <FolderControls />
+      {toolbar && (
+        <>
+          <SortMenu />
+          <FilterMenu filtering={filtering} />
+        </>
+      )}
     </div>
   );
 }

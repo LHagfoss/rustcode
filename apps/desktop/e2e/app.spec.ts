@@ -34,10 +34,17 @@ test("opens a thread from the sidebar", async ({ page }) => {
   await expect(main.getByRole("heading", { name: /\(change folder\)/ })).toHaveCount(0);
 });
 
-test("quotes reply text after typing in sidebar search", async ({ page }) => {
-  const search = page.getByRole("textbox", { name: "Search threads", exact: true });
+test("quotes reply text after opening a thread from sidebar search", async ({ page }) => {
+  const sidebar = page.getByRole("complementary", { name: "Threads" });
+  const button = sidebar.getByRole("button", { name: "Search threads", exact: true });
+  await expect(sidebar.getByRole("textbox", { name: "Search threads" })).toHaveCount(0);
+  await button.click();
+  const palette = page.getByRole("dialog");
+  const search = palette.getByLabel("Search threads and actions");
+  await expect(search).toBeFocused();
   await search.fill("Bump the bun lockfile");
-  await page.locator("aside").getByText("Bump the bun lockfile").click();
+  await palette.getByText("Bump the bun lockfile", { exact: true }).click();
+  await expect(palette).toHaveCount(0);
   const reply = page.locator("[data-quote-source] p");
   const quote = page.getByRole("button", { name: "Quote in the composer" });
   await reply.dblclick({ position: { x: 12, y: 10 } });
@@ -46,7 +53,7 @@ test("quotes reply text after typing in sidebar search", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Message" })).toContainText("Done");
   await reply.dblclick({ position: { x: 12, y: 10 } });
   await expect(quote).toBeVisible();
-  await search.dispatchEvent("selectionchange", { bubbles: true });
+  await page.getByRole("textbox", { name: "Message" }).dispatchEvent("selectionchange", { bubbles: true });
   await expect(quote).toBeHidden();
 });
 

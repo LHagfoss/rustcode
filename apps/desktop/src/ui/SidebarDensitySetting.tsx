@@ -31,14 +31,14 @@ export function SidebarDensitySetting() {
   );
 }
 
-/** Settings › Appearance › Sidebar toolbar: the search and sort row over the list. */
+/** Settings › Appearance › Sidebar toolbar: search and folder actions. */
 export function SidebarToolbarSetting() {
   const [on, setOn] = usePref(PREF.toolbar, true);
   return (
     <Row
       title="Sidebar toolbar"
       reset={on ? undefined : () => setOn(true)}
-      subtitle="Search and the other actions above the thread list. ⌘K has them too."
+      subtitle="Show Search in the title bar and Sort and Filter beside Folders."
     >
       <Switch label="Sidebar toolbar" checked={on} onChange={setOn} />
     </Row>

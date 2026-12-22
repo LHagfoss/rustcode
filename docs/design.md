@@ -798,14 +798,19 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   action), not to repeat what the screen already shows (no pin, archive,
   theme, harness-switch or steering notice); an error about a thread's turn
   stays an error card over the composer. No banners.
-- **Title row:** the sidebar shows RustCode above the installed app version in the existing title row (48px on macOS, 36px elsewhere). It shares the row with
-  the traffic lights (`trafficLightPosition` x 27, y 34, centred on the row) and the
-  sidebar's toggle: one 32px round button with an 18px icon, on the right on macOS and the left elsewhere. It sits beside Settings in the header while the sidebar is hidden (⌘K and the list's own search field are the way to search). **Settings** is the gear at the sidebar's foot, beside Pull requests, Issues and Statistics (`ui/SidebarFooter.tsx`); the close button sits at the top of the Settings rail. The gear joins the toggle while the sidebar is hidden, and shows a small amber dot while a paired machine is not connected. On macOS the sidebar's row sits 8px down, the main panel's top margin, so it shares the main column's header's
-  height and line (`ui/Titlebar.tsx`). The app's name and version also appear in
-  Settings › About.
+- **Title row** — The sidebar shows RustCode, Search and the sidebar toggle
+  on one line (48px on macOS, 36px elsewhere). On macOS the row starts 8px down
+  to align with the main header and leaves room for the traffic lights.
+  The toggle is a 32px round button with an 18px icon, on the right on macOS
+  and the left elsewhere. Search opens the command palette (⌘K or Ctrl+K).
+  When the sidebar is hidden, the main header shows the toggle and Settings.
+  The Settings gear shows an amber dot while a paired machine is disconnected.
+  The sidebar footer holds Settings, Pull requests, Issues, Statistics and
+  the installed app version beside the update button (`ui/SidebarFooter.tsx`).
+  Settings › About also shows the version.
 - **Sidebar sections:** one Threads list, always open, under Pinned when
   anything is pinned, then the Snoozed and Settled shelves at the foot, each a one-line header with
-  its count and a chevron that folds it. Pinned and Threads carry no heading. Every shelf folds on its own and the choice is kept per shelf
+  its count and a chevron that folds it. Pinned has no heading. Every shelf folds on its own and the choice is kept per shelf
   (`rustcode.sidebar.<shelf>Open`; Snoozed and Settled shut by default); a shut
   shelf still shows its count, the dot for a thread that needs you or
   works, and the open thread's own row. A shelf opens and shuts at once, with no unfold. Threads leads with the threads whose turn runs and the threads
@@ -828,21 +833,18 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   machine share the one list; a thread from another machine carries its glyph
   and name in muted text on its meta line, and a thread from this computer
   names this computer only when the filtered rows span several machines
-  (docs/desktop.md › Several machines). At the top of the list sits the
-  sidebar's toolbar (`ui/SidebarToolbar.tsx`), on by default and
-  turned off in Settings › Appearance or ⌘K: a search field that shows
-  the threads it finds in the list's place (title, project, branch, then what
-  was said; ↓ moves into them, ⏎ opens the first, Esc clears), the **Sort** and **Filter** menus
-  (sort by Title, Activity or Last updated; Only this project, Create folders from repositories, Working at the top, Compact rows). **New thread** sits beside the first **Threads** heading. A filter that
-  hides threads always shows: "Only <project>" is a chip under the field with
-  its own clear button, and the menu button carries an accent dot while
-  anything differs from the default. Title is the default sort, so rows stay put
+  (docs/desktop.md › Several machines). The sidebar toolbar is on by default.
+  Turn it off in Settings › Appearance or the command palette to hide Search
+  and the **Sort** and **Filter** menus. The first **Folders** heading
+  groups **New folder** with those menus
+  (sort by Title, Activity or Last updated; Only this project, Create folders from repositories, Working at the top, Compact rows). **New thread** sits beside the first **Threads** heading. With the toolbar
+  visible, the "Only <project>" chip above the list has its own clear button.
+  The menu button carries an accent dot while a filter is active. Title is the default sort, so rows stay put
   while threads work and finish; Activity is the only one that moves rows as
   turns start and end. Repository import creates editable folders alongside manual ones.
   Collapsing a folder hides all its rows, including the open thread. Threads settle after 3 idle days
   unless Settings › Appearance › Settle idle threads says otherwise (Never, 1,
-  3, 7 or 14 days). The foot carries no buttons: **Settings** lives in the
-  title row. ⌘K finds threads too and holds every one of these options, plus
+  3, 7 or 14 days). ⌘K finds threads and holds every one of these options, plus
   Add project folder, Open Git, Open Usage and Statistics, each with the
   shortcut it has. A snoozed row shows when
   it wakes where the age goes. Snooze (presets, or Custom…) is a submenu of the

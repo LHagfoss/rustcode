@@ -1,5 +1,5 @@
 import { lazy, type ReactNode, Suspense } from "react";
-import { openSettings, setPanel, useApp } from "../state/store";
+import { APP_VERSION, openSettings, setPanel, useApp } from "../state/store";
 import { useUpdates } from "../state/updates";
 import { ChartColumn, CircleDot, GitPullRequest } from "./icons";
 import { SettingsGear, useSettingsControl } from "./MainHeader";
@@ -55,9 +55,10 @@ export function SidebarFooter() {
 
 function FooterActions() {
   const settings = useSettingsControl();
+  const version = useUpdates((s) => s.info?.current ?? s.version ?? APP_VERSION);
   const pulls = useApp((s) => !!s.agent?.pullRequests);
   return (
-    <div className="flex shrink-0 items-center gap-1 px-3 pt-1 pb-2">
+    <div className="flex shrink-0 items-center gap-0.5 @min-[260px]:gap-1 px-3 pt-1 pb-2">
       <FooterButton
         label="Settings"
         tooltip={settings.tooltip}
@@ -80,6 +81,7 @@ function FooterActions() {
         <ChartColumn size={16} />
       </FooterButton>
       <div className="ml-auto flex min-w-0 items-center gap-1">
+        <span className="truncate text-caption text-fg-muted tabular">v{version}</span>
         <SidebarUpdateButton />
       </div>
     </div>

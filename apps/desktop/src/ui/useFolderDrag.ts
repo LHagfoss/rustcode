@@ -32,7 +32,6 @@ export function dragGroups(groups: ProjectGroup[]) {
 export function useFolderDrag(
   list: React.RefObject<HTMLElement | null>,
   homes: Map<string, DragHome>,
-  searched: boolean,
   sections: { id: string; projects?: ProjectGroup[] }[],
   layout: SidebarOrder,
 ) {
@@ -46,7 +45,6 @@ export function useFolderDrag(
   const drag = useThreadDrag({
     list,
     homeOf: (id) => homes.get(id),
-    enabled: !searched,
     drop: (home, id, index) =>
       orderRows(
         home.key,
@@ -95,7 +93,6 @@ export function useFolderDrag(
         ) ?? [];
       return { key: "projects", ids, fixed: section?.id === "threads" && sort !== "manual" };
     },
-    enabled: !searched,
     drop: (home, id, index) => saveFolders(moveGroup(readFolders(), home.ids, id, index)),
   });
   return { orderRows, drag, projectDrag };

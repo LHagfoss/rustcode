@@ -78,7 +78,6 @@ interface Press {
 export function useThreadDrag({
   list,
   homeOf,
-  enabled,
   drop,
   rowAttribute = "data-row-id",
   handleSelector,
@@ -92,8 +91,6 @@ export function useThreadDrag({
   list: React.RefObject<HTMLElement | null>;
   /** The section a row is drawn in, for the row a press landed on. */
   homeOf: (id: string) => DragHome | undefined;
-  /** False while a search narrows the list: a drag arranges what the section draws itself. */
-  enabled: boolean;
   /** The section's new order: `id` dropped at `index` of the rows drawn there. */
   drop: (home: DragHome, id: string, index: number) => void;
 }) {
@@ -101,8 +98,8 @@ export function useThreadDrag({
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const press = useRef<Press | null>(null);
   const swallowTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const opts = useRef({ list, homeOf, enabled, drop, rowAttribute, handleSelector, dropInto });
-  opts.current = { list, homeOf, enabled, drop, rowAttribute, handleSelector, dropInto };
+  const opts = useRef({ list, homeOf, drop, rowAttribute, handleSelector, dropInto });
+  opts.current = { list, homeOf, drop, rowAttribute, handleSelector, dropInto };
 
   const controllerRef = useRef<{
     start: (e: ReactPointerEvent) => void;
@@ -436,14 +433,13 @@ export function useThreadDrag({
     /** A press on a row: a drag if the pointer moves, a click if it does not. */
     const start = (e: ReactPointerEvent) => {
       const {
-        enabled: isEnabled,
         rowAttribute: attr,
         handleSelector: selector,
         homeOf: findHome,
         dropInto: onDropInto,
         list: listRef,
       } = opts.current;
-      if (!isEnabled || e.button !== 0 || !e.isPrimary) return;
+      if (e.button !== 0 || !e.isPrimary) return;
       // A press the window never ended (its release went somewhere it could not see) must not keep
       // the list from starting another: one press at a time is all a primary pointer can have.
       if (press.current) abort();

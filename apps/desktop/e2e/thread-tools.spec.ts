@@ -65,6 +65,13 @@ test("hides and restores the sidebar toolbar", async ({ page }) => {
     .click();
 
   await expect(page.getByRole("button", { name: "Filter threads" })).toHaveCount(0);
+  const search = page.getByRole("button", { name: "Search threads", exact: true });
+  await expect(search).toHaveCount(0);
+  await page.keyboard.press("Meta+k");
+  await page.getByLabel("Search threads and actions").fill("Sidebar: Toolbar");
+  await page.getByRole("dialog").getByText("Sidebar: Toolbar", { exact: true }).click();
+  await expect(search).toBeVisible();
+  await expect(page.getByRole("button", { name: "Filter threads" })).toBeVisible();
 });
 
 test("keeps full cards in imported folders and files them independently of sort and workspace", async ({
