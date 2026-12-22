@@ -33,7 +33,7 @@ import { splitThreadKey } from "../state/threadKeys";
 import { Globe, Monitor, RotateCw, Smartphone } from "./icons";
 import { ArrowLeft, ArrowRight, Expand, Shrink, SquareMousePointer, Tablet } from "./iconsExtra";
 import { useCardOverHeader } from "./PanelToggle";
-import { Callout, cx, Pill, Segments, Spinner, Tooltip } from "./primitives";
+import { Callout, Pill, Segments, Spinner, Tooltip } from "./primitives";
 
 function modifierMask(e: {
   altKey?: boolean;
@@ -311,7 +311,7 @@ export function BrowserPreviewPanel() {
               { value: "mobile" as const, label: "Mobile", icon: <Smartphone size={12} /> },
             ]}
           />
-          <span className="hidden font-mono text-caption text-fg-muted tabular @min-[22rem]:inline">
+          <span className="font-mono text-caption text-fg-muted tabular @max-[22rem]:sr-only">
             {frameWidth}×{frameHeight}
           </span>
           <span className="flex-1" />
@@ -383,7 +383,7 @@ export function BrowserPreviewPanel() {
       </div>
 
       {draft && (
-        <div className="flex max-h-[35%] flex-col gap-2 overflow-auto rounded-lg bg-fill-subtle p-2 text-caption">
+        <div className="flex max-h-64 flex-col gap-2 overflow-auto rounded-lg bg-fill-subtle p-2 text-caption">
           <p role="status" className="text-fg-muted">
             {state.picking ? "Picking…" : "Click elements to add notes. Esc cancels all."}
           </p>
@@ -439,10 +439,8 @@ export function BrowserPreviewPanel() {
             onPointerDown={onPointerDown}
             onPointerUp={onPointerUp}
             onWheel={onWheel}
-            className={cx(
-              "max-h-full max-w-full rounded-lg object-contain shadow-1 select-none",
-              draft || state.inspectMode ? "cursor-crosshair" : "cursor-default",
-            )}
+            className="max-h-full max-w-full rounded-lg object-contain shadow-1 select-none"
+            style={{ cursor: draft || state.inspectMode ? "crosshair" : "default" }}
           />
         </div>
       ) : (
