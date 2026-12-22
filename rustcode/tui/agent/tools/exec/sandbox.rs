@@ -231,8 +231,8 @@ pub(crate) fn runtime_tests_available() -> bool {
         use std::sync::OnceLock;
         static RESULT: OnceLock<Result<(), String>> = OnceLock::new();
         match RESULT.get_or_init(|| {
-            let bubblewrap = match find_bubblewrap() {
-                Some(path) => path,
+            match find_bubblewrap() {
+                Some(_) => {}
                 None if !bubblewrap_candidate_exists() => {
                     return Err("bubblewrap is not installed".to_string());
                 }
@@ -697,6 +697,7 @@ struct BpfInstruction {
 fn network_filter_instructions() -> Result<Vec<BpfInstruction>, String> {
     const LD_W_ABS: u16 = 0x20;
     const JMP_JEQ_K: u16 = 0x15;
+    #[cfg(target_arch = "x86_64")]
     const JMP_JSET_K: u16 = 0x45;
     const RET_K: u16 = 0x06;
     const ALLOW: u32 = 0x7fff_0000;
@@ -708,12 +709,13 @@ fn network_filter_instructions() -> Result<Vec<BpfInstruction>, String> {
     const OFF_ARCH: u32 = 4;
     const OFF_ARG0: u32 = 16;
 
-    #[cfg(target_arch = "x86_64")]
-    let audit_arch = AUDIT_ARCH_X86_64;
-    #[cfg(target_arch = "aarch64")]
-    let audit_arch = AUDIT_ARCH_AARCH64;
-    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-    return Err("Linux shell sandbox has no network seccomp filter for this architecture; command was not run".to_string());
+    let audit_arch = if cfg!(target_arch = "x86_64") {
+        AUDIT_ARCH_X86_64
+    } else if cfg!(target_arch = "aarch64") {
+        AUDIT_ARCH_AARCH64
+    } else {
+        return Err("Linux shell sandbox has no network seccomp filter for this architecture; command was not run".to_string());
+    };
 
     let mut bpf = vec![
         BpfInstruction {

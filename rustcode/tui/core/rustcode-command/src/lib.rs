@@ -459,6 +459,7 @@ fn is_downstream_consumer_termination(signal: Option<i32>, command: &str) -> boo
     }
 }
 
+#[cfg(unix)]
 fn has_shell_pipeline(command: &str) -> bool {
     let bytes = command.as_bytes();
     let mut single_quote = false;
@@ -509,6 +510,7 @@ fn terminate_process_tree(child: &mut std::process::Child, process_group: bool) 
 
     #[cfg(windows)]
     {
+        let _ = process_group;
         let _ = Command::new("taskkill")
             .args(["/F", "/T", "/PID", &child.id().to_string()])
             .status();

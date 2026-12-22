@@ -472,6 +472,10 @@ fn network_filter_restricts_socket_families_and_io_uring() {
         .filter(|instruction| instruction.code == 0x15)
         .map(|instruction| instruction.k)
         .collect::<Vec<_>>();
+    #[cfg(target_arch = "x86_64")]
+    assert_eq!(compared_values.first(), Some(&0xc000_003e));
+    #[cfg(target_arch = "aarch64")]
+    assert_eq!(compared_values.first(), Some(&0xc000_00b7));
     for syscall in [
         libc::SYS_socket,
         libc::SYS_socketpair,
