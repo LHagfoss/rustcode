@@ -4859,12 +4859,18 @@ fn file_context_marks_fresh_and_stale_snapshots() {
 
 #[test]
 fn compiler_diagnostics_include_bounded_source_context_for_known_locations() {
-    let location = "rustcode/engine/src/network.rs";
+    let workspace = tempfile::tempdir().unwrap();
+    let source = workspace.path().join("main.rs");
+    std::fs::write(&source, "fn main() {\n    call();\n}\nfn call(x: u8) {}\n").unwrap();
+    let location = source.display();
     let diagnostics = format!("error: mismatched arguments\n --> {location}:1:1");
     let enriched = compiler_diagnostics_with_snippets(&diagnostics);
-    assert!(enriched.contains(&diagnostics));
-    assert!(enriched.contains(&format!("[compiler context: {location}:1:1]")));
-    assert!(enriched.contains("use crate::app::{AppState"));
+    assert_eq!(
+        enriched,
+        format!(
+            "{diagnostics}\n\n[compiler context: {location}:1:1]\n1: fn main() {{\n2:     call();\n3: }}\n"
+        )
+    );
 }
 
 #[test]
