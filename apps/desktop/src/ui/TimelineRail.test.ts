@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   cardBox,
-  MAX_TICKS,
   nearestTickSlot,
   plainPreview,
   railHeight,
@@ -17,7 +16,20 @@ import {
 describe("the timeline minimap", () => {
   test("spaces strips naturally, then squeezes them into the view", () => {
     expect(railHeight(5, 800)).toBe(32);
+    const height = railHeight(65, 650);
+    expect(height).toBe(512);
+    expect(sampleTicks(65, height)).toHaveLength(65);
     expect(railHeight(500, 800)).toBe(720);
+  });
+
+  test("keeps a strip per turn down to 5px between centers, then groups adjacent turns", () => {
+    const height = railHeight(120, 680);
+    expect(height).toBe(600);
+    expect(sampleTicks(120, height)).toHaveLength(120);
+    expect(sampleTicks(121, height)).toHaveLength(121);
+    expect(sampleTicks(122, height)).toHaveLength(121);
+    expect(sampleTicks(121, height - 1)).toHaveLength(120);
+    expect(sampleTicks(3, 4)).toMatchObject([{ start: 0, end: 2, position: 50 }]);
   });
 
   test("maps a pointer to the nearest turn, clamped to the strip", () => {
@@ -88,17 +100,17 @@ describe("the timeline minimap", () => {
     expect(offer?.note).toBe("Stop the turn first");
   });
 
-  test("caps rendered ticks to MAX_TICKS in long threads with contiguous coverage", () => {
-    expect(sampleTicks(0)).toEqual([]);
-    expect(sampleTicks(1)).toEqual([{ index: 0, start: 0, end: 0, position: 0 }]);
+  test("covers every turn with contiguous ranges when the rail fills up", () => {
+    expect(sampleTicks(0, 0)).toEqual([]);
+    expect(sampleTicks(1, 1)).toEqual([{ index: 0, start: 0, end: 0, position: 0 }]);
 
-    const short = sampleTicks(10);
+    const short = sampleTicks(10, 72);
     expect(short).toHaveLength(10);
     expect(short[0]!.index).toBe(0);
     expect(short.at(-1)!.index).toBe(9);
 
-    const long = sampleTicks(120);
-    expect(long).toHaveLength(MAX_TICKS);
+    const long = sampleTicks(120, 115);
+    expect(long).toHaveLength(24);
     expect(long[0]!.index).toBe(0);
     expect(long[0]!.start).toBe(0);
     expect(long[0]!.position).toBe(0);
@@ -113,7 +125,7 @@ describe("the timeline minimap", () => {
     }
 
     expect(nearestTickSlot(long, 0)).toBe(0);
-    expect(nearestTickSlot(long, 119)).toBe(MAX_TICKS - 1);
+    expect(nearestTickSlot(long, 119)).toBe(24 - 1);
     const mid = nearestTickSlot(long, 60);
     expect(long[mid]!.start).toBeLessThanOrEqual(60);
     expect(long[mid]!.end).toBeGreaterThanOrEqual(60);

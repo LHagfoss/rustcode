@@ -313,10 +313,11 @@ Part of [docs/desktop.md](../desktop.md).
 - **Thread peek.** Hover a thread this one started and press *Show beside this
   thread*: the side panel's Thread tab reads it live, and *Open* goes there
   (`src/ui/ThreadPeek.tsx`). It does not write; a full pane layout is not built.
-- **Timeline minimap.** A strip per message you sent in the gutter left of
-  the chat, evenly spaced and squeezed to fit. Strips of the turns on screen
-  read brighter. Hovering widens the strips around the pointer and previews
-  the message and its answer; clicking jumps there, chevrons step a turn, and
+- **Timeline minimap.** The gutter left of the chat shows a strip for each
+  message you sent. Strips start 8 px apart and tighten to 5 px as the thread
+  grows. After that, neighboring turns share a strip. Strips for turns on
+  screen read brighter. Hover to open the full outline and preview a message
+  and its answer. Click to jump there. Chevrons step a turn, and
   arrows, Home and End move it from the keyboard. With under 48px of gutter it
   shows on hover. A turn whose checkpoint a rewind can return to is named in
   its hover card (`Checkpoint · turn N`, plus `current` for the head, the

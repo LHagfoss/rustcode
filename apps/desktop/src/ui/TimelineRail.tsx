@@ -1,6 +1,6 @@
-// The thread's minimap: a strip per message you sent, in the gutter left of
-// the chat's column, evenly spaced and squeezed to fit however long the thread
-// gets. Strips of the turns on screen read brighter. Hovering widens the strips
+// The thread's minimap: a strip per message you sent in the gutter left of
+// the chat, grouping neighboring turns when the strips would get too close.
+// Strips of the turns on screen read brighter. Hovering widens the strips
 // around the pointer and shows that turn's message and how it was answered;
 // clicking goes there, and the chevrons step a turn at a time. It renders only
 // when the turns or the ones on screen change, never per scroll frame.
@@ -37,8 +37,9 @@ export interface RailNode {
   checkpoint: Checkpoint;
 }
 
-/** Maximum rendered ticks so long threads never crush or overlap. */
-export const MAX_TICKS = 24;
+/** Distance between strip centers in pixels, before and after squeezing to fit. */
+const STEP = 8;
+const MIN_STEP = 5;
 
 /** A rendered tick on the rail, covering a contiguous range of turns. */
 export interface RailTick {
@@ -48,11 +49,13 @@ export interface RailTick {
   position: number;
 }
 
-/** Caps rendered ticks to at most `max` evenly distributed representative markers. */
-export function sampleTicks(count: number, max = MAX_TICKS): RailTick[] {
+/** The rail height spans the centers of the first and last strips. */
+export function sampleTicks(count: number, height: number): RailTick[] {
   if (count <= 0) return [];
   if (count === 1) return [{ index: 0, start: 0, end: 0, position: 0 }];
-  if (count <= max) {
+  const slots = Math.floor(height / MIN_STEP) + 1;
+  if (slots <= 1) return [{ index: 0, start: 0, end: count - 1, position: 50 }];
+  if (count <= slots) {
     return Array.from({ length: count }, (_, index) => ({
       index,
       start: index,
@@ -60,7 +63,6 @@ export function sampleTicks(count: number, max = MAX_TICKS): RailTick[] {
       position: (index / (count - 1)) * 100,
     }));
   }
-  const slots = Math.max(2, max);
   const indices = Array.from({ length: slots }, (_, slot) => Math.round((slot / (slots - 1)) * (count - 1)));
   return indices.map((index, slot) => {
     const start = slot === 0 ? 0 : Math.floor((indices[slot - 1]! + index) / 2) + 1;
@@ -83,8 +85,6 @@ export function nearestTickSlot(ticks: RailTick[], turnIndex: number): number {
   return turnIndex <= ticks[0]!.index ? 0 : ticks.length - 1;
 }
 
-/** Between strips, while they fit. */
-const STEP = 8;
 /** Kept free above and below the strip for the chevrons. */
 const MARGIN = 40;
 /** Where the strip starts in the gutter. */
@@ -286,7 +286,7 @@ export const TimelineRail = memo(function TimelineRail({
   if (turns.length < 2 || visible <= 0 || hit <= 0) return null;
   const count = turns.length;
   const height = railHeight(count, visible);
-  const ticks = sampleTicks(count);
+  const ticks = sampleTicks(count, height);
   const shown = active !== null && active < count ? active : null;
   const shownSlot = shown === null ? null : nearestTickSlot(ticks, shown);
   const hovered = shown === null ? null : turns[shown]!;
