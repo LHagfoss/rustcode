@@ -230,7 +230,8 @@ never share one. Only the overrides are kept, as `rustcode.shortcuts`
 value or a binding equal to the default is dropped, and the rest of the table
 stays the default it ships with. `state/shortcuts.ts` runs a matched command;
 the transcript matches "find in thread" against the same table. ⌘W (Ctrl+W elsewhere) settles the current thread with Undo and keeps the window
-open; with no selected thread it does nothing.
+open. It does nothing on key repeat, without a selected thread, or while the focused
+message or question answer field contains text.
 ⌘M (Ctrl+M elsewhere) opens the composer's model picker and focuses its search.
 Press it again to close the picker. On macOS, Window › Minimize remains available.
 On macOS the native menu (`src-tauri/src/lib.rs`) keeps the default editing

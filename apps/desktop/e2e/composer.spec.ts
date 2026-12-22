@@ -9,6 +9,23 @@ function composer(page: Page) {
   return page.getByRole("textbox", { name: "Message" });
 }
 
+for (const [title, name] of [
+  ["Tidy the pricing page copy", "Your own answer"],
+  ["Bump the bun lockfile", "Message"],
+] as const) {
+  test(`keeps typing in ${name} when the open thread is clicked again`, async ({ page }) => {
+    await openThread(page, title);
+    const field = page.getByRole("textbox", { name, exact: true });
+    await field.fill("Please ad");
+    await openThread(page, title);
+    await page.keyboard.press("d");
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Meta+w");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveJSProperty("value", "Please add ");
+  });
+}
+
 test("lists slash commands immediately and after the rich editor loads", async ({ page }) => {
   await checkSlashCommands(page);
   await expect(page.locator(".cm-content[data-rc-field]")).toBeVisible();

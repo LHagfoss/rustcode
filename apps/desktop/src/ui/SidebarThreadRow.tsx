@@ -3,7 +3,9 @@ import { memo, useMemo, useRef, useState } from "react";
 import { shallow } from "zustand/shallow";
 import type { PullRequest, SubagentInfo } from "../acp/rustcode";
 import { type HarnessSnapshot, projectName, type SessionSummary } from "../acp/types";
+import { focusedDraftField } from "../lib/composerField";
 import { catalogModelTitle } from "../lib/modelNames";
+import { primaryModifier } from "../lib/platform";
 import { delegateCount, liveSubagents, runningSubagentCalls, type StackAgent } from "../state/agentStack";
 import { branchKindOf } from "../state/branches";
 import { type DelegateOrigin, originText } from "../state/delegateOrigin";
@@ -543,6 +545,8 @@ export const ThreadRow = memo(function ThreadRow({
               onClick={() => selectThread(session.id)}
               onMouseDown={(e) => {
                 if (e.button === MIDDLE_BUTTON) e.preventDefault();
+                if (selected && e.button === 0 && !e.shiftKey && !primaryModifier(e) && focusedDraftField())
+                  e.preventDefault();
               }}
               onAuxClick={(e) => {
                 if (e.button !== MIDDLE_BUTTON) return;

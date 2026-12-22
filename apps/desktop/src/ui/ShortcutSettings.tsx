@@ -20,7 +20,8 @@ import {
   formatBinding,
   type ShortcutGroup,
 } from "../lib/keys";
-import { resetShortcut, setShortcut, toast, useApp } from "../state/store";
+import { resetShortcut, setShortcut } from "../state/shortcutSettings";
+import { toast, useApp } from "../state/store";
 import { Search, X } from "./icons";
 import { cx, Kbd, noTextHelpers } from "./primitives";
 import { SettingsSubpages } from "./SettingsSubpages";
