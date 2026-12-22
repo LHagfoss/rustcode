@@ -21,6 +21,7 @@ import { followsEnd, type ScrollPlace } from "../lib/followEnd";
 import { observeSize } from "../lib/resize";
 import { flyInFromComposer, takesFlight } from "../lib/sendFlight";
 import { hasTimeline } from "../lib/trace";
+import { useNow } from "../lib/useNow";
 import { useSettledState } from "../lib/useSettledState";
 import { htmlRenderOf } from "../smartui/htmlRender";
 import { checkpointsByMessage } from "../state/attempts";
@@ -31,6 +32,7 @@ import {
   footerChangeTurns,
   keepUnchangedRows,
   type LiveActivity,
+  liveActivityStart,
   liveHeaderIndex,
   newestTurnEnd,
   type StatusGroup,
@@ -126,7 +128,7 @@ import {
   rowGap,
   turnFoldHasRule,
 } from "./transcriptHeight";
-import { useNow, useTurnSettle } from "./transcriptTiming";
+import { useTurnSettle } from "./transcriptTiming";
 import { UpdatesRow } from "./UpdatesRow";
 
 export { estimatedRowHeight, rowGap, turnFoldHasRule } from "./transcriptHeight";
@@ -512,6 +514,7 @@ function TranscriptInner({
       }
       const stepKey = `activity-${out[at - 1]?.key ?? thread.turn?.startedAt}`;
       const expanded = !shown.has(stepKey);
+      if (running) at = liveActivityStart(out, at);
       const steps = running && !searching && detail !== "detailed" ? compactLiveSteps(out, at) : [];
       out.splice(liveHeaderIndex(out, at), 0, {
         key: "working",
@@ -1322,6 +1325,7 @@ function TranscriptInner({
                           />
                           {row.working.expanded && (
                             <ActivityList
+                              cwd={thread.cwd}
                               Detail={ActivityDetail}
                               steps={row.working.steps}
                               open={open}

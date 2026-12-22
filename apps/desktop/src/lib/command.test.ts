@@ -21,6 +21,8 @@ test("shortens home folders anywhere in the line", () => {
 });
 
 test("strips redundant leading cd matching cwd", () => {
+  expect(stripLeadingCd("cd ~/code/rustcode; git status", "/home/lucas/code/rustcode")).toBe("git status");
+  expect(stripLeadingCd("cd ~/elsewhere; ls", "/home/lucas/code/rustcode")).toBe("cd ~/elsewhere; ls");
   expect(stripLeadingCd("cd ~/code/rustcode && git status", "/home/lucas/code/rustcode")).toBe("git status");
   expect(stripLeadingCd("cd /home/lucas/code/rustcode && git status", "/home/lucas/code/rustcode")).toBe(
     "git status",

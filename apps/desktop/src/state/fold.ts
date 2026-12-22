@@ -469,6 +469,30 @@ export function liveHeaderIndex(rows: readonly { item?: TranscriptItem }[], star
   return start;
 }
 
+/** Keep earlier work above a question and new activity below any subsequent progress reply. */
+export function liveActivityStart(
+  rows: readonly (FoldBlockRow & { item?: TranscriptItem })[],
+  start: number,
+): number {
+  let afterReply: number | undefined;
+  let hasWork = false;
+  for (let i = rows.length - 1; i >= start; i--) {
+    const item = rows[i]!.item;
+    if (!item) continue;
+    if (item.kind === "question") return afterReply ?? i + 1;
+    if (
+      item.kind === "turnEnd" ||
+      (item.kind === "user" && !item.steered) ||
+      (item.kind === "notice" && item.turnStart === "woken")
+    )
+      break;
+    if (item.kind === "assistant") {
+      if (hasWork) afterReply ??= i + 1;
+    } else if (!staysVisible(item)) hasWork = true;
+  }
+  return start;
+}
+
 export function compactLiveSteps<
   T extends { key: string; item?: TranscriptItem; inFold?: string; approval?: unknown },
 >(rows: T[], start: number): LiveActivity[] {
@@ -562,10 +586,11 @@ function activityLabel(kinds: string[], notices: NoticeItem[]): string {
  */
 export function groupTools(rows: FoldRow[], open: ReadonlySet<string>, live = false): FoldRow[] {
   const out: FoldRow[] = [];
+  const liveFrom = live ? liveActivityStart(rows, 0) : rows.length;
   let i = 0;
   while (i < rows.length) {
     const row = rows[i]!;
-    if ((live && !row.inFold) || !groupable(row)) {
+    if ((i >= liveFrom && !row.inFold) || !groupable(row)) {
       out.push(row);
       i++;
       continue;

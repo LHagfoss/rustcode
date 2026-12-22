@@ -10,7 +10,7 @@ import {
   withPullMark,
   withWorkflowMark,
 } from "../state/thread";
-import { ActivityList } from "./LiveStep";
+import { ActivityList, WorkingRow } from "./LiveStep";
 import { ActivityDetail, TurnEndRow, TurnFoldRow, UserRow } from "./Rows";
 import { estimatedRowHeight, queueRows, type Row, rowGap, turnFoldHasRule } from "./Transcript";
 import { measuredRowHeight } from "./transcriptHeight";
@@ -34,6 +34,11 @@ test("opening a live step shows its detail inside that step only", () => {
   expect(first?.match(/first thought/g)).toHaveLength(2);
   expect(second).toContain('aria-expanded="false"');
   expect(second?.match(/second thought/g)).toHaveLength(1);
+});
+
+test("the live timer rounds elapsed time like the thread total", () => {
+  const header = renderToStaticMarkup(createElement(WorkingRow, { startedAt: 1000, now: 375800 }));
+  expect(header).toContain("6m 15s");
 });
 
 test("a stopped turn shows its duration once even when the footer has changes", () => {
@@ -81,6 +86,39 @@ test("compact database steps reveal the command only when opened", () => {
   expect(render(new Set())).toContain("PostgreSQL command");
   expect(render(new Set())).not.toContain("select category");
   expect(render(new Set(["detail-q"]))).toContain("select category");
+});
+
+test("compact steps show the command and keep its worktree in the expanded detail", () => {
+  const cwd = "/home/you/code/worktrees/feature";
+  const command = `/usr/bin/zsh -lc "cd ${cwd}; git status"`;
+  const render = (open: Set<string>) =>
+    renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(ActivityList, {
+          steps: [
+            {
+              kind: "tool",
+              id: "cmd",
+              title: "Bash",
+              toolKind: "execute",
+              input: { command },
+              status: "in_progress",
+              diffs: [],
+            },
+          ],
+          cwd,
+          open,
+          onToggle: () => {},
+          Detail: ActivityDetail,
+        }),
+      ),
+    );
+  const summary = render(new Set());
+  expect(summary).toContain("git status");
+  expect(summary).not.toContain("worktrees");
+  expect(render(new Set(["detail-cmd"]))).toContain("cd ~/code/worktrees/feature; git status");
 });
 
 test("scrolling four fractional rows out of view preserves their combined height", () => {

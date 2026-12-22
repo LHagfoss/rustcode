@@ -102,7 +102,7 @@ describe("compact thread stats and active to-do label", () => {
       }).map(({ label, value }) => [label, value]),
     ).toEqual([
       ["Cost", "$2.20"],
-      ["Worked", "8m 42s"],
+      ["Total time", "8m 42s"],
       ["Tokens", "288k"],
     ]);
     expect(

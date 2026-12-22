@@ -10,6 +10,7 @@ import {
   groupStatuses,
   groupTools,
   inferToolKind,
+  liveActivityStart,
   liveHeaderIndex,
   newestTurnEnd,
   QUICK_REPLY_MS,
@@ -292,6 +293,37 @@ describe("the running turn", () => {
     tool("b1"),
     tool("b2"),
   ];
+
+  test("live work stays after answered questions and the progress replies between commands", () => {
+    const question = (id: string): TranscriptItem => ({ kind: "question", id, text: id, answer: "Yes" });
+    const items = [
+      user("u"),
+      tool("a"),
+      tool("b"),
+      question("q1"),
+      reply("progress"),
+      question("q2"),
+      tool("check"),
+      reply("plan"),
+      tool("next", "in_progress"),
+      reply("streaming"),
+    ];
+    const shown = new Set<string>();
+    const rows = groupTools(foldTurns(items, true, shown), shown, true);
+    const start = liveActivityStart(rows, 1);
+    expect(compactLiveSteps(rows, start).map((step) => step.id)).toEqual(["next"]);
+    expect(rows.slice(0, start).map((row) => row.key)).toEqual([
+      "u",
+      "tools-a",
+      "q1",
+      "progress",
+      "q2",
+      "check",
+      "plan",
+    ]);
+    expect(rows[start]?.key).toBe("streaming");
+    expect(liveActivityStart([...rows, { key: "new", item: user("new") }], 0)).toBe(0);
+  });
 
   test("failed calls and automatic approvals stay inspectable inside live activity", () => {
     const rows = groupTools(
