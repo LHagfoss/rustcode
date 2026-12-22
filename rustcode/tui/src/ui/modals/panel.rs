@@ -18,6 +18,7 @@ use crate::ui::categorical::{self, CATEGORY_COUNT};
 use crate::ui::highlight::highlight_code_line;
 
 /// How strongly a panel value should stand out.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PanelEmphasis {
     /// Plain value in the panel's base style.
@@ -28,7 +29,6 @@ pub enum PanelEmphasis {
     /// Bold value in the theme tip color, marking an over-threshold category.
     OverThreshold,
     /// Inline code rendered through the highlight path.
-    #[cfg(test)]
     Code,
 }
 
@@ -96,7 +96,6 @@ pub fn panel_value_spans(value: &str, emphasis: PanelEmphasis, base: Style) -> V
                 .fg(COLOR_TIP())
                 .add_modifier(Modifier::BOLD),
         )],
-        #[cfg(test)]
         PanelEmphasis::Code => code_spans(value),
         PanelEmphasis::Normal => inline_markup_spans(value, base),
     }
@@ -189,45 +188,8 @@ fn inline_markup_spans(value: &str, base: Style) -> Vec<Span<'static>> {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn qr_rows_keep_their_cells_and_explicit_colours() {
-        let content = "Scan this code:\n\n\u{2060}    \n\u{2060} ▀▄█\n\u{2060}    \n\naddress  10.0.0.2:17879\n";
-        let lines = render_panel_content(content, 60);
-        let code: Vec<&Line<'_>> = lines
-            .iter()
-            .filter(|line| {
-                line.spans
-                    .iter()
-                    .any(|span| span.style.bg == Some(Color::Indexed(231)))
-            })
-            .collect();
-        let text: Vec<String> = code
-            .iter()
-            .map(|line| {
-                line.spans
-                    .iter()
-                    .map(|span| span.content.as_ref())
-                    .collect()
-            })
-            .collect();
-        // Blank quiet-zone rows survive, nothing is reflowed or trimmed.
-        assert_eq!(text, ["    ", " ▀▄█", "    "]);
-        for line in code {
-            assert_eq!(line.spans[0].style.fg, Some(Color::Indexed(16)));
-            assert_eq!(line.spans[0].style.bg, Some(Color::Indexed(231)));
-        }
-
-        let narrow = render_panel_content(content, 3);
-        let narrow: String = narrow
-            .iter()
-            .flat_map(|line| line.spans.iter().map(|span| span.content.as_ref()))
-            .collect();
-        assert!(narrow.contains("needs 4 columns"), "{narrow}");
-        assert!(!narrow.contains('▀'));
-    }
-
     use super::*;
-    use crate::ui::tests::lock_theme_test;
+    use crate::ui::tests::THEME_TEST_LOCK;
 
     fn plain_text(line: &Line<'_>) -> String {
         line.spans.iter().map(|s| s.content.as_ref()).collect()
@@ -235,7 +197,7 @@ mod tests {
 
     #[test]
     fn panel_line_preserves_label_padding_and_text() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("default");
         let line = panel_line("Model       ", "mock-model", PanelEmphasis::Normal);
         assert_eq!(plain_text(&line), "Model       mock-model");
@@ -245,7 +207,7 @@ mod tests {
 
     #[test]
     fn strong_and_threshold_emphasis_use_theme_colors() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("default");
         let strong = panel_line("L ", "v", PanelEmphasis::Strong);
         assert_eq!(strong.spans[1].style.fg, Some(COLOR_PRIMARY()));
@@ -258,7 +220,7 @@ mod tests {
 
     #[test]
     fn code_values_route_through_highlight_path_with_panel_bg() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("default");
         let line = panel_line("L ", "cargo test", PanelEmphasis::Code);
         assert_eq!(plain_text(&line), "L cargo test");
@@ -271,7 +233,7 @@ mod tests {
 
     #[test]
     fn inline_markup_parses_code_and_strong() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("default");
         let line = panel_line(
             "L ",
@@ -298,7 +260,7 @@ mod tests {
 
     #[test]
     fn unclosed_markers_stay_literal() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("default");
         let line = panel_line("L ", "a ** b `c", PanelEmphasis::Normal);
         assert_eq!(plain_text(&line), "L a ** b `c");
@@ -314,7 +276,7 @@ mod tests {
 
     #[test]
     fn category_colors_come_from_the_theme_ramp() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         for theme in ["default", "light", "nord", "dracula", "tokyo-night", "sky"] {
             crate::ui::theme::set_active_theme(theme);
             assert_eq!(
@@ -336,7 +298,7 @@ mod tests {
     /// directly instead of trusting the row format.
     #[test]
     fn command_panel_rows_keep_the_label_column_aligned() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("default");
         let content = "Keys\n  short         one\n  a-much-longer-label    two\n  mid    three\n";
         let lines = render_panel_content(content, 60);
@@ -369,7 +331,7 @@ mod tests {
     /// indent and the value column are all gone (#1588).
     #[test]
     fn markdown_reflows_the_rows_into_one_paragraph() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("default");
         let content = "  short    one\n  longer-label   two\n  mid    three\n";
         let collapsed = crate::ui::markdown::render_markdown(content, 28, false, false);
@@ -389,8 +351,6 @@ mod tests {
             "a wrapped continuation starts at the panel edge, not the value column: {rows:?}"
         );
 
-        // The same content through the panel renderer keeps one row per source
-        // line, indented, with its value on the shared column.
         let rendered: Vec<String> = render_panel_content(content, 28)
             .iter()
             .map(plain_text)
@@ -404,7 +364,7 @@ mod tests {
 
     #[test]
     fn command_panel_rows_mark_over_threshold_percentages() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("default");
         let lines = render_panel_content("  small    12.5%\n  large   85.5%\n", 60);
 
@@ -440,7 +400,7 @@ mod tests {
     /// `•`; both belong in the same column as everything else (#1588).
     #[test]
     fn colon_labels_and_bullets_are_rows() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("default");
         let content = "• Version:      v0.56.2\n• Repository:   https://example.test/repo\n";
         let rows: Vec<String> = render_panel_content(content, 60)
@@ -461,7 +421,7 @@ mod tests {
 
     #[test]
     fn a_single_double_space_line_stays_prose() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("default");
         let lines = render_panel_content("Nothing to see here.  Move on.\n", 60);
 
@@ -479,7 +439,7 @@ mod tests {
 
     #[test]
     fn markdown_structures_are_left_to_the_markdown_renderer() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("default");
         for line in [
             "# Heading",
@@ -495,8 +455,6 @@ mod tests {
                 "{line:?} is Markdown, not a label/value row"
             );
         }
-        // A one-character label is a row: the shortcuts block names the help key
-        // `?`, and it belongs to the same column as every other shortcut.
         assert!(split_panel_row("  ?                Show help").is_some());
         crate::ui::theme::set_active_theme("default");
     }
@@ -506,7 +464,7 @@ mod tests {
     /// one-character fragments.
     #[test]
     fn a_label_too_wide_for_the_frame_is_truncated() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("default");
         let content = "  short  one\n  a-much-longer-label  two\n";
         let rows: Vec<String> = render_panel_content(content, 20)
@@ -519,7 +477,6 @@ mod tests {
             2,
             "a narrow frame must not fragment rows: {rows:?}"
         );
-        // Cell, not byte: a truncated label ends in a multi-byte ellipsis.
         let column = |row: &str, value: &str| row.chars().count() - value.chars().count();
         assert_eq!(
             column(&rows[1], "two"),
@@ -531,7 +488,7 @@ mod tests {
 
     #[test]
     fn a_wrapped_value_stays_under_the_value_column() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("default");
         let content =
             "  key    a description long enough that it has to wrap somewhere\n  other  short\n";
@@ -567,23 +524,6 @@ const MIN_TABLE_ROWS: usize = 2;
 /// Rows a command panel claims above the composer. Bound to the rows the modal
 /// layer reserves, so a panel never paints over the transcript (#1588).
 pub(in crate::ui) const COMMAND_PANEL_HEIGHT: u16 = 18;
-
-/// Remote pairing needs the entire viewport for its QR code and quiet zone.
-/// Other command output keeps its bounded position above the composer.
-pub(in crate::ui) fn command_panel_area(
-    f: &Frame,
-    state: &RenderSnapshot,
-    input_area: ratatui::layout::Rect,
-) -> ratatui::layout::Rect {
-    if state
-        .command_panel()
-        .is_some_and(|panel| panel.title == "Remote")
-    {
-        f.area()
-    } else {
-        input_anchor_rect(f, input_area, COMMAND_PANEL_HEIGHT)
-    }
-}
 
 /// One `label<gap>value` row recovered from a raw panel line.
 struct PanelRow<'a> {
@@ -649,11 +589,6 @@ fn split_panel_row(line: &str) -> Option<PanelRow<'_>> {
     let separator = panel_column_gap(body)?;
     let label = &body[..separator];
     let value = body[separator..].trim_start();
-    // A multi-character label that ends a sentence is prose that happened to
-    // carry two spaces, not a table row, and must keep its Markdown rendering.
-    // A trailing colon is allowed, because that is how `/about` writes its
-    // labels, and a one-character label stays a row: `?` is how the shortcuts
-    // block names the help key.
     if label.is_empty()
         || value.is_empty()
         || (label.chars().count() > 1 && label.ends_with(['.', ',', ';', '!', '?']))
@@ -685,15 +620,7 @@ pub(in crate::ui) fn render_panel_content(content: &str, width: usize) -> Vec<Li
     let mut lines = Vec::new();
     let mut prose = String::new();
     let mut rows: Vec<PanelRow<'_>> = Vec::new();
-    let mut code: Vec<&str> = Vec::new();
     for line in content.lines() {
-        if let Some(row) = line.strip_prefix(QR_ROW_MARK) {
-            flush_panel_prose(&mut lines, &mut prose, width);
-            flush_panel_rows(&mut lines, &mut rows, width);
-            code.push(row);
-            continue;
-        }
-        flush_qr_rows(&mut lines, &mut code, width);
         match split_panel_row(line) {
             Some(row) => {
                 flush_panel_prose(&mut lines, &mut prose, width);
@@ -708,40 +635,7 @@ pub(in crate::ui) fn render_panel_content(content: &str, width: usize) -> Vec<Li
     }
     flush_panel_prose(&mut lines, &mut prose, width);
     flush_panel_rows(&mut lines, &mut rows, width);
-    flush_qr_rows(&mut lines, &mut code, width);
     lines
-}
-
-/// Prefix of a QR code row in panel text: the zero-width mark the engine's
-/// pairing text puts in front of each row of half blocks.
-const QR_ROW_MARK: char = '\u{2060}';
-
-/// Render a run of QR code rows. A scanner needs dark modules on a light
-/// ground with an intact quiet zone, and no theme guarantees either, so the
-/// rows are painted black on white from the fixed 256-colour cube and are
-/// never wrapped or reflowed. A panel too narrow for the code says so instead
-/// of drawing something that cannot be scanned.
-fn flush_qr_rows(lines: &mut Vec<Line<'static>>, code: &mut Vec<&str>, width: usize) {
-    let Some(columns) = code.iter().map(|row| row.width()).max() else {
-        return;
-    };
-    if columns > width {
-        lines.push(Line::from(Span::styled(
-            format!(
-                "(The QR code needs {columns} columns. Widen the terminal, or pair with the address and code.)"
-            ),
-            Style::default().fg(COLOR_TEXT()),
-        )));
-    } else {
-        let style = Style::default()
-            .fg(Color::Indexed(16))
-            .bg(Color::Indexed(231));
-        lines.extend(
-            code.iter()
-                .map(|row| Line::from(Span::styled((*row).to_owned(), style))),
-        );
-    }
-    code.clear();
 }
 
 fn flush_panel_prose(lines: &mut Vec<Line<'static>>, prose: &mut String, width: usize) {
@@ -760,8 +654,6 @@ fn flush_panel_prose(lines: &mut Vec<Line<'static>>, prose: &mut String, width: 
 
 fn flush_panel_rows(lines: &mut Vec<Line<'static>>, rows: &mut Vec<PanelRow<'_>>, width: usize) {
     if rows.len() < MIN_TABLE_ROWS {
-        // Too short to be a table: hand the line back to Markdown unchanged
-        // rather than inventing a column for it.
         for row in rows.drain(..) {
             lines.extend(crate::ui::markdown::render_markdown(
                 row.raw, width, false, true,
@@ -770,8 +662,6 @@ fn flush_panel_rows(lines: &mut Vec<Line<'static>>, rows: &mut Vec<PanelRow<'_>>
         return;
     }
 
-    // One column for the whole run, measured from the widest label including
-    // its indent, so every value starts on the same cell.
     let column = rows
         .iter()
         .map(|row| row.indent.width() + row.label.width())
@@ -779,8 +669,6 @@ fn flush_panel_rows(lines: &mut Vec<Line<'static>>, rows: &mut Vec<PanelRow<'_>>
         .unwrap_or(0)
         .min(MAX_LABEL_WIDTH)
         + PANEL_COLUMN_GAP;
-    // A label column may claim at most half the frame. Past that the value has
-    // no room left, and the wrap breaks the row into one-character fragments.
     let column = column.min((width / 2).max(1));
     let continuation = Span::styled(" ".repeat(column), Style::default().fg(COLOR_TEXT()));
     for row in rows.drain(..) {
@@ -789,8 +677,6 @@ fn flush_panel_rows(lines: &mut Vec<Line<'static>>, rows: &mut Vec<PanelRow<'_>>
             row.value,
             panel_value_emphasis(row.value),
         );
-        // A value wider than the frame wraps under the value column instead of
-        // back at the panel edge, so a long description stays readable.
         crate::ui::markdown::push_wrapped_with_continuation(
             lines,
             line.spans,
@@ -834,17 +720,7 @@ fn percentage_prefix(value: &str) -> Option<f64> {
         .ok()
 }
 
-/// Last full viewport of a panel, including its wrapped rows.
-pub(super) fn panel_scroll_limit(content_rows: usize, body: ratatui::layout::Rect) -> u16 {
-    if body.width == 0 || body.height == 0 {
-        return 0;
-    }
-    content_rows
-        .saturating_sub(usize::from(body.height))
-        .min(usize::from(u16::MAX)) as u16
-}
-
-/// Scrollable command output, with a full-height surface for remote pairing.
+/// Scrollable command output uses the same bounded surface as the other panels.
 ///
 /// The panel is an output surface, not a picker: it has no rows to activate, so
 /// it carries no selection marker and no selection state, and the footer below
@@ -857,7 +733,7 @@ pub(in crate::ui) fn render_command_panel(
     let Some(panel) = state.command_panel() else {
         return;
     };
-    let area = command_panel_area(f, state, input_area);
+    let area = input_anchor_rect(f, input_area, COMMAND_PANEL_HEIGHT);
     let inner = render_padded_panel(f, area).inner(Margin {
         vertical: 0,
         horizontal: 2,
@@ -879,18 +755,11 @@ pub(in crate::ui) fn render_command_panel(
         chunks[0],
     );
     let mut lines = render_panel_content(&panel.content, inner.width as usize);
-    // Use the panel as the fallback; QR spans keep their explicit white ground.
-    let background = Style::default().bg(COLOR_PANEL());
-    for line in &mut lines {
-        line.style = background.patch(line.style);
-        for span in &mut line.spans {
-            span.style = background.patch(span.style);
-        }
-    }
-    let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
-    let max_scroll_row = panel_scroll_limit(paragraph.line_count(chunks[2].width), chunks[2]);
+    paint_panel_line_backgrounds(&mut lines, COLOR_PANEL());
     f.render_widget(
-        paragraph.scroll((state.modal_scroll_row().min(max_scroll_row), 0)),
+        Paragraph::new(lines)
+            .wrap(Wrap { trim: false })
+            .scroll((state.modal_scroll_row(), 0)),
         chunks[2],
     );
     f.render_widget(

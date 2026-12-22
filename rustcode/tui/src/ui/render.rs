@@ -15,7 +15,6 @@ pub(super) fn render_live_conversation(
         f.render_widget(paragraph, area);
         return;
     }
-    // Retain the selected snapshot's visual row layout across terminal resize.
     let source_area = ratatui::layout::Rect::new(0, 0, layout_width, area.height);
     let mut source = ratatui::buffer::Buffer::empty(source_area);
     ratatui::widgets::Widget::render(paragraph, source_area, &mut source);
@@ -44,12 +43,7 @@ pub fn render(f: &mut Frame, view: &RenderState) -> (u16, ratatui::layout::Rect)
     render_with_transcript_snapshot(f, &snapshot, &mut transcript)
 }
 
-// Memoized wrap measurement for the visible viewport.
 //
-// `lines` is already viewport-bounded, but `Paragraph::new(line.clone())`
-// per line per frame still allocates. Hash the contents (no allocation) and
-// reuse the last counts when width + hash match; the height is the sum so no
-// second full `lines.clone()` is needed (#1582).
 thread_local! {
     static WRAP_CACHE: std::cell::RefCell<Option<(u16, u64, Vec<usize>, u16)>> =
         const { std::cell::RefCell::new(None) };
@@ -113,8 +107,6 @@ pub(super) fn activity_spacing(
     if !activity_visible {
         return (0, 0);
     }
-    // Reserve 2 rows for gaps plus a minimal chat window; drop gaps first on
-    // short terminals so content is not clipped.
     if terminal_height.saturating_sub(reserved_height) >= min_chat_height.saturating_add(2) {
         (1, 1)
     } else {
@@ -151,19 +143,16 @@ fn render_transcript_status_row(
         return;
     }
     transcript.follow_control.clear();
-    // The stored set records flips from the verbosity's default, so an empty
-    // set is the default view at every level (edits open at `edits`): it has
-    // nothing to report and is answered without the candidate walk.
     if state.expanded_thoughts().is_empty() {
         return;
     }
-    let (expanded, collapsible) = transcript.expand_progress(state, f.area().width);
+    let (expanded, collapsible) = super::tool_transcript::expand_progress(state, f.area().width);
     if collapsible == 0 {
         return;
     }
     f.render_widget(
         Paragraph::new(format!(
-            "{expanded}/{collapsible} expanded · ctrl+o all · ctrl+d edits · ctrl+shift+o step"
+            "{expanded}/{collapsible} expanded · ctrl+o all · ctrl+shift+o step"
         ))
         .style(Style::default().fg(COLOR_MUTED()).bg(COLOR_PANEL())),
         gap,
@@ -193,9 +182,6 @@ pub(crate) fn desired_height_snapshot(
     _width: u16,
     terminal_height: u16,
 ) -> u16 {
-    // Keep the composer anchored to the terminal bottom. The mutable viewport
-    // owns the screen while the transcript still commits finalized rows to
-    // scrollback above it.
     terminal_height.max(1)
 }
 
@@ -219,72 +205,22 @@ pub(crate) fn render_with_transcript_snapshot(
     transcript: &mut TranscriptState,
 ) -> (u16, ratatui::layout::Rect) {
     theme::set_active_theme(&state.config().theme);
-    // Like the theme, the wheel step follows the config every frame, so a
-    // change from `/scroll-speed` applies without a restart.
-    super::set_wheel_scroll_lines(state.config().scroll_lines);
-    transcript.task_log_max_scroll_row = 0;
 
-    if state
-        .command_panel()
-        .is_some_and(|panel| panel.title == "Remote")
-    {
-        let area = f.area();
-        render_command_panel(f, state, area);
-        transcript.settle_indicator(None, false);
-        transcript.follow_control.clear();
-        transcript.tasks_chip = None;
-        transcript.tasks_chip_hovered = false;
-        transcript.posture_chip = None;
-        transcript.posture_chip_hovered = false;
-        transcript.set_tool_rows(ratatui::layout::Rect::default(), Vec::new());
-        transcript.set_message_rows(ratatui::layout::Rect::default(), Vec::new());
-        transcript.set_viz_rows(ratatui::layout::Rect::default(), Vec::new());
-        transcript.set_panel_targets(f.buffer(), area, false);
-        transcript.refresh_hover();
-        refresh_panel_selection(f, state, transcript, area);
-        return (
-            0,
-            ratatui::layout::Rect::new(area.x, area.bottom(), area.width, 0),
-        );
-    }
-
-    // The engine resolves which completion applies (command, argument or
-    // `@` file) and whether it was dismissed; a panel hides all of them.
-    let popup = if state.modal_open() {
-        rustcode::controller::CompletionPopup::None
+    let completion_dismissed =
+        state.dismissed_completion() == state.completion_identity().as_deref();
+    let filtered_cmds: Vec<&CommandInfo> = if completion_dismissed || state.modal_open() {
+        Vec::new()
     } else {
-        state.completion_popup()
-    };
-    let slash_rows: Vec<(&str, &str)> = match &popup {
-        rustcode::controller::CompletionPopup::Commands(commands) => commands
-            .iter()
-            .map(|command| (command.name, command.desc))
-            .collect(),
-        rustcode::controller::CompletionPopup::Arguments { values, .. } => values
-            .iter()
-            .map(|value| (value.value.as_str(), value.desc.as_str()))
-            .collect(),
-        _ => Vec::new(),
-    };
-    // Matched characters are marked against what was typed for the rows shown:
-    // the argument while values are offered, the whole draft for commands.
-    let input_buffer = state.input_buffer();
-    let slash_search = match &popup {
-        rustcode::controller::CompletionPopup::Arguments { query, .. } => query.as_str(),
-        _ => input_buffer,
+        terminal_agent::controller::filtered_commands(&state.input_buffer())
     };
 
     let inner_width = f.area().width.max(1);
     let chat_width = f.area().width.max(1);
-    // The composer is a compact band: one pad row above and below the text.
-    let composer_chrome = COMPOSER_CHROME_ROWS;
     let raw_input_lines = input_line_count(state, inner_width as usize);
     let approval_active =
         *state.status() == AppStatus::AwaitingToolConfirmation && !state.user_overlay_open();
     let question_active =
         *state.status() == AppStatus::AwaitingQuestion && !state.user_overlay_open();
-    // Keep a lone prior answer visible above the question. With a longer
-    // transcript, overlay the question so the visible chat does not reflow.
     let question_in_bottom_pane = question_active && state.history().len() <= 1;
     let provisional_input_height = if approval_active {
         tool_confirmation_height(state, f.area().height.saturating_sub(2))
@@ -293,53 +229,47 @@ pub(crate) fn render_with_transcript_snapshot(
     } else if question_active {
         3
     } else {
-        raw_input_lines + composer_chrome
+        raw_input_lines + 2
     };
     let queue_block_height = queue_preview_height(state, inner_width as usize);
 
-    let at_files = match &popup {
-        rustcode::controller::CompletionPopup::Files { query } => {
-            rustcode::controller::list_project_file_paths(query)
-        }
-        _ => Vec::new(),
+    let (_, at_query) =
+        rustcode_core::input::get_at_word_query(&state.input_buffer(), state.cursor_position())
+            .unwrap_or((0, String::new()));
+    let at_files = if !completion_dismissed
+        && !state.modal_open()
+        && (!at_query.is_empty()
+            || state.input_buffer()
+                [..safe_byte_index(&state.input_buffer(), state.cursor_position())]
+                .ends_with('@'))
+    {
+        terminal_agent::controller::list_project_file_paths(&at_query)
+    } else {
+        Vec::new()
     };
     let popup_rows = if approval_active || question_active {
         0
-    } else if !slash_rows.is_empty() {
-        (slash_rows.len() as u16).min(MAX_POPUP_ROWS)
+    } else if !filtered_cmds.is_empty() {
+        (filtered_cmds.len() as u16).min(MAX_POPUP_ROWS)
     } else if !at_files.is_empty() {
         (at_files.len() as u16).min(8)
     } else {
         0
     };
-    let popup_hint = if !slash_rows.is_empty() || !at_files.is_empty() {
-        Some(completion_footer_hint_clauses(!slash_rows.is_empty()))
+    let popup_hint = if !filtered_cmds.is_empty() || !at_files.is_empty() {
+        Some(completion_footer_hint_clauses(!filtered_cmds.is_empty()))
     } else {
         None
     };
     let footer_visible = composer_footer_visible(state);
-    // Reserve the footer row even while a completion popup replaces its text so
-    // the composer does not jump when the popup opens or closes.
     let footer_height = 1;
     let (top_padding, _) = live_surface_padding(state);
-    // Background tasks are counted in the footer and listed by `/tasks`; the
-    // rows above the composer stay empty.
     let mut activity_lines: Vec<Line<'static>> = Vec::new();
-    // Reserve a stable row above the composer for return-to-latest. Panels,
-    // confirmations, questions, and completions suppress the control there.
     let control_row_suppressed =
         state.modal_open() || approval_active || question_active || popup_rows > 0;
-    // Keep viewport geometry stable as the reader scrolls; conditionally
-    // adding this row after a wheel/drag event would shift selection anchors.
     let control_row_height = 1;
-    // The stable control slot takes over the old one-row bottom pad. Keeping
-    // its height fixed, even when a panel hides the control, preserves both
-    // the transcript viewport and the composer's bottom anchor.
     let bottom_padding = 0;
     let vertical_padding = top_padding.saturating_add(bottom_padding);
-    // Decide on optional breathing room around live activity (#1494). Gaps are
-    // dropped first on short terminals so chat/input are never clipped for
-    // spacing, and never added when activity is absent.
     let reserved_without_gaps = vertical_padding
         .saturating_add(queue_block_height)
         .saturating_add(provisional_input_height)
@@ -367,7 +297,6 @@ pub(crate) fn render_with_transcript_snapshot(
     if activity_lines.len() > activity_height as usize {
         activity_lines.drain(..activity_lines.len() - activity_height as usize);
     }
-    // Reserve completion rows above the composer so input stays anchored.
     let popup_height = popup_rows.min(
         f.area()
             .height
@@ -393,9 +322,9 @@ pub(crate) fn render_with_transcript_snapshot(
             .saturating_sub(activity_gaps)
             .saturating_sub(footer_height)
             .saturating_sub(popup_height)
-            .saturating_sub(composer_chrome)
+            .saturating_sub(2)
             .max(1);
-        raw_input_lines.min(max_input_lines) + composer_chrome
+        raw_input_lines.min(max_input_lines) + 2
     };
 
     let max_chat_height = f
@@ -409,9 +338,6 @@ pub(crate) fn render_with_transcript_snapshot(
         .saturating_sub(activity_gaps)
         .saturating_sub(footer_height)
         .saturating_sub(popup_height);
-    // Slash-command modals render as a bounded panel above the composer.
-    // Reserve their rows so the transcript keeps the space above the panel
-    // instead of being painted over.
     let modal_height = open_modal_max_height(state).min(max_chat_height);
     let chat_surface_height = max_chat_height.saturating_sub(modal_height);
     let indicator = transcript.settle_indicator(
@@ -421,8 +347,6 @@ pub(crate) fn render_with_transcript_snapshot(
             AppStatus::AwaitingToolConfirmation | AppStatus::AwaitingQuestion
         ),
     );
-    // Own the gap and indicator rows so even a full transcript keeps activity
-    // visible. Leave at least one transcript row on short terminals.
     let indicator_height = if indicator.is_some() {
         2.min(chat_surface_height.saturating_sub(1))
     } else {
@@ -440,10 +364,6 @@ pub(crate) fn render_with_transcript_snapshot(
         chat_height,
         transcript,
     );
-    // Wrap measurement is memoized by width + content hash: repeated frames
-    // with the same viewport reuse counts without cloning Lines per line.
-    // The content height is the sum of the same counts (no second full
-    // `lines.clone()`) (#1582).
     let (wrapped_counts, conversation_content_height) = cached_wrap_counts(&lines, layout_width);
     let tool_rows = transcript.tool_line_flags.take().map(|flags| {
         flags
@@ -451,30 +371,6 @@ pub(crate) fn render_with_transcript_snapshot(
             .zip(wrapped_counts.iter())
             .flat_map(|(&block, &count)| std::iter::repeat_n(block, count.max(1)))
             .take(chat_height as usize)
-            .collect::<Vec<_>>()
-    });
-    let message_rows = transcript.message_line_flags.take().map(|flags| {
-        flags
-            .iter()
-            .zip(wrapped_counts.iter())
-            .flat_map(|(&message, &count)| std::iter::repeat_n(message, count.max(1)))
-            .take(chat_height as usize)
-            .collect::<Vec<_>>()
-    });
-    // A widget target sits on the first painted row of its line.
-    let viz_rows = transcript.viz_line_flags.take().map(|flags| {
-        let mut first_rows = Vec::with_capacity(wrapped_counts.len());
-        let mut row = 0usize;
-        for count in &wrapped_counts {
-            first_rows.push(row);
-            row += (*count).max(1);
-        }
-        flags
-            .into_iter()
-            .filter_map(|(line, columns, target)| {
-                let row = u16::try_from(*first_rows.get(line)?).ok()?;
-                (row < chat_height).then_some((row, columns, target))
-            })
             .collect::<Vec<_>>()
     });
     let soft_wrap_before: Vec<bool> = wrapped_counts
@@ -511,9 +407,6 @@ pub(crate) fn render_with_transcript_snapshot(
     );
     render_live_conversation(f, chunks[0], lines, layout_width);
 
-    // The indicator owns the last reserved row of the chat surface, directly
-    // above the composer, so it never moves as the transcript scrolls or
-    // grows (#1849).
     if let Some(indicator) = indicator
         && indicator_height > 0
     {
@@ -524,14 +417,8 @@ pub(crate) fn render_with_transcript_snapshot(
         );
     }
 
-    // The composer indexes these as [chat, queue, popup, input, footer]; the
-    // activity stays above the queue, panels and completions. Panels claim
-    // the rows directly above input, exactly where their anchor paints.
     let composer_chunks = [chunks[0], chunks[4], chunks[7], chunks[8], chunks[9]];
     render_queue_line(f, &composer_chunks, state);
-    // Optional breathing room around live activity (#1494). Gaps are empty
-    // background rows; they are omitted when activity is absent or the
-    // terminal is too short.
     if activity_gap_top > 0 {
         f.render_widget(
             Paragraph::new("").style(Style::default().bg(COLOR_BG())),
@@ -587,45 +474,20 @@ pub(crate) fn render_with_transcript_snapshot(
         Composer::default().render(f, &composer_chunks, state)
     };
     if footer_visible {
-        // A live selection is the modal gesture, so the footer names the copy
-        // key for as long as it lasts and drops it the moment the selection is
-        // cleared (#1542). Both gestures pin the painted viewport, so the
-        // content-drift clear in `refresh_view` below cannot fire while a
-        // selection is live: reading the range here is already its answer.
         let tasks_hovered = transcript.tasks_chip_hovered;
-        let targets = render_composer_footer(
+        transcript.tasks_chip = render_composer_footer(
             f,
             chunks[9],
             state,
             popup_hint,
-            transcript.selection.has_selection()
-                || transcript.panel_selection.has_selection()
-                || state.composer_selection_range().is_some(),
+            transcript.selection.has_selection() || transcript.panel_selection.has_selection(),
             tasks_hovered,
         );
-        transcript.tasks_chip = targets.tasks_chip;
-        // The posture cycles ask -> auto-approve -> plan on a click.
-        transcript.posture_chip = targets.posture_chip;
-        if let Some(chip) = transcript.posture_chip
-            && transcript.posture_chip_hovered
-        {
-            f.buffer_mut()
-                .set_style(chip, Style::default().bg(COLOR_HOVER_BG()));
-        }
     } else {
         transcript.tasks_chip = None;
-        transcript.posture_chip = None;
     }
 
-    if !slash_rows.is_empty() || !at_files.is_empty() {
-        // The popup is a band as wide as the composer below it, with its rows
-        // aligned to the input text (#2275).
-        let band =
-            ratatui::layout::Rect::new(chunks[8].x, chunks[7].y, chunks[8].width, chunks[7].height);
-        f.render_widget(
-            ratatui::widgets::Block::default().style(Style::default().bg(COLOR_PANEL())),
-            band,
-        );
+    if !filtered_cmds.is_empty() {
         let input_inner = chunks[8].inner(input_margin);
         let popup_area = ratatui::layout::Rect::new(
             input_inner.x,
@@ -633,11 +495,16 @@ pub(crate) fn render_with_transcript_snapshot(
             input_inner.width,
             chunks[7].height,
         );
-        if !slash_rows.is_empty() {
-            render_popup_rows(f, state, &slash_rows, slash_search, popup_area);
-        } else {
-            render_at_popup_menu(f, state, &at_files, popup_area);
-        }
+        render_popup_menu(f, state, &filtered_cmds, popup_area);
+    } else if !at_files.is_empty() {
+        let input_inner = chunks[8].inner(input_margin);
+        let popup_area = ratatui::layout::Rect::new(
+            input_inner.x,
+            chunks[7].y,
+            input_inner.width,
+            chunks[7].height,
+        );
+        render_at_popup_menu(f, state, &at_files, popup_area);
     }
 
     let input_box_area = question_area.unwrap_or(chunks[8]);
@@ -664,7 +531,7 @@ pub(crate) fn render_with_transcript_snapshot(
         }
 
         if state.tasks_panel().is_some() {
-            transcript.task_log_max_scroll_row = render_tasks_panel_modal(f, state, input_box_area);
+            render_tasks_panel_modal(f, state, input_box_area);
         }
 
         if state.command_panel().is_some() {
@@ -694,32 +561,24 @@ pub(crate) fn render_with_transcript_snapshot(
             render_mcp_config_modal(f, state, input_box_area);
         }
 
-        if state.skills_panel().is_some() {
-            render_skills_panel_modal(f, state, input_box_area);
-        }
-
-        if state.settings_picker() == Some(rustcode::controller::SettingsPicker::Verbosity) {
+        if state.settings_picker() == Some(terminal_agent::controller::SettingsPicker::Verbosity) {
             render_verbosity_picker_modal(f, state, input_box_area);
         }
 
-        if state.settings_picker() == Some(rustcode::controller::SettingsPicker::Thinking) {
+        if state.settings_picker() == Some(terminal_agent::controller::SettingsPicker::Thinking) {
             render_thinking_picker_modal(f, state, input_box_area);
         }
 
-        if state.settings_picker() == Some(rustcode::controller::SettingsPicker::Effort) {
+        if state.settings_picker() == Some(terminal_agent::controller::SettingsPicker::Effort) {
             render_effort_picker_modal(f, state, input_box_area);
         }
 
-        if state.settings_picker() == Some(rustcode::controller::SettingsPicker::Protocol) {
+        if state.settings_picker() == Some(terminal_agent::controller::SettingsPicker::Protocol) {
             render_protocol_picker_modal(f, state, input_box_area);
         }
 
-        if state.settings_picker() == Some(rustcode::controller::SettingsPicker::Yolo) {
+        if state.settings_picker() == Some(terminal_agent::controller::SettingsPicker::Yolo) {
             render_yolo_picker_modal(f, state, input_box_area);
-        }
-
-        if state.settings_picker() == Some(rustcode::controller::SettingsPicker::ScrollSpeed) {
-            render_scroll_speed_picker_modal(f, state, input_box_area);
         }
     });
 
@@ -730,13 +589,7 @@ pub(crate) fn render_with_transcript_snapshot(
         || state.show_subagent_picker()
         || state.tasks_panel().is_some()
         || state.settings_picker().is_some();
-    // The completion menu is a list like any picker, painted in its own
-    // rows; a panel hides it, so only one of the two is ever on screen.
-    if slash_rows.is_empty() && at_files.is_empty() {
-        transcript.set_panel_targets(f.buffer(), chunks[6], list_panel);
-    } else {
-        transcript.set_panel_targets(f.buffer(), chunks[7], true);
-    }
+    transcript.set_panel_targets(f.buffer(), chunks[6], list_panel);
 
     render_transcript_status_row(
         f,
@@ -758,33 +611,9 @@ pub(crate) fn render_with_transcript_snapshot(
     if let Some(rows) = tool_rows {
         transcript.set_tool_rows(selection_area, rows);
     }
-    if let Some(rows) = message_rows {
-        transcript.set_message_rows(selection_area, rows);
-    }
-    if let Some(rows) = viz_rows {
-        transcript.set_viz_rows(selection_area, rows);
-    }
     transcript.refresh_hover();
-    transcript.highlight_hovered_message(f.buffer_mut(), |index| {
-        state
-            .history()
-            .get(index)
-            .is_some_and(|message| message.role != "assistant")
-    });
     transcript.highlight_hovered_target(f.buffer_mut());
-    transcript.highlight_hovered_viz(f.buffer_mut());
-    transcript.highlight_hovered_tool_block(f.buffer_mut(), |(first, end)| {
-        !state
-            .history()
-            .iter()
-            .skip(first)
-            .take(end - first)
-            .any(|message| {
-                message.tool_result.as_ref().is_some_and(|result| {
-                    rustcode_core::activity::is_editing_tool(&result.tool_name)
-                })
-            })
-    });
+    transcript.highlight_hovered_tool_block(f.buffer_mut());
     transcript.selection.refresh_view(
         selection_area,
         f.buffer(),
@@ -793,31 +622,19 @@ pub(crate) fn render_with_transcript_snapshot(
     );
     transcript.selection.highlight(f.buffer_mut());
 
-    refresh_panel_selection(f, state, transcript, input_box_area);
-
-    (conversation_content_height, input_box_area)
-}
-
-fn refresh_panel_selection(
-    f: &mut Frame,
-    state: &RenderSnapshot,
-    transcript: &mut TranscriptState,
-    input_area: ratatui::layout::Rect,
-) {
-    let panel_selection = panel_selection_surface(f, state, input_area);
-    transcript.panel_selection_area = panel_selection.as_ref().map(|(area, _, _)| *area);
+    let panel_selection = panel_selection_surface(f, state, input_box_area);
+    transcript.panel_selection_area = panel_selection.as_ref().map(|(area, _)| *area);
     transcript.panel_selection_scrollable = state.command_panel().is_some();
-    transcript.panel_max_scroll_row = panel_selection.as_ref().map_or(0, |(_, _, limit)| *limit);
-    if let Some((area, soft_wrap_before, _)) = panel_selection {
+    if let Some((area, soft_wrap_before)) = panel_selection {
         transcript
             .panel_selection
             .refresh_view(area, f.buffer(), &soft_wrap_before, 0);
         transcript.panel_selection.highlight(f.buffer_mut());
     } else {
-        // Closing the panel must not leave its selection available over the
-        // conversation on the next frame.
         transcript.panel_selection.clear();
     }
+
+    (conversation_content_height, input_box_area)
 }
 
 /// Test-only frame entry point that keeps a caller-owned transcript.

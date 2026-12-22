@@ -34,12 +34,14 @@ still works under its old top-level name (`rc mcp list` is
 | Command | What it does | Changes |
 | --- | --- | --- |
 | `rustcode` | The terminal app (`--resume`, `--continue`, `-p` for one prompt) | Threads |
-| `rustcode init` | Create a project `.rustcode/config.toml` from the global defaults | Project config |
+| `rustcode init` | Create a project `.rustcode-cli/config.toml` from the global defaults | Project config |
+| `rustcode auth login`, `status`, `refresh`, `logout` | [Connect ChatGPT](../rustcode/tui/README.md) and manage accounts | Terminal credentials and profiles |
+| `rustcode auth add`, `use`, `remove` | Manage OpenAI-compatible profiles | Terminal config |
 | `rustcode acp` | Run as an ACP server over stdio (what an editor starts) | — |
 | `rc up` | Make this computer pairable in one step: background server from login, remote access on, a connect code | Service, remote access |
 | `rc status [--json]` | Current thread, workspace, git branch, orchestrator bridge and server status | — |
 | `rc feedback <msg> [--category] \| list` | Record or list local agent and UX friction notes in `feedback.jsonl` | `feedback.jsonl` |
-| `rustcode doctor` | Check config, binaries, harnesses (install, version, sign-in, named accounts) and skills | Creates missing folders with `--fix` |
+| `rustcode doctor` | Check terminal config, binaries, provider keys and skills | Creates missing folders with `--fix` |
 | `rustcode bench` | Inspect or compare structured turn telemetry | — |
 | `rc export [<id>]` | Export a thread as a zip (same as `threads export`) | A zip file |
 | `rustcode discord` | Discord Rich Presence setup and status | Config |
@@ -48,10 +50,10 @@ still works under its old top-level name (`rc mcp list` is
 
 | Command | What it does | Changes |
 | --- | --- | --- |
+| `rc serve` | Serve sessions over TCP for remote frontends (experimental) | — |
 | `rc server run\|connect` | Run the server, or relay stdio to it (starting it) | — |
 | `rc server install\|uninstall\|restart` | Manage the background service | Service (**asks** on restart) |
 | `rc server status\|logs\|link-path\|update-cli` | Read the server's state, log, CLI link and update | `update-cli` replaces the CLI |
-| `rustcode serve` | Serve sessions over TCP for remote frontends (experimental) | — |
 | `rc daemon start\|run\|stop\|status\|logs` | The scheduler daemon | Daemon process |
 | `rc autopilots add\|list\|show\|edit\|pause\|resume\|run\|stop\|history\|delete` | Autopilots in the scheduler daemon (aliases: `autopilot`, `loops`, `loop`, `jobs`, `job`, `cron`) | Autopilots |
 | `rc remote …` | The remote gateway: pairing, devices, status | Pairings |

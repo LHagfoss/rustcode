@@ -14,14 +14,16 @@ check() {
     printf 'ok - %s\n' "$1"
 }
 
-check 'harness only' 'rustcode/tui/src/ui.rs' '-p rustcode-harness '
+check 'harness only' 'rustcode/tui/src/ui.rs' '-p rustcode-harness -p terminal-* '
 check 'CLI only' 'rustcode/cli/src/main.rs' '-p rustcode-cli '
-check 'engine only' 'rustcode/engine/src/lib.rs' '-p rustcode -p rustcode-cli -p rustcode-harness '
-check 'remote protocol contract' 'docs/remote-protocol/v1/frame.schema.json' '-p rustcode -p rustcode-cli -p rustcode-harness -p rustcode-client '
-check 'remote protocol prose' 'docs/remote-protocol/README.md' '-p rustcode -p rustcode-cli -p rustcode-harness -p rustcode-client '
-check 'remote gateway change runs the client contract' 'rustcode/engine/src/remote_gateway/handshake.rs' '-p rustcode -p rustcode-cli -p rustcode-harness -p rustcode-client '
+check 'terminal agent' 'rustcode/tui/agent/acp.rs' '-p rustcode-harness -p terminal-* '
+check 'private library' 'rustcode/tui/core/rustcode-session/src/lib.rs' '-p rustcode-harness -p terminal-* '
+check 'engine only' 'rustcode/engine/src/lib.rs' '-p rustcode -p rustcode-cli '
+check 'remote protocol contract' 'docs/remote-protocol/v1/frame.schema.json' '-p rustcode -p rustcode-cli -p rustcode-client '
+check 'remote protocol prose' 'docs/remote-protocol/README.md' '-p rustcode -p rustcode-cli -p rustcode-client '
+check 'remote gateway change runs the client contract' 'rustcode/engine/src/remote_gateway/handshake.rs' '-p rustcode -p rustcode-cli -p rustcode-client '
 check 'machine client only' 'rustcode/client/src/lib.rs' '-p rustcode-cli -p rustcode-client '
-check 'machine client and harness' $'rustcode/client/tests/gateway_round_trip.rs\nrustcode/tui/src/ui.rs' '-p rustcode-cli -p rustcode-harness -p rustcode-client '
+check 'machine client and harness' $'rustcode/client/tests/gateway_round_trip.rs\nrustcode/tui/src/ui.rs' '-p rustcode-cli -p rustcode-harness -p terminal-* -p rustcode-client '
 check 'core covers dependents' 'rustcode/core/rustcode-tools/src/lib.rs' '--workspace'
 check 'desktop app only' 'apps/desktop/src/main.tsx' ''
 check 'workflow only' '.github/workflows/ci.yml' ''

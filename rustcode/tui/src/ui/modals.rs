@@ -19,8 +19,8 @@ use ratatui::{
     widgets::{Block, Borders, Clear, Paragraph, Wrap},
 };
 #[cfg(test)]
-use rustcode::controller::RenderState;
-use rustcode::controller::{ApprovalDecision, PendingQuestion, QuestionAnswer};
+use terminal_agent::controller::RenderState;
+use terminal_agent::controller::{ApprovalDecision, PendingQuestion, QuestionAnswer};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 mod advanced_settings;
@@ -49,8 +49,7 @@ pub(in crate::ui) use context::{
 pub use navigation::{PALETTE_ITEMS, PaletteItem};
 pub(in crate::ui) use navigation::{
     render_command_picker_modal, render_history_picker_modal, render_mcp_config_modal,
-    render_model_picker_modal, render_skills_panel_modal, render_subagent_picker_modal,
-    tool_confirmation_height,
+    render_model_picker_modal, render_subagent_picker_modal, tool_confirmation_height,
 };
 #[cfg(test)]
 pub(super) use panel::COMMAND_PANEL_HEIGHT;
@@ -61,9 +60,7 @@ pub(in crate::ui) use panel::{
     panel_value_spans, render_command_panel,
 };
 pub(in crate::ui) use question::render_question_modal;
-pub(in crate::ui) use settings::{
-    render_scroll_speed_picker_modal, render_verbosity_picker_modal, render_yolo_picker_modal,
-};
+pub(in crate::ui) use settings::{render_verbosity_picker_modal, render_yolo_picker_modal};
 pub(in crate::ui) use tasks::render_tasks_panel_modal;
 
 pub(crate) fn approval_event_for_key(
@@ -123,31 +120,12 @@ pub(crate) fn question_cancel_event() -> AppEvent {
     AppEvent::AnswerQuestion(QuestionAnswer::Cancelled)
 }
 
-#[cfg(test)]
 pub(super) fn render_popup_menu(
     f: &mut Frame,
     state: &RenderSnapshot,
     filtered_cmds: &[&CommandInfo],
     area: ratatui::layout::Rect,
 ) {
-    let rows: Vec<(&str, &str)> = filtered_cmds
-        .iter()
-        .map(|command| (command.name, command.desc))
-        .collect();
-    render_popup_rows(f, state, &rows, &state.input_buffer(), area);
-}
-
-/// Paint the slash completion menu: one `(name, description)` row per command
-/// or argument value, with the characters matching `search` marked.
-pub(super) fn render_popup_rows(
-    f: &mut Frame,
-    state: &RenderSnapshot,
-    rows: &[(&str, &str)],
-    search: &str,
-    area: ratatui::layout::Rect,
-) {
-    // Scroll the menu while keeping the selected command in the space above
-    // the composer. A zero-height area never paints over the input.
     let max_rows = area.height as usize;
     if max_rows == 0 || area.width == 0 {
         return;
@@ -161,27 +139,24 @@ pub(super) fn render_popup_rows(
 
     f.render_widget(Clear, area);
     let mut popup_lines = Vec::new();
-    let name_width = rows
+    let name_width = filtered_cmds
         .iter()
-        .map(|(name, _)| name.width())
+        .map(|command| command.name.width())
         .max()
         .unwrap_or(0)
         .min(picker_column_budget(area.width as usize, 0));
-    for (idx, (row_name, row_desc)) in rows.iter().enumerate().skip(offset).take(max_rows) {
+    let search = state.input_buffer();
+    for (idx, cmd) in filtered_cmds.iter().enumerate().skip(offset).take(max_rows) {
         let is_selected = state
             .active_suggestion_index()
             .map(|i| i == idx)
             .unwrap_or(false);
 
-        // The command and description share a row, with the whole selected row
-        // highlighted like Codex's completion menu. The gap between the two
-        // columns is the shared picker gap, so this menu measures its rows with
-        // the same rule as the inline pickers (#1528).
         let marker = if is_selected { "› " } else { "  " };
-        let name = format!("{:<name_width$}", truncate_to_width(row_name, name_width));
+        let name = format!("{:<name_width$}", truncate_to_width(cmd.name, name_width));
         let description_width = (area.width as usize)
             .saturating_sub(PICKER_MARKER_WIDTH + name_width + PICKER_COLUMN_GAP);
-        let desc_text = truncate_to_width(row_desc, description_width);
+        let desc_text = truncate_to_width(cmd.desc, description_width);
         let padding_len = description_width.saturating_sub(desc_text.width());
         let background = if is_selected {
             COLOR_PRIMARY()
@@ -198,9 +173,6 @@ pub(super) fn render_popup_rows(
         } else {
             Modifier::empty()
         };
-        // The matched characters of the command name are marked in place, so a
-        // fuzzy hit shows why it matched. The selected row is already marked in
-        // full by its background, so it needs no match marking (#1588).
         let name_style = Style::default()
             .fg(foreground)
             .bg(background)
@@ -239,7 +211,7 @@ pub(super) fn render_popup_rows(
 /// True when a panel row matches its search field, using the shared fuzzy rule
 /// so a typo or a subsequence still finds the row (#1588).
 pub(super) fn panel_row_matches(text: &str, search: &str) -> bool {
-    rustcode::controller::fuzzy_matches(text, search)
+    terminal_agent::controller::fuzzy_matches(text, search)
 }
 
 /// Split `text` into spans with the characters that matched `search` marked in
@@ -260,7 +232,7 @@ pub(super) fn highlight_match_spans(
     if search.trim_start_matches('/').chars().take(2).count() < 2 {
         return vec![Span::styled(truncate_to_width(text, max_width), base)];
     }
-    let Some(positions) = rustcode::controller::fuzzy_match_positions(text, search) else {
+    let Some(positions) = terminal_agent::controller::fuzzy_match_positions(text, search) else {
         return vec![Span::styled(truncate_to_width(text, max_width), base)];
     };
     let marked = base.fg(COLOR_PRIMARY()).add_modifier(Modifier::BOLD);
@@ -388,7 +360,7 @@ pub struct PickerItem {
 /// The filter uses the shared fuzzy rule, so a typo still finds its profile
 /// and the row list agrees with the engine's selection rule (#1588).
 pub fn get_filtered_picker_items(state: &RenderSnapshot) -> Vec<PickerItem> {
-    rustcode::controller::filtered_model_picker_profiles(
+    terminal_agent::controller::filtered_model_picker_profiles(
         &state.config().models,
         state.model_picker_search(),
     )
@@ -409,11 +381,9 @@ pub(super) const HISTORY_CONFIRM_HEIGHT: u16 = 10;
 pub(super) const SUBAGENT_PICKER_HEIGHT: u16 = 18;
 pub(super) const TASKS_PANEL_HEIGHT: u16 = 18;
 pub(super) const MCP_CONFIG_HEIGHT: u16 = 14;
-pub(super) const SKILLS_PANEL_HEIGHT: u16 = 16;
 pub(super) const COMMAND_PICKER_HEIGHT: u16 = 14;
 pub(super) const THEME_PICKER_HEIGHT: u16 = 12;
-/// Header and padding plus eight legend rows, the reserves line and the grid.
-pub(super) const CONTEXT_MODAL_HEIGHT: u16 = 15;
+pub(super) const CONTEXT_MODAL_HEIGHT: u16 = 14;
 /// Header, provider/account, model/session/messages, optional token line and
 /// one-row padding above and below the panel.
 pub(super) const STATUS_MODAL_HEIGHT: u16 = 10;
@@ -431,31 +401,21 @@ pub(super) fn stats_modal_height(state: &RenderSnapshot) -> u16 {
     let windows = state.provider_rate_limits().map_or(0, |limits| {
         u16::from(limits.primary.is_some()) + u16::from(limits.secondary.is_some())
     });
-    // Padding, header and blank row, two provider rows, the two-row usage
-    // hint, turn and session totals, the billing note, a blank row and the
-    // monthly heading (or its placeholder), then whatever this session adds.
-    // The panel never shrinks below its long-standing height, so a short
-    // terminal keeps the transcript rows it had.
-    let months = state.stats_usage_history().len().min(4) as u16;
-    let rows = 13 + u16::from(state.response_time().is_some()) + months;
-    let base = rows.max(STATS_MODAL_HEIGHT);
     if windows == 0 {
-        base
+        STATS_MODAL_HEIGHT
     } else {
-        base + windows * STATS_QUOTA_WINDOW_ROWS - 1
+        STATS_MODAL_HEIGHT + windows * STATS_QUOTA_WINDOW_ROWS - 1
     }
 }
-/// Header, blank row, id/model/messages, the context and token budget rows
-/// and the one-row padding above and below the panel.
-pub(super) const SESSION_MODAL_HEIGHT: u16 = 10;
+/// Header, blank row, id/model/messages and the one-row padding above and
+/// below the panel.
+pub(super) const SESSION_MODAL_HEIGHT: u16 = 8;
 pub(super) const UPDATE_PROMPT_HEIGHT: u16 = 14;
 pub(super) const VERBOSITY_PICKER_HEIGHT: u16 = 10;
 pub(super) const YOLO_PICKER_HEIGHT: u16 = 10;
 pub(super) const THINKING_PICKER_HEIGHT: u16 = 10;
-pub(super) const EFFORT_PICKER_HEIGHT: u16 = 14;
+pub(super) const EFFORT_PICKER_HEIGHT: u16 = 11;
 pub(super) const PROTOCOL_PICKER_HEIGHT: u16 = 10;
-/// Header, blank, value and bar, blank, hint, blank, footer, plus padding.
-pub(super) const SCROLL_SPEED_PICKER_HEIGHT: u16 = 10;
 
 /// Smallest usable panel, so a modal never collapses to a title bar when the
 /// terminal is short.
@@ -542,16 +502,13 @@ pub(super) fn open_modal_max_height(state: &RenderSnapshot) -> u16 {
         UPDATE_PROMPT_HEIGHT
     } else if state.show_mcp_config() {
         MCP_CONFIG_HEIGHT
-    } else if state.skills_panel().is_some() {
-        SKILLS_PANEL_HEIGHT
     } else {
         match state.settings_picker() {
-            Some(rustcode::controller::SettingsPicker::Verbosity) => VERBOSITY_PICKER_HEIGHT,
-            Some(rustcode::controller::SettingsPicker::Thinking) => THINKING_PICKER_HEIGHT,
-            Some(rustcode::controller::SettingsPicker::Effort) => EFFORT_PICKER_HEIGHT,
-            Some(rustcode::controller::SettingsPicker::Protocol) => PROTOCOL_PICKER_HEIGHT,
-            Some(rustcode::controller::SettingsPicker::Yolo) => YOLO_PICKER_HEIGHT,
-            Some(rustcode::controller::SettingsPicker::ScrollSpeed) => SCROLL_SPEED_PICKER_HEIGHT,
+            Some(terminal_agent::controller::SettingsPicker::Verbosity) => VERBOSITY_PICKER_HEIGHT,
+            Some(terminal_agent::controller::SettingsPicker::Thinking) => THINKING_PICKER_HEIGHT,
+            Some(terminal_agent::controller::SettingsPicker::Effort) => EFFORT_PICKER_HEIGHT,
+            Some(terminal_agent::controller::SettingsPicker::Protocol) => PROTOCOL_PICKER_HEIGHT,
+            Some(terminal_agent::controller::SettingsPicker::Yolo) => YOLO_PICKER_HEIGHT,
             _ => return 0,
         }
     };
@@ -593,179 +550,6 @@ fn render_padded_panel_with_color(
         vertical: 1,
         horizontal: 0,
     })
-}
-
-pub(super) const STANDARD_PICKER_FOOTER: &[(&str, &str)] = &[
-    ("select ", "↑/↓   "),
-    ("confirm ", "enter   "),
-    ("cancel ", "esc"),
-];
-
-pub(super) fn open_modal_panel(
-    f: &mut Frame,
-    input_area: ratatui::layout::Rect,
-    height: u16,
-) -> ratatui::layout::Rect {
-    let modal_area = input_anchor_rect(f, input_area, height);
-    f.render_widget(Clear, modal_area);
-    f.render_widget(
-        Block::default().style(Style::default().bg(COLOR_PANEL())),
-        modal_area,
-    );
-    modal_area.inner(Margin {
-        vertical: 1,
-        horizontal: 2,
-    })
-}
-
-pub(super) fn modal_header_line(width: usize, title: &str, right: &str) -> Line<'static> {
-    let padding = picker_header_padding(width, title, right);
-    Line::from(vec![
-        Span::styled(
-            title.to_owned(),
-            Style::default()
-                .fg(COLOR_TEXT())
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(" ".repeat(padding), Style::default()),
-        Span::styled(right.to_owned(), Style::default().fg(COLOR_MUTED())),
-    ])
-}
-
-pub(super) fn render_modal_header(
-    f: &mut Frame,
-    area: ratatui::layout::Rect,
-    title: &str,
-    right: &str,
-) {
-    let line = modal_header_line(area.width as usize, title, right);
-    f.render_widget(
-        Paragraph::new(line).style(Style::default().bg(COLOR_PANEL())),
-        area,
-    );
-}
-
-pub(super) fn render_modal_footer(
-    f: &mut Frame,
-    area: ratatui::layout::Rect,
-    hints: &[(&str, &str)],
-) {
-    let mut spans = Vec::with_capacity(hints.len() * 2);
-    for (label, key) in hints {
-        spans.push(Span::styled(*label, Style::default().fg(COLOR_TEXT())));
-        spans.push(Span::styled(*key, Style::default().fg(COLOR_MUTED())));
-    }
-    f.render_widget(
-        Paragraph::new(Line::from(spans)).style(Style::default().bg(COLOR_PANEL())),
-        area,
-    );
-}
-
-pub(super) fn render_picker_frame(
-    f: &mut Frame,
-    input_area: ratatui::layout::Rect,
-    height: u16,
-    min_body: u16,
-    title: &str,
-) -> (ratatui::layout::Rect, [ratatui::layout::Rect; 4]) {
-    let inner = open_modal_panel(f, input_area, height);
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(1),
-            Constraint::Length(1),
-            Constraint::Min(min_body),
-            Constraint::Length(1),
-        ])
-        .split(inner);
-    render_modal_header(f, chunks[0], title, "esc");
-    (inner, [chunks[0], chunks[1], chunks[2], chunks[3]])
-}
-
-pub(super) fn picker_row_line(
-    width: usize,
-    name: &str,
-    desc: &str,
-    selected: bool,
-) -> Line<'static> {
-    let left_text = if selected {
-        format!("› {name}")
-    } else {
-        format!("  {name}")
-    };
-    let padding = picker_row_padding(width, &left_text, desc);
-    if selected {
-        let hover = Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG());
-        Line::from(vec![
-            Span::styled(left_text, hover.add_modifier(Modifier::BOLD)),
-            Span::styled(" ".repeat(padding), hover),
-            Span::styled(desc.to_owned(), hover),
-        ])
-    } else {
-        Line::from(vec![
-            Span::styled(left_text, Style::default().fg(COLOR_TEXT())),
-            Span::styled(" ".repeat(padding), Style::default()),
-            Span::styled(desc.to_owned(), Style::default().fg(COLOR_MUTED())),
-        ])
-    }
-}
-
-pub(super) fn render_scrollable_picker_list(
-    f: &mut Frame,
-    area: ratatui::layout::Rect,
-    lines: Vec<Line<'_>>,
-    selected_idx: usize,
-) {
-    let scroll_y = picker_list_window(selected_idx, lines.len(), area.height as usize);
-    f.render_widget(
-        Paragraph::new(lines)
-            .scroll((scroll_y, 0))
-            .style(Style::default().bg(COLOR_PANEL())),
-        area,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn render_choice_picker<N, D, I>(
-    f: &mut Frame,
-    input_area: ratatui::layout::Rect,
-    height: u16,
-    min_body: u16,
-    title: &str,
-    selected_idx: usize,
-    choices: I,
-    scroll: bool,
-    footer: &[(&str, &str)],
-) where
-    N: AsRef<str>,
-    D: AsRef<str>,
-    I: IntoIterator<Item = (N, D, bool)>,
-{
-    let (inner, chunks) = render_picker_frame(f, input_area, height, min_body, title);
-    let items: Vec<_> = choices.into_iter().collect();
-    let selected = selected_idx.min(items.len().saturating_sub(1));
-    let width = inner.width as usize;
-    let lines: Vec<Line<'static>> = items
-        .iter()
-        .enumerate()
-        .map(|(idx, (name, desc, is_active))| {
-            let full_desc = if *is_active {
-                format!("{} (active)", desc.as_ref())
-            } else {
-                desc.as_ref().to_owned()
-            };
-            picker_row_line(width, name.as_ref(), &full_desc, selected == idx)
-        })
-        .collect();
-    if scroll {
-        render_scrollable_picker_list(f, chunks[2], lines, selected);
-    } else {
-        f.render_widget(
-            Paragraph::new(lines).style(Style::default().bg(COLOR_PANEL())),
-            chunks[2],
-        );
-    }
-    render_modal_footer(f, chunks[3], footer);
 }
 
 fn paint_panel_line_backgrounds(lines: &mut [Line<'static>], panel: Color) {

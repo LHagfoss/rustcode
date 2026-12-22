@@ -1,5 +1,10 @@
 # Terminal UI notes
 
+[Connect and manage providers](../rustcode/tui/README.md) with `rustcode auth`.
+The welcome banner shows `/login openai`, `/model`, `/account` and `/help` as space permits.
+Sessions and settings belong to the terminal. Delegation starts off in every new
+session. Use `/delegate` once or `/delegate on` for the session.
+
 See [command panels](command-panels.md) for slash commands.
 
 ## Tool activity
@@ -22,10 +27,6 @@ question and its answer (`Asked …`) wrap, since they are shown whole. A comman
 row whose command history no longer holds reads `(command not recorded)`, or
 `(task <id>)` for a background launch.
 
-`ctrl+b` moves the command that is running to the background, so the agent
-gets control back without the command being stopped (see
-[background tasks](background-tasks.md)).
-
 A command started in the background keeps its row: it reads `· background`
 while the task runs and takes the finished state (`✓`, `× … · exit 1`,
 `× … · failed`, `− … · cancelled`) once the task has ended. The launch row has
@@ -38,16 +39,10 @@ scrollback is not revised.
 
 Every tool row carries what the tool returned: command output, a file edit's
 diff, the lines a read or search found, an MCP or skill result. Output hangs
-under its row on a `│` spine. Rows start closed. At `low` verbosity a run of
-calls folds into one `▸ N tool calls` row, and while tools run only the
-current call shows; clicking the row opens the run to its calls, each of which
-opens as at `high`, and clicking it again folds it. `edits` folds the same way
-but keeps file edits out of the runs, their diffs open. Hovering a
-call lights its row and its output, not the rest of the block. Clicking it
-opens or closes that call's output, and a right-click copies the call and
-everything it returned. `ctrl+o` opens or closes every call, and
-`ctrl+shift+o` steps one entry at a time. Hovering a message lights its text
-only, not the timing line under it.
+under its row on a `│` spine. Verbosity only sets whether it starts
+open: `high` shows the rows alone, `low` shows a five-row preview. Hovering a
+block lights it and clicking it opens or closes that block's output; `ctrl+o`
+does the same for every block, and `ctrl+shift+o` steps one entry at a time.
 
 The row under the transcript names the state of the turn (`Generating`,
 `Thinking`, `Working`, `Queued`) with the model and the turn's token total. It
@@ -105,38 +100,3 @@ Description-based skill routing requires multiple matching intent terms and
 keeps coding requests from activating live-app workflows incidentally.
 [Selection benchmarks](benchmarks/tui-selection.md) distinguish backend
 frame latency from live terminal input-to-paint latency.
-
-## Text fields
-
-The composer, the model and command search, a question's own answer and the
-MCP server form share one set of editing keys:
-
-| Key | Edit |
-| --- | --- |
-| Left / Right | One character |
-| Alt or Ctrl + Left / Right, Alt+B / Alt+F | To the start of the previous word / the end of the next word |
-| Home, Ctrl+A / End, Ctrl+E | Start / end of the line the cursor is on |
-| Backspace / Delete | One character back / forward |
-| Alt or Ctrl + Backspace, Ctrl+W / Alt+Delete, Alt+D | One word back / forward |
-| Ctrl+U, Cmd+Backspace / Ctrl+K | To the start / end of the line |
-
-Up and Down move through the lines of the composer and of a question's answer;
-in a search field they move the list, and in the MCP form they change field.
-A paste into a search field or the MCP form is flattened to one line. A field
-whose text is longer than its box scrolls to keep the cursor in view.
-
-## Notices
-
-Short confirmations are shown for a few seconds in the footer under the
-composer and are not part of the transcript: a new, resumed, forked, cleared,
-archived or deleted session, a Plan/Build switch, a renamed title, `/stop`,
-update and sync progress, and answers such as "nothing to compact". A notice
-replaced before it could be read is shown again after the one that replaced it.
-Errors, compaction boundaries, workspace changes and subagent activity stay in
-the transcript, where they can be scrolled back to. `?` on an empty composer
-opens the help panel.
-
-## Visualizations
-
-Assistant replies can carry a `rustcode-viz` fenced block (bar chart, table,
-or tree) that the TUI draws natively; see [visualizations.md](visualizations.md).

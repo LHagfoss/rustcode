@@ -5,13 +5,13 @@ Part of [docs/desktop.md](../desktop.md).
 ## Architecture
 
 ```
-React UI (webview)  ──Transport──▶  Tauri shell (src-tauri)  ──stdio──▶  rustcode --acp
+React UI (webview)  ──Transport──▶  Tauri shell (src-tauri)  ──stdio──▶  rc --acp
    state/store.ts                     engine.rs: spawn, relay,             (harness layer,
    state/thread.ts (reducer)          restart with backoff                  sessions, tools)
    acp/jsonrpc.ts, acp/types.ts       native.rs: links, git, login
 ```
 
-- **Sidecar** (`src-tauri/src/engine.rs`). The shell starts `rustcode --acp`,
+- **Sidecar** (`src-tauri/src/engine.rs`). The shell starts `rc --acp`,
   relays each stdout line to the webview over a Tauri `Channel`, takes
   outgoing lines with the `engine_send` command, and forwards stderr as `log`
   events (Settings › Diagnostics shows them). When the engine exits it restarts

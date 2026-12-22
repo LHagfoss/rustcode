@@ -1,8 +1,9 @@
 # Harnesses
 
 A **harness** is the agent runtime that runs a thread. RustCode's built-in
-harness is the engine's own turn loop, and it stays the default with the most
-features. Other coding agents — Codex, Claude Code, Gemini CLI, OpenCode, Pi, or
+harness is the engine's own turn loop. The [standalone terminal](../rustcode/tui/README.md)
+can be added separately as a custom ACP harness with a distinct ID and command
+`["rustcode", "--acp"]`. Other coding agents — Codex, Claude Code, Gemini CLI, OpenCode, Pi, or
 any ACP agent — can run a thread as external harnesses. Each owns its own
 sign-in, model catalog, tools and permission rules. RustCode never stores their
 credentials.
@@ -17,11 +18,11 @@ Terms (see [terminology.md](terminology.md)):
 ## Where it lives
 
 The harness layer is in the engine (`rustcode/engine/src/harness/`), not in a
-frontend. Every client of `rustcode --acp`, the desktop app first of all, gets
+frontend. Every client of `rc --acp`, the desktop app first of all, gets
 external harnesses through the same ACP connection it already uses.
 
 ```
-client ──ACP──▶ rustcode --acp ──▶ built-in turn loop          (harness "rustcode")
+client ──ACP──▶ rc --acp ──▶ built-in turn loop          (harness "rustcode")
                                └─▶ child process, ACP client   (kind "acp")
                                └─▶ codex app-server, JSON-RPC  (kind "codex")
 ```
@@ -78,7 +79,7 @@ to imitate one).
 
 ## ACP contract
 
-All methods are on the client's existing `rustcode --acp` connection.
+All methods are on the client's existing `rc --acp` connection.
 
 ### `_rustcode/harnesses` → `HarnessSnapshot`
 

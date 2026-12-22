@@ -84,33 +84,7 @@ pub(super) fn commit_transcript(
     response_active: bool,
     response_just_finished: bool,
 ) -> std::io::Result<()> {
-    // Native scrollback is opt-in (#1587). By default the readable transcript
-    // lives in the mutable viewport, which the full-height frame re-projects
-    // from the render snapshot every frame: collapsing an expanded body or
-    // scrolling back cannot leave orphaned rows, and an exit has nothing in
-    // scrollback it cannot erase. `preserve_transcript_scrollback` opts back
-    // into the write-only copy for copy/paste and shell piping (#1593).
-    if !transcript_scrollback_enabled(snapshot) {
-        // Nothing is copied out, so nothing needs rendering: only the cursor
-        // has to advance. Rendering the pending range here re-ran Markdown and
-        // syntax highlighting for the whole transcript on every resize, then
-        // dropped the rows.
-        let history_range = transcript_cursor.pending_history_range(snapshot.history().len());
-        if crate::run::should_clear_mutable_viewport_before_history(
-            response_just_finished,
-            transcript_cursor.is_at_start(),
-            !history_range.is_empty(),
-        ) {
-            terminal_runtime.terminal().mark_viewport_dirty();
-        }
-        transcript_cursor.commit_history_through(history_range.end);
-        // Scrollback state left over from before the setting was turned off
-        // must not resurface if it is turned back on.
-        transcript_cursor.set_tool_group_kind(None);
-        stream_commits.reset();
-        *replaying_transcript = false;
-        return Ok(());
-    }
+    let keep_scrollback = transcript_scrollback_enabled(snapshot);
     let live_response = snapshot.current_response();
     transcript_cursor.begin_stream(&live_response);
     let stable_source = if *replaying_transcript {
@@ -134,7 +108,7 @@ pub(super) fn commit_transcript(
 
     let history_range = transcript_cursor.pending_history_range(snapshot.history().len());
     let stable_lines = stream_commits.take_ready(!history_range.is_empty() || !response_active);
-    if !stable_lines.is_empty() {
+    if !stable_lines.is_empty() && keep_scrollback {
         crate::run::insert_scrollback_lines(
             terminal_runtime.terminal(),
             stable_lines,
@@ -147,9 +121,6 @@ pub(super) fn commit_transcript(
         transcript_cursor.is_at_start(),
         !history_range.is_empty(),
     ) {
-        // Flag the repaint without presenting an intermediate blank frame:
-        // the old `draw_height(0)` reset left a blank viewport behind when
-        // the repaint that followed it panicked.
         terminal_runtime.terminal().mark_viewport_dirty();
     }
     if transcript_cursor.is_at_start() && !history_range.is_empty() {
@@ -165,7 +136,6 @@ pub(super) fn commit_transcript(
         if message.role == "tool" {
             let (indices, group_end) = tool_result_group(snapshot, index, history_range.end);
             let group_kind = crate::ui::tool_result_group_kind(snapshot, &indices, terminal_width);
-            // Mixed kinds share the one heading, so any open block continues.
             let continuing = group_kind.is_some() && transcript_cursor.tool_group_kind().is_some();
             let mut block = if continuing {
                 crate::ui::render_committed_tool_result_continuation_snapshot(
@@ -189,8 +159,6 @@ pub(super) fn commit_transcript(
                 blocks.push(block);
                 transcript_cursor.set_tool_group_kind(group_kind);
             } else {
-                // Hidden control-plane results (for example complete_task)
-                // still terminate the visible exploration group.
                 transcript_cursor.set_tool_group_kind(None);
             }
             index = group_end;
@@ -202,9 +170,6 @@ pub(super) fn commit_transcript(
                 .get(index + 1)
                 .is_some_and(|next| next.role == "tool")
         {
-            // One-tool-per-round orchestration inserts an assistant call
-            // between results. It is part of the active visual group, not a
-            // new transcript boundary.
             index += 1;
             continue;
         } else if message.role == "assistant" && !message.conversation_recap {
@@ -234,8 +199,14 @@ pub(super) fn commit_transcript(
         }
         index += 1;
     }
-    for lines in blocks {
-        crate::run::insert_scrollback_lines(terminal_runtime.terminal(), lines, terminal_width)?;
+    if keep_scrollback {
+        for lines in blocks {
+            crate::run::insert_scrollback_lines(
+                terminal_runtime.terminal(),
+                lines,
+                terminal_width,
+            )?;
+        }
     }
 
     transcript_cursor.commit_history_through(history_range.end);
@@ -255,7 +226,7 @@ pub(super) fn commit_transcript(
             transcript_cursor.commit_stable_stream(&stable_source);
         }
         let stable_lines = stream_commits.take_ready(true);
-        if !stable_lines.is_empty() {
+        if !stable_lines.is_empty() && keep_scrollback {
             crate::run::insert_scrollback_lines(
                 terminal_runtime.terminal(),
                 stable_lines,
@@ -271,7 +242,7 @@ pub(super) fn commit_transcript(
 mod tests {
     use super::{tool_result_group, transcript_scrollback_enabled};
     use crate::ui::render_snapshot::render_snapshot;
-    use rustcode::app::{AppState, ChatMessage, ToolCallRef};
+    use terminal_agent::app::{AppState, ChatMessage, ToolCallRef};
 
     /// #1587: the transcript reaches the terminal's own scrollback only when
     /// the user opts back in, and the opt-in is what the copy/paste path costs.
@@ -284,7 +255,7 @@ mod tests {
         state
             .history
             .push(ChatMessage::new("tool", "get_time: noon").answering(Some("call-1".to_owned())));
-        let snapshot = render_snapshot(&rustcode::controller::render_state(&state));
+        let snapshot = render_snapshot(&terminal_agent::controller::render_state(&state));
 
         assert!(
             !transcript_scrollback_enabled(&snapshot),
@@ -299,7 +270,7 @@ mod tests {
         );
 
         state.config.preserve_transcript_scrollback = true;
-        let opted_in = render_snapshot(&rustcode::controller::render_state(&state));
+        let opted_in = render_snapshot(&terminal_agent::controller::render_state(&state));
         assert!(transcript_scrollback_enabled(&opted_in));
     }
 
@@ -324,7 +295,7 @@ mod tests {
             tool_turn("call-2"),
             result("call-2"),
         ]);
-        let snapshot = render_snapshot(&rustcode::controller::render_state(&state));
+        let snapshot = render_snapshot(&terminal_agent::controller::render_state(&state));
 
         assert_eq!(tool_result_group(&snapshot, 1, 4), (vec![1, 3], 4));
     }
@@ -344,7 +315,7 @@ mod tests {
             ),
             result("call-2"),
         ]);
-        let snapshot = render_snapshot(&rustcode::controller::render_state(&state));
+        let snapshot = render_snapshot(&terminal_agent::controller::render_state(&state));
 
         assert_eq!(tool_result_group(&snapshot, 1, 4), (vec![1], 2));
     }
@@ -363,7 +334,7 @@ mod tests {
                 }]),
             result("call-2"),
         ]);
-        let snapshot = render_snapshot(&rustcode::controller::render_state(&state));
+        let snapshot = render_snapshot(&terminal_agent::controller::render_state(&state));
 
         assert_eq!(tool_result_group(&snapshot, 1, 4), (vec![1], 2));
     }
@@ -378,7 +349,7 @@ mod tests {
             ChatMessage::new("system", "a recovery boundary"),
             result("call-2"),
         ]);
-        let snapshot = render_snapshot(&rustcode::controller::render_state(&state));
+        let snapshot = render_snapshot(&terminal_agent::controller::render_state(&state));
 
         assert_eq!(tool_result_group(&snapshot, 1, 5), (vec![1], 2));
     }

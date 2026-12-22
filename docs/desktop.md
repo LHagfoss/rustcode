@@ -2,7 +2,7 @@
 
 `apps/desktop` is the RustCode app, the orchestrator: Tauri 2 with a React,
 TypeScript and Tailwind UI. It replaced the SwiftUI app (removed from the
-tree; it lives on in git history). It runs the engine as `rustcode --acp`
+tree; it lives on in git history). It runs the engine as `rc --acp`
 and talks ACP to it, so every harness
 (the built-in one, Codex, Claude Code, Gemini CLI, OpenCode, Pi, any ACP agent;
 see [harnesses.md](harnesses.md)) runs a thread through the same UI.

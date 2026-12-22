@@ -1,7 +1,6 @@
 mod assistant_render;
 mod categorical;
 mod composer_render;
-mod composer_selection;
 mod context_usage;
 mod conversation_render;
 mod demo;
@@ -19,7 +18,6 @@ mod selection;
 mod status_render;
 mod terminal_runtime;
 mod transcript;
-mod visualization;
 
 pub(crate) const RUSTCODE_WORDMARK: &str = include_str!("rustcode_wordmark.txt");
 pub(crate) const RUSTCODE_WORDMARK_SPLIT: usize = 22;
@@ -27,15 +25,10 @@ pub(crate) const RUSTCODE_WORDMARK_SPLIT: usize = 22;
 pub(crate) use crate::runtime::{Composer, ComposerAction};
 pub(crate) use composer_render::composer_cursor_from_mouse;
 pub(crate) use composer_render::render_input;
-pub(crate) use composer_selection::ComposerMouse;
 pub(crate) use events::{TuiEvent, TuiEventStream};
 pub(crate) use frame_requester::{FrameRequester, FrameStream};
-#[cfg(test)]
-pub(crate) use history_cell::WHEEL_SCROLL_LINES;
 use history_cell::{HistoryCell, is_live_tool_call_visible};
-pub(crate) use history_cell::{
-    PanelTarget, ToolBlock, TranscriptState, VizTarget, set_wheel_scroll_lines, wheel_scroll_lines,
-};
+pub(crate) use history_cell::{PanelTarget, ToolBlock, TranscriptState, WHEEL_SCROLL_LINES};
 pub(crate) use transcript::TranscriptModel;
 mod follow_control;
 pub(crate) mod scrollback;
@@ -69,9 +62,8 @@ use modals::{
     open_modal_max_height, panel_selection_surface, question_height, render_at_popup_menu,
     render_command_panel, render_command_picker_modal, render_context_modal,
     render_effort_picker_modal, render_history_picker_modal, render_mcp_config_modal,
-    render_model_picker_modal, render_popup_rows, render_protocol_picker_modal,
-    render_question_modal, render_scroll_speed_picker_modal, render_session_modal,
-    render_skills_panel_modal, render_stats_modal, render_status_modal,
+    render_model_picker_modal, render_popup_menu, render_protocol_picker_modal,
+    render_question_modal, render_session_modal, render_stats_modal, render_status_modal,
     render_subagent_picker_modal, render_tasks_panel_modal, render_theme_picker_modal,
     render_thinking_picker_modal, render_tool_confirmation_modal, render_update_prompt_modal,
     render_verbosity_picker_modal, render_yolo_picker_modal, tool_confirmation_height,
@@ -90,12 +82,12 @@ use ratatui::{
     widgets::{Clear, Paragraph, Wrap},
 };
 use render_snapshot::RenderSnapshot;
-#[cfg(test)]
-use rustcode::controller::RenderState;
-use rustcode::controller::{AppStatus, ChatMessage};
 use std::hash::{Hash, Hasher};
 #[cfg(test)]
 use std::time::Duration;
+#[cfg(test)]
+use terminal_agent::controller::RenderState;
+use terminal_agent::controller::{AppStatus, ChatMessage};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 fn safe_byte_index(s: &str, byte_pos: usize) -> usize {
@@ -150,22 +142,32 @@ pub fn COLOR_SECONDARY() -> Color {
 pub fn COLOR_GREEN() -> Color {
     theme::color_green()
 }
+#[allow(non_snake_case, dead_code)]
+#[inline]
+pub fn COLOR_SELECTION() -> Color {
+    theme::color_selection()
+}
 #[allow(non_snake_case)]
 #[inline]
 pub fn COLOR_TIP() -> Color {
     theme::color_tip()
+}
+#[allow(non_snake_case, dead_code)]
+#[inline]
+pub fn COLOR_STATUS_BORDER() -> Color {
+    theme::color_status_border()
 }
 #[allow(non_snake_case)]
 #[inline]
 pub fn COLOR_TURN_SEPARATOR() -> Color {
     theme::color_turn_separator()
 }
-#[allow(non_snake_case)]
+#[allow(non_snake_case, dead_code)]
 #[inline]
 pub fn COLOR_HOVER_BG() -> Color {
     theme::color_hover_bg()
 }
-#[allow(non_snake_case)]
+#[allow(non_snake_case, dead_code)]
 #[inline]
 pub fn COLOR_DIFF_ADD_BG() -> Color {
     theme::color_diff_add_bg()
@@ -175,7 +177,7 @@ pub fn COLOR_DIFF_ADD_BG() -> Color {
 pub fn COLOR_DIFF_ADD_FG() -> Color {
     theme::color_diff_add_fg()
 }
-#[allow(non_snake_case)]
+#[allow(non_snake_case, dead_code)]
 #[inline]
 pub fn COLOR_DIFF_REMOVE_BG() -> Color {
     theme::color_diff_remove_bg()
@@ -185,9 +187,13 @@ pub fn COLOR_DIFF_REMOVE_BG() -> Color {
 pub fn COLOR_DIFF_REMOVE_FG() -> Color {
     theme::color_diff_remove_fg()
 }
+#[allow(non_snake_case, dead_code)]
+#[inline]
+pub fn COLOR_DIFF_ABSENT_BG() -> Color {
+    theme::color_diff_absent_bg()
+}
 
-#[cfg(test)]
-pub use rustcode::controller::CommandInfo;
+pub use terminal_agent::controller::CommandInfo;
 
 fn get_themed_style(fg: Color, bg: Color, modifier: Modifier, _show_picker: bool) -> Style {
     Style::default().fg(fg).bg(bg).add_modifier(modifier)
@@ -205,4 +211,4 @@ thread_local! {
 }
 
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;

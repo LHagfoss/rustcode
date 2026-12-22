@@ -15,9 +15,53 @@ pub(in crate::ui) fn render_thinking_picker_modal(
     state: &RenderSnapshot,
     input_area: ratatui::layout::Rect,
 ) {
+    let modal_area = input_anchor_rect(f, input_area, THINKING_PICKER_HEIGHT);
+    f.render_widget(Clear, modal_area);
+    f.render_widget(
+        Block::default().style(Style::default().bg(COLOR_PANEL())),
+        modal_area,
+    );
+
+    let inner_area = modal_area.inner(Margin {
+        vertical: 1,
+        horizontal: 2,
+    });
+
+    let modal_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Min(3),
+            Constraint::Length(1),
+        ])
+        .split(inner_area);
+
+    let title_text = "Model thinking";
+    let right_esc = "esc";
+    let padding_header = picker_header_padding(inner_area.width as usize, &title_text, right_esc);
+    let header_line = Line::from(vec![
+        Span::styled(
+            title_text,
+            Style::default()
+                .fg(COLOR_TEXT())
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(" ".repeat(padding_header), Style::default()),
+        Span::styled(right_esc, Style::default().fg(COLOR_MUTED())),
+    ]);
+    f.render_widget(
+        Paragraph::new(header_line).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[0],
+    );
+
     let current = state
-        .active_model_profile()
+        .config()
+        .models
+        .iter()
+        .find(|prof| prof.url == state.api_base_url())
         .and_then(|prof| prof.enable_thinking);
+
     let choices = [
         ("On", Some(true), "Force <think> reasoning on"),
         (
@@ -27,18 +71,65 @@ pub(in crate::ui) fn render_thinking_picker_modal(
         ),
         ("Default", None, "Leave it to the server/Modelfile"),
     ];
-    render_choice_picker(
-        f,
-        input_area,
-        THINKING_PICKER_HEIGHT,
-        3,
-        "Model thinking",
-        state.modal_picker_index(),
-        choices
-            .iter()
-            .map(|(name, val, desc)| (*name, *desc, current == *val)),
-        false,
-        STANDARD_PICKER_FOOTER,
+
+    let selected_idx = state
+        .modal_picker_index()
+        .min(choices.len().saturating_sub(1));
+
+    let mut list_lines = Vec::new();
+    for (idx, (name, val, desc)) in choices.iter().enumerate() {
+        let is_selected = selected_idx == idx;
+        let is_current = current == *val;
+        let active_badge = if is_current { " (active)" } else { "" };
+        let full_desc = format!("{}{}", desc, active_badge);
+        let line = if is_selected {
+            let left_text = format!("› {}", name);
+            let padding_len = picker_row_padding(inner_area.width as usize, &left_text, &full_desc);
+            Line::from(vec![
+                Span::styled(
+                    left_text,
+                    Style::default()
+                        .fg(COLOR_TEXT())
+                        .bg(COLOR_HOVER_BG())
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    " ".repeat(padding_len),
+                    Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG()),
+                ),
+                Span::styled(
+                    full_desc,
+                    Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG()),
+                ),
+            ])
+        } else {
+            let left_text = format!("  {}", name);
+            let padding_len = picker_row_padding(inner_area.width as usize, &left_text, &full_desc);
+            Line::from(vec![
+                Span::styled(left_text, Style::default().fg(COLOR_TEXT())),
+                Span::styled(" ".repeat(padding_len), Style::default()),
+                Span::styled(full_desc, Style::default().fg(COLOR_MUTED())),
+            ])
+        };
+        list_lines.push(line);
+    }
+
+    f.render_widget(
+        Paragraph::new(list_lines).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[2],
+    );
+
+    let footer_line = Line::from(vec![
+        Span::styled("select ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("↑/↓   ", Style::default().fg(COLOR_MUTED())),
+        Span::styled("confirm ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("enter   ", Style::default().fg(COLOR_MUTED())),
+        Span::styled("cancel ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("esc", Style::default().fg(COLOR_MUTED())),
+    ]);
+    f.render_widget(
+        Paragraph::new(footer_line).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[3],
     );
 }
 
@@ -47,34 +138,118 @@ pub(in crate::ui) fn render_effort_picker_modal(
     state: &RenderSnapshot,
     input_area: ratatui::layout::Rect,
 ) {
+    let modal_area = input_anchor_rect(f, input_area, EFFORT_PICKER_HEIGHT);
+    f.render_widget(Clear, modal_area);
+    f.render_widget(
+        Block::default().style(Style::default().bg(COLOR_PANEL())),
+        modal_area,
+    );
+
+    let inner_area = modal_area.inner(Margin {
+        vertical: 1,
+        horizontal: 2,
+    });
+
+    let modal_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Min(4),
+            Constraint::Length(1),
+        ])
+        .split(inner_area);
+
+    let title_text = "Reasoning effort";
+    let right_esc = "esc";
+    let padding_header = picker_header_padding(inner_area.width as usize, &title_text, right_esc);
+    let header_line = Line::from(vec![
+        Span::styled(
+            title_text,
+            Style::default()
+                .fg(COLOR_TEXT())
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(" ".repeat(padding_header), Style::default()),
+        Span::styled(right_esc, Style::default().fg(COLOR_MUTED())),
+    ]);
+    f.render_widget(
+        Paragraph::new(header_line).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[0],
+    );
+
     let current = state
-        .active_model_profile()
+        .config()
+        .models
+        .iter()
+        .find(|prof| prof.url == state.api_base_url())
         .and_then(|prof| prof.reasoning_effort.as_deref());
-    let choices = rustcode::controller::effort_choices(state.active_model_profile())
-        .into_iter()
-        .map(|effort| {
-            let (name, desc) = match effort.as_deref() {
-                None => ("Off".to_owned(), "Clear reasoning effort parameter"),
-                Some("minimal") => ("Minimal".to_owned(), "Least reasoning"),
-                Some("low") => ("Low".to_owned(), "Compact reasoning traces (fastest)"),
-                Some("medium") => ("Medium".to_owned(), "Balanced reasoning depth"),
-                Some("high") => ("High".to_owned(), "Deep reasoning analysis"),
-                Some("xhigh") => ("xHigh".to_owned(), "Deepest reasoning (slowest)"),
-                Some(other) => (rustcode::controller::effort_label(other), ""),
-            };
-            let is_current = current == effort.as_deref();
-            (name, desc, is_current)
-        });
-    render_choice_picker(
-        f,
-        input_area,
-        EFFORT_PICKER_HEIGHT,
-        4,
-        "Reasoning effort",
-        state.modal_picker_index(),
-        choices,
-        false,
-        STANDARD_PICKER_FOOTER,
+
+    let choices = [
+        ("Low", Some("low"), "Compact reasoning traces (fastest)"),
+        ("Medium", Some("medium"), "Balanced reasoning depth"),
+        ("High", Some("high"), "Deep reasoning analysis"),
+        ("Off", None, "Clear reasoning effort parameter"),
+    ];
+
+    let selected_idx = state
+        .modal_picker_index()
+        .min(choices.len().saturating_sub(1));
+
+    let mut list_lines = Vec::new();
+    for (idx, (name, val, desc)) in choices.iter().enumerate() {
+        let is_selected = selected_idx == idx;
+        let is_current = current == *val;
+        let active_badge = if is_current { " (active)" } else { "" };
+        let full_desc = format!("{}{}", desc, active_badge);
+        let line = if is_selected {
+            let left_text = format!("› {}", name);
+            let padding_len = picker_row_padding(inner_area.width as usize, &left_text, &full_desc);
+            Line::from(vec![
+                Span::styled(
+                    left_text,
+                    Style::default()
+                        .fg(COLOR_TEXT())
+                        .bg(COLOR_HOVER_BG())
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    " ".repeat(padding_len),
+                    Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG()),
+                ),
+                Span::styled(
+                    full_desc,
+                    Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG()),
+                ),
+            ])
+        } else {
+            let left_text = format!("  {}", name);
+            let padding_len = picker_row_padding(inner_area.width as usize, &left_text, &full_desc);
+            Line::from(vec![
+                Span::styled(left_text, Style::default().fg(COLOR_TEXT())),
+                Span::styled(" ".repeat(padding_len), Style::default()),
+                Span::styled(full_desc, Style::default().fg(COLOR_MUTED())),
+            ])
+        };
+        list_lines.push(line);
+    }
+
+    f.render_widget(
+        Paragraph::new(list_lines).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[2],
+    );
+
+    let footer_line = Line::from(vec![
+        Span::styled("select ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("↑/↓   ", Style::default().fg(COLOR_MUTED())),
+        Span::styled("confirm ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("enter   ", Style::default().fg(COLOR_MUTED())),
+        Span::styled("cancel ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("esc", Style::default().fg(COLOR_MUTED())),
+    ]);
+    f.render_widget(
+        Paragraph::new(footer_line).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[3],
     );
 }
 
@@ -83,36 +258,124 @@ pub(in crate::ui) fn render_protocol_picker_modal(
     state: &RenderSnapshot,
     input_area: ratatui::layout::Rect,
 ) {
+    let modal_area = input_anchor_rect(f, input_area, PROTOCOL_PICKER_HEIGHT);
+    f.render_widget(Clear, modal_area);
+    f.render_widget(
+        Block::default().style(Style::default().bg(COLOR_PANEL())),
+        modal_area,
+    );
+
+    let inner_area = modal_area.inner(Margin {
+        vertical: 1,
+        horizontal: 2,
+    });
+
+    let modal_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Min(3),
+            Constraint::Length(1),
+        ])
+        .split(inner_area);
+
+    let title_text = "Tool protocol";
+    let right_esc = "esc";
+    let padding_header = picker_header_padding(inner_area.width as usize, &title_text, right_esc);
+    let header_line = Line::from(vec![
+        Span::styled(
+            title_text,
+            Style::default()
+                .fg(COLOR_TEXT())
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(" ".repeat(padding_header), Style::default()),
+        Span::styled(right_esc, Style::default().fg(COLOR_MUTED())),
+    ]);
+    f.render_widget(
+        Paragraph::new(header_line).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[0],
+    );
+
     let current = state.active_tool_protocol();
+
     let choices = [
         (
             "ApiNative",
-            rustcode::controller::ToolProtocol::ApiNative,
+            terminal_agent::controller::ToolProtocol::ApiNative,
             "Structured API schema (`tools` field + `tool_calls` output)",
         ),
         (
             "Json",
-            rustcode::controller::ToolProtocol::Json,
+            terminal_agent::controller::ToolProtocol::Json,
             "Standard JSON markdown (```tool)",
         ),
         (
             "Native",
-            rustcode::controller::ToolProtocol::Native,
+            terminal_agent::controller::ToolProtocol::Native,
             "Bracketed format ([TOOL_CALLS])",
         ),
     ];
-    render_choice_picker(
-        f,
-        input_area,
-        PROTOCOL_PICKER_HEIGHT,
-        3,
-        "Tool protocol",
-        state.modal_picker_index(),
-        choices
-            .iter()
-            .map(|(name, val, desc)| (*name, *desc, current == *val)),
-        false,
-        STANDARD_PICKER_FOOTER,
+
+    let selected_idx = state
+        .modal_picker_index()
+        .min(choices.len().saturating_sub(1));
+
+    let mut list_lines = Vec::new();
+    for (idx, (name, val, desc)) in choices.iter().enumerate() {
+        let is_selected = selected_idx == idx;
+        let is_current = current == *val;
+        let active_badge = if is_current { " (active)" } else { "" };
+        let full_desc = format!("{}{}", desc, active_badge);
+        let line = if is_selected {
+            let left_text = format!("› {}", name);
+            let padding_len = picker_row_padding(inner_area.width as usize, &left_text, &full_desc);
+            Line::from(vec![
+                Span::styled(
+                    left_text,
+                    Style::default()
+                        .fg(COLOR_TEXT())
+                        .bg(COLOR_HOVER_BG())
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    " ".repeat(padding_len),
+                    Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG()),
+                ),
+                Span::styled(
+                    full_desc,
+                    Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG()),
+                ),
+            ])
+        } else {
+            let left_text = format!("  {}", name);
+            let padding_len = picker_row_padding(inner_area.width as usize, &left_text, &full_desc);
+            Line::from(vec![
+                Span::styled(left_text, Style::default().fg(COLOR_TEXT())),
+                Span::styled(" ".repeat(padding_len), Style::default()),
+                Span::styled(full_desc, Style::default().fg(COLOR_MUTED())),
+            ])
+        };
+        list_lines.push(line);
+    }
+
+    f.render_widget(
+        Paragraph::new(list_lines).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[2],
+    );
+
+    let footer_line = Line::from(vec![
+        Span::styled("select ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("↑/↓   ", Style::default().fg(COLOR_MUTED())),
+        Span::styled("confirm ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("enter   ", Style::default().fg(COLOR_MUTED())),
+        Span::styled("cancel ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("esc", Style::default().fg(COLOR_MUTED())),
+    ]);
+    f.render_widget(
+        Paragraph::new(footer_line).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[3],
     );
 }
 
@@ -122,7 +385,17 @@ pub(in crate::ui) fn render_update_prompt_modal(
     state: &RenderSnapshot,
     input_area: ratatui::layout::Rect,
 ) {
-    let inner_area = open_modal_panel(f, input_area, UPDATE_PROMPT_HEIGHT);
+    let modal_area = input_anchor_rect(f, input_area, UPDATE_PROMPT_HEIGHT);
+    f.render_widget(Clear, modal_area);
+    f.render_widget(
+        Block::default().style(Style::default().bg(COLOR_PANEL())),
+        modal_area,
+    );
+
+    let inner_area = modal_area.inner(Margin {
+        vertical: 1,
+        horizontal: 2,
+    });
     let modal_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -135,9 +408,10 @@ pub(in crate::ui) fn render_update_prompt_modal(
         ])
         .split(inner_area);
 
+    let title = "RustCode update available";
     let header = Line::from(vec![
         Span::styled(
-            "RustCode update available",
+            title,
             Style::default()
                 .fg(COLOR_TEXT())
                 .add_modifier(Modifier::BOLD),
@@ -171,7 +445,7 @@ pub(in crate::ui) fn render_update_prompt_modal(
         if rustcode_core::update::is_brew_install() {
             (
                 "Method: ",
-                rustcode_core::update::HARNESS_BREW_UPGRADE_COMMAND,
+                rustcode_core::update::BREW_UPGRADE_COMMAND,
                 "run Homebrew and restart rustcode",
             )
         } else {
@@ -197,26 +471,57 @@ pub(in crate::ui) fn render_update_prompt_modal(
         ("Skip until next version", "hide this version for this run"),
     ];
     let selected = state.update_prompt_index().min(options.len() - 1);
-    let width = inner_area.width as usize;
-    let option_lines: Vec<Line<'static>> = options
+    let option_lines = options
         .iter()
         .enumerate()
         .map(|(index, (label, description))| {
-            picker_row_line(width, label, description, index == selected)
+            let selected = index == selected;
+            let prefix = if selected { "› " } else { "  " };
+            let left = format!("{prefix}{label}");
+            let padding =
+                (inner_area.width as usize).saturating_sub(left.width() + description.width());
+            if selected {
+                Line::from(vec![
+                    Span::styled(
+                        left,
+                        Style::default()
+                            .fg(COLOR_TEXT())
+                            .bg(COLOR_HOVER_BG())
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(
+                        " ".repeat(padding),
+                        Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG()),
+                    ),
+                    Span::styled(
+                        *description,
+                        Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG()),
+                    ),
+                ])
+            } else {
+                Line::from(vec![
+                    Span::styled(left, Style::default().fg(COLOR_TEXT())),
+                    Span::styled(" ".repeat(padding), Style::default()),
+                    Span::styled(*description, Style::default().fg(COLOR_MUTED())),
+                ])
+            }
         })
-        .collect();
+        .collect::<Vec<_>>();
     f.render_widget(
         Paragraph::new(option_lines).style(Style::default().bg(COLOR_PANEL())),
         modal_chunks[4],
     );
 
-    render_modal_footer(
-        f,
+    let footer = Line::from(vec![
+        Span::styled("select ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("↑/↓   ", Style::default().fg(COLOR_MUTED())),
+        Span::styled("confirm ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("enter   ", Style::default().fg(COLOR_MUTED())),
+        Span::styled("skip ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("esc", Style::default().fg(COLOR_MUTED())),
+    ]);
+    f.render_widget(
+        Paragraph::new(footer).style(Style::default().bg(COLOR_PANEL())),
         modal_chunks[5],
-        &[
-            ("select ", "↑/↓   "),
-            ("confirm ", "enter   "),
-            ("skip ", "esc"),
-        ],
     );
 }

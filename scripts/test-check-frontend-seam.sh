@@ -31,16 +31,16 @@ fi
 mkdir -p "$tmp_root/clean/ui"
 cat >"$tmp_root/clean/allow.txt" <<'EOF'
 crate::ui
-rustcode::controller
+terminal_agent::controller
 rustcode_core::paste
 EOF
 cat >"$tmp_root/clean/ui/render.rs" <<'EOF'
 use crate::ui::theme;
-use rustcode::controller::ControllerHandle;
-fn draw(handle: &rustcode::controller::ControllerHandle, text: &str) {
+use terminal_agent::controller::ControllerHandle;
+fn draw(handle: &terminal_agent::controller::ControllerHandle, text: &str) {
     let _ = crate::ui::theme::current();
     let _ = rustcode_core::paste::expand(text);
-    let _ = rustcode::controller::background_command_label(text, 8);
+    let _ = terminal_agent::controller::background_command_label(text, 8);
     let _ = handle;
 }
 EOF

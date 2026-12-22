@@ -96,8 +96,6 @@ fn windows_console_from_signals(windows_host: bool, wt_session: bool, wt_profile
 fn infer(env: Environment<'_>) -> TerminalCapabilities {
     let term = env.term.to_ascii_lowercase();
     let term_program = env.term_program.to_ascii_lowercase();
-    // A Windows console has no `TERM` by default, so emptiness only disqualifies
-    // a terminal when it is not a Windows console host.
     let usable_tty = env.stdin_tty
         && env.stdout_tty
         && (env.windows_console || !term.is_empty())
@@ -113,15 +111,11 @@ fn infer(env: Environment<'_>) -> TerminalCapabilities {
     {
         ColorDepth::TrueColor
     } else if term.contains("256color") || (env.windows_console && term.is_empty()) {
-        // A modern Windows console host (Windows Terminal / ConPTY) is at
-        // least 256-color even with `TERM` unset or the legacy `ansi` value.
         ColorDepth::Ansi256
     } else {
         ColorDepth::Ansi16
     };
 
-    // A passive hint cannot establish how tmux or a remote peer forwards
-    // queries. Leave fullscreen and keyboard protocol off in these cases.
     let direct_terminal = !env.tmux && !env.ssh && !term.starts_with("screen");
     let known_alternate_screen = env.windows_console
         || [

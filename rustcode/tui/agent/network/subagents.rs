@@ -1,0 +1,1867 @@
+use crate::app::{AppState, ChatMessage};
+use std::sync::Arc;
+use tokio::sync::Mutex;
+
+use super::loop_detect;
+use super::messages::{inject_system_reminder, trim_msgs_to_budget};
+use super::runner;
+use super::stream_request::stream_request;
+use super::{
+    StreamBuffer, compact_history_to_budget, confirm_and_execute, final_tool_diff,
+    subagent_tool_history_message, tool_result_precludes_preview_fallback,
+};
+use rustcode_tool_protocol::text::{
+    continuation_nudge_for_category, format_continuation_assistant_message, strip_leading_think,
+};
+
+fn subagent_model_result_content(message: &ChatMessage) -> String {
+    let content = message
+        .content
+        .split_once(": ")
+        .map(|(_, rest)| rest)
+        .unwrap_or(&message.content);
+    if let Some(metadata) = message.tool_result.as_ref() {
+        let mut metadata = metadata.clone();
+        metadata.completeness = metadata.resolved_completeness();
+        format!(
+            "{content}\n[result_metadata: {}]",
+            serde_json::to_string(&metadata).unwrap_or_default()
+        )
+    } else {
+        content.to_string()
+    }
+}
+
+pub(crate) async fn set_subagent_status(
+    state: &Arc<Mutex<AppState>>,
+    agent_id: u32,
+    status: crate::app::SubAgentStatus,
+) {
+    let mut state = state.lock().await;
+    let _ = crate::app::SubagentController.set_status(
+        &mut state,
+        crate::app::SubagentId::from_raw(agent_id),
+        status,
+    );
+}
+
+fn subagent_history_message(
+    message: &ChatMessage,
+    protocol: crate::config::ToolProtocol,
+) -> serde_json::Value {
+    if protocol == crate::config::ToolProtocol::ApiNative
+        && message.role == "assistant"
+        && !message.tool_calls.is_empty()
+    {
+        return serde_json::json!({
+            "role": "assistant",
+            "content": if message.content.trim().is_empty() {
+                serde_json::Value::Null
+            } else {
+                serde_json::Value::String(message.content.clone())
+            },
+            "tool_calls": message.tool_calls.iter().map(|call| serde_json::json!({
+                "id": call.id,
+                "type": "function",
+                "function": {
+                    "name": call.name,
+                    "arguments": call.arguments,
+                },
+                "thought_signature": "context",
+            })).collect::<Vec<_>>(),
+        });
+    }
+    if protocol == crate::config::ToolProtocol::ApiNative
+        && message.role == "tool"
+        && let Some(call_id) = &message.tool_call_id
+    {
+        return serde_json::json!({
+            "role": "tool",
+            "tool_call_id": call_id,
+            "content": subagent_model_result_content(message),
+        });
+    }
+    if message.role == "tool" {
+        serde_json::json!({
+            "role": "user",
+            "content": format!(
+                "<tool_result>\n{}\n</tool_result>",
+                subagent_model_result_content(message)
+            ),
+        })
+    } else {
+        serde_json::json!({"role": message.role, "content": message.content})
+    }
+}
+
+fn prepare_subagent_tool_batch(
+    parsed_calls: &mut Vec<(crate::tools::ToolCall, Option<String>)>,
+    max_mutating_calls: usize,
+) -> (usize, usize, Result<(), String>) {
+    let requested_calls = parsed_calls.len();
+    let policy_calls = parsed_calls
+        .iter()
+        .map(|(call, _)| call.clone())
+        .collect::<Vec<_>>();
+    let (kept_policy_calls, dropped_calls) =
+        crate::tools::partition_tool_batch(policy_calls, max_mutating_calls);
+    let mut retained_policy_calls = kept_policy_calls.clone();
+    let retained = parsed_calls
+        .drain(..)
+        .filter(|(call, _)| {
+            retained_policy_calls
+                .iter()
+                .position(|retained| retained == call)
+                .map(|index| {
+                    retained_policy_calls.remove(index);
+                    true
+                })
+                .unwrap_or(false)
+        })
+        .collect::<Vec<_>>();
+    *parsed_calls = retained;
+    let validation = crate::tools::validate_tool_calls(&kept_policy_calls, max_mutating_calls);
+    (requested_calls, dropped_calls.len(), validation)
+}
+
+fn parse_subagent_tool_calls(
+    content: &str,
+    protocol: crate::config::ToolProtocol,
+    native_tool_calls: Vec<crate::tools::ToolCallEnvelope>,
+) -> Vec<(crate::tools::ToolCall, Option<String>)> {
+    if protocol == crate::config::ToolProtocol::ApiNative {
+        return native_tool_calls
+            .into_iter()
+            .map(|call| {
+                let call_id = call.call_id;
+                (
+                    crate::tools::ToolCall {
+                        name: call.tool_name,
+                        arguments: call.arguments,
+                        call_id: Some(call_id.clone()),
+                    },
+                    Some(call_id),
+                )
+            })
+            .collect();
+    }
+
+    crate::tools::parse_tool_call(content, protocol)
+        .map(|call| (call, None))
+        .into_iter()
+        .collect()
+}
+
+pub(crate) async fn run_subagent(
+    client: &reqwest::Client,
+    state: &Arc<Mutex<AppState>>,
+    cancel_token: &tokio_util::sync::CancellationToken,
+    agent_id: u32,
+    owner_session_id: &str,
+) -> Result<String, String> {
+    let child_started = std::time::Instant::now();
+    crate::logger::operational_event(
+        "subagent.start",
+        serde_json::json!({"agent_id": agent_id, "session_id": owner_session_id}),
+    );
+    {
+        let mut s = state.lock().await;
+        if s.active_session_id != owner_session_id {
+            return Err("error: agent owner session changed".into());
+        }
+        let _ = crate::app::SubagentController.set_status(
+            &mut s,
+            crate::app::SubagentId::from_raw(agent_id),
+            crate::app::SubAgentStatus::Running,
+        );
+        if let Some(agent) = s.subagents.iter().find(|agent| agent.id == agent_id) {
+            crate::logger::operational_event(
+                "subagent.queue.finish",
+                serde_json::json!({"agent_id":agent_id,"session_id":owner_session_id,"queue_ms":agent.started_at_ms.unwrap_or(agent.created_at_ms).saturating_sub(agent.queued_at_ms),"depth":agent.depth}),
+            );
+        }
+    }
+    let stream_buffer = Arc::new(Mutex::new(StreamBuffer::new()));
+    let mut rounds = 0usize;
+    let loop_abort = { state.lock().await.config.loop_guard.effective_loop_abort() };
+    let mut loop_detector = loop_detect::LoopDetector::new(loop_abort);
+    loop {
+        if cancel_token.is_cancelled() {
+            crate::logger::operational_event(
+                "subagent.finish",
+                serde_json::json!({"agent_id": agent_id, "status": "cancelled", "session_id": owner_session_id}),
+            );
+            return Err("error: cancelled".to_string());
+        }
+        let mut history_snapshot: Vec<ChatMessage> = {
+            let mut s = state.lock().await;
+            if s.active_session_id != owner_session_id {
+                return Err("error: agent owner session changed".into());
+            }
+            if let Some(agent) = s.subagents.iter_mut().find(|a| a.id == agent_id) {
+                let pending = agent.mailbox.drain(..).collect::<Vec<_>>();
+                Arc::make_mut(&mut agent.history).extend(
+                    pending
+                        .into_iter()
+                        .map(|message| ChatMessage::new("user", message)),
+                );
+            }
+            crate::app::subagent_persistence::save(&s);
+            s.subagents
+                .iter()
+                .find(|a| a.id == agent_id)
+                .map(|a| a.history.as_ref().clone())
+                .unwrap_or_default()
+        };
+        if history_snapshot.is_empty() {
+            return Err(format!("error: no subagent with id {agent_id}"));
+        }
+
+        let (api_base_url, model_name, budget_token_limit, max_mutating_calls, workspace_root) = {
+            let s = state.lock().await;
+            let subagent = s
+                .subagents
+                .iter()
+                .find(|a| a.id == agent_id)
+                .ok_or_else(|| format!("error: no subagent with id {agent_id}"))?;
+            let target_model_name = subagent.model.as_deref().unwrap_or(&s.model_name);
+            let profile = s
+                .config
+                .models
+                .iter()
+                .find(|p| p.name == target_model_name || p.model == target_model_name)
+                .cloned();
+            let (api_base_url, model_name, budget) = profile
+                .as_ref()
+                .map(|profile| {
+                    (
+                        profile.url.clone(),
+                        profile.model.clone(),
+                        profile.context_budget().history_tokens,
+                    )
+                })
+                .unwrap_or_else(|| {
+                    (
+                        s.api_base_url.clone(),
+                        s.model_name.clone(),
+                        s.active_context_budget().history_tokens,
+                    )
+                });
+            let max_mutating_calls = profile
+                .as_ref()
+                .map(|profile| profile.max_mutating_calls_per_response())
+                .unwrap_or(crate::config::DEFAULT_MAX_MUTATING_CALLS_PER_RESPONSE);
+            (
+                api_base_url,
+                model_name,
+                budget,
+                max_mutating_calls,
+                subagent_context_workspace_root(&s, subagent.workspace_root.clone()),
+            )
+        };
+        compact_history_to_budget(&mut history_snapshot, budget_token_limit).await;
+
+        let protocol = { state.lock().await.active_tool_protocol() };
+        let agent_mode = { state.lock().await.agent_mode };
+        let delegation_contract = {
+            let s = state.lock().await;
+            s.subagents
+                .iter()
+                .find(|agent| agent.id == agent_id)
+                .map(|agent| {
+                    format!(
+                        "Delegation contract: write_access={}, allowed_paths={:?}, verification_command={:?}.{}",
+                        agent.write_access,
+                        agent.allowed_paths,
+                        agent.verification_command,
+                        agent.agent_type.instructions()
+                    )
+                })
+                .unwrap_or_else(|| "Delegation contract unavailable; remain read-only.".to_string())
+        };
+        let mut system_prompt = format!(
+            "{}\n\nYou are subagent {agent_id}, working for a main agent in the same \
+rustcode session. Complete the task you were given, then reply in plain text \
+with NO tool call — that reply is returned to the main agent. Keep the final \
+reply compact and information-dense. {delegation_contract}\n\n{}",
+            crate::tools::tool_system_prompt_for_policy(
+                crate::tools::ToolSchemaPolicy::subagent_with_delegation(),
+                protocol,
+                agent_mode,
+            ),
+            workspace_root
+                .as_deref()
+                .map(crate::context::environment_context_at)
+                .unwrap_or_else(crate::context::environment_context)
+        );
+        crate::tools::append_tool_response_limit(&mut system_prompt, max_mutating_calls);
+        let mut msgs: Vec<serde_json::Value> = vec![serde_json::json!({
+            "role": "system",
+            "content": system_prompt,
+        })];
+        msgs.extend(
+            history_snapshot
+                .iter()
+                .map(|message| subagent_history_message(message, protocol)),
+        );
+        inject_system_reminder(&mut msgs);
+        trim_msgs_to_budget(&mut msgs, budget_token_limit);
+
+        stream_buffer.lock().await.reset();
+        crate::dbg_log_for_session!(
+            owner_session_id,
+            "subagent {} round {}: requesting {}",
+            agent_id,
+            rounds,
+            model_name
+        );
+        let request_client = client.clone();
+        let request_state = Arc::clone(state);
+        let request_cancel = cancel_token.clone();
+        let request_buffer = Arc::clone(&stream_buffer);
+        let request_api_url = api_base_url.clone();
+        let request_model = model_name.clone();
+        let request_msgs: Arc<[serde_json::Value]> = msgs.into();
+        let request_started = std::time::Instant::now();
+        let context_bytes = request_msgs
+            .iter()
+            .map(|message| message.to_string().len())
+            .sum::<usize>();
+        let requests = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let request_counter = Arc::clone(&requests);
+        let collected =
+            match runner::collect_response(runner::ContinuationPolicy::default(), move |request| {
+                request_counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let mut current_msgs = Vec::with_capacity(
+                    request_msgs.len() + if request.previous.is_empty() { 0 } else { 2 },
+                );
+                current_msgs.extend(request_msgs.iter().cloned());
+                if !request.previous.is_empty() {
+                    let continuation_assistant =
+                        format_continuation_assistant_message(&request.previous);
+                    let nudge = continuation_nudge_for_category(&request.previous, None);
+                    current_msgs.push(serde_json::json!({
+                        "role": "assistant",
+                        "content": continuation_assistant
+                    }));
+                    current_msgs.push(serde_json::json!({
+                        "role": "user",
+                        "content": nudge
+                    }));
+                }
+                let request_client = request_client.clone();
+                let request_state = Arc::clone(&request_state);
+                let request_cancel = request_cancel.clone();
+                let request_buffer = Arc::clone(&request_buffer);
+                let request_api_url = request_api_url.clone();
+                let request_model = request_model.clone();
+                async move {
+                    request_buffer.lock().await.reset();
+                    let finish_reason = stream_request(
+                        &request_client,
+                        request_state,
+                        request_cancel,
+                        &request_api_url,
+                        &request_model,
+                        current_msgs,
+                        Arc::clone(&request_buffer),
+                        true,
+                        true,
+                        super::stream_request::ThinkingMode::Normal,
+                        crate::tools::ToolSchemaPolicy::subagent_with_delegation(),
+                        Some(owner_session_id),
+                        request.output_token_limit,
+                    )
+                    .await
+                    .map_err(|e| e.to_string())?;
+                    let buffer = request_buffer.lock().await;
+                    Ok::<_, super::runner::ResponseError>(super::runner::ResponseChunk {
+                        content: buffer.content.clone(),
+                        final_answer_boundary: buffer.final_answer_boundary,
+                        provider_final_answer_state: buffer.provider_final_answer_state,
+                        finish_reason,
+                        has_native_tool_calls: !buffer.native_tool_calls.is_empty(),
+                        output_token_limit: buffer.output_token_limit,
+                        thought_time_ms: buffer.thought_time_ms,
+                        thought_tokens: buffer.thought_tokens,
+                        token_usage: None,
+                    })
+                }
+            })
+            .await
+            {
+                Ok(result) => result,
+                Err(e) => return Err(format!("error: subagent request failed: {e}")),
+            };
+        let request_performance = stream_buffer.lock().await.performance.clone();
+        {
+            let mut s = state.lock().await;
+            if let Some(agent) = s.subagents.iter_mut().find(|agent| agent.id == agent_id) {
+                agent.performance.model_us += crate::benchmark::elapsed_us(request_started);
+                agent.performance.requests += requests.load(std::sync::atomic::Ordering::Relaxed);
+                agent.performance.rounds += 1;
+                agent.performance.context_bytes = context_bytes;
+                agent.performance.ttft_us = request_performance.ttft_us;
+                agent.performance.input_tokens = request_performance.input_tokens;
+                agent.performance.output_tokens = request_performance.output_tokens;
+                agent.performance.cached_input_tokens = request_performance.cached_input_tokens;
+            }
+        }
+        crate::logger::operational_event(
+            "subagent.model.finish",
+            serde_json::json!({"agent_id":agent_id,"session_id":owner_session_id,"model_us":crate::benchmark::elapsed_us(request_started),"context_bytes":context_bytes,"input_tokens":request_performance.input_tokens,"output_tokens":request_performance.output_tokens}),
+        );
+        let content = collected.content;
+        let native_tool_calls = stream_buffer.lock().await.native_tool_calls.clone();
+
+        if content.is_empty() && native_tool_calls.is_empty() {
+            return Err("error: subagent returned an empty reply".to_string());
+        }
+
+        let protocol = { state.lock().await.active_tool_protocol() };
+        let mut parsed_calls = parse_subagent_tool_calls(&content, protocol, native_tool_calls);
+
+        if !parsed_calls.is_empty() {
+            let (requested_calls, dropped_calls, validation) =
+                prepare_subagent_tool_batch(&mut parsed_calls, max_mutating_calls);
+            let kept_calls = parsed_calls.len();
+            if dropped_calls > 0 {
+                crate::logger::operational_event(
+                    "subagent.batch_truncated",
+                    serde_json::json!({
+                        "agent_id": agent_id,
+                        "session_id": owner_session_id,
+                        "requested": requested_calls,
+                        "kept": kept_calls,
+                        "dropped": dropped_calls,
+                        "max_mutating_calls": max_mutating_calls,
+                    }),
+                );
+            }
+            let call_refs = parsed_calls
+                .iter()
+                .filter_map(|(call, call_id)| {
+                    call_id.as_ref().map(|id| crate::app::ToolCallRef {
+                        id: id.clone(),
+                        name: call.name.clone(),
+                        arguments: serde_json::to_string(&call.arguments)
+                            .unwrap_or_else(|_| "null".to_string()),
+                    })
+                })
+                .collect::<Vec<_>>();
+            {
+                let mut s = state.lock().await;
+                if let Some(a) = s.subagents.iter_mut().find(|a| a.id == agent_id) {
+                    Arc::make_mut(&mut a.history)
+                        .push(ChatMessage::new("assistant", &content).with_tool_calls(call_refs));
+                }
+            }
+
+            if let Err(reason) = validation {
+                let mut s = state.lock().await;
+                for (tool_call, call_id) in &parsed_calls {
+                    let execution = crate::tools::ToolExecutionOutput::failure_with_kind(
+                        format!("error: tool batch rejected before execution: {reason}"),
+                        crate::tools::ToolErrorKind::Validation,
+                        false,
+                    );
+                    let message = subagent_tool_history_message(
+                        &tool_call.name,
+                        &tool_call.arguments,
+                        execution,
+                        None,
+                        call_id.clone(),
+                    );
+                    if let Some(a) = s.subagents.iter_mut().find(|a| a.id == agent_id) {
+                        Arc::make_mut(&mut a.history).push(message);
+                    }
+                }
+                if dropped_calls > 0
+                    && let Some(a) = s.subagents.iter_mut().find(|a| a.id == agent_id)
+                {
+                    Arc::make_mut(&mut a.history).push(ChatMessage::new(
+                        "system",
+                        format!(
+                            "[Subagent tool batch kept {kept_calls} of {requested_calls} calls and dropped {dropped_calls}; the kept batch failed validation: {reason}]"
+                        ),
+                    ));
+                }
+                continue;
+            }
+
+            if dropped_calls > 0 {
+                let mut s = state.lock().await;
+                if let Some(a) = s.subagents.iter_mut().find(|a| a.id == agent_id) {
+                    Arc::make_mut(&mut a.history).push(ChatMessage::new(
+                        "system",
+                        format!(
+                            "[Subagent tool batch kept {kept_calls} of {requested_calls} calls and dropped {dropped_calls}; continue from the real results and emit the next action after them. The resolved mutation limit is {max_mutating_calls}.]"
+                        ),
+                    ));
+                }
+            }
+
+            for (index, (tool_call, call_id)) in parsed_calls.iter().enumerate() {
+                let name = &tool_call.name;
+                let args = &tool_call.arguments;
+                let (exact, category) = loop_detect::signatures(name, args);
+                if let loop_detect::LoopStatus::Abort(repeats) =
+                    loop_detector.check_tool(name, &exact, &category)
+                {
+                    let execution = crate::tools::ToolExecutionOutput::failure_with_kind(
+                        format!("error: repeated tool action stopped after {repeats} attempts"),
+                        crate::tools::ToolErrorKind::Internal,
+                        false,
+                    );
+                    let message =
+                        subagent_tool_history_message(name, args, execution, None, call_id.clone());
+                    let mut s = state.lock().await;
+                    if let Some(a) = s.subagents.iter_mut().find(|a| a.id == agent_id) {
+                        Arc::make_mut(&mut a.history).push(message);
+                        for (remaining_call, remaining_id) in parsed_calls.iter().skip(index + 1) {
+                            let skipped = crate::tools::ToolExecutionOutput::failure_with_kind(
+                                "error: tool call was not run because the subagent loop stopped"
+                                    .to_string(),
+                                crate::tools::ToolErrorKind::Internal,
+                                false,
+                            );
+                            Arc::make_mut(&mut a.history).push(subagent_tool_history_message(
+                                &remaining_call.name,
+                                &remaining_call.arguments,
+                                skipped,
+                                None,
+                                remaining_id.clone(),
+                            ));
+                        }
+                    }
+                    return Err(format!(
+                        "error: subagent {agent_id} stopped after {repeats} repeated '{name}' actions"
+                    ));
+                }
+                rounds += 1;
+                let (write_access, allowed_paths) = {
+                    let s = state.lock().await;
+                    s.subagents
+                        .iter()
+                        .find(|agent| agent.id == agent_id)
+                        .map(|agent| (agent.write_access, agent.allowed_paths.clone()))
+                        .unwrap_or((false, Vec::new()))
+                };
+                let path_outside_contract = args
+                    .get("path")
+                    .and_then(|value| value.as_str())
+                    .is_some_and(|path| {
+                        !allowed_paths.iter().any(|allowed| {
+                            path == allowed
+                                || path.starts_with(&format!("{}/", allowed.trim_end_matches('/')))
+                        })
+                    });
+                let tool_started = std::time::Instant::now();
+                let (execution, diff_opt, user_wait) = if crate::tools::is_agent_tool(name) {
+                    let execution = Box::pin(handle_agent_tool_for_parent(
+                        client,
+                        state,
+                        cancel_token,
+                        name,
+                        args,
+                        Some(agent_id),
+                    ))
+                    .await;
+                    (execution, None, std::time::Duration::ZERO)
+                } else if !write_access && !is_read_only_subagent_call(tool_call) {
+                    (
+                        crate::tools::ToolExecutionOutput::failure_with_kind(
+                            "error: subagents are read-only by default; request write_access with allowed_paths explicitly".to_string(),
+                            crate::tools::ToolErrorKind::PermissionDenied,
+                            false,
+                        ),
+                        None,
+                        std::time::Duration::ZERO,
+                    )
+                } else if write_access && path_outside_contract {
+                    (
+                        crate::tools::ToolExecutionOutput::failure_with_kind(
+                            "error: requested path is outside the subagent allowed_paths contract"
+                                .to_string(),
+                            crate::tools::ToolErrorKind::PermissionDenied,
+                            false,
+                        ),
+                        None,
+                        std::time::Duration::ZERO,
+                    )
+                } else {
+                    {
+                        let mut s = state.lock().await;
+                        let target = args
+                            .get("path")
+                            .or_else(|| args.get("command"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+                        agent_notice(&mut s, format!("agent-{agent_id} → {name} {target}"));
+                    }
+                    confirm_and_execute(
+                        client,
+                        state,
+                        cancel_token,
+                        name,
+                        args,
+                        &format!("agent-{agent_id} · {name}"),
+                        false,
+                        {
+                            let s = state.lock().await;
+                            s.subagents
+                                .iter()
+                                .find(|agent| agent.id == agent_id)
+                                .and_then(|agent| agent.workspace_root.clone())
+                        },
+                        None,
+                    )
+                    .await
+                };
+                {
+                    let mut s = state.lock().await;
+                    if let Some(agent) = s.subagents.iter_mut().find(|agent| agent.id == agent_id) {
+                        let elapsed = crate::benchmark::elapsed_us(tool_started);
+                        let user_wait = crate::benchmark::duration_us(user_wait);
+                        let work = elapsed.saturating_sub(user_wait);
+                        agent.performance.tool_calls += 1;
+                        agent
+                            .performance
+                            .record_tool_batch(elapsed, work, user_wait);
+                    }
+                }
+                let preview_fallback = if tool_result_precludes_preview_fallback(&execution.content)
+                {
+                    None
+                } else {
+                    diff_opt
+                };
+                let final_diff = final_tool_diff(&execution.content, preview_fallback);
+                let message = subagent_tool_history_message(
+                    name,
+                    args,
+                    execution,
+                    final_diff,
+                    call_id.clone(),
+                );
+                let mut s = state.lock().await;
+                if let Some(a) = s.subagents.iter_mut().find(|a| a.id == agent_id) {
+                    Arc::make_mut(&mut a.history).push(message);
+                }
+                if cancel_token.is_cancelled() {
+                    let mut s = state.lock().await;
+                    if let Some(a) = s.subagents.iter_mut().find(|a| a.id == agent_id) {
+                        for (remaining_call, remaining_id) in parsed_calls.iter().skip(index + 1) {
+                            let cancelled = crate::tools::ToolExecutionOutput::failure_with_kind(
+                                "error: tool call was not run because the subagent was cancelled"
+                                    .to_string(),
+                                crate::tools::ToolErrorKind::Cancelled,
+                                false,
+                            );
+                            Arc::make_mut(&mut a.history).push(subagent_tool_history_message(
+                                &remaining_call.name,
+                                &remaining_call.arguments,
+                                cancelled,
+                                None,
+                                remaining_id.clone(),
+                            ));
+                        }
+                    }
+                    return Err("error: cancelled".to_string());
+                }
+            }
+            continue;
+        }
+
+        let mut s = state.lock().await;
+        if let Some(a) = s.subagents.iter_mut().find(|a| a.id == agent_id) {
+            Arc::make_mut(&mut a.history).push(ChatMessage::new("assistant", &content));
+            if !a.mailbox.is_empty() {
+                continue;
+            }
+            a.active_turn = false;
+            a.performance.wall_us = crate::benchmark::elapsed_us(child_started);
+            a.performance.completed = true;
+            crate::logger::operational_event(
+                "subagent.summary",
+                serde_json::json!({"agent_id":agent_id,"session_id":owner_session_id,"performance":a.performance}),
+            );
+        }
+        crate::app::subagent_persistence::save(&s);
+        crate::logger::operational_event(
+            "subagent.finish",
+            serde_json::json!({"agent_id": agent_id, "status": "completed", "rounds": rounds, "session_id": owner_session_id}),
+        );
+        return Ok(strip_leading_think(&content).to_string());
+    }
+}
+
+async fn project_subagent_completion(
+    state: &Arc<Mutex<AppState>>,
+    completion: crate::app::SubagentCompletion,
+    owner_session_id: &str,
+) {
+    if completion.status == crate::app::SubAgentStatus::Cancelled {
+        let (supervisor, descendants) = {
+            let s = state.lock().await;
+            if s.active_session_id != owner_session_id {
+                return;
+            }
+            let mut ids = vec![completion.id.raw()];
+            for _ in 0..3 {
+                for agent in &s.subagents {
+                    if agent.parent_id.is_some_and(|parent| ids.contains(&parent))
+                        && !ids.contains(&agent.id)
+                    {
+                        ids.push(agent.id);
+                    }
+                }
+            }
+            (
+                s.subagent_supervisor.clone(),
+                ids.into_iter().skip(1).collect::<Vec<_>>(),
+            )
+        };
+        for id in descendants {
+            let id = crate::app::SubagentId::from_raw(id);
+            if supervisor.is_active(id) {
+                let _ = supervisor.wait(id).await;
+            }
+        }
+    }
+    let review_manifest = {
+        let state = state.lock().await;
+        if state.active_session_id != owner_session_id {
+            return;
+        }
+        state
+            .subagents
+            .iter()
+            .find(|agent| agent.id == completion.id.raw())
+            .and_then(|agent| agent.workspace_root.as_ref())
+            .and_then(|workspace| {
+                crate::config::write_subagent_review_manifest(workspace, completion.id.raw())
+            })
+    };
+    let workspace_lifecycle = match completion.status {
+        crate::app::SubAgentStatus::Completed => rustcode_session::WorkspaceLifecycle::Completed,
+        crate::app::SubAgentStatus::Failed => rustcode_session::WorkspaceLifecycle::Failed,
+        crate::app::SubAgentStatus::Cancelled => rustcode_session::WorkspaceLifecycle::Cancelled,
+        crate::app::SubAgentStatus::Queued | crate::app::SubAgentStatus::Running => {
+            rustcode_session::WorkspaceLifecycle::Running
+        }
+        crate::app::SubAgentStatus::Interrupted => rustcode_session::WorkspaceLifecycle::Cancelled,
+    };
+    let workspace_path = {
+        let state = state.lock().await;
+        if state.active_session_id != owner_session_id {
+            return;
+        }
+        state
+            .subagents
+            .iter()
+            .find(|agent| agent.id == completion.id.raw())
+            .and_then(|agent| agent.workspace_root.clone())
+    };
+    if let Some(path) = workspace_path
+        && let Some(manager) = crate::config::workspace_manager()
+        && let Ok(Some(descriptor)) = manager.find_by_workspace_path(&path)
+    {
+        let _ = manager.set_lifecycle(&descriptor.id, workspace_lifecycle);
+    }
+
+    let mut state = state.lock().await;
+    if state.active_session_id != owner_session_id {
+        return;
+    }
+    let mut notify_root = false;
+    if let Some(agent) = state
+        .subagents
+        .iter_mut()
+        .find(|agent| agent.id == completion.id.raw())
+    {
+        if completion.status != crate::app::SubAgentStatus::Completed
+            && agent.history.last().map(|message| message.content.as_str())
+                != Some(completion.output.as_str())
+        {
+            Arc::make_mut(&mut agent.history).push(ChatMessage::new("system", &completion.output));
+        }
+        agent.review_manifest = review_manifest;
+        agent.completion = Some(completion.output.clone());
+        if agent.parent_id.is_none() {
+            notify_root = true;
+        }
+    }
+    let _ = crate::app::SubagentController.set_status(&mut state, completion.id, completion.status);
+    let status = match completion.status {
+        crate::app::SubAgentStatus::Completed => "completed",
+        crate::app::SubAgentStatus::Failed => "failed",
+        crate::app::SubAgentStatus::Cancelled => "cancelled",
+        crate::app::SubAgentStatus::Queued => "queued",
+        crate::app::SubAgentStatus::Interrupted => "interrupted",
+        crate::app::SubAgentStatus::Running => "running",
+    };
+    if notify_root {
+        state.subagent_supervisor.send_completion_notice(
+            completion.id.raw(),
+            status,
+            &completion.output,
+        );
+    }
+    crate::app::subagent_persistence::save(&state);
+    agent_notice(
+        &mut state,
+        format!("agent-{} {status}", completion.id.raw()),
+    );
+}
+
+pub(crate) fn launch_subagent_turn(
+    client: &reqwest::Client,
+    state: &Arc<Mutex<AppState>>,
+    parent_cancel: &tokio_util::sync::CancellationToken,
+    supervisor: &crate::app::SubagentSupervisor,
+    agent_id: u32,
+    owner_session_id: String,
+) -> Result<(), crate::app::SubagentError> {
+    let workspace_path = state.try_lock().ok().and_then(|state| {
+        state
+            .subagents
+            .iter()
+            .find(|agent| agent.id == agent_id)
+            .and_then(|agent| agent.workspace_root.clone())
+    });
+    if let Some(path) = workspace_path
+        && let Some(manager) = crate::config::workspace_manager()
+        && let Ok(Some(descriptor)) = manager.find_by_workspace_path(&path)
+    {
+        let _ = manager.set_lifecycle(
+            &descriptor.id,
+            rustcode_session::WorkspaceLifecycle::Running,
+        );
+    }
+    let client = client.clone();
+    let child_state = Arc::clone(state);
+    let completion_state = Arc::downgrade(state);
+    let mcp_registry = crate::mcp::get_mcp_registry();
+    let completion_owner = owner_session_id.clone();
+    supervisor.forget_completion_delivered(agent_id);
+    supervisor.spawn_with_token_and_completion(
+        crate::app::SubagentId::from_raw(agent_id),
+        parent_cancel.clone(),
+        move |child_cancel| async move {
+            crate::mcp::DIRECT_MCP_REGISTRY
+                .scope(
+                    mcp_registry,
+                    run_subagent(
+                        &client,
+                        &child_state,
+                        &child_cancel,
+                        agent_id,
+                        &owner_session_id,
+                    ),
+                )
+                .await
+        },
+        move |completion| async move {
+            if let Some(state) = completion_state.upgrade() {
+                if state.lock().await.active_session_id != completion_owner {
+                    return;
+                }
+                project_subagent_completion(&state, completion, &completion_owner).await;
+            }
+        },
+    )
+}
+
+fn agent_notice(state: &mut AppState, message: String) {
+    state.set_notice(message);
+}
+
+/// Longest a single `wait_agent` call may block. The parent turn's
+/// cancellation still ends it at once.
+const MAX_WAIT_AGENT_TIMEOUT_MS: u64 = 3_600_000;
+
+/// The targets of `wait_agent`: `ids`, or the single `id`.
+fn agent_ids_arg(args: &serde_json::Value) -> Vec<u32> {
+    let parse = |value: &serde_json::Value| {
+        value
+            .as_u64()
+            .or_else(|| value.as_str().and_then(|text| text.parse().ok()))
+            .and_then(|id| u32::try_from(id).ok())
+    };
+    let mut ids = Vec::new();
+    for id in args
+        .get("ids")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(parse)
+        .chain(args.get("id").and_then(parse))
+    {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+fn agent_id_arg(args: &serde_json::Value) -> Option<u32> {
+    args.get("id")
+        .and_then(|value| {
+            value
+                .as_u64()
+                .or_else(|| value.as_str().and_then(|text| text.parse().ok()))
+        })
+        .and_then(|id| u32::try_from(id).ok())
+}
+
+pub(crate) async fn handle_agent_tool(
+    client: &reqwest::Client,
+    state: &Arc<Mutex<AppState>>,
+    cancel_token: &tokio_util::sync::CancellationToken,
+    name: &str,
+    args: &serde_json::Value,
+) -> crate::tools::ToolExecutionOutput {
+    handle_agent_tool_for_parent(client, state, cancel_token, name, args, None).await
+}
+
+async fn handle_agent_tool_for_parent(
+    client: &reqwest::Client,
+    state: &Arc<Mutex<AppState>>,
+    cancel_token: &tokio_util::sync::CancellationToken,
+    name: &str,
+    args: &serde_json::Value,
+    parent_id: Option<u32>,
+) -> crate::tools::ToolExecutionOutput {
+    if parent_id.is_some() && matches!(name, "set_goal" | "todo_write") {
+        return crate::tools::ToolExecutionOutput::failure(
+            "error: child agents cannot modify root goals or plans".into(),
+        );
+    }
+    match name {
+        "list_agents" | "inspect_agent" => {
+            let s = state.lock().await;
+            let id = agent_id_arg(args);
+            if name == "inspect_agent" && !s.subagents.iter().any(|agent| Some(agent.id) == id) {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: unknown agent id".into(),
+                );
+            }
+            let agents = s.subagents.iter().filter(|agent| name != "inspect_agent" || Some(agent.id) == id).map(|agent| {
+                let transcript = if name == "inspect_agent" { agent.history.iter().rev().take(8).map(|message| serde_json::json!({"role":message.role,"content":message.content.chars().take(768).collect::<String>()})).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>() } else { Vec::new() };
+                serde_json::json!({"id":agent.id,"parent_id":agent.parent_id,"root_id":agent.root_id,"depth":agent.depth,"name":agent.name,"agent_type":agent.agent_type,"task":agent.task.chars().take(256).collect::<String>(),"status":agent.status,"model":agent.model.as_deref().unwrap_or(&s.model_name),"context_inheritance":agent.context_inheritance,"elapsed_ms":agent.finished_at_ms.unwrap_or_else(crate::app::subagent_controller::now_ms).saturating_sub(agent.created_at_ms),"pending_messages":agent.mailbox.len(),"performance":agent.performance,"transcript_tail":transcript,"completion":agent.completion})
+            }).collect::<Vec<_>>();
+            crate::tools::ToolExecutionOutput::success(
+                serde_json::json!({"agents":agents}).to_string(),
+            )
+        }
+        "spawn_agent" => {
+            let spawn_started = std::time::Instant::now();
+            if parent_id.is_none() && !state.lock().await.delegation_active {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: subagents are disabled for this task. Run /delegate before starting the task.".to_string(),
+                );
+            }
+            let Some(task) = args
+                .get("task")
+                .and_then(|t| t.as_str())
+                .filter(|t| !t.trim().is_empty())
+            else {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: missing 'task' argument".to_string(),
+                );
+            };
+            let model = args
+                .get("model")
+                .and_then(|m| m.as_str())
+                .filter(|m| !m.trim().is_empty())
+                .map(|s| s.to_string());
+            if let Some(requested) = model.as_deref() {
+                let s = state.lock().await;
+                if !s
+                    .config
+                    .models
+                    .iter()
+                    .any(|profile| profile.name == requested || profile.model == requested)
+                {
+                    let known = s
+                        .config
+                        .models
+                        .iter()
+                        .map(|profile| profile.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    return crate::tools::ToolExecutionOutput::failure(format!(
+                        "error: unknown model '{requested}'. Available model profiles: {known}"
+                    ));
+                }
+            }
+            let (agent_type, write_access) = match args
+                .get("agent_type")
+                .and_then(|value| value.as_str())
+                .map(crate::app::subagent_context::AgentRole::parse)
+                .transpose()
+                .and_then(|role| {
+                    let role = role.unwrap_or_default();
+                    role.write_access(args.get("write_access").and_then(|value| value.as_bool()))
+                        .map(|write_access| (role, write_access))
+                }) {
+                Ok(resolved) => resolved,
+                Err(error) => {
+                    return crate::tools::ToolExecutionOutput::failure(format!("error: {error}"));
+                }
+            };
+            let allowed_paths = args
+                .get("allowed_paths")
+                .and_then(|value| value.as_array())
+                .map(|paths| {
+                    paths
+                        .iter()
+                        .filter_map(|path| path.as_str().map(str::to_string))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            if write_access && allowed_paths.is_empty() {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: write-enabled subagents require at least one allowed_paths entry"
+                        .to_string(),
+                );
+            }
+            let verification_command = args
+                .get("verification_command")
+                .and_then(|value| value.as_str())
+                .map(str::to_string);
+            let workspace_mode = args
+                .get("workspace_mode")
+                .and_then(|value| value.as_str())
+                .unwrap_or("shared");
+            if !matches!(workspace_mode, "shared" | "isolated") {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: workspace_mode must be `shared` or `isolated`".to_string(),
+                );
+            }
+            if workspace_mode == "isolated" && !write_access {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: isolated workspaces require write_access=true and allowed_paths"
+                        .to_string(),
+                );
+            }
+            let verification_label = verification_command
+                .as_deref()
+                .unwrap_or("none")
+                .to_string();
+            let (agent_id, supervisor, owner_session_id, child_model) = {
+                let mut s = state.lock().await;
+                let owner_session_id = s.active_session_id.clone();
+                if s.subagents.len() >= 64 {
+                    return crate::tools::ToolExecutionOutput::failure(
+                        "error: session agent limit is 64".into(),
+                    );
+                }
+                let parent =
+                    parent_id.and_then(|id| s.subagents.iter().find(|agent| agent.id == id));
+                if parent_id.is_some() && parent.is_none() {
+                    return crate::tools::ToolExecutionOutput::failure(
+                        "error: parent agent unavailable".into(),
+                    );
+                }
+                if parent.is_some_and(|agent| agent.depth >= 3) {
+                    return crate::tools::ToolExecutionOutput::failure(
+                        "error: maximum agent depth is 3".into(),
+                    );
+                }
+                if parent.is_some_and(|agent| agent.write_access) {
+                    return crate::tools::ToolExecutionOutput::failure("error: write-enabled agents cannot delegate; return their verified handoff first".into());
+                }
+                if parent_id.is_some() && write_access {
+                    return crate::tools::ToolExecutionOutput::failure(
+                        "error: nested delegation is read-only".into(),
+                    );
+                }
+                let strategy = match crate::app::subagent_context::ContextInheritance::parse(
+                    args.get("context_inheritance")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("minimal"),
+                ) {
+                    Ok(strategy) => strategy,
+                    Err(error) => {
+                        return crate::tools::ToolExecutionOutput::failure(format!(
+                            "error: {error}"
+                        ));
+                    }
+                };
+                let evidence = args.get("evidence").and_then(|value| value.as_str());
+                if evidence.is_some_and(|text| text.len() > 8192) {
+                    return crate::tools::ToolExecutionOutput::failure(
+                        "error: selected evidence exceeds 8192 bytes".into(),
+                    );
+                }
+                let inherited = crate::app::subagent_context::inherit_context(
+                    parent
+                        .map(|agent| agent.history.as_slice())
+                        .unwrap_or(&s.history),
+                    task,
+                    strategy,
+                    evidence,
+                );
+                let id = s.next_subagent_id;
+                let workspace_root = if workspace_mode == "isolated" {
+                    let Some(base_sha) = args
+                        .get("base_sha")
+                        .and_then(|value| value.as_str())
+                        .filter(|value| !value.trim().is_empty())
+                    else {
+                        return crate::tools::ToolExecutionOutput::failure(
+                            "error: isolated workspaces require an explicit base_sha".to_string(),
+                        );
+                    };
+                    let source_cwd = s
+                        .effective_workspace_root()
+                        .ok_or_else(|| "cannot determine source workspace".to_string());
+                    let Ok(source_cwd) = source_cwd else {
+                        return crate::tools::ToolExecutionOutput::failure(
+                            "error: cannot determine source workspace".to_string(),
+                        );
+                    };
+                    let name = args
+                        .get("workspace_name")
+                        .and_then(|value| value.as_str())
+                        .filter(|value| !value.trim().is_empty())
+                        .unwrap_or(&format!("agent-{id}"))
+                        .to_string();
+                    let task_id = args
+                        .get("task_id")
+                        .and_then(|value| value.as_str())
+                        .filter(|value| !value.trim().is_empty())
+                        .unwrap_or(&id.to_string())
+                        .to_string();
+                    let mut request = crate::config::WorkspaceRequest::for_task(
+                        source_cwd,
+                        name,
+                        base_sha,
+                        format!("session:{}", s.active_session_id),
+                        s.active_session_id.clone(),
+                        task_id,
+                    );
+                    request.branch = args
+                        .get("branch")
+                        .and_then(|value| value.as_str())
+                        .map(str::to_string);
+                    match crate::config::workspace_manager()
+                        .ok_or_else(|| "workspace persistence unavailable".to_string())
+                        .and_then(|manager| {
+                            manager.create(&request).map_err(|error| error.to_string())
+                        }) {
+                        Ok(descriptor) => Some(descriptor.workspace_path),
+                        Err(error) => {
+                            return crate::tools::ToolExecutionOutput::failure(format!(
+                                "error: unable to create named isolated workspace: {error}"
+                            ));
+                        }
+                    }
+                } else if write_access {
+                    match crate::config::create_subagent_workspace(&s.active_session_id, id) {
+                        Ok(path) => Some(path),
+                        Err(error) => {
+                            return crate::tools::ToolExecutionOutput::failure(format!(
+                                "error: unable to create isolated subagent workspace: {error}"
+                            ));
+                        }
+                    }
+                } else {
+                    None
+                };
+                let id = crate::app::SubagentController
+                    .spawn(
+                        &mut s,
+                        task,
+                        model,
+                        parent_id.map(crate::app::SubagentId::from_raw),
+                        write_access,
+                        allowed_paths,
+                        verification_command,
+                        workspace_root,
+                    )
+                    .raw();
+                if let Some(agent) = s.subagents.iter_mut().find(|agent| agent.id == id) {
+                    agent.history = Arc::new(inherited);
+                    agent.context_inheritance = strategy;
+                    agent.agent_type = agent_type;
+                    agent.status = crate::app::SubAgentStatus::Queued;
+                }
+                crate::app::subagent_persistence::save(&s);
+                crate::logger::operational_event(
+                    "subagent.spawn",
+                    serde_json::json!({"agent_id":id,"session_id":owner_session_id,"parent_id":parent_id,"agent_type":agent_type,"context_inheritance":strategy,"inherited_messages":s.subagents.last().map(|agent|agent.history.len()).unwrap_or(0)}),
+                );
+                let brief: String = task.chars().take(60).collect();
+                agent_notice(
+                    &mut s,
+                    format!(
+                        "agent-{id} spawned: {brief} (write_access={write_access}, workspace_mode={workspace_mode}, verify={})",
+                        verification_label
+                    ),
+                );
+                let child_model = s
+                    .subagents
+                    .iter()
+                    .find(|agent| agent.id == id)
+                    .and_then(|agent| agent.model.clone())
+                    .unwrap_or_else(|| s.model_name.clone());
+                (
+                    id,
+                    s.subagent_supervisor.clone(),
+                    owner_session_id,
+                    child_model,
+                )
+            };
+            if let Err(error) = launch_subagent_turn(
+                client,
+                state,
+                cancel_token,
+                &supervisor,
+                agent_id,
+                owner_session_id,
+            ) {
+                set_subagent_status(state, agent_id, crate::app::SubAgentStatus::Failed).await;
+                return crate::tools::ToolExecutionOutput::failure(format!(
+                    "error: unable to start subagent {agent_id}: {error}"
+                ));
+            }
+            crate::logger::operational_event(
+                "subagent.spawn.finish",
+                serde_json::json!({"agent_id":agent_id,"spawn_us":crate::benchmark::elapsed_us(spawn_started)}),
+            );
+            let status = state
+                .lock()
+                .await
+                .subagents
+                .iter()
+                .find(|agent| agent.id == agent_id)
+                .map(|agent| agent.status)
+                .unwrap_or(crate::app::SubAgentStatus::Queued);
+            crate::tools::ToolExecutionOutput::success(
+                serde_json::json!({
+                    "agent_id": agent_id,
+                    "nickname": format!("agent-{agent_id}"),
+                    "agent_type": agent_type,
+                    "model": child_model,
+                    "status": status,
+                })
+                .to_string(),
+            )
+        }
+        "send_agent" | "send_message" | "followup_task" => {
+            if parent_id.is_none() && !state.lock().await.delegation_active {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: subagents are disabled for this task. Run /delegate before starting the task.".to_string(),
+                );
+            }
+            let Some(id) = agent_id_arg(args) else {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: missing or invalid 'id' argument".to_string(),
+                );
+            };
+            let Some(message) = args
+                .get("message")
+                .and_then(|m| m.as_str())
+                .filter(|m| !m.trim().is_empty())
+            else {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: missing 'message' argument".to_string(),
+                );
+            };
+            if id == 0 {
+                if name != "send_message" || parent_id.is_none() {
+                    return crate::tools::ToolExecutionOutput::failure(
+                        "error: root accepts queue-only messages from child agents".into(),
+                    );
+                }
+                let s = state.lock().await;
+                if let Err(error) = s
+                    .subagent_supervisor
+                    .send_root_message(parent_id.unwrap(), message.to_owned())
+                {
+                    return crate::tools::ToolExecutionOutput::failure(format!("error: {error}"));
+                }
+                crate::app::subagent_persistence::save(&s);
+                return crate::tools::ToolExecutionOutput::success(
+                    "message queued for main agent at its next safe boundary".into(),
+                );
+            }
+            let interrupt = args
+                .get("interrupt")
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false);
+            if interrupt && name == "send_message" {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: send_message only queues; use followup_task with interrupt".into(),
+                );
+            }
+            if interrupt && message.len() > 8192 {
+                return crate::tools::ToolExecutionOutput::failure(format!(
+                    "error: {}",
+                    crate::app::SubagentError::MailboxFull(crate::app::SubagentId::from_raw(id))
+                ));
+            }
+            let interrupted = if interrupt {
+                match interrupt_subagent_turn(state, cancel_token, id, parent_id).await {
+                    Ok(interrupted) => interrupted,
+                    Err(error) => {
+                        return crate::tools::ToolExecutionOutput::failure(format!(
+                            "error: {error}"
+                        ));
+                    }
+                }
+            } else {
+                false
+            };
+            let (supervisor, owner_session_id) = {
+                let mut s = state.lock().await;
+                let Some(task) = s
+                    .subagents
+                    .iter()
+                    .find(|a| a.id == id)
+                    .map(|a| a.task.chars().take(40).collect::<String>())
+                else {
+                    let known: Vec<String> = s.subagents.iter().map(|a| a.id.to_string()).collect();
+                    return crate::tools::ToolExecutionOutput::failure(if known.is_empty() {
+                        "error: no subagents exist — use spawn_agent first".to_string()
+                    } else {
+                        format!(
+                            "error: no subagent with id {id}. Known ids: {}",
+                            known.join(", ")
+                        )
+                    });
+                };
+                let active = s
+                    .subagents
+                    .iter()
+                    .find(|agent| agent.id == id)
+                    .is_some_and(|agent| agent.active_turn);
+                if name == "send_message" && !active {
+                    if s.subagent_supervisor
+                        .is_active(crate::app::SubagentId::from_raw(id))
+                    {
+                        return crate::tools::ToolExecutionOutput::failure(
+                            "error: child is finishing; retry after its terminal result".into(),
+                        );
+                    }
+                    let agent = s
+                        .subagents
+                        .iter_mut()
+                        .find(|agent| agent.id == id)
+                        .expect("checked above");
+                    if agent.mailbox.len() >= 32 || message.len() > 8192 {
+                        return crate::tools::ToolExecutionOutput::failure(
+                            "error: mailbox limit reached".into(),
+                        );
+                    }
+                    agent.mailbox.push_back(message.to_owned());
+                    s.subagent_supervisor.notify_activity();
+                    crate::app::subagent_persistence::save(&s);
+                    return crate::tools::ToolExecutionOutput::success(format!(
+                        "message queued for subagent {id}; idle agent remains idle"
+                    ));
+                }
+                if let Err(error) = crate::app::SubagentController.send_input(
+                    &mut s,
+                    crate::app::SubagentId::from_raw(id),
+                    message,
+                ) {
+                    return crate::tools::ToolExecutionOutput::failure(format!("error: {error}"));
+                }
+                crate::app::subagent_persistence::save(&s);
+                if active {
+                    return crate::tools::ToolExecutionOutput::success(format!(
+                        "message queued for active subagent {id}"
+                    ));
+                }
+                agent_notice(&mut s, format!("agent-{id} ← follow-up ({task})"));
+                (s.subagent_supervisor.clone(), s.active_session_id.clone())
+            };
+            if let Err(error) = launch_subagent_turn(
+                client,
+                state,
+                cancel_token,
+                &supervisor,
+                id,
+                owner_session_id,
+            ) {
+                set_subagent_status(state, id, crate::app::SubAgentStatus::Failed).await;
+                return crate::tools::ToolExecutionOutput::failure(format!(
+                    "error: unable to start subagent {id} follow-up: {error}"
+                ));
+            }
+            crate::tools::ToolExecutionOutput::success(if interrupted {
+                format!(
+                    "subagent {id} interrupted and redirected; use wait_agent for its terminal result"
+                )
+            } else {
+                format!("subagent {id} follow-up started; use wait_agent for its terminal result")
+            })
+        }
+        "wait_agent" => {
+            if parent_id.is_none() && !state.lock().await.delegation_active {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: subagents are disabled for this task. Run /delegate before starting the task.".to_string(),
+                );
+            }
+            let ids = agent_ids_arg(args);
+            if ids.is_empty() {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: missing or invalid 'id' or 'ids' argument".to_string(),
+                );
+            }
+            let supervisor = state.lock().await.subagent_supervisor.clone();
+            let timeout_ms = args
+                .get("timeout_ms")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(60_000)
+                .clamp(1, MAX_WAIT_AGENT_TIMEOUT_MS);
+            let id = if let [id] = ids[..] {
+                id
+            } else {
+                let (known, restored) = {
+                    let s = state.lock().await;
+                    let mut ancestors = Vec::new();
+                    let mut ancestor = parent_id;
+                    while let Some(candidate) = ancestor {
+                        ancestors.push(candidate);
+                        ancestor = s
+                            .subagents
+                            .iter()
+                            .find(|agent| agent.id == candidate)
+                            .and_then(|agent| agent.parent_id);
+                    }
+                    if ids.iter().any(|id| ancestors.contains(id)) {
+                        return crate::tools::ToolExecutionOutput::failure(
+                            "error: an agent cannot wait on itself or an ancestor".into(),
+                        );
+                    }
+                    (
+                        ids.iter()
+                            .all(|id| s.subagents.iter().any(|agent| agent.id == *id)),
+                        ids.iter().copied().find(|id| {
+                            !supervisor.is_active(crate::app::SubagentId::from_raw(*id))
+                                && s.subagents
+                                    .iter()
+                                    .any(|agent| agent.id == *id && agent.completion.is_some())
+                        }),
+                    )
+                };
+                if !known {
+                    return crate::tools::ToolExecutionOutput::failure(
+                        "error: unknown agent id in 'ids'".into(),
+                    );
+                }
+                if let Some(id) = restored {
+                    id
+                } else {
+                    let targets = ids
+                        .iter()
+                        .map(|id| crate::app::SubagentId::from_raw(*id))
+                        .collect::<Vec<_>>();
+                    let first = supervisor
+                        .yield_while_waiting(parent_id.map(crate::app::SubagentId::from_raw), async {
+                            tokio::select! {
+                                result = tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), supervisor.wait_any(&targets)) => result.ok(),
+                                _ = cancel_token.cancelled() => Some(Err(crate::app::SubagentError::WaitCancelled(targets[0]))),
+                            }
+                        })
+                        .await;
+                    match first {
+                        Some(Ok(id)) => id.raw(),
+                        Some(Err(error)) => {
+                            return crate::tools::ToolExecutionOutput::failure(format!(
+                                "error: {error}"
+                            ));
+                        }
+                        None => {
+                            return crate::tools::ToolExecutionOutput::success(format!(
+                                "none of subagents {ids:?} finished before the wait timed out; their tasks remain available"
+                            ));
+                        }
+                    }
+                }
+            };
+            if !supervisor.is_active(crate::app::SubagentId::from_raw(id)) {
+                let s = state.lock().await;
+                if let Some(agent) = s.subagents.iter().find(|agent| agent.id == id)
+                    && !supervisor.has_result(crate::app::SubagentId::from_raw(id))
+                    && let Some(summary) = &agent.completion
+                {
+                    let status = match agent.status {
+                        crate::app::SubAgentStatus::Completed => "completed",
+                        crate::app::SubAgentStatus::Failed => "failed",
+                        crate::app::SubAgentStatus::Cancelled => "cancelled",
+                        crate::app::SubAgentStatus::Interrupted => "interrupted",
+                        crate::app::SubAgentStatus::Queued => "queued",
+                        crate::app::SubAgentStatus::Running => "running",
+                    };
+                    let (content, truncated) = bounded_completion_output(
+                        id,
+                        status,
+                        summary,
+                        false,
+                        "restored session result",
+                    );
+                    let mut result = if agent.status == crate::app::SubAgentStatus::Completed {
+                        crate::tools::ToolExecutionOutput::success(content)
+                    } else {
+                        crate::tools::ToolExecutionOutput::failure(content)
+                    };
+                    if truncated {
+                        result.truncated = true;
+                        result.completeness = rustcode_core::ToolResultCompleteness::ByteTruncated;
+                    }
+                    return result;
+                }
+            }
+            if let Some(caller) = parent_id {
+                let s = state.lock().await;
+                let mut ancestor = Some(caller);
+                while let Some(candidate) = ancestor {
+                    if candidate == id {
+                        return crate::tools::ToolExecutionOutput::failure(
+                            "error: an agent cannot wait on itself or an ancestor".into(),
+                        );
+                    }
+                    ancestor = s
+                        .subagents
+                        .iter()
+                        .find(|agent| agent.id == candidate)
+                        .and_then(|agent| agent.parent_id);
+                }
+            }
+            let wait = supervisor.yield_while_waiting(parent_id.map(crate::app::SubagentId::from_raw), async {
+                tokio::select! {
+                    result = tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), supervisor.wait_event(crate::app::SubagentId::from_raw(id))) => result,
+                    _ = cancel_token.cancelled() => Ok(Err(crate::app::SubagentError::WaitCancelled(crate::app::SubagentId::from_raw(id)))),
+                }
+            }).await;
+            let completion =
+                match wait {
+                    Ok(result) => match result {
+                        Ok(Some(completion)) => completion,
+                        Ok(None) => return crate::tools::ToolExecutionOutput::success(
+                            "Agent activity received; inspect agents or continue the current task"
+                                .into(),
+                        ),
+                        Err(error) => {
+                            return crate::tools::ToolExecutionOutput::failure(format!(
+                                "error: {error}"
+                            ));
+                        }
+                    },
+                    Err(_) => {
+                        return crate::tools::ToolExecutionOutput::success(format!(
+                            "subagent {id} wait timed out; task remains available"
+                        ));
+                    }
+                };
+            if parent_id.is_none() {
+                supervisor.mark_completion_delivered(id);
+            }
+            let status = match completion.status {
+                crate::app::SubAgentStatus::Completed => "completed",
+                crate::app::SubAgentStatus::Failed => "failed",
+                crate::app::SubAgentStatus::Cancelled => "cancelled",
+                crate::app::SubAgentStatus::Queued => "queued",
+                crate::app::SubAgentStatus::Interrupted => "interrupted",
+                crate::app::SubAgentStatus::Running => "running",
+            };
+            let handoff = {
+                let workspace = state
+                    .lock()
+                    .await
+                    .subagents
+                    .iter()
+                    .find(|agent| agent.id == id)
+                    .and_then(|agent| agent.workspace_root.clone());
+                workspace.and_then(|path| {
+                    crate::config::workspace_manager().and_then(|manager| {
+                        manager.handoff_for_workspace_path(&path).ok().flatten()
+                    })
+                })
+            };
+            let handoff = handoff
+                .map(|value| format!("\n\n{value}"))
+                .unwrap_or_default();
+            let (content, output_truncated) = bounded_completion_output(
+                id,
+                status,
+                &completion.output,
+                completion.truncated,
+                &handoff,
+            );
+            if completion.status == crate::app::SubAgentStatus::Completed {
+                let mut output = crate::tools::ToolExecutionOutput::success(content);
+                if output_truncated {
+                    output.truncated = true;
+                    output.completeness = rustcode_core::ToolResultCompleteness::ByteTruncated;
+                    output.error_kind = Some(crate::tools::ToolErrorKind::OutputLimit);
+                }
+                output
+            } else if completion.status == crate::app::SubAgentStatus::Cancelled {
+                crate::tools::ToolExecutionOutput::failure_with_kind(
+                    content,
+                    crate::tools::ToolErrorKind::Cancelled,
+                    false,
+                )
+            } else {
+                crate::tools::ToolExecutionOutput::failure(content)
+            }
+        }
+        "cancel_agent" => {
+            if parent_id.is_none() && !state.lock().await.delegation_active {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: subagents are disabled for this task. Run /delegate before starting the task.".to_string(),
+                );
+            }
+            let Some(id) = agent_id_arg(args) else {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: missing or invalid 'id' argument".to_string(),
+                );
+            };
+            let supervisor = state.lock().await.subagent_supervisor.clone();
+            if parent_id == Some(id) {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: an agent cannot cancel itself".into(),
+                );
+            }
+            if !supervisor.is_active(crate::app::SubagentId::from_raw(id)) {
+                let mut s = state.lock().await;
+                if let Some(agent) = s.subagents.iter_mut().find(|agent| agent.id == id)
+                    && agent.status == crate::app::SubAgentStatus::Interrupted
+                {
+                    agent.completion = Some("error: cancelled".into());
+                    let _ = crate::app::SubagentController.set_status(
+                        &mut s,
+                        crate::app::SubagentId::from_raw(id),
+                        crate::app::SubAgentStatus::Cancelled,
+                    );
+                    crate::app::subagent_persistence::save(&s);
+                    return crate::tools::ToolExecutionOutput::success(format!(
+                        "subagent {id} cancelled"
+                    ));
+                }
+            }
+            let descendants = {
+                let s = state.lock().await;
+                let mut ids = vec![id];
+                for _ in 0..3 {
+                    for agent in &s.subagents {
+                        if agent.parent_id.is_some_and(|parent| ids.contains(&parent))
+                            && !ids.contains(&agent.id)
+                        {
+                            ids.push(agent.id);
+                        }
+                    }
+                }
+                ids
+            };
+            for child in descendants.iter().skip(1) {
+                let _ = supervisor.cancel(crate::app::SubagentId::from_raw(*child));
+            }
+            match supervisor.cancel(crate::app::SubagentId::from_raw(id)) {
+                Ok(()) => crate::tools::ToolExecutionOutput::success(format!(
+                    "cancellation requested for subagent {id}; use wait_agent for its terminal result"
+                )),
+                Err(error) => crate::tools::ToolExecutionOutput::failure(format!("error: {error}")),
+            }
+        }
+        "set_goal" => {
+            let goal = args.get("goal").and_then(|g| g.as_str()).unwrap_or("");
+            if goal.is_empty() {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: missing 'goal' argument".to_string(),
+                );
+            }
+            let mut s = state.lock().await;
+            s.continuous_mode = true;
+            s.input_buffer.clear();
+            s.cursor_position = 0;
+            crate::tools::ToolExecutionOutput::success(format!(
+                "Success: Goal set to '{}'. You are now in continuous autoloop mode. Continue executing tools to complete this goal, and call the 'complete_task' tool when fully done.",
+                goal
+            ))
+        }
+        "todo_write" => {
+            let Some(arr) = args.get("todos").and_then(|t| t.as_array()) else {
+                return crate::tools::ToolExecutionOutput::failure(
+                    "error: missing 'todos' array argument".to_string(),
+                );
+            };
+            let mut todos = Vec::with_capacity(arr.len());
+            for item in arr {
+                let Some(content) = item
+                    .get("content")
+                    .and_then(|c| c.as_str())
+                    .filter(|c| !c.trim().is_empty())
+                else {
+                    return crate::tools::ToolExecutionOutput::failure(
+                        "error: each todo needs a non-empty 'content'".to_string(),
+                    );
+                };
+                let status = item
+                    .get("status")
+                    .and_then(|s| s.as_str())
+                    .unwrap_or("pending")
+                    .to_string();
+                let priority = item
+                    .get("priority")
+                    .and_then(|s| s.as_str())
+                    .unwrap_or("medium")
+                    .to_string();
+                todos.push(crate::app::TodoItem {
+                    content: content.to_string(),
+                    status,
+                    priority,
+                });
+            }
+            let summary = format!(
+                "Plan updated ({} item(s)): {}",
+                todos.len(),
+                todos
+                    .iter()
+                    .map(|t| format!("[{}] {}", t.status, t.content))
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            );
+            let mut s = state.lock().await;
+            s.todos = todos;
+            drop(s);
+            crate::tools::ToolExecutionOutput::success(summary)
+        }
+        _ => crate::tools::ToolExecutionOutput::failure(format!(
+            "error: unknown agent tool '{name}'"
+        )),
+    }
+}
+
+/// Stop a child's running turn so a follow-up can redirect it, and return
+/// once that turn has cleaned up. Children it started are cancelled with it,
+/// as they are with any parent turn. A child that is idle or still queued is
+/// left alone (`Ok(false)`): the ordinary follow-up already reaches it before
+/// its next request.
+async fn interrupt_subagent_turn(
+    state: &Arc<Mutex<AppState>>,
+    cancel_token: &tokio_util::sync::CancellationToken,
+    id: u32,
+    caller: Option<u32>,
+) -> Result<bool, String> {
+    let target = crate::app::SubagentId::from_raw(id);
+    let supervisor = {
+        let s = state.lock().await;
+        let mut ancestor = caller;
+        while let Some(candidate) = ancestor {
+            if candidate == id {
+                return Err("an agent cannot interrupt itself or an ancestor".into());
+            }
+            ancestor = s
+                .subagents
+                .iter()
+                .find(|agent| agent.id == candidate)
+                .and_then(|agent| agent.parent_id);
+        }
+        let running = s
+            .subagents
+            .iter()
+            .any(|agent| agent.id == id && agent.status != crate::app::SubAgentStatus::Queued);
+        if !running || !s.subagent_supervisor.is_active(target) {
+            return Ok(false);
+        }
+        s.subagent_supervisor.clone()
+    };
+    if supervisor.cancel(target).is_err() {
+        return Ok(false);
+    }
+    let completion = tokio::select! {
+        result = supervisor.wait(target) => result.map_err(|error| error.to_string())?,
+        _ = cancel_token.cancelled() => {
+            return Err(crate::app::SubagentError::WaitCancelled(target).to_string());
+        }
+    };
+    if completion.status != crate::app::SubAgentStatus::Cancelled {
+        return Ok(false);
+    }
+    let mut s = state.lock().await;
+    supervisor.mark_completion_delivered(id);
+    if let Some(agent) = s.subagents.iter_mut().find(|agent| agent.id == id)
+        && agent
+            .history
+            .last()
+            .is_some_and(|last| last.role == "system" && last.content == completion.output)
+    {
+        Arc::make_mut(&mut agent.history).pop();
+    }
+    let _ = crate::app::SubagentController.set_status(
+        &mut s,
+        target,
+        crate::app::SubAgentStatus::Interrupted,
+    );
+    Ok(true)
+}
+
+fn is_read_only_subagent_call(call: &crate::tools::ToolCall) -> bool {
+    if call.name != "run_command" {
+        return super::is_read_only_tool(&call.name);
+    }
+    if call.name == "run_command" {
+        let explicit_enabled = |key: &str| {
+            call.arguments
+                .get(key)
+                .is_some_and(|value| value != &serde_json::Value::Bool(false))
+        };
+        if call.arguments.get("env").is_some()
+            || ["background", "detached"]
+                .iter()
+                .any(|key| explicit_enabled(key))
+            || call.arguments.get("network_access").is_some()
+            || call.arguments.get("filesystem_write_path").is_some()
+            || call
+                .arguments
+                .get("command")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(crate::tools::exec::has_shell_background_operator)
+        {
+            return false;
+        }
+    }
+    crate::tools::is_read_only_call(call)
+}
+
+fn bounded_completion_output(
+    id: u32,
+    status: &str,
+    output: &str,
+    truncated: bool,
+    handoff: &str,
+) -> (String, bool) {
+    let mut summary = output.to_owned();
+    let handoff = crate::tools::truncate_bytes(handoff, 1024);
+    let mut incomplete = truncated;
+    loop {
+        let result = format!(
+            "subagent {id} {status}\n{}",
+            serde_json::json!({"status":status,"summary":summary,"truncated":incomplete,"handoff":handoff})
+        );
+        if result.len() <= 8192 {
+            return (result, incomplete);
+        }
+        summary = crate::tools::truncate_bytes(&summary, summary.len() / 2);
+        incomplete = true;
+    }
+}
+
+fn subagent_context_workspace_root(
+    state: &crate::app::AppState,
+    agent_workspace: Option<std::path::PathBuf>,
+) -> Option<std::path::PathBuf> {
+    agent_workspace.or_else(|| state.effective_workspace_root())
+}
+
+#[cfg(test)]
+#[path = "subagents_tests.rs"]
+mod tests;

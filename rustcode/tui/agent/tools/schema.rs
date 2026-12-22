@@ -1,0 +1,1972 @@
+use super::{TOOLS, ToolCapability, allowed_in_plan_mode};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::path::Path;
+use std::sync::{Arc, LazyLock};
+
+#[cfg(test)]
+use std::sync::{
+    Condvar, Mutex as StdMutex, OnceLock,
+    atomic::{AtomicBool, AtomicUsize, Ordering},
+};
+
+#[cfg(test)]
+static NATIVE_SCHEMA_TEST_GATE: OnceLock<StdMutex<Option<Arc<NativeSchemaTestGateState>>>> =
+    OnceLock::new();
+
+#[cfg(test)]
+struct NativeSchemaTestGateState {
+    marker: String,
+    pause_on_call: usize,
+    matching_calls: AtomicUsize,
+    entered: AtomicBool,
+    released: StdMutex<bool>,
+    release_cv: Condvar,
+}
+
+#[cfg(test)]
+#[derive(Clone)]
+pub(crate) struct NativeSchemaTestGate {
+    state: Arc<NativeSchemaTestGateState>,
+}
+
+#[cfg(test)]
+impl NativeSchemaTestGate {
+    pub(crate) fn is_entered(&self) -> bool {
+        self.state.entered.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn release(&self) {
+        let mut released = self.state.released.lock().unwrap();
+        *released = true;
+        self.state.release_cv.notify_all();
+    }
+}
+
+#[cfg(test)]
+impl Drop for NativeSchemaTestGate {
+    fn drop(&mut self) {
+        self.release();
+        let slot = NATIVE_SCHEMA_TEST_GATE.get_or_init(|| StdMutex::new(None));
+        let mut installed = slot.lock().unwrap();
+        if installed
+            .as_ref()
+            .is_some_and(|current| Arc::ptr_eq(current, &self.state))
+        {
+            *installed = None;
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn install_native_schema_test_gate(
+    marker: impl Into<String>,
+    pause_on_call: usize,
+) -> NativeSchemaTestGate {
+    let state = Arc::new(NativeSchemaTestGateState {
+        marker: marker.into(),
+        pause_on_call,
+        matching_calls: AtomicUsize::new(0),
+        entered: AtomicBool::new(false),
+        released: StdMutex::new(false),
+        release_cv: Condvar::new(),
+    });
+    let slot = NATIVE_SCHEMA_TEST_GATE.get_or_init(|| StdMutex::new(None));
+    let mut installed = slot.lock().unwrap();
+    assert!(
+        installed.is_none(),
+        "native schema test gate already installed"
+    );
+    *installed = Some(state.clone());
+    NativeSchemaTestGate { state }
+}
+
+#[cfg(test)]
+fn maybe_pause_native_schema_test_gate(messages: &[Value]) {
+    let slot = NATIVE_SCHEMA_TEST_GATE.get_or_init(|| StdMutex::new(None));
+    let Some(state) = slot.lock().unwrap().clone() else {
+        return;
+    };
+    if !messages
+        .iter()
+        .any(|message| message.to_string().contains(&state.marker))
+    {
+        return;
+    }
+    let call = state.matching_calls.fetch_add(1, Ordering::AcqRel) + 1;
+    if call != state.pause_on_call {
+        return;
+    }
+    state.entered.store(true, Ordering::Release);
+    let mut released = state.released.lock().unwrap();
+    while !*released {
+        released = state.release_cv.wait(released).unwrap();
+    }
+}
+
+/// Agent tools that live outside the `TOOLS` table. `(name, description, args)`
+/// mirrors what `tool_system_prompt` lists for the text protocols, reused here
+/// to build the native function schema.
+pub(super) const AGENT_TOOL_SPECS: &[(&str, &str, &str)] = &[
+    (
+        "spawn_agent",
+        "Start an asynchronous read-only subagent and return JSON with its agent_id. Delegate a self-contained task whose result you need but whose intermediate steps you do not: a broad search, an independent investigation, or one of several tasks that can run in parallel. Do the work yourself when it is a few tool calls, and never delegate the step you are blocked on and then wait for it. Give each child a complete brief: it sees none of this conversation unless context_inheritance says otherwise. Children that write must have disjoint allowed_paths. Keep working after spawning; a finished child reports back on its own, and wait_agent is for when you have nothing else to do. Write access, allowed paths, and verification must be explicit. agent_type picks a role: explorer is read-only investigation, worker presets write_access and still needs allowed_paths, default is read-only unless write_access is passed.",
+        r#"{"task": "task description", "agent_type": "explorer", "write_access": false, "allowed_paths": ["src/"], "verification_command": "cargo test", "workspace_mode": "shared", "base_sha": "origin/main"}"#,
+    ),
+    (
+        "send_agent",
+        "Follow up an idle subagent or queue a message for an active child at its next safe boundary. With interrupt, stop an active child's turn and redirect it now.",
+        r#"{"id": "subagent id", "message": "message text", "interrupt": false}"#,
+    ),
+    (
+        "set_goal",
+        "Set a new long-running task and switch the agent to continuous autoloop mode.",
+        r#"{"goal": "goal description"}"#,
+    ),
+    (
+        "todo_write",
+        "Replace the persistent task plan with a list of steps.",
+        r#"{"todos": "list of steps, each with content, status and priority"}"#,
+    ),
+];
+
+/// Selects the tool schemas visible to one provider request.
+///
+/// This is intentionally request-scoped: a child request must not infer its
+/// capabilities from the parent session's mutable delegation state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ToolSchemaPolicy {
+    pub(crate) include_agent_tools: bool,
+    pub(crate) include_mcp_tools: bool,
+    pub(crate) include_session_title_tool: bool,
+    pub(crate) profile: ToolSchemaProfile,
+    pub(crate) compact_text_prompt: bool,
+}
+
+/// Counts the capabilities advertised by a textual tool contract. Native
+/// requests derive the equivalent counts from the selected schema result, but
+/// textual requests still need an explicit inventory for diagnostics.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct ToolSurface {
+    pub(crate) builtin: usize,
+    pub(crate) mcp: usize,
+    /// Tools with `ToolCapability::AgentDelegation`. Those that live in
+    /// `TOOLS` are also part of `builtin`, so this is not a term of `total`.
+    pub(crate) agent: usize,
+    /// Tools advertised from outside the `TOOLS` table.
+    pub(crate) outside_table: usize,
+}
+
+impl ToolSurface {
+    pub(crate) const fn total(self) -> usize {
+        self.builtin + self.mcp + self.outside_table
+    }
+}
+
+/// Deterministic provider-facing tool menu for the read-only inspection mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ToolSchemaProfile {
+    #[default]
+    Coding,
+    ReadOnlyInspection,
+    /// Read-only child agents can run commands that the shell policy classifies
+    /// as inspection, while Plan mode remains limited to direct read tools.
+    ReadOnlySubagent,
+}
+
+/// Request phase used to keep the initial tool menu small for new projects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ToolSchemaPhase {
+    /// The workspace has no (or only a handful of) source files.
+    Bootstrap,
+    /// Established repositories retain the broad, context-ranked menu.
+    #[default]
+    Established,
+}
+
+impl ToolSchemaPolicy {
+    pub(crate) const fn root(include_agent_tools: bool) -> Self {
+        Self {
+            include_agent_tools,
+            include_mcp_tools: true,
+            include_session_title_tool: false,
+            profile: ToolSchemaProfile::Coding,
+            compact_text_prompt: false,
+        }
+    }
+
+    pub(crate) fn root_for_mode(include_agent_tools: bool, mode: crate::config::AgentMode) -> Self {
+        if mode == crate::config::AgentMode::Plan {
+            Self::read_only_inspection()
+        } else {
+            Self::root(include_agent_tools)
+        }
+    }
+
+    pub(crate) const fn read_only_inspection() -> Self {
+        Self {
+            include_agent_tools: false,
+            include_mcp_tools: false,
+            include_session_title_tool: false,
+            profile: ToolSchemaProfile::ReadOnlyInspection,
+            compact_text_prompt: false,
+        }
+    }
+
+    pub(crate) const fn subagent() -> Self {
+        Self {
+            include_agent_tools: false,
+            include_mcp_tools: false,
+            include_session_title_tool: false,
+            profile: ToolSchemaProfile::ReadOnlySubagent,
+            compact_text_prompt: false,
+        }
+    }
+
+    pub(crate) const fn subagent_with_delegation() -> Self {
+        Self {
+            include_agent_tools: true,
+            ..Self::subagent()
+        }
+    }
+
+    pub(crate) const fn with_session_title_tool(mut self) -> Self {
+        self.include_session_title_tool = true;
+        self
+    }
+
+    pub(crate) fn root_for_mode_with_compact_prompt(
+        include_agent_tools: bool,
+        mode: crate::config::AgentMode,
+        compact_text_prompt: bool,
+    ) -> Self {
+        let mut policy = Self::root_for_mode(include_agent_tools, mode);
+        policy.compact_text_prompt = compact_text_prompt;
+        if compact_text_prompt {
+            policy.include_mcp_tools = false;
+        }
+        policy
+    }
+}
+
+/// Derive a permissive JSON Schema object from a tool's human-readable
+/// `arguments` string (e.g. `{"path": "file path", "start_line": optional}`).
+/// Every parameter is declared as an optional `string`; the tool handlers
+/// already coerce strings to numbers/bools (see `parse_json_number`/
+/// `parse_json_bool`), so this stays correct without a real schema per tool.
+pub(super) fn schema_from_arguments(arguments: &str) -> Value {
+    let mut properties = serde_json::Map::new();
+    let bytes = arguments.as_bytes();
+    let read_string = |start: usize| -> (String, usize) {
+        let mut j = start;
+        while j < bytes.len() && bytes[j] != b'"' {
+            if bytes[j] == b'\\' {
+                j += 1;
+            }
+            j += 1;
+        }
+        (arguments[start..j.min(arguments.len())].to_string(), j)
+    };
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'"' {
+            i += 1;
+            continue;
+        }
+        let (token, end) = read_string(i + 1);
+        let mut k = end + 1;
+        while k < bytes.len() && (bytes[k] as char).is_whitespace() {
+            k += 1;
+        }
+        if k < bytes.len() && bytes[k] == b':' {
+            let mut m = k + 1;
+            while m < bytes.len() && (bytes[m] as char).is_whitespace() {
+                m += 1;
+            }
+            let is_array_literal = m < bytes.len() && bytes[m] == b'[';
+            let desc = if m < bytes.len() && bytes[m] == b'"' {
+                read_string(m + 1).0
+            } else {
+                String::new()
+            };
+            let mut prop = serde_json::Map::new();
+            if is_array_literal || desc.to_lowercase().contains("array") {
+                prop.insert("type".into(), Value::String("array".into()));
+                prop.insert("items".into(), serde_json::json!({ "type": "object" }));
+            } else {
+                prop.insert("type".into(), Value::String("string".into()));
+            }
+            if !desc.is_empty() {
+                prop.insert("description".into(), Value::String(desc));
+            }
+            properties
+                .entry(token)
+                .or_insert_with(|| Value::Object(prop));
+        }
+        i = end + 1;
+    }
+    serde_json::json!({ "type": "object", "properties": properties })
+}
+
+/// Build the OpenAI-style `tools` array sent in the request when the tool
+/// protocol is `ApiNative`. Covers the built-in `TOOLS`, any MCP tools (which
+/// carry real JSON Schemas), and the agent tools.
+/// Gather all connected MCP tools as `(name, description, input_schema)`,
+/// sorted by name for a deterministic, cache-stable ordering. Shared by both
+/// the native schema builder and the text-protocol prompt listing.
+pub(super) fn mcp_canonical_name(server: &str, tool: &str) -> String {
+    let server = server
+        .chars()
+        .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
+        .collect::<String>();
+    format!("mcp__{server}__{tool}")
+}
+
+pub(super) fn mcp_canonical_name_for_clients(
+    server: &str,
+    tool: &str,
+    clients: &[Arc<crate::mcp::McpClient>],
+) -> String {
+    let base = mcp_canonical_name(server, tool);
+    let collides = clients
+        .iter()
+        .filter(|client| mcp_canonical_name(&client.name, tool) == base)
+        .count()
+        > 1;
+    if !collides {
+        return base;
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    server.hash(&mut hasher);
+    format!("{base}__{:016x}", hasher.finish())
+}
+
+pub(super) fn mcp_raw_name_is_unique(name: &str, clients: &[Arc<crate::mcp::McpClient>]) -> bool {
+    if TOOLS.iter().any(|tool| tool.name == name)
+        || AGENT_TOOL_SPECS.iter().any(|(tool, _, _)| *tool == name)
+    {
+        return false;
+    }
+    clients
+        .iter()
+        .filter_map(|client| client.get_tools().ok())
+        .flatten()
+        .filter(|tool| tool.get("name").and_then(|value| value.as_str()) == Some(name))
+        .count()
+        == 1
+}
+
+fn mcp_display_name_from_canonical(name: &str) -> Option<String> {
+    let rest = name.strip_prefix("mcp__")?;
+    let (server, tool) = rest.split_once("__")?;
+    if server.is_empty() || tool.is_empty() {
+        return None;
+    }
+    Some(format!("{server}.{tool}"))
+}
+
+/// Resolve an MCP provider-facing name to the server-qualified label shown in
+/// the transcript. Unique raw names need the live registry to recover their
+/// server; canonical names remain displayable after a server disconnects.
+pub fn mcp_tool_display_name(name: &str) -> Option<String> {
+    if let Ok(registry) = crate::mcp::get_mcp_registry().lock() {
+        let mut clients = registry.values().cloned().collect::<Vec<_>>();
+        clients.sort_by(|a, b| a.name.cmp(&b.name));
+        for client in &clients {
+            let Ok(tools) = client.get_tools() else {
+                continue;
+            };
+            for tool in tools {
+                let Some(raw_name) = tool.get("name").and_then(Value::as_str) else {
+                    continue;
+                };
+                let canonical = mcp_canonical_name_for_clients(&client.name, raw_name, &clients);
+                if name == canonical
+                    || (name == raw_name && mcp_raw_name_is_unique(raw_name, &clients))
+                {
+                    return Some(format!("{}.{}", client.name, raw_name));
+                }
+            }
+        }
+    }
+    mcp_display_name_from_canonical(name)
+}
+
+pub(super) fn collect_mcp_tools() -> Vec<(String, String, Value)> {
+    collect_mcp_tools_with_servers()
+        .into_iter()
+        .map(|(name, _, _, description, schema)| (name, description, schema))
+        .collect()
+}
+
+/// Collect MCP schemas with their configured server name alongside the
+/// provider-facing tool name. The owner is needed for per-server reservations;
+/// the provider-facing name remains unchanged for compatibility.
+fn collect_mcp_tools_with_servers() -> Vec<(String, String, String, String, Value)> {
+    let mut discovered = Vec::new();
+    let mut clients_for_names = Vec::new();
+    if let Ok(reg) = crate::mcp::get_mcp_registry().lock() {
+        let mut clients = reg.values().cloned().collect::<Vec<_>>();
+        clients.sort_by(|a, b| a.name.cmp(&b.name));
+        clients_for_names = clients.clone();
+        for client in &clients {
+            if let Ok(mcp_tools) = client.get_tools() {
+                for tool in mcp_tools {
+                    let name = tool.get("name").and_then(|n| n.as_str()).unwrap_or("");
+                    if name.is_empty() {
+                        continue;
+                    }
+                    let desc = tool
+                        .get("description")
+                        .and_then(|d| d.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    let schema = tool
+                        .get("inputSchema")
+                        .filter(|schema| {
+                            schema.is_object()
+                                && schema.get("type").and_then(Value::as_str) == Some("object")
+                        })
+                        .cloned()
+                        .unwrap_or_else(|| serde_json::json!({"type": "object", "properties": {}}));
+                    discovered.push((client.name.clone(), name.to_string(), desc, schema));
+                }
+            }
+        }
+    }
+    discovered.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let mut counts = HashMap::new();
+    for (_, name, _, _) in &discovered {
+        *counts.entry(name.clone()).or_insert(0usize) += 1;
+    }
+    let mut out = Vec::new();
+    let mut emitted = std::collections::HashSet::new();
+    for (server, raw_name, desc, schema) in discovered {
+        let qualified = counts.get(&raw_name).copied().unwrap_or(0) > 1
+            || TOOLS.iter().any(|tool| tool.name == raw_name)
+            || AGENT_TOOL_SPECS
+                .iter()
+                .any(|(name, _, _)| *name == raw_name);
+        let name = if qualified {
+            mcp_canonical_name_for_clients(&server, &raw_name, &clients_for_names)
+        } else {
+            raw_name.clone()
+        };
+        if emitted.insert(name.clone()) {
+            out.push((name, server, raw_name, desc, schema));
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// Schema for an MCP tool named either the way requests advertise it or by
+/// its canonical `mcp__server__tool` form. `list_mcp_tools` hands out the
+/// canonical form and dispatch accepts it, including for a tool whose bare
+/// name is unique and is therefore advertised without the prefix.
+pub(super) fn mcp_tool_schema(name: &str) -> Option<Value> {
+    let mut clients = crate::mcp::get_mcp_registry()
+        .lock()
+        .map(|registry| registry.values().cloned().collect::<Vec<_>>())
+        .unwrap_or_default();
+    clients.sort_by(|a, b| a.name.cmp(&b.name));
+    find_mcp_tool_schema(collect_mcp_tools_with_servers(), name, |server, raw| {
+        mcp_canonical_name_for_clients(server, raw, &clients)
+    })
+}
+
+pub(super) fn find_mcp_tool_schema(
+    tools: Vec<(String, String, String, String, Value)>,
+    name: &str,
+    canonical: impl Fn(&str, &str) -> String,
+) -> Option<Value> {
+    tools
+        .into_iter()
+        .find(|(advertised, server, raw, _, _)| {
+            advertised == name || canonical(server, raw) == name
+        })
+        .map(|(_, _, _, _, schema)| schema)
+}
+
+pub(crate) fn mcp_tool_read_only_hint(name: &str) -> bool {
+    let registry_handle = crate::mcp::get_mcp_registry();
+    let Ok(registry) = registry_handle.lock() else {
+        return false;
+    };
+    let mut clients = registry.values().cloned().collect::<Vec<_>>();
+    clients.sort_by(|a, b| a.name.cmp(&b.name));
+    clients.iter().any(|client| {
+        client.get_tools().is_ok_and(|tools| {
+            tools.iter().any(|tool| {
+                let Some(raw) = tool.get("name").and_then(Value::as_str) else {
+                    return false;
+                };
+                let canonical = mcp_canonical_name_for_clients(&client.name, raw, &clients);
+                let matches_name =
+                    name == canonical || (name == raw && mcp_raw_name_is_unique(name, &clients));
+                matches_name
+                    && tool
+                        .get("annotations")
+                        .and_then(|annotations| annotations.get("readOnlyHint"))
+                        .and_then(Value::as_bool)
+                        == Some(true)
+            })
+        })
+    })
+}
+
+pub(crate) const MAX_MCP_NATIVE_SCHEMAS: usize = 16;
+/// Keep the selected MCP contract bounded by measured serialized bytes as well
+/// as count. A single verbose MCP schema must not consume the whole request
+/// budget or make the menu unstable across providers.
+pub(crate) const MAX_MCP_NATIVE_SCHEMA_BYTES: usize = 24 * 1024;
+/// Per-server cap so one heavy server (e.g. 118-tool gitlab at ~64KB) cannot
+/// starve the rest of the catalog (#1633). The global budget still applies.
+pub(crate) const MAX_MCP_PER_SERVER_SCHEMA_BYTES: usize = 8 * 1024;
+
+/// Effective MCP schema budget, overridable via
+/// `RUSTCODE_MCP_SCHEMA_BUDGET_BYTES` for heavy server mixes (#1633).
+pub(crate) fn mcp_schema_budget_bytes() -> usize {
+    std::env::var("RUSTCODE_MCP_SCHEMA_BUDGET_BYTES")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|v| *v >= 4096)
+        .unwrap_or(MAX_MCP_NATIVE_SCHEMA_BYTES)
+}
+pub(crate) const MAX_BUILTIN_NATIVE_SCHEMA_BYTES: usize = 32 * 1024;
+pub(super) const MCP_DISCOVERY_FALLBACK_COUNT: usize = 4;
+const MCP_RELEVANCE_THRESHOLD: usize = 6;
+const MCP_DISCOVERY_CORE: &[&str] = &[
+    "codebase_search",
+    "codebase_symbols",
+    "codebase_impact",
+    "codebase_flow",
+];
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct McpSchemaSelectionStats {
+    pub available: usize,
+    pub selected: usize,
+    /// Admitted because discovery returned them or the user named them or
+    /// their server. Without this a full menu could report zero for every
+    /// other reason and look unexplained.
+    pub requested: usize,
+    pub relevant: usize,
+    pub previously_used: usize,
+    pub fallback: usize,
+    pub omitted: usize,
+    /// Names omitted from the provider schema, included in operational events
+    /// so a missing callable MCP tool is diagnosable.
+    pub omitted_names: Vec<String>,
+    /// Configured servers whose complete toolsets were bound by reservation.
+    pub reserved_servers: Vec<String>,
+    /// Servers whose reservation could not fit the count or byte budget.
+    pub rejected_reservations: Vec<String>,
+    pub selected_names: Vec<String>,
+    pub phase: ToolSchemaPhase,
+    pub builtin_available: usize,
+    pub builtin_selected: usize,
+    /// Built-ins the measured byte budget had to drop from this request. They
+    /// remain executable by exact name, so the model must be told. (#1589)
+    pub withheld_builtin_names: Vec<String>,
+    pub builtin_schema_bytes: usize,
+    pub mcp_schema_bytes: usize,
+    pub mcp_schema_budget_bytes: usize,
+    pub schema_budget_exhausted: bool,
+}
+
+const CORE_CODING_TOOLS: &[&str] = &[
+    "grep",
+    "glob",
+    "list_directory",
+    "find_symbol",
+    "get_project_map",
+    "view_file",
+    "write_to_file",
+    "write_file_chunk",
+    "run_command",
+    "manage_task",
+    "ask_question",
+    "complete_task",
+    "list_skills",
+    "use_skill",
+];
+
+/// The compact text protocol keeps the normal coding surface, but leaves
+/// specialized media, memory, web, and lifecycle tools out of the prompt.
+/// Native requests apply the finer-grained relevance filter below.
+const TEXT_CODING_TOOLS: &[&str] = &[
+    "set_session_title",
+    "grep",
+    "glob",
+    "list_directory",
+    "find_symbol",
+    "get_project_map",
+    "view_file",
+    "zoom_context",
+    "replace_file_content",
+    "multi_replace_file_content",
+    "write_to_file",
+    "write_file_chunk",
+    "delete_file",
+    "move_file",
+    "copy_file",
+    "run_command",
+    "manage_task",
+    "ask_question",
+    "complete_task",
+    "list_skills",
+    "use_skill",
+];
+
+const READ_ONLY_INSPECTION_TOOLS: &[&str] = &[
+    "grep",
+    "glob",
+    "list_directory",
+    "find_symbol",
+    "get_project_map",
+    "view_file",
+    "zoom_context",
+];
+
+const BOOTSTRAP_SOURCE_FILE_LIMIT: usize = 3;
+
+/// Built-in tools a policy may advertise, before the measured byte budget.
+///
+/// This is the single membership rule for both protocols. Membership used to be
+/// narrowed by transcript keywords and by a Bootstrap/Established phase flip in
+/// the native path only, which hid tools the textual contract listed and made
+/// the `tools` block drift mid-session as `context_terms` grew. (#1589)
+fn builtin_is_advertised(tool: &super::Tool, policy: ToolSchemaPolicy) -> bool {
+    let readonly_profile_allows = match policy.profile {
+        ToolSchemaProfile::Coding => true,
+        ToolSchemaProfile::ReadOnlyInspection => READ_ONLY_INSPECTION_TOOLS.contains(&tool.name),
+        ToolSchemaProfile::ReadOnlySubagent => {
+            READ_ONLY_INSPECTION_TOOLS.contains(&tool.name) || tool.name == "run_command"
+        }
+    };
+    !((tool.name == "set_session_title" && !policy.include_session_title_tool)
+        || (policy.compact_text_prompt
+            && !TEXT_CODING_TOOLS.contains(&tool.name)
+            && !(policy.include_agent_tools
+                && tool.capabilities.contains(&ToolCapability::AgentDelegation))))
+        && !(!readonly_profile_allows
+            && !(policy.include_agent_tools
+                && tool.capabilities.contains(&ToolCapability::AgentDelegation)))
+        && !(tool.capabilities.contains(&ToolCapability::AgentDelegation)
+            && !policy.include_agent_tools)
+}
+
+fn text_builtin_is_advertised(
+    tool: &super::Tool,
+    policy: ToolSchemaPolicy,
+    agent_mode: crate::config::AgentMode,
+) -> bool {
+    builtin_is_advertised(tool, policy)
+        && (agent_mode != crate::config::AgentMode::Plan || allowed_in_plan_mode(tool.name))
+}
+
+pub(crate) fn textual_tool_surface(
+    policy: ToolSchemaPolicy,
+    agent_mode: crate::config::AgentMode,
+) -> ToolSurface {
+    ToolSurface {
+        builtin: TOOLS
+            .iter()
+            .filter(|tool| text_builtin_is_advertised(tool, policy, agent_mode))
+            .count(),
+        mcp: usize::from(policy.include_mcp_tools && agent_mode != crate::config::AgentMode::Plan)
+            * collect_mcp_tools().len(),
+        agent: agent_tool_count(policy, agent_mode),
+        outside_table: outside_table_tool_count(policy, agent_mode),
+    }
+}
+
+/// Delegation tools a request advertises: every tool carrying
+/// `ToolCapability::AgentDelegation`, whether it lives in `TOOLS` or in
+/// `AGENT_TOOL_SPECS`. `set_goal` and `todo_write` are not delegation.
+pub(crate) fn agent_tool_count(
+    policy: ToolSchemaPolicy,
+    agent_mode: crate::config::AgentMode,
+) -> usize {
+    if !policy.include_agent_tools || agent_mode == crate::config::AgentMode::Plan {
+        return 0;
+    }
+    TOOLS
+        .iter()
+        .filter(|tool| {
+            tool.capabilities.contains(&ToolCapability::AgentDelegation)
+                && text_builtin_is_advertised(tool, policy, agent_mode)
+        })
+        .count()
+        + AGENT_TOOL_SPECS
+            .iter()
+            .filter(|(name, _, _)| {
+                super::tool_capabilities(name).contains(&ToolCapability::AgentDelegation)
+            })
+            .count()
+}
+
+/// Tools advertised from `AGENT_TOOL_SPECS`, which `builtin` does not count.
+pub(crate) fn outside_table_tool_count(
+    policy: ToolSchemaPolicy,
+    agent_mode: crate::config::AgentMode,
+) -> usize {
+    usize::from(policy.include_agent_tools && agent_mode != crate::config::AgentMode::Plan)
+        * AGENT_TOOL_SPECS.len()
+}
+
+fn source_file_count(root: &Path) -> usize {
+    let mut pending = vec![root.to_path_buf()];
+    let mut count = 0;
+    while let Some(directory) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(directory) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.')
+                || matches!(name.as_str(), "target" | "node_modules" | "vendor")
+            {
+                continue;
+            }
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_dir() {
+                pending.push(path);
+            } else if file_type.is_file()
+                && path
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .is_some_and(|extension| {
+                        matches!(
+                            extension,
+                            "rs" | "ts"
+                                | "tsx"
+                                | "js"
+                                | "jsx"
+                                | "py"
+                                | "go"
+                                | "java"
+                                | "c"
+                                | "h"
+                                | "cpp"
+                                | "hpp"
+                                | "swift"
+                                | "kt"
+                                | "rb"
+                                | "php"
+                                | "cs"
+                                | "vue"
+                                | "svelte"
+                        )
+                    })
+            {
+                count += 1;
+                if count > BOOTSTRAP_SOURCE_FILE_LIMIT {
+                    return count;
+                }
+            }
+        }
+    }
+    count
+}
+
+fn explicitly_requests_codebase_analysis(messages: &[Value]) -> bool {
+    messages
+        .iter()
+        .filter_map(|message| {
+            matches!(
+                message.get("role").and_then(Value::as_str),
+                Some("user" | "assistant")
+            )
+            .then(|| message.get("content").and_then(Value::as_str).unwrap_or(""))
+        })
+        .any(|content| {
+            let content = content.to_ascii_lowercase();
+            [
+                "codebase analysis",
+                "call graph",
+                "dependency graph",
+                "find symbol",
+                "impact analysis",
+                "trace callers",
+                "trace callees",
+                "refactor the existing",
+                "analyze the repository",
+                "analyze this repository",
+            ]
+            .iter()
+            .any(|needle| content.contains(needle))
+        })
+}
+
+pub(crate) fn tool_schema_phase(
+    messages: &[Value],
+    workspace_root: Option<&Path>,
+) -> ToolSchemaPhase {
+    if explicitly_requests_codebase_analysis(messages) {
+        return ToolSchemaPhase::Established;
+    }
+    workspace_root
+        .filter(|root| root.is_dir())
+        .map(|root| source_file_count(root) <= BOOTSTRAP_SOURCE_FILE_LIMIT)
+        .map_or(ToolSchemaPhase::Established, |bootstrap| {
+            if bootstrap {
+                ToolSchemaPhase::Bootstrap
+            } else {
+                ToolSchemaPhase::Established
+            }
+        })
+}
+
+/// Build the built-in half of the native `tools` block plus the names the
+/// measured byte budget had to drop.
+///
+/// The membership rule is [`builtin_is_advertised`], the same one the textual
+/// contract uses, so the two protocols cannot disagree and a fixed policy always
+/// yields a byte-identical block. (#1589)
+fn build_builtin_native_tools_schema(policy: ToolSchemaPolicy) -> (Vec<Value>, Vec<String>) {
+    let mut tools = Vec::new();
+    for t in TOOLS {
+        if !builtin_is_advertised(t, policy) {
+            continue;
+        }
+        tools.push(serde_json::json!({
+            "type": "function",
+            "function": {
+                "name": t.name,
+                "description": t.description,
+                "parameters": provider_compatible_schema(schema_for_tool(t.name)),
+            }
+        }));
+    }
+    let mut withheld = Vec::new();
+    while serialized_schema_bytes(&tools) > MAX_BUILTIN_NATIVE_SCHEMA_BYTES {
+        let Some(index) = tools.iter().rposition(|tool| {
+            tool["function"]["name"]
+                .as_str()
+                .is_some_and(|name| !CORE_CODING_TOOLS.contains(&name))
+        }) else {
+            break;
+        };
+        if let Some(name) = tools.remove(index)["function"]["name"]
+            .as_str()
+            .map(str::to_owned)
+        {
+            withheld.push(name);
+        }
+    }
+    withheld.sort_unstable();
+    (tools, withheld)
+}
+
+fn serialized_schema_bytes(schemas: &[Value]) -> usize {
+    serde_json::to_vec(schemas).map_or(0, |bytes| bytes.len())
+}
+
+fn mcp_schema_bytes(name: &str, description: &str, schema: &Value) -> usize {
+    serde_json::to_vec(&mcp_schema_value(name, description, schema)).map_or(0, |bytes| bytes.len())
+}
+
+#[cfg(test)]
+fn builtin_native_tools_schema(include_agent_tools: bool) -> Vec<Value> {
+    static WITHOUT_AGENT_TOOLS: LazyLock<Vec<Value>> =
+        LazyLock::new(|| build_builtin_native_tools_schema(ToolSchemaPolicy::root(false)).0);
+    static WITH_AGENT_TOOLS: LazyLock<Vec<Value>> =
+        LazyLock::new(|| build_builtin_native_tools_schema(ToolSchemaPolicy::root(true)).0);
+
+    if include_agent_tools {
+        WITH_AGENT_TOOLS.clone()
+    } else {
+        WITHOUT_AGENT_TOOLS.clone()
+    }
+}
+
+fn build_agent_native_tools_schema(include_agent_tools: bool) -> Vec<Value> {
+    let mut tools = Vec::new();
+    if include_agent_tools {
+        for (name, desc, _args) in AGENT_TOOL_SPECS {
+            tools.push(serde_json::json!({
+                "type": "function",
+                "function": {
+                    "name": name,
+                    "description": desc,
+                    "parameters": provider_compatible_schema(schema_for_agent_tool(name)),
+                }
+            }));
+        }
+    }
+    tools
+}
+
+fn agent_native_tools_schema(include_agent_tools: bool) -> Vec<Value> {
+    static WITHOUT_AGENT_TOOLS: LazyLock<Vec<Value>> = LazyLock::new(Vec::new);
+    static WITH_AGENT_TOOLS: LazyLock<Vec<Value>> =
+        LazyLock::new(|| build_agent_native_tools_schema(true));
+
+    if include_agent_tools {
+        WITH_AGENT_TOOLS.clone()
+    } else {
+        WITHOUT_AGENT_TOOLS.clone()
+    }
+}
+
+fn mcp_schema_value(name: &str, desc: &str, schema: &Value) -> Value {
+    serde_json::json!({
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": desc,
+            "parameters": provider_compatible_schema(schema.clone())
+        }
+    })
+}
+
+/// Return a provider-facing copy using the common subset of JSON Schema
+/// accepted by OpenAI-compatible function-calling endpoints. Canonical tool
+/// schemas remain unchanged for RustCode's stricter runtime validation.
+pub(super) fn provider_compatible_schema(mut schema: Value) -> Value {
+    match &mut schema {
+        Value::Object(object) => {
+            object.remove("$schema");
+            object.remove("$id");
+            if let Some(bound) = object.remove("exclusiveMinimum") {
+                object.entry("minimum").or_insert(bound);
+            }
+            for value in object.values_mut() {
+                *value = provider_compatible_schema(value.take());
+            }
+            if object.get("type").is_some_and(Value::is_array) {
+                let Some(Value::Array(types)) = object.remove("type") else {
+                    unreachable!("type was checked as an array");
+                };
+                let branches = types
+                    .into_iter()
+                    .map(|schema_type| {
+                        let mut branch = if schema_type == "null" {
+                            serde_json::Map::new()
+                        } else {
+                            object.clone()
+                        };
+                        branch.insert("type".into(), schema_type);
+                        Value::Object(branch)
+                    })
+                    .collect();
+                object.clear();
+                object.insert("anyOf".into(), Value::Array(branches));
+            }
+        }
+        Value::Array(values) => {
+            for value in values {
+                *value = provider_compatible_schema(value.take());
+            }
+        }
+        _ => {}
+    }
+    schema
+}
+
+fn context_terms(messages: &[Value]) -> std::collections::HashSet<String> {
+    const STOP_WORDS: &[&str] = &[
+        "about", "after", "again", "all", "alot", "also", "am", "an", "and", "any", "are", "as",
+        "at", "be", "been", "before", "being", "but", "by", "can", "cannot", "could", "did", "do",
+        "does", "doing", "done", "for", "from", "had", "has", "have", "he", "her", "here", "him",
+        "his", "how", "idk", "if", "in", "into", "is", "it", "its", "just", "let", "lets", "like",
+        "lot", "many", "may", "me", "might", "more", "most", "much", "must", "my", "no", "not",
+        "of", "off", "on", "only", "or", "our", "out", "over", "please", "she", "should", "so",
+        "some", "than", "thanks", "that", "the", "their", "them", "then", "there", "these", "they",
+        "this", "through", "to", "too", "under", "up", "us", "using", "very", "want", "was", "we",
+        "were", "what", "when", "where", "which", "who", "why", "will", "with", "would", "you",
+        "your",
+    ];
+    let mut terms = std::collections::HashSet::new();
+    for message in messages {
+        let role = message.get("role").and_then(Value::as_str).unwrap_or("");
+        if !matches!(role, "user" | "assistant") {
+            continue;
+        }
+        let content = message.get("content").and_then(Value::as_str).unwrap_or("");
+        let content = content.split("<rustcode_context>").next().unwrap_or("");
+        let mut message_terms = std::collections::HashSet::new();
+        for token in content
+            .split(|ch: char| !ch.is_ascii_alphanumeric())
+            .map(str::to_ascii_lowercase)
+        {
+            if token.len() >= 2 && !STOP_WORDS.contains(&token.as_str()) {
+                if matches!(token.as_str(), "mail" | "mails" | "emails") {
+                    message_terms.insert("email".to_string());
+                }
+                message_terms.insert(token);
+            }
+        }
+        if message_terms.contains("email")
+            && ["latest", "newest", "recent"]
+                .iter()
+                .any(|term| message_terms.contains(*term))
+        {
+            message_terms.insert("list".to_string());
+        }
+        terms.extend(message_terms);
+        if let Some(calls) = message.get("tool_calls").and_then(Value::as_array) {
+            for call in calls {
+                if let Some(name) = call
+                    .get("function")
+                    .and_then(|function| function.get("name"))
+                    .and_then(Value::as_str)
+                    .or_else(|| call.get("name").and_then(Value::as_str))
+                {
+                    terms.insert(name.to_ascii_lowercase());
+                }
+            }
+        }
+    }
+    terms
+}
+
+fn tool_name_was_used(name: &str, messages: &[Value]) -> bool {
+    messages.iter().any(|message| {
+        message
+            .get("tool_calls")
+            .and_then(Value::as_array)
+            .is_some_and(|calls| {
+                calls.iter().any(|call| {
+                    call.get("function")
+                        .and_then(|function| function.get("name"))
+                        .and_then(Value::as_str)
+                        .is_some_and(|call_name| call_name.eq_ignore_ascii_case(name))
+                        || call
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .is_some_and(|call_name| call_name.eq_ignore_ascii_case(name))
+                })
+            })
+    })
+}
+
+fn user_message_mentions_name(messages: &[Value], name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    messages.iter().any(|message| {
+        if message.get("role").and_then(Value::as_str) != Some("user") {
+            return false;
+        }
+        let content = message
+            .get("content")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .split("<rustcode_context>")
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let mut offset = 0;
+        while let Some(found) = content[offset..].find(&name) {
+            let start = offset + found;
+            let end = start + name.len();
+            let before_is_name_char = content[..start]
+                .chars()
+                .next_back()
+                .is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+            let after_is_name_char = content[end..]
+                .chars()
+                .next()
+                .is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+            if !before_is_name_char && !after_is_name_char {
+                return true;
+            }
+            offset = end;
+        }
+        false
+    })
+}
+
+fn canonical_mcp_server(name: &str) -> Option<&str> {
+    name.strip_prefix("mcp__")?
+        .split_once("__")
+        .map(|(server, _)| server)
+}
+
+fn user_mentions_mcp_server(messages: &[Value], server: &str) -> bool {
+    user_message_mentions_name(messages, server)
+        || user_message_mentions_name(messages, &format!("{server}_mcp"))
+}
+
+/// Keep schemas returned by a completed MCP discovery search in the next
+/// request's tool block. The discovery result itself is tool output, which
+/// relevance scoring intentionally ignores; without this hint, a tool found
+/// by query could be omitted before the model gets a chance to call it.
+fn mcp_tools_selected_by_discovery_calls(
+    tools: &[(String, String, Value)],
+    owners: &[String],
+    raw_names: &[String],
+    messages: &[Value],
+) -> Vec<String> {
+    let mut selected = Vec::new();
+    let Some(latest_user) = messages
+        .iter()
+        .rposition(crate::network::messages::is_user_turn_boundary)
+    else {
+        return selected;
+    };
+
+    let latest_call = messages[latest_user..]
+        .iter()
+        .flat_map(|message| {
+            message
+                .get("tool_calls")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+        })
+        .filter_map(|call| call.get("function"))
+        .filter(|function| function.get("name").and_then(Value::as_str) == Some("list_mcp_tools"))
+        .last();
+    let Some(arguments) = latest_call.and_then(|function| function.get("arguments")) else {
+        return selected;
+    };
+    let args = match arguments {
+        Value::Object(args) => Value::Object(args.clone()),
+        Value::String(args) => match serde_json::from_str::<Value>(args) {
+            Ok(Value::Object(args)) => Value::Object(args),
+            _ => return selected,
+        },
+        _ => return selected,
+    };
+    let server = args
+        .get("server")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|server| !server.is_empty());
+    let query = args
+        .get("query")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|query| !query.is_empty())
+        .map(str::to_lowercase);
+    if server.is_none() && query.is_none() {
+        return selected;
+    }
+    let limit = match args.get("limit") {
+        None => 20,
+        Some(value) => match value.as_u64().filter(|value| (1..=50).contains(value)) {
+            Some(value) => value as usize,
+            None => return selected,
+        },
+    };
+    let mut matched = tools
+        .iter()
+        .zip(owners)
+        .zip(raw_names)
+        .filter_map(|(((name, description, _), owner), raw_name)| {
+            if server.is_some_and(|server| server != owner) {
+                return None;
+            }
+            let score = match query.as_ref() {
+                Some(query) => mcp_discovery_score(query, raw_name, description),
+                None => 1,
+            };
+            (score > 0).then_some((score, owner, raw_name, name))
+        })
+        .collect::<Vec<_>>();
+    matched.sort_by(|left, right| {
+        right
+            .0
+            .cmp(&left.0)
+            .then_with(|| left.1.cmp(right.1))
+            .then_with(|| left.2.cmp(right.2))
+            .then_with(|| left.3.cmp(right.3))
+    });
+    let floor = mcp_discovery_floor(matched.first().map_or(0, |best| best.0));
+    selected.extend(
+        matched
+            .into_iter()
+            .filter(|(score, _, _, _)| *score >= floor)
+            .take(limit)
+            .map(|(_, _, _, name)| name.clone()),
+    );
+    selected
+}
+
+/// The lowest score still worth listing next to the best match. A common
+/// word such as `tool` or `get` fits half a catalog; without a floor those
+/// would fill the result and the schemas bound from it.
+pub(super) fn mcp_discovery_floor(best: usize) -> usize {
+    best.div_ceil(2)
+}
+
+/// How well a discovery query fits a tool, zero when it does not fit at all.
+///
+/// A query is words, not one string: `send message chat` has to find
+/// `send_chat_message`. A word in the name counts double a word in the
+/// description, and the query appearing whole outranks any partial match.
+pub(super) fn mcp_discovery_score(query: &str, name: &str, description: &str) -> usize {
+    let query = query.to_lowercase();
+    let name = name.to_lowercase();
+    let description = description.to_lowercase();
+    let mut words = query
+        .split(|ch: char| !ch.is_alphanumeric())
+        .filter(|word| word.chars().count() >= 2)
+        .collect::<Vec<_>>();
+    words.sort_unstable();
+    words.dedup();
+    let by_words = words
+        .iter()
+        .map(|word| {
+            if name.contains(word) {
+                2
+            } else {
+                usize::from(description.contains(word))
+            }
+        })
+        .sum::<usize>();
+    if name.contains(&query) || description.contains(&query) {
+        by_words + words.len() * 2 + 1
+    } else {
+        by_words
+    }
+}
+
+/// Find MCP schemas named by the user, including every tool from a named MCP
+/// server. This intentionally reads user messages only: assistant/tool output
+/// can describe a tool without being an instruction to make its whole server
+/// sticky.
+///
+/// Returns the tools asked for one by one, in the order they must be admitted
+/// (a discovery result first, then names the user wrote), and separately the
+/// tools that are only wanted because their server was named. A server can
+/// have more tools than a request may carry, so those are ranked by the
+/// caller instead of all being treated as equally required.
+fn explicitly_requested_mcp_tool_names(
+    tools: &[(String, String, Value)],
+    owners: &[String],
+    raw_names: &[String],
+    messages: &[Value],
+) -> (Vec<String>, std::collections::HashSet<String>) {
+    let mut named = mcp_tools_selected_by_discovery_calls(tools, owners, raw_names, messages);
+    let mut requested = std::collections::HashSet::new();
+    for (name, _, _) in tools {
+        if user_message_mentions_name(messages, name) {
+            if !named.contains(name) {
+                named.push(name.clone());
+            }
+        } else if canonical_mcp_server(name)
+            .is_some_and(|server| user_mentions_mcp_server(messages, server))
+        {
+            requested.insert(name.clone());
+        }
+    }
+
+    if let Ok(registry) = crate::mcp::get_mcp_registry().lock() {
+        let mut clients = registry.values().cloned().collect::<Vec<_>>();
+        clients.sort_by(|left, right| left.name.cmp(&right.name));
+        for client in &clients {
+            let server_requested = user_mentions_mcp_server(messages, &client.name)
+                || user_message_mentions_name(
+                    messages,
+                    &client
+                        .name
+                        .chars()
+                        .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
+                        .collect::<String>(),
+                );
+            if !server_requested {
+                continue;
+            }
+            let Ok(client_tools) = client.get_tools() else {
+                continue;
+            };
+            for tool in client_tools {
+                let Some(raw_name) = tool.get("name").and_then(Value::as_str) else {
+                    continue;
+                };
+                let provider_name =
+                    mcp_canonical_name_for_clients(&client.name, raw_name, &clients);
+                if tools.iter().any(|(name, _, _)| name == &provider_name)
+                    || tools.iter().any(|(name, _, _)| name == raw_name)
+                {
+                    requested.insert(
+                        tools
+                            .iter()
+                            .find(|(name, _, _)| name == &provider_name || name == raw_name)
+                            .map(|(name, _, _)| name.clone())
+                            .unwrap_or(provider_name),
+                    );
+                }
+            }
+        }
+    }
+    requested.retain(|name| !named.contains(name));
+    (named, requested)
+}
+
+fn mcp_tool_relevance(
+    name: &str,
+    description: &str,
+    schema: &Value,
+    terms: &std::collections::HashSet<String>,
+) -> usize {
+    fn token_matches(candidate: &str, term: &str) -> bool {
+        candidate == term
+            || (candidate.len() > 3 && candidate.strip_suffix('s') == Some(term))
+            || (term.len() > 3 && term.strip_suffix('s') == Some(candidate))
+    }
+    let name = name.strip_prefix("mcp__").unwrap_or(name);
+    let name_terms: Vec<String> = name
+        .split(|ch: char| !ch.is_ascii_alphanumeric())
+        .filter(|term| !term.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    let description_terms: Vec<String> = description
+        .split(|ch: char| !ch.is_ascii_alphanumeric())
+        .filter(|term| !term.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    let schema_terms: Vec<String> = serde_json::to_string(schema)
+        .unwrap_or_default()
+        .split(|ch: char| !ch.is_ascii_alphanumeric())
+        .filter(|term| !term.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    const GENERIC_NAME_TERMS: &[&str] = &[
+        "add", "check", "clear", "close", "create", "delete", "fill", "get", "list", "new", "open",
+        "read", "remove", "reply", "run", "search", "send", "set", "start", "stop", "take",
+        "update", "write",
+    ];
+    let mut score = 0;
+    for term in terms {
+        if let Some(candidate) = name_terms
+            .iter()
+            .find(|candidate| token_matches(candidate, term))
+        {
+            score += if GENERIC_NAME_TERMS.contains(&term.as_str())
+                || GENERIC_NAME_TERMS.contains(&candidate.as_str())
+            {
+                3
+            } else {
+                8
+            };
+        } else if description_terms
+            .iter()
+            .any(|candidate| token_matches(candidate, term))
+        {
+            score += 3;
+        } else if schema_terms
+            .iter()
+            .any(|candidate| token_matches(candidate, term))
+        {
+            score += 1;
+        }
+    }
+    score
+}
+
+#[cfg(test)]
+pub(super) fn select_mcp_tools_for_context_in_phase(
+    tools: &[(String, String, Value)],
+    messages: &[Value],
+    phase: ToolSchemaPhase,
+) -> (Vec<usize>, McpSchemaSelectionStats) {
+    select_mcp_tools_for_context_with_sticky_and_reservations_in_phase(
+        tools,
+        &[],
+        &[],
+        messages,
+        &[],
+        phase,
+    )
+}
+
+/// Which candidate bucket admitted a tool into this request's `tools` block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Admitted {
+    /// Carried over from the previous request's pinned menu.
+    Retained,
+    Requested,
+    Previous,
+    Relevant,
+}
+
+#[cfg(test)]
+pub(crate) fn select_mcp_tools_for_context_with_sticky_and_reservations_in_phase(
+    tools: &[(String, String, Value)],
+    owners: &[String],
+    always_include_servers: &[String],
+    messages: &[Value],
+    sticky_names: &[String],
+    phase: ToolSchemaPhase,
+) -> (Vec<usize>, McpSchemaSelectionStats) {
+    let raw_names = tools
+        .iter()
+        .zip(owners)
+        .map(|((name, _, _), owner)| {
+            name.strip_prefix(&mcp_canonical_name(owner, ""))
+                .unwrap_or(name)
+                .to_string()
+        })
+        .collect::<Vec<_>>();
+    select_mcp_tools_for_context_with_raw_names(
+        tools,
+        owners,
+        &raw_names,
+        always_include_servers,
+        messages,
+        sticky_names,
+        phase,
+    )
+}
+
+pub(super) fn select_mcp_tools_for_context_with_raw_names(
+    tools: &[(String, String, Value)],
+    owners: &[String],
+    raw_names: &[String],
+    always_include_servers: &[String],
+    messages: &[Value],
+    sticky_names: &[String],
+    phase: ToolSchemaPhase,
+) -> (Vec<usize>, McpSchemaSelectionStats) {
+    let authored = messages
+        .iter()
+        .filter(|message| crate::network::messages::is_user_turn_boundary(message))
+        .cloned()
+        .collect::<Vec<_>>();
+    let terms = if sticky_names.is_empty() {
+        context_terms(messages)
+    } else {
+        context_terms(&authored)
+    };
+    let fresh_terms = match authored.last() {
+        Some(latest) if !sticky_names.is_empty() => context_terms(std::slice::from_ref(latest)),
+        _ => std::collections::HashSet::new(),
+    };
+    let (named, server_wide) =
+        explicitly_requested_mcp_tool_names(tools, owners, raw_names, messages);
+    let mut requested = named
+        .iter()
+        .filter_map(|wanted| tools.iter().position(|(name, _, _)| name == wanted))
+        .collect::<Vec<_>>();
+    let mut server_requested = Vec::new();
+    let mut previous = Vec::new();
+    let mut relevant = Vec::new();
+    let mut fresh = Vec::new();
+    for (index, (name, description, schema)) in tools.iter().enumerate() {
+        if named.contains(name) {
+            continue;
+        }
+        if !fresh_terms.is_empty() {
+            let score = mcp_tool_relevance(name, description, schema, &fresh_terms);
+            if score >= MCP_RELEVANCE_THRESHOLD {
+                fresh.push((index, score));
+            }
+        }
+        if server_wide.contains(name) {
+            server_requested.push((
+                index,
+                tool_name_was_used(name, messages),
+                mcp_tool_relevance(name, description, schema, &terms),
+            ));
+        } else if tool_name_was_used(name, messages) {
+            previous.push(index);
+        } else {
+            let score = mcp_tool_relevance(name, description, schema, &terms);
+            if score >= MCP_RELEVANCE_THRESHOLD {
+                relevant.push((index, score));
+            }
+        }
+    }
+    server_requested.sort_by(|left, right| {
+        right
+            .1
+            .cmp(&left.1)
+            .then_with(|| right.2.cmp(&left.2))
+            .then_with(|| tools[left.0].0.cmp(&tools[right.0].0))
+    });
+    requested.extend(server_requested.into_iter().map(|(index, _, _)| index));
+    previous.sort_by(|left, right| tools[*left].0.cmp(&tools[*right].0));
+    for ranked in [&mut relevant, &mut fresh] {
+        ranked.sort_by(|(left_index, left_score), (right_index, right_score)| {
+            right_score
+                .cmp(left_score)
+                .then_with(|| tools[*left_index].0.cmp(&tools[*right_index].0))
+        });
+    }
+
+    let budget_bytes = mcp_schema_budget_bytes();
+    let mut selected = Vec::new();
+    let mut selected_indices = std::collections::HashSet::new();
+    let mut rejected_indices = std::collections::HashSet::new();
+    let mut selected_schema_bytes: usize = 0;
+    let mut per_server_bytes: std::collections::HashMap<&str, usize> =
+        std::collections::HashMap::new();
+    let mut schema_budget_exhausted = false;
+    let mut reserved_servers = Vec::new();
+    let mut rejected_reservations = Vec::new();
+    let mut seen_servers = std::collections::HashSet::new();
+    for server in always_include_servers {
+        if !seen_servers.insert(server.as_str()) {
+            continue;
+        }
+        let group = owners
+            .iter()
+            .enumerate()
+            .filter_map(|(index, owner)| (owner == server).then_some(index))
+            .collect::<Vec<_>>();
+        if group.is_empty() {
+            continue;
+        }
+        let group_bytes = group.iter().fold(0usize, |total, index| {
+            let (name, description, schema) = &tools[*index];
+            total.saturating_add(mcp_schema_bytes(name, description, schema))
+        });
+        if group_bytes > MAX_MCP_PER_SERVER_SCHEMA_BYTES {
+            rejected_reservations.push(server.clone());
+            schema_budget_exhausted = true;
+            rejected_indices.extend(group);
+            continue;
+        }
+        let count_fits = selected.len().saturating_add(group.len()) <= MAX_MCP_NATIVE_SCHEMAS;
+        let bytes_fit = selected_schema_bytes.saturating_add(group_bytes) <= budget_bytes;
+        if count_fits && bytes_fit {
+            for index in group {
+                if selected_indices.insert(index) {
+                    selected.push(index);
+                }
+            }
+            selected_schema_bytes = selected_schema_bytes.saturating_add(group_bytes);
+            per_server_bytes.insert(server.as_str(), group_bytes);
+            reserved_servers.push(server.clone());
+        } else {
+            rejected_reservations.push(server.clone());
+            schema_budget_exhausted |= !bytes_fit;
+            rejected_indices.extend(group);
+        }
+    }
+
+    let mut candidates = Vec::new();
+    candidates.extend(
+        requested
+            .iter()
+            .copied()
+            .filter(|index| !rejected_indices.contains(index))
+            .map(|index| (index, Admitted::Requested)),
+    );
+    candidates.extend(
+        fresh
+            .iter()
+            .map(|(index, _)| *index)
+            .filter(|index| !rejected_indices.contains(index))
+            .map(|index| {
+                if sticky_names.contains(&tools[index].0) {
+                    (index, Admitted::Retained)
+                } else {
+                    (index, Admitted::Relevant)
+                }
+            }),
+    );
+    candidates.extend(
+        sticky_names
+            .iter()
+            .filter_map(|sticky| tools.iter().position(|(name, _, _)| name == sticky))
+            .filter(|index| !rejected_indices.contains(index))
+            .map(|index| (index, Admitted::Retained)),
+    );
+    candidates.extend(
+        previous
+            .iter()
+            .copied()
+            .filter(|index| !rejected_indices.contains(index))
+            .map(|index| (index, Admitted::Previous)),
+    );
+    candidates.extend(
+        relevant
+            .iter()
+            .map(|(index, _)| *index)
+            .filter(|index| !rejected_indices.contains(index))
+            .map(|index| (index, Admitted::Relevant)),
+    );
+    let mut admitted = std::collections::HashMap::new();
+    for (index, bucket) in candidates {
+        if selected.len() >= MAX_MCP_NATIVE_SCHEMAS {
+            break;
+        }
+        if !selected_indices.insert(index) {
+            continue;
+        }
+        let (name, description, schema) = &tools[index];
+        let bytes = mcp_schema_bytes(name, description, schema);
+        if selected_schema_bytes.saturating_add(bytes) > budget_bytes {
+            selected_indices.remove(&index);
+            schema_budget_exhausted = true;
+            continue;
+        }
+        let owner = owners.get(index).map(String::as_str).unwrap_or("");
+        let server_bytes = per_server_bytes.get(owner).copied().unwrap_or(0);
+        if bucket != Admitted::Requested
+            && server_bytes.saturating_add(bytes) > MAX_MCP_PER_SERVER_SCHEMA_BYTES
+        {
+            selected_indices.remove(&index);
+            schema_budget_exhausted = true;
+            continue;
+        }
+        admitted.entry(index).or_insert(bucket);
+        selected.push(index);
+        selected_schema_bytes = selected_schema_bytes.saturating_add(bytes);
+        if !owner.is_empty() {
+            per_server_bytes.insert(owner, server_bytes.saturating_add(bytes));
+        }
+    }
+
+    let relevant_count = selected
+        .iter()
+        .filter(|index| admitted.get(index) == Some(&Admitted::Relevant))
+        .count();
+    let previously_used_count = selected
+        .iter()
+        .filter(|index| previous.contains(index))
+        .count();
+
+    let mut fallback_count = 0;
+    if selected.is_empty() && phase == ToolSchemaPhase::Established {
+        for preferred in MCP_DISCOVERY_CORE {
+            if selected.len() >= MCP_DISCOVERY_FALLBACK_COUNT {
+                break;
+            }
+            if let Some(index) = tools.iter().position(|(name, _, _)| name == preferred) {
+                if rejected_indices.contains(&index) {
+                    continue;
+                }
+                if !selected_indices.insert(index) {
+                    continue;
+                }
+                let (name, description, schema) = &tools[index];
+                let bytes = mcp_schema_bytes(name, description, schema);
+                if selected_schema_bytes.saturating_add(bytes) <= budget_bytes {
+                    selected.push(index);
+                    selected_schema_bytes = selected_schema_bytes.saturating_add(bytes);
+                } else {
+                    selected_indices.remove(&index);
+                    schema_budget_exhausted = true;
+                }
+            }
+        }
+        fallback_count = selected.len();
+    }
+
+    if !sticky_names.is_empty() {
+        let reserved_indices = owners
+            .iter()
+            .enumerate()
+            .filter_map(|(index, owner)| reserved_servers.contains(owner).then_some(index))
+            .filter(|index| selected_indices.contains(index))
+            .collect::<Vec<_>>();
+        let sticky_indices = sticky_names
+            .iter()
+            .filter_map(|name| tools.iter().position(|(tool_name, _, _)| tool_name == name))
+            .collect::<Vec<_>>();
+        let mut prioritized = Vec::with_capacity(selected.len());
+        let mut prioritized_set = std::collections::HashSet::with_capacity(selected.len());
+        for index in reserved_indices
+            .into_iter()
+            .chain(requested.iter().copied())
+            .chain(sticky_indices)
+            .chain(selected.iter().copied())
+        {
+            if prioritized.len() >= MAX_MCP_NATIVE_SCHEMAS {
+                break;
+            }
+            if selected_indices.contains(&index) && prioritized_set.insert(index) {
+                prioritized.push(index);
+            }
+        }
+        selected = prioritized;
+        selected_schema_bytes = 0;
+        let mut within_budget = Vec::with_capacity(selected.len());
+        for index in selected {
+            let (name, description, schema) = &tools[index];
+            let bytes = mcp_schema_bytes(name, description, schema);
+            if selected_schema_bytes.saturating_add(bytes) > budget_bytes {
+                schema_budget_exhausted = true;
+                continue;
+            }
+            selected_schema_bytes = selected_schema_bytes.saturating_add(bytes);
+            within_budget.push(index);
+        }
+        selected = within_budget;
+    }
+
+    selected.sort_unstable();
+    selected.dedup();
+    debug_assert!(selected.len() <= MAX_MCP_NATIVE_SCHEMAS);
+    let selected_set = selected
+        .iter()
+        .copied()
+        .collect::<std::collections::HashSet<_>>();
+    let selected_names = selected
+        .iter()
+        .map(|index| tools[*index].0.clone())
+        .collect::<Vec<_>>();
+    let omitted_names = tools
+        .iter()
+        .enumerate()
+        .filter_map(|(index, (name, _, _))| {
+            (!selected_set.contains(&index)).then_some(name.clone())
+        })
+        .collect::<Vec<_>>();
+    let stats = McpSchemaSelectionStats {
+        available: tools.len(),
+        selected: selected.len(),
+        requested: selected
+            .iter()
+            .filter(|index| admitted.get(index) == Some(&Admitted::Requested))
+            .count(),
+        relevant: relevant_count,
+        previously_used: previously_used_count,
+        fallback: fallback_count.min(selected.len()),
+        omitted: tools.len().saturating_sub(selected.len()),
+        selected_names,
+        omitted_names,
+        reserved_servers,
+        rejected_reservations,
+        phase,
+        mcp_schema_bytes: selected_schema_bytes,
+        mcp_schema_budget_bytes: budget_bytes,
+        schema_budget_exhausted,
+        ..Default::default()
+    };
+    (selected, stats)
+}
+
+#[cfg(test)]
+pub(super) fn select_mcp_tools_for_context(
+    tools: &[(String, String, Value)],
+    messages: &[Value],
+) -> (Vec<usize>, McpSchemaSelectionStats) {
+    select_mcp_tools_for_context_in_phase(tools, messages, ToolSchemaPhase::Established)
+}
+
+#[cfg(test)]
+pub(super) fn select_mcp_tools_for_context_with_sticky_in_phase(
+    tools: &[(String, String, Value)],
+    messages: &[Value],
+    sticky_names: &[String],
+    phase: ToolSchemaPhase,
+) -> (Vec<usize>, McpSchemaSelectionStats) {
+    select_mcp_tools_for_context_with_sticky_and_reservations_in_phase(
+        tools,
+        &[],
+        &[],
+        messages,
+        sticky_names,
+        phase,
+    )
+}
+
+#[cfg(test)]
+pub(super) fn select_mcp_tools_for_context_with_sticky(
+    tools: &[(String, String, Value)],
+    messages: &[Value],
+    sticky_names: &[String],
+) -> (Vec<usize>, McpSchemaSelectionStats) {
+    select_mcp_tools_for_context_with_sticky_in_phase(
+        tools,
+        messages,
+        sticky_names,
+        ToolSchemaPhase::Established,
+    )
+}
+
+#[cfg(test)]
+pub(crate) fn native_tools_schema_for_context(
+    policy: ToolSchemaPolicy,
+    messages: &[Value],
+) -> (Vec<Value>, McpSchemaSelectionStats) {
+    native_tools_schema_for_context_with_sticky(policy, messages, &[])
+}
+
+#[cfg(test)]
+pub(crate) fn native_tools_schema_for_context_with_sticky(
+    policy: ToolSchemaPolicy,
+    messages: &[Value],
+    sticky_names: &[String],
+) -> (Vec<Value>, McpSchemaSelectionStats) {
+    native_tools_schema_for_context_with_sticky_at(policy, messages, sticky_names, None)
+}
+
+#[cfg(test)]
+pub(crate) fn native_tools_schema_for_context_with_sticky_at(
+    policy: ToolSchemaPolicy,
+    messages: &[Value],
+    sticky_names: &[String],
+    workspace_root: Option<&Path>,
+) -> (Vec<Value>, McpSchemaSelectionStats) {
+    native_tools_schema_for_context_with_sticky_at_and_reserved_servers(
+        policy,
+        messages,
+        sticky_names,
+        workspace_root,
+        &[],
+    )
+}
+
+pub(crate) fn native_tools_schema_for_context_with_sticky_at_and_reserved_servers(
+    policy: ToolSchemaPolicy,
+    messages: &[Value],
+    sticky_names: &[String],
+    workspace_root: Option<&Path>,
+    always_include_servers: &[String],
+) -> (Vec<Value>, McpSchemaSelectionStats) {
+    #[cfg(test)]
+    maybe_pause_native_schema_test_gate(messages);
+    let phase = tool_schema_phase(messages, workspace_root);
+    let (mut tools, withheld_builtin_names) = build_builtin_native_tools_schema(policy);
+    let builtin_schema_bytes = serialized_schema_bytes(&tools);
+    let builtin_available = TOOLS
+        .iter()
+        .filter(|tool| builtin_is_advertised(tool, policy))
+        .count();
+    let builtin_selected = tools.len();
+    let stats = if policy.include_mcp_tools {
+        let collected = collect_mcp_tools_with_servers();
+        let mcp_tools = collected
+            .iter()
+            .map(|(name, _, _, description, schema)| {
+                (name.clone(), description.clone(), schema.clone())
+            })
+            .collect::<Vec<_>>();
+        let owners = collected
+            .iter()
+            .map(|(_, server, _, _, _)| server.clone())
+            .collect::<Vec<_>>();
+        let raw_names = collected
+            .iter()
+            .map(|(_, _, raw_name, _, _)| raw_name.clone())
+            .collect::<Vec<_>>();
+        let (selected, stats) = select_mcp_tools_for_context_with_raw_names(
+            &mcp_tools,
+            &owners,
+            &raw_names,
+            always_include_servers,
+            messages,
+            sticky_names,
+            phase,
+        );
+        for index in selected {
+            let (name, desc, schema) = &mcp_tools[index];
+            tools.push(mcp_schema_value(name, desc, schema));
+        }
+        stats
+    } else {
+        McpSchemaSelectionStats::default()
+    };
+    let mut agent_tools = agent_native_tools_schema(policy.include_agent_tools);
+    if policy.profile != ToolSchemaProfile::Coding {
+        agent_tools.retain(|tool| {
+            !matches!(
+                tool["function"]["name"].as_str(),
+                Some("set_goal" | "todo_write")
+            )
+        });
+    }
+    let agent_selected = agent_tools.len();
+    tools.extend(agent_tools);
+    let mut stats = stats;
+    stats.phase = phase;
+    stats.builtin_available = builtin_available;
+    stats.builtin_selected = builtin_selected + agent_selected;
+    stats.builtin_schema_bytes = builtin_schema_bytes;
+    stats.withheld_builtin_names = withheld_builtin_names;
+    (tools, stats)
+}
+
+#[cfg(test)]
+pub fn native_tools_schema(include_agent_tools: bool) -> Vec<Value> {
+    let mut tools = builtin_native_tools_schema(include_agent_tools);
+    for (name, desc, schema) in collect_mcp_tools() {
+        tools.push(mcp_schema_value(&name, &desc, &schema));
+    }
+    tools.extend(agent_native_tools_schema(include_agent_tools));
+    tools
+}
+
+/// Request-local notice naming what this request's `tools` block withheld.
+///
+/// Selection is bounded by a count and a byte budget, so some registered tools
+/// never reach the payload. Execution validates against the complete registry,
+/// so an omitted tool still executes by exact name and the model must not
+/// conclude from its absence that the capability is missing — the previous
+/// behaviour surfaced nothing and left a post-hoc "unknown or unavailable tool"
+/// rejection as the only feedback. (#1589)
+pub(crate) fn withheld_tools_notice(stats: &McpSchemaSelectionStats) -> Option<String> {
+    let mut lines = Vec::new();
+    if !stats.withheld_builtin_names.is_empty() {
+        lines.push(format!(
+            "Withheld built-ins, callable by exact name: {}.",
+            stats.withheld_builtin_names.join(", ")
+        ));
+    }
+    if stats.available > stats.selected {
+        lines.push(format!(
+            "{} registered MCP tools are not in this request's schema block; call `list_mcp_tools` for their live names instead of guessing.",
+            stats.available - stats.selected
+        ));
+    }
+    if !stats.rejected_reservations.is_empty() {
+        lines.push(format!(
+            "Per-server schema cap ({} bytes) rejected reservations from: {}. Prefer recently used tools; call `list_mcp_tools` per server instead of assuming availability.",
+            MAX_MCP_PER_SERVER_SCHEMA_BYTES,
+            stats.rejected_reservations.join(", ")
+        ));
+    }
+    (!lines.is_empty()).then(|| format!("# Tools Not Listed\n{}\n", lines.join("\n")))
+}
+
+/// Failed-server startup warnings surfaced up front so the model does not burn
+/// rounds retrying tools that can never load (#1633). Kept separate from
+/// `withheld_tools_notice` so schema-selection tests stay deterministic.
+pub(crate) fn mcp_startup_notice() -> Option<String> {
+    let warnings = crate::mcp::mcp_startup_warnings();
+    (!warnings.is_empty()).then(|| format!("# MCP Servers Unavailable\n{}\n", warnings.join("\n")))
+}
+
+/// Canonical JSON Schema for a built-in tool, resolved from its `Tool`
+/// definition. Unknown names fall back to an empty permissive object schema.
+pub(super) fn schema_for_tool(name: &str) -> Value {
+    TOOLS
+        .iter()
+        .find(|t| t.name == name)
+        .map(|t| (t.schema)())
+        .unwrap_or_else(|| schema_from_arguments("{}"))
+}
+
+pub(super) fn schema_for_agent_tool(name: &str) -> Value {
+    match name {
+        "spawn_agent" => {
+            serde_json::json!({"type":"object","properties":{"task":{"type":"string"},"model":{"type":"string","description":"Model profile name for the child. Defaults to the parent's model."},"agent_type":{"type":"string","enum":crate::app::subagent_context::AgentRole::NAMES,"default":"default","description":"Role preset: explorer is read-only, worker presets write_access (allowed_paths still required), default follows write_access."},"write_access":{"type":"boolean","default":false},"allowed_paths":{"type":"array","items":{"type":"string"}},"verification_command":{"type":"string"},"workspace_mode":{"type":"string","enum":["shared","isolated"],"default":"shared"},"workspace_name":{"type":"string"},"task_id":{"type":"string"},"branch":{"type":"string"},"base_sha":{"type":"string"},"context_inheritance":{"type":"string","enum":["minimal","evidence","recent","fork"],"default":"minimal"},"evidence":{"type":"string","maxLength":8192}},"required":["task"]})
+        }
+        "send_agent" => {
+            serde_json::json!({"type":"object","properties":{"id":{"type":"string"},"message":{"type":"string"},"interrupt":super::misc::interrupt_schema()},"required":["id","message"]})
+        }
+        "set_goal" => {
+            serde_json::json!({"type":"object","properties":{"goal":{"type":"string"}},"required":["goal"]})
+        }
+        "todo_write" => serde_json::json!({
+            "type":"object", "properties": {"todos": {"type":"array", "items": {"type":"object", "properties": {
+                "content":{"type":"string"}, "status":{"type":"string","enum":["pending","in_progress","completed"]},
+                "priority":{"type":"string","enum":["high","medium","low"]}
+            }, "required":["content"]}}}, "required":["todos"]
+        }),
+        _ => schema_from_arguments("{}"),
+    }
+}
+
+#[path = "schema_prompts.rs"]
+mod prompts;
+pub use prompts::*;
+#[cfg(test)]
+#[path = "schema_response_limit_tests.rs"]
+mod response_limit_tests;
+
+#[cfg(test)]
+#[path = "schema_schema_budget_tests.rs"]
+mod schema_budget_tests;

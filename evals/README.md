@@ -12,6 +12,7 @@ agent instructions in `AGENTS.md`.
 | ----------------------------- | ------------------------------------------------------------------------------- |
 | [mcp-tool-use](mcp-tool-use/) | Whether agents use RustCode's MCP tools and follow `AGENTS.md` in fake threads. |
 | [thread-tools](thread-tools/) | Whether an agent picks the right orchestration tool for a user's request.       |
+| [terminal](terminal/) | Compares independent ACP harnesses on settings isolation and profile selection. See [running the suite](../docs/benchmarks/acp.md). |
 
 ## Run an eval
 

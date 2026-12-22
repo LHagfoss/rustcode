@@ -55,7 +55,7 @@ impl AppRuntime {
             task_subscriptions
                 .entry(active_session_id.clone())
                 .or_insert_with(|| {
-                    rustcode::tools::background_task_manager()
+                    terminal_agent::tools::background_task_manager()
                         .subscribe_session(active_session_id.clone())
                 });
             let mut task_events = Vec::new();
@@ -76,12 +76,7 @@ impl AppRuntime {
                 apply_background_task_event(&app_state, event).await;
                 needs_redraw = true;
             }
-            let manager = rustcode::tools::background_task_manager();
-            // A task removes its record immediately before publishing the
-            // terminal event. `has_running` is synchronized with that
-            // publication, but drain once more before pruning an inactive
-            // subscription so the event that made the session quiescent is
-            // consumed instead of being dropped with its receiver.
+            let manager = terminal_agent::tools::background_task_manager();
             let mut late_task_events = Vec::new();
             let mut late_disconnected_sessions = Vec::new();
             for (session_id, subscription) in &mut task_subscriptions {
@@ -107,7 +102,7 @@ impl AppRuntime {
             let idle_summary_due = {
                 let mut state = app_state.lock().await;
                 let background_tasks_active =
-                    rustcode::tools::has_background_tasks(&state.active_session_id);
+                    terminal_agent::tools::has_background_tasks(&state.active_session_id);
                 let due = state.should_start_conversation_recap(
                     std::time::Instant::now(),
                     background_tasks_active,
@@ -118,26 +113,25 @@ impl AppRuntime {
                 let state_clone = std::sync::Arc::clone(&app_state);
                 let client_clone = client.clone();
                 tokio::spawn(async move {
-                    rustcode::app::generate_conversation_recap(&state_clone, &client_clone, false)
-                        .await;
+                    terminal_agent::app::generate_conversation_recap(
+                        &state_clone,
+                        &client_clone,
+                        false,
+                    )
+                    .await;
                 });
             }
 
-            // Stall watchdog (issue #1226): the main loop stays alive on
-            // stdin even when the turn machinery died mid-stream, freezing
-            // the TUI forever with zero evidence. If status claims active
-            // work but nothing can progress, log it and reset to Idle so
-            // the user can reissue instead of force-quitting.
             let stall_recovered = {
                 let mut state = app_state.lock().await;
                 let background_tasks_active =
-                    rustcode::tools::has_background_tasks(&state.active_session_id);
+                    terminal_agent::tools::has_background_tasks(&state.active_session_id);
                 match state.check_stall_watchdog(background_tasks_active, std::time::Instant::now())
                 {
                     None => None,
                     Some(recovery) => {
                         if recovery.reset_orchestrator {
-                            state.fail_orchestrator();
+                            state.invalidate_orchestrator();
                         }
                         let notice = if recovery.queue_preserved {
                             "[Watchdog: queued work stalled with no active turn for 5 minutes; state reset and queued prompts restarted. Reissue anything still missing.]"
@@ -146,9 +140,9 @@ impl AppRuntime {
                         };
                         state
                             .history
-                            .push(rustcode::app::ChatMessage::new("system", notice));
+                            .push(terminal_agent::app::ChatMessage::new("system", notice));
                         let session_id = state.active_session_id.clone();
-                        rustcode::sessions::save_session_history(&session_id, &state.history);
+                        terminal_agent::config::save_session_history(&session_id, &state.history);
                         state.clear_active_turn_projection();
                         state.enter_idle();
                         state.request_redraw();
@@ -157,7 +151,7 @@ impl AppRuntime {
                 }
             };
             if let Some(queue_preserved) = stall_recovered {
-                rustcode::logger::operational_event(
+                terminal_agent::logger::operational_event(
                     "turn.stall_recovered",
                     serde_json::json!({ "queue_preserved": queue_preserved }),
                 );
@@ -181,7 +175,7 @@ impl AppRuntime {
                     needs_redraw = true;
                 }
             }
-            rustcode::controller::refresh_workspace_location_async(&app_state).await;
+            terminal_agent::controller::refresh_workspace_location_async(&app_state).await;
 
             let update_version = {
                 let mut state = app_state.lock().await;
@@ -198,7 +192,7 @@ impl AppRuntime {
             if let Some(target) = update_version {
                 let target_version = match target {
                     Some(v) => Some(v),
-                    None => match rustcode::update::check_for_update(&client).await {
+                    None => match terminal_agent::update::check_for_update(&client).await {
                         Ok(rustcode_core::update::UpdateCheck::Available { latest, .. }) => {
                             Some(latest)
                         }
@@ -206,8 +200,8 @@ impl AppRuntime {
                             let mut state = app_state.lock().await;
                             state.update_check =
                                 rustcode_core::update::UpdateState::UpToDate(latest);
-                            state.set_transient_notice(format!(
-                                "RustCode v{} is up to date (latest: v{})",
+                            state.set_notice(format!(
+                                "✨ RustCode v{} is up to date (latest: v{}).",
                                 rustcode_core::update::format_version(current),
                                 rustcode_core::update::format_version(latest)
                             ));
@@ -234,9 +228,6 @@ impl AppRuntime {
                 continue;
             }
 
-            // Ratatui's inline viewport grows/shrinks by appending and clearing
-            // terminal rows. When the terminal is resized, update the viewport
-            // bounds and clear the live area so the active frame redraws cleanly.
             if handle_terminal_resize(
                 &mut terminal_runtime,
                 &app_state,
@@ -253,10 +244,10 @@ impl AppRuntime {
 
             let (response_active, background_redraw) = {
                 let mut s = app_state.lock().await;
-                let background_active = rustcode::tools::has_background_tasks(&s.active_session_id);
+                let background_active =
+                    terminal_agent::tools::has_background_tasks(&s.active_session_id);
                 s.clear_expired_transient_notice();
-                // An open task log follows the task's output.
-                rustcode::controller::refresh_tasks_panel(&mut s);
+                terminal_agent::controller::refresh_tasks_panel(&mut s);
                 (
                     s.status_state().is_active() || s.orchestrator_running || background_active,
                     s.take_redraw_request(),
@@ -266,7 +257,7 @@ impl AppRuntime {
             while let Ok(agent_event) = agent_ui_event_receiver.try_recv() {
                 if matches!(&agent_event, AgentUiEvent::ApprovalRequested { .. }) {
                     let _ = app_event_sender.send(AppEvent::OpenOverlay(
-                        rustcode::app::events::Overlay::ToolConfirmation,
+                        terminal_agent::app::events::Overlay::ToolConfirmation,
                     ));
                 }
                 transcript_state.apply_agent_event(&agent_event);
@@ -296,7 +287,7 @@ impl AppRuntime {
             }
 
             let response_just_finished = was_responding && !response_active;
-            if rustcode::app::status::should_notify_response_finished(
+            if terminal_agent::app::status::should_notify_response_finished(
                 response_just_finished,
                 terminal_focused,
             ) {
@@ -304,11 +295,6 @@ impl AppRuntime {
             }
             was_responding = response_active;
             let should_draw = needs_redraw || frame_stream.try_next().is_some();
-            // A wheel fling or a held key queues input faster than frames can
-            // paint. Painting once per event let the queue grow until the view
-            // trailed the gesture by seconds, so input that is already waiting
-            // is applied first and the frame is painted once it is drained,
-            // or after the coalesce window so a long burst still animates.
             let mut prefetched_event = None;
             if should_draw && last_frame_at.elapsed() < input_coalesce_window(last_frame_cost) {
                 use futures_util::FutureExt as _;
@@ -323,10 +309,6 @@ impl AppRuntime {
 
             if should_draw && prefetched_event.is_none() {
                 last_frame_at = std::time::Instant::now();
-                // A render panic must never kill the agent process or leave the
-                // terminal tweaked (#1631). The panic hook already restores raw
-                // modes; here we catch the unwind, keep the turn alive, and
-                // surface a transient notice instead of dying mid-turn.
                 use futures_util::FutureExt as _;
                 let mut frame_presented = true;
                 let frame = std::panic::AssertUnwindSafe(render_frame(RenderFrameContext {
@@ -352,9 +334,6 @@ impl AppRuntime {
                         consecutive_skipped_frames = 0;
                     }
                     Ok(Ok(())) => {
-                        // The terminal kept the last good frame instead of
-                        // presenting a torn one. Keep the turn alive and retry
-                        // cleanly; the panic hook already logged the backtrace.
                         consecutive_skipped_frames = consecutive_skipped_frames.saturating_add(1);
                         {
                             let mut s = app_state.lock().await;
@@ -362,13 +341,12 @@ impl AppRuntime {
                                 "Display recovered from a bad frame; turn continues.",
                             );
                         }
-                        rustcode::logger::operational_event(
+                        terminal_agent::logger::operational_event(
                             "tui.frame_skipped",
                             serde_json::json!({
                                 "consecutive_skipped_frames": consecutive_skipped_frames,
                             }),
                         );
-                        // Skip this frame; request a clean redraw next tick.
                         frame_requester.schedule_frame();
                     }
                     Ok(Err(e)) => return Err(e),
@@ -380,11 +358,10 @@ impl AppRuntime {
                                 "Render recovered from a panic; turn continues.",
                             );
                         }
-                        rustcode::logger::operational_event(
+                        terminal_agent::logger::operational_event(
                             "tui.render_recovery",
                             serde_json::json!({"recovered": true}),
                         );
-                        // Skip this frame; request a clean redraw next tick.
                         frame_requester.schedule_frame();
                     }
                 }
@@ -458,7 +435,7 @@ impl AppRuntime {
         if update_exit {
             exit_summary.print_handoff = false;
         }
-        rustcode::sessions::flush_history();
+        terminal_agent::config::flush_history();
         restore_terminal(&mut terminal_runtime, exit_summary.composer_y)?;
         discord_rpc.shutdown();
         Ok(exit_summary)

@@ -4,7 +4,7 @@ use clap::Parser;
 #[command(
     name = "rustcode",
     version = env!("CARGO_PKG_VERSION"),
-    about = "RustCode: standalone terminal coding agent harness (TUI and headless runner)"
+    about = "AI-powered agentic coding assistant terminal"
 )]
 pub struct Cli {
     /// Resume a chat session: bare `--resume` restores the most recent
@@ -16,7 +16,7 @@ pub struct Cli {
     /// Resume a session and continue pending work: bare `--continue`
     /// uses the most recent session in the current workspace,
     /// `--continue <id>` continues that exact session from any workspace.
-    #[arg(short = 'c', long = "continue", num_args = 0..=1, default_missing_value = "")]
+    #[arg(short = 'c', long = "continue", conflicts_with = "resume", num_args = 0..=1, default_missing_value = "")]
     pub continue_session: Option<String>,
 
     /// Run a quick prompt non-interactively and exit
@@ -24,7 +24,7 @@ pub struct Cli {
     pub prompt: Option<String>,
 
     /// Repeat a headless prompt up to N turns until `<loop:done/>` (circuit breaker, max 10)
-    #[arg(long = "loop")]
+    #[arg(long = "loop", requires = "prompt")]
     pub loop_count: Option<usize>,
 
     /// Override the active AI model name
@@ -36,7 +36,7 @@ pub struct Cli {
     pub update: bool,
 
     /// Run as a headless Agent Client Protocol server over stdio
-    #[arg(long = "acp")]
+    #[arg(long = "acp", conflicts_with_all = ["prompt", "model", "resume", "continue_session"])]
     pub acp: bool,
 
     /// Automatically approve tool confirmations for this run
@@ -47,13 +47,13 @@ pub struct Cli {
     #[arg(long = "fullscreen")]
     pub fullscreen: bool,
 
-    /// Include threads from all workspaces (default scopes the picker and
-    /// bare --resume/--continue to the current workspace; explicit
-    /// --resume/--continue <id> always bypasses scoping)
+    /// Include sessions from all workspaces (default scopes the picker,
+    /// bare --resume/--continue, and `sessions list` to the current
+    /// workspace; explicit --resume/--continue <id> always bypasses scoping)
     #[arg(long = "all")]
     pub all: bool,
 
-    /// Create a project-local .rustcode/config.toml from global defaults
+    /// Create a project-local .rustcode-cli/config.toml from global defaults
     #[arg(long = "init")]
     pub init: bool,
 
@@ -63,16 +63,50 @@ pub struct Cli {
 
 #[derive(clap::Subcommand, Debug)]
 pub enum Commands {
-    /// Create a project-local .rustcode/config.toml from global defaults
+    /// Connect ChatGPT, add an OpenAI-compatible endpoint or select a profile
+    Auth {
+        #[command(subcommand)]
+        command: crate::auth::Command,
+    },
+
+    /// Create a project-local .rustcode-cli/config.toml from global defaults
     Init,
 
     /// Run as a headless Agent Client Protocol server over stdio
     Acp,
 
-    /// List, show, create, validate and set terminal themes
-    Theme {
+    /// Sync config, skills, and themes with remote Git repository
+    Sync {
+        /// Pull latest config, skills, and themes from remote
+        #[arg(long, conflicts_with = "push")]
+        pull: bool,
+        /// Push local config, skills, and themes to remote
+        #[arg(long, conflicts_with = "pull")]
+        push: bool,
         #[command(subcommand)]
-        command: ThemeCommands,
+        command: Option<SyncCommands>,
+    },
+
+    /// Inspect or migrate the on-disk session store
+    Sessions {
+        #[command(subcommand)]
+        command: Option<SessionCommands>,
+    },
+
+    /// Configure RustCode's optional local Discord Rich Presence publisher
+    Discord {
+        /// Enable Rich Presence and print desktop Discord setup guidance
+        #[arg(long, conflicts_with_all = ["status", "enable", "disable"])]
+        setup: bool,
+        /// Show configuration and whether a local Discord IPC socket is visible
+        #[arg(long, conflicts_with_all = ["setup", "enable", "disable"])]
+        status: bool,
+        /// Enable Rich Presence in the RustCode config
+        #[arg(long, conflicts_with_all = ["setup", "status", "disable"])]
+        enable: bool,
+        /// Disable Rich Presence in the RustCode config
+        #[arg(long, conflicts_with_all = ["setup", "status", "enable"])]
+        disable: bool,
     },
 
     /// Check environment prerequisites (config, binaries, skills)
@@ -80,9 +114,6 @@ pub enum Commands {
         /// Create missing config/skill directories where possible
         #[arg(long)]
         fix: bool,
-        /// Print a machine-readable report with repair hints
-        #[arg(long)]
-        json: bool,
     },
 
     /// Inspect or compare structured turn telemetry (legacy scoring supported)
@@ -107,51 +138,270 @@ pub enum Commands {
         completed: bool,
     },
 
-    /// Configure RustCode's optional local Discord Rich Presence publisher
-    Discord {
-        /// Enable Rich Presence and print desktop Discord setup guidance
-        #[arg(long, conflicts_with_all = ["status", "enable", "disable"])]
-        setup: bool,
-        /// Show configuration and whether a local Discord IPC socket is visible
-        #[arg(long, conflicts_with_all = ["setup", "enable", "disable"])]
-        status: bool,
-        /// Enable Rich Presence in the RustCode config
-        #[arg(long, conflicts_with_all = ["setup", "status", "disable"])]
-        enable: bool,
-        /// Disable Rich Presence in the RustCode config
-        #[arg(long, conflicts_with_all = ["setup", "status", "enable"])]
-        disable: bool,
+    /// Manage the background scheduler daemon
+    Daemon {
+        #[command(subcommand)]
+        command: DaemonCommands,
+    },
+
+    /// Manage scheduled jobs through the running daemon
+    Cron {
+        #[command(subcommand)]
+        command: CronCommands,
+    },
+
+    /// Add, list, or remove MCP servers in the user config
+    Mcp {
+        #[command(subcommand)]
+        command: McpCommands,
     },
 }
 
 #[derive(clap::Subcommand, Debug)]
-pub enum ThemeCommands {
-    /// List every theme; `*` marks the active one
+pub enum McpCommands {
+    /// Add an MCP server: a URL for a remote server, or a command to spawn
+    #[command(after_help = "Examples:
+  rustcode mcp add --transport http api https://mcp.example.com/mcp --header \"Authorization: Bearer <token>\"
+  rustcode mcp add --env API_KEY=<key> files -- npx -y @example/files-mcp")]
+    Add(McpAddArgs),
+    /// List configured MCP servers (header and environment values are hidden)
     List,
-    /// Show a theme's resolved desktop tokens
-    Show {
-        name: String,
-        /// Print the theme as `_rustcode/themes` reports it
+    /// Remove an MCP server from the user config
+    #[command(alias = "rm")]
+    Remove { name: String },
+}
+
+#[derive(clap::Args, Debug)]
+pub struct McpAddArgs {
+    /// Name the server's tools are grouped under
+    pub name: String,
+    /// Server URL, or the command and its arguments (put them after `--`
+    /// when an argument starts with a dash)
+    #[arg(required = true, num_args = 1.., value_name = "URL_OR_COMMAND")]
+    pub target: Vec<String>,
+    /// Transport; inferred from an http(s):// target when omitted
+    #[arg(short = 't', long, value_enum)]
+    pub transport: Option<McpTransport>,
+    /// HTTP header sent with every request to a remote server, as `Name: value`
+    #[arg(short = 'H', long = "header", value_name = "HEADER")]
+    pub headers: Vec<String>,
+    /// Environment variable for a spawned server, as `KEY=value`
+    #[arg(short = 'e', long = "env", value_name = "KEY=VALUE")]
+    pub env: Vec<String>,
+    /// Pre-registered OAuth client ID for a remote server
+    #[arg(long)]
+    pub client_id: Option<String>,
+    /// Reserve this server's whole toolset in every native tool request
+    #[arg(long)]
+    pub always_include: bool,
+    /// Replace an existing server with the same name
+    #[arg(long)]
+    pub force: bool,
+}
+
+#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum McpTransport {
+    /// Spawn a local command and talk over stdin/stdout
+    Stdio,
+    /// Remote Streamable HTTP endpoint
+    #[value(alias = "streamable-http")]
+    Http,
+}
+
+/// Turn `mcp add` arguments into a config entry through the validator the
+/// `manage_mcp_servers` tool shares.
+pub(crate) fn mcp_server_from_args(
+    args: &McpAddArgs,
+) -> Result<terminal_agent::config::McpServerConfig, String> {
+    terminal_agent::config::mcp_server_from_spec(&terminal_agent::config::McpServerSpec {
+        name: args.name.clone(),
+        target: args.target.clone(),
+        transport: args.transport.map(|transport| match transport {
+            McpTransport::Stdio => terminal_agent::config::McpTransport::Stdio,
+            McpTransport::Http => terminal_agent::config::McpTransport::Http,
+        }),
+        headers: args.headers.clone(),
+        env: args.env.clone(),
+        client_id: args.client_id.clone(),
+        always_include: args.always_include,
+    })
+}
+
+pub(crate) use terminal_agent::config::mcp_server_summary;
+
+#[derive(clap::Subcommand, Debug)]
+pub enum DaemonCommands {
+    /// Start the daemon in the background
+    Start {
         #[arg(long)]
         json: bool,
     },
-    /// Write a commented theme file to the user themes directory
-    New {
-        name: String,
-        /// Theme to start from (default: rustcode)
+    /// Run the daemon in the foreground
+    #[command(hide = true)]
+    Run {
         #[arg(long)]
-        from: Option<String>,
+        json: bool,
     },
-    /// Make a theme the active one in the user config
-    Set { name: String },
-    /// Check theme files: every one, a theme by name, or a file by path
-    Validate { target: Option<String> },
-    /// Print the user themes directory, or a theme's file
-    Path { name: Option<String> },
+    /// Stop the running daemon
+    Stop {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show daemon status
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show the tail of the daemon log
+    Logs {
+        #[arg(long, default_value_t = 100, value_parser = parse_log_lines)]
+        lines: usize,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
-pub fn parse() -> Cli {
-    Cli::parse()
+#[derive(clap::Subcommand, Debug)]
+pub enum CronCommands {
+    /// Add a scheduled job
+    Add {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        workspace: String,
+        /// Schedule JSON, including an explicit timezone for recurring schedules
+        #[arg(long)]
+        schedule: String,
+        /// Action JSON
+        #[arg(long)]
+        action: String,
+        #[arg(long)]
+        target_session: Option<String>,
+        /// Retry policy JSON
+        #[arg(long)]
+        retry_policy: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// List scheduled jobs
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Pause a scheduled job
+    Pause {
+        job_id: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Resume a scheduled job
+    Resume {
+        job_id: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run a scheduled job now
+    Run {
+        job_id: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show recent runs for a scheduled job
+    History {
+        job_id: String,
+        #[arg(long, default_value_t = 20, value_parser = parse_history_limit)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Delete a scheduled job
+    Delete {
+        job_id: String,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+fn parse_log_lines(value: &str) -> Result<usize, String> {
+    parse_bounded_usize(value, 1, 1000, "lines")
+}
+
+fn parse_history_limit(value: &str) -> Result<usize, String> {
+    parse_bounded_usize(value, 1, 50, "limit")
+}
+
+fn parse_bounded_usize(value: &str, min: usize, max: usize, name: &str) -> Result<usize, String> {
+    let value = value
+        .parse::<usize>()
+        .map_err(|_| format!("{name} must be an integer"))?;
+    if !(min..=max).contains(&value) {
+        return Err(format!("{name} must be between {min} and {max}"));
+    }
+    Ok(value)
+}
+
+#[derive(clap::Subcommand, Debug)]
+pub enum SessionCommands {
+    /// Migrate legacy sessions into sessions/YYYY/MM/DD/<id>
+    Migrate {
+        /// Report the migration without changing files
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// List saved sessions (scoped to the current workspace by default)
+    List {
+        /// List sessions from all workspaces with their workspace per entry
+        #[arg(long)]
+        all: bool,
+    },
+}
+
+#[derive(clap::Subcommand, Debug)]
+pub enum SyncCommands {
+    /// Pull latest config, skills, and themes from remote
+    Pull,
+    /// Push local config, skills, and themes to remote
+    Push,
+    /// Initialize remote Git repository for config sync
+    Init { remote_url: String },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum SyncAction {
+    Pull,
+    Push,
+    PullThenPush,
+    Init(String),
+}
+
+pub(crate) fn resolve_sync_action(
+    command: Option<SyncCommands>,
+    pull: bool,
+    push: bool,
+) -> Result<SyncAction, &'static str> {
+    if pull && push {
+        return Err("--pull and --push cannot be used together");
+    }
+
+    if pull || push {
+        if command.is_some() {
+            return Err("sync flags cannot be combined with a sync subcommand");
+        }
+        return Ok(if pull {
+            SyncAction::Pull
+        } else {
+            SyncAction::Push
+        });
+    }
+
+    Ok(match command {
+        Some(SyncCommands::Pull) => SyncAction::Pull,
+        Some(SyncCommands::Push) => SyncAction::Push,
+        Some(SyncCommands::Init { remote_url }) => SyncAction::Init(remote_url),
+        None => SyncAction::PullThenPush,
+    })
 }
 
 #[cfg(test)]
@@ -175,10 +425,9 @@ mod tests {
     }
 
     #[test]
-    fn parses_acp_flag_and_subcommand() {
+    fn parses_acp_flag() {
         let cli = Cli::try_parse_from(["rustcode", "--acp"]).unwrap();
         assert!(cli.acp);
-        assert!(Cli::try_parse_from(["rustcode", "acp"]).is_ok());
     }
 
     #[test]
@@ -255,6 +504,24 @@ mod tests {
     }
 
     #[test]
+    fn parses_sessions_list_with_all_flag() {
+        let cli = Cli::try_parse_from(["rustcode", "sessions", "list"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Commands::Sessions {
+                command: Some(SessionCommands::List { all: false })
+            })
+        ));
+        let cli_all = Cli::try_parse_from(["rustcode", "sessions", "list", "--all"]).unwrap();
+        assert!(matches!(
+            cli_all.command,
+            Some(Commands::Sessions {
+                command: Some(SessionCommands::List { all: true })
+            })
+        ));
+    }
+
+    #[test]
     fn fullscreen_is_opt_in() {
         assert!(!Cli::try_parse_from(["rustcode"]).unwrap().fullscreen);
         assert!(
@@ -271,35 +538,390 @@ mod tests {
     }
 
     #[test]
-    fn parses_theme_doctor_bench_and_discord() {
+    fn parses_bench_stats() {
+        let cli = Cli::try_parse_from([
+            "rustcode",
+            "bench",
+            "--rounds",
+            "4",
+            "--calls",
+            "6",
+            "--recoveries",
+            "1",
+            "--completed",
+        ])
+        .unwrap();
         assert!(matches!(
-            Cli::try_parse_from(["rustcode", "theme", "list"])
-                .unwrap()
-                .command,
-            Some(Commands::Theme {
-                command: ThemeCommands::List
-            })
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "doctor", "--fix", "--json"])
-                .unwrap()
-                .command,
-            Some(Commands::Doctor {
-                fix: true,
-                json: true
-            })
-        ));
-        assert!(matches!(
-            Cli::try_parse_from(["rustcode", "bench", "--rounds", "4", "--completed"])
-                .unwrap()
-                .command,
+            cli.command,
             Some(Commands::Bench {
                 rounds: 4,
+                calls: 6,
+                recoveries: 1,
                 completed: true,
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn parses_doctor_with_fix_flag() {
+        let cli = Cli::try_parse_from(["rustcode", "doctor"]).unwrap();
+        assert!(matches!(cli.command, Some(Commands::Doctor { fix: false })));
+        let cli_fix = Cli::try_parse_from(["rustcode", "doctor", "--fix"]).unwrap();
+        assert!(matches!(
+            cli_fix.command,
+            Some(Commands::Doctor { fix: true })
+        ));
+    }
+
+    #[test]
+    fn parses_acp_subcommand() {
+        assert!(Cli::try_parse_from(["rustcode", "acp"]).is_ok());
+    }
+
+    #[test]
+    fn parses_yolo_flag() {
+        let cli = Cli::try_parse_from(["rustcode", "--yolo"]).unwrap();
+        assert!(cli.yolo);
+    }
+
+    #[test]
+    fn parses_project_init_flag_and_subcommand() {
+        let flag = Cli::try_parse_from(["rustcode", "--init"]).unwrap();
+        assert!(flag.init);
+        assert!(matches!(
+            Cli::try_parse_from(["rustcode", "init"]).unwrap().command,
+            Some(Commands::Init)
+        ));
+    }
+
+    #[test]
+    fn parses_session_migration_dry_run() {
+        let cli = Cli::try_parse_from(["rustcode", "sessions", "migrate", "--dry-run"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Commands::Sessions {
+                command: Some(SessionCommands::Migrate { dry_run: true })
+            })
+        ));
+    }
+
+    #[test]
+    fn parses_discord_configuration_flags() {
+        assert!(matches!(
+            Cli::try_parse_from(["rustcode", "discord", "--setup"])
+                .unwrap()
+                .command,
+            Some(Commands::Discord { setup: true, .. })
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["rustcode", "discord", "--status"])
+                .unwrap()
+                .command,
+            Some(Commands::Discord { status: true, .. })
+        ));
         assert!(Cli::try_parse_from(["rustcode", "discord", "--enable"]).is_ok());
+        assert!(Cli::try_parse_from(["rustcode", "discord", "--disable"]).is_ok());
+    }
+
+    #[test]
+    fn discord_configuration_flags_are_mutually_exclusive() {
         assert!(Cli::try_parse_from(["rustcode", "discord", "--enable", "--disable"]).is_err());
+    }
+
+    #[test]
+    fn parses_sync_direction_flags() {
+        let pull = Cli::try_parse_from(["rustcode", "sync", "--pull"]).unwrap();
+        assert!(matches!(
+            pull.command,
+            Some(Commands::Sync {
+                pull: true,
+                push: false,
+                command: None
+            })
+        ));
+
+        let push = Cli::try_parse_from(["rustcode", "sync", "--push"]).unwrap();
+        assert!(matches!(
+            push.command,
+            Some(Commands::Sync {
+                pull: false,
+                push: true,
+                command: None
+            })
+        ));
+    }
+
+    #[test]
+    fn preserves_sync_subcommands_and_init() {
+        assert!(matches!(
+            Cli::try_parse_from(["rustcode", "sync", "pull"])
+                .unwrap()
+                .command,
+            Some(Commands::Sync {
+                pull: false,
+                push: false,
+                command: Some(SyncCommands::Pull)
+            })
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["rustcode", "sync", "push"])
+                .unwrap()
+                .command,
+            Some(Commands::Sync {
+                pull: false,
+                push: false,
+                command: Some(SyncCommands::Push)
+            })
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["rustcode", "sync", "init", "origin"])
+                .unwrap()
+                .command,
+            Some(Commands::Sync {
+                pull: false,
+                push: false,
+                command: Some(SyncCommands::Init { remote_url })
+            }) if remote_url == "origin"
+        ));
+    }
+
+    #[test]
+    fn rejects_both_sync_direction_flags() {
+        let error = Cli::try_parse_from(["rustcode", "sync", "--pull", "--push"])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("cannot be used with"));
+    }
+
+    #[test]
+    fn resolves_sync_dispatch_actions() {
+        assert_eq!(
+            resolve_sync_action(None, false, false),
+            Ok(SyncAction::PullThenPush)
+        );
+        assert_eq!(resolve_sync_action(None, true, false), Ok(SyncAction::Pull));
+        assert_eq!(resolve_sync_action(None, false, true), Ok(SyncAction::Push));
+        assert_eq!(
+            resolve_sync_action(Some(SyncCommands::Pull), false, false),
+            Ok(SyncAction::Pull)
+        );
+        assert_eq!(
+            resolve_sync_action(Some(SyncCommands::Push), false, false),
+            Ok(SyncAction::Push)
+        );
+        assert_eq!(
+            resolve_sync_action(
+                Some(SyncCommands::Init {
+                    remote_url: "origin".to_string()
+                }),
+                false,
+                false
+            ),
+            Ok(SyncAction::Init("origin".to_string()))
+        );
+        assert_eq!(
+            resolve_sync_action(None, true, true),
+            Err("--pull and --push cannot be used together")
+        );
+        assert_eq!(
+            resolve_sync_action(Some(SyncCommands::Pull), true, false),
+            Err("sync flags cannot be combined with a sync subcommand")
+        );
+    }
+
+    #[test]
+    fn parses_daemon_control_commands() {
+        for action in ["start", "run", "stop", "status"] {
+            let cli = Cli::try_parse_from(["rustcode", "daemon", action, "--json"]).unwrap();
+            assert!(matches!(cli.command, Some(Commands::Daemon { .. })));
+        }
+        let cli = Cli::try_parse_from(["rustcode", "daemon", "logs", "--lines", "25"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Commands::Daemon {
+                command: DaemonCommands::Logs {
+                    lines: 25,
+                    json: false
+                }
+            })
+        ));
+    }
+
+    #[test]
+    fn parses_cron_add_structured_arguments() {
+        let cli = Cli::try_parse_from([
+            "rustcode",
+            "cron",
+            "add",
+            "--id",
+            "daily-report",
+            "--name",
+            "Daily report",
+            "--workspace",
+            "/work",
+            "--schedule",
+            r#"{"kind":"cron","expression":"0 9 * * *","timezone":"Europe/Oslo"}"#,
+            "--action",
+            r#"{"type":"prompt","prompt":"Report","workspace":"/work","model_profile":null,"session_id":null}"#,
+            "--target-session",
+            "session-1",
+            "--retry-policy",
+            r#"{"max_attempts":2,"initial_backoff_seconds":5,"max_backoff_seconds":30}"#,
+            "--json",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Commands::Cron {
+                command: CronCommands::Add {
+                    id,
+                    target_session: Some(target),
+                    json: true,
+                    ..
+                }
+            }) if id == "daily-report" && target == "session-1"
+        ));
+    }
+
+    #[test]
+    fn parses_cron_job_controls_and_history_limit() {
+        for action in ["pause", "resume", "run", "delete"] {
+            let cli = Cli::try_parse_from(["rustcode", "cron", action, "job-1", "--json"]).unwrap();
+            assert!(matches!(cli.command, Some(Commands::Cron { .. })));
+        }
+        let history = Cli::try_parse_from([
+            "rustcode", "cron", "history", "job-1", "--limit", "7", "--json",
+        ])
+        .unwrap();
+        assert!(matches!(
+            history.command,
+            Some(Commands::Cron {
+                command: CronCommands::History {
+                    job_id,
+                    limit: 7,
+                    json: true
+                }
+            }) if job_id == "job-1"
+        ));
+        assert!(Cli::try_parse_from(["rustcode", "cron", "list", "--json"]).is_ok());
+    }
+
+    #[test]
+    fn rejects_incomplete_cron_add_and_unbounded_output_options() {
+        assert!(
+            Cli::try_parse_from([
+                "rustcode",
+                "cron",
+                "add",
+                "--id",
+                "job-1",
+                "--name",
+                "Job",
+                "--workspace",
+                "/work",
+            ])
+            .is_err()
+        );
+        assert!(Cli::try_parse_from(["rustcode", "daemon", "logs", "--lines", "0"]).is_err());
+        assert!(
+            Cli::try_parse_from(["rustcode", "cron", "history", "job-1", "--limit", "51"]).is_err()
+        );
+    }
+
+    fn mcp_add(args: &[&str]) -> Result<terminal_agent::config::McpServerConfig, String> {
+        let argv = ["rustcode", "mcp", "add"].iter().chain(args).copied();
+        match Cli::try_parse_from(argv)
+            .map_err(|error| error.to_string())?
+            .command
+        {
+            Some(Commands::Mcp {
+                command: McpCommands::Add(args),
+            }) => mcp_server_from_args(&args),
+            other => panic!("unexpected command: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn mcp_add_accepts_a_remote_server_with_trailing_header() {
+        let server = mcp_add(&[
+            "--transport",
+            "http",
+            "paral-x",
+            "https://mcp.example.test/mcp",
+            "--header",
+            "Authorization: Bearer token",
+        ])
+        .unwrap();
+        assert_eq!(server.name, "paral-x");
+        assert_eq!(server.url.as_deref(), Some("https://mcp.example.test/mcp"));
+        assert!(server.command.is_empty());
+        assert_eq!(server.headers["Authorization"], "Bearer token");
+        assert!(server.enabled);
+
+        assert_eq!(
+            mcp_add(&["paral-x", "https://mcp.example.test/mcp"])
+                .unwrap()
+                .url,
+            server.url
+        );
+    }
+
+    #[test]
+    fn mcp_add_accepts_a_stdio_command_with_dashed_arguments() {
+        let server = mcp_add(&[
+            "--env",
+            "API_KEY=k",
+            "files",
+            "--",
+            "npx",
+            "-y",
+            "files-mcp",
+        ])
+        .unwrap();
+        assert_eq!(server.command, "npx");
+        assert_eq!(server.args, ["-y", "files-mcp"]);
+        assert_eq!(server.env["API_KEY"], "k");
+        assert_eq!(server.url, None);
+    }
+
+    #[test]
+    fn mcp_add_rejects_options_that_do_not_fit_the_transport() {
+        for args in [
+            &["--transport", "http", "x", "npx"][..],
+            &["x", "https://mcp.example.test", "extra"],
+            &["x", "https://mcp.example.test", "--env", "A=b"],
+            &["x", "npx", "--header", "A: b"],
+            &["x", "https://mcp.example.test", "--header", "no-separator"],
+            &["--transport", "sse", "x", "https://mcp.example.test"],
+            &["x"],
+        ] {
+            assert!(mcp_add(args).is_err(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn mcp_list_summary_hides_header_and_environment_values() {
+        let mut server = mcp_add(&[
+            "api",
+            "https://mcp.example.test/mcp",
+            "-H",
+            "Authorization: Bearer hunter2",
+            "-H",
+            "X-Org: acme-secret",
+        ])
+        .unwrap();
+        assert_eq!(
+            mcp_server_summary(&server),
+            "api  http  https://mcp.example.test/mcp  (headers: Authorization, X-Org)"
+        );
+        server.enabled = false;
+        assert!(mcp_server_summary(&server).ends_with("[disabled]"));
+
+        let stdio = mcp_add(&["-e", "API_KEY=hunter2", "files", "--", "npx", "-y", "m"]).unwrap();
+        assert_eq!(
+            mcp_server_summary(&stdio),
+            "files  stdio  npx -y m  (env: API_KEY)"
+        );
     }
 }

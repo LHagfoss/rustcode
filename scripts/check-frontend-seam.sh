@@ -50,8 +50,8 @@ search_stderr="$(mktemp)"
 trap 'rm -f -- "$observed" "$allowed" "$search_stderr"' EXIT INT TERM
 
 set +e
-grep -R -h -o -E --include='*.rs' 'crate::[A-Za-z_:]+|rustcode::[a-z_]+(::[a-z_]+)?|rustcode_[a-z_]+::[a-z_]+' "${paths[@]}" 2>"$search_stderr" \
-    | sed -E -e 's/^(crate::(ui|runtime|inline_terminal|run|cli))::.*/\1/' -e 's/^rustcode::controller::.*/rustcode::controller/' -e 's/^((crate::[a-z_]+|rustcode::[a-z_]+|rustcode_[a-z_]+)(::[a-z_]+)?).*/\1/' \
+grep -R -h -o -E --include='*.rs' 'crate::[A-Za-z_:]+|terminal_agent::[a-z_]+(::[a-z_]+)?|rustcode_[a-z_]+::[a-z_]+' "${paths[@]}" 2>"$search_stderr" \
+    | sed -E -e 's/^(crate::(ui|runtime|inline_terminal|run|cli))::.*/\1/' -e 's/^terminal_agent::controller::.*/terminal_agent::controller/' -e 's/^((crate::[a-z_]+|terminal_agent::[a-z_]+|rustcode_[a-z_]+)(::[a-z_]+)?).*/\1/' \
     | sort -u >"$observed"
 pipeline_status=("${PIPESTATUS[@]}")
 set -e
@@ -69,7 +69,7 @@ if [[ -n "$violations" ]]; then
     while IFS= read -r line; do
         [[ -n "$line" ]] && printf '  %s\n' "$line" >&2
     done <<<"$violations"
-    echo "Route the use through rustcode::controller or extend $allowlist." >&2
+    echo "Route the use through terminal_agent::controller or extend $allowlist." >&2
     exit 1
 fi
 

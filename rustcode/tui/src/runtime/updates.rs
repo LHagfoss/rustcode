@@ -1,5 +1,5 @@
 use crate::ui::TerminalRuntime;
-use rustcode::app::{AppState, UpdateDecision};
+use terminal_agent::app::{AppState, UpdateDecision};
 
 pub(super) fn apply_update_decision(state: &mut AppState, decision: UpdateDecision) -> bool {
     let latest = match state.update_check {
@@ -29,5 +29,5 @@ pub(super) async fn run_update_command(
             .clear()
             .map_err(|error| format!("failed to clear the TUI before updating: {error}"))?;
     }
-    rustcode::update::run_update(client, expected_version).await
+    terminal_agent::update::run_update(client, expected_version).await
 }

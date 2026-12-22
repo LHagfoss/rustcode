@@ -1,0 +1,8 @@
+[package]
+name = "terminal-command"
+version = "1.71.17"
+edition = "2024"
+license = "Apache-2.0"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
