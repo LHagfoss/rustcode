@@ -1881,7 +1881,8 @@ async fn hosted_inventory_exposes_scope_filters_snoozed_and_recovery_steps() {
         call(
             "list_threads",
             json!({
-                "machine":"mac-id", "view":"working", "summary_only":true,
+                "machine": "mac-id", "all_projects": true,
+                "view": "working", "summary_only": true
             }),
         )
         .await,
@@ -1899,7 +1900,8 @@ async fn hosted_inventory_exposes_scope_filters_snoozed_and_recovery_steps() {
             call(
                 "list_threads",
                 json!({
-                    "machine":"mac-id", "view":"open", "sort":sort, "harness":"codex","limit":1
+                    "machine": "mac-id", "all_projects": true,
+                    "view": "open", "sort": sort, "harness": "codex", "limit": 1
                 }),
             )
             .await,
@@ -1911,7 +1913,7 @@ async fn hosted_inventory_exposes_scope_filters_snoozed_and_recovery_steps() {
     let missing = parse(
         call(
             "list_threads",
-            json!({"machine":"mac-id","harness":"claude"}),
+            json!({"machine": "mac-id", "all_projects": true, "harness": "claude"}),
         )
         .await,
     );
