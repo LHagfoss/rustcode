@@ -4,42 +4,50 @@ import { useEffect, useRef, useState } from "react";
 import { openExternal } from "../lib/native";
 import { parseReleaseNotes, splitPullRefs } from "../lib/releaseNotes";
 import { closeWhatsNew, openReleasePanel, type WhatsNew } from "../state/updates";
-import { X } from "./icons";
+import { Sparkles, X } from "./icons";
+import { ArrowRight } from "./iconsExtra";
 import { Pill } from "./primitives";
 import { Notes, REPO } from "./Updates";
 
 export function changeSummary(raw: string | null) {
   const items = raw ? parseReleaseNotes(raw, REPO).groups.flatMap((group) => group.items) : [];
   const first = items[0];
-  if (!first) return "See what changed in this update.";
-  const title = splitPullRefs(first, REPO)
+  if (!first) return { preview: "See what changed in this update.", count: 0 };
+  const preview = splitPullRefs(first, REPO)
     .text.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/[*`]/g, "");
-  if (items.length === 1) return title;
-  const lead = title.split(/[,;] |\. /)[0] ?? title;
-  const preview = lead.length > 40 ? lead.slice(0, 40).replace(/\s+\S*$/, "") + "…" : lead.replace(/\.$/, "");
-  return `${preview} and ${items.length - 1} more ${items.length === 2 ? "change" : "changes"}.`;
+    .replace(/[*`]/g, "")
+    .replace(/\. .+$/, ".");
+  return { preview, count: items.length };
 }
 
 export function WhatsNewCard({ release }: { release: WhatsNew }) {
+  const { preview, count } = changeSummary(release.notes);
   return (
-    <section
-      data-testid="whats-new"
-      className="relative mx-3 my-2 shrink-0 rounded-2xl border border-border bg-surface rc-release-card hover:bg-surface-2"
-    >
+    <section data-testid="whats-new" className="rule-t relative mx-3 shrink-0 py-1 [--rc-rule-inset:0.25rem]">
       <button
         type="button"
-        className="flex w-full cursor-pointer flex-col gap-2 rounded-2xl p-4 text-left"
+        className="flex w-full cursor-pointer items-start gap-2 rounded-md px-2 py-3 text-left hover:bg-fill"
         onClick={openReleasePanel}
       >
-        <span className="pr-5 font-medium text-title3">What's new in {release.version}</span>
-        <span className="line-clamp-2 text-callout text-fg-muted">{changeSummary(release.notes)}</span>
-        <span className="mt-1 text-callout">View changes　→</span>
+        <span className="flex size-5 shrink-0 items-center justify-center">
+          <Sparkles size={16} className="text-accent" />
+        </span>
+        <span className="flex min-w-0 flex-col gap-2 text-callout">
+          <span className="flex flex-wrap items-baseline gap-x-2 pr-7">
+            <span className="font-medium text-title3">What's new</span>
+            <span className="wrap-anywhere text-fg-muted tabular">{release.version}</span>
+          </span>
+          <span className="line-clamp-2 text-fg-muted">{preview}</span>
+          <span className="flex items-center gap-2">
+            {count > 1 ? `View all ${count} changes` : "View changes"}
+            <ArrowRight size={14} />
+          </span>
+        </span>
       </button>
       <button
         type="button"
         aria-label="Dismiss What's New"
-        className="absolute top-3 right-3 flex size-7 cursor-pointer items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
+        className="absolute top-3 right-1 flex size-7 cursor-pointer items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg"
         onClick={closeWhatsNew}
       >
         <X size={14} />
