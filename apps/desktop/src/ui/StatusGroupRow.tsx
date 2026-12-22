@@ -40,7 +40,7 @@ export function StatusGroupRow({
   return (
     <>
       {header}
-      <div className="mx-auto mt-1.5 w-full max-w-[560px] overflow-hidden rounded-lg border border-border bg-fill-subtle">
+      <div className="mx-auto mt-1.5 w-full max-w-md overflow-hidden rounded-lg border border-border bg-fill-subtle">
         {group.items.map((item, i) => (
           <div
             key={item.id}

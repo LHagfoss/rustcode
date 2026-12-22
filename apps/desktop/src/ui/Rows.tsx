@@ -1,5 +1,5 @@
 import { sessionById } from "../state/threadStatus";
-import { activityButton, RowChevron, RowMark, sentBubble, stepDetail } from "./TranscriptParts";
+import { activityButton, compactRow, RowChevron, RowMark, sentBubble, stepDetail } from "./TranscriptParts";
 // Transcript rows, after TranscriptRows.swift: user bubbles on the right,
 // replies full width without a bubble, quiet thought disclosures, one-line
 // tool rows that open to their diff or output, and a turn footer.
@@ -479,12 +479,12 @@ export const ThoughtRow = memo(function ThoughtRow({ item, live }: { item: Item<
   const preview = thoughtPreview(item.text);
   return (
     <div className="text-body">
-      <div className={cx("group flex max-w-full items-center gap-1", open && "rc-sticky-head")}>
+      <div className={cx("group flex w-fit max-w-full items-center gap-1", open && "rc-sticky-head")}>
         <button
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className={cx(activityButton, "flex-1 text-fg-muted hover:text-fg")}
+          className={cx(activityButton, "text-fg-muted hover:text-fg")}
         >
           <RowMark tone="accent">
             <Brain size={16} className={live ? "rc-icon-pulse" : undefined} />
@@ -774,13 +774,8 @@ export const ToolRow = memo(function ToolRow({
   }
   return (
     <div>
-      <div className={cx("group flex items-center gap-0.5", open && "rc-sticky-head")}>
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className={cx(activityButton, "flex-1")}
-        >
+      <div className={cx("group flex w-fit max-w-full items-center gap-0.5", open && "rc-sticky-head")}>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={activityButton}>
           <RowMark>
             {running ? (
               row.server && !targets[0] ? (
@@ -803,13 +798,12 @@ export const ToolRow = memo(function ToolRow({
             className={cx(
               "min-w-0 truncate font-medium",
               running || row.server ? "text-fg" : "text-fg-muted group-hover:text-fg",
+              row.titleMono && "font-mono",
               row.pathFile
                 ? "shrink-0"
-                : row.titleMono
-                  ? "max-w-full shrink font-mono"
-                  : row.summary || row.detail
-                    ? "max-w-[40ch] shrink-0"
-                    : "max-w-full shrink",
+                : row.summary || row.detail
+                  ? "max-w-[min(40ch,55%)] shrink-0"
+                  : "max-w-full shrink",
             )}
             title={item.title}
           >
@@ -1159,7 +1153,7 @@ export function NoticeRow({
     );
   }
   return (
-    <Callout tone={item.tone === "error" ? "danger" : "warning"} action={action}>
+    <Callout tone={item.tone === "error" ? "danger" : "warning"} action={action} className={compactRow}>
       {item.text} {times}
     </Callout>
   );
@@ -1209,8 +1203,9 @@ export const TurnFoldRow = memo(function TurnFoldRow({
     return (
       <div
         className={cx(
-          "flex w-full items-center gap-1.5 pt-1 text-callout leading-chat-sub text-fg-muted",
-          rule && "after:ml-1 after:h-px after:flex-1 after:bg-border",
+          compactRow,
+          "flex items-center gap-1.5 pt-1 text-callout leading-chat-sub text-fg-muted",
+          rule && "after:ml-1 after:h-px after:w-10 after:bg-border",
         )}
       >
         <span className="truncate font-medium tabular">{foldLabel(fold, formatDuration)}</span>
@@ -1228,8 +1223,9 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       aria-expanded={fold.open}
       onClick={() => onToggle(fold.key)}
       className={cx(
-        "group flex w-full items-center gap-1.5 pt-1 text-left text-callout leading-chat-sub text-fg-muted hover:text-fg",
-        rule && "after:ml-1 after:h-px after:flex-1 after:bg-border",
+        compactRow,
+        "group flex items-center gap-1.5 pt-1 text-left text-callout leading-chat-sub text-fg-muted hover:text-fg",
+        rule && "after:ml-1 after:h-px after:w-10 after:bg-border",
       )}
     >
       <span className="shrink-0 font-medium tabular">{foldLabel(fold, formatDuration)}</span>
@@ -1266,7 +1262,7 @@ export const ToolGroupRow = memo(function ToolGroupRow({
         aria-expanded={group.open}
         onClick={() => onToggle(group.key)}
         data-kind={group.kind}
-        className={cx(activityButton, "w-[calc(100%+0.75rem)]")}
+        className={activityButton}
       >
         <RowMark>
           {(() => {

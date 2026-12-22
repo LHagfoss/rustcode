@@ -5,10 +5,11 @@ import { cx } from "./primitives";
 export const messageBubble = "rounded-block px-4 py-3 text-reading";
 export const sentBubble = `${messageBubble} bg-message shadow-1`;
 export const requestCard =
-  "flex min-w-0 flex-col gap-3 rounded-block border border-border bg-surface p-3 rc-in";
-export const agentCard = "rounded-row bg-surface ring-1 ring-inset ring-border";
+  "flex w-full min-w-0 max-w-xl flex-col gap-3 rounded-block border border-border bg-surface p-3 rc-in";
+export const agentCard = "w-full max-w-md rounded-row bg-surface ring-1 ring-inset ring-border";
+export const compactRow = "w-fit max-w-[min(100%,36rem)]";
 export const activityButton =
-  "group -mx-1.5 flex min-h-6 min-w-0 items-center gap-2 rounded-chip px-1.5 text-left text-callout leading-chat-sub hover:bg-fill-subtle focus-visible:bg-fill-subtle";
+  "group -mx-1.5 flex min-h-6 w-fit min-w-0 max-w-[min(calc(100%+0.75rem),36rem)] items-center gap-2 rounded-chip px-1.5 text-left text-callout leading-chat-sub hover:bg-fill-subtle focus-visible:bg-fill-subtle";
 
 export const stepDetail = "mt-0.5 mb-1 ml-3 border-border border-l pl-5";
 

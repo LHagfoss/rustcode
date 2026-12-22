@@ -370,8 +370,14 @@ The chat lane is **736px**
 composer alike, inset by a 12px gutter, 48px from the `sm` breakpoint. The
 gutter sits outside the cap, on the transcript's scroller (with
 `scrollbar-gutter: stable both-edges`, so a classic scrollbar does not move the
-lane) and on the composer's wrapper, so a row's edge and the card's edge are
-the same line at every width.
+lane) and on the composer's wrapper, so activity and the composer share a left edge.
+
+Short activity headers, alerts and file summaries fit their content up to
+36rem. The chevron follows the label. Agent cards share a 28rem cap so their
+status columns line up. Requests have up to 36rem for controls. A narrower
+lane takes precedence. Event dividers have short rules on each side.
+Replies, code, diffs and interactive output can use the whole lane.
+
 Settings › Chat › Chat width moves that one cap and nothing else: Wide is
 72rem, Full is the pane's own width. The right panel is the one thing that
 narrows the column: it is docked beside it in the same row, so the chat keeps

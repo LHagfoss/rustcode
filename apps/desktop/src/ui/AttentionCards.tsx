@@ -420,7 +420,7 @@ export function ApprovalRow({
         aria-expanded={open}
         aria-controls={open ? detailId : undefined}
         onClick={() => setChosen(!open)}
-        className="flex min-h-7 w-full min-w-0 items-center gap-2 rounded-chip text-left text-callout hover:bg-fill-subtle"
+        className="flex min-h-7 w-fit min-w-0 max-w-full items-center gap-2 rounded-chip text-left text-callout hover:bg-fill-subtle"
       >
         <span className="flex w-[18px] shrink-0 justify-center">
           <Hand size={14} className={tone.icon} fill="currentColor" fillOpacity={0.2} aria-hidden />
@@ -1115,7 +1115,7 @@ export function ChildRequestCard({
   }
   return (
     <div
-      className="flex flex-col gap-1"
+      className="flex max-w-xl flex-col gap-1"
       role="group"
       aria-label={`${request.question ? "Question" : "Approval"} from ${from}`}
     >

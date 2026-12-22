@@ -10,7 +10,7 @@ import { Check, CircleCheck, CircleX, Sparkles } from "./icons";
 import { SquareStop } from "./iconsExtra";
 import { cx } from "./primitives";
 import { targetSummary, useThreadTargets } from "./ThreadToolTarget";
-import { activityButton, RowChevron, RowMark } from "./TranscriptParts";
+import { activityButton, compactRow, RowChevron, RowMark } from "./TranscriptParts";
 
 function ToolLabel({ item, cwd }: { cwd?: string; item: Extract<LiveActivity, { kind: "tool" }> }) {
   const targets = useThreadTargets(item.title, item.input);
@@ -99,7 +99,8 @@ export const ActivityList = memo(function ActivityList({
               aria-expanded={expanded}
               onClick={() => onToggle(key)}
               className={cx(
-                "flex h-8 w-full items-center gap-2 rounded-chip text-left text-callout hover:bg-fill-subtle hover:text-fg",
+                compactRow,
+                "flex h-8 items-center gap-2 rounded-chip text-left text-callout hover:bg-fill-subtle hover:text-fg",
                 active ? "text-fg" : "text-fg-muted",
               )}
             >
@@ -208,12 +209,7 @@ export function WorkingRow({
   );
   const style = "h-7 font-medium text-callout text-fg";
   return steps ? (
-    <button
-      type="button"
-      className={cx(activityButton, style, "w-[calc(100%+0.75rem)]")}
-      aria-expanded={expanded}
-      onClick={onToggle}
-    >
+    <button type="button" className={cx(activityButton, style)} aria-expanded={expanded} onClick={onToggle}>
       {content}
     </button>
   ) : (

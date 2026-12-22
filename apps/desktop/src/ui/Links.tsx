@@ -73,7 +73,7 @@ export function LinkedThreads({ threadId }: { threadId: string }) {
   }, [agents, natives]);
   if (!drivenBy && !builtins.length) return null;
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex w-full max-w-md flex-col gap-0.5">
       {drivenBy && <WorkingFor link={drivenBy} />}
       {builtins.length > 0 && (
         // Capped and scrolled on its own: a long run of agents stops growing over the chat.
