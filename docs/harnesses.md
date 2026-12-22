@@ -162,6 +162,12 @@ an app started from the Dock finds what the terminal finds. On Windows a bare
 name tries the `PATHEXT` extensions in order, as the shell does: `codex` is
 `codex.exe`, npm's `npx` is `npx.cmd`.
 
+For model discovery and sessions, the default Claude adapter uses the same
+`claude` executable as the version check. An explicit `CLAUDE_CODE_EXECUTABLE`
+in the environment or harness settings takes precedence. If lookup fails or
+finds a Windows shell shim instead of an executable, the adapter keeps its
+bundled CLI. Custom commands keep their own executable selection.
+
 Claude Code's status is the `loggedIn` boolean of `claude auth status --json`;
 a third-party backend (Bedrock, Vertex, Foundry) or an API key source signs in
 without that login, so both count as `ok`. Output that is not that JSON leaves

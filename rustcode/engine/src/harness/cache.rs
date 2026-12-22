@@ -43,6 +43,8 @@ struct CacheFile {
     #[serde(default)]
     fast_tiers_known: bool,
     #[serde(default)]
+    claude_cli_aligned: bool,
+    #[serde(default)]
     harnesses: BTreeMap<String, CachedHarness>,
 }
 
@@ -60,6 +62,12 @@ fn read_in(dir: &Path) -> CacheFile {
             codex.models.clear();
         }
         file.fast_tiers_known = true;
+    }
+    if !file.claude_cli_aligned {
+        if let Some(claude) = file.harnesses.get_mut("claude-code") {
+            claude.models.clear();
+        }
+        file.claude_cli_aligned = true;
     }
     file
 }
@@ -191,7 +199,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_codex_models_need_one_listing_even_when_fresh() {
+    fn legacy_codex_and_claude_models_need_one_listing_even_when_fresh() {
         let dir = tempfile::tempdir().unwrap();
         let entry = CachedHarness {
             fetched_at: now(),
@@ -199,9 +207,18 @@ mod tests {
             probed: true,
             ..Default::default()
         };
-        let legacy = serde_json::json!({"harnesses":{"codex":entry,"other":entry}});
+        let legacy =
+            serde_json::json!({"harnesses":{"codex":entry,"claude-code":entry,"other":entry}});
         std::fs::write(path_in(dir.path()), legacy.to_string()).unwrap();
         assert!(load_in(dir.path(), "codex").unwrap().models.is_empty());
+        assert!(
+            load_in(dir.path(), "claude-code")
+                .unwrap()
+                .models
+                .is_empty()
+        );
+        save_in(dir.path(), "claude-code", entry.clone());
+        assert_eq!(load_in(dir.path(), "claude-code").unwrap(), entry);
         assert_eq!(load_in(dir.path(), "other").unwrap(), entry);
         save_in(dir.path(), "codex", entry.clone());
         assert_eq!(load_in(dir.path(), "codex").unwrap(), entry);

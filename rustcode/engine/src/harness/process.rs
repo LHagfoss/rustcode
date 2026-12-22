@@ -220,6 +220,33 @@ fn harness_default_env(
         .collect()
 }
 
+const CLAUDE_EXECUTABLE: &str = "CLAUDE_CODE_EXECUTABLE";
+
+fn claude_executable(
+    harness: &str,
+    command: &[String],
+    inherited: bool,
+    resolve: impl FnOnce(&str) -> Option<std::path::PathBuf>,
+) -> Option<std::path::PathBuf> {
+    if inherited || harness != "claude-code" {
+        return None;
+    }
+    let default = super::known(harness)?.command;
+    if command != default
+        && !command.iter().map(String::as_str).eq(default
+            .iter()
+            .copied()
+            .filter(|arg| *arg != "--prefer-offline"))
+    {
+        return None;
+    }
+    let path = resolve("claude")?;
+    if cfg!(windows) && !path.extension()?.eq_ignore_ascii_case("exe") {
+        return None;
+    }
+    std::path::absolute(path).ok()
+}
+
 /// Start `command` in `cwd`. `log_session` names the thread whose debug log
 /// receives the child's stderr. `env` adds variables; `remove` drops ones the
 /// login shell brought in, so a chosen harness account is not overridden.
@@ -340,6 +367,14 @@ pub(crate) fn spawn_with(
         |name| std::env::var_os(name).is_some(),
         env,
     ));
+    if let Some(path) = claude_executable(
+        harness_id,
+        command,
+        std::env::var_os(CLAUDE_EXECUTABLE).is_some(),
+        super::detect::resolve_program,
+    ) {
+        builder.env(CLAUDE_EXECUTABLE, path);
+    }
     builder.envs(env.iter().map(|(name, value)| (name, value)));
     builder.envs(required_harness_env(harness_id).iter().copied());
     #[cfg(unix)]
@@ -404,6 +439,52 @@ pub(crate) fn spawn_with(
         stdout,
         stdin,
     ))
+}
+
+#[cfg(test)]
+mod claude_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_default_claude_adapter_and_its_retry_use_the_installed_cli() {
+        let command: Vec<_> = crate::harness::known("claude-code")
+            .unwrap()
+            .command
+            .iter()
+            .map(|arg| arg.to_string())
+            .collect();
+        let retry = crate::harness::npx::online_retry(&command, "ETARGET").unwrap();
+        let path = std::env::current_dir()
+            .unwrap()
+            .join("Claude Code/claude.exe");
+        let resolve = |name: &str| (name == "claude").then(|| path.clone());
+        for args in [&command, &retry] {
+            assert_eq!(
+                claude_executable("claude-code", args, false, resolve),
+                Some(path.clone())
+            );
+        }
+        assert_eq!(
+            claude_executable("claude-code", &command, true, resolve),
+            None
+        );
+        assert_eq!(
+            claude_executable("claude-code", &command, false, |_| None),
+            None
+        );
+        assert_eq!(claude_executable("pi", &command, false, resolve), None);
+        assert_eq!(
+            claude_executable("claude-code", &["wrapper".into()], false, resolve),
+            None
+        );
+        #[cfg(windows)]
+        assert_eq!(
+            claude_executable("claude-code", &command, false, |_| Some(
+                path.with_extension("cmd")
+            )),
+            None
+        );
+    }
 }
 
 #[cfg(all(test, unix))]
