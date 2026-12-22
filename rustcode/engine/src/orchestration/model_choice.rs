@@ -25,7 +25,12 @@ pub fn settle(saved: &[Preset], name: &str, args: &Value) -> Result<Option<Value
         Some(Value::Bool(chosen)) => chosen,
         Some(_) => return Err(format!("{ARG} must be true or false")),
     };
-    if !chosen && !super::requests_standalone(name, args) {
+    let standalone = super::requests_standalone(name, args);
+    if standalone && name == super::START_SESSION {
+        if !(from_preset(object) || chosen && given(object, "model")) {
+            return Err(refusal(saved));
+        }
+    } else if !chosen {
         let decided = if name == super::START_SESSION {
             choose(saved, object)
         } else {
@@ -98,7 +103,7 @@ fn refusal(saved: &[Preset]) -> String {
         format!("offer their saved presets: {}", names.join(", "))
     };
     format!(
-        "the user has not said which harness and model this delegate should run on. Ask them with your question tool ({offer}), wait for the answer, then call again with {ARG}: true, or with preset alone. This includes replacing a delegate that failed"
+        "the user has not said which harness and model this thread should run on. Ask them with your question tool ({offer}), wait for the answer, then call again with {ARG}: true, or with preset alone. This includes replacing a delegate that failed"
     )
 }
 
@@ -160,9 +165,20 @@ mod tests {
     }
 
     #[test]
-    fn standalone_threads_and_other_tools_are_left_alone() {
+    fn standalone_requires_a_user_model_or_named_preset() {
         let own = json!({ "prompt": "x", "model": "opus", "standalone": true });
-        assert_eq!(settle(&[], START_SESSION, &own), Ok(None));
+        assert!(settle(&[], START_SESSION, &own).is_err());
+        let mut args = json!({ "prompt": "x", "standalone": true });
+        assert!(settle(&saved(), START_SESSION, &args).is_err());
+        args["preset"] = json!("Sol");
+        assert_eq!(settle(&saved(), START_SESSION, &args), Ok(None));
+        let mut chosen = own.clone();
+        chosen[ARG] = json!(true);
+        assert_eq!(settle(&[], START_SESSION, &chosen), Ok(Some(own)));
+    }
+
+    #[test]
+    fn unrelated_tools_are_left_alone() {
         let message = json!({ "message": "x" });
         assert_eq!(settle(&[], MESSAGE_SESSION, &message), Ok(None));
     }
