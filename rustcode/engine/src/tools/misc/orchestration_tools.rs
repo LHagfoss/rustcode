@@ -118,7 +118,7 @@ pub const READ_SESSION: Tool = Tool {
 
 pub const START_SESSION: Tool = Tool {
     name: crate::orchestration::START_SESSION,
-    description: "Start a thread. “Start a thread” means standalone: true. Ask for the model first and wait unless the user chose a model or preset. Omit standalone only for explicit delegation. A delegate gets its own worktree by default and returns link_id for wait_session. Give the full task, repo rules, acceptance criteria and timeouts. Pass the user's model with chosen_by_user or their preset from list_harnesses. Only delegates may omit both for a default preset. If refused, ask. The user approves below Full access.",
+    description: "Start a thread. “Start a thread” means standalone: true. Ask for the model first and wait unless the user chose a model or preset. Omit standalone only for explicit delegation. A delegate gets its own worktree by default and returns link_id for wait_session. Give the full task, repo rules, acceptance criteria and timeouts. Pass the user's model and any named account with chosen_by_user or their preset from list_harnesses. Only delegates may omit both for a default preset. If refused, ask. The user approves below Full access.",
     arguments: r#"{"prompt": "the task", "title": "short title", "preset": "saved preset", "client_request_id": "retry key"}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
