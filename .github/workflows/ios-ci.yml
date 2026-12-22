@@ -28,17 +28,18 @@ jobs:
         with:
           persist-credentials: false
       - name: Select iPhone simulator
-        timeout-minutes: 1
+        timeout-minutes: 4
+        shell: bash
         run: |
           mkdir -p diagnostics
           xcodebuild -version | tee diagnostics/xcode.txt
-          xcrun simctl list devices available | tee diagnostics/devices.txt
-          device=$(xcrun simctl list devices available -j | python3 -c '
+          xcrun simctl list devices available -j > diagnostics/devices.json
+          device=$(python3 -c '
           import json, sys
           devices = json.load(sys.stdin)["devices"]
           print(next(d["udid"] for runtime in sorted(devices, reverse=True)
                      if ".iOS-" in runtime for d in devices[runtime] if d["name"].startswith("iPhone")))
-          ')
+          ' < diagnostics/devices.json)
           echo "DEVICE=$device" >> "$GITHUB_ENV"
       - name: Build app and UI tests
         timeout-minutes: 8
@@ -55,6 +56,7 @@ jobs:
         shell: bash
         run: xcrun simctl bootstatus "$DEVICE" -b 2>&1 | tee diagnostics/boot.log
       - name: Exercise offline demo
+        id: demo
         timeout-minutes: 5
         shell: bash
         run: |
@@ -65,19 +67,20 @@ jobs:
             -maximum-test-execution-time-allowance 120 -resultBundlePath Demo.xcresult \
             2>&1 | tee diagnostics/test.log
       - name: Export simulator screenshots
-        if: always()
+        id: screenshots
+        if: always() && steps.demo.outcome != 'skipped'
         timeout-minutes: 1
         run: |
           xcrun xcresulttool export attachments --path Demo.xcresult --output-path screenshots
           test "$(find screenshots -iname '*.png' | wc -l)" -ge 2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
+        if: always() && steps.screenshots.outcome != 'skipped' && hashFiles('screenshots/**') != ''
         with:
           name: ios-demo
           path: screenshots/
           if-no-files-found: error
       - name: Collect simulator failure context
-        if: failure()
+        if: failure() && env.DEVICE != ''
         timeout-minutes: 1
         run: |
           xcrun simctl io "$DEVICE" screenshot diagnostics/last-frame.png || true
