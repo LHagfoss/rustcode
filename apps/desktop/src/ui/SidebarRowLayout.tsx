@@ -30,7 +30,7 @@ import {
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { ProjectMark } from "./ProjectMark";
 import { cx, Skeleton, Tooltip } from "./primitives";
-import { nestInset, ROW_PAD, railX, SIDEBAR_RAIL, SIDEBAR_TEXT_X } from "./sidebarRowStyle";
+import { nestInset, ROW_BUTTON, ROW_PAD, railX, SIDEBAR_RAIL, SIDEBAR_TEXT_X } from "./sidebarRowStyle";
 
 const TITLE_OFFSET = 24;
 const rowHeight = (variant: RowVariant) =>
@@ -353,9 +353,6 @@ export function RowButton({
     </Tooltip>
   );
 }
-
-export const ROW_BUTTON =
-  "flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong data-[state=open]:bg-fill data-[state=open]:text-fg";
 
 /** Where the thread list will be: a section's label, then rows at a thread row's height. */
 const SKELETON_ROWS = [72, 56, 84, 64, 48, 76, 60];

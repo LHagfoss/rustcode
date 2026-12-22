@@ -94,7 +94,6 @@ const ROUND_STEP = /(?<![\w-])rounded-(?:xs|sm|md|lg|xl|2xl|3xl|chip|inline|row|
 const BUTTON_FILL = /(?<![\w-])(?:bg-|hover:bg-)/;
 const ROW_OR_TILE = /(?<![\w-])(?:w-full|flex-1|text-left|items-start|flex-col|absolute)(?![\w-])/;
 const NOT_ROUND: [file: string, why: string][] = [
-  ["ui/ProjectHeader.tsx", "the sidebar's dense row icons follow the row's radius"],
   ["ui/SidebarSearch.tsx", "the clear button sits inside the search field's corner"],
   ["ui/WindowControls.tsx", "the window's own buttons follow the platform's shape"],
 ];

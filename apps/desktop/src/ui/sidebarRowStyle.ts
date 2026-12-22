@@ -43,6 +43,9 @@ export const railX = (depth: number) => (depth > 0 ? nestInset(depth) + 15 : 18)
 /** The rail that ties nested rows to the row they hang from. */
 export const SIDEBAR_RAIL = "pointer-events-none absolute w-px bg-fg/15";
 
+export const ROW_BUTTON =
+  "flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong data-[state=open]:bg-fill data-[state=open]:text-fg";
+
 /** The space over and under a thread row's lines, 20px for the first. */
 export const ROW_PAD = 8;
 

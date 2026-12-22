@@ -10,6 +10,7 @@ import { AlarmClock, CircleCheck, CornerUpLeft, Ellipsis, FolderPlus, Pencil, Pi
 import { MenuContent, menuItem, Tooltip } from "./primitives";
 import { ThreadsHeading } from "./SidebarTitlebar";
 import { TOOL_BUTTON } from "./SidebarToolbar";
+import { ROW_BUTTON } from "./sidebarRowStyle";
 
 export type GroupRequest = { ids: string[]; group?: ProjectGroup };
 const useGroupEditor = create<{ request: GroupRequest | null }>(() => ({ request: null }));
@@ -53,7 +54,7 @@ export function FolderControls({ group }: { group?: ProjectGroup }) {
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
-        <button type="button" aria-label={`Folder actions for ${group.label}`} className={TOOL_BUTTON}>
+        <button type="button" aria-label={`Folder actions for ${group.label}`} className={ROW_BUTTON}>
           <Ellipsis size={16} />
         </button>
       </DropdownMenu.Trigger>
