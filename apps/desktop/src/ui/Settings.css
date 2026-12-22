@@ -153,7 +153,7 @@
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  background: var(--rc-surface);
+  background: var(--color-surface);
   border-radius: 999px;
   text-align: left;
   color: var(--rc-text-muted);
@@ -179,7 +179,7 @@
 }
 .rc-settings-content details[data-settings-subpage] {
   border-radius: var(--rc-radius-xl);
-  background: var(--rc-surface);
+  background: var(--color-surface);
   margin-block: 12px;
   overflow: clip;
 }
@@ -200,9 +200,6 @@
 }
 .rc-settings-content .rc-section-heading {
   padding-inline: 0;
-}
-.rc-settings-rail {
-  background: var(--rc-sidebar);
 }
 .rc-theme-card:hover {
   background: var(--rc-fill-subtle);

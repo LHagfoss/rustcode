@@ -445,9 +445,13 @@ describe("design system", () => {
     const start = css.indexOf(".rc-main-panel {");
     const panel = css.slice(start, css.indexOf("}", start));
     expect(panel).toContain("0 0 0 100vmax var(--rc-sidebar-bg)");
-    const shell = app.split("\n").find((line) => line.includes("<div data-tauri-drag-region"));
+    const shell = app.match(/<div\s+data-tauri-drag-region\b[^>]*>/)?.[0];
     expect(shell).toBeDefined();
     expect(shell).not.toMatch(/\bbg-/);
+    expect(shell).toContain('settings && "invisible"');
+    const settings = readFileSync(join(SRC, "ui/Settings.tsx"), "utf8");
+    expect(settings).toMatch(/rc-main-panel[^"]*\bbg-main\b/);
+    expect(settings).not.toMatch(/\bbg-bg\b/);
     expect(sidebar).not.toContain("bg-sidebar-glass");
     for (const view of files(join(SRC, "ui")))
       expect(readFileSync(view, "utf8"), relative(SRC, view)).not.toMatch(/flex-1 flex-col bg-bg\b/);
