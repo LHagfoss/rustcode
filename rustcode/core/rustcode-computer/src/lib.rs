@@ -155,6 +155,8 @@ pub enum Op {
         window_id: Option<u32>,
         text: String,
         #[serde(default)]
+        direct: bool,
+        #[serde(default)]
         foreground: bool,
     },
     Key {
@@ -183,6 +185,7 @@ pub enum Op {
         foreground: bool,
     },
     Drag(drag::DragRequest),
+    BackgroundDrag(drag::DragRequest),
     /// Drop, or cancel, the drag left hovering.
     DragEnd {
         drop: bool,
@@ -213,6 +216,7 @@ impl Op {
                 | Op::Key { .. }
                 | Op::Scroll { .. }
                 | Op::Drag(_)
+                | Op::BackgroundDrag(_)
                 | Op::Open(_)
         )
     }
@@ -518,6 +522,7 @@ mod tests {
                 element: None,
                 window_id: Some(100),
                 text: "hello".into(),
+                direct: false,
                 foreground: false,
             }
         );

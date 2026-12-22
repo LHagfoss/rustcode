@@ -97,6 +97,9 @@ export function systemPrompt(manifest: Manifest, testCase: Case, agentsMd: strin
   if (testCase.nativeSubagent) {
     parts.push(readFileSync(join(ROOT, "rustcode/engine/src/tools/schema/delegation.md"), "utf8").trim());
   }
+  if (testCase.ardia) {
+    parts.push(readFileSync(join(ROOT, "rustcode/engine/src/skills_builtin/ardia-browser.md"), "utf8"));
+  }
   if (testCase.smartUi) {
     parts.push(readFileSync(join(ROOT, "rustcode/engine/src/skills_builtin/smart-ui.md"), "utf8"));
   }

@@ -47,6 +47,24 @@ impl Plan {
         Ok(Plan { op, steps })
     }
 
+    /// Select input delivery on the controlled machine, before checking grants.
+    pub fn for_desktop(tool: &str, args: &Value, mac: bool) -> Result<Plan, String> {
+        let mut plan = Self::of(tool, args)?;
+        if let Op::Drag(request) = plan.op {
+            let foreground = args
+                .get("foreground")
+                .filter(|v| !v.is_null())
+                .map(|v| v.as_bool().ok_or("foreground must be a boolean"))
+                .transpose()?;
+            plan.op = if request.background(mac, foreground)? {
+                Op::BackgroundDrag(request)
+            } else {
+                Op::Drag(request)
+            };
+        }
+        Ok(plan)
+    }
+
     /// How many actions the call counts as.
     pub fn actions(&self) -> u32 {
         u32::try_from(self.steps.len()).unwrap_or(u32::MAX).max(1)
@@ -154,7 +172,13 @@ fn parse(args: &Value) -> Result<Vec<Step>, String> {
     let mut waited = false;
     let mut steps = Vec::with_capacity(listed.len());
     for (index, raw) in listed.iter().enumerate() {
-        let step = parse_step(args, raw, waited).map_err(|e| format!("step {}: {e}", index + 1))?;
+        let mut step =
+            parse_step(args, raw, waited).map_err(|e| format!("step {}: {e}", index + 1))?;
+        if index + 1 < listed.len()
+            && let Op::Type { direct, .. } = &mut step.op
+        {
+            *direct = false;
+        }
         waited |= step.action == "wait";
         steps.push(step);
     }
@@ -280,6 +304,62 @@ fn waited(result: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_single_mac_window_gets_background_drag_approval() {
+        let args = json!({"pid":7, "window_id":3, "from":{"ref":"e1"}, "to":{"ref":"e2"}});
+        let plan = |args: &Value, mac| Plan::for_desktop("computer_drag", args, mac);
+        let op = plan(&args, true).unwrap().op;
+        assert!(!op.foreground());
+        assert_eq!(serde_json::to_value(&op).unwrap()["op"], "background_drag");
+        assert!(plan(&args, false).unwrap().op.foreground());
+        for (key, value) in [
+            ("release", json!(false)),
+            ("modifiers", json!(["shift"])),
+            ("to", json!({"pid":9,"ref":"e3"})),
+            ("to", json!({"window_id":4,"ref":"e3"})),
+        ] {
+            let mut other = args.clone();
+            other[key] = value;
+            assert!(plan(&other, true).unwrap().op.foreground());
+            other["foreground"] = json!(false);
+            assert!(plan(&other, true).is_err());
+        }
+        let mut slider = args;
+        slider["foreground"] = json!(true);
+        assert!(plan(&slider, true).unwrap().op.foreground());
+        slider["to"] = json!({"value":0.65});
+        assert!(plan(&slider, true).is_err());
+        slider["foreground"] = json!(false);
+        assert!(Plan::of("computer_drag", &slider).is_ok());
+        assert!(!plan(&slider, true).unwrap().op.foreground());
+        assert!(plan(&slider, false).is_err());
+        slider["to"]["x"] = json!(23);
+        assert!(plan(&slider, true).is_err());
+    }
+
+    #[test]
+    fn direct_text_insertion_never_leaves_a_following_key_on_the_old_field() {
+        let mut args = json!({"pid":7, "ref":"e2", "text":"hello"});
+        let direct = |args: &Value| {
+            matches!(
+                op_for("computer_type", args).unwrap(),
+                Op::Type { direct: true, .. }
+            )
+        };
+        assert!(direct(&args));
+        args["key"] = json!("return");
+        assert!(!direct(&args));
+        let batch = Plan::of(
+            TOOL,
+            &json!({"pid":7,"steps":[
+                {"action":"type","ref":"e2","text":"hello"},
+                {"action":"key","key":"return"}
+            ]}),
+        )
+        .unwrap();
+        assert!(matches!(batch.steps[0].op, Op::Type { direct: false, .. }));
+    }
 
     fn sign_in(foreground: bool) -> Value {
         json!({

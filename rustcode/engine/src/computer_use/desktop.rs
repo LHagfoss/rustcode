@@ -204,12 +204,16 @@ pub fn all_tools() -> Vec<Value> {
         json!({"type": "object", "description": description, "properties": properties, "additionalProperties": false})
     };
     let drag_from = place("Where to press: a ref, or x and y", &[]);
-    let drag_to = place(
+    let mut drag_to = place(
         "Where to drag to: a ref, or x and y",
         &[(
             "pid",
             "Another app to drop on, from computer_windows; default the same app. Its x and y need window_id and a computer_screenshot of that window",
         )],
+    );
+    drag_to["properties"]["value"] = property(
+        "number",
+        "Mac AXSlider value within its snapshot range. Use from.ref and only value in to",
     );
     let batch_step = json!({
         "action": {"type": "string", "enum": ["click", "type", "key", "scroll", "wait"]},
@@ -269,7 +273,7 @@ pub fn all_tools() -> Vec<Value> {
             "computer_type",
             json!({"pid": pid, "ref": reference, "window_id": target_window, "text": property("string", "The text to insert"), "key": property("string", "A key or combo to press right after typing, such as return to submit; one call instead of computer_type then computer_key"), "foreground": foreground, "after": after, "purpose": purpose, "machine": machine}),
             json!(["pid", "text"]),
-            "Type text into an element by ref, or into the app's focused element, behind the user's windows. Refuses password fields: hand those to the user. For sensitive screens set after: false. Typing a likely numeric code suppresses the automatic screenshot even in a batch. The answer reports the focused element when available and includes a screenshot of the window afterwards (`after`); check both to verify the text landed where expected. Pass `key` (such as return) to press it right after typing. Check the field or sent state before retrying. Never resend on an unclear result.",
+            "Prefer a field ref for background typing. On Mac this tries direct insertion without focusing the field unless a key follows. Without a ref, type into the focused field. Refuses password fields: hand those to the user. For sensitive screens set after: false. Typing a likely numeric code suppresses the automatic screenshot even in a batch. The answer reports the target or focused element when available and includes a screenshot of the window afterwards (`after`); check both to verify the text landed where expected. Pass `key` (such as return) to press it right after typing. Check the field or sent state before retrying. Never resend on an unclear result.",
         ),
         (
             "computer_key",
@@ -285,9 +289,9 @@ pub fn all_tools() -> Vec<Value> {
         ),
         (
             "computer_drag",
-            json!({"pid": pid, "window_id": window, "from": drag_from, "to": drag_to, "release": property("boolean", "false to leave the drag hovering over the target, so `after` shows its drop state; then call computer_drag_end. Default true: drop"), "hold_ms": property("integer", "Hover over the target this long before dropping, such as for a folder that springs open (max 10000)"), "duration_ms": property("integer", "How long the move takes (default 400, max 5000)"), "steps": property("integer", "How many moves the drag is made of (default 24, max 200)"), "modifiers": {"type": "array", "items": {"type": "string", "enum": ["cmd", "option", "shift", "ctrl"]}, "description": "Keys held during the drag and the drop, such as option to copy"}, "after": after, "purpose": purpose, "machine": machine}),
+            json!({"pid": pid, "window_id": window, "from": drag_from, "to": drag_to, "foreground": foreground, "release": property("boolean", "false to leave the drag hovering over the target, so `after` shows its drop state; then call computer_drag_end. Default true: drop"), "hold_ms": property("integer", "Hover over the target this long before dropping, such as for a folder that springs open (max 10000)"), "duration_ms": property("integer", "Move time in ms (50–5000). Default 160 in the background, 400 in the foreground"), "steps": property("integer", "Moves (2–200). Default 12 in the background, 24 in the foreground"), "modifiers": {"type": "array", "items": {"type": "string", "enum": ["cmd", "option", "shift", "ctrl"]}, "description": "Keys held during the drag and the drop, such as option to copy"}, "after": after, "purpose": purpose, "machine": machine}),
             json!(["pid", "from", "to"]),
-            "Drag from one point to another and drop: reorder items, move a slider, or drag a file from Finder onto an app (set `to.pid`). Both points must be visible at once, not covered by another window. To check how a drop target looks while something is dragged over it, pass release: false, look at `after`, then call computer_drag_end. Always uses the user's real pointer and brings the app to the front; asks the user first. The answer includes a screenshot of the target window (`after`).",
+            "On macOS, drag within one window in the background by default. For an AXSlider use from.ref and to.value. Check the returned value or after screenshot before retrying. Other systems, cross-window or cross-app drops (to.pid), modifiers and held drags need the real pointer, visible endpoints and foreground approval. Set foreground: false to refuse those. To inspect a hover, use release: false then computer_drag_end.",
         ),
         (
             "computer_drag_end",
@@ -378,7 +382,8 @@ pub(crate) fn op_for(tool: &str, args: &Value) -> Result<Op, String> {
         fields.remove(engine_only);
     }
     if verb == "type" {
-        fields.remove("key");
+        let direct = fields.remove("key").is_none_or(|key| key.is_null());
+        fields.insert("direct".into(), json!(direct));
     }
     if verb == "wait" {
         let query = fields.get("query").and_then(Value::as_str).map(str::trim);
@@ -418,7 +423,7 @@ fn pid_of(op: &Op) -> Option<i32> {
         | Op::Type { pid, .. }
         | Op::Key { pid, .. }
         | Op::Scroll { pid, .. } => Some(*pid),
-        Op::Drag(request) => Some(request.pid),
+        Op::Drag(request) | Op::BackgroundDrag(request) => Some(request.pid),
         _ => None,
     }
 }
@@ -953,7 +958,7 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
     if let Some(reason) = computer_worker::unsupported_reason() {
         return Err(reason.into());
     }
-    let plan = batch::Plan::of(&call.tool, &call.args)?;
+    let plan = batch::Plan::for_desktop(&call.tool, &call.args, cfg!(target_os = "macos"))?;
     let op = plan.op.clone();
     let Some(subject) = drag::subject(&op, &call.session_id, &settings, cancel).await? else {
         let listed = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await?;
@@ -1077,7 +1082,7 @@ async fn run(
     if let Some(reason) = computer_worker::unsupported_reason() {
         return Err(reason.into());
     }
-    let plan = batch::Plan::of(&request.tool, &request.args)?;
+    let plan = batch::Plan::for_desktop(&request.tool, &request.args, cfg!(target_os = "macos"))?;
     let op = plan.op.clone();
     let Some(subject) = drag::subject(&op, &request.session_id, &settings, cancel).await? else {
         let mut listed = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await?;
@@ -1427,6 +1432,7 @@ mod tests {
                 element: None,
                 window_id: None,
                 text: "hi".into(),
+                direct: false,
                 foreground: false,
             }
         );

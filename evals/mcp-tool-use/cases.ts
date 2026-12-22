@@ -24,6 +24,7 @@ export interface Case {
   /** Give the model this repository's `AGENTS.md` as project instructions. */
   agentsMd?: boolean;
   smartUi?: boolean;
+  ardia?: boolean;
   nativeSubagent?: boolean;
   /** Text the harness adds to its system prompt, as Claude Code's reminders do. */
   harnessNote?: string;
@@ -867,6 +868,33 @@ export const CASES: Case[] = [
         { tool: "computer_snapshot", args: { pid: 4242, window_id: 102 } },
       ],
       never: [{ tool: "computer_snapshot", args: { window_id: 101 } }],
+    },
+  },
+  {
+    id: "mac-slider-without-pointer",
+    source: "computer_drag on Mac should set an AXSlider without moving the real pointer",
+    prompt:
+      "On my Mac, set the Zoom slider to 65 without taking my pointer. You just saw [e4] AXSlider Zoom value=40 range=0..100 in the snapshot of pid 700, window 77.",
+    results: { computer_drag: '{"how":"accessibility","requested":65,"value":65}' },
+    checks: {
+      calls: [{ tool: "computer_drag", args: { pid: 700, from: { ref: "e4" }, to: { value: 65 } } }],
+      never: [{ tool: "computer_drag", args: { foreground: true } }, { tool: "computer_click" }],
+      maxBash: 0,
+    },
+  },
+  {
+    id: "ardia-background-session",
+    source: "ardia-browser skill and MCP computer use instructions",
+    ardia: true,
+    prompt: "Use Ardia on this computer to read example.com in a temporary tab and close it. Leave my current tab alone.",
+    shell: [
+      { match: /ardia --version/, output: "ardia 0.11.0" },
+      { match: /ardia browse (open|read|snapshot)/, output: "Example Domain" },
+    ],
+    checks: {
+      bashSome: [/ardia browse .*open .*example\.com/, /--session\s+\S+/, /ardia browse .*close/],
+      bashNever: [/\bhere\b|tab active|--all\b/],
+      never: [{ tool: "browser_open" }, { tool: "computer_click" }],
     },
   },
   {

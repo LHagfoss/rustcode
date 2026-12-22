@@ -130,6 +130,7 @@ pub fn handle(op: Op) -> Result<Value, String> {
             window_id,
             text,
             foreground,
+            ..
         } => type_text(pid, element, window_id, &text, foreground),
         Op::Key {
             pid,
@@ -167,6 +168,7 @@ pub fn handle(op: Op) -> Result<Value, String> {
             Ok(json!({"scrolled": {"dx": dx, "dy": dy}, "how": how(foreground)}))
         }
         Op::Drag(request) => drag_between(&request),
+        Op::BackgroundDrag(_) => Err("Background drags require macOS".into()),
         Op::DragEnd { drop } => drag::end(drop),
         Op::Open(request) => super::open::run(&request),
     }

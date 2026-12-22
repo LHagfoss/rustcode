@@ -66,7 +66,9 @@ pub(super) async fn attach(op: &Op, result: &mut Value, cancel: &CancellationTok
         | Op::Scroll { pid, window_id, .. }
         | Op::Type { pid, window_id, .. }
         | Op::Key { pid, window_id, .. } => (*pid, *window_id),
-        Op::Drag(request) => (request.target_pid(), request.to_window()),
+        Op::Drag(request) | Op::BackgroundDrag(request) => {
+            (request.target_pid(), request.to_window())
+        }
         Op::DragEnd { .. } => {
             let Some(pid) = result["pid"].as_i64().and_then(|pid| pid.try_into().ok()) else {
                 return;
