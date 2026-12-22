@@ -9,7 +9,32 @@ function composer(page: Page) {
   return page.getByRole("textbox", { name: "Message" });
 }
 
-test("lists slash commands and filters them as you type", async ({ page }) => {
+test("lists slash commands immediately and after the rich editor loads", async ({ page }) => {
+  await checkSlashCommands(page);
+  await expect(page.locator(".cm-content[data-rc-field]")).toBeVisible();
+  await checkSlashCommands(page);
+});
+
+test("keeps the plain field's slash and caret when the rich editor takes over", async ({ page }) => {
+  const rich = page.locator(".cm-content[data-rc-field]");
+  await expect(rich).toBeVisible();
+  const setRich = (enabled: boolean) =>
+    page.evaluate((on) => {
+      localStorage.setItem("rustcode.richComposer", on ? "1" : "0");
+      window.dispatchEvent(new Event("rustcode:rich-composer"));
+    }, enabled);
+
+  await setRich(false);
+  await page.locator("textarea[data-rc-field]").fill("/");
+  await setRich(true);
+  await expect(rich).toBeFocused();
+  await expect(rich).toHaveJSProperty("value", "/");
+  await expect(rich).toHaveJSProperty("selectionStart", 1);
+  await expect(rich).toHaveJSProperty("selectionEnd", 1);
+  await expect(page.getByRole("option", { name: /^\/compact/ })).toBeVisible();
+});
+
+async function checkSlashCommands(page: Page) {
   await composer(page).fill("/");
   const commands = page.getByRole("listbox", { name: "Commands" });
   await expect(commands.getByRole("option", { name: /^\/compact/ })).toBeVisible();
@@ -21,7 +46,7 @@ test("lists slash commands and filters them as you type", async ({ page }) => {
 
   await composer(page).fill("");
   await expect(commands).toHaveCount(0);
-});
+}
 
 test("opens the attach menu with files and new-thread actions", async ({ page }) => {
   await page.getByRole("button", { name: "Attach and more" }).click();
