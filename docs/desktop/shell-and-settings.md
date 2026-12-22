@@ -495,7 +495,10 @@ Part of [docs/desktop.md](../desktop.md).
   The title row carries Hide sidebar, clear of the traffic lights. The foot row
   holds Settings, Pull requests and Usage as icons, and Back while Settings is
   open (docs/design.md › Title row). While the sidebar is hidden, the header's
-  cluster holds Show sidebar and Settings. The sidebar toolbar groups Search, New folder, Sort, Filter and New thread. Open Machines with ⌘K › *Show Machines*. The search field
+  cluster holds Show sidebar and Settings. The sidebar toolbar groups Search, New folder,
+  Sort and Filter. Hover over the compose icon beside the first **Threads**
+  heading to see **New thread** and its current shortcut (⌘N on macOS or
+  Ctrl+N on Windows and Linux by default). Open Machines with ⌘K › *Show Machines*. The search field
   narrows the list in place; ⌘K finds threads too (by title, project, branch, pull
   request and what was said) and holds those five as New thread, Add project
   folder, Open Settings, Open Git and Open Usage, with their shortcuts, and
