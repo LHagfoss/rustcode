@@ -219,7 +219,7 @@ public struct WireCodec: RemoteCodec {
     // MARK: Gateway frames
 
     /// A date the host could not have meant is dropped, not guessed at.
-    private static func linkExpiry(_ text: String?) -> Date? {
+    static func linkExpiry(_ text: String?) -> Date? {
         text.flatMap { try? Date($0, strategy: .iso8601) }
     }
 
