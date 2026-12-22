@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { describeProcesses, memoryTotals, parseEngineMemory } from "./machineMemory";
+import { describeProcesses, harnessOwner, memoryTotals, parseEngineMemory } from "./machineMemory";
 
 describe("machine memory", () => {
   const engine = parseEngineMemory({
@@ -45,4 +45,23 @@ describe("machine memory", () => {
     expect(describeProcesses(processes)).toBe("claude, node ×3, npm");
     expect(describeProcesses(processes, 2)).toBe("claude, node ×3 and 1 more");
   });
+});
+
+test("memory only links a matching local owner and never infers idle from a missing turn", () => {
+  const tree = { pid: 1, harness: "codex", thread: "one", processes: [], bytes: 1 };
+  const session = { id: "one", cwd: "/", harness: "codex" };
+  expect(harnessOwner({ ...tree, thread: null }, undefined)).toEqual({ label: "No thread assigned" });
+  for (const stale of [
+    undefined,
+    { ...session, id: "two" },
+    { ...session, host: "remote" },
+    { ...session, harness: "pi" },
+  ]) {
+    expect(harnessOwner(tree, stale)).toEqual({ label: "Thread unavailable" });
+  }
+  expect(harnessOwner(tree, session, "idle")).toEqual({ id: "one", title: "one", label: "Activity unknown" });
+  const idle = { ...session, execution: "idle" as const };
+  expect(harnessOwner(tree, idle).label).toBe("Idle");
+  expect(harnessOwner(tree, idle, "running").label).toBe("Running");
+  expect(harnessOwner(tree, { ...idle, execution: "needs_input" }, "idle").label).toBe("Needs you");
 });
