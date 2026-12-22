@@ -34,6 +34,27 @@ test("keeps the plain field's slash and caret when the rich editor takes over", 
   await expect(page.getByRole("option", { name: /^\/compact/ })).toBeVisible();
 });
 
+test("focuses the text line when switching to an empty draft", async ({ page }) => {
+  const field = page.locator(".cm-content[data-rc-field]");
+  await field.click();
+  await field.blur();
+  await field.evaluate((el) => {
+    el.addEventListener(
+      "focusin",
+      () => {
+        el.dataset.focusedContainer = String(document.getSelection()?.anchorNode === el);
+      },
+      { once: true },
+    );
+  });
+
+  await openThread(page, "Give the settings panel a search field");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute("data-focused-container", "false");
+  await page.keyboard.type("Hello");
+  await expect.poll(() => draftOf(field)).toBe("Hello");
+});
+
 async function checkSlashCommands(page: Page) {
   await composer(page).fill("/");
   const commands = page.getByRole("listbox", { name: "Commands" });
