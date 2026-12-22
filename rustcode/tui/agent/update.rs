@@ -364,13 +364,19 @@ fn extract_from_zip(bytes: &[u8], target: &std::path::Path) -> Result<(), String
         let mut file = archive
             .by_index(i)
             .map_err(|e| format!("invalid zip entry: {e}"))?;
-        let name = file.name();
-        let filename = std::path::Path::new(name)
+        let name = file
+            .name()
+            .map_err(|error| format!("invalid zip entry name: {error}"))?;
+        let filename = std::path::Path::new(&*name)
             .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("");
+            .and_then(|n| n.to_str());
 
-        if filename.starts_with("rustcode") && filename.ends_with(".exe") {
+        if file.is_file()
+            && matches!(
+                filename,
+                Some("rustcode.exe" | "rustcode-windows-x86_64.exe")
+            )
+        {
             let mut outfile = std::fs::File::create(target)
                 .map_err(|e| format!("failed to write extracted file {}: {e}", target.display()))?;
             std::io::copy(&mut file, &mut outfile)
@@ -490,6 +496,28 @@ fn installed_brew_version_from_output(output: &str) -> Option<Version> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zip_update_extracts_the_terminal_release_binary_only() {
+        use std::io::{Cursor, Write};
+
+        let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, data) in [
+            ("rc-windows-x86_64.exe", "sidecar"),
+            ("rustcode-helper.exe", "helper"),
+            ("bin/rustcode-windows-x86_64.exe", "terminal"),
+        ] {
+            archive
+                .start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            archive.write_all(data.as_bytes()).unwrap();
+        }
+        let bytes = archive.finish().unwrap().into_inner();
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("rustcode.exe");
+        extract_from_zip(&bytes, &target).unwrap();
+        assert_eq!(std::fs::read_to_string(target).unwrap(), "terminal");
+    }
 
     #[test]
     fn parses_explicit_version_line() {
