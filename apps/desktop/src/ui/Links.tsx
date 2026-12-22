@@ -1,8 +1,3 @@
-// Threads working for threads, in the chat: agent rows above the composer for
-// the threads this one started or messaged (what it is doing, open, stop), a
-// "Working for" banner in a thread doing work for another, and the prompt that
-// asks the user before a thread reaches another one.
-
 import { Dialog } from "radix-ui";
 import { lazy, Suspense, useEffect, useMemo } from "react";
 import { agentActive, agentElapsed, type SubagentInfo, spawnedAgentId } from "../acp/rustcode";
@@ -17,7 +12,6 @@ import { formatDuration } from "../state/thread";
 import { GrantWhy } from "./GrantWhy";
 
 const AgentRow = lazy(() => import("./AgentViews").then((m) => ({ default: m.AgentRow })));
-const SubagentRow = lazy(() => import("./AgentViews").then((m) => ({ default: m.SubagentRow })));
 
 import {
   CircleCheck,
@@ -59,19 +53,11 @@ export function LinkStateIcon({ state, size = 12 }: { state: LinkState; size?: n
   );
 }
 
-/**
- * Above the composer: the thread this one works for, and the harness's own subagents at work, as
- * rows of the one status card (`ChatView.tsx`). The threads it delegated to are not drawn here: the status panel below this
- * (`DelegateStatus.tsx`) is their one place, folded to a line, so the same delegate is never a card
- * here and a row there.
- */
 export function LinkedThreads({ threadId }: { threadId: string }) {
   const book = useApp((s) => s.links);
   const items = useApp((s) => s.threads[threadId]?.items);
   const { drivenBy } = linksOf(book, threadId);
   const agents = useApp((s) => s.agents[threadId] ?? NO_AGENTS);
-  // A harness's own subagents, from another harness or an older session, read
-  // in this same strip: one surface for everything working under the thread.
   const natives = useMemo(() => runningSubagents(items ?? []), [items]);
   // RustCode's own subagents: a live `spawn_agent` call already draws its
   // agent (`SubagentRow` reads `_rustcode/agents` for it), so only those whose
@@ -85,27 +71,18 @@ export function LinkedThreads({ threadId }: { threadId: string }) {
     );
     return runningAgents(agents).filter((agent) => !drawn.has(agent.id));
   }, [agents, natives]);
-  if (!drivenBy && !natives.length && !builtins.length) return null;
+  if (!drivenBy && !builtins.length) return null;
   return (
     <div className="flex flex-col gap-0.5">
       {drivenBy && <WorkingFor link={drivenBy} />}
-      {(natives.length > 0 || builtins.length > 0) && (
+      {builtins.length > 0 && (
         // Capped and scrolled on its own: a long run of agents stops growing over the chat.
         <div className="flex max-h-[min(320px,45vh)] flex-col gap-0.5 overflow-y-auto">
-          {natives.length > 0 && (
-            <Suspense fallback={null}>
-              {natives.map(({ item, steps }) => (
-                <SubagentRow key={item.id} item={item} steps={steps} threadId={threadId} />
-              ))}
-            </Suspense>
-          )}
-          {builtins.length > 0 && (
-            <Suspense fallback={null}>
-              {builtins.map((agent) => (
-                <BuiltinAgentRow key={agent.id} agent={agent} threadId={threadId} />
-              ))}
-            </Suspense>
-          )}
+          <Suspense fallback={null}>
+            {builtins.map((agent) => (
+              <BuiltinAgentRow key={agent.id} agent={agent} threadId={threadId} />
+            ))}
+          </Suspense>
         </div>
       )}
     </div>

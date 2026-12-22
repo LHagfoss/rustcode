@@ -153,6 +153,7 @@ export function WorkingRow({
   timestamp,
   elapsedMs,
   awaitingApproval,
+  awaitingAnswer,
 }: {
   steps?: number;
   expanded?: boolean;
@@ -167,6 +168,7 @@ export function WorkingRow({
   /** The finished turn's own duration, once `turnStartedAt` is gone. */
   elapsedMs?: number;
   awaitingApproval?: boolean;
+  awaitingAnswer?: boolean;
 }) {
   const elapsed = elapsedMs ?? (startedAt ? Math.max(0, now - startedAt) : undefined);
   const time = elapsed !== undefined ? formatDuration(elapsed) : undefined;
@@ -185,6 +187,8 @@ export function WorkingRow({
           ) : (
             "Worked"
           )
+        ) : awaitingAnswer ? (
+          "Waiting for you"
         ) : awaitingApproval ? (
           "Waiting for approval"
         ) : (

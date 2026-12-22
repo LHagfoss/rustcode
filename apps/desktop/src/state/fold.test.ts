@@ -364,6 +364,33 @@ describe("the running turn", () => {
     expect(rows.map((r) => r.key)).toEqual(["u", "answer"]);
   });
 
+  test("live steps never cross an intervention, thread launch or status update", () => {
+    const boundaries = [
+      { item: { kind: "user", id: "pivot", text: "Only the export", steered: true } as const },
+      { item: tool("start_thread") },
+      { item: tool("run_workflow") },
+      { item: fanOut("compare", ["codex", "pi"]) },
+      { item: error("interrupted") },
+      { threads: [{}] },
+      { agents: {} },
+      { statusGroup: {} },
+      { approval: { asyncFollowUp: true } },
+    ];
+    for (const boundary of boundaries) {
+      const rows = [
+        { key: "u", item: user("u") },
+        { key: "earlier", item: tool("earlier") },
+        { key: "event", ...boundary },
+        { key: "next", item: tool("next", "in_progress") },
+        { key: "reply", item: reply("reply") },
+      ];
+      const start = liveActivityStart(rows, 1);
+      expect(start).toBe(3);
+      expect(compactLiveSteps(rows, start).map((step) => step.id)).toEqual(["next"]);
+      expect(rows.map((row) => row.key)).toEqual(["u", "earlier", "event", "reply"]);
+    }
+  });
+
   test("activity follows the latest steer and its compaction but precedes the reply", () => {
     const rows = [
       { key: "u", item: user("u") },
@@ -432,13 +459,14 @@ describe("what a finished turn keeps in view", () => {
         tool("s", "start_session"),
         tool("m", "message_thread"),
         tool("f", "mcp__rustcode__fan_out"),
+        tool("w", "run_workflow"),
         { kind: "turnEnd", id: "e", outcome: "completed" },
       ],
       false,
       new Set(),
     );
     const keys = rows.flatMap((r) => ("item" in r ? [r.item.id] : []));
-    expect(keys).toEqual(["u", "a", "s", "m", "f", "e"]);
+    expect(keys).toEqual(["u", "a", "s", "m", "f", "w", "e"]);
   });
 });
 

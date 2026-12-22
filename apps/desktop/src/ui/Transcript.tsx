@@ -46,9 +46,8 @@ import {
   writingRow,
 } from "../state/fold";
 import { selectOption } from "../state/harness";
-import type { Link } from "../state/orchestration";
 import { type ChildRequest, useChildRequests } from "../state/pending";
-import { isQueuedNotice, queueView, type SteeringCapabilities, type TurnState } from "../state/queue";
+import type { SteeringCapabilities, TurnState } from "../state/queue";
 import { engineBusy } from "../state/runState";
 import {
   RESUME_TEXT,
@@ -56,16 +55,13 @@ import {
   shortcutFor,
   spokenTitleOf,
   statusOf,
-  steeringOf,
   threadIsRemote,
-  turnState,
   useApp,
   useThreadOffline,
 } from "../state/store";
 import {
   isQuiet,
   isRunning,
-  noticeLine,
   type QueuedPrompt,
   subagentOf,
   type ThreadAction,
@@ -84,17 +80,20 @@ import {
 import type { UpdateRun } from "../state/updateRuns";
 import { useWaiting, type Waiting } from "../state/waiting";
 import { SubagentGroupRow, SubagentRow } from "./AgentViews";
-import { ApprovalRow, ChildRequestCard } from "./AttentionCards";
+import { ChildRequestCard, ResolvedApprovalBar } from "./AttentionCards";
 import { BranchRow } from "./Branches";
 import { ChatRecapCard } from "./ChatRecap";
-import { StatusReplyRow } from "./DelegateStatus";
+import { DelegateStatusPanel, StatusReplyRow } from "./DelegateStatus";
 import { EarlierAttempts } from "./EarlierAttempts";
 import { HtmlRenderRow } from "./HtmlRenderRow";
 import { ChevronDown, ChevronUp, RotateCw, Search, X } from "./icons";
 import { ArrowDown } from "./iconsExtra";
+import { LinkedThreads } from "./Links";
 import { cx, noTextHelpers } from "./primitives";
 import { LeavingQueuedRow, QueuedMessageRow, ResumeQueueRow } from "./QueuedMessages";
 import { QuoteSelection } from "./QuoteSelection";
+import { queueRows } from "./queueRows";
+import { ReportPanel } from "./ReportPanel";
 import {
   ActivityDetail,
   AssistantRow,
@@ -128,9 +127,17 @@ import {
   rowGap,
   turnFoldHasRule,
 } from "./transcriptHeight";
+import {
+  insertRequests,
+  insertThreadStatus,
+  SettledBar,
+  TranscriptRequest,
+  useRequestVisibility,
+} from "./transcriptRequests";
 import { useTurnSettle } from "./transcriptTiming";
 import { UpdatesRow } from "./UpdatesRow";
 
+export { queueRows } from "./queueRows";
 export { estimatedRowHeight, rowGap, turnFoldHasRule } from "./transcriptHeight";
 
 export type Row = {
@@ -147,6 +154,7 @@ export type Row = {
     done?: boolean;
     elapsedMs?: number;
     awaitingApproval?: boolean;
+    awaitingAnswer?: boolean;
   };
   /** Two or more subagents in a row, shown as one. */
   agents?: { items: Extract<TranscriptItem, { kind: "tool" }>[]; open: boolean };
@@ -166,6 +174,10 @@ export type Row = {
   inFold?: string;
   /** An approval the thread is waiting on, shown at the call it is about. */
   approval?: PermissionRequest;
+  linked?: { shownTargets: ReadonlySet<string>; shownRuns: ReadonlySet<string> };
+  settled?: boolean;
+  report?: string;
+  resolved?: boolean;
   /** Which of the thread's waiting approvals it is, from 1: `2 of 3`. */
   approvalNumber?: number;
   /** A message waiting for the thread, at the end of it. */
@@ -210,53 +222,6 @@ function rememberSize(key: string, size: number) {
   if (!rowSizes.has(key) && rowSizes.size >= ROW_SIZES_MAX)
     rowSizes.delete(rowSizes.keys().next().value as string);
   rowSizes.set(key, size);
-}
-
-/**
- * The height a row starts at, before it is measured. `hidden` rows (a turn footer that renders
- * nothing) take no room: nothing mounts to measure them, so an estimate above zero would push every
- * row below it down and leave a blank strip at the end of the scroll.
- */
-
-/**
- * What waits at the end of a thread, as rows: the one quiet line a wake turn waits under, each queued
- * message as a bubble (a notice the app queued, such as a pull request's news, as the divider it is
- * once delivered), Resume under a held queue, and the rows a steer just took, still gliding out.
- */
-export function queueRows(thread: ThreadState, links: readonly Link[]): Row[] {
-  const out: Row[] = [];
-  const queue = queueView(thread);
-  const waking = thread.queue.find((q) => q.wake);
-  if (queue.wake && waking)
-    out.push({ key: "queue-wake", queueWake: { line: queue.wake, text: waking.text } });
-  const steering = steeringOf(thread);
-  const turn = turnState(thread);
-  // Notices and messages keep the order they will run in; a notice is a divider line, not a bubble.
-  let messageIndex = 0;
-  for (const q of thread.queue) {
-    if (q.wake) continue;
-    if (isQueuedNotice(q)) {
-      out.push({ key: `queued-${q.id}`, queueNotice: { line: noticeLine(q.text) } });
-      continue;
-    }
-    out.push({
-      key: `queued-${q.id}`,
-      queued: {
-        item: q,
-        index: messageIndex++,
-        count: queue.messages.length,
-        held: queue.held,
-        steering,
-        turn,
-        from: q.link ? links.find((l) => l.id === q.link)?.orchestratorTitle : undefined,
-      },
-    });
-  }
-  if (queue.resumable)
-    out.push({ key: "queue-resume", resume: { threadId: thread.id, count: queue.messages.length } });
-  // Rows a steer just took keep the stack's place while they glide up toward the transcript.
-  for (const item of thread.departing ?? []) out.push({ key: `leaving-${item.id}`, leaving: item });
-  return out;
 }
 
 /**
@@ -408,6 +373,20 @@ function TranscriptInner({
   const wait = useWaiting(thread.id);
   // What the threads below this one wait on: answered here, in the same cards their own chat shows.
   const childRequests = useChildRequests(thread.id);
+  const ownRequest = thread.permissions[0] ?? thread.followUpQuestion;
+  const interactive = active && !peek && !offline;
+  const report = useApp((s) => (active && s.report?.threadId === thread.id ? s.report.text : undefined));
+  const resolved = useApp((s) => s.resolvedApprovals[thread.id]);
+  const showResolved =
+    interactive &&
+    !ownRequest &&
+    !!resolved &&
+    !thread.items.some((item) => item.id === `question-${resolved.rpcId}`);
+  const { setNode: requestRef, visible: requestVisible } = useRequestVisibility(
+    scrollRef,
+    topInset,
+    bottomInset,
+  );
   // The branches as a string, so a status change elsewhere in the list does not rebuild the rows.
   const branchKey = useApp((s) => JSON.stringify(branchesOf(s.sessions, thread.id)));
   const spokenTitle = useApp((s) => spokenTitleOf(s, thread.id));
@@ -480,27 +459,12 @@ function TranscriptInner({
       const rowsFor = branches.map((branch): Row => ({ key: `branch-${branch.id}`, branch }));
       out.splice(lastEnd < 0 ? out.length : lastEnd + 1, 0, ...rowsFor);
     }
-    // A pending approval sits at the call it is about, so what it wants is read where the work
-    // stopped; one whose call is not on screen (yet, or folded away) goes to the foot, where it
-    // can still be answered.
-    const loose: Row[] = [];
-    let waiting = 0;
-    for (const request of thread.permissions) {
-      // A question keeps its form over the composer (its answer is a choice); it leaves a row
-      // only once it is answered.
-      if (request.question) continue;
-      waiting++;
-      const at = out.findIndex((r) => r.item?.kind === "tool" && r.item.id === request.toolCallId);
-      const row: Row = { key: `approval-${request.rpcId}`, approval: request, approvalNumber: waiting };
-      if (at >= 0) out.splice(at + 1, 0, row);
-      else loose.push(row);
-    }
-    out.push(...loose);
+    insertRequests(out, thread);
+    if (showResolved) out.push({ key: "resolved", resolved: true });
+    if (report && !peek) out.push({ key: "report", report });
     // A quiet turn is the app's own (an automatic compaction): it draws no working line, so the
     // transcript the reader is on does not move for it, and the notice it leaves is the record.
     if ((running && !isQuiet(thread)) || settleEnd) {
-      // `Working…` heads the turn, under the message that started it; when the turn just
-      // ended, the same row holds a check for a moment instead of vanishing.
       let at = out.length;
       for (let i = out.length - 1; i >= 0; i--) {
         const item = out[i]!.item;
@@ -524,7 +488,9 @@ function TranscriptInner({
           expanded,
           done: !running,
           elapsedMs: settleEnd?.elapsedMs,
-          awaitingApproval: thread.permissions.length > 0,
+          awaitingApproval: !!ownRequest && !ownRequest.question && !ownRequest.secret,
+          awaitingAnswer:
+            !!ownRequest && !!(ownRequest.question || ownRequest.secret) && !ownRequest.asyncFollowUp,
         },
       });
     } else if (wait) {
@@ -535,9 +501,8 @@ function TranscriptInner({
       else if (wait.commands > 0)
         out.push({ key: "waiting", waiting: { links: [], commands: wait.commands } });
     }
-    // What a thread below this one asks sits at the foot with the waiting line, oldest first; the
-    // first one that can take the keyboard does, so a key never answers another thread's card too.
-    const ownKeys = !thread.permissions.length;
+    if (!peek) insertThreadStatus(out);
+    const ownKeys = !ownRequest;
     childRequests.forEach((childRequest, i) => {
       out.push({
         key: `child-${childRequest.thread}-${childRequest.request.rpcId}`,
@@ -563,6 +528,10 @@ function TranscriptInner({
     searching,
     wait,
     childRequests,
+    showResolved,
+    report,
+    peek,
+    ownRequest,
     settleEnd,
     branches,
     detail,
@@ -589,6 +558,11 @@ function TranscriptInner({
     return set;
   }, [rows]);
 
+  const requestIndex =
+    interactive && (ownRequest || childRequests.length)
+      ? rows.findIndex((row) => (ownRequest ? row.approval === ownRequest : row.childKeys))
+      : -1;
+  const needsJump = requestIndex >= 0 && !requestVisible;
   const approvals = thread.permissions.filter((p) => !p.question).length;
   const rewind = useApp((s) => !!s.agent?.rewind) && (thread.harness?.capabilities.rewind ?? true);
   const checkpoints = useApp((s) => s.checkpoints[thread.id]);
@@ -738,6 +712,7 @@ function TranscriptInner({
     },
     overscan: 8,
     useAnimationFrameWithResizeObserver: true,
+    scrollPaddingStart: topInset,
     paddingStart: FIRST_ROW_PAD + topInset,
     paddingEnd: bottomInset,
   });
@@ -763,7 +738,10 @@ function TranscriptInner({
   // An approval appearing or resolving changes how tall the rows around it
   // are, and the virtualizer's cached measurements are stale until each mounted row reports
   // again: ask it to measure the ones on screen.
-  const approvalSig = thread.permissions.map((p) => p.rpcId).join(" ");
+  const approvalSig = JSON.stringify([
+    thread.permissions.map((p) => p.rpcId),
+    thread.followUpQuestion?.rpcId,
+  ]);
   const childSig = childRequests.map((entry) => `${entry.thread}:${entry.request.rpcId}`).join(" ");
   // biome-ignore lint/correctness/useExhaustiveDependencies: the signature is what changed
   useEffect(() => {
@@ -1233,6 +1211,14 @@ function TranscriptInner({
                 return (
                   <div key={v.key} data-index={v.index} ref={measureRef} className="w-full">
                     <div
+                      ref={v.index === requestIndex ? requestRef : undefined}
+                      onFocusCapture={
+                        row.approval?.asyncFollowUp
+                          ? (event) => {
+                              if (event.target.matches("input,textarea")) pinned.current = false;
+                            }
+                          : undefined
+                      }
                       data-rc-row={row.key === sentRow?.key ? row.key : undefined}
                       className={cx(
                         "mx-auto w-full max-w-[var(--rc-chat-content-max-width)]",
@@ -1257,12 +1243,25 @@ function TranscriptInner({
                           onToggle={() => toggleFold(row.key)}
                           cwd={thread.cwd}
                         />
+                      ) : row.linked ? (
+                        <div className="flex flex-col gap-1 pt-2 empty:hidden">
+                          <LinkedThreads threadId={thread.id} />
+                          <DelegateStatusPanel threadId={thread.id} {...row.linked} />
+                        </div>
+                      ) : row.settled ? (
+                        <SettledBar threadId={thread.id} />
+                      ) : row.report ? (
+                        <ReportPanel text={row.report} />
+                      ) : row.resolved && resolved ? (
+                        <ResolvedApprovalBar approval={resolved} />
                       ) : row.approval ? (
-                        <ApprovalRow
+                        <TranscriptRequest
                           request={row.approval}
+                          first={row.approval === ownRequest}
+                          keys={interactive && requestVisible}
                           pending={approvals}
                           number={row.approvalNumber}
-                          detailed={peek || offline}
+                          detailed={!interactive}
                           project={thread.cwd}
                         />
                       ) : row.childRequest ? (
@@ -1271,7 +1270,7 @@ function TranscriptInner({
                           from={row.childRequest.title}
                           pending={row.childRequest.pending}
                           number={row.childRequest.number}
-                          keys={row.childKeys}
+                          keys={interactive && requestVisible && row.childKeys}
                           project={thread.cwd}
                         />
                       ) : row.leaving ? (
@@ -1322,6 +1321,7 @@ function TranscriptInner({
                             done={row.working.done}
                             elapsedMs={row.working.elapsedMs}
                             awaitingApproval={row.working.awaitingApproval}
+                            awaitingAnswer={row.working.awaitingAnswer}
                           />
                           {row.working.expanded && (
                             <ActivityList
@@ -1449,29 +1449,36 @@ function TranscriptInner({
       <button
         type="button"
         onClick={() => {
+          if (needsJump) {
+            jumpToTurn(requestIndex);
+            return;
+          }
           pinned.current = true;
           setShowLatest(false);
           const el = scrollRef.current;
           el?.scrollTo({ top: threadEnd(el), behavior: "smooth" });
         }}
-        aria-hidden={!showLatest}
-        tabIndex={showLatest ? 0 : -1}
+        aria-hidden={!showLatest && !needsJump}
+        tabIndex={showLatest || needsJump ? 0 : -1}
         className={cx(
-          // The strip of threads above the composer and this pill are one surface (index.css
-          // `.rc-glass-overlay`), so what floats over the transcript reads as one glass. It sits a
-          // gap above everything the stack holds (`bottomInset`), centred in the lane
-          // (`rc-lane-center`), and above the composer's drawer when that opens up over
-          // the transcript (`--rc-composer-float`, set by ui/Composer.tsx).
           "rc-glass-overlay rc-lane-center absolute z-30 flex h-[30px] -translate-x-1/2 items-center gap-1.5 rounded-full px-3 font-medium text-callout text-fg transition-[opacity,translate,bottom] duration-200 ease-snappy",
-          showLatest ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-1 opacity-0",
+          showLatest || needsJump
+            ? "translate-y-0 opacity-100"
+            : "pointer-events-none translate-y-1 opacity-0",
         )}
         style={{
           bottom: `max(${bottomInset - 8}px, calc(var(--rc-composer-float, 0px) + 8px))`,
           maxWidth: "min(360px, calc(100% - 32px))",
         }}
       >
-        <ArrowDown size={13} />
-        Latest
+        {needsJump ? (
+          "Needs you"
+        ) : (
+          <>
+            <ArrowDown size={13} />
+            Latest
+          </>
+        )}
       </button>
     </div>
   );

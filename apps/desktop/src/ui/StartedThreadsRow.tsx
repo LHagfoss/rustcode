@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { LINK_AGENT_STATE } from "../state/delegates";
 import { failureText } from "../state/failureText";
-import { dismissLink, stateOf } from "../state/host";
+import { dismissLink, stateOf, stopDelegate } from "../state/host";
 import { isActive, type LinkState, linkCounts, linkStatusText, linkThreads } from "../state/orchestration";
 import { type AppState, peekThread, selectThread, useApp } from "../state/store";
 import type { ThreadAction, ToolItem } from "../state/thread";
@@ -162,6 +162,18 @@ function ThreadButton({ entry, summary, onOpen }: { entry: Entry; summary?: Stat
               <PanelRight size={13} />
             </button>
           </Tooltip>
+          {state !== "started" && isActive(state) && (
+            <Tooltip label="Stop this work in that thread">
+              <button
+                type="button"
+                aria-label={`Stop ${title}`}
+                onClick={() => void stopDelegate(link.orchestrator, link.target)}
+                className={control}
+              >
+                <X size={13} />
+              </button>
+            </Tooltip>
+          )}
           {state !== "started" && !isActive(state) && (
             <Tooltip label="Remove">
               <button

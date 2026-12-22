@@ -1,11 +1,3 @@
-import { isLoading, openError, shownWhileLoading } from "../state/thread";
-import { sessionById } from "../state/threadStatus";
-import { BrowserGrantChip } from "./BrowserGrantChip";
-// The chat view: the header (project / title, plan, usage, panels), then one row
-// holding the chat column — transcript and composer stack with error and
-// approval cards — and the right panel docked beside it (ui/RightPanel.tsx). A
-// new thread centres the composer.
-
 import {
   lazy,
   memo,
@@ -18,7 +10,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { displayPath, projectName } from "../acp/types";
-import { proposedPlan } from "../lib/approval";
 import { darkenOverlay, useBanner } from "../lib/banner";
 import { openExternal } from "../lib/native";
 import { observeSize } from "../lib/resize";
@@ -51,7 +42,6 @@ import {
   runPrompt,
   seeFailure,
   setPanel,
-  setThreadStatus,
   shortcutFor,
   statusOf,
   useApp,
@@ -60,21 +50,21 @@ import {
   useThreadOffline,
   worktreeOf,
 } from "../state/store";
-import { isRunning, type ThreadState } from "../state/thread";
+import { isLoading, isRunning, openError, shownWhileLoading, type ThreadState } from "../state/thread";
 import { retryStalledFirstMessage, retryThread } from "../state/threadActions";
 import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
 import { sameThreadShell } from "../state/threadShell";
+import { sessionById } from "../state/threadStatus";
 import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
 import { isTriageDraft } from "../state/triage";
 import { failureHarness, turnErrorAdvice } from "../state/turnError";
 import { INFO_BESIDE_MIN, infoCollapsed, setInfoFits } from "../state/viewActions";
 import { OriginChip } from "./Branches";
+import { BrowserGrantChip } from "./BrowserGrantChip";
 import { NewThreadLight, ThreadLight } from "./ChatLight";
 import { Composer } from "./Composer";
-import { DelegateStatusPanel } from "./DelegateStatus";
+
 import {
-  CircleCheck,
-  CircleDashed,
   GitMerge,
   GitPullRequestArrow,
   GitPullRequestClosed,
@@ -83,8 +73,7 @@ import {
   type LucideIcon,
   PanelRight,
 } from "./icons";
-import { JobRunBar, useJobRun } from "./JobRunBar";
-import { LinkedThreads } from "./Links";
+
 import { MachineConnectionNotice } from "./MachineConnectionNotice";
 import { HEADER_HEIGHT, MainHeader } from "./MainHeader";
 import { NewThreadBanner } from "./NewThreadBanner";
@@ -98,7 +87,6 @@ import { FIRST_ROW_PAD } from "./panelSlot";
 import { Callout, cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { RollingNumber } from "./RollingNumber";
-import { useThreadStatus } from "./Status";
 import { ThreadTitle } from "./ThreadTitle";
 
 const loadTranscript = () => import("./Transcript");
@@ -111,16 +99,11 @@ const ComputerActivity = lazy(() =>
 );
 const PendingUserRow = lazy(() => loadRows().then((m) => ({ default: m.UserRow })));
 const PendingWorking = lazy(() => loadRows().then((m) => ({ default: m.WorkingRow })));
-const ReportPanel = lazy(() => import("./ReportPanel").then((m) => ({ default: m.ReportPanel })));
+
 const RightPanel = lazy(() => import("./RightPanel").then((m) => ({ default: m.RightPanel })));
 const FloatingThreadInfo = lazy(() =>
   import("./threadInfo/FloatingThreadInfo").then((m) => ({ default: m.FloatingThreadInfo })),
 );
-const AttentionCard = lazy(() => import("./AttentionCards").then((m) => ({ default: m.AttentionCard })));
-const ResolvedApprovalBar = lazy(() =>
-  import("./AttentionCards").then((m) => ({ default: m.ResolvedApprovalBar })),
-);
-
 function PlanButton({ thread }: { thread: ThreadState }) {
   if (!thread.plan.length) return null;
   const done = thread.plan.filter((p) => p.status === "completed").length;
@@ -555,33 +538,9 @@ function PendingSetupView({ pending }: { pending: PendingSetup }) {
 }
 
 /**
- * A settled thread says so above the field, with the way out of it in reach: settling
- * leaves the chat for a new thread, so a thread you are reading needs its own way back.
- */
-function SettledBar({ threadId }: { threadId: string }) {
-  const status = useThreadStatus(threadId);
-  // A scheduled job's run settles on its own; its own bar says so.
-  const jobRun = useJobRun(threadId);
-  if (jobRun) return <JobRunBar threadId={threadId} />;
-  if (status !== "done") return null;
-  return (
-    <div
-      role="status"
-      className="rc-glass-overlay relative mx-auto flex h-[32px] w-fit max-w-[calc(100%-24px)] items-center gap-2 rounded-full pr-1.5 pl-3 text-callout rc-in"
-    >
-      <CircleCheck size={12} className="shrink-0 text-success" />
-      <span className="truncate font-medium text-fg-muted">Settled</span>
-      <Pill size="sm" quiet onClick={() => void setThreadStatus(threadId, "idle")}>
-        <CircleDashed size={12} /> Unsettle
-      </Pill>
-    </div>
-  );
-}
-
-/**
  * A stack child of the composer's column. It is per child, not on the stack, so one of the
  * footer's controls can paint above the transcript while another stays under it. `over` lifts a
- * footer control — the composer with its drawer over it, an approval card, an error's actions —
+ * footer control — the composer with its drawer over it or an error's actions —
  * above the rows the transcript draws.
  */
 function LaneItem({
@@ -595,7 +554,7 @@ function LaneItem({
 }) {
   return (
     <div
-      // `empty:hidden`: a child that renders nothing (no linked threads, no report, no approval)
+      // `empty:hidden`: a child that renders nothing
       // leaves no flex item behind, so the stack's gap does not turn into a phantom one.
       className={cx("empty:hidden", hidden && "hidden", over && "relative z-30")}
     >
@@ -795,18 +754,7 @@ export function ChatView() {
     thread ? offlineSinceLabel(s.offlineSince[splitThreadKey(thread.id).host]) : undefined,
   );
   const ownRequest = thread?.permissions[0] ?? thread?.followUpQuestion;
-  const review =
-    ownRequest &&
-    !offline &&
-    !ownRequest.question &&
-    !ownRequest.secret &&
-    proposedPlan(ownRequest) === undefined
-      ? ownRequest
-      : undefined;
   const blockingQuestion = !!ownRequest?.question && !ownRequest.asyncFollowUp && !offline;
-  // The approval just answered, which stands where its card was for a moment.
-  const resolved = useApp((s) => (thread ? s.resolvedApprovals[thread.id] : undefined));
-  const report = useApp((s) => s.report);
   const failure = openError(thread) ?? thread?.error;
   const error = failure && failure !== dismissed ? failure : undefined;
   // The lane's gutter sits outside the cap: `rc-lane-pad` on the transcript's scroller (its rows
@@ -951,48 +899,10 @@ export function ChatView() {
                   />
                 </LaneItem>
               )}
-              {thread && (
-                <div className="rc-glass-overlay relative z-30 mx-auto flex w-fit max-w-[calc(100%-24px)] flex-col gap-0.5 rounded-xl p-1 rc-in empty:hidden">
-                  <LinkedThreads threadId={thread.id} />
-                  <DelegateStatusPanel key={thread.id} threadId={thread.id} />
-                </div>
-              )}
-              {report && report.threadId === thread?.id && (
-                <LaneItem over>
-                  <Suspense fallback={null}>
-                    <ReportPanel text={report.text} />
-                  </Suspense>
-                </LaneItem>
-              )}
-              {ownRequest && !offline && !review && (
-                <LaneItem over>
-                  <Suspense fallback={null}>
-                    <AttentionCard
-                      request={ownRequest}
-                      keys={!ownRequest.asyncFollowUp}
-                      pending={thread?.permissions.filter((p) => !p.question).length ?? 1}
-                      project={thread?.cwd}
-                    />
-                  </Suspense>
-                </LaneItem>
-              )}
-              {!ownRequest && resolved && (
-                <LaneItem over>
-                  <Suspense fallback={null}>
-                    <ResolvedApprovalBar approval={resolved} />
-                  </Suspense>
-                </LaneItem>
-              )}
-              {thread && (
-                <LaneItem over>
-                  <SettledBar threadId={thread.id} />
-                </LaneItem>
-              )}
               <LaneItem over hidden={blockingQuestion}>
                 {/* Over a new thread's picture the field is a step more opaque than its usual
                     glass, so it reads as a panel rather than as another window on the picture. */}
                 <Composer
-                  review={review}
                   thread={thread}
                   compact={width < 600}
                   className={

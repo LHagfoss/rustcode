@@ -1,7 +1,3 @@
-// Where an orchestrator thread's delegates stand (issue 3651): the pinned panel above the composer,
-// refreshed while it is open, and the row a bare "status" message gets as its local reply. Both draw
-// `DelegateStatusRow`s (state/delegateStatus.ts), so they say the same thing in the same words.
-
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   canStop,
@@ -170,7 +166,7 @@ function StopButton({ row, stop }: { row: DelegateStatusRow; stop: (row: Delegat
 }
 
 /**
- * Pinned above the composer while a thread has delegates working or waiting (or a workflow run going:
+ * Extra activity without a dedicated transcript card (including a workflow run:
  * its row comes first, always shown, with its own Stop), and folded to one line
  * until opened: the harness icons of what is live, how many delegates there are, and what needs the
  * reader in its own tint. Opened, it lists a row per delegate (state, idle time, account and model,
@@ -178,13 +174,21 @@ function StopButton({ row, stop }: { row: DelegateStatusRow; stop: (row: Delegat
  * it again. Read off the app's own state every couple of seconds, and the pull requests every
  * half minute, so it moves without the thread being asked anything.
  */
-export function DelegateStatusPanel({ threadId }: { threadId: string }) {
-  const [rows, setRows] = useState<DelegateStatusRow[]>([]);
+export function DelegateStatusPanel({
+  threadId,
+  shownTargets,
+  shownRuns,
+}: {
+  threadId: string;
+  shownTargets: ReadonlySet<string>;
+  shownRuns: ReadonlySet<string>;
+}) {
+  const [allRows, setRows] = useState<DelegateStatusRow[]>([]);
   const [folded, setFolded] = useState(true);
   const [showEnded, setShowEnded] = useState(false);
   const header = useRef<HTMLButtonElement>(null);
   // A workflow run the thread started is this panel's too: one place for what the thread has going.
-  const active = liveRuns(useThreadRuns(threadId));
+  const active = liveRuns(useThreadRuns(threadId)).filter((run) => !shownRuns.has(run.id));
   useEffect(() => {
     void loadWorkflowRuns(threadId);
   }, [threadId]);
@@ -198,6 +202,7 @@ export function DelegateStatusPanel({ threadId }: { threadId: string }) {
     const timer = setInterval(read, REFRESH_MS);
     return () => clearInterval(timer);
   }, [threadId]);
+  const rows = allRows.filter((row) => !shownTargets.has(row.id));
   const live = rows.some((row) => row.state === "working" || row.state === "needs");
   // The delegates whose pull request can still change: not merged, not closed.
   const open = rows

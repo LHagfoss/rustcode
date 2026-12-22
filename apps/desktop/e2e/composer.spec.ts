@@ -348,13 +348,14 @@ function pasteScreenshot(page: Page, name: string, itemsOnly = false) {
 
 test("sends a screenshot exposed only as a clipboard item from the question field", async ({ page }) => {
   await send(page, "question");
-  const answer = page.getByRole("textbox", { name: "Your own answer" });
+  const log = page.getByRole("main").getByRole("log");
+  const answer = log.getByRole("textbox", { name: "Your own answer" });
   await answer.click();
   await pasteScreenshot(page, "example.png", true);
   await expect(page.getByRole("button", { name: "Remove example.png" })).toBeVisible();
   await answer.press("Enter");
   await expect(answer).toHaveCount(0);
-  await expect(page.locator("main")).toContainText("example.png");
+  await expect(log).toContainText("example.png");
 });
 
 const LONG_PASTE = Array.from({ length: 40 }, (_, i) => `pasted line ${i}`).join("\n");

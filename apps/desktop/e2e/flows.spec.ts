@@ -67,10 +67,10 @@ test("reviews an autopilot suggestion and restores a previous runbook as a draft
 test("declines one of two pending approvals", async ({ page }) => {
   await openThread(page, "Add the login form");
   const main = page.locator("main");
-  await expect(main.getByText("Waiting for approval")).toHaveCount(2);
+  await expect(main.getByLabel("Approval needed", { exact: true })).toHaveCount(2);
 
   await main.getByRole("button", { name: /^Deny/ }).first().click();
-  await expect(main.getByText("Waiting for approval")).toHaveCount(1);
+  await expect(main.getByLabel("Approval needed", { exact: true })).toHaveCount(1);
 });
 
 test("settles a thread from the sidebar", async ({ page }) => {

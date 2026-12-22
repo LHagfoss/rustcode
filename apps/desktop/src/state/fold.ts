@@ -158,7 +158,7 @@ export function writingRow(
   return id === undefined ? -1 : rows.findIndex((row) => row.item?.id === id);
 }
 
-const CARD_CALLS = new Set(["start_session", "fan_out", "message_session"]);
+const CARD_CALLS = new Set(["start_session", "fan_out", "message_session", "run_workflow"]);
 
 /** Whether an item stays in view when its turn folds. */
 function staysVisible(item: TranscriptItem): boolean {
@@ -469,23 +469,31 @@ export function liveHeaderIndex(rows: readonly { item?: TranscriptItem }[], star
   return start;
 }
 
-/** Keep earlier work above a question and new activity below any subsequent progress reply. */
 export function liveActivityStart(
-  rows: readonly (FoldBlockRow & { item?: TranscriptItem })[],
+  rows: readonly (FoldBlockRow & {
+    item?: TranscriptItem;
+    threads?: unknown;
+    agents?: unknown;
+    approval?: { asyncFollowUp?: boolean };
+    statusGroup?: unknown;
+  })[],
   start: number,
 ): number {
   let afterReply: number | undefined;
   let hasWork = false;
   for (let i = rows.length - 1; i >= start; i--) {
-    const item = rows[i]!.item;
+    const row = rows[i]!;
+    if (row.threads || row.agents || row.statusGroup || row.approval?.asyncFollowUp)
+      return afterReply ?? i + 1;
+    const item = row.item;
     if (!item) continue;
-    if (item.kind === "question") return afterReply ?? i + 1;
     if (
       item.kind === "turnEnd" ||
       (item.kind === "user" && !item.steered) ||
       (item.kind === "notice" && item.turnStart === "woken")
     )
       break;
+    if (staysVisible(item) && !groupable({ key: row.key, item })) return afterReply ?? i + 1;
     if (item.kind === "assistant") {
       if (hasWork) afterReply ??= i + 1;
     } else if (!staysVisible(item)) hasWork = true;

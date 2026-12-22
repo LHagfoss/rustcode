@@ -15,9 +15,9 @@ test("sends a message, approves the edit and finishes the turn", async ({ page }
   await send(page, "Hello from e2e");
 
   const main = page.locator("main");
-  await expect(
-    main.locator("[data-rc-composer]").getByRole("region", { name: "Approval needed" }),
-  ).toContainText("edit src/app.ts");
+  await expect(main.getByRole("log").getByRole("region", { name: "Approval needed" })).toContainText(
+    "edit src/app.ts",
+  );
   await expect(
     page.getByRole("complementary", { name: "Threads" }).getByText("Hello from e2e"),
   ).toBeVisible();

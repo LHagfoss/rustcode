@@ -286,13 +286,9 @@ closes keeps its filter on a stable element and moves what is inside it — a
 card's fill may fade (a colour, which no group follows) while its content
 fades and rises.
 
-What floats just above the composer is that same dense glass as one class,
-`.rc-glass-overlay` (strong glass + `shadow-1`'s edge ring): the strip of
-threads working for this one, its group card — a row on the strip's
-surface, not a second glass — and the jump-to-latest pill, so the three
-read as one surface. Only their radius differs. Latest is both the
-surface and the control, so its hover is a fill layer over the glass
-rather than a `hover:bg-…` utility a class rule would beat.
+The jump control floats above the composer with the `.rc-glass-overlay`
+surface. It uses a fill layer over the glass on hover. Thread launches, agent
+status, reports and requests move with the transcript.
 
 The composer floats over the transcript as one card: the field, and under it one control row with
 every control the send needs. Its `/` and `@` menus are a solid drawer attached to the box's top
@@ -1181,11 +1177,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   for one, the working delegate's harness marks and the longest time for
   several), never a bubble; a message another thread sent says `From “…”` and is
   not the user's to edit.
-- **Jump to latest:** the pill over the composer's control row (`shadow-1`,
-  `.rc-glass-overlay` — the strip below it shares that surface — 30px)
-  says `Latest` and, while a turn runs, what
-  that turn is doing now after a `·` (`Reading files`, `Thinking · …`), so
-  a reader scrolled up knows what waits. One line, truncated.
+- **Jump to latest.** Scrolling up pauses following the live turn. Press
+  Latest to follow it again. When a pending request is offscreen, Needs you
+  takes the reader to the first actionable request. The request keeps its
+  draft and the jump leaves room for the header.
 - **Tool group:** two or more finished tool calls in a row (with the
   thoughts between them) are one row, closed by a hairline
   (`border-b border-border/60`, `pb-2`) so the answer below it is told
@@ -1228,8 +1223,12 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   running turn. Its three-row list follows new calls, thoughts and progress
   replies. Select a step to read its details directly beneath it. The list grows
   and pauses automatic scrolling while details are open. Press the header to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
-  After a question is answered, earlier steps stay above the exchange in
-  expandable groups. Later commands follow the answer and any progress reply.
+  Earlier steps stay above questions, steering messages, thread launches
+  and status changes. Later commands follow the event and any progress reply.
+  A steer keeps the same turn and elapsed time. The launch opens the thread,
+  shows its current status and offers Stop for active delegates. A delegate's
+  completion notice stays where it arrived. A standalone thread has no such
+  return message.
   Command previews omit shell wrappers and redundant changes to the current
   folder. Open a step to see the command and output.
   Pending approvals and the latest reply stay visible. A completed answer keeps a `Worked`
@@ -1442,8 +1441,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   a scrim that is already blurred) with the same header row — over a `.rc-scrim`
   (`bg` at 60% with the shared glass filter). Escape, a press on the scrim or the
   close button puts it away; there it is a dialog and takes `aria-modal`. The
-  whole stack of controls under the transcript — composer, its slash drawer,
-  approvals, linked threads, a report — keeps its own z-order; the docked card
+  composer and its slash drawer keep their own z-order. The docked card
   shares no space with any of it, so opening the panel can never cover a field
   being typed in.
   Details lists what a thread is, in titled sections that drop out when
@@ -1456,40 +1454,16 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   history on harness threads, so it survives a reload. A handoff is the same
   quiet divider: harness → harness, then model → model and effort → effort
   when both sides are known and changed (`ui/HandoffRow.tsx`).
-- **Approval row:** an approval waits as one line in the transcript, at the
-  call it is about (`ui/AttentionCards.tsx` `ApprovalRow`): the `Hand` in the
-  risk's tone in the 18px column, `Waiting for approval` in `font-medium`, then
-  `· Run rm -rf node_modules` (truncated), with `1 of N` when the turn waits on
-  a batch. The line is a disclosure: a press opens the same detail the bar has,
-  so every request of a batch can be read before *Allow all*. It carries no
-  answers; the bar answers the requests in turn. Where no bar shows the request
-  (a thread peeked beside this one, or one whose machine is away) it starts
-  open. A proposed plan keeps its whole Markdown here. An approval whose call
-  is not on screen yet (or is folded away) goes to the foot of the transcript.
-  The risk (`lib/approval.ts` `assessApproval`) tints the icon and the bar's
-  badge: `success` reads *Read-only*, `warning` *Risky* or *Changes files*,
-  `danger` *Destructive* — a tree deletion, a forced push, a dropped table,
-  sudo, or a write outside the thread's folder. An unknown tool is *Risky*. A
-  *Destructive* call offers no grant, in the bar or the inbox, whatever the
-  engine listed; it is answered once or declined.
-- **Approval bar:** the card over the composer keeps one slim line for the
-  approval it answers — `Run <command>` or the tool and its file, its risk badge (the
-  icon carries the risk in a tip) and the answers as 24px pills: Decline `esc`,
-  Approve `⏎` (once), and a Grant menu — *Allow for* *1 hour* or *Always
-  allow*, the engine's other answers, and *Allow all N waiting* (`elevated
-  rounded-2xl`, `min-h-[34px]`, `py-1`) — because it is the target for the
-  keys: 1–9 pick a visible answer in the engine's order (reject, hour,
-  always, allow once; a destructive call has only reject and once), `⏎`
-  approves and `esc` declines, whenever no field, menu or dialog has the
-  keyboard. It is the one place to review and answer: a press on its line
-  opens everything the request would do (command, folder, paths or the complete
-  diff, scrolling past 320px, with the warning always in view), and a
-  *Destructive* one starts open. A message sent from the composer meanwhile declines it and tells the agent what to do
-  instead. The bar is as wide as the chat column, so a narrow window (the app
-  opens at 640px) wraps its answers onto a row of their own inside the same
-  background, right-aligned, rather than painting them past the bar: the
-  question truncates, the risk badge and the `N of M` counter stay on the
-  first line, and no answer leaves the bar.
+- **Inline approvals.** The first request shows the action, risk and
+  response buttons beside the call in the transcript. A missing or hidden
+  call puts the request at the end. Expand the action for the command,
+  folder, paths or diff. A proposed plan includes the full Markdown.
+  Other requests stay readable and expandable while they wait their turn.
+  Only the first request can take shortcuts while it is visible in the
+  active thread. A preview or offline thread has read-only details.
+  Destructive actions show the reason even when collapsed and allow only
+  a one-time decision. Sending a different instruction from the composer
+  declines the current approval.
 - **Answered approval:** the bar folds into one settled line where the card
   was (`ResolvedApprovalBar`, `rc-resolve`, 180 ms): a `CircleCheck` in
   `success` for an allow or the `Hand` in `text-fg-muted` for a decline, then
@@ -1498,11 +1472,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   then drops away over `RESOLVED_EXIT_MS` (140 ms, `rc-resolve-out`, fade and
   4px down, `ease-in` as a closing surface is), so an answer has a visible
   result instead of a card vanishing under the pointer.
-- **Question panel:** a question waiting on the user is a panel over the
-  composer (`ui/AttentionCards.tsx` `QuestionCard`, `rc-composer-card px-5 py-4`,
-  `rc-in`), sharing the composer's surface, glass, shadow and `--rc-composer-radius`
-  corner, not in place of it: the composer stays below with its draft, so the thread
-  and the user's own words keep their place while the question is answered.
+- **Inline questions.** The question and its choices appear in the transcript
+  (`ui/AttentionCards.tsx` `QuestionCard`). A blocking question hides the
+  composer and preserves its draft. An asynchronous question leaves the
+  composer available for steering while the agent continues.
   The header (`h2`, accent) names the question and, for a set asked one after
   another, `2 of 3` (`step`/`steps` in the request's `_meta.rustcode`); the
   question scrolls past 168px so a long one leaves its answers in view. The
@@ -1513,17 +1486,14 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   user's own answer also takes files: a `Paperclip` beside Send (Attach
   files), a paste into the field or a drop on the panel (a dashed accent
   outline while a drag is over it), shown in the composer's strip
-  (`ui/Attachments.tsx`). An answer leaves the panel as the settled line
-  approvals use (`Answered: Plain · 2 files`, `rc-resolve`); reduced motion
-  makes both instant.
+  (`ui/Attachments.tsx`).
 - **Question row:** after the user answers, `QuestionRow` in `ui/Rows.tsx`
   shows the full prompt beside a `MessageCircleQuestion` icon, with any
   custom title above the prompt. The answer uses the same right-aligned
   `bg-message` bubble and 80% width limit as a sent message, with tighter
   vertical padding. Screen readers announce “Question” and “Your answer”.
   Attached files appear below the answer as `Paperclip` chips.
-  The exchange stays visible when its turn folds. Pending questions keep
-  their form over the composer.
+  The exchange stays visible when its turn folds.
 - **To-dos:** a thread's plan, listed in one place, Thread info
   (`ui/threadInfo/TodosSection.tsx`); the header's `3/8` and the compact
   card's row open it, and the transcript does not repeat it. The heading holds
