@@ -15,6 +15,20 @@ Machines to retry or confirm Forget. Forget clears the local pairing and
 drafts for that machine. Drafts stay in memory across reconnection, keyed by
 gateway and thread registration. They do not survive app termination.
 
+## Direct connections
+
+The foreground app monitors path changes. Wi-Fi and wired Ethernet prefer
+LAN addresses. Cellular prefers a saved overlay route. A satisfied path
+also retries disconnected machines eligible for retry. A change of network
+does not pair a new host. See [route handoff](RustCodeRemote/README.md).
+
+The gateway uses sealed messages over a WebSocket. Following [Apple’s ATS
+guidance](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsallowslocalnetworking),
+Info.plist declares local networking for local names and limits IP exceptions
+to private LAN, link-local and shared overlay ranges. There is no global ATS
+bypass. Use a direct address in these ranges if a qualified peer hostname
+is blocked. Allow Local Network access when prompted.
+
 ## Offline demo
 
 Enable `-demo` in the scheme’s Run arguments for an isolated simulator demo.
@@ -35,8 +49,11 @@ only demo IDs and UUIDs. Relaunching starts fresh.
 
 ## Verification
 
-Run the RustCode scheme’s tests to check approval isolation and adding and forgetting a demo machine. The macOS
-simulator CI job exports inbox and thread screenshots in the `ios-demo` artifact.
+The RustCode scheme tests approval isolation and adding and forgetting a
+demo machine. The macOS simulator job exports inbox and thread screenshots
+in `ios-demo`. Build, boot and test steps have separate time limits. On
+failure, `ios-diagnostics` includes available logs, test results and a
+best-effort simulator screenshot. The demo never starts a path monitor.
 From the repository root on macOS 15 or newer with Swift 6, run
 `swift test --package-path ios/RustCodeRemote`. CI runs the same command.
 The contract tests read [v1 schemas and fixtures](../docs/remote-protocol/v1)

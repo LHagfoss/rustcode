@@ -26,10 +26,22 @@
 		B10000000000000000000003 /* RustCodeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = RustCodeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		0A0000000000000000000016 /* Exceptions for "RustCode" folder in "RustCode" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 0A0000000000000000000009 /* RustCode */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		0A0000000000000000000004 /* RustCode */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				0A0000000000000000000016 /* Exceptions for "RustCode" folder in "RustCode" target */,
+			);
 			path = RustCode;
 			sourceTree = "<group>";
 		};
@@ -274,6 +286,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = RustCode/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = RustCode;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "RustCode connects to paired machines on your local network.";
@@ -306,6 +319,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = RustCode/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = RustCode;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "RustCode connects to paired machines on your local network.";

@@ -1,3 +1,4 @@
+import Network
 import RustCodeRemote
 import SwiftUI
 
@@ -86,9 +87,38 @@ private struct Inbox: View {
                 failure = "Couldn’t open the machine list. Unlock your device and reopen RustCode."
             }
         }
+        .task(id: !demo && fleet != nil && phase != .background) {
+            guard !Task.isCancelled, !demo, let fleet, phase != .background else { return }
+            fleet.resume()
+            await monitorNetwork(for: fleet)
+        }
         .onChange(of: phase) {
             if phase == .background { fleet?.suspend() }
-            if phase == .active { fleet?.resume() }
+            if demo && phase == .active { fleet?.resume() }
+        }
+    }
+
+    @MainActor
+    private func monitorNetwork(for fleet: RemoteFleet) async {
+        let monitor = NWPathMonitor()
+        let (paths, updates) = AsyncStream<NWPath>.makeStream()
+        monitor.pathUpdateHandler = { path in updates.yield(path) }
+        monitor.start(queue: DispatchQueue(label: "com.lhagfoss.rustcode.paths"))
+        defer {
+            monitor.cancel()
+            updates.finish()
+        }
+        var previous: NWPath?
+        for await path in paths {
+            guard !Task.isCancelled else { return }
+            guard path != previous else { continue }
+            previous = path
+            guard path.status == .satisfied else { continue }
+            let local = path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)
+            fleet.networkPathChanged(prefersLAN: local)
+            for id in fleet.gatewayIDs where fleet.store(for: id)?.canRetry == true {
+                fleet.retry(id)
+            }
         }
     }
 

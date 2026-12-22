@@ -27,25 +27,70 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Build and test the demo on iPhone
+      - name: Select iPhone simulator
+        timeout-minutes: 1
         run: |
+          mkdir -p diagnostics
+          xcodebuild -version | tee diagnostics/xcode.txt
+          xcrun simctl list devices available | tee diagnostics/devices.txt
           device=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           devices = json.load(sys.stdin)["devices"]
           print(next(d["udid"] for runtime in sorted(devices, reverse=True)
                      if ".iOS-" in runtime for d in devices[runtime] if d["name"].startswith("iPhone")))
           ')
-          xcodebuild test -project ios/RustCode.xcodeproj -scheme RustCode \
-            -destination "platform=iOS Simulator,id=$device" \
-            -parallel-testing-enabled NO -resultBundlePath Demo.xcresult
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+      - name: Build app and UI tests
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          xcodebuild build-for-testing -project ios/RustCode.xcodeproj -scheme RustCode \
+            -destination "platform=iOS Simulator,id=$DEVICE" -destination-timeout 45 \
+            -derivedDataPath DerivedData 2>&1 | tee diagnostics/build.log
+          plist=DerivedData/Build/Products/Debug-iphonesimulator/RustCode.app/Info.plist
+          plutil -extract NSAppTransportSecurity xml1 -o diagnostics/ats.plist "$plist"
+          plutil -lint diagnostics/ats.plist
+      - name: Boot iPhone simulator
+        timeout-minutes: 3
+        shell: bash
+        run: xcrun simctl bootstatus "$DEVICE" -b 2>&1 | tee diagnostics/boot.log
+      - name: Exercise offline demo
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          xcodebuild test-without-building -project ios/RustCode.xcodeproj -scheme RustCode \
+            -destination "platform=iOS Simulator,id=$DEVICE" -destination-timeout 45 \
+            -derivedDataPath DerivedData -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 90 \
+            -maximum-test-execution-time-allowance 120 -resultBundlePath Demo.xcresult \
+            2>&1 | tee diagnostics/test.log
       - name: Export simulator screenshots
         if: always()
+        timeout-minutes: 1
         run: |
           xcrun xcresulttool export attachments --path Demo.xcresult --output-path screenshots
-          find screenshots -iname '*.png' | grep -q .
+          test "$(find screenshots -iname '*.png' | wc -l)" -ge 2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ios-demo
           path: screenshots/
           if-no-files-found: error
+      - name: Collect simulator failure context
+        if: failure()
+        timeout-minutes: 1
+        run: |
+          xcrun simctl io "$DEVICE" screenshot diagnostics/last-frame.png || true
+          xcrun simctl spawn "$DEVICE" log show --last 5m --style compact \
+            --predicate 'process BEGINSWITH "RustCode" OR process == "testmanagerd"' \
+            > diagnostics/simulator.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        timeout-minutes: 2
+        with:
+          name: ios-diagnostics
+          path: |
+            diagnostics/
+            Demo.xcresult/
+            DerivedData/Logs/Test/
+          retention-days: 7
