@@ -19,7 +19,7 @@ export function SidebarDensitySetting() {
     <Row
       title="Sidebar rows"
       reset={density !== "detailed" ? () => setDensity("detailed") : undefined}
-      subtitle="Cards show the project, status and where the thread runs. Hover for the model. Compact shows one line."
+      subtitle="Cards show the project, status, model and where the thread runs. Compact shows one line."
     >
       <Choice
         label="Sidebar rows"

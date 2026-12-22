@@ -452,7 +452,7 @@ Part of [docs/desktop.md](../desktop.md).
   rows keep their sort position. Thread rows show
   the status or age on the right (`docs/design.md` › Sidebar rows).
   Titles always truncate on one line. Cards are the default and show the project and status above the title in every grouping. The footer shows the
-  machine or branch, delegates, pull request and harness icon. Hover for the model.
+  machine or branch, delegates, pull request, model name and harness icon.
   The search field remembers up to five searches that
   opened a result in this window. Open Recent searches to reuse or clear them.
   *Sidebar rows: Compact* (Settings › Appearance, or ⌘K *Sidebar: Compact rows*,

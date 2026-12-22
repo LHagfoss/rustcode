@@ -186,7 +186,12 @@ function RowModelLabel({
   model?: string;
 }) {
   return (
-    <span className="shrink-0 opacity-85" role="img" aria-label={model || harnessName || "RustCode"}>
+    <span
+      className="flex min-w-0 items-center gap-1 opacity-85"
+      role="img"
+      aria-label={model || harnessName || "RustCode"}
+    >
+      {model && <span className="truncate">{model}</span>}
       <HarnessIcon id={harnessId || "rustcode"} name={harnessIconName} size={14} />
     </span>
   );
