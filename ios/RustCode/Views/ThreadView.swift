@@ -124,7 +124,7 @@ private struct TranscriptRow: View {
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
                 .frame(maxWidth: .infinity, alignment: .trailing)
         case .assistant(let assistant):
-            Text(assistant.text)
+            MarkdownText(text: assistant.text)
         case .tool(let tool):
             DisclosureGroup(tool.name + " · " + tool.summary) {
                 Text(tool.output ?? tool.input ?? "").font(.caption.monospaced())

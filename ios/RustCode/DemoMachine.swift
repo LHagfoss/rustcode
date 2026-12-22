@@ -13,8 +13,9 @@ final class DemoCredentials {
     }
 }
 
-struct DemoMachine: RemoteClient {
+actor DemoMachine: RemoteClient {
     static let names = ["Studio", "MacBook", "Lab"]
+    private var prepared = false
     private let client = DemoRemoteClient(pace: .zero)
 
     func pair(_ request: PairingRequest, deviceName: String) async throws -> StoredCredential {
@@ -29,9 +30,26 @@ struct DemoMachine: RemoteClient {
 
     func connect(using credential: StoredCredential) async throws -> ConnectionIdentity {
         var identity = try await client.connect(using: credential)
+        if !prepared {
+            try await prepareApproval()
+            prepared = true
+        }
         identity.gatewayID = credential.host.gatewayID
         identity.hostName = credential.host.name
         return identity
+    }
+
+    private func prepareApproval() async throws {
+        for try await sessions in try await client.subscribeSessions() {
+            guard let thread = sessions.first(where: { $0.id == DemoRemoteClient.approvalSessionID })
+            else { throw RemoteError.notConnected }
+            if thread.attention.pendingApprovals > 0 {
+                await client.detach(thread.ref)
+                return
+            }
+            _ = try await client.attach(thread.ref, resumeAfter: nil)
+        }
+        throw RemoteError.connectionClosed
     }
 
     func disconnect() async {

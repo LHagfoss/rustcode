@@ -12,12 +12,15 @@ final class FleetTests: XCTestCase {
         let studio = app.buttons["Studio-demo-backoff"]
         XCTAssertTrue(mac.waitForExistence(timeout: 20))
         XCTAssertTrue(studio.waitForExistence(timeout: 10))
+        XCTAssertTrue(mac.label.contains("Approval"))
+        XCTAssertTrue(studio.label.contains("Approval"))
         capture("Demo Inbox")
 
         mac.tap()
         XCTAssertTrue(app.navigationBars["MacBook"].waitForExistence(timeout: 10))
         let review = app.buttons["Review Approval"]
         XCTAssertTrue(review.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["code-block"].waitForExistence(timeout: 10))
         capture("Demo Thread")
         review.tap()
         let approve = app.buttons["Approve"]
