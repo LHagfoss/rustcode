@@ -310,7 +310,7 @@ import Testing
             Issue.record("expected session lists")
             return
         }
-        #expect(capabilities == [HostCapability.savedSessions, HostCapability.sessionChanges])
+        #expect(capabilities == [HostCapability.savedSessions, HostCapability.sessionChanges, HostCapability.threadCreateOptions])
         let first = try #require(sessions.first)
         #expect(first.ref == session)
         #expect(first.title == "Fix the failing parser tests")

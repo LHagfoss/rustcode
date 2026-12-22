@@ -65,18 +65,20 @@ public enum WireNames {
         table.first { (toThread ? $0.0 : $0.1) == name }.map { toThread ? $0.1 : $0.0 }
     }
 
-    private static func translate(_ value: Any, toThread: Bool) -> Any {
+    private static func translate(_ value: Any, toThread: Bool, parentKey: String? = nil) -> Any {
         if let array = value as? [Any] {
             return array.map { translate($0, toThread: toThread) }
         }
         guard let object = value as? [String: Any] else { return value }
         var result: [String: Any] = [:]
         for (key, field) in object {
-            let name = rename(key, in: keys, toThread: toThread) ?? key
+            let name = parentKey == "origin" && key == "threads"
+                ? key
+                : rename(key, in: keys, toThread: toThread) ?? key
             if tagFields.contains(key), let tag = field as? String {
                 result[name] = rename(tag, in: tags, toThread: toThread) ?? tag
             } else {
-                result[name] = translate(field, toThread: toThread)
+                result[name] = translate(field, toThread: toThread, parentKey: key)
             }
         }
         return result

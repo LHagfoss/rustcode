@@ -38,7 +38,7 @@ public enum WireOperation: Codable, Equatable, Sendable {
     case listSessions
     case subscribeSessions
     case listDirectories(DirectoryPath)
-    case createSession(DirectoryPath)
+    case createSession(CreateSession)
     case attachSession(AttachSession)
     case detachSession
     case getHistory(GetHistory)
@@ -79,6 +79,12 @@ public enum WireOperation: Codable, Equatable, Sendable {
     ]
 
     public struct DirectoryPath: Codable, Equatable, Sendable { public var path: String? }
+
+    public struct CreateSession: Codable, Equatable, Sendable {
+        public var path: String?
+        public var harness: String?
+        public var model: String?
+    }
 
     public struct AttachSession: Codable, Equatable, Sendable {
         public var resume: WireResumeCursor?
@@ -222,7 +228,7 @@ public enum WireOperation: Codable, Equatable, Sendable {
         case "list_sessions": self = .listSessions
         case "subscribe_sessions": self = .subscribeSessions
         case "list_directories": self = .listDirectories(try DirectoryPath(from: decoder))
-        case "create_session": self = .createSession(try DirectoryPath(from: decoder))
+        case "create_session": self = .createSession(try CreateSession(from: decoder))
         case "attach_session": self = .attachSession(try AttachSession(from: decoder))
         case "detach_session": self = .detachSession
         case "get_history": self = .getHistory(try GetHistory(from: decoder))
@@ -258,7 +264,8 @@ public enum WireOperation: Codable, Equatable, Sendable {
         let payload: (any Encodable)? = switch self {
         case .uploadImage(let payload): payload
         case .listSessions, .subscribeSessions, .detachSession, .getChanges: nil
-        case .listDirectories(let payload), .createSession(let payload): payload
+        case .listDirectories(let payload): payload
+        case .createSession(let payload): payload
         case .attachSession(let payload): payload
         case .getHistory(let payload): payload
         case .getContent(let payload): payload

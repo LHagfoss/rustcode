@@ -611,6 +611,7 @@ public struct WireSessionInfo: Codable, Equatable, Sendable {
     public var title: String
     public var workspace: String?
     public var model: String
+    public var harness: String?
     public var activity: WireOpen<WireSessionActivity>
     public var attention: WireAttention
     public var turnCount: UInt64? = nil
@@ -625,6 +626,7 @@ public struct WireSessionInfo: Codable, Equatable, Sendable {
         case title
         case workspace
         case model
+        case harness
         case activity
         case attention
         case health

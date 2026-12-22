@@ -21,7 +21,11 @@ import Testing
         for name in names {
             let frame = try String(contentsOf: directory.appendingPathComponent(name), encoding: .utf8)
             let thread = WireNames.toThreadNames(frame)
-            #expect(try codec.decode(WireNames.toSessionNames(thread)) == codec.decode(frame), "\(name)")
+            let restored = WireNames.toSessionNames(thread)
+            let expected = try Contract.json(Data(frame.utf8))
+            let actual = try Contract.json(Data(restored.utf8))
+            #expect(actual == expected, "\(name) changed during wire name translation")
+            #expect(try codec.decode(restored) == codec.decode(frame), "\(name)")
         }
     }
 

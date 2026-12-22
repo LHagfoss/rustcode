@@ -6,6 +6,7 @@ public enum HostCapability {
     public static let savedSessions = "saved_sessions"
     /// The host reads an attached session's uncommitted changes (`get_changes`).
     public static let sessionChanges = "session_changes"
+    public static let threadCreateOptions = "thread_create_options"
 }
 
 /// Whether a saved session can be opened from the phone.
