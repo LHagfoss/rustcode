@@ -479,7 +479,11 @@ export function ContextMenuSurface({
     <RadixContextMenu.Portal>
       <RadixContextMenu.Content
         collisionPadding={surfaceCollisionPadding}
-        className={cx(menuSurface, className)}
+        className={cx(
+          menuSurface,
+          "max-h-[var(--radix-context-menu-content-available-height,var(--radix-popper-available-height,80vh))]",
+          className,
+        )}
         {...rest}
         onKeyDownCapture={(event) => {
           onKeyDownCapture?.(event);
@@ -602,7 +606,7 @@ export function Kbd({ children, inverted }: { children: ReactNode; inverted?: bo
     <kbd
       className={cx(
         "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-xs px-1.5 font-mono font-semibold text-caption leading-none",
-        inverted ? "bg-bg/20 text-bg" : "bg-surface-3 text-fg-muted shadow-1",
+        inverted ? "bg-bg/15 text-bg" : "bg-surface-3 text-fg-muted shadow-1",
       )}
     >
       {children}
@@ -878,7 +882,7 @@ export function Segments<T extends string>({
           onFocus={() => intent.start(o.value)}
           onBlur={intent.cancel}
           className={cx(
-            "relative whitespace-nowrap font-medium disabled:opacity-40",
+            "relative whitespace-nowrap font-medium disabled:opacity-60",
             tabs
               ? "h-7 rounded-full px-3 text-callout"
               : cx(height, "rounded-full", size === "md" ? "px-3 text-sub" : "px-2 text-caption"),

@@ -1512,14 +1512,14 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   (`ui/Attachments.tsx`). An answer leaves the panel as the settled line
   approvals use (`Answered: Plain · 2 files`, `rc-resolve`); reduced motion
   makes both instant.
-- **Question row:** an answered question stays in the transcript
-  (`ui/Rows.tsx` `QuestionRow`, `bg-fill-subtle rounded-lg px-3 py-2`): the
-  header in `font-medium` after a `MessageCircleQuestion` in accent, the
-  question itself in `text-fg-muted` (three lines at most), and the answer
-  under a `CornerDownRight` in `success`, then the names of any files the
-  answer carried as `bg-fill` chips with a `Paperclip`. It is not folded away
-  with its turn. A question still waiting keeps its form over the composer, since its
-  answer is a choice; only the answer leaves a row.
+- **Question row:** after the user answers, `QuestionRow` in `ui/Rows.tsx`
+  shows two bubbles in the transcript. The left bubble (`bg-fill-subtle`)
+  labels the prompt “Question” with a `MessageCircleQuestion` icon and any
+  custom title. The prompt shows up to three lines. The right bubble
+  (`bg-accent/12`) labels the reply “Your answer” with a `CornerUpLeft`
+  icon. Attached files appear below the answer as `Paperclip` chips.
+  The exchange stays visible when its turn folds. Pending questions keep
+  their form over the composer.
 - **To-dos:** a thread's plan, listed in one place, Thread info
   (`ui/threadInfo/TodosSection.tsx`); the header's `3/8` and the compact
   card's row open it, and the transcript does not repeat it. The heading holds

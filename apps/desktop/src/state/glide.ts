@@ -13,6 +13,23 @@ export function sameBox(a: GlideBox | undefined, b: GlideBox): boolean {
   return !!a && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
+/** Converts a viewport rect into its layer's unscaled CSS pixel box. */
+export function relativeBox(
+  origin: Pick<DOMRect, "left" | "top" | "width" | "height">,
+  rect: Pick<DOMRect, "left" | "top" | "width" | "height">,
+  offsetWidth: number,
+  offsetHeight: number,
+): GlideBox {
+  const sx = offsetWidth > 0 && origin.width > 0 ? origin.width / offsetWidth : 1;
+  const sy = offsetHeight > 0 && origin.height > 0 ? origin.height / offsetHeight : 1;
+  return {
+    x: (rect.left - origin.left) / sx,
+    y: (rect.top - origin.top) / sy,
+    width: rect.width / sx,
+    height: rect.height / sy,
+  };
+}
+
 /**
  * A highlight slides only from one row to another. One that was not showing starts on its row, and
  * one whose row moved under it (a fold, a resize, a reorder) goes along at once, unless it is still

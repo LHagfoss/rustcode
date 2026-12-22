@@ -68,7 +68,7 @@ import {
   ChevronRight,
   ChevronUp,
   CircleX,
-  CornerDownRight,
+  CornerUpLeft,
   FileText,
   GitFork,
   GitMerge,
@@ -360,31 +360,38 @@ export const QuestionRow = memo(function QuestionRow({
   item: Extract<TranscriptItem, { kind: "question" }>;
 }) {
   return (
-    <div className="flex flex-col gap-1 rounded-lg bg-fill-subtle px-3 py-2">
-      <div className="flex min-w-0 items-center gap-1.5 text-callout text-fg-muted">
-        <MessageCircleQuestion size={13} className="shrink-0 text-accent" />
-        <span className="min-w-0 truncate font-medium">{item.header || "Question"}</span>
+    <div className="flex flex-col gap-1.5 text-body">
+      <div className="max-w-[98%] self-start rounded-lg rounded-bl-xs bg-fill-subtle px-3 py-2 text-fg-muted">
+        <div className="mb-1 flex items-center gap-1.5 font-medium text-sub">
+          <MessageCircleQuestion size={14} className="shrink-0 text-accent" aria-hidden />
+          <span className="truncate">
+            Question{item.header && item.header !== "Question" && ` · ${item.header}`}
+          </span>
+        </div>
+        <div className="selectable line-clamp-3 break-words">{item.text}</div>
       </div>
-      <div className="selectable line-clamp-3 text-body text-fg-muted">{item.text}</div>
-      <div className="flex min-w-0 items-start gap-1.5 text-body text-fg">
-        <CornerDownRight size={13} className="mt-[3px] shrink-0 text-success" />
-        <span className="selectable min-w-0 break-words">
+      <div className="max-w-[92%] self-end rounded-lg rounded-br-xs bg-accent/12 px-3 py-2 text-fg">
+        <div className="mb-1 flex items-center gap-1.5 font-medium text-fg-muted text-sub">
+          <CornerUpLeft size={14} className="shrink-0 text-accent" aria-hidden />
+          Your answer
+        </div>
+        <div className="selectable whitespace-pre-wrap break-words font-medium">
           {item.answer || (item.files?.length ? "Sent files" : "")}
-        </span>
+        </div>
+        {item.files && item.files.length > 0 && (
+          <ul aria-label="Attached files" className="m-0 mt-1 flex list-none flex-wrap gap-1 p-0">
+            {item.files.map((name, i) => (
+              <li
+                key={`${i}:${name}`}
+                className="flex h-[22px] max-w-[240px] items-center gap-1 rounded-full bg-fill px-2 text-caption text-fg-muted"
+              >
+                <Paperclip size={12} className="shrink-0" aria-hidden />
+                <span className="selectable truncate">{name}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-      {item.files && item.files.length > 0 && (
-        <ul aria-label="Attached files" className="m-0 ml-[19px] flex list-none flex-wrap gap-1 p-0">
-          {item.files.map((name, i) => (
-            <li
-              key={`${i}:${name}`}
-              className="flex h-[22px] max-w-[240px] items-center gap-1 rounded-full bg-fill px-2 text-caption text-fg-muted"
-            >
-              <Paperclip size={12} className="shrink-0" aria-hidden />
-              <span className="selectable truncate">{name}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 });

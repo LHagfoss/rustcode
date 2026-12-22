@@ -129,7 +129,7 @@ export function ShortcutsPage() {
           )}
         </label>
       </div>
-      <p className="mb-6 flex max-w-[70ch] items-start gap-1 px-4 text-callout text-fg-muted">
+      <p className="mb-6 flex max-w-[70ch] items-start gap-1 px-0 text-callout text-fg-muted">
         <span>
           Select a shortcut and press new keys. Esc cancels. Shortcuts under While typing are fixed.
         </span>
