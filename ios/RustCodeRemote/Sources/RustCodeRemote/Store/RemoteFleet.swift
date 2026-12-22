@@ -136,6 +136,7 @@ public final class RemoteFleet {
         }
         slots[gatewayID] = nil
         if let store = stores.removeValue(forKey: gatewayID) {
+            store.cancelProbe()
             Task { await store.suspend() }
         }
     }
@@ -146,10 +147,16 @@ public final class RemoteFleet {
         else { store.retryNow() }
     }
 
+    public func networkPathChanged(prefersLAN: Bool) {
+        guard !suspended else { return }
+        for store in stores.values { store.networkPathChanged(prefersLAN: prefersLAN) }
+    }
+
     public func suspend() {
         suspended = true
         generation = UUID()
         for store in stores.values {
+            store.cancelProbe()
             Task {
                 guard suspended else { return }
                 await store.suspend()
