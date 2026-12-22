@@ -6,6 +6,7 @@ import OSLog
 /// Scans one QR code and hands back its text. Falls back to an explanation where the
 /// camera cannot be used (Simulator, denied access, restricted devices).
 struct QRScannerSheet: View {
+    let demo: Bool
     let onScan: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -30,7 +31,7 @@ struct QRScannerSheet: View {
                     QRScanner(onScan: onScan, onFailure: { access = .failed($0) })
                         .ignoresSafeArea(edges: .bottom)
                         .overlay(alignment: .bottom) {
-                            Text("Scan a demo machine code")
+                            Text(demo ? "Scan a demo machine code" : "Scan the QR on your trusted machine")
                                 .font(.subheadline)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 10)
@@ -41,7 +42,7 @@ struct QRScannerSheet: View {
                     ContentUnavailableView {
                         Label("Camera Access Needed", systemImage: "camera.fill")
                     } description: {
-                        Text("Allow camera access in Settings to scan the demo code.")
+                        Text("Allow camera access in Settings to scan the QR code.")
                     } actions: {
                         Button("Open Settings") {
                             if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -63,7 +64,7 @@ struct QRScannerSheet: View {
                                 }
                             }
                         }
-                        Button("Choose Demo Machine") { dismiss() }
+                        Button("Go Back") { dismiss() }
                     }
                 case .unsupported:
                     ContentUnavailableView {
@@ -71,12 +72,12 @@ struct QRScannerSheet: View {
                     } description: {
                         Text("This device cannot scan codes.")
                     } actions: {
-                        Button("Choose Demo Machine") { dismiss() }
+                        Button("Go Back") { dismiss() }
                     }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle("Scan Demo Code")
+            .navigationTitle(demo ? "Scan Demo Code" : "Add Machine")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -168,7 +169,7 @@ private final class ScannerController: UIViewController {
         guide.strokeColor = UIColor.white.cgColor
         guide.lineWidth = 3
         view.layer.addSublayer(guide)
-        view.accessibilityLabel = "Position the demo QR code inside the square"
+        view.accessibilityLabel = "Position the QR code inside the square"
         loading.color = .white
         loading.accessibilityLabel = "Starting camera preview"
         view.addSubview(loading)

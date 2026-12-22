@@ -5,17 +5,23 @@ import SwiftUI
 struct RustCodeApp: App {
     var body: some Scene {
         WindowGroup {
-            if ProcessInfo.processInfo.arguments.contains("-demo") {
-                DemoInbox()
-            } else {
-                ContentUnavailableView("Pairing Unavailable", systemImage: "lock.shield",
-                    description: Text("Live connections are disabled until secure transport is integrated. Launch with -demo to explore sample threads."))
-            }
+            Inbox(demo: ProcessInfo.processInfo.arguments.contains("-demo"))
         }
     }
 }
 
-private struct DemoInbox: View {
+extension RemoteFleet {
+    func displayName(_ id: String) -> String {
+        if let host = store(for: id)?.host {
+            return host.name.isEmpty ? host.address.host : host.name
+        }
+        return "Machine \((gatewayIDs.firstIndex(of: id) ?? 0) + 1)"
+    }
+}
+
+private struct Inbox: View {
+    let demo: Bool
+    @State private var drafts: [FleetThread.ID: String] = [:]
     @Environment(\.scenePhase) private var phase
     @State private var fleet: RemoteFleet?
     @State private var failure: String?
@@ -29,7 +35,11 @@ private struct DemoInbox: View {
                 inbox(fleet)
                     .navigationTitle("Threads")
                     .navigationDestination(for: FleetThread.ID.self) { id in
-                        ThreadView(fleet: fleet, id: id)
+                        ThreadView(fleet: fleet, id: id, draft: Binding(
+                            get: { drafts[id] ?? "" },
+                            set: { drafts[id] = $0.isEmpty ? nil : $0 }
+                        ))
+                            .id(id)
                     }
                     .searchable(text: $query, prompt: "Threads, projects or machines")
                     .toolbar {
@@ -43,23 +53,24 @@ private struct DemoInbox: View {
                                 Picker("Machine", selection: $filter) {
                                     Text("All Machines").tag(String?.none)
                                     ForEach(fleet.gatewayIDs, id: \.self) { name in
-                                        Text(name).tag(Optional(name))
+                                        Text(fleet.displayName(name)).tag(Optional(name))
                                     }
                                 }
                             } label: {
-                                Label(filter ?? "All Machines", systemImage: "line.3.horizontal.decrease.circle")
+                                Label(filter.map { fleet.displayName($0) } ?? "All Machines", systemImage: "line.3.horizontal.decrease.circle")
                                     .labelStyle(.titleAndIcon)
                             }
                         }
                     }
                     .sheet(isPresented: $managing) {
-                        Machines(fleet: fleet)
+                        Machines(fleet: fleet, demo: demo)
                     }
                     .onChange(of: fleet.gatewayIDs) {
+                        drafts = drafts.filter { fleet.gatewayIDs.contains($0.key.gatewayID) }
                         if let filter, !fleet.gatewayIDs.contains(filter) { self.filter = nil }
                     }
             } else if let failure {
-                ContentUnavailableView("Demo Unavailable", systemImage: "exclamationmark.triangle",
+                ContentUnavailableView("Machines Unavailable", systemImage: "exclamationmark.triangle",
                                        description: Text(failure))
             } else {
                 ProgressView()
@@ -68,22 +79,35 @@ private struct DemoInbox: View {
         .task {
             guard fleet == nil else { return }
             do {
-                let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-                let demo = try RemoteFleet(indexURL: url, credentials: { _ in InMemoryCredentialStore() },
-                                           makeClient: { DemoMachine() })
-                for name in DemoMachine.names.prefix(2) {
-                    try await demo.add(.scanned(name), deviceName: "Demo iPhone")
-                }
-                fleet = demo
-                if phase == .background { demo.suspend() }
+                let loaded = try await loadFleet()
+                fleet = loaded
+                if phase == .background { loaded.suspend() }
             } catch {
-                failure = error.localizedDescription
+                failure = "Couldn’t open the machine list. Unlock your device and reopen RustCode."
             }
         }
         .onChange(of: phase) {
             if phase == .background { fleet?.suspend() }
             if phase == .active { fleet?.resume() }
         }
+    }
+
+    private func loadFleet() async throws -> RemoteFleet {
+        if !demo {
+            let directory = URL.applicationSupportDirectory.appending(path: "RustCode")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return try RemoteFleet(indexURL: directory.appending(path: "machines.json"),
+                                   makeClient: { LiveRemoteClient() })
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let fleet = try RemoteFleet(indexURL: url, credentials: { _ in InMemoryCredentialStore() },
+                                    makeClient: { DemoMachine() })
+        if !ProcessInfo.processInfo.arguments.contains("-empty") {
+            for name in DemoMachine.names.prefix(2) {
+                try await fleet.add(.scanned(name), deviceName: "Demo iPhone")
+            }
+        }
+        return fleet
     }
 
     private func inbox(_ fleet: RemoteFleet) -> some View {
@@ -96,17 +120,22 @@ private struct DemoInbox: View {
         return List {
             Button { managing = true } label: {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Demo machines").font(.caption).foregroundStyle(.secondary)
+                    Text(demo ? "Demo machines" : "Machines").font(.caption).foregroundStyle(.secondary)
                     ForEach(fleet.gatewayIDs, id: \.self) { name in
-                        MachineStatus(name: name, state: fleet.store(for: name)?.connection ?? .unpaired)
+                        MachineStatus(name: fleet.displayName(name), state: fleet.store(for: name)?.connection ?? .unpaired)
                     }
-                    if fleet.gatewayIDs.isEmpty { Label("Add Machine", systemImage: "plus") }
+                    if fleet.gatewayIDs.isEmpty {
+                        Label("Add Machine", systemImage: "plus.circle.fill").foregroundStyle(.tint)
+                        Text("Connect a machine to see shared threads here.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
                 }
             }
+            .accessibilityIdentifier("manage-machines")
             .buttonStyle(.plain)
             rows("Needs You", visible.filter { pending.contains($0.id) }, urgent: true)
             rows("Recent", visible.filter { !pending.contains($0.id) }, urgent: false)
-            if visible.isEmpty {
+            if visible.isEmpty && !fleet.gatewayIDs.isEmpty {
                 ContentUnavailableView("No Threads", systemImage: "tray",
                     description: Text("Check your machines or change your search and filter."))
             }
@@ -151,8 +180,8 @@ private struct MachineStatus: View {
         case .waitingToRetry: "Retrying"
         case .offline: "Offline"
         case .suspended: "Paused"
-        case .unauthorized: "Access revoked"
-        case .unpaired: "Unpaired"
+        case .unauthorized: "Pair again"
+        case .unpaired: "Unlock and retry"
         }
     }
 
@@ -169,57 +198,98 @@ private struct MachineStatus: View {
 
 private struct Machines: View {
     let fleet: RemoteFleet
+    let demo: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var scanning = false
+    @State private var pairing = false
+    @State private var forgetting: String?
     @State private var failure: String?
 
     var body: some View {
         NavigationStack {
             List {
-                ForEach(fleet.gatewayIDs, id: \.self) { name in
+                Section(demo ? "Add Demo Machine" : "Add Machine") {
+                    Button("Scan QR Code", systemImage: "qrcode.viewfinder") { scanning = true }
+                    if demo {
+                        ForEach(DemoMachine.names.filter { !fleet.gatewayIDs.contains($0) }, id: \.self) { name in
+                            Button("Add \(name)") { add(name) }
+                        }
+                        Text("Use a QR containing only Studio, MacBook or Lab. Live pairing is disabled.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        Text("Use only a QR from a machine you trust. To paste its text, tap Paste. Keep the code private.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        PasteButton(payloadType: String.self) { values in
+                            if let text = values.first { add(text) }
+                        }
+                    }
+                    if pairing { ProgressView("Connecting…") }
+                    if let failure { Text(failure).foregroundStyle(.red) }
+                }
+                ForEach(fleet.gatewayIDs, id: \.self) { id in
                     Section {
-                        MachineStatus(name: name, state: fleet.store(for: name)?.connection ?? .unpaired)
+                        MachineStatus(name: fleet.displayName(id), state: fleet.store(for: id)?.connection ?? .unpaired)
                         HStack {
-                            Button("Retry") { fleet.retry(name) }
-                                .disabled(fleet.store(for: name)?.canRetry != true)
+                            Button("Retry") { fleet.retry(id) }
+                                .disabled(!canRetry(id))
                             Spacer()
-                            Button("Remove", role: .destructive) {
-                                do { try fleet.remove(name) } catch { failure = error.localizedDescription }
-                            }
+                            Button("Forget", role: .destructive) { forgetting = id }
                         }
                         .buttonStyle(.borderless)
                     }
                 }
-                Section("Add Demo Machine") {
-                    Button("Scan Demo QR", systemImage: "qrcode.viewfinder") { scanning = true }
-                    ForEach(DemoMachine.names.filter { !fleet.gatewayIDs.contains($0) }, id: \.self) { name in
-                        Button("Add \(name)") { add(name) }
-                    }
-                    Text("Use a QR containing only Studio, MacBook or Lab. Live pairing is disabled.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    if let failure { Text(failure).foregroundStyle(.red) }
-                }
             }
+            .disabled(pairing)
             .navigationTitle("Machines")
-            .toolbar { Button("Done") { dismiss() } }
+            .toolbar { Button("Done") { dismiss() }.disabled(pairing) }
+            .interactiveDismissDisabled(pairing)
             .sheet(isPresented: $scanning) {
-                QRScannerSheet { code in
+                QRScannerSheet(demo: demo) { code in
                     scanning = false
                     add(code)
                 }
             }
+            .alert("Forget Machine?", isPresented: Binding(
+                get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }
+            ), presenting: forgetting) { id in
+                Button("Forget", role: .destructive) {
+                    do { try fleet.remove(id) }
+                    catch { failure = "Couldn’t forget this machine. Unlock your device and retry." }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { id in
+                Text("Remove \(fleet.displayName(id)) and its drafts from this device? You’ll need to pair again.")
+            }
         }
     }
 
-    private func add(_ name: String) {
-        guard DemoMachine.names.contains(name), !fleet.gatewayIDs.contains(name) else {
+    private func canRetry(_ id: String) -> Bool {
+        guard let store = fleet.store(for: id) else { return false }
+        return store.canRetry || store.connection == .unpaired
+    }
+
+    private func add(_ payload: String) {
+        guard !pairing else { return }
+        let text = payload.trimmingCharacters(in: .whitespacesAndNewlines)
+        if demo && (!DemoMachine.names.contains(text) || fleet.gatewayIDs.contains(text)) {
             failure = "Choose an unused demo machine."
             return
         }
         failure = nil
+        pairing = true
         Task {
-            do { try await fleet.add(.scanned(name), deviceName: "Demo iPhone") }
-            catch { failure = error.localizedDescription }
+            defer { pairing = false }
+            do {
+                try await fleet.add(.scanned(text), deviceName: demo ? "Demo iPhone" : UIDevice.current.model)
+            } catch RemoteFleet.Failure.duplicateGateway {
+                failure = "This machine is already paired."
+            } catch RemoteError.timeout {
+                failure = "Connection timed out. Check the network and retry."
+            } catch RemoteError.rateLimited {
+                failure = "Too many attempts. Try again later."
+            } catch {
+                failure = "Couldn’t pair. Check the connection and use a fresh, trusted QR code."
+            }
         }
     }
 }

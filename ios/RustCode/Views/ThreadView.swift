@@ -4,7 +4,7 @@ import SwiftUI
 struct ThreadView: View {
     let fleet: RemoteFleet
     let id: FleetThread.ID
-    @State private var draft = ""
+    @Binding var draft: String
     @State private var sending = false
     @State private var reviewing = false
     @State private var failed = false
@@ -51,10 +51,10 @@ struct ThreadView: View {
                 }
             } else {
                 ContentUnavailableView("Thread Unavailable", systemImage: "wifi.slash",
-                    description: Text("Return to Threads to check the machine or reopen this thread."))
+                    description: Text("Check the machine in Threads. Your draft will be here when this thread reconnects."))
             }
         }
-        .navigationTitle(id.gatewayID)
+        .navigationTitle(fleet.displayName(id.gatewayID))
         .navigationBarTitleDisplayMode(.inline)
     }
 
