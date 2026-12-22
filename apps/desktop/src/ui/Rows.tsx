@@ -67,7 +67,6 @@ import {
   ChevronRight,
   ChevronUp,
   CircleX,
-  CornerUpLeft,
   FileText,
   GitFork,
   GitMerge,
@@ -360,22 +359,23 @@ export const QuestionRow = memo(function QuestionRow({
   item: Extract<TranscriptItem, { kind: "question" }>;
 }) {
   return (
-    <div className="flex flex-col gap-1.5 text-body">
-      <div className="max-w-[98%] self-start rounded-lg rounded-bl-xs bg-fill-subtle px-3 py-2 text-fg-muted">
-        <div className="mb-1 flex items-center gap-1.5 font-medium text-sub">
-          <MessageCircleQuestion size={14} className="shrink-0 text-accent" aria-hidden />
-          <span className="truncate">
-            Question{item.header && item.header !== "Question" && ` · ${item.header}`}
-          </span>
+    <div className="flex min-w-0 flex-col gap-2 text-reading text-fg">
+      <div className="flex items-start gap-2">
+        <MessageCircleQuestion size={16} className="mt-1 shrink-0 text-accent" aria-hidden />
+        <div className="selectable min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+          <span className="sr-only">Question. </span>
+          {item.header && item.header !== "Question" && (
+            <div className="mb-0.5 font-medium text-callout text-fg-muted">{item.header}</div>
+          )}
+          {item.text}
         </div>
-        <div className="selectable line-clamp-3 break-words">{item.text}</div>
       </div>
-      <div className="max-w-[92%] self-end rounded-lg rounded-br-xs bg-accent/12 px-3 py-2 text-fg">
-        <div className="mb-1 flex items-center gap-1.5 font-medium text-fg-muted text-sub">
-          <CornerUpLeft size={14} className="shrink-0 text-accent" aria-hidden />
-          Your answer
-        </div>
-        <div className="selectable whitespace-pre-wrap break-words font-medium">
+      <div
+        className="selectable max-w-[80%] self-end rounded-block bg-message px-4 py-2 shadow-1"
+        style={{ color: "var(--rc-message-text, var(--rc-text))" }}
+      >
+        <span className="sr-only">Your answer. </span>
+        <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">
           {item.answer || (item.files?.length ? "Sent files" : "")}
         </div>
         {item.files && item.files.length > 0 && (
@@ -383,7 +383,7 @@ export const QuestionRow = memo(function QuestionRow({
             {item.files.map((name, i) => (
               <li
                 key={`${i}:${name}`}
-                className="flex h-[22px] max-w-[240px] items-center gap-1 rounded-full bg-fill px-2 text-caption text-fg-muted"
+                className="flex h-[22px] min-w-0 max-w-[min(100%,240px)] items-center gap-1 rounded-full bg-fill px-2 text-caption text-fg-muted"
               >
                 <Paperclip size={12} className="shrink-0" aria-hidden />
                 <span className="selectable truncate">{name}</span>
