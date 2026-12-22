@@ -241,3 +241,49 @@ fn bare_resume_still_adopts_the_most_recent_session() {
         "bare --resume should adopt the most recent session, not {OLDER_ID}"
     );
 }
+
+#[test]
+fn terminal_profile_management_ignores_ade_config_and_project_overrides() {
+    let sandbox = Sandbox::new("auth");
+    let project = sandbox.root.join(".rustcode-cli");
+    std::fs::create_dir(&project).unwrap();
+    let project_file = project.join("config.toml");
+    std::fs::write(&project_file, "default = 'project'").unwrap();
+    let ade = sandbox.root.join("home").join("rustcode");
+    std::fs::create_dir(&ade).unwrap();
+    std::fs::write(ade.join("config.toml"), "invalid ADE data").unwrap();
+    let run = |args: &[&str]| {
+        let output = sandbox.run(args);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    };
+    run(&[
+        "auth",
+        "add",
+        "local",
+        "--url",
+        "http://localhost:8000/v1",
+        "--model",
+        "tiny",
+        "--env-key",
+        "WORK_KEY",
+    ]);
+    assert!(run(&["auth", "status"]).contains("* local  tiny"));
+    assert!(!sandbox.run(&["auth", "remove", "local"]).status.success());
+    run(&["auth", "use", "qwen3.6-dense"]);
+    run(&["auth", "remove", "local"]);
+    assert!(!run(&["auth", "status"]).contains("local  tiny"));
+    assert_eq!(
+        std::fs::read_to_string(project_file).unwrap(),
+        "default = 'project'"
+    );
+    assert_eq!(
+        std::fs::read_to_string(ade.join("config.toml")).unwrap(),
+        "invalid ADE data"
+    );
+    assert!(!sandbox.config_dir().join("sessions").exists());
+}

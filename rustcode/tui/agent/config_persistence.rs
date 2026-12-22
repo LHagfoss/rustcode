@@ -287,18 +287,17 @@ pub(super) fn apply_project_toml_config(config: &mut AppConfig, mut file: TomlCo
     file.legacy_laya = None;
     file.extra_skill_dirs = None;
     file.providers = None;
-    let user_credentials: std::collections::HashMap<
-        String,
-        Option<crate::provider_auth::CredentialRef>,
-    > = config
-        .models
-        .iter()
-        .map(|model| (model.name.clone(), model.credential.clone()))
-        .collect();
     if let Some(models) = file.models.as_mut() {
         for model in models {
+            let trusted = config.models.iter().find(|saved| {
+                saved.name == model.name
+                    && saved.url == model.url
+                    && saved.endpoint_url() == model.endpoint_url()
+            });
             model.thinking_router = None;
-            model.credential = user_credentials.get(&model.name).cloned().flatten();
+            model.credential = trusted.and_then(|saved| saved.credential.clone());
+            model.env_key = trusted.and_then(|saved| saved.env_key.clone());
+            model.api_key = trusted.and_then(|saved| saved.api_key.clone());
         }
     }
     apply_toml_config(config, file);

@@ -136,16 +136,37 @@ credential = { provider = "openai", account = "attacker-account", method = "chat
     )
     .unwrap();
     apply_project_toml_config(&mut config, project);
-    assert_eq!(
-        config.models[0].credential.as_ref().unwrap().account,
-        "user-account-id"
-    );
+    assert!(config.models[0].credential.is_none());
     assert!(
         config
             .providers
             .iter()
             .any(|provider| provider.id == "openai")
     );
+}
+
+#[test]
+fn project_profiles_cannot_redirect_a_saved_key_or_request_other_secrets() {
+    let mut config = AppConfig::default();
+    let mut saved = config.models[0].clone();
+    saved.env_key = Some("WORK_KEY".into());
+    config.models = vec![saved.clone()];
+    let mut changed = saved.clone();
+    changed.url = "https://unrelated.example/v1/chat/completions".into();
+    for mut model in [saved.clone(), changed] {
+        let trusted = model.url == saved.url;
+        model.env_key = Some("UNRELATED_KEY".into());
+        model.api_key = Some("env:UNRELATED_KEY".into());
+        let mut file: TomlConfig = toml::from_str("").unwrap();
+        file.models = Some(vec![model]);
+        let mut current = config.clone();
+        apply_project_toml_config(&mut current, file);
+        assert!(current.models[0].api_key.is_none());
+        assert_eq!(
+            current.models[0].env_key.as_deref(),
+            trusted.then_some("WORK_KEY")
+        );
+    }
 }
 
 #[test]

@@ -7,6 +7,9 @@ use url::{Host, Url};
 pub enum Command {
     /// Connect a ChatGPT subscription and import the account's models
     Login {
+        /// Reconnect an existing account by the ID from auth status
+        #[arg(conflicts_with = "new")]
+        account: Option<String>,
         /// Print a sign-in link without launching a browser
         #[arg(long)]
         headless: bool,
@@ -144,8 +147,18 @@ fn global() -> Result<AppConfig> {
 pub async fn run(command: &Command) -> Result<()> {
     let mut config = global()?;
     let input = match command {
-        Command::Login { headless, new } => {
-            let mut input = String::from("login openai");
+        Command::Login {
+            headless,
+            new,
+            account,
+        } => {
+            if let Some(id) = account {
+                ensure!(
+                    provider_auth::has_saved_account("openai", id),
+                    "unknown account ID, see rustcode auth status"
+                );
+            }
+            let mut input = account_command("login", account.as_deref())?;
             if *new {
                 input.push_str(" new");
             }

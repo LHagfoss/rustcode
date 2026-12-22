@@ -531,6 +531,13 @@ async fn refresh_locked(
         .send()
         .await
         .context("could not reach the OpenAI refresh endpoint")?;
+    if matches!(response.status().as_u16(), 400 | 401 | 403) {
+        bail!(
+            "ChatGPT could not refresh this account (HTTP {}). Reconnect with rustcode auth login {}",
+            response.status().as_u16(),
+            binding.account
+        );
+    }
     let refreshed = parse_token_response(response).await?;
     if refreshed
         .token_type
