@@ -2,7 +2,7 @@ import { APP_VERSION, toggleSidebar, useShortcutHint } from "../state/store";
 import { startNewThreadFromContext } from "../state/threadOpen";
 import { useUpdates } from "../state/updates";
 import { PanelLeft, SquarePen } from "./icons";
-import { ClusterButton, Tooltip } from "./primitives";
+import { ChromeButton, ClusterButton } from "./primitives";
 import { TitlebarRow } from "./Titlebar";
 
 export function SidebarTitlebar({ mac, hidden }: { mac: boolean; hidden: boolean }) {
@@ -33,19 +33,16 @@ export function SidebarTitlebar({ mac, hidden }: { mac: boolean; hidden: boolean
 export function ThreadsHeading({ create = true }: { create?: boolean }) {
   const newKey = useShortcutHint("new-thread");
   return (
-    <div className="flex min-h-8 items-center justify-between px-2 font-medium text-fg-muted text-sub">
+    <div className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub">
       Threads
       {create && (
-        <Tooltip label={`New thread (${newKey})`}>
-          <button
-            type="button"
-            className="flex items-center gap-1.5 rounded-full px-2 py-1 text-accent hover:bg-fill"
-            onClick={() => startNewThreadFromContext()}
-          >
-            <SquarePen size={14} />
-            New thread
-          </button>
-        </Tooltip>
+        <ChromeButton
+          label="New thread"
+          tooltip={newKey ? `New thread (${newKey})` : undefined}
+          onClick={() => startNewThreadFromContext()}
+        >
+          <SquarePen size={16} />
+        </ChromeButton>
       )}
     </div>
   );
