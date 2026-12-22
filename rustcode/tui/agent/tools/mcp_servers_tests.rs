@@ -7,28 +7,14 @@ use std::sync::{Arc, Mutex};
 
 const SECRET: &str = "sk-live-0123456789";
 
-/// The servers saved in `dir`, without the ones a fresh config starts with.
 fn configured(dir: &Path) -> Vec<crate::config::McpServerConfig> {
-    let defaults = crate::config::AppConfig::default().mcp_servers;
-    crate::config::load_config_from(dir)
-        .2
-        .mcp_servers
-        .into_iter()
-        .filter(|server| !defaults.contains(server))
-        .collect()
+    crate::config::load_config_from(dir).2.mcp_servers
 }
 
-/// The `list` lines for servers these tests added.
 fn listed(dir: &Path, workspace: &Path) -> Vec<String> {
-    let defaults = crate::config::AppConfig::default().mcp_servers;
     manage_mcp_servers_in(&json!({"operation": "list"}), dir, workspace)
         .unwrap()
         .lines()
-        .filter(|line| {
-            !defaults
-                .iter()
-                .any(|server| line.starts_with(&format!("{}  ", server.name)))
-        })
         .map(str::to_owned)
         .collect()
 }
@@ -180,7 +166,8 @@ fn add_list_and_remove_share_the_cli_validation() {
         configured(dir.path()).is_empty(),
         "a rejected call saves nothing"
     );
-    assert!(listed(dir.path(), workspace.path()).is_empty());
+    let empty = ["No MCP servers configured."];
+    assert_eq!(listed(dir.path(), workspace.path()), empty);
 
     let add = json!({
         "operation": "add", "name": "files", "target": ["npx", "-y", "files-mcp"],
@@ -217,6 +204,7 @@ fn add_list_and_remove_share_the_cli_validation() {
         "Removed 'files' from the user config."
     );
     assert!(configured(dir.path()).is_empty());
+    assert_eq!(listed(dir.path(), workspace.path()), empty);
 }
 
 #[test]
