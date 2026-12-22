@@ -181,6 +181,7 @@ interface Section {
   projects?: ProjectGroup[];
 }
 
+const NO_RESTORED: Record<string, number> = {};
 const NO_MARKS: Record<string, ThreadStatus> = {};
 
 /** Nothing picked: one set, so clearing an empty selection never re-renders the list. */
@@ -578,7 +579,8 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     );
   };
 
-  const isIdle = useMemo(() => sidebarIdle(threadSeenAt(), selectedId), [selectedId]);
+  const [restored] = usePref<Record<string, number>>(PREF.restored, NO_RESTORED);
+  const isIdle = useMemo(() => sidebarIdle(threadSeenAt(), selectedId, restored), [selectedId, restored]);
   const { sections, seenOrder, hasIdleSettled, activeThreads } = useMemo(() => {
     const seenOrder: SidebarOrder = {};
     let hasIdleSettled = false;
@@ -777,7 +779,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     // arrange, and it leaves the list as soon as the session exists.
     const add = (key: string, items: SessionSummary[], fixed: boolean) => {
       const ids = items.map((s) => s.id).filter((id) => byId.has(id));
-      for (const id of ids) homes.set(id, { key, ids, fixed });
+      for (const id of ids) if (!settledKids.has(id)) homes.set(id, { key, ids, fixed });
     };
     for (const section of sections) {
       const fixed = section.id === "threads" && sort !== "manual";
@@ -787,7 +789,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       } else add(section.id, items, fixed);
     }
     return homes;
-  }, [byId, sections, drawnRows, sort]);
+  }, [byId, sections, drawnRows, sort, settledKids]);
 
   // ⌥↑/↓ on a focused row takes it one place up or down the list it is drawn in, and keeps the
   // keyboard on it: the row is the same element, moved (ui/Sidebar.tsx `onListKey`).
@@ -1226,7 +1228,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
           <div className="relative flex min-h-0 flex-1 flex-col" inert={settingsOpen} data-glide-group>
             {toolbarOn && <ProjectFilterChip />}
             <GroupDialog />
-            <DropPreview />
             {drag.draggedId && <ThreadDropActions home={dragHome} preview={drag.preview} title={dragTitle} />}
             <nav
               ref={list}
@@ -1245,6 +1246,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
               className="scroll-stable relative min-h-0 flex-1 px-3 pb-2 [contain:layout_style]"
               style={{ maskImage: fade, WebkitMaskImage: fade }}
             >
+              <DropPreview />
               <div className="relative flex min-h-full flex-col">
                 <GlideHighlight
                   clip
@@ -1270,8 +1272,14 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                       <Fragment key={section.id}>
                         {section.id === firstShelf && <LooseDropSpace home={dragHome} />}
                         <section
-                          className={cx(shelf ? "mt-1" : "mt-3 first:mt-0")}
+                          className={cx(
+                            "rounded-lg data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40",
+                            shelf ? "mt-1" : "mt-3 first:mt-0",
+                          )}
                           aria-label={section.label}
+                          data-drop-section={section.id}
+                          data-grouped={section.projects ? "" : undefined}
+                          data-fixed={section.id === "threads" && sort !== "manual" ? "" : undefined}
                           data-shelf={shelf ? section.id : undefined}
                         >
                           {shelf && (
@@ -1308,46 +1316,47 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                   const dragging = projectDrag.draggedId === p.key;
                                   const projectOpen = isOpen(`project:${p.key}`);
                                   return (
-                                    <div
-                                      key={p.key}
-                                      data-project-id={p.key}
-                                      data-drop-label={p.label}
-                                      className={cx(
-                                        dragging && "bg-surface shadow-knob ring-1 ring-border",
-                                        "relative mb-1 rounded-lg last:mb-0 data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40",
-                                      )}
-                                    >
+                                    <Fragment key={p.key}>
                                       {section.id === "threads" && (
                                         <FolderHeading
                                           previous={list[index - 1]?.key}
                                           actions={p === firstFolder ? folderActions : null}
                                         />
                                       )}
-                                      <ProjectHeader
-                                        label={p.label}
-                                        menu={<FolderControls group={p} />}
-                                        count={p.items.length}
-                                        pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
-                                        hidden={p.hidden}
-                                        open={projectOpen && !dragging}
-                                        containsCurrent={
-                                          !pageOpen &&
-                                          p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
-                                        }
-                                        onToggle={(event) => toggle(`project:${p.key}`, event.shiftKey)}
-                                        onNew={() => startNewThreadFromContext(p.key)}
-                                        dragging={dragging}
-                                      />
-                                      <Fold open={projectOpen} className={dragging ? "hidden" : "pt-1"}>
-                                        {p.items.length ? (
-                                          rows(p.items)
-                                        ) : (
-                                          <div className="px-2 py-1 text-fg-muted text-sub">
-                                            No threads yet
-                                          </div>
+                                      <div
+                                        data-project-id={p.key}
+                                        data-drop-label={p.label}
+                                        className={cx(
+                                          dragging && "bg-surface shadow-knob ring-1 ring-border",
+                                          "relative mb-1 rounded-lg last:mb-0 data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40",
                                         )}
-                                      </Fold>
-                                    </div>
+                                      >
+                                        <ProjectHeader
+                                          label={p.label}
+                                          menu={<FolderControls group={p} />}
+                                          count={p.items.length}
+                                          pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
+                                          hidden={p.hidden}
+                                          open={projectOpen}
+                                          containsCurrent={
+                                            !pageOpen &&
+                                            p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
+                                          }
+                                          onToggle={(event) => toggle(`project:${p.key}`, event.shiftKey)}
+                                          onNew={() => startNewThreadFromContext(p.key)}
+                                          dragging={dragging}
+                                        />
+                                        <Fold open={projectOpen} className="pt-1">
+                                          {p.items.length ? (
+                                            rows(p.items)
+                                          ) : (
+                                            <div className="px-2 py-1 text-fg-muted text-sub">
+                                              No threads yet
+                                            </div>
+                                          )}
+                                        </Fold>
+                                      </div>
+                                    </Fragment>
                                   );
                                 })
                               : rows(drawnRows(section), { section: section.id })}

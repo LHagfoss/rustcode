@@ -38,7 +38,13 @@ and opening message can place a new thread when exactly one folder name
 matches as whole words. Other threads stay under **Threads**.
 
 Drag threads between folders or choose **Remove from folder** to keep them
-loose. Manual placement wins. Dragging never changes the working directory.
+loose. In Manual order, drag a folder by its heading to move it with its
+visible threads. The line shows where it will land. Press Escape to cancel.
+
+Drop a thread into Pinned, Threads or Settled to change its status. Dropping
+a snoozed or settled thread into a folder also brings it back. The actions
+above the list let you snooze a thread or make a new folder while dragging.
+Dragging never changes the working directory.
 Use **Move to project** to change it. Delete a folder to release its threads
 without deleting them. Pinning one member brings the folder's active threads
 with it. Shift-click headings to keep several open.

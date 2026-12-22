@@ -89,6 +89,7 @@ export function ProjectHeader({
   return (
     <div
       className={cx("group relative flex h-8 items-center", SIDEBAR_ROW_RADIUS)}
+      data-drag-part
       data-glide-row={dragging ? undefined : ""}
       data-glide-current={!open && containsCurrent && !dragging ? "" : undefined}
     >
