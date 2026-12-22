@@ -758,6 +758,9 @@ async fn slash_command_during_steerable_turn_uses_existing_dispatch() {
 #[test]
 fn start_new_session_clears_history_and_starts_fresh() {
     let mut state = crate::app::AppState::new();
+    state.delegation_sticky = true;
+    super::begin_task_delegation(&mut state);
+    assert!(state.delegation_active);
     let initial_session_id = state.active_session_id.clone();
     state
         .history
@@ -773,7 +776,10 @@ fn start_new_session_clears_history_and_starts_fresh() {
     assert_eq!(state.history.len(), 1);
     assert_eq!(state.history[0].role, "system");
     assert_eq!(state.history[0].content, "✨ New chat started");
-    assert!(state.delegation_sticky);
+    assert!(!state.delegation_sticky);
+    assert!(!state.delegation_active);
+    super::begin_task_delegation(&mut state);
+    assert!(!state.delegation_active);
 }
 
 #[test]
@@ -2025,6 +2031,13 @@ async fn delegate_commands_control_the_session_default() {
     let mut state = state.lock().await;
     super::submit_plain_prompt(&mut state, "inspect one more time".into());
     assert!(state.delegation_active);
+
+    state.delegation_sticky = false;
+    state.delegation_armed = true;
+    super::start_new_session(&mut state);
+    assert!(!state.delegation_armed);
+    super::submit_plain_prompt(&mut state, "inspect the new session".into());
+    assert!(!state.delegation_active);
 }
 
 #[test]
