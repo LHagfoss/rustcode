@@ -14,6 +14,7 @@ import { HarnessIcon } from "./HarnessIcon";
 import { ArrowUpRight, Bot, Check, PanelRight, X } from "./icons";
 import { LinkStateIcon } from "./Links";
 import { cx, menuLabel, menuSurface, surfaceCollisionPadding, Tooltip } from "./primitives";
+import { agentCard } from "./TranscriptParts";
 
 type State = LinkState | "started";
 const labels: Record<State, string> = {
@@ -219,9 +220,11 @@ export function StartedThreadsRow({
     else setInspect(entry.id);
   };
   return (
-    <div className="flex min-h-10 items-center gap-3 rounded-lg bg-surface px-3">
+    <div className={cx(agentCard, "flex min-h-10 items-center gap-2 px-3")}>
       {entries.length === 1 ? (
-        <Mark entry={latest} />
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-fill">
+          <Mark entry={latest} />
+        </span>
       ) : (
         <Popover.Root open={open} onOpenChange={setOpen}>
           <Popover.Trigger

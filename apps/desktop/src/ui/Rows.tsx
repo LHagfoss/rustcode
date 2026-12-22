@@ -1,4 +1,5 @@
 import { sessionById } from "../state/threadStatus";
+import { activityButton, RowChevron, RowMark, sentBubble, stepDetail } from "./TranscriptParts";
 // Transcript rows, after TranscriptRows.swift: user bubbles on the right,
 // replies full width without a bubble, quiet thought disclosures, one-line
 // tool rows that open to their diff or output, and a turn footer.
@@ -64,7 +65,6 @@ export { HandoffRow } from "./HandoffRow";
 import { HarnessIcon } from "./HarnessIcon";
 import {
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   CircleX,
   FileText,
@@ -234,7 +234,8 @@ export const UserRow = memo(function UserRow({
         className={cx(
           // A card a step off the pane, not a fill that moves with the text colour. Messages sent
           // one after another soften the corners they share, so they read as one run.
-          "relative max-w-full selectable rounded-block bg-message px-4 py-3 text-reading shadow-1",
+          sentBubble,
+          "relative max-w-full selectable",
           // A message after another softens its top-right corner; one before another softens its bottom-right.
           after && "rounded-tr-md",
           before && "rounded-br-md",
@@ -361,17 +362,19 @@ export const QuestionRow = memo(function QuestionRow({
   return (
     <div className="flex min-w-0 flex-col gap-2 text-reading text-fg">
       <div className="flex items-start gap-2">
-        <MessageCircleQuestion size={16} className="mt-1 shrink-0 text-accent" aria-hidden />
+        <RowMark tone="accent">
+          <MessageCircleQuestion size={16} />
+        </RowMark>
         <div className="selectable min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
           <span className="sr-only">Question. </span>
           {item.header && item.header !== "Question" && (
-            <div className="mb-0.5 font-medium text-callout text-fg-muted">{item.header}</div>
+            <div className="mb-0.5 font-medium text-callout leading-chat text-fg">{item.header}</div>
           )}
           {item.text}
         </div>
       </div>
       <div
-        className="selectable max-w-[80%] self-end rounded-block bg-message px-4 py-2 shadow-1"
+        className={cx(sentBubble, "selectable max-w-[80%] self-end")}
         style={{ color: "var(--rc-message-text, var(--rc-text))" }}
       >
         <span className="sr-only">Your answer. </span>
@@ -481,30 +484,24 @@ export const ThoughtRow = memo(function ThoughtRow({ item, live }: { item: Item<
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="-mx-1.5 flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-chip px-1.5 text-left leading-chat text-fg-muted hover:bg-fill-subtle hover:text-fg"
+          className={cx(activityButton, "flex-1 text-fg-muted hover:text-fg")}
         >
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-xs bg-fill-subtle">
-            <Brain size={16} className={live ? "rc-icon-pulse text-accent" : "text-fg-muted"} />
-          </span>
-          {live ? <WaveWord word="Thinking" /> : <span className="shrink-0">{label}</span>}
+          <RowMark tone="accent">
+            <Brain size={16} className={live ? "rc-icon-pulse" : undefined} />
+          </RowMark>
+          {live ? <WaveWord word="Thinking" /> : <span className="shrink-0 font-medium">{label}</span>}
           {!open && preview && (
             <>
               <span aria-hidden className="size-0.5 shrink-0 rounded-full bg-fg-faint" />
               <span className="min-w-0 truncate text-callout leading-chat-sub text-fg-faint">{preview}</span>
             </>
           )}
-          <ChevronRight
-            size={12}
-            className={cx(
-              "ml-auto shrink-0 text-fg-faint opacity-70 transition-transform duration-200 ease-snappy",
-              open && "rotate-90",
-            )}
-          />
+          <RowChevron end open={open} />
         </button>
         {open && item.text.trim() && <CopyButton text={item.text} iconOnly label="Copy thinking" />}
       </div>
       <Fold open={open}>
-        <div className="mt-1.5 mb-1 ml-3 border-border border-l pl-4 text-fg-muted">
+        <div className={cx(stepDetail, "text-fg-muted")}>
           <Markdown text={item.text} streaming={live} className="gap-1.5 text-callout" />
         </div>
       </Fold>
@@ -782,9 +779,9 @@ export const ToolRow = memo(function ToolRow({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="-mx-1.5 flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-chip px-1.5 text-left leading-chat hover:bg-fill-subtle"
+          className={cx(activityButton, "flex-1")}
         >
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-xs bg-fill-subtle">
+          <RowMark>
             {running ? (
               row.server && !targets[0] ? (
                 <McpServerMark server={row.server} className="rc-icon-pulse" />
@@ -800,11 +797,11 @@ export const ToolRow = memo(function ToolRow({
             ) : (
               <Icon size={16} className="text-fg-muted" />
             )}
-          </span>
+          </RowMark>
           {row.server && <McpServerName server={row.server} />}
           <span
             className={cx(
-              "min-w-0 truncate text-callout leading-chat-sub",
+              "min-w-0 truncate font-medium",
               running || row.server ? "text-fg" : "text-fg-muted group-hover:text-fg",
               row.pathFile
                 ? "shrink-0"
@@ -877,13 +874,7 @@ export const ToolRow = memo(function ToolRow({
               </span>
             </Tooltip>
           )}
-          <ChevronRight
-            size={12}
-            className={cx(
-              "ml-auto shrink-0 text-fg-faint opacity-70 transition-transform duration-200 ease-snappy",
-              open && "rotate-90",
-            )}
-          />
+          <RowChevron end open={open} />
         </button>
         {fanOutId && (
           <Tooltip label="Compare results">
@@ -908,7 +899,7 @@ export const ToolRow = memo(function ToolRow({
       {detailed && !open && <ToolPreview item={item} kind={kind} onOpen={() => setOpen(true)} />}
       {item.images && <ToolImages images={item.images} threadId={threadId ?? ""} />}
       <Fold open={open}>
-        <div className="mt-1.5 mb-1.5 ml-7">
+        <div className="mt-1.5 mb-1.5 ml-8">
           <ToolDetail item={item} hideSingleDiffHeader={Boolean(row.pathFile)} />
         </div>
       </Fold>
@@ -922,7 +913,7 @@ export const ToolRow = memo(function ToolRow({
  */
 function HarnessDenialLine({ denial }: { denial: HarnessDenial }) {
   return (
-    <p className="mt-0.5 ml-[26px] max-w-[72ch] text-caption text-fg-muted" role="note">
+    <p className="mt-0.5 ml-8 max-w-[72ch] text-caption text-fg-muted" role="note">
       {harnessDenialText(denial)}
     </p>
   );
@@ -935,7 +926,7 @@ export function SwitchRow({ item, compact }: { item: Item<"switch">; compact?: b
   const efforts = effortFrom !== effortTo && effortTo;
   const body = (
     <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-      {compact && <SlidersHorizontal size={12} className="shrink-0 text-fg-faint" aria-hidden />}
+      <SlidersHorizontal size={12} className="shrink-0 text-fg-faint" aria-hidden />
       {models && (
         <>
           {modelFrom && (
@@ -965,14 +956,7 @@ export function SwitchRow({ item, compact }: { item: Item<"switch">; compact?: b
       )}
     </span>
   );
-  if (compact) return body;
-  return (
-    <div className="flex min-w-0 items-center gap-3 py-1 text-caption text-fg-muted" role="separator">
-      <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
-      {body}
-      <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
-    </div>
-  );
+  return compact ? body : <NoticeShell role="separator">{body}</NoticeShell>;
 }
 
 /**
@@ -1175,7 +1159,7 @@ export function NoticeRow({
     );
   }
   return (
-    <Callout tone="warning" action={action}>
+    <Callout tone={item.tone === "error" ? "danger" : "warning"} action={action}>
       {item.text} {times}
     </Callout>
   );
@@ -1254,20 +1238,14 @@ export const TurnFoldRow = memo(function TurnFoldRow({
         <span className="shrink-0 text-caption text-fg-muted tabular">· {messageTime(fold.time)}</span>
       )}
       {fold.failedTurn && <CircleX size={12} className="shrink-0 text-danger" aria-label="The turn failed" />}
-      <ChevronRight
-        size={12}
-        className={cx(
-          "shrink-0 text-fg-muted transition-transform duration-200 ease-snappy",
-          fold.open && "rotate-90",
-        )}
-      />
+      <RowChevron open={fold.open} />
     </button>
   );
 });
 
 /**
  * A run of finished tool calls as one line, in a tool row's own grammar (an
- * icon in the 18px column, then the words): `Read 4 files · Ran 2 commands`.
+ * icon in the 24px column, then the words): `Read 4 files · Ran 2 commands`.
  * Opening it lists the calls under it.
  */
 export const ToolGroupRow = memo(function ToolGroupRow({
@@ -1288,30 +1266,22 @@ export const ToolGroupRow = memo(function ToolGroupRow({
         aria-expanded={group.open}
         onClick={() => onToggle(group.key)}
         data-kind={group.kind}
-        className="group -mx-1.5 flex min-h-6 w-[calc(100%+0.75rem)] items-center gap-1.5 rounded-chip px-1.5 text-left leading-chat hover:bg-fill-subtle"
+        className={cx(activityButton, "w-[calc(100%+0.75rem)]")}
       >
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-xs bg-fill-subtle">
+        <RowMark>
           {(() => {
             const Icon = (group.kind && KIND_ICON[group.kind]) || Layers;
             return <Icon size={16} className="text-fg-muted group-hover:text-fg" />;
           })()}
-        </span>
-        <span className="min-w-0 truncate text-callout leading-chat-sub text-fg-muted group-hover:text-fg">
-          {group.label}
-        </span>
+        </RowMark>
+        <span className="min-w-0 truncate font-medium text-fg-muted group-hover:text-fg">{group.label}</span>
         {group.failed > 0 && (
           <span className="flex shrink-0 items-center gap-0.5 text-caption text-danger">
             <CircleX size={12} aria-hidden />
             {group.failed} failed
           </span>
         )}
-        <ChevronRight
-          size={12}
-          className={cx(
-            "ml-auto shrink-0 text-fg-muted transition-transform duration-200 ease-snappy",
-            group.open && "rotate-90",
-          )}
-        />
+        <RowChevron end open={group.open} />
       </button>
     </div>
   );

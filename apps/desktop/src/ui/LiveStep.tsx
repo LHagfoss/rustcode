@@ -6,10 +6,11 @@ import { formatDuration } from "../state/thread";
 import { thoughtPreview } from "../state/threadFormat";
 import { displayTool } from "../state/toolNames";
 import { databaseCommandLabel } from "../state/toolRowFormat";
-import { Check, ChevronDown, CircleCheck, CircleX, Sparkles } from "./icons";
+import { Check, CircleCheck, CircleX, Sparkles } from "./icons";
 import { SquareStop } from "./iconsExtra";
 import { cx } from "./primitives";
 import { targetSummary, useThreadTargets } from "./ThreadToolTarget";
+import { activityButton, RowChevron, RowMark } from "./TranscriptParts";
 
 function ToolLabel({ item, cwd }: { cwd?: string; item: Extract<LiveActivity, { kind: "tool" }> }) {
   const targets = useThreadTargets(item.title, item.input);
@@ -92,7 +93,7 @@ export const ActivityList = memo(function ActivityList({
         const expanded = open.has(key);
         return (
           <li key={item.id} className="relative rc-reveal-block">
-            {i > 0 && <span aria-hidden className="absolute -top-2 left-2 h-4 w-px bg-border" />}
+            {i > 0 && <span aria-hidden className="absolute -top-2 left-3 h-4 w-px bg-border" />}
             <button
               type="button"
               aria-expanded={expanded}
@@ -105,7 +106,7 @@ export const ActivityList = memo(function ActivityList({
               <span
                 key={failed ? "failed" : active ? "active" : "done"}
                 aria-hidden
-                className="rc-reveal-block flex w-4 shrink-0 justify-center"
+                className="rc-reveal-block flex w-6 shrink-0 justify-center"
               >
                 {failed ? (
                   <CircleX size={13} className="text-danger" />
@@ -118,17 +119,10 @@ export const ActivityList = memo(function ActivityList({
               {active && <span className="sr-only">In progress</span>}
               <span className="truncate">{label}</span>
               {failed && <span className="sr-only">Failed</span>}
-              <ChevronDown
-                size={16}
-                aria-hidden
-                className={cx(
-                  "shrink-0 motion-safe:transition-transform",
-                  expanded ? "rotate-180" : "text-fg-muted",
-                )}
-              />
+              <RowChevron end open={!!expanded} />
             </button>
             {expanded && (
-              <div className="rc-reveal-block ml-2 border-l border-border py-2 pr-2 pl-4">
+              <div className="rc-reveal-block ml-3 border-l border-border py-2 pr-2 pl-5">
                 <Detail item={item} />
               </div>
             )}
@@ -175,7 +169,13 @@ export function WorkingRow({
   const Icon = stopped ? SquareStop : done ? CircleCheck : Sparkles;
   const content = (
     <>
-      <Icon size={16} className="shrink-0" aria-hidden />
+      <RowMark
+        tone={
+          stopped ? "neutral" : done ? "success" : awaitingApproval || awaitingAnswer ? "warning" : "accent"
+        }
+      >
+        <Icon size={16} />
+      </RowMark>
       <span
         key={done ? "done" : awaitingApproval ? "approval" : "working"}
         role={done ? undefined : "status"}
@@ -197,30 +197,26 @@ export function WorkingRow({
       </span>
       {time && done && <span className="sr-only">{stopped ? " after " : " for "}</span>}
       {time && (
-        <span className="shrink-0 rounded-xs bg-fill-subtle px-1.5 py-0.5 text-caption tabular">{time}</span>
+        <span className="shrink-0 rounded-full bg-fill-subtle px-2 py-0.5 font-normal text-caption text-fg-muted tabular">
+          {time}
+        </span>
       )}
       {summary && <span className="min-w-0 truncate text-callout font-normal">{summary}</span>}
       {timestamp && <span className="shrink-0 text-sub font-normal tabular">· {timestamp}</span>}
-      {!!steps && (
-        <ChevronDown
-          size={16}
-          aria-hidden
-          className={cx("shrink-0 motion-safe:transition-transform", expanded && "rotate-180")}
-        />
-      )}
+      {!!steps && <RowChevron end open={!!expanded} />}
     </>
   );
-  const style = "flex h-7 max-w-full items-center gap-2 text-body font-medium text-fg-muted";
+  const style = "h-7 font-medium text-callout text-fg";
   return steps ? (
     <button
       type="button"
-      className={cx(style, "rounded-full hover:text-fg")}
+      className={cx(activityButton, style, "w-[calc(100%+0.75rem)]")}
       aria-expanded={expanded}
       onClick={onToggle}
     >
       {content}
     </button>
   ) : (
-    <div className={style}>{content}</div>
+    <div className={cx(style, "flex min-w-0 items-center gap-2")}>{content}</div>
   );
 }

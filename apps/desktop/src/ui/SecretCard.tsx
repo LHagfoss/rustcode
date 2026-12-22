@@ -6,6 +6,7 @@ import { isRemoteThread } from "../state/threadKeys";
 import { ExternalLink } from "./icons";
 import { KeyRound } from "./iconsExtra";
 import { Pill, Tooltip } from "./primitives";
+import { RowMark, requestCard } from "./TranscriptParts";
 
 /** The host a secret's link opens, as the card names it. */
 export function linkHost(url: string): string {
@@ -22,7 +23,7 @@ export function cleanSecret(value: string): string {
 }
 
 /**
- * Asks for a credential over the composer, on the composer's own material. The link opens where the
+ * Asks for a credential in the transcript. The link opens where the
  * value comes from and leaves the field focused, so returning to the app and pasting is enough.
  * Local field state is discarded as soon as the response leaves this card.
  */
@@ -38,7 +39,7 @@ export function SecretCard({ request, from }: { request: PermissionRequest; from
   };
   return (
     <form
-      className="rc-composer-card flex flex-col gap-3 px-5 py-4 rc-in"
+      className={requestCard}
       autoComplete="off"
       aria-label={`Secret ${secret.name}`}
       onSubmit={(e) => {
@@ -47,7 +48,9 @@ export function SecretCard({ request, from }: { request: PermissionRequest; from
       }}
     >
       <div className="flex items-center gap-2 text-caption text-fg-muted">
-        <KeyRound size={13} className="shrink-0 text-accent" />
+        <RowMark tone="accent">
+          <KeyRound size={16} />
+        </RowMark>
         <span className="min-w-0 truncate">
           {from || thread?.title || "Thread"} · {thread?.harness?.id || "Agent"}
         </span>

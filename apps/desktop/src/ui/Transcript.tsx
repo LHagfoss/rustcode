@@ -1,4 +1,5 @@
 import { ActivityList } from "./LiveStep";
+import { NoticeShell } from "./NoticeShell";
 import { StatusGroupRow } from "./StatusGroupRow";
 // The virtualized transcript. Rows are measured as they render; the view
 // stays pinned to the bottom while the reply streams unless the reader has
@@ -1334,17 +1335,11 @@ function TranscriptInner({
                           )}
                         </>
                       ) : item?.kind === "user" && item.text === RESUME_TEXT ? (
-                        <div className="flex min-w-0 items-center gap-3 py-1 text-sub text-fg-muted">
-                          <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
-                          <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-                            <RotateCw size={12} className="shrink-0" />
-                            <span className="truncate">Continued after a restart</span>
-                            {(row.repeats ?? 1) > 1 && (
-                              <span className="shrink-0 tabular">×{row.repeats}</span>
-                            )}
-                          </span>
-                          <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
-                        </div>
+                        <NoticeShell>
+                          <RotateCw size={12} className="shrink-0" />
+                          <span className="truncate">Continued after a restart</span>
+                          {(row.repeats ?? 1) > 1 && <span className="shrink-0 tabular">×{row.repeats}</span>}
+                        </NoticeShell>
                       ) : item?.kind === "user" ? (
                         <UserRow
                           item={item}

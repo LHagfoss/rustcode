@@ -1,3 +1,4 @@
+import { messageBubble } from "./TranscriptParts";
 // What waits at the end of a thread: the messages queued for it, drawn as the bubbles of the
 // messages already sent but on a dashed edge, and one quiet line for a turn the app will wake it
 // with. The dashed edge says it is waiting at rest; its state and what can be done with it appear
@@ -124,7 +125,8 @@ const QueuedBubble = memo(function QueuedBubble({
       {attachments.length > 0 && <QueuedAttachments list={attachments} />}
       <div
         className={cx(
-          "max-w-[70%] rounded-bubble border border-border-strong border-dashed bg-message/40 px-4 py-2 text-fg",
+          messageBubble,
+          "max-w-[80%] border border-border-strong border-dashed bg-message/40 text-fg",
           editing && "border-accent/50",
         )}
       >

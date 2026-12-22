@@ -1,3 +1,4 @@
+import { NoticeShell } from "./NoticeShell";
 // Transcript divider for harness handoffs and machine moves. Split out of ui/Rows.tsx.
 
 import { effortLabel, modelName } from "../acp/types";
@@ -131,12 +132,5 @@ export function HandoffRow({ item, compact }: { item: HandoffItem; compact?: boo
       </span>
     </Tooltip>
   );
-  if (compact) return body;
-  return (
-    <div className="flex min-w-0 items-center gap-3 py-1 text-caption text-fg-muted" role="separator">
-      <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
-      {body}
-      <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
-    </div>
-  );
+  return compact ? body : <NoticeShell role="separator">{body}</NoticeShell>;
 }

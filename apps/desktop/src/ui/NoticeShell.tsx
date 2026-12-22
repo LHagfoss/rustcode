@@ -14,8 +14,8 @@ export function NoticeShell({
 }) {
   return (
     <div
-      {...triggerProps}
       role="group"
+      {...triggerProps}
       aria-label={label}
       className={cx("flex min-w-0 items-center gap-3 text-sub text-fg-muted", flat ? "py-0" : "py-1")}
     >
