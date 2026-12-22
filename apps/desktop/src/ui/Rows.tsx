@@ -51,7 +51,7 @@ import {
   runIdOf,
   sessionIdOf,
 } from "../state/toolNames";
-import { formatToolRow } from "../state/toolRowFormat";
+import { databaseCommandLabel, formatToolRow } from "../state/toolRowFormat";
 import { showPanel } from "../state/viewActions";
 import { type Waiting, waitingLabel, waitingNext, waitingTitle } from "../state/waiting";
 import { harnessId, wakeNotice } from "../state/wakeNotice";
@@ -136,6 +136,7 @@ const MESSAGE_ACTION =
 
 export const UserRow = memo(function UserRow({
   item,
+  compaction,
   threadId,
   busy,
   rewind,
@@ -144,6 +145,7 @@ export const UserRow = memo(function UserRow({
   newDay,
 }: {
   item: Item<"user">;
+  compaction?: Item<"notice">;
   threadId?: string;
   /**
    * A turn runs: Edit and Retry keep their place but are off until it ends, so the message's
@@ -194,7 +196,11 @@ export const UserRow = memo(function UserRow({
   if (item.wake) return <WakeRow text={item.text} flat />;
   // The app carrying the thread on after it compacted it: the same kind of divider.
   if (item.continued) {
-    return <NoticeRow item={{ kind: "notice", id: item.id, text: noticeLine(item.text), tone: "info" }} />;
+    return (
+      <NoticeRow
+        item={{ ...compaction, kind: "notice", id: item.id, text: noticeLine(item.text), tone: "info" }}
+      />
+    );
   }
   return (
     <div className="group ml-auto flex w-fit max-w-[80%] flex-col items-end">
@@ -712,10 +718,11 @@ function FullOutput({ path }: { path: string }) {
 
 export function ActivityDetail({ item }: { item: LiveActivity }) {
   if (item.kind === "tool") {
+    const detail = !item.detail && databaseCommandLabel(item) ? { ...item, detail: item.title } : item;
     return (
       <>
         {item.denial && <HarnessDenialLine denial={item.denial} />}
-        <ToolDetail item={item} />
+        <ToolDetail item={detail} />
       </>
     );
   }
@@ -1178,7 +1185,7 @@ function NoticeIcon({ event }: { event?: PullRequestEvent }) {
   if (event === "merged") return <GitMerge size={12} className="shrink-0 text-success" />;
   if (event === "failed") return <CircleX size={12} className="shrink-0 text-danger" />;
   if (event === "comment") return <MessageSquare size={12} className="shrink-0 text-fg-faint" />;
-  return <Layers size={12} className="shrink-0 text-fg-faint" />;
+  return <Layers size={12} className="shrink-0 text-fg-muted" />;
 }
 
 /**
@@ -1198,11 +1205,14 @@ export const TurnFoldRow = memo(function TurnFoldRow({
   /** The hairline beside it: dropped when the row above is already a divider. */
   rule?: boolean;
 }) {
-  if (fold.answered && !fold.stopped && !fold.failedTurn) {
+  if (fold.stopped || (fold.answered && !fold.failedTurn)) {
     return (
       <WorkingRow
         now={0}
         done
+        stopped={fold.stopped}
+        summary={fold.summary}
+        timestamp={!fold.answered && fold.time !== undefined ? messageTime(fold.time) : undefined}
         steps={fold.steps}
         expanded={fold.open}
         onToggle={() => onToggle(fold.key)}
@@ -1219,7 +1229,6 @@ export const TurnFoldRow = memo(function TurnFoldRow({
           rule && "after:ml-1 after:h-px after:flex-1 after:bg-border",
         )}
       >
-        {fold.stopped && <SquareStop size={12} className="shrink-0" aria-hidden />}
         <span className="truncate font-medium tabular">{foldLabel(fold, formatDuration)}</span>
         {!fold.answered && fold.time !== undefined && (
           <span className="shrink-0 text-caption text-fg-muted tabular">· {messageTime(fold.time)}</span>
@@ -1239,7 +1248,6 @@ export const TurnFoldRow = memo(function TurnFoldRow({
         rule && "after:ml-1 after:h-px after:flex-1 after:bg-border",
       )}
     >
-      {fold.stopped && <SquareStop size={12} className="shrink-0" aria-hidden />}
       <span className="shrink-0 font-medium tabular">{foldLabel(fold, formatDuration)}</span>
       {fold.summary && <span className="min-w-0 truncate text-fg-muted">· {fold.summary}</span>}
       {!fold.answered && fold.time !== undefined && (
@@ -1341,14 +1349,14 @@ export function TurnEndRow({
   // answer keeps its actions in view; an older turn's fade in under the pointer or focus, in room
   // the row always keeps (docs/design.md › Type).
   const [filesOpen, setFilesOpen] = useState(false);
-  const row = turnActions({ text: reply, at: item.at, threadId });
+  const row = turnActions({ text: timeInFold ? undefined : reply, at: item.at, threadId });
   const sideChat = useApp((s) => sessionById(s, threadId)?.parent?.relationship === "side_chat");
   // An empty turn that folded its work: its header already says the time, and there is no reply
   // to copy or fork, so a footer row of icons would sit over nothing.
   if (
     turnFooterHidden({
       folded,
-      reply,
+      reply: row.copy ?? undefined,
       completion: !!completion,
       changes: !!changes,
       outcome: item.outcome,
@@ -1357,7 +1365,7 @@ export function TurnEndRow({
     return null;
   // The outcome, in words, and the time. How long the turn took is the fold header's to say.
   const parts = [
-    item.outcome === "cancelled"
+    item.outcome === "cancelled" && !folded
       ? `Stopped by you${item.elapsedMs ? ` · after ${formatDuration(item.elapsedMs)}` : ""}`
       : item.outcome === "failed"
         ? "The turn failed"
@@ -1366,7 +1374,7 @@ export function TurnEndRow({
   ].filter(Boolean);
   return (
     <div>
-      <div className="group/foot flex h-6 items-center gap-2 text-caption text-fg-muted">
+      <div className="group/foot flex h-6 items-center gap-2 text-sub text-fg-muted">
         {item.outcome === "cancelled" && !folded && <SquareStop size={12} />}
         {completion && (
           <CompletionChip
@@ -1379,7 +1387,7 @@ export function TurnEndRow({
         {(row.copy || row.fork || row.sideChat) && (
           <span
             className={cx(
-              "flex items-center gap-0.5 [&>button]:size-6 [&>button]:rounded-chip [&>button]:text-fg-muted",
+              "flex items-center gap-0.5 [&>button]:size-6 [&>button]:rounded-chip [&>button]:text-fg-muted [&>button>svg]:size-3.5",
               !latest && FADE_UNTIL_HOVER,
             )}
           >

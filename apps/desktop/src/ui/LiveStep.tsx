@@ -3,12 +3,16 @@ import type { LiveActivity } from "../state/fold";
 import { formatDuration } from "../state/thread";
 import { thoughtPreview } from "../state/threadFormat";
 import { displayTool } from "../state/toolNames";
+import { databaseCommandLabel } from "../state/toolRowFormat";
 import { Check, ChevronDown, CircleCheck, CircleX, Sparkles } from "./icons";
+import { SquareStop } from "./iconsExtra";
 import { cx } from "./primitives";
 import { targetSummary, useThreadTargets } from "./ThreadToolTarget";
 
 function ToolLabel({ item }: { item: Extract<LiveActivity, { kind: "tool" }> }) {
   const targets = useThreadTargets(item.title, item.input);
+  const database = databaseCommandLabel(item);
+  if (database) return database;
   const { title, summary } = displayTool(item.title, item.input, item.status);
   const detail = summary || targetSummary(targets);
   return (
@@ -137,6 +141,9 @@ export function WorkingRow({
   startedAt,
   now,
   done,
+  stopped,
+  summary,
+  timestamp,
   elapsedMs,
   awaitingApproval,
 }: {
@@ -147,32 +154,42 @@ export function WorkingRow({
   now: number;
   /** The turn finished: the line settles on a check for a moment instead of vanishing. */
   done?: boolean;
+  stopped?: boolean;
+  summary?: string;
+  timestamp?: string;
   /** The finished turn's own duration, once `turnStartedAt` is gone. */
   elapsedMs?: number;
   awaitingApproval?: boolean;
 }) {
   const elapsed = elapsedMs ?? (startedAt ? Math.max(0, now - startedAt) : undefined);
   const time = elapsed !== undefined ? formatDuration(Math.floor(elapsed / 1000) * 1000) : undefined;
+  const Icon = stopped ? SquareStop : done ? CircleCheck : Sparkles;
   const content = (
     <>
-      {done ? <CircleCheck size={16} aria-hidden /> : <Sparkles size={16} aria-hidden />}
+      <Icon size={16} className="shrink-0" aria-hidden />
       <span
         key={done ? "done" : awaitingApproval ? "approval" : "working"}
         role={done ? undefined : "status"}
-        className="rc-reveal-block truncate"
+        className={cx("rc-reveal-block truncate", stopped && "shrink-0")}
       >
         {done ? (
-          "Worked"
+          stopped ? (
+            "Stopped by you"
+          ) : (
+            "Worked"
+          )
         ) : awaitingApproval ? (
           "Waiting for approval"
         ) : (
           <span className="rc-shimmer">Working…</span>
         )}
       </span>
-      {time && done && <span className="sr-only">{" for "}</span>}
+      {time && done && <span className="sr-only">{stopped ? " after " : " for "}</span>}
       {time && (
         <span className="shrink-0 rounded-xs bg-fill-subtle px-1.5 py-0.5 text-caption tabular">{time}</span>
       )}
+      {summary && <span className="min-w-0 truncate text-callout font-normal">{summary}</span>}
+      {timestamp && <span className="shrink-0 text-sub font-normal tabular">· {timestamp}</span>}
       {!!steps && (
         <ChevronDown
           size={13}

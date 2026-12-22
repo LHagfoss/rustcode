@@ -65,9 +65,12 @@ describe("a finished turn's footer that adds nothing", () => {
     expect(turnFooterHidden({ folded: true, trace: true, outcome: "completed" })).toBe(false);
   });
 
-  test("a turn that failed or was stopped always says so", () => {
+  test("a stopped turn needs its footer only when the header does not cover it", () => {
     expect(turnFooterHidden({ folded: true, outcome: "failed" })).toBe(false);
-    expect(turnFooterHidden({ folded: true, outcome: "cancelled" })).toBe(false);
+    expect(turnFooterHidden({ folded: true, outcome: "cancelled" })).toBe(true);
+    expect(turnFooterHidden({ outcome: "cancelled" })).toBe(false);
+    expect(turnFooterHidden({ folded: true, outcome: "cancelled", changes: true })).toBe(false);
+    expect(turnFooterHidden({ folded: true, outcome: "cancelled", reply: "Partial" })).toBe(false);
   });
 
   test("a turn with no fold keeps its footer: the time is all it has", () => {

@@ -724,7 +724,7 @@ export function RichField(props: RichFieldProps) {
       {!value && placeholder && (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 line-clamp-2 px-1 py-1.5 text-fg-faint"
+          className="pointer-events-none absolute inset-x-0 top-0 line-clamp-2 py-1.5 pr-1 pl-2 text-fg-muted"
         >
           {placeholder}
         </div>

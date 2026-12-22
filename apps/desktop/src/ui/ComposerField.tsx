@@ -179,7 +179,7 @@ export function ComposerField({
             aria-describedby={describedBy}
             readOnly={readOnly}
             {...noTextHelpers}
-            className="relative block w-full resize-none bg-transparent py-1.5 text-body leading-relaxed outline-none transition-[height] duration-150 ease-snappy placeholder:text-fg-faint"
+            className="relative block w-full resize-none bg-transparent py-1.5 text-body leading-relaxed outline-none transition-[height] duration-150 ease-snappy placeholder:text-fg-muted placeholder:indent-1"
           />
         </>
       )}
