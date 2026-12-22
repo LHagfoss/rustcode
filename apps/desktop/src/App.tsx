@@ -1,6 +1,7 @@
 import { Dialog, Tooltip } from "radix-ui";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { paintAppearance } from "./lib/appearance";
+import { focusedDraftField } from "./lib/composerField";
 import {
   CRASH_REPORT_NOTICE_ID,
   crashReportNoticeSeen,
@@ -115,6 +116,7 @@ function useShortcuts() {
       if (
         command &&
         ((e.repeat && (command === "toggle-model-picker" || command === "toggle-panel")) ||
+          (command === "settle-current-thread" && (e.repeat || focusedDraftField()?.value)) ||
           runShortcut(command))
       ) {
         e.preventDefault();

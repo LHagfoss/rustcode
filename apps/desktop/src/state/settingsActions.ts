@@ -2,15 +2,7 @@
 
 import type { ActivityDetail } from "../lib/activityDetail";
 import type { ChatWidth } from "../lib/chatWidth";
-import {
-  APP_COMMANDS,
-  type AppCommand,
-  assignBinding,
-  bindingOf,
-  commandFor,
-  commandHint,
-  type KeyEventLike,
-} from "../lib/keys";
+import { APP_COMMANDS, bindingOf, commandFor, commandHint, type KeyEventLike } from "../lib/keys";
 import { clampNotifySoundVolume, type NotifySoundTone, parseNotifySoundTone } from "../lib/notifySound";
 import type { AppState } from "./appState";
 import { SETTINGS_DEFAULTS, STORAGE, store, stored } from "./appState";
@@ -159,28 +151,6 @@ export function useShortcutHint(id: string): string {
       APP_COMMANDS.find((c) => c.id === id),
     ),
   );
-}
-
-/**
- * Rebinds a command; the caller has already checked the binding (lib/keys.ts). A command that
- * answered the key loses it, and is returned so the page can say where the key came from.
- */
-export function setShortcut(id: string, binding: string): AppCommand[] {
-  const { overrides, taken } = assignBinding(get().shortcuts, id, binding);
-  set({ shortcuts: overrides });
-  store(STORAGE.shortcuts, JSON.stringify(overrides));
-  return taken;
-}
-
-/** Drops a command's override: its default binding is back, taken from whoever had it since. */
-export function resetShortcut(id: string): AppCommand[] {
-  const own = APP_COMMANDS.find((command) => command.id === id);
-  if (own?.binding) return setShortcut(id, own.binding);
-  const next = { ...get().shortcuts };
-  delete next[id];
-  set({ shortcuts: next });
-  store(STORAGE.shortcuts, JSON.stringify(next));
-  return [];
 }
 
 export function setAnimateStreaming(on: boolean) {

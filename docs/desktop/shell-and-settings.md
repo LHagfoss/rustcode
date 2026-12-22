@@ -469,7 +469,8 @@ Part of [docs/desktop.md](../desktop.md).
   unsettles) it — the picked rows when there are several — with the same
   toast and Undo; Shift+F10 and the ContextMenu key open the row's menu, and
   the keys are rebindable in Settings › Keyboard.
-  Double-click or F2 renames. Settling is marking a thread Settled, with an
+  Clicking the open thread again keeps the caret in the message or question
+  answer field so typing D still enters text. Double-click or F2 renames. Settling is marking a thread Settled, with an
   Undo toast (the row, the selection bar, the chat's menu and the palette
   all offer it); a new message brings it back. Settling the selected
   thread while the chat is showing closes its panel and leaves it for the

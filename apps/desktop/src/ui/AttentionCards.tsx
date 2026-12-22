@@ -995,6 +995,7 @@ export function QuestionCard({
             }}
             placeholder={files ? "Or write your own answer, or attach files…" : "Or write your own answer…"}
             aria-label="Your own answer"
+            data-rc-answer=""
             {...noTextHelpers}
             className="h-[30px] min-w-[160px] flex-1 rounded-full bg-fill-subtle px-3 text-body outline-none placeholder:text-fg-faint hover:bg-fill focus:bg-fill"
           />

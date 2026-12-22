@@ -41,6 +41,12 @@ export function editField(el: ComposerFieldElement, edits: readonly FieldEdit[],
   el.setSelectionRange(start, end);
 }
 
+export function focusedDraftField() {
+  return document.activeElement?.closest<ComposerFieldElement | HTMLInputElement>(
+    "[data-rc-field], [data-rc-answer]",
+  );
+}
+
 /** The composer's field on screen, the desktop's or the phone layout's. */
 export function composerField(): ComposerFieldElement | null {
   return (
