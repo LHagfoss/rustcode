@@ -4,6 +4,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { PermissionRequest } from "../acp/types";
 import { ApprovalNotice, ApprovalRow, ChildRequestCard } from "./AttentionCards";
 
+import type { Row } from "./Transcript";
+import { insertRequests, insertThreadStatus, TranscriptRequest } from "./transcriptRequests";
+
 const install: PermissionRequest = {
   rpcId: 1,
   sessionId: "s1",
@@ -61,8 +64,68 @@ function render(node: React.ReactElement): string {
   return renderToStaticMarkup(<Tooltip.Provider>{node}</Tooltip.Provider>);
 }
 
+describe("inline chat events", () => {
+  test("an async question keeps its place as work arrives and a restored follow-up remains reachable", () => {
+    const request: PermissionRequest = {
+      ...install,
+      asyncFollowUp: true,
+      at: 12,
+      question: { header: "Export", text: "Which format?", multiple: false, descriptions: [] },
+    };
+    const rows: Row[] = [
+      { key: "early", item: { kind: "assistant", id: "a", text: "Checking", at: 11 } },
+      {
+        key: "late",
+        item: { kind: "thought", id: "t", startedAt: 13, text: "Reading", done: false, summary: false },
+      },
+    ];
+    insertRequests(rows, { permissions: [], followUpQuestion: request });
+    expect(rows.map((row) => row.key)).toEqual(["early", "request-1", "late"]);
+    expect(rows[1]?.approval).toBe(request);
+  });
+  test("a batch has one actionable request and shortcuts only when it is on screen", () => {
+    const rows: Row[] = [
+      {
+        key: "tool",
+        item: { kind: "tool", title: "bash", id: install.toolCallId, status: "in_progress", diffs: [] },
+      },
+      { key: "progress" },
+    ];
+    insertRequests(rows, { permissions: [install, edit] });
+    expect(rows.map((r) => r.key)).toEqual(["tool", "request-1", "progress", `request-${edit.rpcId}`]);
+    const renderBatch = (visible: boolean) =>
+      rows
+        .map((row) =>
+          row.approval
+            ? render(
+                <TranscriptRequest
+                  request={row.approval}
+                  project=""
+                  pending={2}
+                  number={row.approvalNumber}
+                  first={row.approval === install}
+                  detailed={false}
+                  keys={visible}
+                />,
+              )
+            : "",
+        )
+        .join("");
+    expect(count(renderBatch(true), ">Allow once ")).toBe(1);
+    expect(renderBatch(true)).toContain("⏎");
+    expect(renderBatch(false)).not.toContain("⏎");
+    expect(renderBatch(false)).toContain("LoginForm.tsx");
+  });
+  test("the live delegate panel follows the launch before later progress", () => {
+    const rows: Row[] = [{ key: "launch", threads: [{ id: "start", target: "docs" }] }, { key: "progress" }];
+    insertThreadStatus(rows);
+    expect(rows[1]?.linked?.shownTargets.size).toBe(0);
+    expect(rows.slice(0, 3).map((r) => r.key)).toEqual(["launch", "linked", "progress"]);
+  });
+});
+
 describe("the approval rows of a batch", () => {
-  test("answer nothing themselves, so the bar over the composer is the only Allow", () => {
+  test("leave actions to the first pending request", () => {
     for (const [request, number] of [
       [install, 1],
       [edit, 2],
@@ -99,7 +162,7 @@ describe("the approval rows of a batch", () => {
     expect(render(<ApprovalRow request={edit} detailed />)).toContain("disabled");
   });
 
-  test("composer review exposes the command and distinguishes one-time from standing access", () => {
+  test("inline review exposes the command and distinguishes one-time from standing access", () => {
     const html = render(<ApprovalNotice embedded request={install} pending={2} />);
     expect(html).toContain("Permission required");
     expect(html).toContain("Run rm -rf node_modules &amp;&amp; bun install");

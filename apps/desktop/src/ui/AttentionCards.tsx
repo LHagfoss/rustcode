@@ -1,12 +1,3 @@
-// What the thread is waiting on: an approval is one line in the transcript (ApprovalRow), reviewed
-// and answered in the composer (ApprovalNotice) that owns the buttons and
-// the keys (when no text field has focus): 1–9 pick an option in the engine's order reject → hour → always → allow once, and ⏎ approves
-// while esc declines. The line has no answers, so a batch never shows a second Approve beside it. An
-// answered approval settles into one line where the bar was (ResolvedApprovalBar), so the answer
-// has a visible result instead of the card vanishing. A question keeps its form in the bar, because
-// the answer is a choice, and leaves a row once answered (Rows.tsx QuestionRow). A request from a
-// thread below this one (ChildRequestCard) uses the same cards, under a header naming it.
-
 import { DropdownMenu } from "radix-ui";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Json } from "../acp/jsonrpc";
@@ -364,11 +355,6 @@ function ApprovalDetail({ request, risk }: { request: PermissionRequest; risk: R
   );
 }
 
-/**
- * An approval as one line in the transcript, at the call it is about. The composer is
- * where it is reviewed and answered; a press here opens the same detail, so any request of a batch
- * can be read before Allow all.
- */
 export function ApprovalRow({
   request,
   pending = 1,
@@ -458,10 +444,6 @@ export function ApprovalRow({
   );
 }
 
-/**
- * The bar over the composer: one slim line naming the approval that waits, with its answers. It is
- * also the keyboard target (1–9, ⏎, esc), so it can be answered from anywhere in the thread.
- */
 export function ApprovalNotice({
   embedded = false,
   request,
@@ -517,7 +499,7 @@ export function ApprovalNotice({
       <section
         aria-label="Approval needed"
         data-permission-review=""
-        className="mx-4 flex min-w-0 flex-col gap-2 border-b border-border pt-3 pb-3 rc-in"
+        className="flex min-w-0 flex-col gap-2 rounded-block border border-border bg-surface p-3 rc-in"
       >
         <div className="flex flex-wrap items-center gap-2">
           <ShieldAlert size={16} className={tone.icon} aria-hidden />
@@ -840,7 +822,7 @@ export function QuestionCard({
       className={cx(
         embedded
           ? "flex flex-col gap-3 pt-2 pb-1 outline-none rc-in"
-          : "rc-composer-card flex max-h-[55dvh] flex-col gap-3 overflow-y-auto! px-5 py-4 outline-none rc-in",
+          : "flex max-h-[55dvh] flex-col gap-3 overflow-y-auto rounded-block border border-border bg-surface p-4 outline-none rc-in",
         dropping && "outline-2 outline-accent/60 outline-dashed -outline-offset-4",
       )}
       onDragOver={(e) => {
@@ -863,10 +845,8 @@ export function QuestionCard({
           {from ? `From ${from}: ` : ""}
           {q.header || "RustCode has a question"}
         </h2>
-        {!embedded && (
-          <span className="shrink-0 text-caption text-fg-muted">
-            {request.asyncFollowUp ? "Answer anytime" : "Waiting for you"}
-          </span>
+        {!embedded && request.asyncFollowUp && (
+          <span className="shrink-0 text-caption text-fg-muted">Answer anytime</span>
         )}
         {progress && <span className="shrink-0 text-caption text-fg-muted tabular">{progress}</span>}
       </div>

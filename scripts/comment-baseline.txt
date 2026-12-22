@@ -458,7 +458,7 @@
 13 apps/desktop/src/ui/AgentStack.tsx
 26 apps/desktop/src/ui/AgentViews.tsx
 7 apps/desktop/src/ui/Attachments.tsx
-18 apps/desktop/src/ui/AttentionCards.tsx
+10 apps/desktop/src/ui/AttentionCards.tsx
 5 apps/desktop/src/ui/Branches.tsx
 20 apps/desktop/src/ui/Capabilities.tsx
 2 apps/desktop/src/ui/Catalog.tsx
@@ -466,7 +466,7 @@
 20 apps/desktop/src/ui/ChangesPanel.tsx
 5 apps/desktop/src/ui/ChatBackgroundGroup.tsx
 5 apps/desktop/src/ui/ChatLight.tsx
-85 apps/desktop/src/ui/ChatView.tsx
+79 apps/desktop/src/ui/ChatView.tsx
 11 apps/desktop/src/ui/CommandPalette.tsx
 5 apps/desktop/src/ui/Compare.tsx
 147 apps/desktop/src/ui/Composer.tsx
@@ -475,7 +475,7 @@
 1 apps/desktop/src/ui/ComputerUseGroup.tsx
 9 apps/desktop/src/ui/ConnectRequests.tsx
 6 apps/desktop/src/ui/DelegatePresets.tsx
-6 apps/desktop/src/ui/DelegateStatus.tsx
+3 apps/desktop/src/ui/DelegateStatus.tsx
 17 apps/desktop/src/ui/DelegateTree.tsx
 8 apps/desktop/src/ui/DiagnosticsPage.tsx
 16 apps/desktop/src/ui/Dictation.tsx
@@ -497,7 +497,7 @@
 6 apps/desktop/src/ui/LimitFallback.tsx
 5 apps/desktop/src/ui/LinkChip.test.ts
 22 apps/desktop/src/ui/LinkChip.tsx
-11 apps/desktop/src/ui/Links.tsx
+5 apps/desktop/src/ui/Links.tsx
 12 apps/desktop/src/ui/LiveBackdrop.tsx
 6 apps/desktop/src/ui/LiveBackgroundGroup.tsx
 2 apps/desktop/src/ui/LoopBadge.tsx
@@ -533,7 +533,6 @@
 4 apps/desktop/src/ui/Recover.tsx
 16 apps/desktop/src/ui/RemoteAccessPage.tsx
 3 apps/desktop/src/ui/RemoteConnect.tsx
-5 apps/desktop/src/ui/ReportPanel.tsx
 2 apps/desktop/src/ui/RestartToApply.tsx
 21 apps/desktop/src/ui/Review.tsx
 12 apps/desktop/src/ui/RightPanel.test.ts
@@ -569,7 +568,7 @@
 6 apps/desktop/src/ui/Titlebar.tsx
 27 apps/desktop/src/ui/Toaster.tsx
 7 apps/desktop/src/ui/Transcript.test.ts
-103 apps/desktop/src/ui/Transcript.tsx
+87 apps/desktop/src/ui/Transcript.tsx
 9 apps/desktop/src/ui/TurnChanges.tsx
 27 apps/desktop/src/ui/TurnTrace.tsx
 4 apps/desktop/src/ui/Updates.tsx

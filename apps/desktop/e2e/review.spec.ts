@@ -59,7 +59,7 @@ test("shows compact Thread info beside the chat and docks from the header toggle
 test("reviews a pending request in full from the approval row alone", async ({ page }) => {
   const log = chat(page).getByRole("log");
   await expect(log.getByText("Run rm -rf node_modules && bun install")).toBeVisible();
-  await expect(log.getByText("deletes a tree")).toHaveCount(0);
+  await expect(log.getByText("deletes a tree")).toBeVisible();
 
   const bar = chat(page).getByRole("region", { name: "Approval needed" });
   await bar.getByRole("button", { name: /Run rm -rf node_modules/ }).click();

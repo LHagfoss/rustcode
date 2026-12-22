@@ -1,9 +1,3 @@
-// A report command's answer (`/status`, `/stats`, `/context`…) in a compact
-// panel over the composer, not in the transcript: its title, then label/value
-// rows when the text has them (state/report.ts), else Markdown. Long output
-// scrolls inside. Escape and a click outside close it, after any popover or
-// menu over it, and never stop the running turn.
-
 import { useEffect, useMemo, useRef } from "react";
 import { isImeEvent } from "../lib/ime";
 import { readReport } from "../state/report";

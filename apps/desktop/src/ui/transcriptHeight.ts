@@ -27,7 +27,8 @@ const SHOW_FULL_PILL = 30;
 export function estimatedRowHeight(row: Row | undefined, hidden = false): number {
   if (hidden) return 0;
   if (!row) return 24;
-  if (row.approval) return 28;
+  if (row.linked || row.settled) return 0;
+  if (row.approval) return row.approval.question ? 240 : 88;
   if (row.childRequest) return row.childRequest.request.question ? 240 : 52;
   if (row.fold?.stopped || (row.fold?.answered && !row.fold.failedTurn)) return 28;
   if (row.fold || row.group) return 26;
@@ -116,7 +117,7 @@ export function turnFoldHasRule(rows: readonly Row[], index: number): boolean {
 }
 
 export function rowGap(rows: readonly Row[], index: number): number {
-  if (index <= 0) return 0;
+  if (index <= 0 || rows[index]?.linked || rows[index]?.settled) return 0;
   if (isWakeRow(rows[index]) && isWakeRow(rows[index - 1])) return FLOW_GAP;
   const item = rows[index]?.item;
   const prev = rows[index - 1]?.item;

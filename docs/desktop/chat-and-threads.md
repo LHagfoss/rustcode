@@ -33,7 +33,7 @@ Part of [docs/desktop.md](../desktop.md).
   reply (`runCommandAction`). `/fork` leaves you in the thread, as the
   engine does, and a toast offers *Open* on the fork. A report command
   (`_meta.rustcode.report`: `/status`, `/stats`, `/context`…) answers in
-  a panel over the composer instead of the transcript (`ReportPanel`): its
+  a dismissible transcript row (`ReportPanel`). Its
   bold first line is the title, `Label: value` lines (with `###` or bold
   headings) become rows, anything else stays Markdown
   (`state/report.ts`). It scrolls past 360px, has Copy and Close, and
@@ -100,20 +100,18 @@ Part of [docs/desktop.md](../desktop.md).
   so its calls only come from an older session or another harness. While one
   works the row says the step it is on; once done, how many steps and how
   long. A subagent sent to the background keeps its row running until the
-  turn ends. While it works it reads in the strip above the composer; once
-  it settles its row is the transcript's, so there is one delegation surface,
-  never a pill of its own over the composer. The threads this one delegated to
-  are not in that strip: they are one collapsed line above it (harness icons,
-  a count, what needs you in its own tint) that opens to a bounded, scrolling
-  list with Open and Stop per delegate (`ui/DelegateStatus.tsx`).
+  turn ends. A thread launch stays in the conversation with its live status.
+  Open the thread from its title or stop a running delegate from its row.
+  Other active delegates share an expandable list at the corresponding
+  launch, with Open and Stop for each thread (`ui/DelegateStatus.tsx`).
+  Standalone threads open from their launch and do not report back.
 - **Workflow runs** (`docs/workflows.md`, issue 3394). A run an agent starts with
-  `run_workflow` shows in three places that read one record. **The card** sits
+  `run_workflow` stays in the transcript. **The card** sits
   under the `run_workflow` call's row in the chat (`ui/WorkflowRuns.tsx`): its
   name, status, elapsed time, the phases as steps (`review 2/3 · 1 failed`),
   the workers done, running and failed, the last log line or why it ended, and
-  Stop while it goes. **The status row** is the first line of the delegate
-  panel above the composer while a run goes, always shown (the delegates stay
-  folded under it): one line, `review-pipeline · verify · 2 of 5 workers done ·
+  Stop while it goes. **The status row** appears in the transcript when
+  the launch card is missing. It shows `review-pipeline · verify · 2 of 5 workers done ·
   2m 19s`, with its own Stop, and it opens to the phases and every worker. The
   panel is one place for what a thread has going; there is no second strip.
   **The run panel** is that opened list, in the card and in the row: each
@@ -210,18 +208,15 @@ Part of [docs/desktop.md](../desktop.md).
   those fixes, with no network, on a server error, a timeout, a conflict or a
   rate limit). A bad request with room left offers neither, since it fails
   the same way again.
-- **Approvals** are one card over the composer: what the agent wants, its
-  risk (*Read-only*, *Risky*, *Changes files* or *Destructive*, from the tool
-  and its input; anything unknown is risky), then *Decline* and *Approve*
-  (prominent, once). *Grant* says how long an approval lasts: *1 hour* or
-  *Always allow*, the engine's other answers and, when a turn waits on
-  several, *Allow all N waiting*. A *Destructive* call — a tree deletion, a
-  forced push, sudo, a write outside the folder — gets neither grant, in the
-  card, the bar or the inbox: only Allow once and Decline. A press on the
-  card shows everything the request would do (command, folder, paths, the whole
-  diff and the warning), and the transcript keeps one short line for it, which
-  opens the same detail. An answered card settles into one line (`Allowed edit src/app.ts ·
-  once`) for a moment.
+- **Questions and approvals** appear in the transcript. A blocking question
+  keeps the composer draft hidden until answered. An asynchronous question
+  remains available while new work appears below it. Press *Needs you* to
+  jump to an offscreen request, then *Latest* to return to the live turn.
+  The first approval shows the action, its risk, *Deny* and *Allow once*.
+  Press the command to inspect its folder, paths and diff. Later requests
+  can be inspected before they become actionable. *More* offers available
+  grants and batch actions. Destructive calls allow only a one-time decision.
+  After a decision the card briefly shows what was allowed or declined.
   Plan mode's "ready to code?" (a `switch_mode` call carrying the plan, as
   Claude Code's ExitPlanMode sends it) is not a tool to allow: the row reads
   *Plan ready* with the plan's title and its Markdown rendered (folded past
@@ -447,8 +442,8 @@ Part of [docs/desktop.md](../desktop.md).
   (`state/topLevel.ts`, `docs/orchestrator.md`). Forks (`/fork`, the fork button under a
   reply) and side chats (the side-chat button beside it) record their parent the
   same way with a `relationship` and nest under it with a glyph
-  (`docs/orchestrator.md`, *Forks and side chats*). Chips above the composer (state, open,
-  stop), a *Working for* banner, sidebar badges. Stopping a thread stops the
+  (`docs/orchestrator.md`, *Forks and side chats*). The transcript shows the thread status,
+  Open and Stop controls, and a *Working for* row in the child. Stopping a thread stops the
   work it gave others, and theirs, in one cascade. A thread whose turn ended
   while the threads it handed work to still run says so instead of looking
   finished: *Waiting on 2 threads* at the foot of the transcript (the titles in
