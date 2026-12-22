@@ -102,7 +102,7 @@ export class MachineTransport implements Transport {
   /** Hub web app: direct proxied ACP socket to `/app/acp?ticket=…&machine=…`. */
   private socket: WebSocket | null = null;
   /** Settles the start waiting on that socket, when a stop or a newer start takes it over. */
-  private settleStart: (() => void) | null = null;
+  private cancelHub: (() => void) | null = null;
   private queue: string[] = [];
   private ready = false;
 
@@ -114,6 +114,7 @@ export class MachineTransport implements Transport {
   ) {}
 
   async start(onEvent: (event: TransportEvent) => void): Promise<void> {
+    this.cancelHub?.();
     this.onEvent = onEvent;
     if (isTauri()) {
       const { Channel, invoke } = await import("@tauri-apps/api/core");
@@ -139,48 +140,59 @@ export class MachineTransport implements Transport {
     onEvent({ type: "open", engine: this.label });
   }
 
-  private async startHub(origin: string, onEvent: (event: TransportEvent) => void): Promise<void> {
-    const { ticket } = await fetchHubTicket(origin);
-    const url = new URL(
-      `/app/acp?ticket=${encodeURIComponent(ticket)}&machine=${encodeURIComponent(this.machineId)}`,
-      origin,
-    );
-    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    await new Promise<void>((resolve) => {
-      this.settleStart?.();
-      const socket = new WebSocket(url);
-      this.socket = socket;
-      this.ready = false;
-      let settled = false;
+  private startHub(origin: string, onEvent: (event: TransportEvent) => void): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const controller = new AbortController();
+      const { signal } = controller;
+      const timer = setTimeout(() => close(`Connecting to ${this.label} timed out.`), 15_000);
       const finish = () => {
-        if (settled) return;
-        settled = true;
-        if (this.settleStart === finish) this.settleStart = null;
+        clearTimeout(timer);
         resolve();
       };
-      this.settleStart = finish;
-      socket.onmessage = (message) => {
-        if (this.socket !== socket) return;
-        const line = String(message.data);
-        if (!this.ready) {
-          this.ready = true;
-          onEvent({ type: "open", engine: this.label });
-          for (const queued of this.queue.splice(0)) socket.send(queued);
-          finish();
-          if (line.includes('"acp_opened"')) return;
-        }
-        onEvent({ type: "line", line });
-      };
-      socket.onclose = (event) => {
-        if (this.socket !== socket) return;
+      const close = (reason: string, cancelled = false) => {
+        if (signal.aborted) return;
+        this.cancelHub = null;
+        const socket = this.socket;
         this.socket = null;
         this.ready = false;
-        const why = event.reason || `The connection to ${this.label} closed.`;
-        for (const queued of this.queue.splice(0)) this.dropped(queued, why);
-        onEvent({ type: "closed", reason: why === "signed out" ? "This browser was signed out." : why });
         finish();
-        if (event.reason === "signed out") globalThis.location?.assign("/login");
+        controller.abort();
+        socket?.close();
+        for (const queued of this.queue.splice(0)) this.dropped(queued, reason);
+        if (!cancelled) onEvent({ type: "closed", reason });
       };
+      this.cancelHub = () => close("Connection cancelled.", true);
+      const connect = async () => {
+        const { ticket } = await fetchHubTicket(origin, signal);
+        if (signal.aborted) return;
+        const url = new URL(
+          `/app/acp?ticket=${encodeURIComponent(ticket)}&machine=${encodeURIComponent(this.machineId)}`,
+          origin,
+        );
+        url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+        const socket = new WebSocket(url);
+        this.socket = socket;
+        socket.onmessage = (message) => {
+          if (signal.aborted) return;
+          const line = String(message.data);
+          if (!this.ready) {
+            this.ready = true;
+            finish();
+            onEvent({ type: "open", engine: this.label });
+            if (signal.aborted) return;
+            for (const queued of this.queue.splice(0)) socket.send(queued);
+            if (line.includes('"acp_opened"')) return;
+          }
+          onEvent({ type: "line", line });
+        };
+        socket.onclose = (event) => {
+          if (signal.aborted) return;
+          const why = event.reason || `The connection to ${this.label} closed.`;
+          close(why === "signed out" ? "This browser was signed out." : why);
+          if (event.reason === "signed out") globalThis.location?.assign("/login");
+        };
+      };
+      void connect().catch((error) => close(String(error)));
     });
   }
 
@@ -213,18 +225,13 @@ export class MachineTransport implements Transport {
 
   async restart(): Promise<void> {
     const onEvent = this.onEvent;
-    await this.stop();
+    if (isTauri() || activeTransport()?.name !== "hub") await this.stop();
     if (onEvent) await this.start(onEvent);
   }
 
   async stop(): Promise<void> {
     this.mock = null;
-    this.settleStart?.();
-    const socket = this.socket;
-    this.socket = null;
-    this.ready = false;
-    this.queue = [];
-    socket?.close();
+    this.cancelHub?.();
     if (!isTauri()) return;
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("machine_detach", { id: this.machineId });
@@ -314,8 +321,12 @@ export function hubSession(): string | null {
 }
 
 /** Trade the hub's session cookie for a single-use ACP socket ticket. */
-async function fetchHubTicket(origin: string): Promise<{ ticket: string; session?: string }> {
-  const answer = await fetch(`${origin}/app/ticket`, { method: "POST", credentials: "same-origin" });
+async function fetchHubTicket(
+  origin: string,
+  signal?: AbortSignal,
+): Promise<{ ticket: string; session?: string }> {
+  const answer = await fetch(`${origin}/app/ticket`, { method: "POST", credentials: "same-origin", signal });
+  signal?.throwIfAborted();
   if (answer.status === 401) {
     globalThis.location?.assign("/login");
     throw new Error("Sign in with your passkey to use RustCode here.");

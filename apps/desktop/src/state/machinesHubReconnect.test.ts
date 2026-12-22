@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { HubTransport } from "../acp/transport";
 import { setShellTransport } from "../lib/shell";
-import { type Machine, refreshMachines, resetMachinesForTests, useMachines } from "./machines";
+import { type Machine, refreshMachines, resetMachinesForTests, retryMachines, useMachines } from "./machines";
 import { resetForTests } from "./store";
 
 const STUDIO = "gw-8e1f4b7a5c2d4e6f";
@@ -111,5 +111,35 @@ describe("a hub member's dropped socket", () => {
     sockets[1]?.opens();
     await turns(8);
     expect(useMachines.getState().machines[0]?.state).toBe("connected");
+  });
+
+  test("a failed ticket retries independently and repeated wakes share one dial", async () => {
+    resetMachinesForTests();
+    sockets.length = 0;
+    let tickets = 0;
+    globalThis.fetch = (async (input: string) => {
+      if (input.endsWith("/app/machines")) {
+        return Response.json([machine(STUDIO, "Studio"), machine("other", "Other")]);
+      }
+      tickets++;
+      return tickets === 2 || tickets > 3
+        ? Response.json({ ticket: "ok" })
+        : new Response("", { status: 503 });
+    }) as unknown as typeof fetch;
+    try {
+      await refreshMachines();
+      await turns(12);
+      expect(tickets).toBe(3);
+      expect(sockets[0]?.url.searchParams.get("machine")).toBe("other");
+      sockets[0]?.opens();
+      await Promise.all([retryMachines(), retryMachines()]);
+      await turns(12);
+      await retryMachines();
+      expect(tickets).toBe(4);
+      expect(sockets[1]?.url.searchParams.get("machine")).toBe(STUDIO);
+      sockets[1]?.opens();
+    } finally {
+      globalThis.fetch = hubFetch as typeof fetch;
+    }
   });
 });
