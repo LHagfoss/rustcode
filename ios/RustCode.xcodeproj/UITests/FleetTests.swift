@@ -1,0 +1,69 @@
+import XCTest
+
+final class FleetTests: XCTestCase {
+    @MainActor
+    func testApprovalStaysOnItsMachine() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+
+        let mac = app.buttons["MacBook-demo-backoff"]
+        let studio = app.buttons["Studio-demo-backoff"]
+        XCTAssertTrue(mac.waitForExistence(timeout: 20))
+        XCTAssertTrue(studio.waitForExistence(timeout: 10))
+        XCTAssertTrue(mac.label.contains("Approval"))
+        XCTAssertTrue(studio.label.contains("Approval"))
+        capture("Demo Inbox")
+
+        mac.tap()
+        XCTAssertTrue(app.navigationBars["MacBook"].waitForExistence(timeout: 10))
+        let review = app.buttons["Review Approval"]
+        XCTAssertTrue(review.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["code-block"].waitForExistence(timeout: 10))
+        capture("Demo Thread")
+        review.tap()
+        let approve = app.buttons["Approve"]
+        XCTAssertTrue(approve.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        approve.tap()
+        XCTAssertTrue(app.buttons["send-reply"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(studio.waitForExistence(timeout: 10))
+        studio.tap()
+        XCTAssertTrue(app.navigationBars["Studio"].waitForExistence(timeout: 10))
+        XCTAssertTrue(review.waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testEmptyDemoCanAddAndForget() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-empty"]
+        app.launch()
+        let machines = app.buttons["manage-machines"]
+        XCTAssertTrue(machines.waitForExistence(timeout: 20))
+        machines.tap()
+        let addLab = app.buttons["Add Lab"]
+        XCTAssertTrue(addLab.waitForExistence(timeout: 10))
+        addLab.tap()
+        let forget = app.buttons["Forget"]
+        XCTAssertTrue(forget.waitForExistence(timeout: 10))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Lab-demo-backoff"].waitForExistence(timeout: 10))
+        machines.tap()
+        XCTAssertTrue(forget.waitForExistence(timeout: 10))
+        forget.tap()
+        let confirm = app.alerts.buttons["Forget"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        confirm.tap()
+        XCTAssertTrue(addLab.waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    private func capture(_ name: String) {
+        let image = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
+        image.name = name + ".png"
+        image.lifetime = .keepAlways
+        add(image)
+    }
+}

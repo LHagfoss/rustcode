@@ -1,21 +1,59 @@
-# Swift remote package
+# RustCode for iPhone and iPad
 
-RustCodeRemote is a development baseline for a future SwiftUI iPhone client.
-It restores the Swift package from `75f660ffd9cb6695eec8a0b21d84626ead60c14a`
-with updated v1 wire models and contract tests. There is no app target,
-signing configuration or release workflow here.
+Open RustCode.xcodeproj in Xcode 26 and choose iOS 18 or newer.
 
-**Never use production credentials, pairing codes or QR payloads with the
-legacy unprotected WebSocket connection.** It can send pairing secrets and
-bearer tokens in cleartext. Use demo data and scripted transports for development.
+## Connect a machine
 
-The store and live client assume one host and one active connection. The codec
-can read new handshake fields, but the client does not implement sealed
-transport, key authentication, token rotation or relay selection. It cannot
-use a rotating pairing grant. New saved-thread notifications and connection
-approval messages are decoded but ignored by the live client. Secure transport,
-multi-machine routing and SwiftUI are separate follow-ups.
+On first launch, tap Add Machine. Scan the secure QR from a trusted RustCode
+gateway, or tap Paste to submit its complete QR text. Keep this secret private.
+The app reads pasted text only on request. Short codes are unsupported.
+See [gateway security](SECURITY.md) for direct connection requirements.
 
+Each machine uses its own LiveRemoteClient and device-only Keychain item.
+The fleet index lives in Application Support/RustCode/machines.json. Open
+Machines to retry or confirm Forget. Forget clears the local pairing and
+drafts for that machine. Drafts stay in memory across reconnection, keyed by
+gateway and thread registration. They do not survive app termination.
+
+## Direct connections
+
+The foreground app monitors path changes. Wi-Fi and wired Ethernet prefer
+LAN addresses. Cellular prefers a saved overlay route. A satisfied path
+also retries disconnected machines eligible for retry. A change of network
+does not pair a new host. See [route handoff](RustCodeRemote/README.md).
+
+The gateway uses sealed messages over a WebSocket. Following [Apple’s ATS
+guidance](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsallowslocalnetworking),
+Info.plist declares local networking for local names and limits IP exceptions
+to private LAN, link-local and shared overlay ranges. There is no global ATS
+bypass. Use a direct address in these ranges if a qualified peer hostname
+is blocked. Allow Local Network access when prompted.
+
+## Offline demo
+
+Enable `-demo` in the scheme’s Run arguments for an isolated simulator demo.
+Add `-empty` alongside it to start with no demo machines. Neither demo mode
+opens the production index, uses Keychain credentials or contacts a gateway.
+
+The demo starts with Studio and MacBook. Search across machines or filter
+by name. Open “Page the session store” to answer a question, “Add reconnect
+backoff” to review a simulated command, or “Draft release notes” to reply.
+Both machines deliberately share thread IDs. Actions use the gateway and
+session registration together. Backgrounding pauses the fleet.
+
+Open Machines to retry a failed connection, remove a machine or add Lab.
+The simulator uses the Add buttons. The optional camera scanner accepts
+only QR text `Studio`, `MacBook` or `Lab`. Each machine has a separate
+DemoRemoteClient and in-memory credentials. A temporary fleet index contains
+only demo IDs and UUIDs. Relaunching starts fresh.
+
+## Verification
+
+The RustCode scheme tests approval isolation and adding and forgetting a
+demo machine. The macOS simulator job exports inbox and thread screenshots
+in `ios-demo`. Build, boot and test steps have separate time limits. On
+failure, `ios-diagnostics` includes available logs, test results and a
+best-effort simulator screenshot. The demo never starts a path monitor.
 From the repository root on macOS 15 or newer with Swift 6, run
 `swift test --package-path ios/RustCodeRemote`. CI runs the same command.
 The contract tests read [v1 schemas and fixtures](../docs/remote-protocol/v1)
