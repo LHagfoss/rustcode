@@ -2,18 +2,22 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type PointerEvent,
+  useCallback,
   useEffect,
   useRef,
   useState,
   type WheelEvent,
 } from "react";
 import {
+  attachAnnotations,
+  editAnnotation,
   navigateBrowserPreview,
   openBrowserPreview,
   pickBrowserElement,
   refreshBrowserPreviewState,
   scalePointerCoords,
   sendBrowserInput,
+  setAnnotating,
   setBrowserAgentPaused,
   setBrowserInspectMode,
   setBrowserPreviewWide,
@@ -29,7 +33,7 @@ import { splitThreadKey } from "../state/threadKeys";
 import { Globe, Monitor, RotateCw, Smartphone } from "./icons";
 import { ArrowLeft, ArrowRight, Expand, Shrink, SquareMousePointer, Tablet } from "./iconsExtra";
 import { useCardOverHeader } from "./PanelToggle";
-import { Callout, cx, Pill, Segments, Spinner, Tooltip } from "./primitives";
+import { Callout, Pill, Segments, Spinner, Tooltip } from "./primitives";
 
 function modifierMask(e: {
   altKey?: boolean;
@@ -65,6 +69,9 @@ export function BrowserPreviewPanel() {
   const [urlDraft, setUrlDraft] = useState(preview?.url ?? "");
   const imgRef = useRef<HTMLImageElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const focusNewNote = useCallback((node: HTMLInputElement | null) => {
+    if (node && document.activeElement === stageRef.current) node.focus();
+  }, []);
   const lastMoveAt = useRef(0);
 
   useEffect(() => {
@@ -105,6 +112,7 @@ export function BrowserPreviewPanel() {
     error: null,
   };
 
+  const draft = preview?.annotations;
   const frameWidth = state.frame?.width ?? state.width;
   const frameHeight = state.frame?.height ?? state.height;
 
@@ -140,7 +148,7 @@ export function BrowserPreviewPanel() {
     stageRef.current?.focus();
     const coords = coordsOf(e);
     if (!coords) return;
-    if (state.inspectMode) {
+    if (draft || state.inspectMode) {
       e.preventDefault();
       void pickBrowserElement(threadId, coords.x, coords.y);
       return;
@@ -157,7 +165,7 @@ export function BrowserPreviewPanel() {
   };
 
   const onPointerUp = (e: PointerEvent<HTMLImageElement>) => {
-    if (state.inspectMode) return;
+    if (draft || state.inspectMode) return;
     const coords = coordsOf(e);
     if (!coords) return;
     sendBrowserInput(threadId, {
@@ -192,7 +200,7 @@ export function BrowserPreviewPanel() {
       void setBrowserInspectMode(threadId, false);
       return;
     }
-    if (state.inspectMode) return;
+    if (draft || state.inspectMode) return;
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       sendBrowserInput(threadId, { kind: "text", text: e.key });
@@ -210,7 +218,7 @@ export function BrowserPreviewPanel() {
   };
 
   const onStageKeyUp = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (state.inspectMode) return;
+    if (draft || state.inspectMode) return;
     sendBrowserInput(threadId, {
       kind: "key",
       type: "keyUp",
@@ -222,7 +230,16 @@ export function BrowserPreviewPanel() {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+    <div
+      className="flex min-h-0 flex-1 flex-col gap-3 p-4"
+      onKeyDownCapture={(e) => {
+        if (e.key === "Escape" && draft && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          e.stopPropagation();
+          setAnnotating(threadId, false);
+        }
+      }}
+    >
       <div className="flex flex-col gap-3">
         <form onSubmit={submitUrl} className="flex items-center gap-1">
           <Tooltip label="Back">
@@ -294,7 +311,7 @@ export function BrowserPreviewPanel() {
               { value: "mobile" as const, label: "Mobile", icon: <Smartphone size={12} /> },
             ]}
           />
-          <span className="hidden font-mono text-caption text-fg-muted tabular @min-[22rem]:inline">
+          <span className="font-mono text-caption text-fg-muted tabular @max-[22rem]:sr-only">
             {frameWidth}×{frameHeight}
           </span>
           <span className="flex-1" />
@@ -316,17 +333,47 @@ export function BrowserPreviewPanel() {
               </Pill>
             </Tooltip>
           )}
-          <Tooltip label="Click an element in the preview to attach its context and screenshot to the composer">
-            <Pill
-              size="sm"
-              prominent={state.inspectMode}
-              disabled={!state.frame || state.picking}
-              onClick={() => void setBrowserInspectMode(threadId, !state.inspectMode)}
-            >
-              {state.picking ? <Spinner size={12} /> : <SquareMousePointer size={12} />}
-              <span>{state.inspectMode ? "Picking…" : "Pick element"}</span>
-            </Pill>
-          </Tooltip>
+          {draft ? (
+            <>
+              <Pill
+                size="sm"
+                prominent
+                disabled={!draft.items.length || state.picking}
+                onClick={() => attachAnnotations(threadId)}
+              >
+                Add to composer{draft.items.length ? ` (${draft.items.length})` : ""}
+              </Pill>
+              <Pill size="sm" onClick={() => setAnnotating(threadId, false)}>
+                Cancel
+              </Pill>
+            </>
+          ) : (
+            <>
+              <Tooltip label="Click an element in the preview to attach its context and screenshot to the composer">
+                <Pill
+                  size="sm"
+                  prominent={state.inspectMode}
+                  disabled={!state.frame || state.picking}
+                  onClick={() => void setBrowserInspectMode(threadId, !state.inspectMode)}
+                >
+                  {state.picking ? <Spinner size={12} /> : <SquareMousePointer size={12} />}
+                  <span>{state.inspectMode ? "Picking…" : "Pick element"}</span>
+                </Pill>
+              </Tooltip>
+              <Tooltip label="Pick multiple elements and add optional notes">
+                <Pill
+                  size="sm"
+                  disabled={!state.frame || state.picking || state.inspectMode}
+                  onClick={() => {
+                    setAnnotating(threadId, true);
+                    stageRef.current?.focus();
+                  }}
+                >
+                  Annotate
+                </Pill>
+              </Tooltip>
+            </>
+          )}
         </div>
         {state.agentPaused && !state.changingControl && (
           <p role="status" className="text-caption text-fg-muted">
@@ -335,6 +382,36 @@ export function BrowserPreviewPanel() {
         )}
       </div>
 
+      {draft && (
+        <div className="flex max-h-64 flex-col gap-2 overflow-auto rounded-lg bg-fill-subtle p-2 text-caption">
+          <p role="status" className="text-fg-muted">
+            {state.picking ? "Picking…" : "Click elements to add notes. Esc cancels all."}
+          </p>
+          {draft.items.map((item, index) => (
+            <div key={item.id} className="flex items-center gap-2">
+              {item.crop && (
+                <img alt="" className="size-10 object-contain" src={`data:image/png;base64,${item.crop}`} />
+              )}
+              <label className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="break-words">
+                  {index + 1}. {item.label}
+                </span>
+                <input
+                  ref={focusNewNote}
+                  className="rounded-md bg-surface px-2 py-1 text-body"
+                  maxLength={240}
+                  placeholder="Optional note"
+                  value={item.note}
+                  onChange={(e) => editAnnotation(threadId, item.id, e.target.value)}
+                />
+              </label>
+              <Pill size="sm" onClick={() => editAnnotation(threadId, item.id, null)}>
+                Remove
+              </Pill>
+            </div>
+          ))}
+        </div>
+      )}
       {state.inspectMode && (
         <div className="rounded-md bg-fill-subtle px-2 py-1.5 text-caption text-fg-muted">
           Click any element in the preview to attach it to the composer. Press Esc to cancel.
@@ -362,10 +439,8 @@ export function BrowserPreviewPanel() {
             onPointerDown={onPointerDown}
             onPointerUp={onPointerUp}
             onWheel={onWheel}
-            className={cx(
-              "max-h-full max-w-full rounded-lg object-contain shadow-1 select-none",
-              state.inspectMode ? "cursor-crosshair" : "cursor-default",
-            )}
+            className="max-h-full max-w-full rounded-lg object-contain shadow-1 select-none"
+            style={{ cursor: draft || state.inspectMode ? "crosshair" : "default" }}
           />
         </div>
       ) : (

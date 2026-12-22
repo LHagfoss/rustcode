@@ -66,6 +66,12 @@ attached as images (#4362).
 A pick mode in the panel uses `Overlay.setInspectMode`; the picked node's selector, role,
 accessible name, bounding box and a cropped screenshot go into the composer as one attachment.
 
+**Pick element** keeps the quick single pick. For several changes, choose **Annotate**,
+click each target and optionally type a note. Review the labels and crops, remove
+individual entries or cancel the set with Escape. **Add to composer** appends the
+numbered labels, notes and available crops to this thread’s attachments. Review
+and send the message as usual. Switching threads keeps drafts separate.
+
 ### 5. Dev-server detection
 
 The engine lists loopback listening ports owned by a thread's process tree (procfs on Linux,

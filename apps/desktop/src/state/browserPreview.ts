@@ -67,6 +67,7 @@ export interface ThreadBrowserPreview {
   height: number;
   agentPaused?: boolean;
   changingControl?: boolean;
+  annotations?: { id: string; items: BrowserAnnotation[] };
   inspectMode: boolean;
   screencastActive: boolean;
   frame: ScreencastFrame | null;
@@ -517,6 +518,52 @@ export function attachPickedElementToComposer(threadId: string, element: PickedE
   }));
 }
 
+interface BrowserAnnotation {
+  id: string;
+  label: string;
+  note: string;
+  crop?: string | null;
+}
+
+export function setAnnotating(threadId: string, active: boolean) {
+  patchThread(threadId, { annotations: active ? { id: localId("draft"), items: [] } : undefined });
+}
+
+export function editAnnotation(threadId: string, id: string, note: string | null) {
+  const draft = currentOf(threadId).annotations;
+  if (!draft) return;
+  const items =
+    note === null
+      ? draft.items.filter((item) => item.id !== id)
+      : draft.items.map((item) => (item.id === id ? { ...item, note } : item));
+  patchThread(threadId, { annotations: { ...draft, items } });
+}
+
+export function attachAnnotations(threadId: string) {
+  const { annotations, picking } = currentOf(threadId);
+  if (!annotations?.items.length || picking) return;
+  const added: Attachment[] = [];
+  for (const [index, item] of annotations.items.entries()) {
+    const name = `${index + 1}. ${item.label}`;
+    added.push({
+      kind: "file",
+      id: item.id,
+      name,
+      text: [name, item.note.trim()].filter(Boolean).join("\n"),
+    });
+    if (item.crop)
+      added.push({
+        kind: "image",
+        id: localId("element-shot"),
+        name: `element-${index + 1}.png`,
+        mimeType: "image/png",
+        data: item.crop,
+      });
+  }
+  setAnnotating(threadId, false);
+  setExtras(threadId, (extras) => ({ ...extras, attachments: [...extras.attachments, ...added] }));
+}
+
 /** Picks the DOM element at `(x, y)` and attaches its sanitized bundle + cropped PNG to the composer. */
 export async function pickBrowserElement(
   threadId: string,
@@ -525,6 +572,8 @@ export async function pickBrowserElement(
 ): Promise<PickedElement | null> {
   const conn = connectionForThread(threadId);
   if (!conn) return null;
+  const { annotations, picking } = currentOf(threadId);
+  if (picking) return null;
   patchThread(threadId, { picking: true, inspectMode: false, error: null });
   try {
     const raw = obj(
@@ -570,6 +619,20 @@ export async function pickBrowserElement(
       title: str(raw.title) ?? "",
       screenshotPng: str(raw.screenshotPng) ?? null,
     };
+    if (annotations) {
+      const draft = currentOf(threadId).annotations;
+      if (draft?.id !== annotations.id) {
+        patchThread(threadId, { picking: false });
+        return null;
+      }
+      const label = formatPickedElementChipLabel({ ...element, selector: "" }).replace(
+        /https?:\/\/[^\s"]+/gi,
+        "[link]",
+      );
+      const item = { id: localId("element"), label, note: "", crop: element.screenshotPng };
+      patchThread(threadId, { picking: false, annotations: { ...draft, items: [...draft.items, item] } });
+      return element;
+    }
     attachPickedElementToComposer(threadId, element);
     patchThread(threadId, { picking: false, inspectMode: false });
     toast(`Attached ${formatPickedElementChipLabel(element)} to composer`, "success");
