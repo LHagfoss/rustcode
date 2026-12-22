@@ -161,6 +161,8 @@ private struct Inbox: View {
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .accessibilityIdentifier("manage-machines")
             .buttonStyle(.plain)

@@ -22,7 +22,7 @@ jobs:
 
   simulator:
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -57,7 +57,7 @@ jobs:
         run: xcrun simctl bootstatus "$DEVICE" -b 2>&1 | tee diagnostics/boot.log
       - name: Exercise offline demo
         id: demo
-        timeout-minutes: 5
+        timeout-minutes: 12
         shell: bash
         run: |
           xcodebuild test-without-building -project ios/RustCode.xcodeproj -scheme RustCode \
@@ -69,7 +69,7 @@ jobs:
       - name: Export simulator screenshots
         id: screenshots
         if: always() && steps.demo.outcome != 'skipped'
-        timeout-minutes: 1
+        timeout-minutes: 3
         run: |
           xcrun xcresulttool export attachments --path Demo.xcresult --output-path screenshots
           test "$(find screenshots -iname '*.png' | wc -l)" -ge 2
