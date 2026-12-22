@@ -71,7 +71,8 @@ sits at the foot of the sidebar: it installs in place where the app can
 progress bar (`Downloading · 39% of 58.2 MB`, then Verifying and Installing)
 fed by the `update_install` command's progress channel. The first launch of a
 new version shows *What's New* above the sidebar footer until opened or dismissed.
-**View changes** opens the full notes in a right-hand panel. The app decides from the
+The preview shows the first note and, for multiple changes, a total.
+Clicking it opens the full notes in a right-hand panel. The app decides from the
 app's own version (`getVersion`, no network) against the version seen last
 launch and the `rustcode.updatedFrom` marker an in-app install writes, so it
 shows even offline or after a failed check; the notes are that version's

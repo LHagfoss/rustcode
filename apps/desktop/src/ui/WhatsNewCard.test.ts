@@ -1,11 +1,17 @@
 import { expect, test } from "bun:test";
 import { changeSummary } from "./WhatsNewCard";
 
-test("previews the first note and counts remaining changes across categories", () => {
-  expect(changeSummary("## New\n- One\n- Two\n\n## Faster\n- Three\n- Four\n- Five")).toBe(
-    "One and 4 more changes.",
-  );
-  expect(changeSummary("- One.\n- Two")).toBe("One and 1 more change.");
-  expect(changeSummary("- **One** (#123)")).toBe("One");
-  expect(changeSummary(null)).toBe("See what changed in this update.");
+test("keeps the first note separate from the total across categories", () => {
+  const first = "Thread launches now share a compact row with a floating thread picker.";
+  expect(
+    changeSummary(
+      `## New\n- ${first} Repeated checks stay under Worked.\n- Two\n\n## Faster\n- Three\n- Four\n- Five`,
+    ),
+  ).toEqual({
+    preview: first,
+    count: 5,
+  });
+  expect(changeSummary("- One.\n- Two")).toEqual({ preview: "One.", count: 2 });
+  expect(changeSummary("- **One** (#123)")).toEqual({ preview: "One", count: 1 });
+  expect(changeSummary(null)).toEqual({ preview: "See what changed in this update.", count: 0 });
 });
