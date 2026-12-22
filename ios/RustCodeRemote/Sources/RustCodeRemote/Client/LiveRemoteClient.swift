@@ -46,6 +46,23 @@ public actor LiveRemoteClient: RemoteClient {
     private var sealed: GatewaySession?
     private var pending: (any RemoteTransport)?
     private var attempt = 0
+    private(set) var activeAddress: HostAddress?
+
+    func alternateClient() -> LiveRemoteClient {
+        LiveRemoteClient(protected: protected, codec: codec, requestTimeout: requestTimeout,
+                         sessionStartTimeout: sessionStartTimeout, transport: makeTransport,
+                         installID: installID)
+    }
+
+    func cursor(for ref: SessionRef, sequence: UInt64) -> ResumeCursor? {
+        replayOrigins[ref].map { ResumeCursor(origin: $0, lastSequence: sequence, snapshotID: replaySnapshotIDs[ref]) }
+    }
+
+    func resume(_ ref: SessionRef, cursor: ResumeCursor) async throws -> SessionAttachment {
+        replayOrigins[ref] = cursor.origin
+        replaySnapshotIDs[ref] = cursor.snapshotID
+        return try await attach(ref, resumeAfter: cursor.lastSequence)
+    }
 
     public init(
         codec: any RemoteCodec = WireCodec(),
@@ -376,6 +393,7 @@ public actor LiveRemoteClient: RemoteClient {
                 try Task.checkCancellation()
                 guard ticket == attempt else { throw RemoteError.connectionClosed }
                 if let (session, names) = active {
+                    activeAddress = address
                     sealed = session
                     startReceiving(socket, names: names)
                 } else {
@@ -399,6 +417,7 @@ public actor LiveRemoteClient: RemoteClient {
         } catch {
             throw Self.remoteError(from: error)
         }
+        activeAddress = address
         startReceiving(transport, names: false)
     }
 
@@ -590,6 +609,7 @@ public actor LiveRemoteClient: RemoteClient {
 
     private func teardown(with error: RemoteError) async {
         guard let transport else { return }
+        activeAddress = nil
         self.transport = nil
         sealed = nil
         generation += 1

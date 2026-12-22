@@ -1,11 +1,88 @@
 import Foundation
 import Observation
+import Synchronization
 import Testing
 @testable import RustCodeRemote
 
 @MainActor
 struct RemoteFleetTests {
     private let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    @Test(arguments: ["promote", "identity", "disconnect", "suspend", "remove", "supersede"])
+    func directRouteHandoff(_ scenario: String) async throws {
+        defer { try? FileManager.default.removeItem(at: url) }
+        let vault = Vault()
+        let account = UUID()
+        var grant = makeCredential()
+        let alternate = HostAddress(host: "100.90.1.2", port: 7878)
+        grant.alternates = [alternate]
+        try vault.slot(account).save(grant)
+        try JSONEncoder().encode(["gateway": account]).write(to: url)
+        let (events, signal) = AsyncStream.makeStream(of: String.self)
+        var iterator = events.makeAsyncIterator()
+        let original = ScriptedTransport { frame in
+            if frame.hasSuffix("|submit") || frame.hasSuffix("|approve") { signal.yield(frame) }
+            return scriptedResponder(["authenticate": ["authenticated"], "subscribe": ["sessions|1"],
+                                      "attach": ["attached"]])(frame)
+        }
+        let alternateSocket = ScriptedTransport { frame in
+            if frame.contains("|attach") { signal.yield(frame) }
+            return scriptedResponder(["authenticate": [scenario == "identity" ? "authenticated|foreign" : "authenticated"],
+                                      "subscribe": ["sessions|1"], "status": ["receipt|applied"]])(frame)
+        }
+        let sockets = Mutex([original, alternateSocket])
+        let client = LiveRemoteClient(codec: LineCodec()) { sockets.withLock { $0.removeFirst() } }
+        let fleet = try RemoteFleet(indexURL: url, credentials: vault.slot) { client }
+        let store = try #require(fleet.store(for: "gateway"))
+        await until { fleet.threads.count == 1 }
+        store.select("s1")
+        await until { store.attached?.sequence == 10 }
+        fleet.networkPathChanged(prefersLAN: false)
+        let probe = try #require(store.probe)
+        if scenario != "identity" {
+            let frame = await iterator.next()
+            let request = try #require(frame)
+            #expect(request.hasSuffix("|attach:gw-1/inst-1@10"))
+            #expect(await original.isClosed == false)
+            switch scenario {
+            case "disconnect":
+                await client.disconnect()
+                await alternateSocket.push("reply|\(request.prefix { $0 != "|" })|resumed")
+            case "suspend": fleet.suspend()
+            case "remove": try fleet.remove("gateway")
+            case "supersede": fleet.networkPathChanged(prefersLAN: true)
+            default:
+                let prompt = Task { await store.send("hello") }
+                _ = await iterator.next()
+                let approval = Task { await store.resolve(.init(batchID: "batch", items: []), decision: .approve) }
+                _ = await iterator.next()
+                let id = request.prefix { $0 != "|" }
+                await alternateSocket.push("reply|\(id)|resumed")
+                _ = await prompt.value
+                _ = await approval.value
+            }
+        }
+        await probe.value
+        if scenario == "promote" {
+            await until { store.receipts.requests.isEmpty }
+            #expect(await original.isClosed)
+            #expect(store.host?.address == alternate)
+            fleet.networkPathChanged(prefersLAN: true)
+            #expect(store.probe == nil)
+            await alternateSocket.push("update|s1|11|hello")
+            await until { store.attached?.sequence == 11 }
+            let sent = await alternateSocket.sent
+            #expect(sent.filter { $0.contains("|status:") }.count == 2)
+            #expect(!sent.contains { $0.hasSuffix("|submit") || $0.hasSuffix("|approve") })
+        } else {
+            #expect(await alternateSocket.isClosed)
+            #expect(store.host?.address == grant.host.address)
+            if scenario == "identity" || scenario == "supersede" {
+                await original.push("update|s1|11|live")
+                await until { store.attached?.sequence == 11 }
+            }
+        }
+        await store.suspend()
+    }
 
     private func signedCredential() -> StoredCredential {
         var grant = makeCredential(token: "")
