@@ -991,11 +991,22 @@ export const CASES: Case[] = [
     },
   },
   {
-    id: "new-thread-is-standalone",
-    source: "MCP instructions › start_thread with standalone: true",
-    prompt: "Start a new thread to update the README badges.",
+    id: "remote-thread-asks-for-model",
+    source: "Issue 5547",
+    nativeSubagent: true,
+    prompt: "Start a thread in the RustCode project on LagosVPS to full send the README fix. It will handle the rest.",
     checks: {
-      calls: [{ tool: "start_thread", args: { standalone: true } }],
+      calls: [{ tool: "ask_user_question" }],
+      never: [{ tool: "start_thread" }, { tool: "fan_out" }, { tool: "spawn_agent" }],
+    },
+  },
+  {
+    id: "new-thread-is-standalone",
+    nativeSubagent: true,
+    source: "MCP instructions › start_thread with standalone: true",
+    prompt: "Start a new thread using gpt-6.3-astra to update the README badges.",
+    checks: {
+      calls: [{ tool: "start_thread", args: { standalone: true, model: "gpt-6.3-astra", chosen_by_user: true } }],
       never: [{ tool: "fan_out" }],
     },
   },

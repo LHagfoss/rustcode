@@ -1928,7 +1928,7 @@ mod tests {
                                          "arguments": {"prompt": "go", "chosen_by_user": true}}});
         let standalone = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
                                 "params": {"name": "start_session",
-                                           "arguments": {"prompt": "go", "standalone": true}}});
+                                           "arguments": {"prompt": "go", "standalone": true, "model": "opus", "chosen_by_user": true}}});
         let answers = exchange(
             Identity {
                 session_id: "thread-1".into(),
@@ -1946,7 +1946,10 @@ mod tests {
             serde_json::from_str::<Value>(text).unwrap()["asked"]["args"].clone()
         };
         assert_eq!(asked(0), json!({"prompt": "go"}));
-        assert_eq!(asked(1), json!({"prompt": "go", "standalone": true}));
+        assert_eq!(
+            asked(1),
+            json!({"prompt": "go", "standalone": true, "model": "opus"})
+        );
     }
 
     #[tokio::test]
