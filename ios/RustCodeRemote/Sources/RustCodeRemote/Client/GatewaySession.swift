@@ -82,7 +82,10 @@ struct GatewaySession: Sendable {
         )
         var credential = StoredCredential(host: host, deviceToken: "")
         credential.sealedKey = pin
-        credential.alternates = qr.alternates?.compactMap { try? HostAddress.parse($0) }
+        var seen: Set<HostAddress> = [address]
+        credential.alternates = ([qr.address] + (qr.alternates ?? []))
+            .compactMap { try? HostAddress.parse($0) }
+            .filter { seen.insert($0).inserted }
         credential.signingKey = key.rawRepresentation
         return credential
     }

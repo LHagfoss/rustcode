@@ -210,6 +210,15 @@ public struct StoredCredential: Hashable, Sendable, Codable {
     public var host: PairedHost
     public var deviceToken: String
 
+    var hasCompleteAuthentication: Bool {
+        guard !host.gatewayID.isEmpty, !host.gatewayID.contains("\0"),
+              !host.device.id.isEmpty, !host.device.id.contains("\0") else { return false }
+        if sealedKey == nil && signingKey == nil { return !deviceToken.isEmpty }
+        guard deviceToken.isEmpty, signingKey?.count == 32, let sealedKey,
+              let pin = try? Data(gatewayText: sealedKey), pin.count == 32 else { return false }
+        return pin.contains { $0 != 0 }
+    }
+
     public init(host: PairedHost, deviceToken: String) {
         self.host = host
         self.deviceToken = deviceToken

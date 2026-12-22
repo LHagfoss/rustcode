@@ -98,7 +98,7 @@ public final class RemoteFleet {
             try Task.checkCancellation()
             guard generation == attempt else { throw CancellationError() }
             let id = grant.host.gatewayID
-            guard !id.isEmpty, !grant.deviceToken.isEmpty else { throw RemoteError.unauthorized }
+            guard grant.hasCompleteAuthentication else { throw RemoteError.unauthorized }
             if let expiry = grant.host.expiresAt, expiry <= Date() { throw RemoteError.linkExpired }
             if let store = stores[id], store.connection != .unauthorized && store.connection != .unpaired {
                 throw Failure.duplicateGateway
@@ -197,13 +197,14 @@ private final class FleetCredentials: CredentialStore {
     func load() throws -> StoredCredential? {
         guard let grant = try base.load() else { return nil }
         guard grant.host.gatewayID == id else { throw RemoteError.hostIdentityChanged }
-        guard !grant.deviceToken.isEmpty else { throw RemoteError.unauthorized }
+        guard grant.hasCompleteAuthentication else { throw RemoteError.unauthorized }
         if let expiry = grant.host.expiresAt, expiry <= Date() { throw RemoteError.linkExpired }
         return grant
     }
 
     func save(_ credential: StoredCredential) throws {
         guard credential.host.gatewayID == id else { throw RemoteError.hostIdentityChanged }
+        guard credential.hasCompleteAuthentication else { throw RemoteError.unauthorized }
         try retired.withLock {
             guard !$0 else { throw CancellationError() }
             try base.save(credential)

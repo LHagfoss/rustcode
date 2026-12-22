@@ -125,7 +125,8 @@ public actor LiveRemoteClient: RemoteClient {
     @discardableResult
     public func connect(using credential: StoredCredential) async throws -> ConnectionIdentity {
         if protected {
-            guard let pin = credential.sealedKey, let key = credential.signingKey else { throw RemoteError.unauthorized }
+            guard credential.hasCompleteAuthentication, let pin = credential.sealedKey,
+                  let key = credential.signingKey else { throw RemoteError.unauthorized }
             let host = credential.host
             return try await withGateway([host.address] + (credential.alternates ?? []),
                                          gatewayID: host.gatewayID, pin: pin) { session, _ in
