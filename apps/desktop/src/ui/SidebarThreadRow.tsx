@@ -66,7 +66,6 @@ import {
 import {
   Elapsed,
   PullMark,
-  ROW_BUTTON,
   RowActions,
   RowButton,
   RowLayout,
@@ -78,6 +77,7 @@ import {
 } from "./SidebarRowLayout";
 import {
   nestInset,
+  ROW_BUTTON,
   rowTitleTint,
   SIDEBAR_ROW_CURRENT,
   SIDEBAR_ROW_LIFTED,
