@@ -3,14 +3,15 @@
  * and one-time pin/settled/notice migrations. Split out of `state/store.ts`.
  */
 
-import { type AcpConnection, type JsonObject, obj, str } from "../acp/jsonrpc";
-import { byActivity, Method, parseSessionList, type SessionSummary } from "../acp/types";
+import { type AcpConnection, obj, str } from "../acp/jsonrpc";
+import { byActivity, parseSessionList, type SessionSummary } from "../acp/types";
 import { V2Method } from "../acp/v2";
 import { type AppState, STORAGE, store, stored, storedJson } from "./appState";
 import { sessionsListed, transitionEngine } from "./engine";
 import { reconcileLinks } from "./host";
 import { refreshMachineThreads } from "./machines";
 import { reconcileRunState } from "./runStatePoll";
+import { readSessionPages } from "./sessionPages";
 import { captureUnorderedStatuses, resetSidebarEventsForTests } from "./sidebarEvents";
 import { connection, errorText, useApp } from "./store";
 import { isLoaded, isRunning } from "./thread";
@@ -230,18 +231,9 @@ export async function refreshSessions(options: { quiet?: boolean } = {}): Promis
     const guardFolder = guardListedFolder();
     const guardSnooze = guardListedSnooze();
     const reconcileUnordered = captureUnorderedStatuses();
-    const all: SessionSummary[] = [];
-    let cursor: string | undefined;
-    let capped = false;
-    for (let page = 0; page < 10; page++) {
-      const params: JsonObject = cursor ? { cursor } : {};
-      const result = parseSessionList(await conn.request(Method.sessionList, params, 15_000));
-      all.push(...result.sessions);
-      cursor = result.nextCursor;
-      if (!cursor) break;
-      if (page === 9) capped = true;
-    }
-    if (read !== localListRead || conn !== connection) return;
+    const isCurrent = () => read === localListRead && conn === connection;
+    const all = await readSessionPages(conn, 15_000, isCurrent);
+    if (!all || !isCurrent()) return;
     // A thread trashed while this read was out is not news that it came back.
     for (let i = all.length - 1; i >= 0; i--) if (isTombstoned(all[i]?.id ?? "")) all.splice(i, 1);
     for (let i = 0; i < all.length; i++) all[i] = guardFolder(guardStatus(all[i]!));
@@ -271,12 +263,12 @@ export async function refreshSessions(options: { quiet?: boolean } = {}): Promis
       // Another machine's threads are listed by that machine (state/machines.ts), kept as they are.
       const remote = s.sessions.filter((x) => x.host);
       const sessions = byActivity([...started, ...all, ...remote]);
-      noteThreadList(LOCAL_HOST, !capped);
+      noteThreadList(LOCAL_HOST, true);
       return {
         sessions,
         ...(marks ? { statusMarks: marks } : {}),
         engine: transitionEngine(s.engine, { type: "listed" }),
-        sessionsCapped: capped,
+        sessionsCapped: false,
         // The new-thread screen starts in this computer's most recent project: another machine's
         // folder is not a folder here (**Run on** moves the thread there, with its own project).
         projectCwd: s.projectCwd || sessions.find((x) => !x.host)?.cwd || "",
@@ -284,9 +276,8 @@ export async function refreshSessions(options: { quiet?: boolean } = {}): Promis
     });
     if (marks) store(STORAGE.statusMarks, JSON.stringify(marks));
     for (const row of all) reconcileUnordered(row.id, row.status);
-    // A thread the engine no longer lists keeps no place in the arrangement. A capped list is not
-    // the whole list, so it prunes nothing: the rows of the rest are still there.
-    if (!capped) pruneSidebarOrder(get().sessions.map((x) => x.id));
+    // A thread the engine no longer lists keeps no place in the arrangement.
+    pruneSidebarOrder(get().sessions.map((x) => x.id));
     // The window's run flags give way to the engine's list where they have drifted (issue 3652).
     reconcileRunState(all, capturedThreads);
     // A link still Working beside a thread the engine says is idle is settled (issue 3541).

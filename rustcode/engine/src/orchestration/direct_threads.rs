@@ -73,7 +73,7 @@ where
             ),
         );
     }
-    if !valid_page(&page) {
+    if !valid_page(&page) || !super::local::inventory_route::supports_listing(&page, args) {
         return failure(
             "INVALID_INVENTORY",
             "The paired machine returned an incomplete thread inventory; check its version and retry.",

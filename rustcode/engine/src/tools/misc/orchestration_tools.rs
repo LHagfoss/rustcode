@@ -9,7 +9,7 @@ fn orchestration_unavailable(_args: &Value) -> Result<String, String> {
 /// message goes, and runs it as an attributed turn of the target thread.
 pub const LIST_SESSIONS: Tool = Tool {
     name: crate::orchestration::LIST_SESSIONS,
-    description: "List threads (what the user has been working on), newest first. Paged (`after`) with scope, counts, total, has_more. Settled can still run; snoozed stays active. `machine`: `list_machines` selector or unique name, omit/`local` for here. `project`/`all_projects` and `include_*` match sidebar scope.",
+    description: "List threads (what the user has been working on), newest first. Counts span all matches. Pass next as after with the same filters and sort. For a peer use a list_machines selector or unique name.",
     arguments: r#"{"query": "optional words in the title", "limit": 50}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -20,6 +20,10 @@ pub const LIST_SESSIONS: Tool = Tool {
                 "query": {"type": "string"},
                 "all_projects": {"type": "boolean"},
                 "project": {"type": "string"},
+                "view": {"type": "string", "enum": crate::threads::inventory::VIEWS, "description": "Open includes active and review. Working means running or needs_input, even if settled. Snoozed included by default."},
+                "sort": {"type": "string", "enum": crate::threads::inventory::SORTS, "description": "Attention prioritizes needs_input, stalled, review, then running."},
+                "harness": {"type": "string", "minLength": 1, "maxLength": 200},
+                "summary_only": {"type": "boolean", "description": "Counts only. Omit after."},
                 "lifecycle": {"type": "string", "enum": crate::threads::inventory::Lifecycle::VALUES},
                 "execution": {"type": "string", "enum": crate::threads::inventory::Execution::VALUES},
                 "include_children": {"type": "boolean"},
@@ -219,7 +223,7 @@ pub const LIST_HARNESSES: Tool = Tool {
 
 pub const SEARCH_SESSIONS: Tool = Tool {
     name: crate::orchestration::SEARCH_SESSIONS,
-    description: "Search the user's threads by title and by what was said in them: each match's session_id, title, project, status and the words around it. This project's threads by default, every project's with all_projects. Ask it when the user asks about past work rather than a named thread.",
+    description: "Find past work by title or transcript in this project by default. Returns IDs, titles, status and excerpts. Use all_projects to include project paths.",
     arguments: r#"{"query": "login form", "all_projects": false}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,
@@ -453,7 +457,7 @@ pub const ORGANIZE_THREADS: Tool = Tool {
 
 pub const LIST_PROJECTS: Tool = Tool {
     name: crate::orchestration::LIST_PROJECTS,
-    description: "List the projects the user has threads in, newest first: path, name, how many threads each has and whether any is working, and counts naming the threads no project holds. At most 50 at a time: pass `next` as `after` for the rest. Ask it when the user asks what they have been working on or where a thread lives. Use a path as start_session's project and all_projects on list_sessions and search_sessions. Pass `machine` for another paired computer's projects.",
+    description: "List projects by recent activity. Includes paths for start_session, thread counts, working state and unassigned totals. Pass next as after for more. Set machine for a peer.",
     arguments: r#"{}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,

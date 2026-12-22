@@ -273,6 +273,16 @@ worktree thread); a status or pin change is sent as `session/update`
 `needs_input` or `stalled`), independent of the thread's settled status.
 Older engines omit it; clients must treat its absence as unknown.
 
+The desktop follows `nextCursor` until the owner returns a final page. It
+publishes the complete list together and keeps the previous list when a read
+fails, repeats a cursor or stops adding rows. A newer read supersedes it.
+
+Lists and status updates include `_meta.rustcode.statusVersion` on newer
+engines. This counter belongs to one thread and persists across reconnects.
+Changing or clearing the stored status increments it. Live activity alone
+leaves it unchanged. The mirror uses it to order changes with identical
+transcript times. Older engines may omit it.
+
 The engine also broadcasts snooze deadlines and folder moves as
 `session_info_update` metadata. Folder moves include the current worktree
 descriptor, or null when the thread has left its worktree. Status, snooze and folder notifications carry

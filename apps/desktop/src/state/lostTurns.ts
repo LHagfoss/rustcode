@@ -1,10 +1,10 @@
+import { readSessionPages } from "./sessionPages";
 import { isLoaded } from "./thread";
 // Lost turns: a turn on another machine whose prompt request died with that machine's connection,
 // followed until the machine says how it ended or stays silent too long (issue 3440). Split out of
 // state/store.ts; the state these write still lives in the app store.
 
-import type { AcpConnection, JsonObject } from "../acp/jsonrpc";
-import { Method, parseSessionList } from "../acp/types";
+import type { AcpConnection } from "../acp/jsonrpc";
 import type { ThreadStatus } from "../acp/v2";
 import { linksFinished } from "./host";
 import { latestReply, MACHINE_LOST_TURN } from "./orchestration";
@@ -168,16 +168,8 @@ async function askMachine(record: LostTurn): Promise<void> {
 /** What a machine says one of its threads does, from its own `session/list` pages. */
 async function machineStatusOf(conn: AcpConnection, thread: string): Promise<ThreadStatus | undefined> {
   const { id } = splitThreadKey(thread);
-  let cursor: string | undefined;
-  for (let page = 0; page < 10; page++) {
-    const params: JsonObject = cursor ? { cursor } : {};
-    const result = parseSessionList(await conn.request(Method.sessionList, params, 10_000));
-    const found = result.sessions.find((x) => x.id === id);
-    if (found) return found.status;
-    cursor = result.nextCursor;
-    if (!cursor) break;
-  }
-  return undefined;
+  const rows = await readSessionPages(conn, 10_000, () => !conn.isClosed, id);
+  return rows?.find((row) => row.id === id)?.status;
 }
 
 /**

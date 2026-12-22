@@ -86,6 +86,15 @@ pub(super) async fn describe_headless(
     }
 }
 
+pub(crate) fn supports_listing(page: &Value, args: &Value) -> bool {
+    ["view", "sort", "harness", "summary_only"]
+        .iter()
+        .all(|&key| {
+            let requested = &args[key];
+            requested.is_null() || page["scope"][key] == *requested
+        })
+}
+
 pub(crate) async fn route(
     dir: &Path,
     selector: &str,
@@ -166,7 +175,7 @@ pub(crate) async fn route(
                 "Incomplete member response. Retry with a smaller limit.",
             ));
         };
-        if !page["sessions"].is_array() {
+        if !page["sessions"].is_array() || !supports_listing(&page, args) {
             return Some(failure(
                 "INVALID_INVENTORY",
                 "Missing inventory. Check the member version and retry.",
@@ -193,6 +202,18 @@ pub(crate) async fn route(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn older_peers_must_confirm_requested_listing_options() {
+        let page = json!({"scope":{"view":"open"}});
+        assert!(super::supports_listing(&page, &json!({})));
+        assert!(super::supports_listing(&page, &json!({"view":"open"})));
+        assert!(!super::supports_listing(&page, &json!({"view":"done"})));
+        assert!(!super::supports_listing(
+            &page,
+            &json!({"summary_only":true})
+        ));
+    }
 
     #[test]
     fn structured_error_parses_list_sessions_and_list_threads_failures() {

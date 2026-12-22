@@ -3,7 +3,7 @@
  * permission requests, and orchestration calls. Split out of `state/store.ts`.
  */
 
-import { type AcpConnection, type Inbound, type JsonObject, obj, str } from "../acp/jsonrpc";
+import { type AcpConnection, type Inbound, type JsonObject, num, obj, str } from "../acp/jsonrpc";
 import {
   activityWaitingCommands,
   isReportUpdate,
@@ -367,6 +367,7 @@ function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: s
     return;
   }
   const status = statusInUpdate(params);
+  const statusVersion = num(metadata?.statusVersion);
   const statusOrder = status ? sidebarEventOrder(conn, sessionId, "status", metadata?.statusRevision) : null;
   if (statusOrder === "new") forgetUnorderedStatus(sessionId);
   if (status && statusOrder === "unversioned" && conn) {
@@ -400,19 +401,20 @@ function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: s
     status &&
     statusOrder !== "stale" &&
     (statusOrder !== "unversioned" || !conn) &&
-    receiveStatus(sessionId, status)
+    receiveStatus(sessionId, status, statusVersion)
   ) {
     if (isRemoteThread(sessionId) && (status === "running" || status === "needs_input"))
       void openThread(sessionId);
     if (status === "done") clearSettledNotifications([sessionId]);
     const { [sessionId]: mark, ...marks } = get().statusMarks;
+    const patch = { status, statusVersion };
     set((s) => ({
-      sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, status } : x)),
+      sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, ...patch } : x)),
       engineRunning: engineBusy(status) ? s.engineRunning : clearAdoptedRun(sessionId, s.engineRunning),
       ...(mark === undefined ? {} : { statusMarks: marks }),
     }));
     if (mark !== undefined) store(STORAGE.statusMarks, JSON.stringify(marks));
-    if (host) patchMachineSession(host, splitThreadKey(sessionId).id, { status });
+    if (host) patchMachineSession(host, splitThreadKey(sessionId).id, patch);
     if (status === "done" && metadata?.selfSettled === true) leaveSettledThreads([sessionId]);
     // A lost turn on this thread is settled now if the machine says it stopped running there.
     lostTurnStatus(sessionId, status);

@@ -1202,6 +1202,9 @@ pub enum SessionCommands {
         dry_run: bool,
     },
     /// List saved threads (scoped to the current workspace by default)
+    ///
+    /// For live filters and counts inside a thread, use
+    /// `rc tools call list_threads '{"view":"open","sort":"attention"}'`.
     List {
         /// List threads from all workspaces with their workspace per entry
         #[arg(long)]

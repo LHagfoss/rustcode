@@ -158,22 +158,21 @@ impl SessionStore {
         self.update_session_metadata_with_cleanup(
             session_id,
             status.is_some(),
-            |metadata| match status {
-                Some(status) => {
-                    let changed = metadata
-                        .status
-                        .as_ref()
-                        .map(|record| record.status.as_str())
-                        != Some(status);
-                    if changed {
-                        metadata.status = Some(SessionStatusRecord {
-                            status: status.to_owned(),
-                            at: Some(Utc::now().to_rfc3339()),
-                        });
-                    }
-                    changed
+            |metadata| {
+                if metadata
+                    .status
+                    .as_ref()
+                    .map(|record| record.status.as_str())
+                    == status
+                {
+                    return false;
                 }
-                None => metadata.status.take().is_some(),
+                metadata.status_version = metadata.status_version.saturating_add(1);
+                metadata.status = status.map(|value| SessionStatusRecord {
+                    status: value.to_owned(),
+                    at: Some(Utc::now().to_rfc3339()),
+                });
+                true
             },
             &[LEGACY_STATUS_FILE],
         )
@@ -312,6 +311,7 @@ impl SessionStore {
                         .map(|record| record.status.as_str())
                         != Some(status)
                 {
+                    metadata.status_version = metadata.status_version.saturating_add(1);
                     metadata.status = Some(SessionStatusRecord {
                         status: status.to_owned(),
                         at: Some(Utc::now().to_rfc3339()),
@@ -472,6 +472,25 @@ mod tests {
             Some("Engine rename")
         );
         assert!(!dir.join(LEGACY_TITLE_FILE).exists());
+    }
+
+    #[test]
+    fn status_version_survives_reopening_and_ignores_duplicate_writes() {
+        let root = tempfile::tempdir().unwrap();
+        let store = SessionStore::new(root.path());
+        let id = "20261127-141500-version";
+        for (status, expected) in [
+            (Some("review"), 1),
+            (Some("done"), 2),
+            (Some("done"), 2),
+            (None, 3),
+        ] {
+            store.save_session_status(id, status).unwrap();
+            assert_eq!(
+                store.load_session_metadata(id).unwrap().status_version,
+                expected
+            );
+        }
     }
 
     #[test]

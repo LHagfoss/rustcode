@@ -111,7 +111,6 @@ import {
   type LinkBook,
   type LinkState,
   latestReply,
-  listSessions,
   markDelivered,
   mergeBooks,
   nextWakeAt,
@@ -144,6 +143,7 @@ import {
   permissionModeOf,
   request,
   runPrompt,
+  sessionById,
   statusOf,
   steer,
   steeringOf,
@@ -443,7 +443,7 @@ export function resetWaits(): void {
 }
 
 export function ruleThread(s: AppState, id: string): RuleThread | undefined {
-  const summary = s.sessions.find((x) => x.id === id);
+  const summary = sessionById(s, id);
   const thread = s.threads[id];
   if (!summary && !thread) return undefined;
   return {
@@ -459,6 +459,7 @@ export function ruleThread(s: AppState, id: string): RuleThread | undefined {
     running: isRunning(thread),
     harness: thread?.harness?.id ?? summary?.harness,
     status: statusOf(s, id),
+    storedStatus: s.statusMarks[id] ?? summary?.status,
   };
 }
 
@@ -803,12 +804,13 @@ async function perform(
   const threads = allThreads;
   switch (call.tool) {
     case "list_sessions": {
+      const { listSessions } = await import("./listSessions");
       const machine = resolveMachine(call.machine, callerHost);
       if (isFailure(machine)) return failureJson(machine);
       if (machine.host) {
         const down = machineUnavailable(machine);
         if (down) return failureJson(down);
-        return sessionsOnMachine(machine, caller, call.query, call.allProjects, call);
+        return sessionsOnMachine(machine, caller, call.query, call.allProjects, call, listSessions);
       }
       if (
         (call.allProjects || (call.project && !sameProject(projectOf(caller), call.project))) &&

@@ -98,7 +98,25 @@ pub(crate) struct Entry {
     pub updated_at: String,
 }
 
+pub(crate) const VIEWS: [&str; 5] = ["all", "open", "working", "done", "snoozed"];
+pub(crate) const SORTS: [&str; 4] = ["recent", "oldest", "title", "attention"];
+
 impl Entry {
+    pub(crate) fn working(&self) -> bool {
+        matches!(self.execution, Execution::Running | Execution::NeedsInput)
+    }
+
+    fn attention(&self) -> u8 {
+        match (self.execution, self.lifecycle) {
+            (Execution::NeedsInput, _) => 0,
+            (Execution::Stalled, _) => 1,
+            (_, Lifecycle::Review) => 2,
+            (Execution::Running, _) => 3,
+            (_, Lifecycle::Active) => 4,
+            _ => 5,
+        }
+    }
+
     fn project_state(&self) -> ProjectState {
         if self.project.is_empty() {
             ProjectState::Unassigned
@@ -120,6 +138,8 @@ enum ProjectState {
 pub(crate) struct Filter {
     /// Words that must all appear in the title, lowercased.
     pub words: Vec<String>,
+    pub view: Option<String>,
+    pub harness: Option<String>,
     pub lifecycle: Option<Lifecycle>,
     pub execution: Option<Execution>,
     pub children: bool,
@@ -141,6 +161,8 @@ impl Filter {
     ) -> Self {
         Self {
             words,
+            view: None,
+            harness: None,
             lifecycle,
             execution,
             children,
@@ -151,6 +173,21 @@ impl Filter {
     }
 
     pub(crate) fn matches(&self, entry: &Entry) -> bool {
+        let visible = match self.view.as_deref() {
+            Some("open") => entry.lifecycle != Lifecycle::Settled,
+            Some("done") => entry.lifecycle == Lifecycle::Settled,
+            Some("working") => entry.working(),
+            Some("snoozed") => entry.snoozed,
+            _ => true,
+        };
+        if !visible
+            || self
+                .harness
+                .as_ref()
+                .is_some_and(|wanted| wanted != &entry.harness)
+        {
+            return false;
+        }
         let title = entry.title.to_lowercase();
         if !self.words.iter().all(|word| title.contains(word.as_str())) {
             return false;
@@ -192,6 +229,8 @@ pub(crate) struct Counts {
     pub active: usize,
     pub review: usize,
     pub settled: usize,
+    pub idle: usize,
+    pub stalled: usize,
     pub running: usize,
     pub needs_input: usize,
     pub snoozed: usize,
@@ -213,11 +252,11 @@ impl Counts {
                 Lifecycle::Review => counts.review += 1,
                 Lifecycle::Settled => counts.settled += 1,
             }
-            if entry.execution == Execution::Running {
-                counts.running += 1;
-            }
-            if entry.execution == Execution::NeedsInput {
-                counts.needs_input += 1;
+            match entry.execution {
+                Execution::Idle => counts.idle += 1,
+                Execution::Stalled => counts.stalled += 1,
+                Execution::Running => counts.running += 1,
+                Execution::NeedsInput => counts.needs_input += 1,
             }
             if entry.snoozed {
                 counts.snoozed += 1;
@@ -242,6 +281,11 @@ impl Counts {
             "active": self.active,
             "review": self.review,
             "settled": self.settled,
+            "open": self.active + self.review,
+            "done": self.settled,
+            "working": self.running + self.needs_input,
+            "idle": self.idle,
+            "stalled": self.stalled,
             "running": self.running,
             "needs_input": self.needs_input,
             "snoozed": self.snoozed,
@@ -317,14 +361,27 @@ pub(crate) fn limit(asked: Option<u64>) -> Result<usize, String> {
     }
 }
 
-/// Newest first, ties broken by id so two pages of one list never overlap.
-pub(crate) fn newest_first(entries: &mut [Entry]) {
-    entries.sort_by(|left, right| {
-        right
-            .updated_at
-            .cmp(&left.updated_at)
-            .then_with(|| left.id.cmp(&right.id))
-    });
+pub(crate) fn sort_entries(entries: &mut [Entry], sort: &str) {
+    match sort {
+        "title" => entries.sort_by_cached_key(|row| (row.title.to_lowercase(), row.id.clone())),
+        "oldest" => entries.sort_by(|a, b| {
+            a.updated_at
+                .is_empty()
+                .cmp(&b.updated_at.is_empty())
+                .then_with(|| a.updated_at.cmp(&b.updated_at))
+                .then_with(|| a.id.cmp(&b.id))
+        }),
+        _ => entries.sort_by(|a, b| {
+            let priority = if sort == "attention" {
+                a.attention().cmp(&b.attention())
+            } else {
+                std::cmp::Ordering::Equal
+            };
+            priority
+                .then_with(|| b.updated_at.cmp(&a.updated_at))
+                .then_with(|| a.id.cmp(&b.id))
+        }),
+    }
 }
 
 /// One project as `list_projects` states it.
@@ -437,7 +494,7 @@ mod tests {
                 )
             })
             .collect();
-        newest_first(&mut entries);
+        sort_entries(&mut entries, "recent");
         let first = page_by(&entries, |row| row.id.as_str(), None, DEFAULT_PAGE).unwrap();
         assert_eq!(first.end, DEFAULT_PAGE);
         assert!(first.has_more);
@@ -463,7 +520,7 @@ mod tests {
             entry("a", "2026-11-01T00:00:00+00:00"),
             entry("b", "2026-11-02T00:00:00+00:00"),
         ];
-        newest_first(&mut entries);
+        sort_entries(&mut entries, "recent");
         let refused = page_by(&entries, |row| row.id.as_str(), Some("gone"), 1).unwrap_err();
         assert!(refused.contains("`gone` is not in this list"), "{refused}");
         assert!(page_by(&entries, |row| row.id.as_str(), Some("  "), 1).is_ok());

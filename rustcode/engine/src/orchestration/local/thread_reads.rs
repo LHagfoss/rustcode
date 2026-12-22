@@ -101,7 +101,7 @@ pub(crate) fn list_sessions_with_access(
 }
 
 fn session_page(
-    mut scope: Vec<inventory::Entry>,
+    scope: Vec<inventory::Entry>,
     worktrees: &HashMap<String, Value>,
     args: &Value,
     filter: inventory::Filter,
@@ -110,12 +110,14 @@ fn session_page(
     project_scope: &str,
     machine: &str,
 ) -> Value {
-    inventory::newest_first(&mut scope);
+    let sort = args["sort"].as_str().unwrap_or("recent");
+    let summary = args["summary_only"] == true;
     let counts = inventory::Counts::of(&scope, &filter);
-    let matching: Vec<inventory::Entry> = scope
+    let mut matching: Vec<inventory::Entry> = scope
         .into_iter()
-        .filter(|entry| filter.matches(entry))
+        .filter(|entry| !summary && filter.matches(entry))
         .collect();
+    inventory::sort_entries(&mut matching, sort);
     let paged = match inventory::page_by(
         &matching,
         |entry| entry.id.as_str(),
@@ -131,8 +133,7 @@ fn session_page(
             let mut row = json!({
                 "session_id": entry.id,
                 "title": entry.title,
-                "working": entry.execution == inventory::Execution::Running
-                    || entry.execution == inventory::Execution::NeedsInput,
+                "working": entry.working(),
                 "lifecycle": entry.lifecycle.as_str(),
                 "execution": entry.execution.as_str(),
                 "harness": entry.harness,
@@ -162,11 +163,17 @@ fn session_page(
         "machine": machine,
         "machine_id": LOCAL_MACHINE_ID,
         "projects": project_scope,
+        "view": filter.view.as_deref().unwrap_or("all"),
+        "sort": sort,
+        "summary_only": summary,
         "include_children": filter.children,
         "include_worktrees": filter.worktrees,
         "include_unassigned": filter.unassigned,
         "include_snoozed": filter.snoozed,
     });
+    if let Some(harness) = &filter.harness {
+        scope_json["harness"] = json!(harness);
+    }
     if let Some(lifecycle) = filter.lifecycle {
         scope_json["lifecycle"] = json!(lifecycle.as_str());
     }
@@ -234,16 +241,19 @@ fn read_filters(args: &Value) -> Result<(inventory::Filter, usize), String> {
         })?),
     };
     let flag = |key: &str| args.get(key).and_then(Value::as_bool).unwrap_or(true);
+    let mut filter = inventory::Filter::named(
+        words,
+        lifecycle,
+        execution,
+        flag("include_children"),
+        flag("include_worktrees"),
+        flag("include_unassigned"),
+        flag("include_snoozed"),
+    );
+    filter.view = named("view").map(str::to_owned);
+    filter.harness = named("harness").map(str::to_owned);
     Ok((
-        inventory::Filter::named(
-            words,
-            lifecycle,
-            execution,
-            flag("include_children"),
-            flag("include_worktrees"),
-            flag("include_unassigned"),
-            flag("include_snoozed"),
-        ),
+        filter,
         inventory::limit(args.get("limit").and_then(Value::as_u64))?,
     ))
 }

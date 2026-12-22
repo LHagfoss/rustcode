@@ -302,8 +302,13 @@ pub(crate) fn running_count() -> usize {
 }
 
 /// The `session_info_update` that tells the client `status`.
-fn status_update(status: Status, self_settled: bool, revision: Option<u64>) -> SessionUpdate {
-    let mut meta = json!({ "status": status.as_str() });
+fn status_update(
+    status: Status,
+    self_settled: bool,
+    revision: Option<u64>,
+    version: u64,
+) -> SessionUpdate {
+    let mut meta = json!({ "status": status.as_str(), "statusVersion": version });
     if let Some(revision) = revision {
         meta["statusRevision"] = json!(revision);
     }
@@ -321,7 +326,14 @@ fn notify(session_id: &str, own: bool) {
         .unwrap_or_else(|error| error.into_inner())
         .as_ref()
     {
-        let update = status_update(current(session_id), own, Some(next_sidebar_revision()));
+        let version =
+            crate::sessions::load_session_metadata(session_id).map_or(0, |m| m.status_version);
+        let update = status_update(
+            current(session_id),
+            own,
+            Some(next_sidebar_revision()),
+            version,
+        );
         notify(session_id.to_owned(), update);
     }
 }
@@ -841,15 +853,18 @@ mod tests {
 
     #[test]
     fn the_update_carries_the_status() {
-        let value = serde_json::to_value(status_update(Status::NeedsInput, false, None)).unwrap();
+        let value =
+            serde_json::to_value(status_update(Status::NeedsInput, false, None, 0)).unwrap();
         assert_eq!(value["sessionUpdate"], "session_info_update");
         assert_eq!(value["_meta"]["rustcode"]["status"], "needs_input");
-        let versioned = serde_json::to_value(status_update(Status::Idle, false, Some(42))).unwrap();
+        let versioned =
+            serde_json::to_value(status_update(Status::Idle, false, Some(42), 7)).unwrap();
+        assert_eq!(versioned["_meta"]["rustcode"]["statusVersion"], 7);
         assert_eq!(versioned["_meta"]["rustcode"]["statusRevision"], 42);
-        let self_settle = serde_json::to_value(status_update(Status::Done, true, None)).unwrap();
+        let self_settle = serde_json::to_value(status_update(Status::Done, true, None, 0)).unwrap();
         assert_eq!(self_settle["_meta"]["rustcode"]["selfSettled"], true);
         let ordinary_settle =
-            serde_json::to_value(status_update(Status::Done, false, None)).unwrap();
+            serde_json::to_value(status_update(Status::Done, false, None, 0)).unwrap();
         assert!(
             ordinary_settle["_meta"]["rustcode"]
                 .get("selfSettled")

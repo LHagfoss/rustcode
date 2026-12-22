@@ -4,6 +4,7 @@ import { Method } from "../acp/types";
 import { V2Method } from "../acp/v2";
 import {
   connect,
+  connection,
   handleInbound,
   openThread,
   refreshSessions,
@@ -48,11 +49,12 @@ describe("sidebar reconciliation", () => {
         sessionId: id,
         update: {
           sessionUpdate: "session_info_update",
-          _meta: { rustcode: { status: "done", statusRevision: 1 } },
+          _meta: { rustcode: { status: "done", statusRevision: 1, statusVersion: 4 } },
         },
       },
     });
     stop();
+    expect(useApp.getState().sessions.find((row) => row.id === id)?.statusVersion).toBe(4);
     expect(observations.length).toBeGreaterThan(0);
     expect(observations.every((status) => status === "done")).toBe(true);
   });
@@ -174,6 +176,42 @@ describe("sidebar reconciliation", () => {
     expect(useApp.getState().snoozed[id]).toBeUndefined();
     expect(useApp.getState().woke[id]).toBe(42);
     expect(useApp.getState().selectedId).toBe(id);
+  });
+
+  test("the eleventh page survives refresh and a looping cursor never replaces the list", async () => {
+    await connect(new MockTransport({ delayMs: 0 }));
+    await whenStatusReady();
+    const conn = connection!;
+    const original = conn.request;
+    let loop = false;
+    let calls = 0;
+    conn.request = async <T>(method: string, params = {}, timeout?: number) => {
+      if (method !== Method.sessionList) return original.call(conn, method, params, timeout) as Promise<T>;
+      calls++;
+      const page = Number(("cursor" in params && params.cursor) || 0);
+      return {
+        sessions: [
+          {
+            sessionId: `example-${page}`,
+            cwd: "/work",
+            _meta: { rustcode: { status: "review", statusVersion: 9 } },
+          },
+        ],
+        nextCursor: loop ? "1" : page < 10 ? String(page + 1) : undefined,
+      } as T;
+    };
+    try {
+      await refreshSessions({ quiet: true });
+      const last = () => useApp.getState().sessions.find((row) => row.id === "example-10");
+      expect(last()).toMatchObject({ status: "review", statusVersion: 9 });
+      expect(calls).toBe(11);
+      loop = true;
+      await refreshSessions({ quiet: true });
+      expect(calls).toBe(13);
+      expect(last()?.status).toBe("review");
+    } finally {
+      conn.request = original;
+    }
   });
 
   test("newer list reads win and an unordered event refreshes authoritative state", async () => {

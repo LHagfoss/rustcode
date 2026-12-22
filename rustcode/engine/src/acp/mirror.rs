@@ -18,7 +18,7 @@
 //! the machine no longer lists stays: that is the point of a copy). Writes are
 //! conflict-free because they commute: an incoming row replaces the stored one
 //! only when it is at least as new by the origin's own `updatedAt` (ties break
-//! on the row's canonical JSON), and an incoming transcript only when its
+//! on the persisted status version and then the row's canonical JSON), and an incoming transcript only when its
 //! `revision` (when the app read it from the origin) is not older. Applying
 //! the same reads twice, or in any order, leaves the same files.
 //!
@@ -36,7 +36,7 @@ use std::sync::Mutex;
 
 /// One transcript larger than this is not mirrored (the app already caps what it sends).
 const MAX_TRANSCRIPT_BYTES: usize = 32 * 1024 * 1024;
-/// A request carries at most this many rows; the app sends its 200 newest.
+/// The desktop splits larger lists into batches of this size.
 const MAX_ROWS_PER_PUT: usize = 5_000;
 /// Serialises writers (several windows, several connections) within one process.
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
@@ -259,10 +259,14 @@ fn updated_at(row: &Value) -> i64 {
         .unwrap_or(0)
 }
 
-/// The total order rows merge by: the origin's `updatedAt`, then the row's JSON.
+/// Break equal activity times by the owner's status version, then canonical JSON.
 /// A total order makes the merge commutative and idempotent.
-fn row_key(row: &Value) -> (i64, String) {
-    (updated_at(row), row.to_string())
+fn row_key(row: &Value) -> (i64, Option<u64>, String) {
+    (
+        updated_at(row),
+        row.get("statusVersion").and_then(Value::as_u64),
+        row.to_string(),
+    )
 }
 
 fn row_id(row: &Value) -> Option<&str> {
@@ -634,6 +638,42 @@ mod tests {
         let threads = listed["threads"].as_array().unwrap();
         assert_eq!(threads.len(), 2);
         assert_eq!(threads[0]["session"]["id"], "b", "newest first");
+    }
+
+    #[test]
+    fn status_changes_win_at_equal_activity_even_after_replay() {
+        let root = temp_root("status-version");
+        let mut entry = row("a", "/p", 10, "unchanged");
+        entry["status"] = json!("review");
+        let legacy = entry.clone();
+        entry["statusVersion"] = json!(1);
+        let review = entry.clone();
+        entry["status"] = json!("done");
+        entry["statusVersion"] = json!(2);
+        let done = entry.clone();
+        entry.as_object_mut().unwrap().remove("status");
+        entry["statusVersion"] = json!(3);
+        for (index, item) in [
+            legacy.clone(),
+            review.clone(),
+            done.clone(),
+            review,
+            legacy,
+            entry,
+            done,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            put_list_in(&root, "m", &[item], index as i64).unwrap();
+            let saved = &snapshot(&root, "m")["threads"][0]["session"];
+            if (2..=4).contains(&index) {
+                assert_eq!(saved["status"], "done");
+            }
+            if index >= 5 {
+                assert!(saved.get("status").is_none());
+            }
+        }
     }
 
     #[test]
