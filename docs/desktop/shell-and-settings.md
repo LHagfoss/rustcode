@@ -453,8 +453,6 @@ Part of [docs/desktop.md](../desktop.md).
   the status or age on the right (`docs/design.md` › Sidebar rows).
   Titles always truncate on one line. Cards are the default and show the project and status above the title in every grouping. The footer shows the
   machine or branch, delegates, pull request, model name and harness icon.
-  The search field remembers up to five searches that
-  opened a result in this window. Open Recent searches to reuse or clear them.
   *Sidebar rows: Compact* (Settings › Appearance, or ⌘K *Sidebar: Compact rows*,
   `rustcode.sidebar.rows`) keeps just the title line, with a project mark in the flat list.
   A thread parked on background work reads **Waiting**, including before you open it.
@@ -477,9 +475,8 @@ Part of [docs/desktop.md](../desktop.md).
   new-thread screen in the same folder. Settling from a page view, review or
   compare stays on that view, settling any other thread changes nothing on
   screen, and a status set by an agent or the engine never moves it. The
-  filter button by the search groups Threads by project (off by default; each
-  project folds and has New thread on hover; a worktree thread sits under
-  its repository) and keeps to the current project. Choosing
+  Filter menu beside Folders can limit the list to the current project
+  or create editable folders from repositories. Choosing
   *Move to project* in a thread’s menu moves it into that folder on the
   thread's own machine, or on a computer that has the folder when its machine
   has none (the thread moves there with it). Working
@@ -493,25 +490,22 @@ Part of [docs/desktop.md](../desktop.md).
   parent. Finished delegates are rows of the Settled shelf instead, and
   nest again when they work again; what one started moves up to its parent.
   The parent's agent stack shows delegates still working or waiting on you.
-  The title row carries Hide sidebar, clear of the traffic lights. The foot row
-  holds Settings, Pull requests and Usage as icons, and Back while Settings is
-  open (docs/design.md › Title row). While the sidebar is hidden, the header's
-  cluster holds Show sidebar and Settings. The sidebar toolbar groups Search, New folder,
-  Sort and Filter. Hover over the compose icon beside the first **Threads**
-  heading to see **New thread** and its current shortcut (⌘N on macOS or
-  Ctrl+N on Windows and Linux by default). Open Machines with ⌘K › *Show Machines*. The search field
-  narrows the list in place; ⌘K finds threads too (by title, project, branch, pull
-  request and what was said) and holds those five as New thread, Add project
-  folder, Open Settings, Open Git and Open Usage, with their shortcuts, and
-  the view options. Snoozed and Settled are the shelves at the foot of the
-  list, each folding on its own;
-  the project is chosen per thread in the composer's footer.
-- **Title bar.** One row, 52 px on every platform, is the window's title bar
-  and holds the sidebar's brand and toggle with the main header beside it
+  The title row carries RustCode, Search and Hide sidebar. Search opens the
+  command palette (⌘K on macOS or Ctrl+K on Windows and Linux). Search for a
+  thread by title, project, branch, pull request or message, or run a command.
+  The first **Folders** heading groups New folder, Sort and Filter.
+  Hover over the compose icon beside the first **Threads** heading to see
+  **New thread** and its current shortcut (⌘N or Ctrl+N by default).
+  The footer shows Settings, Pull requests, Issues, Statistics and the
+  installed version beside the update button. When the sidebar is hidden,
+  the header holds Show sidebar and Settings. Open Machines with ⌘K › *Show Machines*.
+  Snoozed and Settled are the shelves at the foot of the list, each folding
+  on its own. Choose the project per thread in the composer's footer.
+- **Title bar.** The sidebar and main header share a title row,
+  48 px on macOS and 36 px on Windows and Linux
   (`src/ui/Titlebar.tsx`; `src-tauri/tauri.conf.json` › `trafficLightPosition`
-  centres the traffic lights on it). The sidebar's and header's content starts
-  14 px past the zoom button (x 92; the button ends at x 78), the gap the
-  SwiftUI app leaves; in full screen, where the lights hide, the rows start at
+  centres the traffic lights on it). On macOS the row reserves 106 px for the
+  traffic lights. In full screen, where the lights hide, the row starts at
   the edge. On Windows the window has no native decorations
   (`src-tauri/tauri.windows.conf.json`): the page draws minimize,
   maximize/restore and close at the window's top right

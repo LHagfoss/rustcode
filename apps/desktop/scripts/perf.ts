@@ -540,11 +540,11 @@ await profiled("switcher", async () => {
 }
 await evaluate(`window.__rustcode.setSwitcher(false)`);
 
-// ---------------------------------------------------------------- sidebar filter over 500 threads
+// ---------------------------------------------------------------- sidebar search over 500 threads
 const sidebarQuery = "project";
-const sidebarInput = 'input[aria-label="Search threads"]';
 await evaluate(`window.__perf.until(() => !document.querySelector('${switcherInput}'))`);
-await evaluate(`document.querySelector('${sidebarInput}').focus()`);
+await evaluate(`document.querySelector('aside button[aria-label="Search threads"]').click()`);
+await evaluate(`window.__perf.until(() => document.activeElement?.matches('${switcherInput}'))`);
 await evaluate("window.__perf.reset()");
 for (const key of sidebarQuery) {
   await cdp("Input.dispatchKeyEvent", { type: "keyDown", key, text: key });
@@ -554,7 +554,7 @@ for (const key of sidebarQuery) {
 await Bun.sleep(300);
 {
   const p = await probe();
-  const value = await evaluate<string>(`document.querySelector('${sidebarInput}').value`);
+  const value = await evaluate<string>(`document.querySelector('${switcherInput}').value`);
   if (value !== sidebarQuery || p.keys.length !== sidebarQuery.length) {
     throw new Error("Incomplete sidebar search measurement");
   }
@@ -563,9 +563,7 @@ await Bun.sleep(300);
 }
 
 // ---------------------------------------------------------------- idle
-await evaluate(
-  `(() => { const el = document.querySelector('input[aria-label="Search threads"]'); el?.blur(); })()`,
-);
+await evaluate(`window.__rustcode.setSwitcher(false)`);
 await Bun.sleep(1500);
 {
   const a = await metrics();

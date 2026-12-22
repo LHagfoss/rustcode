@@ -16,7 +16,7 @@ copy of a thread folder in a scratch `RUSTCODE_CONFIG_DIR`). Every engine
 line arrives as its own task, as Tauri channel messages do. It prints
 startup, time to the transcript's first rows, React commits, long tasks,
 frames, key-to-next-frame latency while typing in the composer during the
-stream, ⌘K and sidebar filtering, and idle main-thread time. `--profile`
+stream, ⌘K and search from the sidebar, and idle main-thread time. `--profile`
 (with `--inclusive`) prints the hottest functions of an unminified
 production build, `--trace` main-thread time by trace event. Chrome stands
 in for WKWebView: compare runs with each other.
@@ -28,7 +28,8 @@ budget, and keeps the JSON as the `desktop-perf` artifact. Only what a shared
 runner measures steadily is budgeted: React commits while idle, while
 streaming and when reopening the long thread, the stream's backlog after it
 ends, heap, time to the thread list, first open and reopen times, and p95
-key-to-frame latency in the switcher and sidebar. The search probes check
+key-to-frame latency in the command palette. Both the shortcut and sidebar
+search probes use the same palette with different queries. They check
 the typed query and frame sample count. Timing limits leave room for
 shared runner variance. A leak check then switches between four threads 40 times
 and fails on growth after the first round: more than 5 MB of heap after a

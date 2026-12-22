@@ -1,5 +1,5 @@
+import { matches, threadHaystack } from "../ui/paletteActions";
 import { sidebarScope } from "./sidebarScope";
-import { searchSessions } from "./sidebarSearch";
 import { isLoaded } from "./thread";
 import { readVisibility } from "./threadVisibility";
 // A thread on a paired computer, keyed by (machine, thread) and driven over
@@ -290,7 +290,7 @@ describe("a machine's threads", () => {
     const scope = (shown: (typeof row)[]) =>
       sidebarScope([row], shown, null, "/Users/lucas/code/site", view, [LINUX]);
     expect(scope([]).excluded.has(LINUX)).toBe(true);
-    expect(searchSessions(scope([row]).filtered, "site")[0]?.id).toBe(row.id);
+    expect(scope([row]).filtered.find((s) => matches(threadHaystack(s), "site"))?.id).toBe(row.id);
     expect(connectionForThread(row.id)).toBe(conn);
 
     expect(useApp.getState().sessions.length).toBe(before + 1);

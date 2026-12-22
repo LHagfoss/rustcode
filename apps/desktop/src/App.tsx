@@ -52,6 +52,10 @@ import { Sidebar, useSidebarWidth } from "./ui/Sidebar";
 import { Toaster } from "./ui/Toaster";
 import { WindowControls } from "./ui/WindowControls";
 
+function preload(module: Promise<unknown>) {
+  void module.catch((error) => console.warn("Background preload failed", error));
+}
+
 const loadSettings = () => import("./ui/Settings");
 const loadCommandPalette = () => import("./ui/CommandPalette");
 
@@ -296,12 +300,12 @@ export function App() {
   useLoopBadges(useApp((s) => sessionsListed(s.engine)));
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
-      void loadCommandPalette();
+      preload(loadCommandPalette());
     });
     const warm = () => {
-      void import("./ui/IconMotion.css");
-      void import("./ui/Transcript");
-      void loadSettings();
+      preload(import("./ui/IconMotion.css"));
+      preload(import("./ui/Transcript"));
+      preload(loadSettings());
     };
     if (typeof requestIdleCallback === "function") {
       const id = requestIdleCallback(warm, { timeout: 1500 });

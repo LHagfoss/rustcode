@@ -107,6 +107,7 @@ import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
 import {
   DropPreview,
+  FolderActions,
   FolderControls,
   FolderHeading,
   GroupDialog,
@@ -124,7 +125,6 @@ import { BranchRows, MAX_BRANCH_ROWS, SHELF_FIRST, SHELF_STEP, ShelfHeader, Shel
 import { SidebarFooter } from "./SidebarFooter";
 import { ThreadRowsSkeleton } from "./SidebarRowLayout";
 import { SidebarRowMotion } from "./SidebarRowMotion";
-import { SidebarSearch, useSidebarSearch } from "./SidebarSearch";
 import { PendingRow, ThreadRow } from "./SidebarThreadRow";
 import { SidebarTitlebar, ThreadsHeading } from "./SidebarTitlebar";
 import { ProjectFilterChip, ProjectScope } from "./SidebarToolbar";
@@ -434,8 +434,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const listFailed = useMachines((s) => s.listFailed);
   const machineError = useMachines((s) => s.error);
   const unavailable = !!machineError || machines.some((m) => listFailed[m.id] || m.state !== "connected");
-  const search = useSidebarSearch(filtered);
-  const searched = search.results;
   const filteredIds = useMemo(() => filtered.map((s) => s.id), [filtered]);
   const waitingMap = useWaitingMap(filteredIds);
 
@@ -443,7 +441,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const messaged = useApp((s) => s.messaged);
   // Where a thread an agent started goes: under the thread that started it, and nowhere else
   // (state/topLevel.ts) — the parent survives link pruning in the thread's own metadata. Every
-  // session is asked, not the filtered list: a project filter or a search changes what is drawn,
+  // session is asked, not the filtered list: a project filter changes what is drawn,
   // never who a thread belongs to.
   const ownerOf = useMemo(() => {
     const known = new Set(sessions.map((s) => s.id));
@@ -517,7 +515,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     return next;
   }, [liveOwnerOf, detached]);
   // A row with no parent row above it says which thread it came from, and that thread's project
-  // when it is another one: a search result, a delegate started from another project, or the open
+  // when it is another one: a delegate started from another project, or the open
   // delegate whose parent the filter left out. One object per thread, so the memoized rows keep it.
   const origins = useMemo(() => {
     const out = new Map<string, DelegateOrigin>();
@@ -807,10 +805,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const anchor = useRef<string | null>(null);
   const list = useRef<HTMLElement>(null);
   const viewportHub = useListViewportHub(list);
-  useEffect(() => {
-    if (search.query && list.current) list.current.scrollTop = 0;
-  }, [search.query]);
-  const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, !!searched, sections, layout);
+  const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, sections, layout);
   const dragTitle = drag.draggedId && sessions.find((s) => s.id === drag.draggedId)?.title;
   const dragHome = drag.draggedId ? homes.get(drag.draggedId)?.key : undefined;
   // The forks, side chats and delegates below a row, drawn as indented rows so a thread that handed
@@ -870,7 +865,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   }, [childrenByParent, filtered, infos, links, machines, parentOf]);
 
   const order = useMemo<OrderSection[]>(() => {
-    if (searched) return [{ id: "search", rows: searched.map((s) => ({ id: s.id })) }];
     // A row's nested rows come next: ↑ ↓ and the tab stop reach them, because the list draws them.
     const toOrder = (items: SessionSummary[]): OrderRow[] => {
       const rows: OrderRow[] = [];
@@ -894,7 +888,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
             rows: toOrder(drawnRows(section)),
           },
     );
-  }, [searched, branchesUnder, folded, sections, drawnRows]);
+  }, [branchesUnder, folded, sections, drawnRows]);
   const orderIds = useMemo(() => visibleRows(order), [order]);
 
   // The row the keyboard is on: where it was left, else the open thread, else the first row. A
@@ -1025,10 +1019,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       return;
     }
     if (action?.kind === "open") {
-      if (currentId) {
-        selectThread(rowIdOf(currentId));
-        if (search.results) search.finish();
-      }
+      if (currentId) selectThread(rowIdOf(currentId));
       clearSelection();
       return;
     }
@@ -1142,11 +1133,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       section={place.section}
     />
   );
-  const branchesOf = useCallback(
-    (id: string) => (search.results ? undefined : branchesUnder(id)),
-    [search.results, branchesUnder],
-  );
-  const hasRowsUnder = (id: string) => (branchesOf(id)?.rows.length ?? 0) > 0;
+  const hasRowsUnder = (id: string) => branchesUnder(id).rows.length > 0;
   const rows = (items: SessionSummary[], place: RowPlace = {}) => {
     const variant = rowVariant({ nested: false, inProject: false, ...place, compact });
     return (
@@ -1155,7 +1142,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
         hub={viewportHub}
         variant={variant}
         compact={compact}
-        branchesOf={branchesOf}
+        branchesOf={branchesUnder}
         draggedId={drag.draggedId}
         renderItem={(s) => (
           <>
@@ -1219,7 +1206,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
         ref={panelRef}
         {...{ [FOLDER_DROP_ATTR]: "" }}
         className={cx(
-          "relative flex h-full flex-col transition-[translate] duration-200 ease-snappy",
+          "@container relative flex h-full flex-col transition-[translate] duration-200 ease-snappy",
           hidden ? "rc-edge-peek-surface" : "translate-x-0",
         )}
         style={{ width, minWidth: width }}
@@ -1234,36 +1221,10 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
             Drop folders to add them as projects
           </div>
         )}
-        <SidebarTitlebar mac={mac} hidden={hidden} />
+        <SidebarTitlebar mac={mac} hidden={hidden} toolbar={toolbarOn} />
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div className="relative flex min-h-0 flex-1 flex-col" inert={settingsOpen} data-glide-group>
             {toolbarOn && <ProjectFilterChip />}
-            {custom && !toolbarOn && (
-              <div className="flex justify-end px-3">
-                <FolderControls />
-              </div>
-            )}
-            {toolbarOn && (
-              <div className={drag.draggedId ? "invisible" : undefined}>
-                <SidebarSearch
-                  query={search.query}
-                  onQuery={search.setQuery}
-                  history={search.history}
-                  clearHistory={search.clearHistory}
-                  onDown={() => {
-                    const first = orderIds[0];
-                    if (first && focusRow(first)) setActiveId(first);
-                  }}
-                  onOpenFirst={() => {
-                    const first = search.results?.[0];
-                    if (!first) return;
-                    selectThread(first.id);
-                    search.finish();
-                  }}
-                  filtering={onlyProject && !!projectCwd}
-                />
-              </div>
-            )}
             <GroupDialog />
             <DropPreview />
             {drag.draggedId && <ThreadDropActions home={dragHome} preview={drag.preview} title={dragTitle} />}
@@ -1293,24 +1254,17 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                 />
                 {scope.otherProjects && <ProjectScope />}
                 {listing && <ThreadRowsSkeleton compact={compact} />}
-                {search.results && (
-                  <section
-                    aria-label="Search results"
-                    onClick={(e) => {
-                      if ((e.target as Element).closest("[data-row-id]")) search.finish();
-                    }}
-                  >
-                    {rows(search.results)}
-                    {!search.results.length && (
-                      <p role="status" className="px-2 py-6 text-center text-fg-muted text-sub">
-                        {unavailable ? "No matches in available threads" : "No threads found"}
-                      </p>
-                    )}
-                  </section>
-                )}
-                <div className={cx("relative flex flex-1 flex-col", search.results && "hidden")}>
-                  {(search.results ? [] : sections).map((section) => {
+                <div className="relative flex flex-1 flex-col">
+                  {sections.map((section) => {
                     const open = isOpen(section.id);
+                    const firstFolder =
+                      section.id === "threads"
+                        ? section.projects?.find((p) => p.key !== "unassigned")
+                        : undefined;
+                    const folderActions =
+                      section.id === "threads" && (toolbarOn || custom) ? (
+                        <FolderActions toolbar={toolbarOn} filtering={onlyProject && !!projectCwd} />
+                      ) : null;
                     const shelf = isShelf(section.id, layoutMode);
                     return (
                       <Fragment key={section.id}>
@@ -1330,6 +1284,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                               onToggle={() => toggle(section.id)}
                             />
                           )}
+                          {folderActions && !firstFolder && <FolderHeading actions={folderActions} />}
                           {section.id === "threads" && !section.projects && <ThreadsHeading />}
                           {section.id === "threads" && !listing && !filtered.length && (
                             <div className="px-2 py-3 text-body text-fg-muted">
@@ -1363,7 +1318,10 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                       )}
                                     >
                                       {section.id === "threads" && (
-                                        <FolderHeading previous={list[index - 1]?.key} />
+                                        <FolderHeading
+                                          previous={list[index - 1]?.key}
+                                          actions={p === firstFolder ? folderActions : null}
+                                        />
                                       )}
                                       <ProjectHeader
                                         label={p.label}
