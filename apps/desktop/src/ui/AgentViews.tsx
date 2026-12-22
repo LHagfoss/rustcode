@@ -1,6 +1,6 @@
 import { sessionById } from "../state/threadStatus";
-// Subagents, one way for every harness: a row per agent a turn started (the
-// same row the threads this one delegated to get), that says what it is doing
+// Subagents, one way for every harness: a row per agent a turn started
+// that says what it is doing
 // while it works and what it answered once done, and how long it took.
 // RustCode's own agents (`spawn_agent`) take the same row, fed by
 // `_rustcode/agents`; a harness's own agent at work reads in the same strip
@@ -8,42 +8,28 @@ import { sessionById } from "../state/threadStatus";
 // own.
 
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
-import { useShallow } from "zustand/react/shallow";
 import { agentActive, agentElapsed, type SubagentInfo, spawnedAgentId } from "../acp/rustcode";
 import { modelName } from "../acp/types";
 import { useNow } from "../lib/useNow";
 import type { StackAgent } from "../state/agentStack";
 import { answerPreview } from "../state/answerPreview";
-import { AGENT_WORD, type AgentState, LINK_AGENT_STATE } from "../state/delegates";
-import { failureText } from "../state/failureText";
-import { dismissLink, stateOf } from "../state/host";
-import {
-  isActive,
-  type Link,
-  type LinkEvent,
-  type LinkState,
-  linkEventText,
-  linkStatusText,
-} from "../state/orchestration";
-import { agentHistory, peekThread, selectThread, useApp } from "../state/store";
+import { AGENT_WORD, type AgentState } from "../state/delegates";
+import { type LinkEvent, linkEventText } from "../state/orchestration";
+import { agentHistory, useApp } from "../state/store";
 import {
   agentStepLabel,
   formatDuration,
-  isRunning,
   relativeAge,
   stepLabel,
   stripHarnessMarkup,
   subagentAnswerUnfolds,
   subagentOf,
   subagentTitle,
-  type ThreadAction,
   type TranscriptItem,
-  workingLabel,
 } from "../state/thread";
 import { AgentStack } from "./AgentStack";
 import { HarnessIcon } from "./HarnessIcon";
-import { ArrowUpRight, Bot, Check, ChevronDown, ChevronRight, CircleX, Minus, PanelRight, X } from "./icons";
-import { LinkStateIcon } from "./Links";
+import { Bot, Check, ChevronDown, ChevronRight, CircleX, Minus, X } from "./icons";
 import { cx, Skeleton, Spinner, Tooltip } from "./primitives";
 
 const ReplySegments = lazy(() => import("./ReplySegments").then((m) => ({ default: m.ReplySegments })));
@@ -94,7 +80,7 @@ export function AgentAvatar({
   className,
 }: {
   harness?: string;
-  state?: AgentState;
+  state: AgentState;
   className?: string;
 }) {
   return (
@@ -106,7 +92,7 @@ export function AgentAvatar({
       )}
     >
       {harness ? <HarnessIcon id={harness} size={13} /> : <Bot size={13} className="text-fg-muted" />}
-      {!state ? null : state === "needs" ? (
+      {state === "needs" ? (
         <span
           key={state}
           className="-right-0.5 -bottom-0.5 absolute size-2 rounded-full bg-warning ring-2 ring-bg rc-dot-in"
@@ -216,13 +202,7 @@ export function AgentTip({
 }
 
 /**
- * A row control that rests invisible and fades in on hover or keyboard focus without shifting layout.
- */
-const HOVER_REVEAL =
-  "mr-1 flex size-[22px] shrink-0 items-center justify-center rounded-full text-fg-muted opacity-0 transition-opacity duration-100 hover:bg-fill hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100";
-
-/**
- * Every agent row, one shape: subagents, the threads this one delegated to, and
+ * Every agent row, one shape: subagents and
  * the header of a group of them. A mark of the harness with a badge for how it
  * goes, the name over the line it is on, then how long, and a chevron. What it
  * was asked and the model are in the hover tip, not the row.
@@ -240,8 +220,6 @@ export function AgentRow({
   note,
   onClick,
   expanded,
-  threadState,
-  machine,
   showWord = true,
   oneLine = false,
   arrow = true,
@@ -269,8 +247,6 @@ export function AgentRow({
    * step: a running agent's elapsed time already says it is working.
    */
   showWord?: boolean;
-  threadState?: LinkState | "started";
-  machine?: string;
   /**
    * One line of columns, the name beside its state and how long, with no line under
    * it: a popover's list of rows reads as a table and the name keeps the room.
@@ -286,42 +262,26 @@ export function AgentRow({
       ? (status ?? AGENT_LABEL[state])
       : undefined;
   const bottom = oneLine ? undefined : (detail ?? status ?? AGENT_LABEL[state]);
-  // The row keeps room at the right for the controls beside it.
+  // The row's own text starts where the composer's does: the card's 4px and the row's 12px.
   const rowClass = "flex w-full min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pr-2 pl-3 text-left";
   // A row that opens is its own way in: pressing its name opens the thread, so a second arrow
   // beside it doing the same was one control too many. Only a row that folds (a subagent and its
   // steps) draws the arrow, says what it does in its own words, and turns it as it opens.
   const chevron = arrow && expanded !== undefined;
-  const chevronWord = threadState
-    ? expanded
-      ? "Hide launch details"
-      : "Show launch details"
-    : expanded
-      ? "Hide the steps"
-      : "Show the steps";
+  const chevronWord = expanded ? "Hide the steps" : "Show the steps";
   const body = (
     <>
-      <AgentAvatar harness={harness} state={threadState ? undefined : state} />
+      <AgentAvatar harness={harness} state={state} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="min-w-0 truncate font-medium text-fg text-callout">{title}</span>
         {bottom !== undefined && (
           <span
             className={cx(
-              "flex min-w-0 items-center gap-1 text-caption",
-              state === "failed" ? "text-danger" : state === "needs" ? "text-warning" : "text-fg-muted",
+              "block truncate text-caption",
+              state === "failed" ? "text-danger" : "text-fg-muted",
             )}
           >
-            {threadState && (
-              <span className="shrink-0" aria-hidden>
-                {threadState === "started" ? (
-                  <ArrowUpRight size={12} />
-                ) : (
-                  <LinkStateIcon state={threadState} />
-                )}
-              </span>
-            )}
-            <span className="truncate">{bottom}</span>
-            {machine && <span className="max-w-[40%] shrink-0 truncate text-fg-muted">· {machine}</span>}
+            {bottom}
           </span>
         )}
       </span>
@@ -407,115 +367,6 @@ function useAgentMeta(harness: string | undefined, model: string | undefined): s
     harness ? (s.harnesses?.harnesses.find((h) => h.id === harness)?.name ?? harness) : undefined,
   );
   return [name, modelName(model)].filter(Boolean).join(" · ");
-}
-
-/**
- * A thread this one started (`start_session`), messaged, or is waiting on, as
- * an agent row: which harness and model it runs on, what it was asked (or what
- * it answered), how it goes, and for how long. Clicking opens it.
- */
-export function ThreadAgentRow({
-  link,
-  model,
-  messages,
-  action,
-  peek = true,
-  popover = false,
-  machine,
-}: {
-  link: Link;
-  model?: string;
-  /** How many links this thread has: a message sent again is still one row. */
-  messages?: number;
-  /** A control of the caller's, after the row's own: stop this work, or dismiss it. */
-  action?: ReactNode;
-  /**
-   * The "show beside this thread" control. Off in the strip above the composer, where the row is
-   * already that thread's one way in and a control that only shows on hover would leave a gap
-   * between the way in and stop.
-   */
-  peek?: boolean;
-  /**
-   * One line of columns, for a popover's list: the state word always, how long when it is known,
-   * and the arrow left out because the row itself is the way in.
-   */
-  popover?: boolean;
-  machine?: string;
-}) {
-  const state = useApp((s) => stateOf(s, link));
-  const session = useApp((s) => sessionById(s, link.target));
-  const active = isActive(state);
-  // What the thread does now, when this one has it open: its live line is the row's own step.
-  const step = useApp((s) =>
-    state === "working" && isRunning(s.threads[link.target])
-      ? workingLabel(s.threads[link.target]!.items, true)
-      : undefined,
-  );
-  const now = useNow(active);
-  const harness = link.harness ?? session?.harness;
-  const meta = useAgentMeta(harness, session?.model ?? model);
-  const end = active ? now : link.settledAt;
-  const elapsedMs = end !== undefined && end - link.createdAt >= 1000 ? end - link.createdAt : undefined;
-  const elapsed = elapsedMs === undefined ? undefined : formatDuration(elapsedMs);
-  // The chip's status is the link's own last event: `Started`, `Message sent`, `Asked you`,
-  // `Answered`, `Merged`. A link saved before this build keeps its state word.
-  const status = linkStatusText(link, state);
-  const events = link.events ?? [];
-  const title = session?.title || link.targetTitle;
-  const preview =
-    state === "failed"
-      ? failureText(link)
-      : state === "done"
-        ? firstLine(stripHarnessMarkup(link.answer ?? ""))
-        : undefined;
-  const detail = step ?? (preview && preview !== status ? `${status} · ${preview}` : status);
-  return (
-    <AgentRow
-      harness={harness}
-      state={LINK_AGENT_STATE[state]}
-      threadState={popover ? undefined : state}
-      status={status}
-      title={title}
-      detail={detail}
-      machine={machine}
-      elapsed={elapsed}
-      note={messages !== undefined && messages > 1 ? `${messages} messages` : undefined}
-      label={`Open ${title}, ${status}`}
-      tooltip={
-        <AgentTip
-          title={title}
-          meta={meta}
-          relationship={link.started ? "Thread it started" : "Thread it messaged"}
-          state={LINK_AGENT_STATE[state]}
-          status={status}
-          elapsed={elapsed}
-          task={link.message}
-          events={events}
-        />
-      }
-      onClick={() => selectThread(link.target)}
-      showWord={popover}
-      oneLine={popover}
-      arrow={!popover}
-      action={
-        <>
-          {peek && (
-            <Tooltip label="Show beside this thread">
-              <button
-                type="button"
-                aria-label={`Show ${title} beside this thread`}
-                onClick={() => peekThread(link.target)}
-                className={HOVER_REVEAL}
-              >
-                <PanelRight size={12} />
-              </button>
-            </Tooltip>
-          )}
-          {action && <span className="flex w-[26px]">{action}</span>}
-        </>
-      }
-    />
-  );
 }
 
 /**
@@ -821,158 +672,6 @@ export function SubagentGroupRow({
         <SubagentRow key={item.id} item={item} steps={stepsOf(item.id)} threadId={threadId} />
       ))}
     </AgentGroupCard>
-  );
-}
-
-/** Take a settled thread's row out of the transcript: it dismisses the link. */
-function RemoveLink({ link }: { link: Link }) {
-  const active = useApp((s) => isActive(stateOf(s, link)));
-  if (active) return null;
-  return (
-    <Tooltip label="Remove">
-      <button
-        type="button"
-        aria-label={`Remove ${link.targetTitle}`}
-        onClick={() => dismissLink(link.id)}
-        className={HOVER_REVEAL}
-      >
-        <X size={12} strokeWidth={2.5} />
-      </button>
-    </Tooltip>
-  );
-}
-
-export function StartedThreadsRow({
-  Detail,
-  actions,
-  open,
-  onToggle,
-}: {
-  Detail: (props: { item: ToolItem }) => ReactNode;
-  actions: ThreadAction[];
-  open: boolean;
-  onToggle: () => void;
-}) {
-  const [checked, setChecked] = useState<string>();
-  const sessions = useApp((s) => s.sessions);
-  const names = useApp((s) => s.machineNames);
-  const entries = actions.map((action) => {
-    const session = sessionById({ sessions }, action.target);
-    const host = action.machine || action.link?.machine;
-    const name = host && (names[host] ?? names[host.toLowerCase()] ?? action.link?.machine ?? host);
-    const machine = name && /^[a-f0-9]{32}$/i.test(name) ? "Remote machine" : name;
-    return {
-      ...action,
-      machine,
-      title: session?.title || action.link?.targetTitle || action.title || action.target || "Thread",
-      harness: action.link?.harness ?? session?.harness ?? action.harness,
-    };
-  });
-  const latest = entries.at(-1)!;
-  const earlier = entries.slice(0, -1);
-  const { needs, failed } = useApp(
-    useShallow((s) => {
-      let needs = 0;
-      let failed = 0;
-      for (const entry of earlier) {
-        const state = entry.link ? stateOf(s, entry.link) : entry.launch;
-        if (state === "needs_user") needs++;
-        if (state === "failed") failed++;
-      }
-      return { needs, failed };
-    }),
-  );
-  const alerts = needs + failed > 0;
-  const row = (entry: typeof latest) => {
-    if (entry.link)
-      return (
-        <ThreadAgentRow
-          key={entry.id}
-          link={entry.link}
-          machine={entry.machine}
-          action={<RemoveLink link={entry.link} />}
-        />
-      );
-    const { launch, check, target } = entry;
-    const threadState = launch === "starting" ? "working" : launch === "unknown" ? "interrupted" : launch;
-    return (
-      <div key={entry.id}>
-        <AgentRow
-          harness={entry.harness}
-          threadState={threadState}
-          state={threadState && threadState !== "started" ? LINK_AGENT_STATE[threadState] : "done"}
-          title={entry.title}
-          status={entry.status}
-          machine={entry.machine}
-          detail={entry.detail || undefined}
-          label={check ? undefined : `Open ${entry.title}, ${entry.status ?? "Thread"}`}
-          expanded={check ? checked === entry.id : undefined}
-          onClick={
-            check
-              ? () => setChecked(checked === entry.id ? undefined : entry.id)
-              : target
-                ? () => selectThread(target)
-                : undefined
-          }
-        />
-        {check && checked === entry.id && (
-          <div className="px-4 pb-3">
-            <Detail item={check} />
-          </div>
-        )}
-      </div>
-    );
-  };
-  return (
-    <div className="rounded-lg bg-surface">
-      {earlier.length > 0 && (open || alerts) && (
-        <button
-          type="button"
-          className="flex w-full items-center gap-1 rounded-lg px-4 py-1.5 text-caption text-fg-muted hover:bg-fill-subtle"
-          aria-expanded={open}
-          onClick={onToggle}
-        >
-          <ChevronDown size={12} className={open ? "rotate-180" : undefined} />
-          {open ? (
-            "Hide earlier actions"
-          ) : (
-            <>
-              {needs > 0 && (
-                <span className="text-warning">
-                  {needs} {needs === 1 ? "needs" : "need"} you
-                </span>
-              )}
-              {needs > 0 && failed > 0 && " · "}
-              {failed > 0 && <span className="text-danger">{failed} failed</span>}
-            </>
-          )}
-        </button>
-      )}
-      {open && earlier.map(row)}
-      <div className="flex items-center">
-        {earlier.length > 0 && !open && (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label="Show earlier actions"
-            className="flex shrink-0 items-center rounded-lg py-2 pl-3 text-caption text-fg-muted hover:text-fg"
-            onClick={onToggle}
-          >
-            {earlier.length > 3 && <span className="mr-1">+{earlier.length - 3}</span>}
-            {earlier.slice(-3).map((entry) => (
-              <Tooltip key={entry.id} label={entry.title}>
-                <span className="rc-agent-mark relative -mr-2 flex size-6 items-center justify-center rounded-full ring-2 ring-surface">
-                  {entry.harness ? <HarnessIcon id={entry.harness} size={13} /> : <Bot size={13} />}
-                </span>
-              </Tooltip>
-            ))}
-          </button>
-        )}
-        <div className={cx("min-w-0 flex-1", earlier.length > 0 && !open && "rc-thread-stack -ml-3")}>
-          {row(latest)}
-        </div>
-      </div>
-    </div>
   );
 }
 

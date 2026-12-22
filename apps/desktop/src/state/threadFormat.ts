@@ -569,7 +569,7 @@ export function threadActions(items: readonly TranscriptItem[], links: readonly 
     if (item.kind !== "tool") continue;
     const link = linked.get(item.id);
     const tool = orchestrationTool(item.title);
-    if (!link && tool !== "start_session" && tool !== "message_session" && tool !== "thread_status") continue;
+    if (!link && tool !== "start_session" && tool !== "message_session") continue;
     const args = item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input : {};
     const field = (key: string) => (typeof args[key] === "string" ? args[key].trim() : undefined);
     const machine = field("machine");
@@ -591,16 +591,6 @@ export function threadActions(items: readonly TranscriptItem[], links: readonly 
     }
     if (item.status !== "completed") continue;
     const target = field("thread_id") || field("session_id");
-    if (tool === "thread_status") {
-      actions.set(item.id, {
-        id: item.id,
-        target,
-        check: item,
-        title: "Delegate status",
-        status: "Status checked",
-      });
-      continue;
-    }
     if (!target) continue;
     const detail = field("message")?.split("\n")[0];
     actions.set(item.id, {

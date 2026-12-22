@@ -3,7 +3,7 @@ import { Tooltip } from "radix-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Link } from "../state/orchestration";
 import { type ThreadAction, type ToolItem, threadActions } from "../state/thread";
-import { StartedThreadsRow } from "./AgentViews";
+import { StartedThreadsRow } from "./StartedThreadsRow";
 
 const machine = "0123456789abcdef0123456789abcdef";
 const start: ToolItem = {
@@ -27,10 +27,10 @@ const link: Link = {
   createdAt: 1,
 };
 
-function render(actions: ThreadAction[], open = false) {
+function render(actions: ThreadAction[]) {
   return renderToStaticMarkup(
     <Tooltip.Provider>
-      <StartedThreadsRow actions={actions} Detail={() => null} open={open} onToggle={() => {}} />
+      <StartedThreadsRow actions={actions} Detail={() => null} />
     </Tooltip.Provider>,
   );
 }
@@ -72,10 +72,51 @@ test("a link arriving before the tool response replaces the launch and keeps att
   expect(waiting).not.toContain("Starting");
   const actions = [
     active,
-    { id: "failed", link: { ...link, state: "failed" as const, error: "Offline" } },
-    { id: "latest", link: { ...link, state: "working" as const } },
+    { id: "failed", link: { ...link, target: "failed", state: "failed" as const, error: "Offline" } },
+    { id: "latest", link: { ...link, target: "working", state: "working" as const } },
   ];
   expect(render(actions)).toContain("1 needs you");
   expect(render(actions)).toContain("1 failed");
-  expect(render(actions, true)).toContain("Failed · Offline");
+  expect(render(actions)).toContain(">Needs you<");
+  expect(render(actions.slice(1))).toContain(">Failed<");
+  expect(render(actions.slice(1))).not.toContain(">Working<");
+});
+
+test("the newest title stays visible while an earlier thread runs and follow-ups share a mark", () => {
+  const active = { ...link, state: "working" as const };
+  const done = { ...link, id: "parent/2", target: "second", targetTitle: "Latest", state: "done" as const };
+  const actions = [
+    { id: "start", link: active },
+    {
+      id: "follow",
+      link: { ...active, id: "parent/3", started: false, state: "done" as const, createdAt: 2 },
+    },
+    { id: "latest", link: done },
+  ];
+  const row = render(actions);
+  expect(row).toContain("Other threads, 2 total");
+  expect(row).toContain(">Latest<");
+  expect(row).toContain(">Working<");
+  expect(row).not.toContain(">Review<");
+  expect(render(actions.slice(0, 2))).not.toContain("Other threads");
+  expect(render([actions[2]!])).toContain(">Done<");
+});
+
+test("repeated status checks never take over the title or open raw output", () => {
+  const calls: ToolItem[] = [
+    { ...start, status: "completed", output: '{"thread_id":"child"}' },
+    ...["check1", "check2"].map((id) => ({
+      ...start,
+      id,
+      title: "thread_status",
+      input: { thread_id: "child" },
+      status: "completed" as const,
+      output: '{"delegates":[]}',
+    })),
+  ];
+  const row = render([...threadActions(calls, [link]).values()]);
+  expect(row).toContain("Open Review");
+  expect(row).not.toContain("Other threads");
+  expect(row).not.toContain("Status checked");
+  expect(row).not.toContain("delegates");
 });

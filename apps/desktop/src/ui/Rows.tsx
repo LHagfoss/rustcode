@@ -61,7 +61,6 @@ import { Fold } from "./Fold";
 
 export { HandoffRow } from "./HandoffRow";
 
-import { StartedThreadsRow } from "./AgentViews";
 import { HarnessIcon } from "./HarnessIcon";
 import {
   ChevronDown,
@@ -110,13 +109,8 @@ import { PasteChip } from "./PasteChip";
 import { Callout, cx, Pill, Spinner, Tooltip } from "./primitives";
 import { ReplySegments } from "./ReplySegments";
 import { turnActions, turnFooterHidden } from "./replyActions";
-import {
-  MessagedThreadCard,
-  messageOf,
-  ThreadTargetMark,
-  targetSummary,
-  useThreadTargets,
-} from "./ThreadToolTarget";
+import { StartedThreadsRow } from "./StartedThreadsRow";
+import { ThreadTargetMark, targetSummary, useThreadTargets } from "./ThreadToolTarget";
 import { ToolImages } from "./ToolImages";
 import { ToolPreview } from "./ToolPreview";
 
@@ -770,11 +764,10 @@ export const ToolRow = memo(function ToolRow({
   const counts = useMemo(() => diffCounts(item.diffs), [item.diffs]);
   const sentTo =
     orchestrationTool(item.title) === "message_session" && item.status === "completed" && targets[0];
-  if (starting) {
+  if (starting || sentTo) {
     const actions = [...threadActions([item], link ? [link] : [], running).values()];
-    return <StartedThreadsRow actions={actions} Detail={ActivityDetail} open={false} onToggle={() => {}} />;
+    if (actions.length) return <StartedThreadsRow actions={actions} Detail={ActivityDetail} />;
   }
-  if (sentTo) return <MessagedThreadCard target={sentTo} message={messageOf(item.input)} />;
   return (
     <div>
       <div className={cx("group flex items-center gap-0.5", open && "rc-sticky-head")}>
