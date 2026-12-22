@@ -82,8 +82,9 @@ struct GatewaySession: Sendable {
         )
         var credential = StoredCredential(host: host, deviceToken: "")
         credential.sealedKey = pin
+        credential.relay = qr.relay.flatMap(RelayDial.validAddress)
         var seen: Set<HostAddress> = [address]
-        credential.alternates = ([qr.address] + (qr.alternates ?? []))
+        credential.alternates = ([qr.address] + Array((qr.alternates ?? []).prefix(4)))
             .compactMap { try? HostAddress.parse($0) }
             .filter { seen.insert($0).inserted }
         credential.signingKey = key.rawRepresentation

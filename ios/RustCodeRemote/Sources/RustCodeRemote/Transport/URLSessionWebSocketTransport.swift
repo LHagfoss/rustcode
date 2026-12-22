@@ -25,7 +25,8 @@ public actor URLSessionWebSocketTransport: RemoteTransport {
         self.keepAliveInterval = keepAliveInterval
         configuration.waitsForConnectivity = false
         configuration.timeoutIntervalForRequest = 15
-        self.session = URLSession(configuration: configuration)
+        configuration.urlCredentialStorage = nil
+        self.session = URLSession(configuration: configuration, delegate: RejectRedirects(), delegateQueue: nil)
         self.maximumMessageSize = maximumMessageSize
         (incoming, continuation) = AsyncThrowingStream.makeStream(of: String.self)
     }

@@ -868,7 +868,7 @@ public final class RemoteStore {
                     self?.preference = nil
                 }
             }
-            guard let active = await source.activeAddress, !Task.isCancelled else { return }
+            guard let active = await source.activeRoute, !Task.isCancelled else { return }
             func preferred(_ address: HostAddress) -> Bool {
                 switch address.network {
                 case .privateLAN, .localName, .linkLocal: prefersLAN
@@ -877,12 +877,14 @@ public final class RemoteStore {
                 }
             }
             let routes = [stored.host.address] + (stored.alternates ?? [])
-            guard !preferred(active), let address = routes.first(where: { preferred($0) }) else { return }
+            if case .direct(let current) = active, preferred(current) { return }
+            guard let address = routes.first(where: preferred) ?? (active == .relay ? routes.first : nil) else { return }
             self?.nextProbe = .now + .seconds(10)
             let candidate = await source.alternateClient()
             var grant = stored
             grant.host.address = address
             grant.alternates = []
+            grant.relay = nil
             do {
                 try await withTaskCancellationHandler {
                     try Task.checkCancellation()
@@ -897,7 +899,7 @@ public final class RemoteStore {
                         attachment = try await candidate.resume(snapshot.session, cursor: cursor)
                     }
                     let capabilities = await candidate.hostCapabilities()
-                    guard await candidate.activeAddress == address, await source.activeAddress == active,
+                    guard await candidate.activeRoute == .direct(address), await source.activeRoute == active,
                           !Task.isCancelled, self.connection == .connected,
                           self.attached?.session == snapshot?.session,
                           self.selectedSessionID == snapshot?.session.sessionID else { throw CancellationError() }
@@ -905,6 +907,7 @@ public final class RemoteStore {
                         guard replacement.session == snapshot?.session,
                               replacement.sequence >= (self.attached?.sequence ?? 0) else { throw CancellationError() }
                     }
+                    grant.relay = stored.relay
                     grant.alternates = routes.filter { $0 != address }
                     self.connectionTask?.cancel()
                     self.attachTask?.cancel()

@@ -66,19 +66,48 @@ import Testing
         let first = try await script(#"{"type":"paired","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone","key_registered":true}"#)
         var pairing = try await session(first, key: pin)
         let qr = WirePairingPayload(protocolVersion: 1, address: "localhost:1234", gatewayID: "gw",
-                                    credential: "one-use", alternates: ["other:1234", "localhost:1234", "third:1234", "third:1234"], sealedKey: pin)
+                                    credential: "one-use", alternates: ["other:1234", "localhost:1234", "third:1234", "third:1234"],
+                                    sealedKey: pin, relay: "rustcode-relay://relay.example:17880")
         let stored = try await pairing.register(qr: qr, address: HostAddress.parse("other:1234"), name: "phone", installID: nil)
         let saved = try JSONDecoder().decode(StoredCredential.self, from: JSONEncoder().encode(stored))
         #expect(saved.sealedKey == pin && saved.deviceToken.isEmpty)
         #expect(saved.host.address.host == "other")
         #expect(saved.alternates?.map(\.host) == ["localhost", "third"])
         let second = try await script(#"{"type":"authenticated","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone"}"#)
-        var reconnect = try await session(second, key: pin)
-        _ = try await reconnect.authenticate(deviceID: saved.host.device.id, key: #require(saved.signingKey))
+        #expect(saved.relay == "rustcode-relay://relay.example:17880")
+        let direct = (0..<3).map { _ in ScriptedTransport(connectError: URLError(.cannotConnectToHost)) }
+        let sockets = TransportQueue(direct + [second])
+        let client = LiveRemoteClient(
+            protected: true, codec: WireCodec(), transport: { sockets.next() },
+            fetchChallenge: { [challenge] url in
+                #expect(url.absoluteString == "http://relay.example:17880/v1/challenge")
+                return Data(#"{"relay_id":"hub","challenge":"\#(challenge)"}"#.utf8)
+            },
+            ephemeral: { try! .init(rawRepresentation: Data(repeating: 2, count: 32)) }
+        )
+        let identity = try await client.connect(using: saved)
+        #expect(identity.gatewayID == "gw")
+        #expect(await client.activeRoute == .relay)
+        for socket in direct {
+            #expect(await socket.isClosed)
+            #expect(await socket.sent.isEmpty)
+        }
+        let connected = await second.connectedURL
+        let dial = try #require(connected)
+        #expect(dial.scheme == "ws" && dial.host == "relay.example" && dial.port == 17880 && dial.path == "/v1/dial")
+        #expect(await second.connectedHeaders == ["Origin": "rustcode-mobile://app"])
+        let items = try #require(URLComponents(url: dial, resolvingAgainstBaseURL: false)?.queryItems)
+        let query = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
+        #expect(query.count == 4 && query["machine"] == "gw" && query["challenge"] == challenge)
+        await client.disconnect()
         guard case .pair(let pair) = try await request(first),
               case .authenticate(let auth) = try await request(second) else { Issue.record("Wrong handshake"); return }
         #expect(pair.secret == "one-use" && auth.token == nil)
         let key = try Curve25519.Signing.PublicKey(rawRepresentation: Data(gatewayText: #require(pair.publicKey)))
+        #expect(query["key"] == pair.publicKey)
+        let proof = try Data(gatewayText: #require(query["signature"]))
+        let relayMessage = Data("rustcode-relay-v1\0client\0hub\0\(challenge)\0gw\0".utf8)
+        #expect(key.isValidSignature(proof, for: relayMessage))
         let signature = try Data(gatewayText: #require(auth.signature))
         let message = Data("rustcode-remote-auth-v1\0gw\0\(challenge)\0d\0".utf8)
         #expect(key.isValidSignature(signature, for: message))
@@ -92,6 +121,41 @@ import Testing
             }
             #expect(await socket.sent.count == (wrongPin ? 1 : 2))
         }
+    }
+
+    @Test func relayRequiresReachabilityFailureAndValidChallenge() async throws {
+        let first = try await script(#"{"type":"paired","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone","key_registered":true}"#)
+        var pairing = try await session(first, key: pin)
+        let qr = WirePairingPayload(protocolVersion: 1, address: "localhost:1234", gatewayID: "gw",
+                                    credential: "one-use", sealedKey: pin, relay: "rustcode-relay://relay.example:17880")
+        let saved = try await pairing.register(qr: qr, address: HostAddress.parse(qr.address), name: "phone", installID: nil)
+        let impostor = ScriptedTransport { _ in ["{}"] }
+        let client = LiveRemoteClient(protected: true, codec: WireCodec(), transport: { impostor }, fetchChallenge: { _ in
+            Issue.record("Unexpected relay after identity failure")
+            return Data()
+        })
+        await #expect(throws: RemoteError.hostIdentityChanged) { try await client.connect(using: saved) }
+        #expect(await impostor.sent.count == 1)
+
+        let relay = ScriptedTransport()
+        let sockets = TransportQueue([ScriptedTransport(connectError: URLError(.timedOut)), relay])
+        let refused = LiveRemoteClient(protected: true, codec: WireCodec(), transport: { sockets.next() },
+                                       fetchChallenge: { _ in Data(#"{"relay_id":"hub","challenge":"!"}"#.utf8) })
+        await #expect(throws: RemoteError.transport("Could not obtain a relay challenge.")) {
+            try await refused.connect(using: saved)
+        }
+        #expect(await relay.connectedURL == nil)
+        #expect(await relay.sent.isEmpty)
+        #expect(await relay.isClosed)
+    }
+
+    @Test func relayAuthorityOnly() {
+        for address in ["ws://host:80", "rustcode-relay://a@b:80", "rustcode-relay://host:80/path",
+                        "rustcode-relay://host:80?key=x", "rustcode-relay://host:65536"] {
+            #expect(RelayDial.validAddress(address) == nil)
+        }
+        let ipv6 = "rustcode-relay://[2001:db8::1]:17880"
+        #expect(RelayDial.validAddress(ipv6) == ipv6)
     }
 
     @Test func noPlaintextFallback() async throws {
