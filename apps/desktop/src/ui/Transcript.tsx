@@ -412,8 +412,9 @@ function TranscriptInner({
       threadActions(
         visible,
         links.filter((l) => l.orchestrator === thread.id),
+        running,
       ),
-    [visible, links, thread.id],
+    [visible, links, thread.id, running],
   );
   // The rows the last render drew: an unchanged row keeps its object, so its memoised component
   // skips a streamed chunk (state/fold.ts keepUnchangedRows).

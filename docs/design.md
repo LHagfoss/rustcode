@@ -412,7 +412,7 @@ under the answer and turns 28px apart. A sent message is `p-3` on
 `rounded-block`, at most 80% of the lane. Its actions fade in to the left
 of its metadata, keeping the timestamp aligned with the bubble’s right edge.
 A tool row is its 16px icon, a `text-callout` title, a 2px dot and a `text-callout` summary
-on one line, with started thread names brighter than model metadata; a failed command keeps its title grey and ends on
+on one line. A failed command keeps its title grey and ends on
 a neutral capsule with a red
 dot and the exit code, which never truncates. The footer's actions stay in view
 on the newest turn when it ends in a reply; an older turn's fade in (100ms) on
@@ -1217,7 +1217,12 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   the turn's working line reads `2 agents working`, or the one agent's name
   and task.
 - **Thread activity.** Consecutive thread starts, delegate starts, messages and
-  delegate status checks share a card. Up to four overlapping harness icons
+  delegate status checks share a card. The title and harness stay in place from
+  launch through completion. The second line shows the current step or outcome,
+  a status icon and the machine name when available. Press a failed launch to
+  inspect the call. A standalone launch confirms only that the thread started.
+  Collapsed groups count earlier failures and requests for input.
+  Up to four overlapping harness icons
   appear in call order, with the newest in front. Press the earlier icons to
   expand the list. The latest title opens the thread or the status check details.
 - **Turn fold:** a shimmering `Working…` label and elapsed time head the

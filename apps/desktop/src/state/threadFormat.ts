@@ -10,7 +10,14 @@ import { splitImageMarkers } from "./compose";
 import type { Link } from "./orchestration";
 import { plainLine } from "./recap";
 import type { TranscriptItem } from "./thread";
-import { displayTool, linkIdOf, orchestrationTool, sessionIdOf, usefulSummary } from "./toolNames";
+import {
+  displayTool,
+  failureReason,
+  linkIdOf,
+  orchestrationTool,
+  sessionIdOf,
+  usefulSummary,
+} from "./toolNames";
 
 export interface TurnCompletion {
   files: { path: string; added: number; removed: number }[];
@@ -529,6 +536,8 @@ export type ThreadAction = {
   id: string;
   target?: string;
   check?: ToolItem;
+  launch?: "starting" | "failed" | "interrupted" | "started" | "unknown";
+  machine?: string;
   link?: Link;
   title?: string;
   harness?: string;
@@ -536,23 +545,52 @@ export type ThreadAction = {
   detail?: string;
 };
 
-export function threadActions(items: readonly TranscriptItem[], links: readonly Link[]) {
+function launchResult(item: ToolItem, live: boolean): Pick<ThreadAction, "launch" | "status" | "target"> {
+  if (item.status === "failed") {
+    const reason = item.denial ? `Denied by ${item.denial.by}` : failureReason(item.output);
+    return { launch: "failed", status: reason ? `Launch failed · ${reason}` : "Launch failed" };
+  }
+  if (item.status === "completed") {
+    const target = sessionIdOf(item.output);
+    return target
+      ? { launch: "started", status: "Thread started", target }
+      : { launch: "unknown", status: "No thread ID returned" };
+  }
+  return live
+    ? { launch: "starting", status: "Starting" }
+    : { launch: "interrupted", status: "Launch interrupted" };
+}
+
+export function threadActions(items: readonly TranscriptItem[], links: readonly Link[], running = false) {
   const linked = startedLinks(items, links);
   const actions = new Map<string, ThreadAction>();
-  for (const item of items) {
-    if (item.kind !== "tool" || item.status === "failed") continue;
+  const lastEnd = items.findLastIndex((item) => item.kind === "turnEnd");
+  for (const [index, item] of items.entries()) {
+    if (item.kind !== "tool") continue;
     const link = linked.get(item.id);
-    if (link) {
-      actions.set(item.id, { id: item.id, target: link.target, link });
+    const tool = orchestrationTool(item.title);
+    if (!link && tool !== "start_session" && tool !== "message_session" && tool !== "thread_status") continue;
+    const args = item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input : {};
+    const field = (key: string) => (typeof args[key] === "string" ? args[key].trim() : undefined);
+    const machine = field("machine");
+    if (link && item.status !== "failed") {
+      actions.set(item.id, { id: item.id, target: link.target, link, machine });
+      continue;
+    }
+    if (tool === "start_session") {
+      const result = launchResult(item, running && index > lastEnd);
+      actions.set(item.id, {
+        id: item.id,
+        ...result,
+        title: field("title") || field("prompt")?.split("\n")[0],
+        harness: field("harness"),
+        machine,
+        check: result.target ? undefined : item,
+      });
       continue;
     }
     if (item.status !== "completed") continue;
-    const tool = orchestrationTool(item.title);
-    const start = tool === "start_session";
-    if (!start && tool !== "message_session" && tool !== "thread_status") continue;
-    const args = item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input : {};
-    const field = (key: string) => (typeof args[key] === "string" ? args[key].trim() : undefined);
-    const target = start ? sessionIdOf(item.output) : field("thread_id") || field("session_id");
+    const target = field("thread_id") || field("session_id");
     if (tool === "thread_status") {
       actions.set(item.id, {
         id: item.id,
@@ -564,14 +602,12 @@ export function threadActions(items: readonly TranscriptItem[], links: readonly 
       continue;
     }
     if (!target) continue;
-    const detail = field(start ? "prompt" : "message")?.split("\n")[0];
+    const detail = field("message")?.split("\n")[0];
     actions.set(item.id, {
       id: item.id,
       target,
-      title: start ? field("title") || detail : undefined,
-      harness: start ? field("harness") : undefined,
       detail,
-      status: start ? "Thread started" : "Message sent",
+      status: "Message sent",
     });
   }
   return actions;

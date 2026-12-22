@@ -12,10 +12,9 @@ import { observeSize } from "../lib/resize";
 import { type ArgRow, type ToolBody, toolBody } from "../lib/toolBody";
 import { messageCollapses, splitImageMarkers, splitSlashCommand } from "../state/compose";
 import { foldLabel, inferToolKind, type LiveActivity, type ToolGroup, type TurnFold } from "../state/fold";
-import { stateOf } from "../state/host";
 import { mentionLinks } from "../state/mentionLinks";
 import { resolveGitHubRefUrl, splitGitHubRefs, summarizeNotice } from "../state/noticeSummary";
-import { LINK_LABEL, parseDelivered } from "../state/orchestration";
+import { parseDelivered } from "../state/orchestration";
 import { harnessDenialText } from "../state/permissions";
 import { type PullRequestEvent, pullRequestEvent } from "../state/pullRequestEvent";
 import {
@@ -39,6 +38,7 @@ import {
   type TranscriptItem,
   type TurnCompletion,
   thoughtPreview,
+  threadActions,
   toolInFlight,
   wakeLine,
 } from "../state/thread";
@@ -61,6 +61,7 @@ import { Fold } from "./Fold";
 
 export { HandoffRow } from "./HandoffRow";
 
+import { StartedThreadsRow } from "./AgentViews";
 import { HarnessIcon } from "./HarnessIcon";
 import {
   ChevronDown,
@@ -68,7 +69,6 @@ import {
   ChevronUp,
   CircleX,
   CornerDownRight,
-  ExternalLink,
   FileText,
   GitFork,
   GitMerge,
@@ -100,7 +100,6 @@ import {
   Terminal,
   Users,
 } from "./iconsExtra";
-import { LinkStateIcon } from "./Links";
 import { WorkingRow } from "./LiveStep";
 import { COMMAND_MARK, CopyButton, Markdown } from "./Markdown";
 import { McpAppSlot } from "./McpAppView";
@@ -748,14 +747,11 @@ export const ToolRow = memo(function ToolRow({
   const row =
     targets.length && !formatted.summary ? { ...formatted, summary: targetSummary(targets) } : formatted;
   const starting = orchestrationTool(item.title) === "start_session";
-  const name = starting ? row.summary?.split(" · ", 1)[0] : undefined;
   const startedId = starting ? sessionIdOf(item.output) : undefined;
   const answeredFanOut = orchestrationTool(item.title) === "fan_out" ? fanOutIdOf(item.output) : undefined;
   const fanOutId = useApp((s) => s.links.fanOuts.find((f) => f.id === answeredFanOut)?.id);
   const startedRun = orchestrationTool(item.title) === "run_workflow" ? runIdOf(item.output) : undefined;
   const link = useApp((s) => (startedId ? s.links.links.find((l) => l.target === startedId) : undefined));
-  const linkState = useApp((s) => (link ? stateOf(s, link) : undefined));
-  const opensThread = !!startedId && !!link;
   // Why it failed, on the row itself: the first line of what it printed, when no exit code says it.
   const exitCode = item.exitCode ?? (failed ? printedExitCode(item.output) : undefined);
   const reason =
@@ -767,6 +763,10 @@ export const ToolRow = memo(function ToolRow({
   const counts = useMemo(() => diffCounts(item.diffs), [item.diffs]);
   const sentTo =
     orchestrationTool(item.title) === "message_session" && item.status === "completed" && targets[0];
+  if (starting) {
+    const actions = [...threadActions([item], link ? [link] : [], running).values()];
+    return <StartedThreadsRow actions={actions} Detail={ActivityDetail} open={false} onToggle={() => {}} />;
+  }
   if (sentTo) return <MessagedThreadCard target={sentTo} message={messageOf(item.input)} />;
   return (
     <div>
@@ -829,14 +829,7 @@ export const ToolRow = memo(function ToolRow({
                   row.server ? "text-fg-faint" : "text-fg-muted",
                 )}
               >
-                {name ? (
-                  <>
-                    <span className="text-fg/90">{name}</span>
-                    {row.summary.slice(name.length)}
-                  </>
-                ) : (
-                  row.summary
-                )}
+                {row.summary}
               </span>
             </>
           )}
@@ -877,13 +870,6 @@ export const ToolRow = memo(function ToolRow({
               </span>
             </Tooltip>
           )}
-          {linkState && (
-            <Tooltip label={`“${link?.targetTitle}” · ${LINK_LABEL[linkState]}`}>
-              <span className="flex shrink-0 items-center">
-                <LinkStateIcon state={linkState} size={12} />
-              </span>
-            </Tooltip>
-          )}
           <ChevronRight
             size={12}
             className={cx(
@@ -892,18 +878,6 @@ export const ToolRow = memo(function ToolRow({
             )}
           />
         </button>
-        {startedId && opensThread && (
-          <Tooltip label="Open thread">
-            <button
-              type="button"
-              aria-label="Open thread"
-              onClick={() => selectThread(startedId)}
-              className="flex size-5 shrink-0 items-center justify-center rounded-full text-fg-faint hover:bg-fill hover:text-fg"
-            >
-              <ExternalLink size={12} />
-            </button>
-          </Tooltip>
-        )}
         {fanOutId && (
           <Tooltip label="Compare results">
             <button
