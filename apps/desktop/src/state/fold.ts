@@ -10,7 +10,8 @@
 
 import type { Checkpoint } from "../acp/v2";
 import { htmlRenderOf } from "../smartui/htmlRender";
-import { subagentOf, type TranscriptItem, type TurnCompletion } from "./thread";
+import { CONTINUE_AFTER_COMPACTION_LINE } from "./autoCompact";
+import { noticeLine, subagentOf, type TranscriptItem, type TurnCompletion } from "./thread";
 import { orchestrationTool, runToolIdent, splitToolName } from "./toolNames";
 
 export interface TurnFold {
@@ -457,6 +458,41 @@ function isActivity(item: TranscriptItem, beforeAction: boolean, approval: boole
   );
 }
 
+export function liveHeaderIndex(rows: readonly { item?: TranscriptItem }[], start: number): number {
+  for (let i = rows.length - 1; i >= start; i--) {
+    const item = rows[i]!.item;
+    if (item?.kind !== "user" || !item.steered) continue;
+    let at = i + 1;
+    while (isCompactionNotice(rows[at]?.item)) at++;
+    return at;
+  }
+  return start;
+}
+
+/** Keep earlier work above a question and new activity below any subsequent progress reply. */
+export function liveActivityStart(
+  rows: readonly (FoldBlockRow & { item?: TranscriptItem })[],
+  start: number,
+): number {
+  let afterReply: number | undefined;
+  let hasWork = false;
+  for (let i = rows.length - 1; i >= start; i--) {
+    const item = rows[i]!.item;
+    if (!item) continue;
+    if (item.kind === "question") return afterReply ?? i + 1;
+    if (
+      item.kind === "turnEnd" ||
+      (item.kind === "user" && !item.steered) ||
+      (item.kind === "notice" && item.turnStart === "woken")
+    )
+      break;
+    if (item.kind === "assistant") {
+      if (hasWork) afterReply ??= i + 1;
+    } else if (!staysVisible(item)) hasWork = true;
+  }
+  return start;
+}
+
 export function compactLiveSteps<
   T extends { key: string; item?: TranscriptItem; inFold?: string; approval?: unknown },
 >(rows: T[], start: number): LiveActivity[] {
@@ -550,10 +586,11 @@ function activityLabel(kinds: string[], notices: NoticeItem[]): string {
  */
 export function groupTools(rows: FoldRow[], open: ReadonlySet<string>, live = false): FoldRow[] {
   const out: FoldRow[] = [];
+  const liveFrom = live ? liveActivityStart(rows, 0) : rows.length;
   let i = 0;
   while (i < rows.length) {
     const row = rows[i]!;
-    if ((live && !row.inFold) || !groupable(row)) {
+    if ((i >= liveFrom && !row.inFold) || !groupable(row)) {
       out.push(row);
       i++;
       continue;
@@ -596,6 +633,15 @@ export function groupTools(rows: FoldRow[], open: ReadonlySet<string>, live = fa
 
 type NoticeItem = Extract<TranscriptItem, { kind: "notice" }>;
 
+function isCompactionNotice(item?: TranscriptItem): item is NoticeItem {
+  return (
+    item?.kind === "notice" &&
+    item.tone === "info" &&
+    !item.progress &&
+    /^(?:(?:context|history) compacted|compacted automatically)\.?$/i.test(item.text.trim())
+  );
+}
+
 /** The quiet notice a row draws, when it draws one that has finished (a running compaction is not). */
 function settledNotice(row: { item?: TranscriptItem }): NoticeItem | undefined {
   const item = row.item;
@@ -617,6 +663,17 @@ export function collapseNotices<T extends { key: string; item?: TranscriptItem; 
     const notice = settledNotice(row);
     const prev = out.at(-1);
     const before = prev ? settledNotice(prev) : undefined;
+    if (
+      row.item?.kind === "user" &&
+      row.item.continued &&
+      isCompactionNotice(before) &&
+      !prev?.inFold &&
+      !row.inFold &&
+      noticeLine(row.item.text) === CONTINUE_AFTER_COMPACTION_LINE
+    ) {
+      out[out.length - 1] = { ...row, compaction: before };
+      continue;
+    }
     if (
       prev &&
       notice &&

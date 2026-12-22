@@ -97,8 +97,6 @@ where
 {
     pub fn new(mut backend: B) -> Result<Self, B::Error> {
         let screen_size = backend.size()?;
-        // Some PTYs do not answer the cursor-position report. Codex treats
-        // that as a recoverable startup condition and anchors at the origin.
         let cursor = backend
             .get_cursor_position()
             .unwrap_or_else(|_| Position::new(0, 0));
@@ -164,10 +162,6 @@ where
         self.buffers[0].reset();
         self.buffers[1].reset();
         self.needs_clear = false;
-        // The session anchor deliberately survives: Ctrl-L blanks the
-        // projection rows but leaves this session's committed transcript on
-        // screen, and the exit erase must still cover those rows. Only the
-        // pending resize state is consumed here.
         Ok(())
     }
 
@@ -212,17 +206,11 @@ where
         if !dirty {
             return Ok(());
         }
-        // The caller's composer row is a hint about a projection the model no
-        // longer tracks, and it sits *inside* the live viewport. Narrowing the
-        // erase to it is what left the conversation on screen in #1520, so it
-        // is only consulted when the session extent is unknown.
         let top = top.or_else(|| fallback_y.filter(|&y| y < screen_height));
         let Some(top) = top else {
             return Ok(());
         };
         if top >= screen_height {
-            // The tracked rows scrolled entirely off-screen; nothing visible
-            // left to erase.
             return Ok(());
         }
         self.backend.set_cursor_position(Position::new(0, top))?;
@@ -264,9 +252,6 @@ where
         self.last_cursor_position = Position::new(0, 0);
         self.needs_clear = false;
         self.clear_from_y = None;
-        // The screen is blank, so the session projection restarts at the
-        // origin and the scroll distance measured so far is irrelevant. The
-        // next write re-arms the anchor.
         self.session_top = None;
         self.scrolled_rows = 0;
         self.buffers[0].reset();
@@ -296,9 +281,6 @@ where
                     prev.min(old_y).min(self.viewport_area.y)
                 });
             self.clear_from_y = Some(clear_y);
-            // A resize moves the viewport inside the same content stream, so
-            // the session anchor stays put: `scrolled_rows` already accounts
-            // for every row the screen has been pushed up.
             self.needs_clear = true;
             self.resize_buffers();
             self.buffers[0].reset();
@@ -322,9 +304,6 @@ where
     where
         F: FnOnce(&mut Frame<'_>),
     {
-        // Compute resize and viewport changes without applying them. Rendering
-        // is user code and can panic; until it succeeds, neither the terminal
-        // nor the last-presented buffers may change.
         let screen_size = self.backend.size()?;
         let resized = screen_size != self.screen_size;
         let mut base_area = self.viewport_area;
@@ -378,9 +357,6 @@ where
         }
         let cursor_position = frame.cursor_position;
 
-        // Commit resize and scroll bookkeeping only after a complete frame is
-        // ready. A height/dirty transition clears against an empty buffer;
-        // an ordinary frame diffs against the last presented one.
         if resized {
             self.screen_size = screen_size;
             self.viewport_area = base_area;
@@ -388,7 +364,6 @@ where
             self.needs_clear = needs_clear;
         }
         if area.height > 0 {
-            // Anchor before growth scrolls the viewport into scrollback.
             self.arm_session_top();
         }
         if scroll_amount > 0 {
@@ -451,10 +426,6 @@ where
             return Ok(());
         }
         self.autoresize()?;
-        // A resumed session commits its transcript before the first draw, so
-        // anchor here too: without it the commit's own scroll would be
-        // measured against no anchor and the exit erase would reach above the
-        // session into the user's own terminal output.
         self.arm_session_top();
         let width = self.screen_size.width;
         let mut rendered = Buffer::empty(Rect::new(0, 0, width, height));
@@ -486,11 +457,6 @@ where
             y: drawn_height as u16,
             ..self.viewport_area
         });
-        // Committed lines now own every row above the viewport, but they are
-        // still this session's output and still on screen, so the session
-        // anchor and its scroll distance stay: the exit erase covers them
-        // instead of stopping at the live viewport. A resize pending-clear is clamped below the committed rows
-        // because the next draw repaints from there.
         self.clear_from_y = self.clear_from_y.map(|y| y.max(self.viewport_area.y));
 
         self.backend
@@ -514,10 +480,6 @@ where
         for row in 0..rows {
             let row_start = usize::from(row) * width;
             let row_cells = &rows_to_draw[row_start..row_start + width];
-            // `insert_before` writes over rows that may still contain the old
-            // mutable composer. Clear the complete physical row first so a
-            // shorter committed line cannot leave stale footer/composer text
-            // or background cells at its right edge.
             self.backend
                 .set_cursor_position(Position::new(0, y + row))?;
             self.backend.clear_region(ClearType::CurrentLine)?;
@@ -544,9 +506,6 @@ where
             self.backend.set_cursor_position(Position::new(0, bottom))?;
             self.backend.append_lines(rows)?;
             self.viewport_area.y = self.viewport_area.y.saturating_sub(rows);
-            // Every scrolled row moves the session's first painted row up one,
-            // which is what keeps the exit erase anchored on the session
-            // instead of on a stale absolute row.
             self.scrolled_rows = self.scrolled_rows.saturating_add(u32::from(rows));
         }
         Ok(())
@@ -788,7 +747,6 @@ mod tests {
             "the last good frame must stay on screen"
         );
 
-        // The next frame repaints normally.
         let presented = terminal
             .draw_height(4, |frame| {
                 frame.render_widget(
@@ -906,7 +864,6 @@ mod tests {
             .unwrap();
         let before = terminal.backend().buffer().clone();
 
-        // The history-commit reset path: no `draw_height(0)` blank present.
         terminal.mark_viewport_dirty();
         let presented = terminal
             .draw_height(4, |frame| {
@@ -928,17 +885,14 @@ mod tests {
     fn autoresize_maintains_bottom_anchoring_when_terminal_grows_and_shrinks() {
         let backend = TestBackend::new(80, 24);
         let mut terminal = InlineTerminal::new(backend).unwrap();
-        // Insert history so viewport moves down and scrolls to bottom
         terminal.insert_before(20, |_| {}).unwrap();
         terminal.draw_height(10, |_| {}).unwrap();
         assert_eq!(terminal.area(), Rect::new(0, 14, 80, 10));
 
-        // Terminal height grows from 24 to 34 -> bottom anchor moves y to 34 - 10 = 24
         terminal.backend_mut().resize(80, 34);
         terminal.autoresize().unwrap();
         assert_eq!(terminal.area(), Rect::new(0, 24, 80, 10));
 
-        // Terminal height shrinks back from 34 to 20 -> bottom anchor moves y to 20 - 10 = 10
         terminal.backend_mut().resize(80, 20);
         terminal.autoresize().unwrap();
         assert_eq!(terminal.area(), Rect::new(0, 10, 80, 10));
@@ -954,13 +908,10 @@ mod tests {
             })
             .unwrap();
 
-        // Resize width
         terminal.backend_mut().resize(100, 24);
-        // Pre-run autoresize (as happens in event loop before draw)
         terminal.autoresize().unwrap();
         assert!(terminal.needs_clear);
 
-        // draw_height with same height 6 should clear and redraw without diff artifacts
         terminal
             .draw_height(6, |f| {
                 f.render_widget(ratatui::widgets::Paragraph::new("World"), f.area());
@@ -975,26 +926,20 @@ mod tests {
         let mut terminal = InlineTerminal::new(backend).unwrap();
         terminal.insert_before(30, |_| {}).unwrap();
         terminal.draw_height(10, |_| {}).unwrap();
-        // y was at 30
         assert_eq!(terminal.area().y, 30);
 
-        // Rapid resize 1: grow height to 60 (anchored y becomes 50)
         terminal.backend_mut().resize(80, 60);
         terminal.autoresize().unwrap();
         assert_eq!(terminal.clear_from_y, Some(30));
 
-        // Rapid resize 2: super wide (300 cols, height 50) -> y becomes 40
         terminal.backend_mut().resize(300, 50);
         terminal.autoresize().unwrap();
-        // clear_from_y must keep min(30, 50, 40) = 30
         assert_eq!(terminal.clear_from_y, Some(30));
 
-        // Rapid resize 3: half screen (120 cols, height 70) -> y becomes 60
         terminal.backend_mut().resize(120, 70);
         terminal.autoresize().unwrap();
         assert_eq!(terminal.clear_from_y, Some(30));
 
-        // After draw_height, clear_from_y is consumed and cleared
         terminal.draw_height(10, |_| {}).unwrap();
         assert_eq!(terminal.clear_from_y, None);
         assert!(!terminal.needs_clear);
@@ -1009,9 +954,7 @@ mod tests {
                 buf.set_string(0, 0, "Hello", ratatui::style::Style::default());
             })
             .unwrap();
-        // Check that the backend only received the 5 characters, not 200 spaces
         let rendered_line = terminal.backend().buffer();
-        // Row 0 should start with "Hello" and the rest should be empty/unwritten in TestBackend
         assert_eq!(
             &rendered_line.content[0..5]
                 .iter()
@@ -1030,7 +973,6 @@ mod tests {
     fn erase_clears_the_whole_session_projection_without_purging_scrollback() {
         let mut terminal = inline_session(20, 8, 7, 7);
         composer(&mut terminal, 6, "composer");
-        // A long session: far more committed rows than the screen can hold.
         commit(&mut terminal, 4, "chat");
         composer(&mut terminal, 6, "composer again");
 
@@ -1068,8 +1010,6 @@ mod tests {
     #[test]
     fn a_session_that_never_commits_to_scrollback_leaves_no_transcript_on_exit() {
         let mut terminal = inline_session(20, 8, 7, 7);
-        // A long session: the frame grows and repaints exactly as a real one
-        // does, without ever calling `insert_before` for transcript content.
         for round in 0..6 {
             composer(&mut terminal, 5, &format!("frame {round}"));
         }
@@ -1311,8 +1251,6 @@ mod tests {
         terminal.erase_session_projection(Some(3)).unwrap();
         assert_eq!(terminal.area(), Rect::new(0, 0, 40, 0));
 
-        // Simulate `--update` output printed after the restore, bypassing
-        // the (now collapsed) viewport model.
         let mut cell = Cell::default();
         cell.set_symbol("!");
         terminal
@@ -1320,8 +1258,6 @@ mod tests {
             .draw(std::iter::once((0u16, 0u16, &cell)))
             .unwrap();
 
-        // A stale composer row from before the restore must not wipe it:
-        // with no tracked projection the erase is a no-op.
         terminal.erase_session_projection(Some(3)).unwrap();
         assert_eq!(terminal.backend().buffer()[(0, 0)].symbol(), "!");
         assert_eq!(terminal.area(), Rect::new(0, 0, 40, 0));

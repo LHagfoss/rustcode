@@ -1,6 +1,6 @@
 use super::AppError;
 use crate::runtime::events::AppEvent;
-use rustcode::app::AppState;
+use terminal_agent::app::AppState;
 use tokio_util::sync::CancellationToken;
 
 pub(super) fn apply_session_event(
@@ -8,52 +8,57 @@ pub(super) fn apply_session_event(
     cancel_token: &mut CancellationToken,
     event: AppEvent,
 ) -> Result<(), AppError> {
-    let controller = rustcode::app::session_controller::SessionController::default();
-    cancel_token.cancel();
-    *cancel_token = CancellationToken::new();
+    let controller = terminal_agent::app::session_controller::SessionController::default();
+    let archive_only = matches!(&event, AppEvent::ArchiveSession);
+    if !archive_only {
+        cancel_token.cancel();
+        *cancel_token = CancellationToken::new();
+    }
 
     let transition = match event {
         AppEvent::NewSession => controller.start_fresh(state),
         AppEvent::ResumeSession(action) => controller.resume(state, action),
+        AppEvent::ForkSession(action) => controller.fork(state, action),
+        AppEvent::ClearSession => controller.clear(state),
+        AppEvent::ArchiveSession => controller.archive(state),
         AppEvent::DeleteSession(action) => controller.delete(state, action),
         _ => return Err(AppError("not a session event".to_owned())),
     }
     .map_err(|error| AppError(error.to_string()))?;
 
-    state.show_history_picker = false;
-    state.pending_delete_session_idx = None;
-    state.history_picker_sessions.clear();
-    // Starting, resuming and forking announce themselves where they happen.
-    if let Some(notice) = format_session_transition(&transition) {
-        state.set_transient_notice(notice);
+    if !archive_only {
+        state.show_history_picker = false;
+        state.pending_delete_session_idx = None;
+        state.history_picker_sessions.clear();
     }
+    state.set_notice(format_session_transition(&transition));
     state.request_redraw();
     Ok(())
 }
 
 fn format_session_transition(
-    transition: &rustcode::app::session_controller::SessionTransition,
-) -> Option<&'static str> {
-    use rustcode::app::session_controller::SessionTransition;
+    transition: &terminal_agent::app::session_controller::SessionTransition,
+) -> String {
+    use terminal_agent::app::session_controller::SessionTransition;
     match transition {
-        SessionTransition::Started { .. }
-        | SessionTransition::Resumed { .. }
-        | SessionTransition::Forked { .. } => None,
-        SessionTransition::Cleared { .. } => Some("Cleared transcript view"),
-        SessionTransition::Archived { .. } => Some("Archived session"),
-        SessionTransition::Deleted { .. } => Some("Deleted session"),
+        SessionTransition::Started { .. } => "Started a new session".to_owned(),
+        SessionTransition::Resumed { .. } => "Resumed session".to_owned(),
+        SessionTransition::Forked { .. } => "Forked session".to_owned(),
+        SessionTransition::Cleared { .. } => "Cleared transcript view".to_owned(),
+        SessionTransition::Archived { .. } => "Archived session".to_owned(),
+        SessionTransition::Deleted { .. } => "Deleted session".to_owned(),
     }
 }
 
-pub(super) fn open_overlay(state: &mut AppState, overlay: rustcode::app::events::Overlay) {
-    if matches!(overlay, rustcode::app::events::Overlay::History) {
+pub(super) fn open_overlay(state: &mut AppState, overlay: terminal_agent::app::events::Overlay) {
+    if matches!(overlay, terminal_agent::app::events::Overlay::History) {
         let (sessions, truncated) =
-            rustcode::app::actions::build_session_list_with_truncation(state);
+            terminal_agent::app::actions::build_session_list_with_truncation(state);
         state.history_picker_sessions = sessions;
         state.history_picker_index = 0;
         state.history_picker_truncated = truncated;
     }
-    if matches!(overlay, rustcode::app::events::Overlay::Subagents) {
+    if matches!(overlay, terminal_agent::app::events::Overlay::Subagents) {
         state.subagent_picker_index = active_context_row(state);
     }
     state.overlays().open(overlay);
@@ -90,10 +95,10 @@ pub(super) fn adjacent_context_id(state: &AppState, forward: bool) -> Option<u32
 
 pub(super) fn apply_subagent_selection(state: &mut AppState, id: u32) -> Result<(), AppError> {
     if id == 0 {
-        rustcode::app::SubagentController.select_root(state);
+        terminal_agent::app::SubagentController.select_root(state);
     } else {
-        rustcode::app::SubagentController
-            .select(state, rustcode::app::SubagentId::from_raw(id))
+        terminal_agent::app::SubagentController
+            .select(state, terminal_agent::app::SubagentId::from_raw(id))
             .map_err(|error| AppError(error.to_string()))?;
     }
     state.show_subagent_picker = false;
@@ -104,10 +109,10 @@ pub(super) fn apply_subagent_selection(state: &mut AppState, id: u32) -> Result<
 #[cfg(test)]
 mod tests {
     use super::{adjacent_context_id, open_overlay};
-    use rustcode::app::AppState;
+    use terminal_agent::app::AppState;
 
     fn spawn(state: &mut AppState, name: &str) -> u32 {
-        rustcode::app::SubagentController
+        terminal_agent::app::SubagentController
             .spawn(state, name, None, None, false, Vec::new(), None, None)
             .raw()
     }
@@ -134,7 +139,7 @@ mod tests {
         let second = spawn(&mut state, "second");
         state.selected_subagent_id = Some(second);
 
-        open_overlay(&mut state, rustcode::app::events::Overlay::Subagents);
+        open_overlay(&mut state, terminal_agent::app::events::Overlay::Subagents);
 
         assert!(state.show_subagent_picker);
         assert_eq!(state.subagent_picker_index, 2);

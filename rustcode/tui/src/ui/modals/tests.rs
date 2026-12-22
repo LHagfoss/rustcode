@@ -1,13 +1,13 @@
 use super::*;
 use crate::inline_terminal::InlineTerminal as Terminal;
 use crate::ui::render_snapshot::render_snapshot;
-use crate::ui::tests::lock_theme_test;
+use crate::ui::tests::THEME_TEST_LOCK;
 use ratatui::{backend::TestBackend, layout::Rect};
-use rustcode::controller::ToolConfirmation;
+use terminal_agent::controller::ToolConfirmation;
 
 #[test]
 fn single_command_confirmation_uses_codex_command_prompt() {
-    let _theme_guard = lock_theme_test();
+    let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
     let mut terminal = Terminal::new(TestBackend::new(100, 14)).unwrap();
     let mut state = RenderState::new();
     state.config.theme = "default".to_owned();
@@ -540,8 +540,6 @@ fn question_height_accounts_for_wrapped_options() {
         false,
     )]);
 
-    // Header (1), question (1), gap (1), each wrapped option (3), custom option
-    // (1), gap (1), compact footer (1), panel padding (2), and trailing space (1).
     assert_eq!(question_height(&render_snapshot(&state), 30, 20), 15);
 }
 
@@ -642,15 +640,11 @@ fn settings_picker_uses_unified_modal_picker_style() {
 /// budget (#1528, #1588).
 #[test]
 fn every_inline_picker_shares_the_measurement_rules() {
-    let _theme_guard = lock_theme_test();
+    let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
     let panel = COLOR_PANEL();
 
-    // Composer row far enough down that every declared height fits above it.
     const SCREEN_HEIGHT: u16 = 40;
     const INPUT_ROW: u16 = 30;
-    // Slack columns to the right of the composer. An inline modal is bounded to
-    // the composer width, so a panel that sizes its rows itself would paint into
-    // this slack instead of being clipped away by the viewport.
     const SLACK: u16 = 24;
 
     type Picker = (&'static str, fn(&mut Frame, &RenderSnapshot, Rect), u16);
@@ -690,15 +684,8 @@ fn every_inline_picker_shares_the_measurement_rules() {
             COMMAND_PICKER_HEIGHT,
         ),
         ("mcp", render_mcp_config_modal, MCP_CONFIG_HEIGHT),
-        ("skills", render_skills_panel_modal, SKILLS_PANEL_HEIGHT),
         ("command-panel", render_command_panel, COMMAND_PANEL_HEIGHT),
-        (
-            "tasks",
-            |f, s, a| {
-                render_tasks_panel_modal(f, s, a);
-            },
-            TASKS_PANEL_HEIGHT,
-        ),
+        ("tasks", render_tasks_panel_modal, TASKS_PANEL_HEIGHT),
     ];
 
     for (case, composer_width) in [("wide", 100u16), ("narrow", 40u16)] {
@@ -714,8 +701,6 @@ fn every_inline_picker_shares_the_measurement_rules() {
                 .unwrap();
 
             let buffer = terminal.backend().buffer();
-            // The panel background bounds the frame: an inline modal paints its
-            // whole rect and nothing outside it.
             let painted = |x: u16, y: u16| buffer[(x, y)].bg == panel;
             let frame_top = (0..INPUT_ROW)
                 .find(|y| (0..screen_width).any(|x| painted(x, *y)))
@@ -735,8 +720,6 @@ fn every_inline_picker_shares_the_measurement_rules() {
                 left, 0,
                 "{case} {name}: picker must be left-aligned with the composer"
             );
-            // The composer width bounds every inline modal, so the panels line
-            // up with the input box at any viewport width.
             assert_eq!(
                 right,
                 composer_width - 1,
@@ -746,9 +729,6 @@ fn every_inline_picker_shares_the_measurement_rules() {
                 (MIN_MODAL_HEIGHT..=*declared_height).contains(&(frame_bottom - frame_top + 1)),
                 "{case} {name}: height must sit in [MIN_MODAL_HEIGHT, {declared_height}]"
             );
-            // A picker that sizes its own rows wider than its frame paints past
-            // the panel into the slack, which is what the shared column budget
-            // and the shared anchor prevent.
             assert!(
                 (frame_top..=frame_bottom)
                     .all(|y| (right + 1..screen_width).all(|x| !painted(x, y))),
@@ -776,16 +756,12 @@ fn picker_state() -> RenderState {
     state.subagent_picker_index = 0;
     state.command_picker_index = 0;
     state.mcp_picker_index = 0;
-    // A label column wide enough to be truncated at a narrow composer, plus a
-    // value long enough to wrap: the command panel must stay inside its frame
-    // for both (#1588).
-    state.command_panel = Some(rustcode::controller::CommandPanel {
+    state.command_panel = Some(terminal_agent::controller::CommandPanel {
         title: "Memory",
         content: "Keys\n  short  one\n  a-much-longer-label  two\n  mid  a description long enough that it has to wrap somewhere in a narrow frame\n".to_owned(),
     });
     state.tasks_panel = Some(tasks_panel_view(None));
-    state.skills_panel = Some(skills_panel());
-    state.history_picker_sessions = vec![rustcode::controller::SessionMeta {
+    state.history_picker_sessions = vec![terminal_agent::controller::SessionMeta {
         path: std::path::PathBuf::from("/tmp/picker-sizing.json"),
         title: "A deliberately long session title that will not fit a narrow frame".to_owned(),
         message_count: 6,
@@ -807,16 +783,12 @@ fn picker_column_budget_never_exceeds_the_frame() {
             assert_eq!(picker_column_budget(frame_width, secondary), budget);
         }
     }
-    // `secondary` is the full secondary column, so a frame too narrow for both
-    // columns collapses the primary one to zero rather than underflowing.
     assert_eq!(picker_column_budget(4, 200), 0);
 }
 
 #[test]
 fn picker_list_window_keeps_the_selection_visible() {
-    // Everything fits: no scrolling.
     assert_eq!(picker_list_window(3, 2, 10), 0);
-    // A window taller than the list still starts at the top.
     assert_eq!(picker_list_window(0, 4, 10), 0);
 
     for total in [5usize, 20, 100] {
@@ -842,7 +814,7 @@ fn picker_list_window_keeps_the_selection_visible() {
 
 #[test]
 fn picker_panel_is_bounded_above_the_composer() {
-    let _theme_guard = lock_theme_test();
+    let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     let state = RenderState::new();
@@ -852,8 +824,6 @@ fn picker_panel_is_bounded_above_the_composer() {
         })
         .unwrap();
     let buffer = terminal.backend().buffer();
-    // The panel stops at its own max height instead of taking the viewport,
-    // so the transcript above it stays visible.
     assert_ne!(buffer[(0, 0)].bg, COLOR_PANEL());
     assert_ne!(buffer[(0, 9)].bg, COLOR_PANEL());
     assert_eq!(buffer[(0, 10)].bg, COLOR_PANEL());
@@ -862,7 +832,9 @@ fn picker_panel_is_bounded_above_the_composer() {
 
 #[test]
 fn subagent_picker_hints_fit_without_clipping_at_24_40_and_80_columns() {
-    let _theme_guard = lock_theme_test();
+    let _theme_guard = crate::ui::tests::THEME_TEST_LOCK
+        .lock()
+        .expect("theme test lock");
 
     for width in [24u16, 40, 80] {
         let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
@@ -919,12 +891,10 @@ fn subagent_picker_hints_fit_without_clipping_at_24_40_and_80_columns() {
 
 #[test]
 fn picker_panel_never_exceeds_the_space_above_the_composer() {
-    let _theme_guard = lock_theme_test();
+    let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     let state = RenderState::new();
-    // Only six rows sit above the composer, fewer than the panel's max height,
-    // so the panel is clamped to what is available instead of overflowing.
     terminal
         .draw(|frame| {
             render_verbosity_picker_modal(frame, &render_snapshot(&state), Rect::new(0, 6, 80, 3))
@@ -933,50 +903,6 @@ fn picker_panel_never_exceeds_the_space_above_the_composer() {
     let buffer = terminal.backend().buffer();
     assert_eq!(buffer[(0, 0)].bg, COLOR_PANEL());
     assert_eq!(buffer[(79, 5)].bg, COLOR_PANEL());
-}
-
-fn skills_panel() -> rustcode::controller::SkillsPanel {
-    let entry = |name: &str, enabled: bool| rustcode::controller::SkillEntry {
-        name: name.to_owned(),
-        description: format!("What {name} does"),
-        path: format!("/skills/{name}"),
-        source: "universal",
-        read_only: false,
-        enabled,
-    };
-    rustcode::controller::SkillsPanel {
-        entries: vec![entry("deploy", true), entry("review", false)],
-        selected: 1,
-        notice: None,
-    }
-}
-
-#[test]
-fn skills_panel_shows_each_skill_and_its_toggle() {
-    let mut terminal = Terminal::new(TestBackend::new(100, 20)).unwrap();
-    let mut state = RenderState::new();
-    state.skills_panel = Some(skills_panel());
-    terminal
-        .draw(|frame| {
-            render_skills_panel_modal(frame, &render_snapshot(&state), Rect::new(0, 17, 100, 3))
-        })
-        .unwrap();
-    let rendered = terminal
-        .backend()
-        .buffer()
-        .content
-        .iter()
-        .map(|cell| cell.symbol())
-        .collect::<String>();
-
-    assert!(rendered.contains("Skills · 1 of 2 enabled"));
-    assert!(rendered.contains("[x] deploy"));
-    assert!(rendered.contains("› [ ] review"));
-    assert!(
-        rendered.contains("What review does"),
-        "the selected skill is described"
-    );
-    assert!(rendered.contains("saved to user config"));
 }
 
 #[test]
@@ -1029,48 +955,11 @@ fn effort_picker_renders_options() {
 }
 
 #[test]
-fn effort_picker_marks_the_active_profiles_effort_when_profiles_share_a_url() {
-    let mut terminal = Terminal::new(TestBackend::new(100, 16)).unwrap();
-    let mut state = RenderState::new();
-    let url = "https://api.example.test/v1";
-    let profile = |name: &str, effort: &str| rustcode::controller::ModelProfile {
-        name: name.into(),
-        url: url.into(),
-        model: name.into(),
-        reasoning_effort: Some(effort.into()),
-        ..Default::default()
-    };
-    state.config.models = vec![profile("first", "medium"), profile("second", "high")];
-    state.api_base_url = url.into();
-    state.active_model_profile = Some(state.config.models[1].clone());
-    terminal
-        .draw(|frame| {
-            render_effort_picker_modal(frame, &render_snapshot(&state), Rect::new(0, 12, 100, 3))
-        })
-        .unwrap();
-    let buffer = terminal.backend().buffer();
-    let rows = (0..buffer.area.height)
-        .map(|y| {
-            (0..buffer.area.width)
-                .map(|x| buffer[(x, y)].symbol())
-                .collect::<String>()
-        })
-        .collect::<Vec<_>>();
-    let active = rows
-        .iter()
-        .filter(|row| row.contains("(active)"))
-        .collect::<Vec<_>>();
-
-    assert_eq!(active.len(), 1, "{rows:#?}");
-    assert!(active[0].contains("High"), "{rows:#?}");
-}
-
-#[test]
 fn history_picker_renders_borderless_full_width_options() {
     let mut terminal = Terminal::new(TestBackend::new(100, 16)).unwrap();
     let mut state = RenderState::new();
     state.show_history_picker = true;
-    state.history_picker_sessions = vec![rustcode::controller::SessionMeta {
+    state.history_picker_sessions = vec![terminal_agent::controller::SessionMeta {
         path: std::path::PathBuf::from("/tmp/test-1.json"),
         title: "Build a polished browser tower-defense game with canvas".to_string(),
         message_count: 6,
@@ -1091,7 +980,7 @@ fn history_picker_renders_borderless_full_width_options() {
         .map(|cell| cell.symbol())
         .collect::<String>();
 
-    assert!(rendered.contains("Resume thread"));
+    assert!(rendered.contains("Resume session"));
     assert!(rendered.contains("›"));
     assert!(rendered.contains("6 msgs"));
     assert!(rendered.contains("17:35"));
@@ -1099,25 +988,28 @@ fn history_picker_renders_borderless_full_width_options() {
 
 #[test]
 fn context_panel_uses_theme_swatches_matching_the_grid() {
-    let _theme_guard = lock_theme_test();
+    let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
     crate::ui::theme::set_active_theme("default");
-    // Tall enough for all eight legend rows plus the grid and reserves.
-    let mut terminal = Terminal::new(TestBackend::new(120, 32)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
     let mut state = RenderState::new();
-    state.history.push(rustcode::controller::ChatMessage::new(
-        "user",
-        "Hello assistant",
-    ));
-    state.history.push(rustcode::controller::ChatMessage::new(
-        "assistant",
-        "Hello! How can I help you today?",
-    ));
+    state
+        .history
+        .push(terminal_agent::controller::ChatMessage::new(
+            "user",
+            "Hello assistant",
+        ));
+    state
+        .history
+        .push(terminal_agent::controller::ChatMessage::new(
+            "assistant",
+            "Hello! How can I help you today?",
+        ));
     terminal
         .draw(|frame| {
-            render_context_modal(frame, &render_snapshot(&state), Rect::new(0, 29, 120, 3))
+            render_context_modal(frame, &render_snapshot(&state), Rect::new(0, 21, 120, 3))
         })
         .unwrap();
-    let rows = (0..32)
+    let rows = (0..24)
         .map(|y| {
             (0..120)
                 .map(|x| terminal.backend().buffer()[(x, y)].symbol())
@@ -1129,7 +1021,6 @@ fn context_panel_uses_theme_swatches_matching_the_grid() {
         "User messages",
         "Agent responses",
         "Tool calls",
-        "Compacted history",
         "System prompt",
         "System tools",
         "Skills",
@@ -1151,23 +1042,23 @@ fn context_panel_uses_theme_swatches_matching_the_grid() {
 
 #[test]
 fn context_panel_emphasizes_over_threshold_categories() {
-    let _theme_guard = lock_theme_test();
+    let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
     crate::ui::theme::set_active_theme("default");
     let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
     let mut state = RenderState::new();
-    // Tool traffic dominates a small window, pushing "Tool calls" over the
-    // over-threshold share while tiny categories stay muted.
-    let mut profile = rustcode::controller::ModelProfile::default();
+    let mut profile = terminal_agent::controller::ModelProfile::default();
     profile.name = state.model_name.clone();
     profile.model = state.model_name.clone();
     profile.url = state.api_base_url.clone();
     profile.context_window = Some(100_000);
     state.config.models.clear();
     state.config.models.push(profile);
-    state.history.push(rustcode::controller::ChatMessage::new(
-        "tool",
-        "The quick brown fox jumps over the lazy dog. ".repeat(4_400),
-    ));
+    state
+        .history
+        .push(terminal_agent::controller::ChatMessage::new(
+            "tool",
+            "The quick brown fox jumps over the lazy dog. ".repeat(4_400),
+        ));
     let breakdown = calculate_context_breakdown(&render_snapshot(&state));
     let tool_pct = breakdown.tool_tokens as f64 / breakdown.context_window.max(1) as f64 * 100.0;
     assert!(
@@ -1211,9 +1102,9 @@ fn context_panel_emphasizes_over_threshold_categories() {
 /// the values line up in the frame and not only in the source (#1588).
 #[test]
 fn command_panel_paints_an_aligned_label_column() {
-    let _theme_guard = lock_theme_test();
+    let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
     let mut state = RenderState::new();
-    state.command_panel = Some(rustcode::controller::CommandPanel {
+    state.command_panel = Some(terminal_agent::controller::CommandPanel {
         title: "Memory",
         content: "  short  one\n  a-much-longer-label  two\n".to_owned(),
     });
@@ -1243,7 +1134,7 @@ fn command_panel_paints_an_aligned_label_column() {
 /// is still reachable (#1588).
 #[test]
 fn command_palette_matches_a_mistyped_query() {
-    let _theme_guard = lock_theme_test();
+    let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
     let mut state = RenderState::new();
     state.command_picker_search = "show ram usge".to_owned();
     let snapshot = render_snapshot(&state);
@@ -1271,7 +1162,7 @@ fn command_palette_matches_a_mistyped_query() {
 /// (#1588).
 #[test]
 fn highlight_match_spans_marks_only_the_matched_characters() {
-    let _theme_guard = lock_theme_test();
+    let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
     crate::ui::theme::set_active_theme("default");
     let base = Style::default().fg(COLOR_TEXT()).bg(COLOR_PANEL());
 
@@ -1292,7 +1183,6 @@ fn highlight_match_spans_marks_only_the_matched_characters() {
         "a matched character is bold"
     );
 
-    // A one-character query would mark the same cell in every row.
     let plain_row = highlight_match_spans("Show RAM usage", "s", 40, base);
     assert!(
         plain_row
@@ -1301,7 +1191,6 @@ fn highlight_match_spans_marks_only_the_matched_characters() {
         "a single character query marks nothing"
     );
 
-    // Truncation keeps a prefix, so the marked positions stay valid.
     let clipped = highlight_match_spans("Show RAM usage", "usge", 6, base);
     let clipped_text: String = clipped.iter().map(|span| span.content.as_ref()).collect();
     assert_eq!(clipped_text, "Show …");
@@ -1311,10 +1200,10 @@ fn highlight_match_spans_marks_only_the_matched_characters() {
 /// Two running tasks and three finished ones, with the selection on the
 /// second running task; `log` swaps the list for that task's output.
 fn tasks_panel_view(
-    log: Option<rustcode::controller::TaskLogView>,
-) -> rustcode::controller::TasksPanelView {
-    use rustcode::controller::{TaskOutcome, TaskPanelRow, TaskRowState};
+    log: Option<terminal_agent::controller::TaskLogView>,
+) -> terminal_agent::controller::TasksPanelView {
     use std::time::{Duration, Instant};
+    use terminal_agent::controller::{TaskOutcome, TaskPanelRow, TaskRowState};
     let running = |id: &str, command: &str, seconds: u64| TaskPanelRow {
         id: id.to_owned(),
         command: command.to_owned(),
@@ -1332,7 +1221,7 @@ fn tasks_panel_view(
             ran_for: Duration::from_secs(12),
         },
     };
-    rustcode::controller::TasksPanelView {
+    terminal_agent::controller::TasksPanelView {
         rows: vec![
             running(
                 "t1",
@@ -1349,15 +1238,16 @@ fn tasks_panel_view(
     }
 }
 
-fn tasks_panel_text(view: Option<rustcode::controller::TasksPanelView>, width: u16) -> Vec<String> {
+fn tasks_panel_text(
+    view: Option<terminal_agent::controller::TasksPanelView>,
+    width: u16,
+) -> Vec<String> {
     let mut state = RenderState::new();
     state.tasks_panel = view;
     let snapshot = render_snapshot(&state);
     let mut terminal = Terminal::new(TestBackend::new(width, 22)).unwrap();
     terminal
-        .draw(|frame| {
-            render_tasks_panel_modal(frame, &snapshot, Rect::new(0, 20, width, 2));
-        })
+        .draw(|frame| render_tasks_panel_modal(frame, &snapshot, Rect::new(0, 20, width, 2)))
         .unwrap();
     (0..22)
         .map(|y| {
@@ -1372,7 +1262,7 @@ fn tasks_panel_text(view: Option<rustcode::controller::TasksPanelView>, width: u
 
 #[test]
 fn tasks_panel_lists_running_then_finished_with_key_hints() {
-    let _theme_guard = lock_theme_test();
+    let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
     let rows = tasks_panel_text(Some(tasks_panel_view(None)), 80);
     let text = rows.join("\n");
     let row_of = |needle: &str| {
@@ -1385,7 +1275,6 @@ fn tasks_panel_lists_running_then_finished_with_key_hints() {
     for hint in ["↑/↓ select", "enter log", "x stop", "esc close"] {
         assert!(text.contains(hint), "missing hint {hint:?}:\n{text}");
     }
-    // Running rows carry elapsed time and come before the finished group.
     let build = row_of("cargo build");
     let dev = row_of("npm run dev");
     let heading = row_of("Finished");
@@ -1413,15 +1302,12 @@ fn tasks_panel_lists_running_then_finished_with_key_hints() {
     assert!(heading < row_of("cargo test"), "{text}");
     assert!(!text.contains("No tasks are running."), "{text}");
 
-    // Finished rows are dimmed; running rows are not.
     let mut state = RenderState::new();
     state.tasks_panel = Some(tasks_panel_view(None));
     let snapshot = render_snapshot(&state);
     let mut terminal = Terminal::new(TestBackend::new(80, 22)).unwrap();
     terminal
-        .draw(|frame| {
-            render_tasks_panel_modal(frame, &snapshot, Rect::new(0, 20, 80, 2));
-        })
+        .draw(|frame| render_tasks_panel_modal(frame, &snapshot, Rect::new(0, 20, 80, 2)))
         .unwrap();
     let dim = |y: usize| {
         terminal.backend().buffer()[(6, y as u16)]
@@ -1433,8 +1319,8 @@ fn tasks_panel_lists_running_then_finished_with_key_hints() {
 
 #[test]
 fn tasks_panel_empty_and_finished_only_states_say_nothing_is_running() {
-    let _theme_guard = lock_theme_test();
-    let empty = rustcode::controller::TasksPanelView {
+    let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
+    let empty = terminal_agent::controller::TasksPanelView {
         rows: Vec::new(),
         selected: 0,
         log: None,
@@ -1452,14 +1338,13 @@ fn tasks_panel_empty_and_finished_only_states_say_nothing_is_running() {
     assert!(text.contains("Finished"), "{text}");
     assert!(text.contains("› ✓ cargo test"), "{text}");
 
-    // Closed: nothing is painted.
     assert!(tasks_panel_text(None, 60).iter().all(String::is_empty));
 }
 
 #[test]
 fn tasks_panel_keeps_the_selection_in_view_and_inside_a_narrow_frame() {
-    let _theme_guard = lock_theme_test();
-    use rustcode::controller::{TaskOutcome, TaskPanelRow, TaskRowState};
+    let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
+    use terminal_agent::controller::{TaskOutcome, TaskPanelRow, TaskRowState};
     let mut view = tasks_panel_view(None);
     view.rows.extend((0..30).map(|index| TaskPanelRow {
         id: format!("old-{index}"),
@@ -1472,8 +1357,6 @@ fn tasks_panel_keeps_the_selection_in_view_and_inside_a_narrow_frame() {
     view.selected = view.rows.len() - 1;
     let rows = tasks_panel_text(Some(view), 32);
     let text = rows.join("\n");
-    // The last row is the selected one and it is on screen, label shortened
-    // to make room for its outcome.
     let last = rows.iter().rfind(|row| !row.is_empty()).expect("rows");
     assert!(last.starts_with("  › ✓ job number"), "{text}");
     assert!(last.ends_with("· done · 1s"), "{text}");
@@ -1485,44 +1368,9 @@ fn tasks_panel_keeps_the_selection_in_view_and_inside_a_narrow_frame() {
 }
 
 #[test]
-fn tasks_panel_log_scroll_limit_tracks_wrapping_and_omission_marker() {
-    let _theme_guard = lock_theme_test();
-    let measure = |text: String, width: u16, earlier_omitted: bool| {
-        let mut state = RenderState::new();
-        state.tasks_panel = Some(tasks_panel_view(Some(rustcode::controller::TaskLogView {
-            task_id: "wrapped-log".into(),
-            command: "test".into(),
-            text,
-            earlier_omitted,
-            scroll: usize::MAX,
-        })));
-        let snapshot = render_snapshot(&state);
-        let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
-        let mut limit = 0;
-        terminal
-            .draw(|frame| {
-                limit = render_tasks_panel_modal(frame, &snapshot, Rect::new(0, 20, width, 2));
-            })
-            .unwrap();
-        limit
-    };
-    let text = "wrapped output ".repeat(100);
-    let wide = measure(text.clone(), 80, false);
-    assert!(
-        wide > 1,
-        "a single raw line must scroll through every wrapped row"
-    );
-    assert!(measure(text.clone(), 40, false) > wide);
-    assert_eq!(measure(text.clone(), 80, true), wide + 1);
-    assert_eq!(measure(text, 4, false), 0);
-    assert_eq!(measure(String::new(), 80, false), 0);
-    assert_eq!(measure("short output".into(), 80, false), 0);
-}
-
-#[test]
 fn tasks_panel_log_view_shows_the_newest_output_and_how_to_go_back() {
-    let _theme_guard = lock_theme_test();
-    let log = |scroll: usize| rustcode::controller::TaskLogView {
+    let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
+    let log = |scroll: usize| terminal_agent::controller::TaskLogView {
         task_id: "t2".to_owned(),
         command: "npm run dev".to_owned(),
         text: (1..=40)
@@ -1544,14 +1392,12 @@ fn tasks_panel_log_view_shows_the_newest_output_and_how_to_go_back() {
         "the list is replaced: {text}"
     );
 
-    // Scrolling up reveals older output and lets go of the newest line.
     let scrolled = tasks_panel_text(Some(tasks_panel_view(Some(log(5)))), 80).join("\n");
     assert!(
         scrolled.contains("line 35") && !scrolled.contains("line 40"),
         "{scrolled}"
     );
 
-    // Scrolled past the top, the omission marker leads the oldest kept line.
     let top = tasks_panel_text(Some(tasks_panel_view(Some(log(1000)))), 80).join("\n");
     assert!(top.contains("… earlier output omitted"), "{top}");
     assert!(top.contains("line 1\n"), "{top}");

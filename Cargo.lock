@@ -3830,30 +3830,68 @@ dependencies = [
 name = "rustcode-harness"
 version = "1.71.17"
 dependencies = [
+ "agent-client-protocol",
  "anyhow",
+ "base64 0.22.1",
  "chrono",
+ "chrono-tz",
  "clap",
+ "cron",
  "crossterm",
  "ctor",
+ "discord-rich-presence",
+ "flate2",
+ "fs2",
  "futures-util",
+ "globset",
+ "hex",
  "iana-time-zone",
+ "ignore",
+ "jsonwebtoken",
+ "keyring",
  "libc",
+ "open",
  "pulldown-cmark",
+ "rand 0.10.2",
  "ratatui",
+ "regex",
  "reqwest",
- "rustcode",
- "rustcode-core",
- "rustcode-tasks",
- "rustcode-tool-protocol",
+ "rusqlite",
+ "scraper",
  "serde",
  "serde_json",
+ "serde_millis",
+ "sha2 0.10.9",
+ "similar",
+ "streaming-iterator",
  "syntect",
+ "sysinfo",
+ "tar",
  "tempfile",
+ "terminal-command",
+ "terminal-core",
+ "terminal-lifecycle",
+ "terminal-loop-detect",
+ "terminal-session",
+ "terminal-tasks",
+ "terminal-tool-protocol",
+ "terminal-tools",
+ "tiktoken-rs",
  "tokio",
  "tokio-util",
  "toml",
+ "tree-sitter",
+ "tree-sitter-go",
+ "tree-sitter-javascript",
+ "tree-sitter-python",
+ "tree-sitter-rust",
+ "tree-sitter-typescript",
  "unicode-segmentation",
  "unicode-width",
+ "url",
+ "urlencoding",
+ "uuid 1.26.0",
+ "zip",
 ]
 
 [[package]]
@@ -4684,6 +4722,71 @@ dependencies = [
  "rustix",
  "signal-hook",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "terminal-command"
+version = "1.71.17"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "terminal-core"
+version = "1.71.17"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "terminal-lifecycle"
+version = "1.71.17"
+
+[[package]]
+name = "terminal-loop-detect"
+version = "1.71.17"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "terminal-session"
+version = "1.71.17"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "terminal-core",
+]
+
+[[package]]
+name = "terminal-tasks"
+version = "1.71.17"
+dependencies = [
+ "terminal-command",
+]
+
+[[package]]
+name = "terminal-tool-protocol"
+version = "1.71.17"
+dependencies = [
+ "regex",
+ "serde_json",
+ "terminal-core",
+]
+
+[[package]]
+name = "terminal-tools"
+version = "1.71.17"
+dependencies = [
+ "serde_json",
+ "sha2 0.10.9",
+ "similar",
+ "tempfile",
+ "terminal-core",
 ]
 
 [[package]]

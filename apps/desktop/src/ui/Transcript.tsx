@@ -21,6 +21,7 @@ import { followsEnd, type ScrollPlace } from "../lib/followEnd";
 import { observeSize } from "../lib/resize";
 import { flyInFromComposer, takesFlight } from "../lib/sendFlight";
 import { hasTimeline } from "../lib/trace";
+import { useNow } from "../lib/useNow";
 import { useSettledState } from "../lib/useSettledState";
 import { htmlRenderOf } from "../smartui/htmlRender";
 import { checkpointsByMessage } from "../state/attempts";
@@ -31,6 +32,8 @@ import {
   footerChangeTurns,
   keepUnchangedRows,
   type LiveActivity,
+  liveActivityStart,
+  liveHeaderIndex,
   newestTurnEnd,
   type StatusGroup,
   sameShallow,
@@ -125,7 +128,7 @@ import {
   rowGap,
   turnFoldHasRule,
 } from "./transcriptHeight";
-import { useNow, useTurnSettle } from "./transcriptTiming";
+import { useTurnSettle } from "./transcriptTiming";
 import { UpdatesRow } from "./UpdatesRow";
 
 export { estimatedRowHeight, rowGap, turnFoldHasRule } from "./transcriptHeight";
@@ -133,6 +136,7 @@ export { estimatedRowHeight, rowGap, turnFoldHasRule } from "./transcriptHeight"
 export type Row = {
   key: string;
   item?: TranscriptItem;
+  compaction?: Extract<TranscriptItem, { kind: "notice" }>;
   /** How many of the same automatic message this row stands for (`collapseRepeats`). */
   repeats?: number;
   /** The running turn's header; on the moment it ends, `done` holds its check. */
@@ -510,8 +514,9 @@ function TranscriptInner({
       }
       const stepKey = `activity-${out[at - 1]?.key ?? thread.turn?.startedAt}`;
       const expanded = !shown.has(stepKey);
+      if (running) at = liveActivityStart(out, at);
       const steps = running && !searching && detail !== "detailed" ? compactLiveSteps(out, at) : [];
-      out.splice(at, 0, {
+      out.splice(liveHeaderIndex(out, at), 0, {
         key: "working",
         working: {
           steps,
@@ -695,7 +700,7 @@ function TranscriptInner({
       const line = footerLines.has(item.id) ? changeLines[item.id] : undefined;
       const hidden = turnFooterHidden({
         folded: foldedEnds.has(item.id),
-        reply: turnReply.byEnd[item.id]?.text,
+        reply: timeInFold.has(item.id) ? undefined : turnReply.byEnd[item.id]?.text,
         completion: line?.kind === "completion",
         changes: line?.kind === "checkpoint",
         outcome: item.outcome,
@@ -703,7 +708,7 @@ function TranscriptInner({
       if (hidden) set.add(item.id);
     }
     return set;
-  }, [rows, foldedEnds, turnReply, footerLines, changeLines]);
+  }, [rows, foldedEnds, timeInFold, turnReply, footerLines, changeLines]);
 
   const estimateRow = useCallback(
     (i: number) => {
@@ -1320,6 +1325,7 @@ function TranscriptInner({
                           />
                           {row.working.expanded && (
                             <ActivityList
+                              cwd={thread.cwd}
                               Detail={ActivityDetail}
                               steps={row.working.steps}
                               open={open}
@@ -1342,6 +1348,7 @@ function TranscriptInner({
                       ) : item?.kind === "user" ? (
                         <UserRow
                           item={item}
+                          compaction={row.compaction}
                           threadId={peek ? undefined : thread.id}
                           busy={running}
                           rewind={rewind}

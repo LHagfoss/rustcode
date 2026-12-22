@@ -9,11 +9,8 @@ use ratatui::{
 };
 use std::sync::OnceLock;
 use syntect::easy::HighlightLines;
-use syntect::highlighting::{
-    FontStyle, HighlightIterator, HighlightState, Highlighter, Style as SyntectStyle, Theme,
-    ThemeSet,
-};
-use syntect::parsing::{ParseState, ScopeStack, SyntaxReference, SyntaxSet};
+use syntect::highlighting::{FontStyle, Style as SyntectStyle, Theme, ThemeSet};
+use syntect::parsing::{SyntaxReference, SyntaxSet};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 #[cfg(test)]
@@ -24,9 +21,8 @@ use super::{
 };
 
 static SYNTAX_SET: OnceLock<SyntaxSet> = OnceLock::new();
-static CURRENT_SYNTAX_THEMES: OnceLock<
-    std::sync::RwLock<std::collections::HashMap<String, Theme>>,
-> = OnceLock::new();
+static CURRENT_SYNTAX_THEME: std::sync::RwLock<Option<(String, Theme)>> =
+    std::sync::RwLock::new(None);
 
 fn color_to_hex(c: Color, fallback: &str) -> String {
     match c {
@@ -197,17 +193,19 @@ fn syntax_set() -> &'static SyntaxSet {
 }
 
 fn syntax_theme() -> Theme {
-    let palette = super::theme::active_palette();
-    let cache = CURRENT_SYNTAX_THEMES.get_or_init(|| std::sync::RwLock::new(Default::default()));
-    if let Ok(guard) = cache.read()
-        && let Some(theme) = guard.get(&palette.name)
-    {
-        return theme.clone();
+    let active_name = super::theme::active_palette().name;
+    if let Ok(guard) = CURRENT_SYNTAX_THEME.read() {
+        if let Some((cached_name, theme)) = guard.as_ref() {
+            if cached_name == &active_name {
+                return theme.clone();
+            }
+        }
     }
 
+    let palette = super::theme::active_palette();
     let theme = create_syntect_theme(&palette);
-    if let Ok(mut guard) = cache.write() {
-        guard.insert(palette.name, theme.clone());
+    if let Ok(mut guard) = CURRENT_SYNTAX_THEME.write() {
+        *guard = Some((palette.name, theme.clone()));
     }
     theme
 }
@@ -313,10 +311,6 @@ pub(super) fn syntax_for_language(language: &str) -> &'static SyntaxReference {
     let set = syntax_set();
     set.find_syntax_by_extension(normalized.as_str())
         .or_else(|| set.find_syntax_by_token(normalized.as_str()))
-        // The bundled syntax set ships no TypeScript definition, so `.ts`
-        // sources fell back to plain text. TypeScript is a superset of
-        // JavaScript, so the bundled JavaScript syntax colors keywords,
-        // strings, comments and literals correctly instead.
         .or_else(|| match normalized.as_str() {
             "ts" | "tsx" | "mts" | "cts" | "jsx" => set.find_syntax_by_extension("js"),
             _ => None,
@@ -358,120 +352,7 @@ pub(super) fn highlight_code_line_with_syntax<'a>(
 
 /// Highlight a complete fenced block with one parser state, preserving
 /// multiline comments and strings across line boundaries.
-/// A code block highlighted so far: the complete lines already consumed and
-/// the highlighter state after them, so a longer version of the same block
-/// only pays for its new lines.
-struct HighlightedBlock {
-    language: String,
-    theme: String,
-    show_picker: bool,
-    /// The consumed source, always ending on a line break.
-    prefix: String,
-    lines: Vec<Vec<Span<'static>>>,
-    parse: ParseState,
-    highlight: HighlightState,
-}
-
-/// Blocks kept for reuse. A streaming reply re-renders on every frame, and
-/// each of its fences is the previous frame's fence plus a few lines.
-const HIGHLIGHTED_BLOCK_CACHE: usize = 16;
-
-thread_local! {
-    static HIGHLIGHTED_BLOCKS: std::cell::RefCell<std::collections::VecDeque<HighlightedBlock>> =
-        const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
-}
-
-fn highlight_block_line(
-    line: &str,
-    parse: &mut ParseState,
-    highlight: &mut HighlightState,
-    highlighter: &Highlighter<'_>,
-    show_picker: bool,
-) -> Vec<Span<'static>> {
-    match parse.parse_line(line, syntax_set()) {
-        Ok(ops) => HighlightIterator::new(highlight, &ops, line, highlighter)
-            .map(|(style, text)| Span::styled(text.to_string(), syntect_style(style, show_picker)))
-            .collect(),
-        Err(_) => vec![Span::styled(
-            line.to_string(),
-            get_themed_style(COLOR_TEXT(), COLOR_BG(), Modifier::empty(), show_picker),
-        )],
-    }
-}
-
 pub(super) fn highlight_code_block(
-    code: &str,
-    language: &str,
-    show_picker: bool,
-) -> Vec<Vec<Span<'static>>> {
-    let syntax: &SyntaxReference = syntax_for_language(language);
-    let theme = syntax_theme();
-    let theme_name = super::theme::active_palette().name;
-    let highlighter = Highlighter::new(&theme);
-    HIGHLIGHTED_BLOCKS.with(|blocks| {
-        let mut blocks = blocks.borrow_mut();
-        let reusable = blocks
-            .iter()
-            .enumerate()
-            .filter(|(_, block)| {
-                block.show_picker == show_picker
-                    && block.language == language
-                    && block.theme == theme_name
-                    && code.starts_with(&block.prefix)
-            })
-            .max_by_key(|(_, block)| block.prefix.len())
-            .map(|(index, _)| index);
-        let mut block = reusable
-            .and_then(|index| blocks.remove(index))
-            .unwrap_or_else(|| HighlightedBlock {
-                language: language.to_owned(),
-                theme: theme_name,
-                show_picker,
-                prefix: String::new(),
-                lines: Vec::new(),
-                parse: ParseState::new(syntax),
-                highlight: HighlightState::new(&highlighter, ScopeStack::new()),
-            });
-
-        let mut rest = &code[block.prefix.len()..];
-        while let Some(line_break) = rest.find('\n') {
-            let line = &rest[..line_break];
-            let line = line.strip_suffix('\r').unwrap_or(line);
-            let spans = highlight_block_line(
-                line,
-                &mut block.parse,
-                &mut block.highlight,
-                &highlighter,
-                show_picker,
-            );
-            block.lines.push(spans);
-            block.prefix.push_str(&rest[..=line_break]);
-            rest = &rest[line_break + 1..];
-        }
-
-        let mut lines = block.lines.clone();
-        if !rest.is_empty() {
-            // The last line has no line break yet, so it may still grow:
-            // highlight it from a copy and keep the saved state before it.
-            lines.push(highlight_block_line(
-                rest,
-                &mut block.parse.clone(),
-                &mut block.highlight.clone(),
-                &highlighter,
-                show_picker,
-            ));
-        }
-        blocks.push_back(block);
-        if blocks.len() > HIGHLIGHTED_BLOCK_CACHE {
-            blocks.pop_front();
-        }
-        lines
-    })
-}
-
-/// The reference the cached highlighter must agree with.
-#[cfg(test)]
-fn highlight_code_block_uncached(
     code: &str,
     language: &str,
     show_picker: bool,
@@ -593,7 +474,6 @@ fn highlight_rust_line_with_colors<'a>(
     let color_fn = COLOR_TEXT();
 
     while i < chars.len() {
-        // Comments
         if i + 1 < chars.len() && chars[i] == '/' && chars[i + 1] == '/' {
             let comment_text: String = chars[i..].iter().collect();
             spans.push(Span::styled(
@@ -603,7 +483,6 @@ fn highlight_rust_line_with_colors<'a>(
             break;
         }
 
-        // Strings
         if chars[i] == '"' {
             let mut s = String::new();
             s.push('"');
@@ -629,7 +508,6 @@ fn highlight_rust_line_with_colors<'a>(
             continue;
         }
 
-        // Characters
         if chars[i] == '\'' {
             let mut s = String::new();
             s.push('\'');
@@ -655,7 +533,6 @@ fn highlight_rust_line_with_colors<'a>(
             continue;
         }
 
-        // Numbers
         if chars[i].is_ascii_digit() {
             let mut num = String::new();
             while i < chars.len()
@@ -674,7 +551,6 @@ fn highlight_rust_line_with_colors<'a>(
             continue;
         }
 
-        // Identifiers
         if chars[i].is_alphabetic() || chars[i] == '_' {
             let mut ident = String::new();
             while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
@@ -705,7 +581,6 @@ fn highlight_rust_line_with_colors<'a>(
             continue;
         }
 
-        // Symbols
         let mut symbol = String::new();
         symbol.push(chars[i]);
         i += 1;
@@ -876,7 +751,6 @@ pub(super) fn highlight_diff_line<'a>(line: &str, width: usize, show_picker: boo
         return Line::from(spans);
     }
 
-    // Single-column fallback for unified ```diff fenced blocks.
     let (prefix, code) = if line.is_empty() {
         (' ', "")
     } else {
@@ -1024,35 +898,7 @@ fn parse_hunk_header(line: &str) -> Option<(usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::tests::lock_theme_test;
-
-    #[test]
-    fn cached_block_highlighting_matches_a_fresh_pass_while_the_block_grows() {
-        let _theme_guard = crate::ui::tests::lock_theme_test();
-        let code = "/* a block comment\n   that spans lines */\nfn main() {\r\n    let text = \"multi\nline string\";\n    println!(\"{text}\");\n}\n\n// trailing";
-        // Every prefix, including ones that end mid-line and mid-token: the
-        // streaming renderer asks for each of them in turn.
-        for end in (0..=code.len()).filter(|end| code.is_char_boundary(*end)) {
-            let partial = &code[..end];
-            assert_eq!(
-                highlight_code_block(partial, "rust", false),
-                highlight_code_block_uncached(partial, "rust", false),
-                "prefix of {end} bytes"
-            );
-        }
-        // A shorter and an unrelated block after a longer one must not reuse
-        // state that does not belong to them.
-        for other in ["fn main() {", "let x = 1;\nlet y = \"/*\";\n"] {
-            assert_eq!(
-                highlight_code_block(other, "rust", false),
-                highlight_code_block_uncached(other, "rust", false),
-            );
-        }
-        assert_eq!(
-            highlight_code_block(code, "python", false),
-            highlight_code_block_uncached(code, "python", false),
-        );
-    }
+    use crate::ui::tests::THEME_TEST_LOCK;
 
     fn row_width(line: &Line) -> usize {
         line.spans.iter().map(|s| s.content.width()).sum()
@@ -1060,7 +906,7 @@ mod tests {
 
     #[test]
     fn shell_highlighting_preserves_text_and_applies_token_styles() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         let cmd = "cd /Users/lagos/code/lcli && git status --short --branch; echo \"===\"; wc -l src/commands/ls.rs src/main.rs src/cli.rs; echo \"===\"; cargo check 2>&1 | head -40";
         let test_lines = highlight_shell_command(cmd, COLOR_BG(), false);
         let rendered = test_lines
@@ -1073,24 +919,20 @@ mod tests {
         let spans: Vec<&Span> = test_lines.iter().flat_map(|l| &l.spans).collect();
         assert!(spans.iter().all(|s| s.style.bg == Some(COLOR_BG())));
 
-        // Bold orange keywords/operators like &&, ;, |
         assert!(spans.iter().any(|s| {
             s.content.as_ref() == "&&"
                 && s.style.fg == Some(Color::Rgb(236, 110, 93))
                 && s.style.add_modifier.contains(Modifier::BOLD)
         }));
 
-        // Green strings like "==="
         assert!(spans.iter().any(|s| {
             s.content.as_ref() == "===" && s.style.fg == Some(Color::Rgb(166, 227, 161))
         }));
 
-        // Amber flags like short, branch, l, 40
         assert!(spans.iter().any(|s| {
             s.content.as_ref() == "short" && s.style.fg == Some(Color::Rgb(224, 169, 109))
         }));
 
-        // Clean white/cream command names
         assert!(spans.iter().any(|s| {
             s.content.as_ref() == "git" && s.style.fg == Some(Color::Rgb(240, 229, 222))
         }));
@@ -1098,7 +940,7 @@ mod tests {
 
     #[test]
     fn shell_highlighting_keeps_multiline_commands_and_bounds_long_lines() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         let multiline = "printf '%s\\n' one\nprintf '%s\\n' two";
         let lines = highlight_shell_command(multiline, COLOR_BG(), false);
         assert_eq!(lines.len(), 2);
@@ -1114,10 +956,10 @@ mod tests {
 
     #[test]
     fn wraps_and_pads_every_row_to_width() {
-        let _theme_guard = lock_theme_test(); // A single long span must split across rows, each padded to full width.
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         let spans = vec![Span::raw("abcdefghijklmnop")];
         let rows = wrap_code_spans(spans, 6, COLOR_ELEMENT(), false);
-        assert_eq!(rows.len(), 3); // 16 chars / 6 = 3 rows
+        assert_eq!(rows.len(), 3);
         for row in &rows {
             assert_eq!(row_width(row), 6);
         }
@@ -1125,7 +967,7 @@ mod tests {
 
     #[test]
     fn pads_empty_input_to_one_full_row() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         let rows = wrap_code_spans(Vec::new(), 8, COLOR_ELEMENT(), false);
         assert_eq!(rows.len(), 1);
         assert_eq!(row_width(&rows[0]), 8);
@@ -1133,7 +975,7 @@ mod tests {
 
     #[test]
     fn side_by_side_diff_fills_full_width() {
-        let _theme_guard = lock_theme_test(); // A `\0`-separated row renders old|new columns spanning the whole width.
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         let line = highlight_diff_line("-let x = 1;\0+let x = 2;", 40, false);
         assert_eq!(row_width(&line), 40);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
@@ -1142,7 +984,7 @@ mod tests {
 
     #[test]
     fn unified_diff_row_without_nul_still_single_column() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         let line = highlight_diff_line("+added line", 40, false);
         assert_eq!(row_width(&line), 40);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
@@ -1154,7 +996,7 @@ mod tests {
 
     #[test]
     fn highlights_non_rust_fenced_languages() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         let spans = highlight_code_line("def greet(name):", "python", false);
         let text: String = spans.iter().map(|span| span.content.as_ref()).collect();
         assert_eq!(text, "def greet(name):");
@@ -1163,7 +1005,7 @@ mod tests {
 
     #[test]
     fn unknown_language_falls_back_without_guessing_rust() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         let spans = highlight_code_line("for value in words", "made-up-language", false);
         let text: String = spans.iter().map(|span| span.content.as_ref()).collect();
         assert_eq!(text, "for value in words");
@@ -1171,7 +1013,7 @@ mod tests {
 
     #[test]
     fn unified_diff_adds_hunk_aware_line_numbers() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         let lines = render_unified_diff("@@ -4,2 +7,2 @@\n-old\n+new\n context", 60, false);
         assert_eq!(lines.len(), 4);
         let text: String = lines[1]

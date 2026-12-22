@@ -121,13 +121,9 @@ fn unfinished_fence_start(text: &str) -> Option<usize> {
     for line in text.split_inclusive('\n') {
         if let Some((marker, marker_length, rest)) = fence_line_info(line) {
             if let Some((open_marker, open_length, _)) = open {
-                // A closing fence must use the same marker, be at least as
-                // long as its opener, and have no info text.
                 if marker == open_marker && marker_length >= open_length && rest.trim().is_empty() {
                     open = None;
                 }
-                // Fence-like lines inside an open block are content; they
-                // must not toggle the block state.
             } else {
                 open = Some((marker, marker_length, line_start));
             }
@@ -459,9 +455,6 @@ impl TranscriptCursor {
     }
 
     pub(crate) fn begin_stream(&mut self, stream: &str) {
-        // Finalizing a response clears the live buffer before its matching
-        // history message reaches the draw loop. Keep the committed prefix
-        // through that handoff so the history renderer only emits the tail.
         if stream.is_empty() {
             return;
         }
@@ -508,9 +501,6 @@ impl TranscriptCursor {
 
     #[cfg(test)]
     pub(crate) fn pending_stable_stream(&self, stream: &str) -> Vec<String> {
-        // Terminal scrollback cannot revise earlier rows. Hold a response that
-        // starts with reasoning until it is finalized, so it is emitted once
-        // with its normalized thought block and final timing/token metadata.
         if self.committed_stream.is_empty() && stream_starts_with_thought(stream) {
             return Vec::new();
         }
@@ -554,9 +544,6 @@ impl TranscriptCursor {
             return None;
         }
         if !final_text.starts_with(&self.committed_stream) {
-            // A rewritten/recovered response may finalize with different text
-            // after the live prefix was committed. Do not let that prefix
-            // leak into the next turn's transcript projection.
             self.committed_stream.clear();
             return None;
         }
@@ -587,9 +574,6 @@ impl TranscriptCursor {
 #[cfg(test)]
 fn stable_rows(source: &str) -> Vec<String> {
     let mut rows = split_stable_rows(source).0;
-    // Markdown renderers intentionally discard blank rows at the end of a
-    // committed block. Keep interior blank rows for layout, but don't expose
-    // the separator that only exists to delimit the mutable final block.
     while rows.last().is_some_and(String::is_empty) {
         rows.pop();
     }

@@ -1,10 +1,14 @@
 # ACP server integration
 
-Run RustCode as an Agent Client Protocol v1 server over standard input/output:
+The desktop launches `rc --acp` for the ADE protocol described here.
+The [terminal agent](../rustcode/tui/README.md) exposes its own ACP v1
+server over stdio. It supports sessions, model selection, prompts, cancellation
+and permission requests. The ADE-specific extensions belong to `rc`.
+
+To start the ADE server, run
 
 ```bash
-rustcode --acp
-# equivalent: rustcode acp
+rc --acp
 ```
 
 ACP stdout is reserved for protocol traffic. Launch the process as a child,

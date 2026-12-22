@@ -10,6 +10,8 @@ import {
   groupStatuses,
   groupTools,
   inferToolKind,
+  liveActivityStart,
+  liveHeaderIndex,
   newestTurnEnd,
   QUICK_REPLY_MS,
   type TurnFold,
@@ -292,6 +294,37 @@ describe("the running turn", () => {
     tool("b2"),
   ];
 
+  test("live work stays after answered questions and the progress replies between commands", () => {
+    const question = (id: string): TranscriptItem => ({ kind: "question", id, text: id, answer: "Yes" });
+    const items = [
+      user("u"),
+      tool("a"),
+      tool("b"),
+      question("q1"),
+      reply("progress"),
+      question("q2"),
+      tool("check"),
+      reply("plan"),
+      tool("next", "in_progress"),
+      reply("streaming"),
+    ];
+    const shown = new Set<string>();
+    const rows = groupTools(foldTurns(items, true, shown), shown, true);
+    const start = liveActivityStart(rows, 1);
+    expect(compactLiveSteps(rows, start).map((step) => step.id)).toEqual(["next"]);
+    expect(rows.slice(0, start).map((row) => row.key)).toEqual([
+      "u",
+      "tools-a",
+      "q1",
+      "progress",
+      "q2",
+      "check",
+      "plan",
+    ]);
+    expect(rows[start]?.key).toBe("streaming");
+    expect(liveActivityStart([...rows, { key: "new", item: user("new") }], 0)).toBe(0);
+  });
+
   test("failed calls and automatic approvals stay inspectable inside live activity", () => {
     const rows = groupTools(
       foldTurns(
@@ -329,6 +362,19 @@ describe("the running turn", () => {
       "now",
     ]);
     expect(rows.map((r) => r.key)).toEqual(["u", "answer"]);
+  });
+
+  test("activity follows the latest steer and its compaction but precedes the reply", () => {
+    const rows = [
+      { key: "u", item: user("u") },
+      { key: "t", item: tool("t") },
+      { key: "s", item: { kind: "user", id: "s", text: "pivot", steered: true } },
+      { key: "c", item: { kind: "notice", id: "c", text: "Context compacted.", tone: "info" } },
+      { key: "r", item: reply("r") },
+    ] satisfies { key: string; item: TranscriptItem }[];
+    expect(compactLiveSteps(rows, 1).map((s) => s.id)).toEqual(["t"]);
+    expect(liveHeaderIndex(rows, 1)).toBe(3);
+    expect(liveHeaderIndex(rows, 4)).toBe(4);
   });
 
   test("an approval keeps its command visible even with hundreds of steps collapsed", () => {
@@ -578,6 +624,42 @@ describe("repeated notices", () => {
     ).toEqual(items.map((item) => item.id));
     const done = groupTools(foldTurns(items, false, new Set()), new Set());
     expect(done[1]).toMatchObject({ group: { label: "2 actions allowed by Full access" } });
+  });
+
+  test("a compaction and its continuation keep one turn boundary and the settings link", () => {
+    const next: NoticeRow = {
+      key: "next",
+      item: { kind: "user", id: "next", text: "Continued after compaction", continued: true },
+    };
+    const done = notice("c", "Context compacted.");
+    expect(collapseNotices([done, next]).map((r) => r.key)).toEqual(["next"]);
+    const restart: NoticeRow = {
+      key: "restart",
+      item: { kind: "user", id: "restart", text: "Resumed after restart", continued: true },
+    };
+    expect(collapseNotices([done, restart])).toHaveLength(2);
+    const automatic: NoticeRow = {
+      key: "auto",
+      item: {
+        kind: "notice",
+        id: "auto",
+        tone: "info",
+        text: "Compacted automatically.",
+        setting: "auto-compact",
+      },
+    };
+    expect(collapseNotices<NoticeRow>([automatic, next])[0]).toMatchObject({
+      key: "next",
+      compaction: { setting: "auto-compact" },
+    });
+    for (const other of [
+      notice("x", "Context compacted.", "error"),
+      notice("p", "Context compacted.", "info", true),
+      notice("n"),
+    ]) {
+      expect(collapseNotices([other, next])).toHaveLength(2);
+    }
+    expect(collapseNotices([done, { key: "u", item: user("u") }, next])).toHaveLength(3);
   });
 
   test("copies of one notice back to back read as one row that says how many", () => {

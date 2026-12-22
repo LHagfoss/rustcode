@@ -2,8 +2,8 @@
 #
 # The TUI render layer (rustcode/tui/src/ui + inline_terminal.rs) may only
 # reference the keys below. Convergence = deleting entries from this file.
-# Keys are one or two path segments: `rustcode::tools` covers brace imports,
-# `rustcode::tools::parse_tool_call` covers direct paths. Anything observed
+# Keys are one or two path segments: `terminal_agent::tools` covers brace imports,
+# `terminal_agent::tools::parse_tool_call` covers direct paths. Anything observed
 # that is not listed fails CI. The event loop (rustcode/tui/src/runtime) is
 # out of scope: it moves with the frontend and drives turns by design.
 
@@ -15,7 +15,7 @@ crate::run
 crate::cli
 
 # The seam: every frontend drives this (target state: ONLY this + leaves).
-rustcode::controller
+terminal_agent::controller
 
 # Shared leaves (permanent): core crates any frontend may use.
 rustcode_core::activity
@@ -34,11 +34,11 @@ rustcode_tool_protocol::resolve_tool_calls
 # Shared state access converged (#1442, #1431): the render layer renders from
 # `controller::RenderState`, a per-frame owned projection built by
 # `controller::render_state`, so nothing under the seam names `AppState` and
-# `rustcode::app` is gone from this file. Every shared *type* (AppStatus,
+# `terminal_agent::app` is gone from this file. Every shared *type* (AppStatus,
 # ChatMessage, History, LiveToolCall, StreamTracker, SubAgentStatus,
 # ToolConfirmation, McpEditState, UiRect, ApprovalDecision, QuestionAnswer,
 # ToolCallRef, ToolResultRecord, PendingSteer) is re-exported by
-# rustcode::controller alongside the view.
+# terminal_agent::controller alongside the view.
 # Composer assistance + activity display converge in #1442 (controller/input:
 # classify_*, ActivityKind/Snapshot, suggestion, completion, file mentions,
 # help text; input driving already lives in runtime/).
@@ -48,7 +48,7 @@ rustcode_tool_protocol::resolve_tool_calls
 # (issues #1439, #1442). Converged 2026-09-30: the TUI test helper spawns
 # through controller::spawn_background_task, so no render-layer manager use
 # remains.
-# Config read/mutate now routes through rustcode::controller (AppConfig,
+# Config read/mutate now routes through terminal_agent::controller (AppConfig,
 # AgentMode, ModelProfile, SessionMeta, ToolProtocol, save_config,
 # config_dir, Command::SaveConfig — issue #1440). The CLI entry keeps its
 # process-level config uses: it boots before any session exists.
@@ -56,7 +56,7 @@ rustcode_tool_protocol::resolve_tool_calls
 # binary-local env!("CARGO_PKG_VERSION") helper plus the shared
 # rustcode_core::update leaf, so the render layer no longer names the engine
 # update helper; the binary version stays correct by construction.
-# Skills discovery now routes through rustcode::controller (SkillInfo,
+# Skills discovery now routes through terminal_agent::controller (SkillInfo,
 # discover_skills — issue #1441).
 # Turn machinery converged in #1442: the transcript renders the re-exported
 # AgentUiEvent contract type and classifies compaction summaries through

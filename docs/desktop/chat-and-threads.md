@@ -342,10 +342,12 @@ Part of [docs/desktop.md](../desktop.md).
   harness's first.
 - **Turn folding.** A finished turn's work (thoughts, tool calls,
   subagents, the replies between steps) folds into one row above its final
-  answer, "Worked for 1m 3s" (or "You stopped after 12s"), which opens to
-  every step as it streamed; the running turn shows "Working for 12s"
-  under its message and everything live below it, and
-  replayed threads fold the same way (`src/state/fold.ts`, tests in
+  answer. Select “Worked” or “Stopped by you” to review the steps.
+  The live “Working…” timer follows the latest steer or answered question.
+  In Compact mode, earlier calls stay above the exchange and later calls
+  follow the answer. Expand a database command to see its SQL and output. A completed
+  compaction and its immediate continuation share one divider.
+  Replayed threads fold the same way (`src/state/fold.ts`, tests in
   `fold.test.ts`; recipe in [design.md](../design.md)).
 - **Tool groups.** Inside what shows (the live turn, or an opened fold),
   two or more finished tool calls in a row fold into one row in the tool

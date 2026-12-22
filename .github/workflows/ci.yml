@@ -396,10 +396,16 @@ jobs:
                   read -ra packages <<< "$AFFECTED_PACKAGES"
                   cargo clippy --locked "${packages[@]}" --all-targets -- -A warnings -D clippy::correctness -D dead_code -D unused_imports -D deprecated
 
+            - name: Check terminal isolation and offline ACP comparison
+              if: needs.changes.outputs.code == 'true'
+              run: |
+                  python3 scripts/check-harness-boundary.py
+                  python3 scripts/test-bench-acp.py
+
             - name: Check the TUI stays behind the frontend seam
               if: needs.changes.outputs.code == 'true'
               # The render layer may only reach core through
-              # rustcode::controller, plus the convergence allow-list in
+              # terminal_agent::controller, plus the convergence allow-list in
               # scripts/frontend-seam-allowlist.txt (issue #1431).
               run: bash scripts/check-frontend-seam.sh
 

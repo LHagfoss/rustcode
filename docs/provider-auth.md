@@ -1,5 +1,8 @@
 # Provider authentication
 
+The [standalone terminal](../rustcode/tui/README.md) has its own accounts and OS credential service.
+Use `rustcode auth login` or `rustcode auth add` there. The ADE storage settings below apply to `rc` and the app.
+
 RustCode separates a model profile from its authentication. Profiles describe a model endpoint and protocol; provider account credentials are stored by the platform credential manager and referenced from profiles. Existing `[[models]]` entries that use `api_key` or `env_key` remain supported.
 
 ## Commands

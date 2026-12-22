@@ -10,39 +10,10 @@ import {
   Plus,
   ShieldQuestion,
 } from "./icons";
-import { cx, Tooltip } from "./primitives";
+import { cx } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
+import { RowButton } from "./SidebarRowLayout";
 import { SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
-
-/** A small icon button in a row's hover slot: 24px, so three of them take the 80px slot. */
-export function RowAction({
-  label,
-  hint,
-  onClick,
-  children,
-}: {
-  label: string;
-  /** The key that does the same thing, shown on the tooltip. */
-  hint?: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <Tooltip label={hint ? `${label} (${hint})` : label}>
-      <button
-        type="button"
-        aria-label={label}
-        onClick={(e) => {
-          e.stopPropagation();
-          onClick();
-        }}
-        className="flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-fill hover:text-fg"
-      >
-        {children}
-      </button>
-    </Tooltip>
-  );
-}
 
 const STATUS_PILL =
   "inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full px-1.5 font-semibold text-caption leading-none tabular-nums";
@@ -142,7 +113,7 @@ export function ProjectHeader({
         <span
           className={cx(
             "flex min-w-0 flex-1 items-center gap-1.5",
-            open && onNew && (menu ? "pr-12" : "pr-6"),
+            open && onNew && (menu ? "pr-14" : "pr-8"),
           )}
         >
           <span dir="auto" className="min-w-0 truncate">
@@ -164,6 +135,10 @@ export function ProjectHeader({
             className={cx(
               "flex shrink-0 items-center gap-1.5",
               onNew && "group-hover:opacity-0 group-focus-within:opacity-0",
+              onNew &&
+                (menu
+                  ? "group-hover:min-w-12 group-focus-within:min-w-12"
+                  : "group-hover:min-w-6 group-focus-within:min-w-6"),
             )}
           >
             {hasHiddenStatus(hidden) ? (
@@ -186,12 +161,12 @@ export function ProjectHeader({
           data-row-actions
           className={cx(
             "pointer-events-none absolute flex items-center opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100",
-            "right-7",
+            "right-7 gap-0.5",
           )}
         >
-          <RowAction label={`New thread in folder ${label}`} onClick={onNew}>
+          <RowButton label={`New thread in folder ${label}`} onClick={onNew}>
             <Plus size={14} />
-          </RowAction>
+          </RowButton>
           {menu}
         </span>
       )}

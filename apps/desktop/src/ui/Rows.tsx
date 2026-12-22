@@ -51,7 +51,7 @@ import {
   runIdOf,
   sessionIdOf,
 } from "../state/toolNames";
-import { formatToolRow } from "../state/toolRowFormat";
+import { databaseCommandLabel, formatToolRow } from "../state/toolRowFormat";
 import { showPanel } from "../state/viewActions";
 import { type Waiting, waitingLabel, waitingNext, waitingTitle } from "../state/waiting";
 import { harnessId, wakeNotice } from "../state/wakeNotice";
@@ -67,7 +67,6 @@ import {
   ChevronRight,
   ChevronUp,
   CircleX,
-  CornerUpLeft,
   FileText,
   GitFork,
   GitMerge,
@@ -136,6 +135,7 @@ const MESSAGE_ACTION =
 
 export const UserRow = memo(function UserRow({
   item,
+  compaction,
   threadId,
   busy,
   rewind,
@@ -144,6 +144,7 @@ export const UserRow = memo(function UserRow({
   newDay,
 }: {
   item: Item<"user">;
+  compaction?: Item<"notice">;
   threadId?: string;
   /**
    * A turn runs: Edit and Retry keep their place but are off until it ends, so the message's
@@ -194,7 +195,11 @@ export const UserRow = memo(function UserRow({
   if (item.wake) return <WakeRow text={item.text} flat />;
   // The app carrying the thread on after it compacted it: the same kind of divider.
   if (item.continued) {
-    return <NoticeRow item={{ kind: "notice", id: item.id, text: noticeLine(item.text), tone: "info" }} />;
+    return (
+      <NoticeRow
+        item={{ ...compaction, kind: "notice", id: item.id, text: noticeLine(item.text), tone: "info" }}
+      />
+    );
   }
   return (
     <div className="group ml-auto flex w-fit max-w-[80%] flex-col items-end">
@@ -354,22 +359,23 @@ export const QuestionRow = memo(function QuestionRow({
   item: Extract<TranscriptItem, { kind: "question" }>;
 }) {
   return (
-    <div className="flex flex-col gap-1.5 text-body">
-      <div className="max-w-[98%] self-start rounded-lg rounded-bl-xs bg-fill-subtle px-3 py-2 text-fg-muted">
-        <div className="mb-1 flex items-center gap-1.5 font-medium text-sub">
-          <MessageCircleQuestion size={14} className="shrink-0 text-accent" aria-hidden />
-          <span className="truncate">
-            Question{item.header && item.header !== "Question" && ` · ${item.header}`}
-          </span>
+    <div className="flex min-w-0 flex-col gap-2 text-reading text-fg">
+      <div className="flex items-start gap-2">
+        <MessageCircleQuestion size={16} className="mt-1 shrink-0 text-accent" aria-hidden />
+        <div className="selectable min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+          <span className="sr-only">Question. </span>
+          {item.header && item.header !== "Question" && (
+            <div className="mb-0.5 font-medium text-callout text-fg-muted">{item.header}</div>
+          )}
+          {item.text}
         </div>
-        <div className="selectable line-clamp-3 break-words">{item.text}</div>
       </div>
-      <div className="max-w-[92%] self-end rounded-lg rounded-br-xs bg-accent/12 px-3 py-2 text-fg">
-        <div className="mb-1 flex items-center gap-1.5 font-medium text-fg-muted text-sub">
-          <CornerUpLeft size={14} className="shrink-0 text-accent" aria-hidden />
-          Your answer
-        </div>
-        <div className="selectable whitespace-pre-wrap break-words font-medium">
+      <div
+        className="selectable max-w-[80%] self-end rounded-block bg-message px-4 py-2 shadow-1"
+        style={{ color: "var(--rc-message-text, var(--rc-text))" }}
+      >
+        <span className="sr-only">Your answer. </span>
+        <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">
           {item.answer || (item.files?.length ? "Sent files" : "")}
         </div>
         {item.files && item.files.length > 0 && (
@@ -377,7 +383,7 @@ export const QuestionRow = memo(function QuestionRow({
             {item.files.map((name, i) => (
               <li
                 key={`${i}:${name}`}
-                className="flex h-[22px] max-w-[240px] items-center gap-1 rounded-full bg-fill px-2 text-caption text-fg-muted"
+                className="flex h-[22px] min-w-0 max-w-[min(100%,240px)] items-center gap-1 rounded-full bg-fill px-2 text-caption text-fg-muted"
               >
                 <Paperclip size={12} className="shrink-0" aria-hidden />
                 <span className="selectable truncate">{name}</span>
@@ -712,10 +718,11 @@ function FullOutput({ path }: { path: string }) {
 
 export function ActivityDetail({ item }: { item: LiveActivity }) {
   if (item.kind === "tool") {
+    const detail = !item.detail && databaseCommandLabel(item) ? { ...item, detail: item.title } : item;
     return (
       <>
         {item.denial && <HarnessDenialLine denial={item.denial} />}
-        <ToolDetail item={item} />
+        <ToolDetail item={detail} />
       </>
     );
   }
@@ -1178,7 +1185,7 @@ function NoticeIcon({ event }: { event?: PullRequestEvent }) {
   if (event === "merged") return <GitMerge size={12} className="shrink-0 text-success" />;
   if (event === "failed") return <CircleX size={12} className="shrink-0 text-danger" />;
   if (event === "comment") return <MessageSquare size={12} className="shrink-0 text-fg-faint" />;
-  return <Layers size={12} className="shrink-0 text-fg-faint" />;
+  return <Layers size={12} className="shrink-0 text-fg-muted" />;
 }
 
 /**
@@ -1198,11 +1205,14 @@ export const TurnFoldRow = memo(function TurnFoldRow({
   /** The hairline beside it: dropped when the row above is already a divider. */
   rule?: boolean;
 }) {
-  if (fold.answered && !fold.stopped && !fold.failedTurn) {
+  if (fold.stopped || (fold.answered && !fold.failedTurn)) {
     return (
       <WorkingRow
         now={0}
         done
+        stopped={fold.stopped}
+        summary={fold.summary}
+        timestamp={!fold.answered && fold.time !== undefined ? messageTime(fold.time) : undefined}
         steps={fold.steps}
         expanded={fold.open}
         onToggle={() => onToggle(fold.key)}
@@ -1219,7 +1229,6 @@ export const TurnFoldRow = memo(function TurnFoldRow({
           rule && "after:ml-1 after:h-px after:flex-1 after:bg-border",
         )}
       >
-        {fold.stopped && <SquareStop size={12} className="shrink-0" aria-hidden />}
         <span className="truncate font-medium tabular">{foldLabel(fold, formatDuration)}</span>
         {!fold.answered && fold.time !== undefined && (
           <span className="shrink-0 text-caption text-fg-muted tabular">· {messageTime(fold.time)}</span>
@@ -1239,7 +1248,6 @@ export const TurnFoldRow = memo(function TurnFoldRow({
         rule && "after:ml-1 after:h-px after:flex-1 after:bg-border",
       )}
     >
-      {fold.stopped && <SquareStop size={12} className="shrink-0" aria-hidden />}
       <span className="shrink-0 font-medium tabular">{foldLabel(fold, formatDuration)}</span>
       {fold.summary && <span className="min-w-0 truncate text-fg-muted">· {fold.summary}</span>}
       {!fold.answered && fold.time !== undefined && (
@@ -1341,14 +1349,14 @@ export function TurnEndRow({
   // answer keeps its actions in view; an older turn's fade in under the pointer or focus, in room
   // the row always keeps (docs/design.md › Type).
   const [filesOpen, setFilesOpen] = useState(false);
-  const row = turnActions({ text: reply, at: item.at, threadId });
+  const row = turnActions({ text: timeInFold ? undefined : reply, at: item.at, threadId });
   const sideChat = useApp((s) => sessionById(s, threadId)?.parent?.relationship === "side_chat");
   // An empty turn that folded its work: its header already says the time, and there is no reply
   // to copy or fork, so a footer row of icons would sit over nothing.
   if (
     turnFooterHidden({
       folded,
-      reply,
+      reply: row.copy ?? undefined,
       completion: !!completion,
       changes: !!changes,
       outcome: item.outcome,
@@ -1357,7 +1365,7 @@ export function TurnEndRow({
     return null;
   // The outcome, in words, and the time. How long the turn took is the fold header's to say.
   const parts = [
-    item.outcome === "cancelled"
+    item.outcome === "cancelled" && !folded
       ? `Stopped by you${item.elapsedMs ? ` · after ${formatDuration(item.elapsedMs)}` : ""}`
       : item.outcome === "failed"
         ? "The turn failed"
@@ -1366,7 +1374,7 @@ export function TurnEndRow({
   ].filter(Boolean);
   return (
     <div>
-      <div className="group/foot flex h-6 items-center gap-2 text-caption text-fg-muted">
+      <div className="group/foot flex h-6 items-center gap-2 text-sub text-fg-muted">
         {item.outcome === "cancelled" && !folded && <SquareStop size={12} />}
         {completion && (
           <CompletionChip
@@ -1379,7 +1387,7 @@ export function TurnEndRow({
         {(row.copy || row.fork || row.sideChat) && (
           <span
             className={cx(
-              "flex items-center gap-0.5 [&>button]:size-6 [&>button]:rounded-chip [&>button]:text-fg-muted",
+              "flex items-center gap-0.5 [&>button]:size-6 [&>button]:rounded-chip [&>button]:text-fg-muted [&>button>svg]:size-3.5",
               !latest && FADE_UNTIL_HOVER,
             )}
           >

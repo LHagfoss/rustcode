@@ -222,7 +222,7 @@ Part of [docs/desktop.md](../desktop.md).
   read by model.
   The CLI's `rc usage` stays reported-only.
 - **Settings › Diagnostics.** Built in for debugging the RustCode server
-  (the `rustcode --acp` process; "server" is its user-facing name,
+  (the `rc --acp` process; "server" is its user-facing name,
   [terminology.md](../terminology.md)) on macOS, Linux and Windows
   (`src/ui/DiagnosticsPage.tsx`, `src-tauri/src/diagnostics.rs`). *Server*:
   running, starting, stopped or crashed (an exit nobody asked for), process

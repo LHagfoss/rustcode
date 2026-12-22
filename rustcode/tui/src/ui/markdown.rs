@@ -274,7 +274,6 @@ pub(super) fn push_wrapped_with_continuation(
                         .map_or(0, |prefix| prefix.content.width()),
                 )
             {
-                // Break long unspaced tokens (like path lists app/foo.rsapp/bar.rs) at '/' or '.' boundary if available
                 let mut chunk = String::new();
                 let mut chunk_w = 0;
                 for ch in word.chars() {
@@ -555,12 +554,10 @@ fn sanitize_markdown(content: &str) -> std::borrow::Cow<'_, str> {
             let next_non_empty = (i + 1..lines.len()).find(|&j| !lines[j].trim().is_empty());
             let prev_non_empty = (0..i).rfind(|&j| !lines[j].trim().is_empty());
             if let (Some(prev_idx), Some(next_idx)) = (prev_non_empty, next_non_empty) {
-                // Drop blank lines between table rows
                 if is_table_line(lines[prev_idx]) && is_table_line(lines[next_idx]) {
                     i += 1;
                     continue;
                 }
-                // Drop blank lines between list items
                 if is_list_item(lines[prev_idx]) && is_list_item(lines[next_idx]) {
                     i += 1;
                     continue;
@@ -572,7 +569,6 @@ fn sanitize_markdown(content: &str) -> std::borrow::Cow<'_, str> {
             output.push('\n');
         }
 
-        // Normalize bullet character to '- ' so pulldown_cmark parses list items
         let trimmed_start = line.trim_start();
         let bullet_prefixes = ["• ", "•", "· ", "·", "● ", "●"];
         if let Some(matched_prefix) = bullet_prefixes
@@ -649,17 +645,12 @@ fn render_markdown_uncached(content: &str, width: usize, show_picker: bool) -> V
             return;
         }
         let cols = rows.iter().map(|(r, _)| r.len()).max().unwrap_or(0);
-        // Content drives width. Keep compact tables compact instead of expanding them to
-        // the viewport; when a table is wider than the viewport, shrink its columns and
-        // wrap the cells below without dropping their inline styles.
         let mut col_widths = vec![3usize; cols];
         for (cells, _) in rows {
             for (i, c) in cells.iter().enumerate() {
                 col_widths[i] = col_widths[i].max(c.width());
             }
         }
-        // Two spaces between columns match Codex's readable table rhythm without
-        // adding a box around every cell.
         const TABLE_COLUMN_GAP: usize = 2;
         const TABLE_CELL_PADDING: usize = 1;
         let minima = (0..cols)
@@ -723,8 +714,6 @@ fn render_markdown_uncached(content: &str, width: usize, show_picker: bool) -> V
             + cols.saturating_sub(1) * TABLE_COLUMN_GAP;
         if total > width && cols > 0 {
             let mut excess = total.saturating_sub(width);
-            // Reduce the widest column first, rather than starving an arbitrary
-            // column. Preserve short values and enough room for header labels.
             while excess > 0 {
                 let Some(i) = (0..cols)
                     .filter(|&i| col_widths[i] > minima[i])
@@ -781,8 +770,6 @@ fn render_markdown_uncached(content: &str, width: usize, show_picker: bool) -> V
                 lines.push(Line::from(row_spans));
             }
 
-            // Codex uses one strong rule beneath the header. Body-row rules make
-            // prose-heavy tables look like forms and add considerable vertical noise.
             if idx == 0 && rows[0].1 && idx + 1 < rows.len() {
                 let separator = '━';
                 lines.push(Line::from(Span::styled(
@@ -977,8 +964,6 @@ fn render_markdown_uncached(content: &str, width: usize, show_picker: bool) -> V
                     .map(|span| span.content.as_ref())
                     .collect::<String>();
                     if !destination.is_empty() && !is_autolink && label.trim() != destination {
-                        // Keep the target visible in every terminal so transcript selection
-                        // can copy it even where OSC 8 hyperlinks are unavailable.
                         let fallback = format!(" ({destination})");
                         let style = text_style(inline, show_picker);
                         if in_table {
@@ -992,9 +977,6 @@ fn render_markdown_uncached(content: &str, width: usize, show_picker: bool) -> V
             }
             Event::Text(text) | Event::InlineHtml(text) => {
                 if in_table {
-                    // Cap per-cell content so a large command result cannot become an
-                    // unbounded table. Keep each parser span separate so inline Markdown
-                    // styles survive into the table renderer.
                     let style = if heading.is_some() {
                         heading_style(heading.unwrap_or(HeadingLevel::H3), show_picker)
                     } else {
@@ -1021,11 +1003,6 @@ fn render_markdown_uncached(content: &str, width: usize, show_picker: bool) -> V
                 paragraph.push(Span::styled(text.to_string(), span_style));
             }
             Event::SoftBreak => {
-                // CommonMark: a soft break is just whitespace — the paragraph
-                // keeps reflowing to the pane width via `push_wrapped`. Only a
-                // hard break forces a real line. Treating both as a hard flush
-                // (as this used to) let the model's own source-line wrapping
-                // dictate line breaks instead of the actual terminal width.
                 if let Some(last) = paragraph.last() {
                     if !last.content.ends_with(char::is_whitespace) {
                         paragraph.push(Span::styled(" ", text_style(inline, show_picker)));
@@ -1190,8 +1167,6 @@ impl StreamingMarkdownCache {
     ) -> Vec<Line<'static>> {
         let normalized = normalized_markdown(content);
         let theme_name = super::theme::active_palette().name.to_owned();
-        // A delimiter or partial row can reinterpret a preceding table header.
-        // Keep the whole run mutable once it contains a parsed table.
         let has_table = normalized.contains('|') && markdown_has_table(&normalized);
         if self.source == normalized
             && self.width == width
@@ -1304,13 +1279,13 @@ fn last_top_level_block_start(source: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::{COLOR_PRIMARY, MarkdownCache, cache_key, render_cache, render_markdown};
-    use crate::ui::tests::lock_theme_test;
+    use crate::ui::tests::THEME_TEST_LOCK;
     use ratatui::style::Modifier;
     use ratatui::text::Line;
 
     #[test]
     fn descriptive_markdown_link_keeps_a_copyable_destination() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_markdown(
             "Read [the guide](https://example.com/docs) now.",
@@ -1337,7 +1312,7 @@ mod tests {
 
     #[test]
     fn autolink_does_not_repeat_its_destination() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let rendered = render_markdown("<https://example.com/docs>", 100, false, false)
             .iter()
@@ -1349,7 +1324,7 @@ mod tests {
 
     #[test]
     fn table_link_keeps_destination_in_the_cell() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let rendered = render_markdown(
             "| Resource |\n|---|\n| [guide](https://example.com/docs) |",
@@ -1369,7 +1344,7 @@ mod tests {
 
     #[test]
     fn local_links_with_unicode_labels_keep_their_paths() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let rendered = render_markdown(
             "See [Café 指南](./docs/guide.md) and [源文件](file:///tmp/source.rs).",
@@ -1393,7 +1368,7 @@ mod tests {
 
     #[test]
     fn narrow_table_wraps_a_link_without_losing_the_destination() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_markdown(
             "| Resource |\n|---|\n| [guide](https://example.com/docs) |",
@@ -1412,7 +1387,7 @@ mod tests {
 
     #[test]
     fn long_table_link_destination_is_utf8_safe_and_visibly_truncated() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let destination = format!("https://example.com/{}", "é".repeat(1_000));
         let markdown = format!("| Resource |\n|---|\n| [guide]({destination}) |");
@@ -1430,7 +1405,7 @@ mod tests {
 
     #[test]
     fn renders_markdown_tables_with_column_separators() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let md = "| Header 1 | Header 2 |\n|---|---|\n| Cell 1 | Cell 2 |";
         let lines = render_markdown(md, 80, false, false);
@@ -1448,7 +1423,7 @@ mod tests {
 
     #[test]
     fn activity_table_keeps_all_headers_readable() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         let md = "| Day | GitLab project | Activity window | What happened |\n|---|---|---|---|\n| Fri 2/10 (today) | 94 paral-x-webpage (09:40–11:29) + 91 paral-x (13:27–14:18) | 09:40–11:29, 13:27–14:18 | Bilingual Paral X website + release workflow, brand/agents; company-agent + global prompts (D21–D24), agent tools redesign |";
         for width in [80, 120, 180] {
             let lines = render_markdown(md, width, false, false);
@@ -1470,7 +1445,7 @@ mod tests {
 
     #[test]
     fn table_cells_keep_inline_markdown_styles() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let md = "| Name | Value |\n|---|---|\n| **bold** | `code` |";
         let lines = render_markdown(md, 80, false, false);
@@ -1493,7 +1468,7 @@ mod tests {
 
     #[test]
     fn table_alignment_and_header_emphasis_survive_terminal_layout() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let md = concat!(
             "| Left | Center | Right |\n",
@@ -1523,7 +1498,7 @@ mod tests {
 
     #[test]
     fn renders_latest_commits_table_fixture_as_markdown() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let md = concat!(
             "| Commit | Message |\n",
@@ -1569,7 +1544,7 @@ mod tests {
 
     #[test]
     fn wrapped_list_items_keep_a_hanging_indent() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_markdown("- one two three four five six seven", 24, false, false);
         let rendered = lines
@@ -1586,7 +1561,7 @@ mod tests {
 
     #[test]
     fn wrapped_blockquotes_keep_their_gutter() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_markdown(
             "> one two three four five six seven eight",
@@ -1606,7 +1581,7 @@ mod tests {
 
     #[test]
     fn narrow_tables_render_as_key_value_records() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let md = concat!(
             "| Name | Purpose |\n",
@@ -1633,7 +1608,7 @@ mod tests {
 
     #[test]
     fn parses_nested_inline_markup() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_markdown("**bold _italic_** and `code`", 80, false, false);
         let text: String = lines
@@ -1652,7 +1627,7 @@ mod tests {
 
     #[test]
     fn renders_lists_and_styles_headings_like_codex() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_markdown("# Title\n\n- one\n- two", 80, false, false);
         let text: String = lines
@@ -1674,11 +1649,8 @@ mod tests {
 
     #[test]
     fn soft_breaks_reflow_instead_of_forcing_a_new_line() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
-        // Source text hard-wrapped at ~20 cols, like a model that mimics
-        // fixed-width prose. A soft break (plain newline) must reflow to the
-        // requested width, not reproduce the source's own line breaks.
         let md = "one two three\nfour five six\nseven eight nine";
         let lines = render_markdown(md, 80, false, false);
         assert_eq!(lines.len(), 1, "soft breaks must not force new lines");
@@ -1688,7 +1660,7 @@ mod tests {
 
     #[test]
     fn hard_breaks_still_force_a_new_line() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let md = "one two  \nthree four";
         let lines = render_markdown(md, 80, false, false);
@@ -1697,7 +1669,7 @@ mod tests {
 
     #[test]
     fn cache_evicts_least_recently_used_entry_at_cap() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let cap = 8;
         let mut cache = MarkdownCache::new(cap);
@@ -1709,13 +1681,9 @@ mod tests {
         }
         assert_eq!(cache.entries.len(), cap);
 
-        // Touch the oldest entry so it becomes the most recently used one.
         let oldest = cache_key("doc 0", 80, false);
         assert!(cache.get(&oldest).is_some());
 
-        // Overflow the cap; the cache must stay bounded and drop the entries
-        // that have gone longest without an access ("doc 1" onwards) while the
-        // freshly touched "doc 0" survives.
         for i in cap..(cap + 3) {
             cache.insert(
                 cache_key(&format!("doc {i}"), 80, false),
@@ -1742,7 +1710,7 @@ mod tests {
 
     #[test]
     fn uncached_render_does_not_touch_the_global_cache() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let width = 4242;
         assert_eq!(global_entries_at_width(width), 0);
@@ -1753,15 +1721,13 @@ mod tests {
         }
         assert_eq!(global_entries_at_width(width), 0);
 
-        // Same content through the cached path does populate the cache, so the
-        // assertion above is meaningful rather than vacuous.
         render_markdown("settled message", width, false, true);
         assert_eq!(global_entries_at_width(width), 1);
     }
 
     #[test]
     fn renders_loose_table_with_blank_lines() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let md = "Here are my skills:\n\n| Skill | Purpose |\n| --- | --- |\n\n| agents-sdk | Build AI agents |\n| clockify | Time tracking |\n";
         let lines = render_markdown(md, 80, false, false);
@@ -1777,7 +1743,7 @@ mod tests {
 
     #[test]
     fn markdown_fenced_table_renders_as_a_table() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let md = "```markdown\n| Tool | Purpose |\n| --- | --- |\n| grep | Search files |\n```";
         let rendered = render_markdown(md, 80, false, false)
@@ -1796,7 +1762,7 @@ mod tests {
 
     #[test]
     fn unicode_dash_table_separators_render_as_tables() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let md = concat!(
             "| Category | Name | Purpose |\n",
@@ -1817,7 +1783,7 @@ mod tests {
 
     #[test]
     fn longer_blockquoted_markdown_fence_unwraps_a_table() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let md =
             "> ````markdown\n> | Tool | Purpose |\n> | --- | --- |\n> | grep | Search |\n> ````";
@@ -1829,14 +1795,12 @@ mod tests {
 
     #[test]
     fn renders_loose_bullet_lists_without_intermediate_gaps() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let md = "Shell & System\n\n• run_command — run any shell command\n\n• get_time — get current date/time\n\n• manage_task — manage background tasks\n";
         let lines = render_markdown(md, 80, false, false);
         let non_empty: Vec<_> = lines.iter().filter(|l| !l.spans.is_empty()).collect();
-        // 1 heading + 3 bullet lines = 4 non-empty lines
         assert_eq!(non_empty.len(), 4);
-        // Ensure all 3 bullet lines have bullet marker
         let bullet_count = lines
             .iter()
             .filter(|line| line.to_string().starts_with("- "))
@@ -1846,7 +1810,7 @@ mod tests {
 
     #[test]
     fn bold_and_headings_use_primary_accent_color() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let md = "# Main Heading\n\nThis is **bold text** in markdown.";
         let lines = render_markdown(md, 80, false, false);

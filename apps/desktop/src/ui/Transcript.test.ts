@@ -10,8 +10,8 @@ import {
   withPullMark,
   withWorkflowMark,
 } from "../state/thread";
-import { ActivityList } from "./LiveStep";
-import { ActivityDetail, UserRow } from "./Rows";
+import { ActivityList, WorkingRow } from "./LiveStep";
+import { ActivityDetail, TurnEndRow, TurnFoldRow, UserRow } from "./Rows";
 import { estimatedRowHeight, queueRows, type Row, rowGap, turnFoldHasRule } from "./Transcript";
 import { measuredRowHeight } from "./transcriptHeight";
 
@@ -34,6 +34,91 @@ test("opening a live step shows its detail inside that step only", () => {
   expect(first?.match(/first thought/g)).toHaveLength(2);
   expect(second).toContain('aria-expanded="false"');
   expect(second?.match(/second thought/g)).toHaveLength(1);
+});
+
+test("the live timer rounds elapsed time like the thread total", () => {
+  const header = renderToStaticMarkup(createElement(WorkingRow, { startedAt: 1000, now: 375800 }));
+  expect(header).toContain("6m 15s");
+});
+
+test("a stopped turn shows its duration once even when the footer has changes", () => {
+  const fold = {
+    key: "fold-e",
+    stopped: true,
+    open: false,
+    elapsedMs: 12000,
+    answered: false,
+    steps: 1,
+    tools: 1,
+    failed: 0,
+    files: 1,
+    summary: "Edited 1 file",
+  };
+  const header = renderToStaticMarkup(createElement(TurnFoldRow, { fold, onToggle: () => {} }));
+  const footer = renderToStaticMarkup(
+    createElement(TurnEndRow, {
+      item: { kind: "turnEnd", id: "e", at: 100, elapsedMs: 12000, outcome: "cancelled" },
+      folded: true,
+      timeInFold: true,
+      reply: "Before the last tool call",
+      changes: "Changes",
+    }),
+  );
+  expect(header).toMatch(/stopped/i);
+  expect(header).toContain("Edited 1 file");
+  expect(footer).toContain("Changes");
+  expect(footer).not.toContain("Copy reply");
+  expect(footer).not.toMatch(/stopped/i);
+  expect((header + footer).match(/12s/g)).toHaveLength(1);
+});
+
+test("compact database steps reveal the command only when opened", () => {
+  const title = 'psql -Atc "select category from samples"';
+  const render = (open: Set<string>) =>
+    renderToStaticMarkup(
+      createElement(ActivityList, {
+        steps: [{ kind: "tool", id: "q", title, toolKind: "execute", status: "completed", diffs: [] }],
+        open,
+        onToggle: () => {},
+        Detail: ActivityDetail,
+      }),
+    );
+  expect(render(new Set())).toContain("PostgreSQL command");
+  expect(render(new Set())).not.toContain("select category");
+  expect(render(new Set(["detail-q"]))).toContain("select category");
+});
+
+test("compact steps show the command and keep its worktree in the expanded detail", () => {
+  const cwd = "/home/you/code/worktrees/feature";
+  const command = `/usr/bin/zsh -lc "cd ${cwd}; git status"`;
+  const render = (open: Set<string>) =>
+    renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(ActivityList, {
+          steps: [
+            {
+              kind: "tool",
+              id: "cmd",
+              title: "Bash",
+              toolKind: "execute",
+              input: { command },
+              status: "in_progress",
+              diffs: [],
+            },
+          ],
+          cwd,
+          open,
+          onToggle: () => {},
+          Detail: ActivityDetail,
+        }),
+      ),
+    );
+  const summary = render(new Set());
+  expect(summary).toContain("git status");
+  expect(summary).not.toContain("worktrees");
+  expect(render(new Set(["detail-cmd"]))).toContain("cd ~/code/worktrees/feature; git status");
 });
 
 test("scrolling four fractional rows out of view preserves their combined height", () => {
@@ -79,6 +164,12 @@ describe("the air above a transcript row", () => {
     expect(rowGap(rows, 2)).toBe(12);
     // A wake divider is the turn's own first line: the work under it sits on it.
     expect(rowGap(rows, 3)).toBe(12);
+    const continued: Row = {
+      key: "c",
+      item: { kind: "user", id: "c", text: "Continued after compaction", continued: true },
+    };
+    expect(rowGap([tool("last"), continued], 1)).toBe(12);
+    expect(estimatedRowHeight(continued)).toBe(28);
   });
 
   test("an answer's footer sits 16px under it, and an opened fold 8px over its steps", () => {

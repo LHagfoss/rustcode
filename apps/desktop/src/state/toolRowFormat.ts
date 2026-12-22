@@ -7,6 +7,19 @@ import { displayTool, usefulSummary } from "./toolNames";
 
 type ToolItem = Extract<TranscriptItem, { kind: "tool" }>;
 
+export function databaseCommandLabel(item: ToolItem): string | undefined {
+  if (item.toolKind !== "execute" || item.diffs.length) return undefined;
+  const command = displayCommand(commandOf(item.input) ?? item.detail ?? item.title);
+  const client = /^(?:\/[^\s]+\/)?(psql|mysql|mariadb|sqlite3)(?:\.exe)?\s/i
+    .exec(command)?.[1]
+    ?.toLowerCase();
+  if (client === "psql") return "PostgreSQL command";
+  if (client === "mysql") return "MySQL command";
+  if (client === "mariadb") return "MariaDB command";
+  if (client === "sqlite3") return "SQLite command";
+  return undefined;
+}
+
 /** Visual pieces of a single tool row, normalized across harnesses. */
 export interface FormattedToolRow {
   title: string;

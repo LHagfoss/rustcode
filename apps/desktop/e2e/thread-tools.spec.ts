@@ -19,27 +19,42 @@ test("finds text in a thread and closes the find bar", async ({ page }) => {
   await expect(find).toHaveCount(0);
 });
 
-test("migrates project headings to editable folders once", async ({ page }) => {
-  await page.evaluate(() => localStorage.setItem("rustcode.sidebar.groupByProject", "true"));
-  await page.reload();
-  const imported = page
-    .locator('[data-project-id^="folder-"]')
-    .filter({ has: page.locator("[data-project-handle]").filter({ hasText: "rustcode" }) });
-  await expect(imported).toHaveCount(1);
-  await expect(page.locator('[data-project-id^="name:"]')).toHaveCount(0);
-  await expect
-    .poll(() => page.evaluate(() => localStorage.getItem("rustcode.sidebar.groupByProject")))
-    .toBe("false");
-  await page.reload();
-  await expect(imported).toHaveCount(1);
-  await page.getByRole("button", { name: "Filter threads" }).click();
-  await expect(page.getByRole("menuitemcheckbox", { name: "Group by project" })).toHaveCount(0);
-  await page.getByRole("menuitem", { name: "Repository visibility" }).hover();
-  const repo = page.getByRole("menuitemcheckbox", { name: "rustcode", exact: true });
-  await repo.click();
-  await expect(repo).not.toBeChecked();
-  await repo.click();
-  await expect(repo).toBeChecked();
+test.describe("legacy project headings", () => {
+  test.use({
+    storageState: async ({ baseURL }, use) => {
+      if (!baseURL) throw new Error("Project migration needs the app origin");
+      await use({
+        cookies: [],
+        origins: [
+          {
+            origin: new URL(baseURL).origin,
+            localStorage: [{ name: "rustcode.sidebar.groupByProject", value: "true" }],
+          },
+        ],
+      });
+    },
+  });
+
+  test("migrates project headings to editable folders once", async ({ page }) => {
+    const imported = page
+      .locator('[data-project-id^="folder-"]')
+      .filter({ has: page.locator("[data-project-handle]").filter({ hasText: "rustcode" }) });
+    await expect(imported).toHaveCount(1);
+    await expect(page.locator('[data-project-id^="name:"]')).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("rustcode.sidebar.groupByProject")))
+      .toBe("false");
+    await page.reload();
+    await expect(imported).toHaveCount(1);
+    await page.getByRole("button", { name: "Filter threads" }).click();
+    await expect(page.getByRole("menuitemcheckbox", { name: "Group by project" })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Repository visibility" }).hover();
+    const repo = page.getByRole("menuitemcheckbox", { name: "rustcode", exact: true });
+    await repo.click();
+    await expect(repo).not.toBeChecked();
+    await repo.click();
+    await expect(repo).toBeChecked();
+  });
 });
 
 test("hides and restores the sidebar toolbar", async ({ page }) => {

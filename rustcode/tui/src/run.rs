@@ -3,13 +3,14 @@
 
 use crate::runtime::AppRuntime;
 use crate::ui::TerminalRuntime;
+use clap::Parser;
 use ratatui::{
     backend::Backend,
     widgets::{Paragraph, Widget, Wrap},
 };
-use rustcode::app::AppState;
 use std::io::Write;
 use std::sync::Arc;
+use terminal_agent::app::AppState;
 use tokio::sync::Mutex;
 /// Hard cap on the rows one committed block may push into terminal scrollback.
 ///
@@ -63,11 +64,9 @@ pub(crate) fn should_clear_mutable_viewport_before_history(
     has_pending_history
 }
 fn hydrate_shell_provider_keys() {
-    // Cheap path first: read the workspace config to learn which env names
-    // the user's profiles actually reference.
     let configured: Vec<String> = std::env::current_dir()
         .ok()
-        .map(|workspace| rustcode::config::load_config_for_workspace(&workspace).2)
+        .map(|workspace| terminal_agent::config::load_config_for_workspace(&workspace).2)
         .map(|config| {
             config
                 .models
@@ -77,75 +76,235 @@ fn hydrate_shell_provider_keys() {
                 .collect()
         })
         .unwrap_or_default();
-    rustcode::shell_env::hydrate_provider_keys(&configured);
+    terminal_agent::shell_env::hydrate_provider_keys(&configured);
+}
+#[cfg(unix)]
+async fn run_daemon_or_cron_command(
+    cli_args: &crate::cli::Cli,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    use terminal_agent::daemon::{
+        client::DaemonClient,
+        create_job, format_response,
+        lifecycle::DaemonLifecycle,
+        protocol::{DaemonRequest, DaemonResponse},
+    };
+
+    let Some(command) = cli_args.command.as_ref() else {
+        return Ok(false);
+    };
+    if !matches!(
+        command,
+        crate::cli::Commands::Daemon { .. } | crate::cli::Commands::Cron { .. }
+    ) {
+        return Ok(false);
+    }
+    let config_dir =
+        terminal_agent::config::get_config_dir().ok_or("config directory unavailable")?;
+    let lifecycle = DaemonLifecycle::new(&config_dir);
+
+    match command {
+        crate::cli::Commands::Daemon { command } => match command {
+            crate::cli::DaemonCommands::Run { json: _ } => lifecycle.run().await?,
+            crate::cli::DaemonCommands::Start { json } => {
+                let mut child = tokio::process::Command::new(std::env::current_exe()?);
+                child
+                    .args(["daemon", "run"])
+                    .env("RUSTCODE_CLI_CONFIG_DIR", &config_dir);
+                let status = lifecycle.start(child).await?;
+                println!(
+                    "{}",
+                    format_response("status", &DaemonResponse::Status { status }, *json)?
+                );
+            }
+            crate::cli::DaemonCommands::Stop { json } => match lifecycle.stop().await? {
+                Some(status) if *json => println!(
+                    "{}",
+                    serde_json::json!({"status":"stopped","pid":status.pid,"instance_id":status.instance_id})
+                ),
+                Some(status) => println!("Daemon stopped (pid {}).", status.pid),
+                None if *json => println!("{}", serde_json::json!({"status":"stopped"})),
+                None => println!("Daemon is not running."),
+            },
+            crate::cli::DaemonCommands::Status { json } => match lifecycle.status().await? {
+                Some(status) => println!(
+                    "{}",
+                    format_response("status", &DaemonResponse::Status { status }, *json)?
+                ),
+                None if *json => println!("{}", serde_json::json!({"status":"stopped"})),
+                None => println!("Daemon: stopped"),
+            },
+            crate::cli::DaemonCommands::Logs { lines, json } => {
+                let output = lifecycle.read_log_tail(*lines)?;
+                if *json {
+                    println!("{}", serde_json::json!({"lines":lines,"log":output}));
+                } else {
+                    print!("{output}");
+                }
+            }
+        },
+        crate::cli::Commands::Cron { command } => {
+            let (operation, request, json) = match command {
+                crate::cli::CronCommands::Add {
+                    id,
+                    name,
+                    workspace,
+                    schedule,
+                    action,
+                    target_session,
+                    retry_policy,
+                    json,
+                } => (
+                    "add",
+                    DaemonRequest::Create {
+                        job: create_job(
+                            id,
+                            name,
+                            workspace,
+                            schedule,
+                            action,
+                            target_session.as_deref(),
+                            retry_policy.as_deref(),
+                        )?,
+                    },
+                    *json,
+                ),
+                crate::cli::CronCommands::List { json } => ("list", DaemonRequest::List, *json),
+                crate::cli::CronCommands::Pause { job_id, json } => (
+                    "pause",
+                    DaemonRequest::SetPaused {
+                        job_id: job_id.clone(),
+                        paused: true,
+                    },
+                    *json,
+                ),
+                crate::cli::CronCommands::Resume { job_id, json } => (
+                    "resume",
+                    DaemonRequest::SetPaused {
+                        job_id: job_id.clone(),
+                        paused: false,
+                    },
+                    *json,
+                ),
+                crate::cli::CronCommands::Run { job_id, json } => (
+                    "run",
+                    DaemonRequest::RunNow {
+                        job_id: job_id.clone(),
+                    },
+                    *json,
+                ),
+                crate::cli::CronCommands::History {
+                    job_id,
+                    limit,
+                    json,
+                } => (
+                    "history",
+                    DaemonRequest::History {
+                        job_id: job_id.clone(),
+                        limit: *limit,
+                    },
+                    *json,
+                ),
+                crate::cli::CronCommands::Delete { job_id, json } => (
+                    "delete",
+                    DaemonRequest::Delete {
+                        job_id: job_id.clone(),
+                    },
+                    *json,
+                ),
+            };
+            let response = DaemonClient::new(lifecycle.socket_path())
+                .request(request)
+                .await
+                .map_err(|error| format!("daemon unavailable: {error}"))?;
+            println!("{}", format_response(operation, &response, json)?);
+        }
+        _ => unreachable!(),
+    }
+    Ok(true)
 }
 
-/// `rustcode theme ...`: print the result, or the error and exit 1.
-fn run_theme_command(command: &crate::cli::ThemeCommands) {
-    use crate::cli::ThemeCommands;
-    use rustcode::controller::themes::cli;
-    let workspace = std::env::current_dir().ok();
-    let workspace = workspace.as_deref();
-    let result = match command {
-        ThemeCommands::List => Ok(cli::list(workspace)),
-        ThemeCommands::Show { name, json } => cli::show(name, *json, workspace),
-        ThemeCommands::New { name, from } => cli::new(name, from.as_deref(), workspace),
-        ThemeCommands::Set { name } => cli::set(name, workspace),
-        ThemeCommands::Path { name } => cli::path(name.as_deref(), workspace),
-        ThemeCommands::Validate { target } => {
-            let (report, ok) = cli::validate_command(target.as_deref(), workspace);
-            print!("{report}");
-            if !ok {
-                std::process::exit(1);
-            }
-            Ok(String::new())
-        }
+#[cfg(not(unix))]
+async fn run_daemon_or_cron_command(
+    cli_args: &crate::cli::Cli,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    if matches!(
+        cli_args.command,
+        Some(crate::cli::Commands::Daemon { .. } | crate::cli::Commands::Cron { .. })
+    ) {
+        return Err("daemon commands are supported on macOS and Linux".into());
+    }
+    Ok(false)
+}
+/// Run `rustcode mcp …`. Edits go to the user config; the workspace's merged
+/// view is consulted only to say when a project file hides the change.
+fn run_mcp_command(
+    command: &crate::cli::McpCommands,
+    workspace: &std::path::Path,
+) -> Result<(), String> {
+    let active = |name: &str| {
+        let (_, _, config) = terminal_agent::config::load_config_for_workspace(workspace);
+        config.mcp_servers.iter().any(|server| server.name == name)
     };
-    match result {
-        Ok(text) => print!("{text}"),
-        Err(message) => {
-            eprintln!("rustcode theme: {message}");
-            std::process::exit(1);
+    match command {
+        crate::cli::McpCommands::Add(args) => {
+            let server = crate::cli::mcp_server_from_args(args)?;
+            let summary = crate::cli::mcp_server_summary(&server);
+            let replaced = terminal_agent::config::add_mcp_server(server, args.force)?;
+            println!(
+                "{} MCP server: {summary}",
+                if replaced { "Replaced" } else { "Added" }
+            );
+            if !active(&args.name) {
+                println!(
+                    "Note: a project .rustcode-cli/config.toml sets its own mcp_servers, so '{}' is not active in this workspace.",
+                    args.name
+                );
+            }
+        }
+        crate::cli::McpCommands::List => {
+            let (_, _, config) = terminal_agent::config::load_config_for_workspace(workspace);
+            if config.mcp_servers.is_empty() {
+                println!("No MCP servers configured. Add one with `rustcode mcp add`.");
+            }
+            for server in &config.mcp_servers {
+                println!("{}", crate::cli::mcp_server_summary(server));
+            }
+        }
+        crate::cli::McpCommands::Remove { name } => {
+            terminal_agent::config::remove_mcp_server(name)?;
+            println!("Removed MCP server: {name}");
+            if active(name) {
+                println!(
+                    "Note: a project .rustcode-cli/config.toml still defines '{name}' for this workspace."
+                );
+            }
         }
     }
+    Ok(())
 }
 
 pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let cli_args = crate::cli::parse();
-    if let Some(crate::cli::Commands::Theme { command }) = cli_args.command.as_ref() {
-        run_theme_command(command);
+    let cli_args = crate::cli::Cli::parse();
+    if let Some(crate::cli::Commands::Auth { command }) = &cli_args.command {
+        crate::auth::run(command).await?;
         return Ok(());
     }
-
-    // Apply user-data migrations a newer release introduced, once, before
-    // anything reads the config directory (#2599). A failure is reported and
-    // retried next start; it never stops startup.
-    rustcode::storage::migrations::run_at_startup();
-
-    // Rotate a debug log left by a previous process before startup emits new
-    // diagnostics. The logger also checks the cap before each append so long-
-    // lived processes remain bounded.
-    rustcode::logger::rotate_if_oversized();
-    // Issue #1226: silent mid-stream hangs left zero evidence. A panic hook
-    // preserves the message + location in debug.log even when the process
-    // dies without a crash report.
-    rustcode::logger::install_panic_hook();
-    rustcode::sessions::report_history_write_failures();
-    // Provider keys are often exported in `~/.zshrc` (interactive-only) and
-    // invisible to GUI/systemd/IDE launches. Hydrate missing keys from the
-    // login shell once at startup so profiles, MCP servers, and tool shells
-    // all see the same values the user's terminal sees.
+    if run_daemon_or_cron_command(&cli_args).await? {
+        return Ok(());
+    }
+    terminal_agent::logger::rotate_if_oversized();
+    terminal_agent::logger::install_panic_hook();
     hydrate_shell_provider_keys();
 
     let model_override = cli_args.model.clone();
 
     if cli_args.init || matches!(cli_args.command.as_ref(), Some(crate::cli::Commands::Init)) {
         let workspace = std::env::current_dir()?;
-        match rustcode::config::init_project_config(&workspace) {
+        match terminal_agent::config::init_project_config(&workspace) {
             Ok(path) => println!(
                 "Created project config at {}\nAdded {} to .gitignore.",
                 path.display(),
-                ".rustcode/config.toml"
+                ".rustcode-cli/config.toml"
             ),
             Err(error) => {
                 eprintln!("Project config initialization failed: {error}");
@@ -155,8 +314,44 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    if let Some(crate::cli::Commands::Doctor { fix, json }) = cli_args.command.as_ref() {
-        let code = rustcode::doctor::run_doctor(*fix, *json);
+    if let Some(crate::cli::Commands::Sessions { command }) = cli_args.command.as_ref() {
+        match command {
+            Some(crate::cli::SessionCommands::Migrate { dry_run }) => {
+                let Some(report) = terminal_agent::config::migrate_legacy_sessions(*dry_run) else {
+                    eprintln!("Session migration failed: configuration directory is unavailable.");
+                    std::process::exit(1);
+                };
+                println!(
+                    "{} {} legacy session(s): {} migrated, {} skipped, {} error(s).",
+                    if *dry_run {
+                        "Would migrate"
+                    } else {
+                        "Processed"
+                    },
+                    report.found,
+                    report.migrated,
+                    report.skipped,
+                    report.errors.len()
+                );
+                for error in &report.errors {
+                    eprintln!("session migration: {error}");
+                }
+                if !report.errors.is_empty() {
+                    std::process::exit(1);
+                }
+            }
+            Some(crate::cli::SessionCommands::List { all }) => {
+                run_sessions_list(*all || cli_args.all);
+            }
+            None => {
+                run_sessions_list(cli_args.all);
+            }
+        }
+        return Ok(());
+    }
+
+    if let Some(crate::cli::Commands::Doctor { fix }) = cli_args.command.as_ref() {
+        let code = terminal_agent::doctor::run_doctor(*fix);
         if code != 0 {
             std::process::exit(code);
         }
@@ -173,25 +368,33 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }) = cli_args.command.as_ref()
     {
         if let Some(path) = report {
-            let measured: rustcode::benchmark::TurnPerformance =
+            let measured: terminal_agent::benchmark::TurnPerformance =
                 serde_json::from_slice(&std::fs::read(path)?)?;
             println!("{}", measured.report());
             if let Some(path) = baseline {
                 let original = serde_json::from_slice(&std::fs::read(path)?)?;
                 println!(
                     "{}",
-                    rustcode::benchmark::compare_reports(&original, &measured)
+                    terminal_agent::benchmark::compare_reports(&original, &measured)
                 );
             }
             return Ok(());
         }
-        let stats = rustcode::benchmark::TurnStats {
+        let stats = terminal_agent::benchmark::TurnStats {
             rounds: *rounds,
             tool_calls: *calls,
             recoveries: *recoveries,
             completed: *completed,
         };
-        println!("{}", rustcode::benchmark::format_report(stats));
+        println!("{}", terminal_agent::benchmark::format_report(stats));
+        return Ok(());
+    }
+
+    if let Some(crate::cli::Commands::Mcp { command }) = cli_args.command.as_ref() {
+        if let Err(error) = run_mcp_command(command, &std::env::current_dir()?) {
+            eprintln!("rustcode mcp: {error}");
+            std::process::exit(1);
+        }
         return Ok(());
     }
 
@@ -203,10 +406,10 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }) = cli_args.command.as_ref()
     {
         let workspace = std::env::current_dir()?;
-        let (_, _, mut config) = rustcode::config::load_config_for_workspace(&workspace);
+        let (_, _, mut config) = terminal_agent::config::load_config_for_workspace(&workspace);
         if *setup || *enable || *disable {
             config.discord_rpc_enabled = !*disable;
-            rustcode::config::save_entire_config(&config);
+            terminal_agent::config::save_entire_config(&config);
             println!(
                 "Discord Rich Presence {}.",
                 if config.discord_rpc_enabled {
@@ -224,7 +427,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 );
             }
         } else {
-            let socket = rustcode::discord_rpc::ipc_socket_detected();
+            let socket = terminal_agent::discord_rpc::ipc_socket_detected();
             println!(
                 "Discord Rich Presence: {}",
                 if config.discord_rpc_enabled {
@@ -241,8 +444,69 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     "not detected (Discord may be closed)"
                 }
             );
-            if let Some(path) = rustcode::config::get_config_dir() {
+            if let Some(path) = terminal_agent::config::get_config_dir() {
                 println!("Config directory: {}", path.display());
+            }
+        }
+        return Ok(());
+    }
+
+    if let Some(crate::cli::Commands::Sync {
+        command,
+        pull,
+        push,
+    }) = cli_args.command
+    {
+        let action = match crate::cli::resolve_sync_action(command, pull, push) {
+            Ok(action) => action,
+            Err(error) => {
+                eprintln!("Sync argument error: {error}");
+                std::process::exit(2);
+            }
+        };
+
+        match action {
+            crate::cli::SyncAction::Pull => {
+                println!(
+                    "📥 [sync] Pulling latest config, skills, and themes from remote origin..."
+                );
+                if let Err(e) = terminal_agent::config::sync_config_pull() {
+                    eprintln!("Sync pull failed: {e}");
+                    std::process::exit(1);
+                }
+                println!("✅ [sync] Config sync complete!");
+            }
+            crate::cli::SyncAction::Push => {
+                println!("💾 [sync] Staging and pushing config, skills, and themes...");
+                if let Err(e) = terminal_agent::config::sync_config_push() {
+                    eprintln!("Sync push failed: {e}");
+                    std::process::exit(1);
+                }
+                println!("✅ [sync] Config sync complete!");
+            }
+            crate::cli::SyncAction::Init(remote_url) => {
+                if let Err(e) = terminal_agent::config::init_sync_repo(&remote_url) {
+                    eprintln!("Error initializing sync repo: {e}");
+                    std::process::exit(1);
+                }
+                println!(
+                    "Sync repository setup complete! You can now run `rustcode sync` anytime."
+                );
+            }
+            crate::cli::SyncAction::PullThenPush => {
+                println!(
+                    "📥 [sync] Pulling latest config, skills, and themes from remote origin..."
+                );
+                if let Err(e) = terminal_agent::config::sync_config_pull() {
+                    eprintln!("Sync failed during pull: {e}");
+                    std::process::exit(1);
+                }
+                println!("💾 [sync] Staging and pushing config, skills, and themes...");
+                if let Err(e) = terminal_agent::config::sync_config_push() {
+                    eprintln!("Sync failed during push: {e}");
+                    std::process::exit(1);
+                }
+                println!("✅ [sync] Config sync complete!");
             }
         }
         return Ok(());
@@ -253,7 +517,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         let client = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(10))
             .build()?;
-        let check = match rustcode::update::check_for_update(&client).await {
+        let check = match terminal_agent::update::check_for_update(&client).await {
             Ok(check) => check,
             Err(error) => {
                 eprintln!("Update check failed: {error}");
@@ -275,7 +539,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     rustcode_core::update::format_version(current),
                     rustcode_core::update::format_version(latest)
                 );
-                match rustcode::update::run_update(&client, latest).await {
+                match terminal_agent::update::run_update(&client, latest).await {
                     Ok(()) => {
                         println!("🎉 Update ran successfully! Please restart rustcode.");
                     }
@@ -291,15 +555,14 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let acp_subcommand = matches!(cli_args.command.as_ref(), Some(crate::cli::Commands::Acp));
     if cli_args.acp || acp_subcommand {
-        rustcode::shell_env::hydrate_all_missing();
-        rustcode::acp::run_acp(cli_args.yolo).await?;
-        rustcode::sessions::flush_history();
+        terminal_agent::acp::run_acp(cli_args.yolo).await?;
+        terminal_agent::config::flush_history();
         return Ok(());
     }
 
     if let Some(prompt) = cli_args.prompt {
         if let Some(max_iters) = cli_args.loop_count {
-            let report = rustcode::raw_cli::run_raw_cli_loop(
+            let report = terminal_agent::raw_cli::run_raw_cli_loop(
                 &prompt,
                 model_override.as_deref(),
                 max_iters,
@@ -316,10 +579,10 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             );
         } else {
-            rustcode::raw_cli::run_raw_cli(&prompt, model_override.as_deref(), cli_args.yolo)
+            terminal_agent::raw_cli::run_raw_cli(&prompt, model_override.as_deref(), cli_args.yolo)
                 .await?;
         }
-        rustcode::sessions::flush_history();
+        terminal_agent::config::flush_history();
         return Ok(());
     }
 
@@ -357,32 +620,29 @@ fn resolve_startup_resume(
     let id = raw.trim();
     let explicit = !id.is_empty();
     let action = if explicit {
-        rustcode::app::SessionAction::Id(id.to_owned())
+        terminal_agent::app::SessionAction::Id(id.to_owned())
     } else {
-        rustcode::app::SessionAction::Latest
+        terminal_agent::app::SessionAction::Latest
     };
     let result = if all && !explicit {
         resume_latest_unscoped(state)
     } else {
-        rustcode::app::session_controller::SessionController::default().resume(state, action)
+        terminal_agent::app::session_controller::SessionController::default().resume(state, action)
     };
     match result {
         Ok(_) => {
             if wants_continue {
-                let queued = rustcode::app::actions::queue_restored_segment(state);
+                let queued = terminal_agent::app::actions::queue_restored_segment(state);
                 if !queued {
-                    state.history.push(rustcode::app::ChatMessage::new(
+                    state.history.push(terminal_agent::app::ChatMessage::new(
                         "system",
-                        "No pending thread work is available to continue.",
+                        "No pending session work is available to continue.",
                     ));
                 }
             }
             StartupResume::Continue
         }
         Err(error) => {
-            // Only an explicit id is fatal. A bare flag with no match keeps
-            // the pre-existing behavior of reporting the reason in the
-            // transcript and starting fresh.
             if explicit {
                 return StartupResume::Failed {
                     id: id.to_owned(),
@@ -391,15 +651,15 @@ fn resolve_startup_resume(
             }
             let message = if matches!(
                 &error,
-                rustcode::app::session_controller::SessionError::NoSessionToResume
+                terminal_agent::app::session_controller::SessionError::NoSessionToResume
             ) {
-                "No previous thread to resume.".to_owned()
+                "No previous session to resume.".to_owned()
             } else {
                 error.to_string()
             };
             state
                 .history
-                .push(rustcode::app::ChatMessage::new("system", message));
+                .push(terminal_agent::app::ChatMessage::new("system", message));
             StartupResume::Continue
         }
     }
@@ -410,101 +670,112 @@ fn resolve_startup_resume(
 fn resume_latest_unscoped(
     state: &mut AppState,
 ) -> Result<
-    rustcode::app::session_controller::SessionTransition,
-    rustcode::app::session_controller::SessionError,
+    terminal_agent::app::session_controller::SessionTransition,
+    terminal_agent::app::session_controller::SessionError,
 > {
-    if !rustcode::sessions::session_has_content(&state.history)
-        && let Some(live) = rustcode::sessions::live_session_meta()
+    if !terminal_agent::config::session_has_content(&state.history)
+        && let Some(live) = terminal_agent::config::live_session_meta()
     {
-        if rustcode::app::actions::load_session_into(state, &live) {
+        if terminal_agent::app::actions::load_session_into(state, &live) {
             return Ok(
-                rustcode::app::session_controller::SessionTransition::Resumed {
+                terminal_agent::app::session_controller::SessionTransition::Resumed {
                     session_id: state.active_session_id.clone(),
                 },
             );
         }
     }
-    let meta = rustcode::sessions::latest_resumable_session_meta_in_scope(
-        &rustcode::sessions::SessionScope::All,
+    let meta = terminal_agent::config::latest_resumable_session_meta_in_scope(
+        &terminal_agent::config::SessionScope::All,
     )
-    .ok_or(rustcode::app::session_controller::SessionError::NoSessionToResume)?;
-    let session_id =
-        rustcode::app::session_controller::session_id_from_meta(&meta).ok_or_else(|| {
-            rustcode::app::session_controller::SessionError::SessionNotFound(meta.title.clone())
+    .ok_or(terminal_agent::app::session_controller::SessionError::NoSessionToResume)?;
+    let session_id = terminal_agent::app::session_controller::session_id_from_meta(&meta)
+        .ok_or_else(|| {
+            terminal_agent::app::session_controller::SessionError::SessionNotFound(
+                meta.title.clone(),
+            )
         })?;
-    if !rustcode::app::actions::load_session_into(state, &meta) {
-        return Err(rustcode::app::session_controller::SessionError::SessionNotFound(session_id));
+    if !terminal_agent::app::actions::load_session_into(state, &meta) {
+        return Err(
+            terminal_agent::app::session_controller::SessionError::SessionNotFound(session_id),
+        );
     }
     Ok(
-        rustcode::app::session_controller::SessionTransition::Resumed {
+        terminal_agent::app::session_controller::SessionTransition::Resumed {
             session_id: state.active_session_id.clone(),
         },
     )
+}
+
+/// `rustcode sessions list`: print saved sessions scoped to the current
+/// workspace by default; `--all` prints every workspace with its path.
+fn run_sessions_list(show_all: bool) {
+    const LIMIT: usize = 50;
+    let scope = if show_all {
+        terminal_agent::config::SessionScope::All
+    } else {
+        terminal_agent::config::SessionScope::for_current_dir()
+    };
+    let (sessions, truncated) = terminal_agent::config::list_sessions_in_scope(LIMIT, &scope);
+    if sessions.is_empty() {
+        println!("No saved sessions found.");
+        return;
+    }
+    for meta in &sessions {
+        let id = terminal_agent::config::session_id_from_path(&meta.path).unwrap_or_default();
+        let workspace = meta
+            .workspace_cwd
+            .as_deref()
+            .map(|cwd| cwd.display().to_string())
+            .unwrap_or_else(|| "no workspace recorded".to_owned());
+        if show_all {
+            println!(
+                "{id}  {}  {} msgs  {workspace}  {}",
+                meta.title, meta.message_count, meta.when
+            );
+        } else {
+            println!(
+                "{id}  {}  {} msgs  {}",
+                meta.title, meta.message_count, meta.when
+            );
+        }
+    }
+    if truncated {
+        eprintln!("Showing the {LIMIT} most recent sessions; use --all to see every workspace.");
+    }
 }
 async fn run_interactive(
     cli_args: crate::cli::Cli,
     model_override: Option<String>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    rustcode::sessions::archive_live_history();
+    terminal_agent::config::archive_live_history();
 
     let mut app_state_struct = AppState::new();
-    // The TUI draws `rustcode-viz` blocks natively, so its prompt carries the
-    // visualization hint (#2088).
-    app_state_struct.visualization_level = 1;
-    // `/theme` completion offers the themes this frontend can load.
-    app_state_struct.theme_names = crate::ui::theme::load_available_themes()
-        .into_iter()
-        .map(|theme| theme.name)
-        .collect();
     let fullscreen_requested = cli_args.fullscreen || app_state_struct.config.fullscreen;
     let local_terminal = crate::terminal_probe::probe().supports_alternate_screen();
     let fullscreen = fullscreen_requested && local_terminal;
-    // Resolve `--resume`/`--continue` before the terminal is taken over. A
-    // named session that cannot be restored then fails on stderr with a
-    // non-zero exit, instead of leaving the shell in raw mode and a
-    // half-initialized TUI behind — and the failure needs no TTY at all.
+    if cli_args.yolo {
+        app_state_struct.auto_confirm = true;
+    }
     if let StartupResume::Failed { id, error } = resolve_startup_resume(
         &mut app_state_struct,
         cli_args.resume.as_deref(),
         cli_args.continue_session.as_deref(),
         cli_args.all,
     ) {
-        eprintln!("rustcode: cannot resume thread '{id}': {error}");
+        eprintln!("rustcode: cannot resume session '{id}': {error}");
         std::process::exit(1);
     }
-    // `--yolo` and the `yolo` config default start the terminal in YOLO. The
-    // flag is recorded with the session so an owner that later serves it to
-    // the app (or after a gateway restart) does not fall back to approvals.
-    if cli_args.yolo {
-        app_state_struct.set_auto_confirm(true);
-    } else if app_state_struct.config.yolo {
-        app_state_struct.auto_confirm = true;
+    if let Some(name) = model_override {
+        app_state_struct.select_session_profile(&name)?;
     }
-    rustcode::clipboard::warm_image_paste();
+    terminal_agent::clipboard::warm_image_paste();
     let terminal_runtime = TerminalRuntime::start(fullscreen, local_terminal)?;
-    // Themes are a terminal-UI concern: shared state no longer applies them.
-    // The interactive runtime seeds the palette once before the first frame;
-    // every render re-applies it from `state.config().theme`.
     crate::ui::theme::ensure_themes_dir();
     crate::ui::theme::set_active_theme(&app_state_struct.config.theme);
-    if let Some(ref m_name) = model_override
-        && let Some(profile) = app_state_struct
-            .config
-            .models
-            .iter()
-            .find(|m| m.name == *m_name)
-    {
-        app_state_struct.api_base_url = profile.url.clone();
-        app_state_struct.model_name = profile.model.clone();
-    }
     let app_state = Arc::new(Mutex::new(app_state_struct));
 
     let client = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(10))
-        // Keep the transport-level body read bounded as a second safety net
-        // for providers that close or stall an SSE connection without waking
-        // the stream future. The stream loop also tracks meaningful-event
-        // progress, so this does not impose a total response deadline.
         .read_timeout(std::time::Duration::from_secs(120))
         .tcp_keepalive(std::time::Duration::from_secs(15))
         .build()?;
@@ -515,7 +786,7 @@ async fn run_interactive(
     let update_state = Arc::clone(&app_state);
     let update_client = client.clone();
     tokio::spawn(async move {
-        let result = rustcode::update::check_for_update(&update_client).await;
+        let result = terminal_agent::update::check_for_update(&update_client).await;
         let mut state = update_state.lock().await;
         state.update_check = match result {
             Ok(rustcode_core::update::UpdateCheck::UpToDate { latest, .. }) => {
@@ -532,27 +803,27 @@ async fn run_interactive(
         };
         state.request_redraw();
     });
-    // Spawn startup initialization of enabled MCP servers.
     let mcp_servers = app_state.lock().await.config.mcp_servers.clone();
     let mcp_state = Arc::clone(&app_state);
     tokio::spawn(async move {
-        let warnings = rustcode::mcp::start_enabled_servers(&mcp_servers, |name| async move {
-            rustcode::mcp::start_server_by_name(&name).await
-        })
-        .await;
+        let warnings =
+            terminal_agent::mcp::start_enabled_servers(&mcp_servers, |name| async move {
+                terminal_agent::mcp::start_server_by_name(&name).await
+            })
+            .await;
         if !warnings.is_empty() {
             let mut state = mcp_state.lock().await;
             state.exit_warnings.extend(warnings);
         }
     });
 
-    rustcode::app::spawn_context_window_detection(Arc::clone(&app_state), client.clone());
+    terminal_agent::app::spawn_context_window_detection(Arc::clone(&app_state), client.clone());
 
     {
         let state_quota = Arc::clone(&app_state);
         let client_quota = client.clone();
         tokio::spawn(async move {
-            rustcode::network::fetch_model_quota(&client_quota, &state_quota).await;
+            terminal_agent::network::fetch_model_quota(&client_quota, &state_quota).await;
         });
     }
 
@@ -671,7 +942,6 @@ fn write_exit_summary(out: &mut dyn Write, summary: &ExitSummary, color: bool, w
                 .chars()
                 .skip(crate::ui::RUSTCODE_WORDMARK_SPLIT)
                 .collect::<String>();
-            // Follow the active theme rather than a fixed purple and white.
             let _ = writeln!(
                 out,
                 "{}{purple}{}{white}\x1b[0m",
@@ -687,7 +957,7 @@ fn write_exit_summary(out: &mut dyn Write, summary: &ExitSummary, color: bool, w
         let _ = writeln!(out, "{usage}");
     }
     if !summary.session_id.is_empty() {
-        let _ = writeln!(out, "Thread    {}", summary.session_id);
+        let _ = writeln!(out, "Session   {}", summary.session_id);
         let _ = writeln!(out, "Continue  rustcode --resume {}", summary.session_id);
     }
     if !summary.warnings.is_empty() {
@@ -718,7 +988,7 @@ mod tests {
         format_number, resolve_startup_resume, should_clear_mutable_viewport_before_history,
         write_exit_summary,
     };
-    use rustcode::app::AppState;
+    use terminal_agent::app::AppState;
 
     /// Never a real session id, so the lookup fails the same way on every run.
     const UNKNOWN_ID: &str = "ffffffff-ffff-7fff-8fff-ffffffffffff";
@@ -740,24 +1010,21 @@ mod tests {
             outcome,
             StartupResume::Failed {
                 id: UNKNOWN_ID.to_owned(),
-                error: format!("thread not found: {UNKNOWN_ID}"),
+                error: format!("session not found: {UNKNOWN_ID}"),
             }
         );
-        // A regression that downgraded this to an in-TUI system message is
-        // exactly what the binary-level `tests/cli_resume.rs` guards, so the
-        // transcript must stay untouched here too.
         assert_eq!(system_messages(&state), Vec::<&str>::new());
     }
 
     #[test]
     fn malformed_resume_id_reports_the_invalid_id() {
         let mut state = AppState::new();
-        let outcome = resolve_startup_resume(&mut state, Some("not a thread id"), None, false);
+        let outcome = resolve_startup_resume(&mut state, Some("not a session id"), None, false);
         assert_eq!(
             outcome,
             StartupResume::Failed {
-                id: "not a thread id".to_owned(),
-                error: "invalid thread id: not a thread id".to_owned(),
+                id: "not a session id".to_owned(),
+                error: "invalid session id: not a session id".to_owned(),
             }
         );
         assert_eq!(system_messages(&state), Vec::<&str>::new());
@@ -770,7 +1037,7 @@ mod tests {
             resolve_startup_resume(&mut state, None, Some(UNKNOWN_ID), false),
             StartupResume::Failed {
                 id: UNKNOWN_ID.to_owned(),
-                error: format!("thread not found: {UNKNOWN_ID}"),
+                error: format!("session not found: {UNKNOWN_ID}"),
             }
         );
         assert_eq!(system_messages(&state), Vec::<&str>::new());
@@ -788,8 +1055,6 @@ mod tests {
 
     #[test]
     fn exit_handoff_names_the_session_that_ran() {
-        // The id that just ran, taken from live state rather than a literal:
-        // the handoff is only useful if it repeats the real session id.
         let mut state = AppState::new();
         state.active_session_id = "01a0f0c9-8ebe-7000-9e19-31da83800034".to_owned();
         let summary = ExitSummary::from_state(&state);
@@ -799,7 +1064,7 @@ mod tests {
         let rendered = String::from_utf8(sink).expect("handoff is utf-8");
 
         assert!(
-            rendered.contains("Thread    01a0f0c9-8ebe-7000-9e19-31da83800034"),
+            rendered.contains("Session   01a0f0c9-8ebe-7000-9e19-31da83800034"),
             "{rendered}"
         );
         assert!(
@@ -888,12 +1153,10 @@ mod tests {
             ]
         );
         let banner = crate::ui::build_claude_startup_banner(
-            &rustcode::controller::RenderState::new(),
+            &terminal_agent::controller::RenderState::new(),
             100,
             30,
         );
-        // The wordmark belongs to the exit handoff only; the welcome banner
-        // no longer repeats it (#1772).
         let rendered = banner.iter().map(ToString::to_string).collect::<Vec<_>>();
         for line in lines {
             assert!(!rendered.iter().any(|row| row.contains(line.trim_end())));
@@ -902,7 +1165,7 @@ mod tests {
 
     #[test]
     fn exit_summary_inherits_state_warnings() {
-        let mut state = rustcode::app::AppState::new();
+        let mut state = terminal_agent::app::AppState::new();
         state
             .exit_warnings
             .push("[mcp] timed out starting server test after 10.0s; continuing".to_owned());
@@ -915,9 +1178,6 @@ mod tests {
 
     #[test]
     fn committed_scrollback_blocks_are_capped_independently_of_the_engine() {
-        // #1593: the engine bounds a payload at 1000 lines; the commit path
-        // needs its own bound so a render regression cannot make scrollback
-        // grow without limit.
         let block = (0..MAX_SCROLLBACK_BLOCK_LINES + 50)
             .map(|index| ratatui::text::Line::from(format!("row {index}")))
             .collect();

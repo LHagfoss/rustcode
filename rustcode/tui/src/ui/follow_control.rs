@@ -109,9 +109,6 @@ mod tests {
 
     #[test]
     fn new_activity_is_announced_before_it_fits() {
-        // The unseen-activity wording is strictly longer, so a narrow terminal
-        // has to drop it rather than truncate the label mid-word. "New" itself
-        // survives down to 16 columns.
         assert_eq!(
             FollowControl::label(30, true),
             Some(" New activity · ↓ Bottom ")

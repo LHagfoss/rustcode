@@ -9,10 +9,10 @@ export function displayCommand(text: string): string {
   return unwrapShell(text.trim()).replace(/(^|[\s'"=:(])\/(?:Users|home)\/[^/\s'"]+(?=\/|$|[\s'"])/g, "$1~");
 }
 
-const LEADING_CD = /^cd\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))\s*&&\s*([\s\S]+)$/;
+const LEADING_CD = /^cd\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))\s*(?:&&|;(?!;))\s*([\s\S]+)$/;
 
 /**
- * Drops a leading `cd <dir> &&` when `<dir>` is already the thread's working
+ * Drops a leading `cd <dir> &&` or `cd <dir>;` when `<dir>` is already the thread's working
  * folder (in either full or `~`-shortened form), keeping the real command.
  */
 export function stripLeadingCd(command: string, cwd?: string): string {

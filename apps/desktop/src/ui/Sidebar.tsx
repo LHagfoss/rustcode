@@ -1359,7 +1359,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                       data-drop-label={p.label}
                                       className={cx(
                                         dragging && "bg-surface shadow-knob ring-1 ring-border",
-                                        "relative rounded-lg last:mb-0 data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40",
+                                        "relative mb-1 rounded-lg last:mb-0 data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40",
                                       )}
                                     >
                                       {section.id === "threads" && (

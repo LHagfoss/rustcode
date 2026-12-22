@@ -33,9 +33,6 @@ fn wrap_input_chars_with_hits(
     type InputLine = (Vec<InputChar>, usize);
 
     let indent = 2.min(inner_width);
-    // The last column is kept free for the cursor: a row that filled it would
-    // leave the cursor after its final character with no cell to sit in.
-    let text_width = inner_width.saturating_sub(1).max(indent + 1);
     let mut wrapped: Vec<InputLine> = Vec::new();
     let mut current: Vec<InputChar> = Vec::new();
     let mut current_start = 0;
@@ -50,7 +47,7 @@ fn wrap_input_chars_with_hits(
         }
 
         let character_width = character.width().unwrap_or(1);
-        if current_width + character_width > text_width && !current.is_empty() {
+        if current_width + character_width > inner_width && !current.is_empty() {
             let split_at = current
                 .iter()
                 .rposition(|(_, character, _)| character.is_whitespace())
@@ -133,7 +130,10 @@ pub(crate) fn composer_cursor_from_mouse(
     column: u16,
     row: u16,
 ) -> Option<usize> {
-    let inner = composer_text_rect(area);
+    let inner = area.inner(Margin {
+        vertical: 1,
+        horizontal: 0,
+    });
     if !inner.contains(ratatui::layout::Position::new(column, row)) {
         return None;
     }
@@ -164,8 +164,7 @@ pub(crate) fn composer_cursor_from_mouse(
         Style::default(),
         true,
     );
-    let scroll_start =
-        usize::from(cursor_row).saturating_sub(usize::from(inner.height).saturating_sub(1));
+    let scroll_start = usize::from(cursor_row).saturating_sub(usize::from(inner.height) - 1);
     let clicked_row = usize::from(row - inner.y) + scroll_start;
     let hits = hit_rows.get(clicked_row)?;
     let clicked_column = column - inner.x;
@@ -212,75 +211,13 @@ fn display_index_to_byte(input: &str, index: usize) -> usize {
     input.len()
 }
 
-/// Rows the composer adds around its text: one pad row above and below, so
-/// the composer is a compact three-row band for a one-line prompt. The model
-/// and permission posture sit in the footer (#2301).
-pub(super) const COMPOSER_CHROME_ROWS: u16 = 2;
-
-/// Where the input text is painted inside the composer `area`, and therefore
-/// where a click maps to a cursor position: the full width, between the pad
-/// rows, with the `› ` prompt in the first column.
-pub(crate) fn composer_text_rect(area: ratatui::layout::Rect) -> ratatui::layout::Rect {
-    area.inner(Margin {
-        vertical: 1,
-        horizontal: 0,
-    })
-}
-
-/// The agent mode, spelled out: `ask` described the approval posture, not what
-/// Enter would let the model do (#2246).
-pub(super) fn mode_token(state: &RenderSnapshot) -> &'static str {
-    match state.agent_mode() {
-        rustcode::controller::AgentMode::Plan => "Plan",
-        rustcode::controller::AgentMode::Build => "Build",
-    }
-}
-
-/// How tool actions are handled. Plan mode is read-only, so it outranks
-/// auto-approval on screen and the two never show together.
-pub(super) fn approval_token(state: &RenderSnapshot) -> &'static str {
-    if state.agent_mode() == rustcode::controller::AgentMode::Plan {
-        "read-only"
-    } else if state.auto_confirm() {
-        "auto-approve"
-    } else {
-        "ask"
-    }
-}
-
-/// The active model with its reasoning effort when one is set.
-pub(super) fn session_model_label(state: &RenderSnapshot) -> String {
-    let effort = state
-        .active_model_profile()
-        .and_then(|profile| profile.reasoning_effort.as_deref())
-        .filter(|effort| !effort.is_empty());
-    match effort {
-        Some(effort) => format!(
-            "{} {}",
-            state.model_name(),
-            rustcode::controller::effort_label(effort)
-        ),
-        None => state.model_name().to_string(),
-    }
-}
-
-/// The permission posture: the agent mode and how tool actions are handled,
-/// `Build · ask`, `Build · auto-approve` or `Plan · read-only`.
-pub(super) fn posture_label(state: &RenderSnapshot) -> String {
-    format!(
-        "{}{HINT_SEPARATOR}{}",
-        mode_token(state),
-        approval_token(state)
-    )
-}
-
 #[cfg(test)]
 mod mouse_tests {
     use super::*;
 
     #[test]
     fn click_places_cursor_on_wrapped_unicode_and_empty_lines() {
-        let area = ratatui::layout::Rect::new(3, 4, 9, 5);
+        let area = ratatui::layout::Rect::new(3, 4, 8, 5);
         let input = "ab界cde\n\nx";
         assert_eq!(
             composer_cursor_from_mouse(input, 0, None, area, 7, 5),
@@ -329,54 +266,6 @@ mod mouse_tests {
     }
 
     #[test]
-    fn text_rect_spans_the_width_between_one_pad_row_above_and_below() {
-        // The compact band: the prompt sits in the first column and a single
-        // pad row frames the text above and below (#2301).
-        let area = ratatui::layout::Rect::new(3, 4, 30, 5);
-        assert_eq!(
-            composer_text_rect(area),
-            ratatui::layout::Rect::new(3, 5, 30, 3)
-        );
-        assert_eq!(
-            area.height - composer_text_rect(area).height,
-            COMPOSER_CHROME_ROWS
-        );
-    }
-
-    #[test]
-    fn click_lands_on_the_right_byte_on_every_wrapped_row() {
-        let area = ratatui::layout::Rect::new(0, 0, 30, 6);
-        let text = composer_text_rect(area);
-        let input = "alpha beta gamma delta epsilon zeta eta theta iota kappa";
-        let styled = input
-            .chars()
-            .map(|character| (character, Style::default()))
-            .collect::<Vec<_>>();
-        let (lines, _, _, hits) =
-            wrap_input_chars_with_hits(&styled, text.width as usize, 0, Style::default(), true);
-        assert!(lines.len() >= 3, "the input should wrap: {}", lines.len());
-        assert!(lines.len() <= usize::from(text.height));
-        for (row, row_hits) in hits.iter().enumerate() {
-            for &(x, index) in row_hits {
-                let column = text.x + x;
-                assert!(column < text.right(), "hit spills past the band");
-                let byte = input
-                    .char_indices()
-                    .nth(index)
-                    .map_or(input.len(), |(offset, _)| offset);
-                assert_eq!(
-                    composer_cursor_from_mouse(input, 0, None, area, column, text.y + row as u16),
-                    Some(byte),
-                    "row {row} column {column}"
-                );
-            }
-        }
-        // The pad rows map to nothing.
-        assert_eq!(composer_cursor_from_mouse(input, 0, None, area, 5, 0), None);
-        assert_eq!(composer_cursor_from_mouse(input, 0, None, area, 5, 5), None);
-    }
-
-    #[test]
     fn click_uses_the_visible_rows_when_composer_is_scrolled() {
         let area = ratatui::layout::Rect::new(0, 0, 8, 4);
         let input = "one\ntwo\nthree";
@@ -393,7 +282,6 @@ mod mouse_tests {
     #[test]
     fn byte_range_maps_plain_text_char_precisely() {
         let input = "héllo world";
-        // "h" (1) + "é" (2 bytes) => byte 3 is after "hé".
         assert_eq!(composer_byte_range_to_display(input, 0, 1), Some((0, 1)));
         assert_eq!(composer_byte_range_to_display(input, 0, 3), Some((0, 2)));
         assert_eq!(composer_byte_range_to_display(input, 3, 4), Some((2, 3)));
@@ -404,12 +292,10 @@ mod mouse_tests {
     fn byte_range_treats_collapsed_markers_as_atomic() {
         let input = "a![image](file:///tmp/a.png)b";
         let marker_start = 1;
-        // Partial overlap of the marker selects the whole "[Image #1]" label.
         let (display_start, display_end) =
             composer_byte_range_to_display(input, marker_start, marker_start + 1)
                 .expect("marker overlap");
         assert!(display_end - display_start >= "[Image #1]".len());
-        // Full input range covers leading char, marker label, and trailing char.
         let full = composer_byte_range_to_display(input, 0, input.len()).expect("full");
         assert!(full.1 > full.0);
     }
@@ -463,12 +349,10 @@ pub(crate) fn composer_byte_range_to_display(
         if overlaps {
             match marker {
                 Some(_) => {
-                    // Atomic placeholder: include the whole label.
                     display_start = Some(display_start.unwrap_or(display_offset));
                     display_end = Some(display_offset + displayed_len);
                 }
                 None => {
-                    // Char-precise slice within plain text.
                     let mut char_raw = raw_offset;
                     for (char_idx, ch) in segment.chars().enumerate() {
                         let char_end = char_raw + ch.len_utf8();
@@ -553,8 +437,6 @@ fn input_styled_chars(state: &RenderSnapshot, show_picker: bool) -> Vec<(char, S
         };
         styled_chars.extend(segment.chars().map(|character| (character, style)));
     }
-    // Highlight the composer selection (#1493). REVERSED mirrors transcript
-    // selection; it applies only to input text, never placeholder/suggestion.
     if let Some((start, end)) = state
         .composer_selection_range()
         .and_then(|(s, e)| composer_byte_range_to_display(&state.input_buffer(), s, e))
@@ -608,25 +490,6 @@ pub(super) fn format_token_count(tokens: u32) -> String {
     }
 }
 
-/// Absolute context budget for the footer: tokens occupying the window over
-/// the window size, e.g. `12k/200k`. A leading `~` marks a local estimate
-/// from transcript size, shown until the provider reports a prompt count.
-pub(super) fn context_budget_label(
-    used: u32,
-    window: u32,
-    source: super::context_usage::ContextUsageSource,
-) -> String {
-    let estimate = match source {
-        super::context_usage::ContextUsageSource::ProviderPrompt => "",
-        super::context_usage::ContextUsageSource::HistoryEstimate => "~",
-    };
-    format!(
-        "{estimate}{}/{}",
-        format_context_window(u64::from(used)),
-        format_context_window(u64::from(window))
-    )
-}
-
 /// Human-sized model context window shared by the welcome banner and the
 /// `/context` panel: the nearest thousand below a million (`128_000` →
 /// `128k`, `262_144` → `262k`), tenths of a million above (`1_000_000` → `1M`,
@@ -664,7 +527,6 @@ impl ActiveWorkState {
             Self::Generating => "Generating",
             Self::Thinking => "Thinking",
             Self::Working => "Working",
-            // A turn waiting to start is in flight like any other.
             Self::Queued => "Working",
             Self::Approval => "Awaiting approval",
             Self::Input => "Awaiting input",
@@ -689,7 +551,6 @@ fn active_work_state(state: &RenderSnapshot) -> ActiveWorkState {
     {
         return ActiveWorkState::Working;
     }
-    // A call that has not started is still being written by the model.
     if *state.status() == AppStatus::Streaming || !state.live_tool_calls().is_empty() {
         return if state.current_thought_started_at().is_some() {
             ActiveWorkState::Thinking
@@ -697,7 +558,6 @@ fn active_work_state(state: &RenderSnapshot) -> ActiveWorkState {
             ActiveWorkState::Generating
         };
     }
-    // The turn itself is waiting to start.
     if *state.status() == AppStatus::Queued {
         return ActiveWorkState::Queued;
     }
@@ -731,10 +591,6 @@ pub(super) fn active_work_indicator(
         ActiveWorkState::Input => " · answer question".to_owned(),
         _ => format!(" · {}", state.model_name()),
     };
-    // The row owns exactly one terminal row and the caller appends the token
-    // suffix afterwards, so head + detail + suffix must fit together. Shrink
-    // the droppable detail first, then the state word; a clipped row must never
-    // eat the cumulative token total (#1725).
     let muted = get_themed_style(COLOR_MUTED(), COLOR_BG(), Modifier::empty(), false);
     let marker_span = Span::styled(
         format!("{marker} "),
@@ -742,8 +598,6 @@ pub(super) fn active_work_indicator(
     );
     let head_span = Span::styled(work.label(), muted);
     let detail_span = Span::styled(detail, muted);
-    // Tools that are running can be interrupted; the hint is the first thing
-    // a narrow row gives up.
     let hint_span = Span::styled(
         if matches!(work, ActiveWorkState::Working) {
             " · esc interrupt"
@@ -771,7 +625,6 @@ pub(super) fn fit_indicator_row(
 ) -> Vec<Span<'static>> {
     let suffix_width = suffix.as_ref().map_or(0, |span| span.content.width());
     let budget = width.saturating_sub(suffix_width);
-    // Shrink the least important span (the last detail) until the row fits.
     for _ in 0..spans.len() + 1 {
         let total: usize = spans.iter().map(|span| span.content.width()).sum();
         if total <= budget {
@@ -838,38 +691,14 @@ pub(super) fn running_spinner_char(state: &RenderSnapshot) -> char {
     }
     #[cfg(test)]
     let elapsed = Duration::ZERO;
-    // Read the shared timeline rather than a local clock so this row and the
-    // terminal tab title advance in step (see SPINNER_FRAME_MS).
     #[cfg(not(test))]
-    let elapsed = rustcode::controller::spinner_elapsed();
-    rustcode::controller::spinner_frame(elapsed)
+    let elapsed = terminal_agent::controller::spinner_elapsed();
+    terminal_agent::controller::spinner_frame(elapsed)
 }
 
 /// The footer's task counter: how many background tasks are running, and how
 /// many finished without the model having read the result yet. `None` when
 /// there is nothing to count. `/tasks`, or a click on it, lists them.
-/// `● 2 agents` while the session's subagents work, else nothing: the
-/// footer gives agents no room once they finished, and their rows in the
-/// transcript (and `/agents`) still reach them (#2327).
-pub(super) fn agents_working_label(state: &RenderSnapshot) -> Option<String> {
-    use rustcode::controller::SubAgentStatus;
-    let working = state
-        .subagents()
-        .iter()
-        .filter(|agent| {
-            matches!(
-                agent.status,
-                SubAgentStatus::Queued | SubAgentStatus::Running
-            )
-        })
-        .count();
-    match working {
-        0 => None,
-        1 => Some("● 1 agent".to_owned()),
-        count => Some(format!("● {count} agents")),
-    }
-}
-
 pub(super) fn tasks_chip_label(state: &RenderSnapshot) -> Option<String> {
     let running = state.background_tasks().len();
     let done = state
@@ -935,24 +764,27 @@ pub(super) fn queued_user_prompts(state: &RenderSnapshot) -> Vec<&str> {
         .collect()
 }
 
-/// Width of a preview row's number column: "  1  ".
-const QUEUE_PREFIX_WIDTH: usize = 5;
-
-/// Rows the steering and queue previews take: a blank row that separates them
-/// from the activity line above, then each group's header and prompts.
 pub(super) fn queue_preview_height(state: &RenderSnapshot, width: usize) -> u16 {
-    let prompt_width = width.saturating_sub(QUEUE_PREFIX_WIDTH).max(1);
-    let group = |prompts: &[&str]| -> u16 {
-        if prompts.is_empty() {
-            return 0;
-        }
+    let steers = pending_steer_prompts(state);
+    let prompts = queued_user_prompts(state);
+    let prompt_width = width.saturating_sub("  › ".width()).max(1);
+    let steer_height = if steers.is_empty() {
+        0
+    } else {
+        1 + steers
+            .iter()
+            .map(|prompt| queue_prompt_preview_lines(prompt, prompt_width).len() as u16)
+            .sum::<u16>()
+    };
+    let queue_height = if prompts.is_empty() {
+        0
+    } else {
         1 + prompts
             .iter()
             .map(|prompt| queue_prompt_preview_lines(prompt, prompt_width).len() as u16)
             .sum::<u16>()
     };
-    let rows = group(&pending_steer_prompts(state)) + group(&queued_user_prompts(state));
-    if rows == 0 { 0 } else { rows + 1 }
+    steer_height + queue_height
 }
 
 pub(super) fn queue_prompt_preview_lines(prompt: &str, max_width: usize) -> Vec<String> {
@@ -1016,9 +848,8 @@ pub(super) fn truncate_queue_prompt(prompt: &str, max_width: usize) -> String {
 }
 
 /// Shows pending steers and the most recent queued user prompts directly
-/// above the input box: a header naming the group, then numbered prompts.
-/// Internal wakeups stay queued but never consume composer space or leak
-/// into this transcript-like preview.
+/// above the input box. Internal wakeups stay queued but never consume
+/// composer space or leak into this transcript-like preview.
 pub(super) fn render_queue_line(
     f: &mut Frame,
     chunks: &[ratatui::layout::Rect],
@@ -1034,111 +865,70 @@ pub(super) fn render_queue_line(
         return;
     }
     let show_picker = state.modal_open();
-    // Row 0 stays blank, apart from the activity line above.
-    let mut row = 1u16;
+    let mut row_offset = 0u16;
     if !steers.is_empty() {
-        let count = state.pending_steers().len();
-        render_queue_header(
-            f,
-            block,
-            row,
-            "Steering",
-            &format!("{count} · applies after the next result"),
-            show_picker,
+        let header = Line::from(Span::styled(
+            truncate_queue_prompt(
+                "pending steering · applies after a result or turn ends",
+                block.width as usize,
+            ),
+            get_themed_style(COLOR_MUTED(), COLOR_BG(), Modifier::empty(), show_picker),
+        ));
+        f.render_widget(
+            Paragraph::new(header).style(Style::default().bg(COLOR_BG())),
+            ratatui::layout::Rect::new(block.x, block.y, block.width, 1),
         );
-        row += 1;
-        let first = count - steers.len() + 1;
-        for (index, steer) in steers.into_iter().enumerate() {
-            row += render_preview_prompt(f, block, row, first + index, steer, show_picker);
+        for steer in steers {
+            row_offset += render_preview_prompt(f, block, row_offset + 1, steer, show_picker);
         }
+        row_offset += 1;
     }
     if prompts.is_empty() {
         return;
     }
-    let count = state
+    let queued_count = state
         .pending_queue()
         .iter()
         .filter(|prompt| !prompt.starts_with("__task_wakeup__:"))
         .count();
-    render_queue_header(
-        f,
-        block,
-        row,
-        "Queued",
-        &format!("{count} · sent when this turn ends · ↑ edit last"),
-        show_picker,
-    );
-    row += 1;
-    let first = count - prompts.len() + 1;
-    for (index, prompt) in prompts.into_iter().enumerate() {
-        row += render_preview_prompt(f, block, row, first + index, prompt, show_picker);
-    }
-}
-
-fn render_queue_header(
-    f: &mut Frame,
-    block: ratatui::layout::Rect,
-    row: u16,
-    label: &str,
-    detail: &str,
-    show_picker: bool,
-) {
-    if row >= block.height {
-        return;
-    }
-    let width = block.width as usize;
-    let label = truncate_queue_prompt(&format!("  {label}"), width);
-    let detail =
-        truncate_queue_prompt(&format!(" · {detail}"), width.saturating_sub(label.width()));
-    let line = Line::from(vec![
-        Span::styled(
-            label,
-            get_themed_style(COLOR_PRIMARY(), COLOR_BG(), Modifier::BOLD, show_picker),
-        ),
-        Span::styled(
-            detail,
-            get_themed_style(COLOR_MUTED(), COLOR_BG(), Modifier::empty(), show_picker),
-        ),
-    ]);
+    let header = Line::from(Span::styled(
+        format!("queued follow-ups ({queued_count}) · ↑ edit last"),
+        get_themed_style(COLOR_MUTED(), COLOR_BG(), Modifier::empty(), show_picker),
+    ));
     f.render_widget(
-        Paragraph::new(line).style(Style::default().bg(COLOR_BG())),
-        ratatui::layout::Rect::new(block.x, block.y + row, block.width, 1),
+        Paragraph::new(header).style(Style::default().bg(COLOR_BG())),
+        ratatui::layout::Rect::new(block.x, block.y + row_offset, block.width, 1),
     );
+
+    row_offset += 1;
+    for prompt in prompts {
+        row_offset += render_preview_prompt(f, block, row_offset, prompt, show_picker);
+    }
 }
 
 fn render_preview_prompt(
     f: &mut Frame,
     block: ratatui::layout::Rect,
     row: u16,
-    number: usize,
     prompt: &str,
     show_picker: bool,
 ) -> u16 {
-    let prefix = format!("{number:>3}  ");
-    let continuation = " ".repeat(QUEUE_PREFIX_WIDTH);
+    let prefix = "  › ";
+    let continuation = "    ";
     let rows = queue_prompt_preview_lines(
         prompt,
-        (block.width as usize)
-            .saturating_sub(QUEUE_PREFIX_WIDTH)
-            .max(1),
+        (block.width as usize).saturating_sub(prefix.width()).max(1),
     );
     for (index, preview) in rows.iter().enumerate() {
-        if row + index as u16 >= block.height {
-            break;
-        }
-        let row_prefix = if index == 0 {
-            prefix.as_str()
-        } else {
-            continuation.as_str()
-        };
+        let row_prefix = if index == 0 { prefix } else { continuation };
         let line = Line::from(vec![
             Span::styled(
-                row_prefix.to_owned(),
+                row_prefix,
                 get_themed_style(COLOR_MUTED(), COLOR_BG(), Modifier::empty(), show_picker),
             ),
             Span::styled(
-                preview.clone(),
-                get_themed_style(COLOR_TEXT(), COLOR_BG(), Modifier::empty(), show_picker),
+                preview.as_str(),
+                get_themed_style(COLOR_PRIMARY(), COLOR_BG(), Modifier::empty(), show_picker),
             ),
         ]);
         f.render_widget(
@@ -1161,14 +951,11 @@ pub(crate) fn render_input(
         ratatui::widgets::Block::default().style(Style::default().bg(COLOR_PANEL())),
         area,
     );
-    // A compact panel-coloured band: one pad row above and below the input,
-    // the `› ` prompt in the first column. The model and permission posture
-    // sit in the footer (#2301).
     let input_margin = Margin {
         vertical: 1,
         horizontal: 0,
     };
-    let input_inner = composer_text_rect(area);
+    let input_inner = area.inner(input_margin);
 
     let panel = panel_composer(state);
     if panel == Some(PanelComposer::Hidden) {
@@ -1252,10 +1039,6 @@ pub(crate) fn render_input(
 }
 
 pub(super) fn composer_footer_visible(state: &RenderSnapshot) -> bool {
-    // Panels hide the standing session metadata, but never a feedback row:
-    // a one-shot notice (e.g. "Copied selection to clipboard") is the answer
-    // to the key just pressed and must stay visible while a slash-command
-    // panel is open.
     !state.modal_open() || state.transient_notice().is_some()
 }
 
@@ -1300,7 +1083,7 @@ pub(super) fn completion_footer_hint_clauses(
 /// ever clipped mid-affordance (#1529).
 pub(super) fn selection_hint_clauses() -> [&'static str; 2] {
     [
-        rustcode::controller::copy_selection_binding(),
+        terminal_agent::controller::copy_selection_binding(),
         "or right-click",
     ]
 }
@@ -1353,87 +1136,19 @@ pub(super) fn fit_hint_clauses(
     (kept > 0).then(|| format!("{prefix}{}", clauses[..kept].join(HINT_SEPARATOR)))
 }
 
-/// The branch (clipped to 24 columns) and the working directory.
-fn footer_branch_and_path(state: &RenderSnapshot) -> (String, String) {
-    let cwd_and_branch = state.cwd_and_branch();
-    let (path, branch) = cwd_and_branch
+pub(super) fn footer_location(state: &RenderSnapshot) -> String {
+    let (path, branch) = state
+        .cwd_and_branch()
         .rsplit_once(':')
-        .unwrap_or((&cwd_and_branch, "unknown"));
+        .unwrap_or((&state.cwd_and_branch(), "unknown"));
     let branch = if branch.is_empty() { "unknown" } else { branch };
     let branch = fit_to_width(branch, 24).trim_end().to_string();
     let path = if path.is_empty() { "~" } else { path };
-    (branch, path.to_owned())
-}
-
-#[cfg(test)]
-pub(super) fn footer_location(state: &RenderSnapshot) -> String {
-    let (branch, path) = footer_branch_and_path(state);
     format!("{branch} · {path}")
 }
 
-/// The footer's standing session metadata at a given width: an optional
-/// subagent, the permission posture, the model with its effort, then the
-/// branch and path. Each item yields from the end rather than being cut in
-/// the middle: the path is clipped while a few of its columns still show,
-/// then dropped, then the branch and the model go; the posture goes last and
-/// is clipped only when even it alone does not fit. The second value is the
-/// column where the posture starts.
-pub(super) fn footer_metadata(state: &RenderSnapshot, available: usize) -> (String, usize) {
-    let mut lead = Vec::new();
-    if let Some(agent) = state.selected_subagent() {
-        lead.push(agent.name().to_string());
-    }
-    if let Some(working) = agents_working_label(state) {
-        lead.push(working);
-    }
-    let posture_offset = 2 + lead
-        .iter()
-        .map(|item| item.width() + HINT_SEPARATOR.width())
-        .sum::<usize>();
-    lead.push(posture_label(state));
-    let (branch, path) = footer_branch_and_path(state);
-    let model = session_model_label(state);
-    let join = |items: &[&str]| format!("  {}", items.join(HINT_SEPARATOR));
-    let lead = lead.iter().map(String::as_str).collect::<Vec<_>>();
-    let with = |extra: &[&str]| {
-        let mut items = lead.clone();
-        items.extend_from_slice(extra);
-        join(&items)
-    };
-    let full = with(&[&model, &branch, &path]);
-    if full.width() <= available {
-        return (full, posture_offset);
-    }
-    // Clip a long path, as long as a few of its columns survive the cut.
-    const MIN_PATH_COLUMNS: usize = 6;
-    let without_path = with(&[&model, &branch]);
-    if without_path.width() + HINT_SEPARATOR.width() + MIN_PATH_COLUMNS <= available {
-        return (
-            fit_to_width(&full, available).trim_end().to_string(),
-            posture_offset,
-        );
-    }
-    let fallback = [without_path, with(&[&model]), with(&[])];
-    let fitted = fallback
-        .iter()
-        .find(|candidate| candidate.width() <= available)
-        .cloned()
-        .unwrap_or_else(|| fit_to_width(&with(&[]), available).trim_end().to_string());
-    (fitted, posture_offset)
-}
-
-/// Where the footer painted its click targets: the task counter and the
-/// posture, which cycles ask -> auto-approve -> plan.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub(super) struct FooterTargets {
-    pub(super) tasks_chip: Option<ratatui::layout::Rect>,
-    pub(super) posture_chip: Option<ratatui::layout::Rect>,
-}
-
-/// Paint the footer. Its standing metadata leads with the session settings,
-/// `Build · ask · model effort`, then the branch and path (#2301). Returns
-/// where the task counter and the posture were drawn, so the pointer can
-/// hover and click them.
+/// Paint the footer. Returns where the task counter was drawn, so the pointer
+/// can hover and click it.
 pub(super) fn render_composer_footer(
     f: &mut Frame,
     area: ratatui::layout::Rect,
@@ -1441,40 +1156,17 @@ pub(super) fn render_composer_footer(
     popup_hint: Option<&'static [&'static str]>,
     selection_active: bool,
     tasks_hovered: bool,
-) -> FooterTargets {
+) -> Option<ratatui::layout::Rect> {
     if area.height == 0 || area.width == 0 {
-        return FooterTargets::default();
+        return None;
     }
 
-    let context_usage = super::context_usage::context_usage(state);
-    let used = context_usage.used_tokens;
+    let used = super::context_usage::context_usage(state).used_tokens;
     let window = state.active_context_window().max(1);
     let remaining = rustcode_core::status::context_remaining_percent(used, window);
+    let location = footer_location(state);
     let hint_clauses = footer_hint_clauses(popup_hint, selection_active);
-    let row_width = area.width as usize;
-    let speed = decode_speed_label(state)
-        .map(|speed| format!("{speed}  "))
-        .unwrap_or_default();
-    let context_right = format!("{remaining}% context left  ");
-    let budget = context_budget_label(used, window, context_usage.source);
-    let with_budget = format!("{speed}{budget} · {context_right}");
-    let speed_and_context = format!("{speed}{context_right}");
-    let chip_needed = tasks_chip_label(state).map_or(0, |label| label.width() + 4);
-    // Columns between the session metadata and the figures on the right.
-    const METADATA_GAP: usize = 2;
-    // Columns from the row's start to the posture, when the metadata shows it.
-    let mut posture_offset = None;
-    // Width of the whole standing metadata, which the budget never clips.
-    let mut metadata_full_width = None;
-    let mut right = if speed_and_context.width() <= row_width {
-        speed_and_context
-    } else {
-        context_right
-    };
     let (left_content, left_style, hint_clauses) = if state.ctrl_c_exit_armed() {
-        // A second Ctrl+C is a pending exit, which outranks every hint. The
-        // same press may also have copied a selection, so keep that answer
-        // visible rather than letting the exit hint swallow it.
         let copied = state
             .transient_notice()
             .is_some_and(|notice| notice.starts_with("Copied") || notice.starts_with("Copy "));
@@ -1491,75 +1183,43 @@ pub(super) fn render_composer_footer(
             None,
         )
     } else if let Some(notice) = state.transient_notice() {
-        // A notice is the answer to the key that was just pressed, so it outranks
-        // the standing hints: right after a copy the footer must read "Copied
-        // selection to clipboard", not the copy key sitting next to it.
         (
             format!("  {notice}"),
             get_themed_style(COLOR_PRIMARY(), COLOR_BG(), Modifier::BOLD, false),
             None,
         )
     } else if let Some(clauses) = hint_clauses {
-        // A hint names a key the user can press, so it replaces the session
-        // metadata rather than competing with it for the same row.
         (
             String::new(),
             get_themed_style(COLOR_MUTED(), COLOR_BG(), Modifier::empty(), false),
             Some(clauses),
         )
     } else {
-        // The posture is the setting that changes what Enter lets the model
-        // do, and a click target, so on a narrow terminal the context figure
-        // shortens when that keeps the posture whole (#2301). The figure
-        // itself always stays.
-        let posture_only = footer_metadata(state, 0).1 + posture_label(state).width();
-        let fits =
-            |figure: &str| posture_only + METADATA_GAP + chip_needed + figure.width() <= row_width;
-        if !fits(&right) {
-            right = [format!("{remaining}% left  "), format!("{remaining}%  ")]
-                .into_iter()
-                .find(|figure| fits(figure))
-                .unwrap_or(right);
+        let mut metadata = Vec::new();
+        if let Some(agent) = state.selected_subagent() {
+            metadata.push(agent.name().to_string());
         }
-        let (metadata, offset) = footer_metadata(
-            state,
-            row_width.saturating_sub(right.width() + chip_needed + METADATA_GAP),
-        );
-        posture_offset = Some(offset);
-        metadata_full_width = Some(footer_metadata(state, usize::MAX).0.width());
+        metadata.push(state.model_name().to_string());
+        metadata.push(location);
         (
-            metadata,
+            format!("  {}", metadata.join(" · ")),
             get_themed_style(COLOR_MUTED(), COLOR_BG(), Modifier::empty(), false),
             None,
         )
     };
-    // The absolute budget is the first thing to go: it rides along only when
-    // the row holds it without costing a key hint or the task counter a single
-    // column. Session metadata that fits beside the percentage keeps every
-    // column too; metadata the percentage already clips shares the row with
-    // the budget as long as it keeps half of it.
-    let left_needed = match &hint_clauses {
-        Some(clauses) => fit_hint_clauses("  ", clauses, usize::MAX).map_or(0, |hint| hint.width()),
-        // Standing metadata gives up no item for the budget.
-        None if metadata_full_width.is_some() => {
-            metadata_full_width.map_or(0, |full| full + METADATA_GAP)
-        }
-        None if left_content.width() + chip_needed + right.width() <= row_width => {
-            left_content.width() + METADATA_GAP
-        }
-        None => left_content.width().min(row_width / 2),
-    };
-    let right = if left_needed + chip_needed + with_budget.width() <= row_width {
-        with_budget
+    let row_width = area.width as usize;
+    let speed = decode_speed_label(state)
+        .map(|speed| format!("{speed}  "))
+        .unwrap_or_default();
+    let context_right = format!("{remaining}% context left  ");
+    let speed_and_context = format!("{speed}{context_right}");
+    let right = if speed_and_context.width() <= row_width {
+        speed_and_context
     } else {
-        right
+        context_right
     };
     let right_style = get_themed_style(COLOR_MUTED(), COLOR_BG(), Modifier::empty(), false);
     let right_width = right.width();
-    // The hint is the actionable content on this row, so it claims the width
-    // first and the context percentage yields when the two compete: degrade the
-    // hint against the remaining space, and only drop the percentage when even
-    // the leading clause no longer fits beside it (#1529).
     let chip_label = tasks_chip_label(state).map(|label| format!(" {label} "));
     let chip_reserve = chip_label
         .as_ref()
@@ -1577,9 +1237,6 @@ pub(super) fn render_composer_footer(
                 ),
             }
         }
-        // Session metadata and one-shot notices stay clipped: they name the
-        // model and workspace rather than offering a key the user can press.
-        // The task counter is something to click, so it keeps its columns.
         None => (
             fit_to_width(
                 &left_content,
@@ -1593,12 +1250,10 @@ pub(super) fn render_composer_footer(
     } else {
         (String::new(), 0)
     };
-    // The task counter sits left of the context figure and yields first.
     let chip = chip_label
         .filter(|chip| keep_right && left.width() + chip.width() + 2 + right_width <= row_width);
     let chip_width = chip.as_ref().map_or(0, |chip| chip.width() + 2);
     let padding = row_width.saturating_sub(left.width() + chip_width + right_width);
-    let left_width = left.width();
     let mut spans = vec![
         Span::styled(left, left_style),
         Span::styled(" ".repeat(padding), Style::default().bg(COLOR_BG())),
@@ -1632,49 +1287,5 @@ pub(super) fn render_composer_footer(
         Paragraph::new(Line::from(spans)).style(Style::default().bg(COLOR_BG())),
         area,
     );
-    // The posture is a target only while it is painted whole.
-    let posture_chip = posture_offset.and_then(|offset| {
-        let width = posture_label(state).width();
-        (offset + width <= left_width)
-            .then(|| ratatui::layout::Rect::new(area.x + offset as u16, area.y, width as u16, 1))
-    });
-    if let Some(chip) = posture_chip {
-        paint_posture(f, chip, state);
-    }
-    FooterTargets {
-        tasks_chip: chip_area,
-        posture_chip,
-    }
-}
-
-/// Plan mode leads in the primary colour; a Build turn is the default and
-/// stays quiet. How tool actions are handled is always spelled out beside
-/// it, and the risky posture is the loud one (#2246).
-fn paint_posture(f: &mut Frame, chip: ratatui::layout::Rect, state: &RenderSnapshot) {
-    let mode = mode_token(state);
-    let mode_style = match mode {
-        "Plan" => get_themed_style(COLOR_PRIMARY(), COLOR_BG(), Modifier::BOLD, false),
-        _ => get_themed_style(COLOR_TEXT(), COLOR_BG(), Modifier::empty(), false),
-    };
-    let approval_style = match approval_token(state) {
-        "auto-approve" => get_themed_style(Color::Yellow, COLOR_BG(), Modifier::BOLD, false),
-        "read-only" => get_themed_style(COLOR_PRIMARY(), COLOR_BG(), Modifier::empty(), false),
-        _ => get_themed_style(COLOR_MUTED(), COLOR_BG(), Modifier::empty(), false),
-    };
-    let mode_width = mode.width() as u16;
-    let buffer = f.buffer_mut();
-    buffer.set_style(
-        ratatui::layout::Rect::new(chip.x, chip.y, mode_width, 1),
-        mode_style,
-    );
-    let approval_x = chip.x + mode_width + HINT_SEPARATOR.width() as u16;
-    buffer.set_style(
-        ratatui::layout::Rect::new(
-            approval_x,
-            chip.y,
-            chip.right().saturating_sub(approval_x),
-            1,
-        ),
-        approval_style,
-    );
+    chip_area
 }

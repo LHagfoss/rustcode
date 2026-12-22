@@ -1,6 +1,6 @@
 #[cfg(test)]
 use crate::ui::scrollback::TranscriptCursor;
-use rustcode::controller::{ChatMessage, TokenUsage};
+use terminal_agent::controller::{ChatMessage, TokenUsage};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum HistoryCell {
@@ -56,12 +56,14 @@ pub(crate) enum TranscriptEvent {
     Resize,
 }
 
+#[allow(dead_code)]
 #[derive(Default)]
 pub(crate) struct TranscriptModel {
     committed: Vec<HistoryCell>,
     live: Option<HistoryCell>,
     #[cfg(test)]
     cursor: TranscriptCursor,
+    replay_revision: u64,
 }
 
 impl TranscriptModel {
@@ -124,37 +126,26 @@ impl TranscriptModel {
         }
     }
 
-    pub(crate) fn apply_agent_event(&mut self, event: &rustcode::controller::AgentUiEvent) {
+    pub(crate) fn apply_agent_event(&mut self, event: &terminal_agent::controller::AgentUiEvent) {
         match event {
-            rustcode::controller::AgentUiEvent::PromptStarted { .. } => {
+            terminal_agent::controller::AgentUiEvent::PromptStarted { .. } => {
                 self.live = None;
             }
-            rustcode::controller::AgentUiEvent::SubagentUpdated { .. } => {}
-            rustcode::controller::AgentUiEvent::TextDelta { text } => {
+            terminal_agent::controller::AgentUiEvent::SubagentUpdated { .. } => {}
+            terminal_agent::controller::AgentUiEvent::TextDelta { text } => {
                 self.apply_text_delta(text);
             }
-            rustcode::controller::AgentUiEvent::TurnFinished { content, .. } => {
-                // A stop marker shows in the footer, never as an answer.
-                if !content.is_empty()
-                    && rustcode::controller::stop_marker_notice(content).is_none()
-                {
+            terminal_agent::controller::AgentUiEvent::TurnFinished { content, .. } => {
+                if !content.is_empty() {
                     self.replace_live_text(content);
                 }
                 self.commit_live();
             }
-            rustcode::controller::AgentUiEvent::Cancelled { .. }
-            | rustcode::controller::AgentUiEvent::ProviderError { .. }
-            | rustcode::controller::AgentUiEvent::Notice { .. }
-            | rustcode::controller::AgentUiEvent::ToolStarted { .. }
-            | rustcode::controller::AgentUiEvent::ToolOutput { .. }
-            | rustcode::controller::AgentUiEvent::ReasoningSource { .. }
-            | rustcode::controller::AgentUiEvent::ApprovalRequested { .. }
-            | rustcode::controller::AgentUiEvent::QuestionRequested { .. }
-            | rustcode::controller::AgentUiEvent::ToolFinished { .. }
-            | rustcode::controller::AgentUiEvent::RoundCompleted { .. }
-            | rustcode::controller::AgentUiEvent::Compacted { .. }
-            | rustcode::controller::AgentUiEvent::CompactionStarted
-            | rustcode::controller::AgentUiEvent::CompactionFailed { .. } => {}
+            terminal_agent::controller::AgentUiEvent::Cancelled { .. }
+            | terminal_agent::controller::AgentUiEvent::ToolStarted { .. }
+            | terminal_agent::controller::AgentUiEvent::ApprovalRequested { .. }
+            | terminal_agent::controller::AgentUiEvent::QuestionRequested { .. }
+            | terminal_agent::controller::AgentUiEvent::ToolFinished { .. } => {}
         }
     }
 
@@ -191,13 +182,14 @@ impl TranscriptModel {
     #[cfg(test)]
     pub(crate) fn reset_for_resize(&mut self) {
         self.cursor.reset();
+        self.replay_revision = self.replay_revision.saturating_add(1);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{HistoryCell, TranscriptEvent, TranscriptModel};
-    use rustcode::controller::ChatMessage;
+    use terminal_agent::controller::ChatMessage;
 
     #[test]
     fn history_converts_to_owned_cells_and_keeps_roles() {
@@ -249,13 +241,12 @@ mod tests {
     #[test]
     fn agent_ui_events_update_one_live_cell_and_commit_it() {
         let mut model = TranscriptModel::default();
-        model.apply_agent_event(&rustcode::controller::AgentUiEvent::TextDelta {
+        model.apply_agent_event(&terminal_agent::controller::AgentUiEvent::TextDelta {
             text: "answer".to_owned(),
         });
-        model.apply_agent_event(&rustcode::controller::AgentUiEvent::TurnFinished {
+        model.apply_agent_event(&terminal_agent::controller::AgentUiEvent::TurnFinished {
             content: "answer".to_owned(),
             completed: true,
-            timing: None,
         });
 
         assert_eq!(model.live_text(), None);

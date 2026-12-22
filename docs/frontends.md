@@ -1,14 +1,13 @@
 # Frontends
 
-One core, one UI per platform. All feature and agent-loop work happens in the
-`rustcode` library (`rustcode/engine/src` plus `rustcode/core/*`); each
-frontend carries only its own rendering and input code.
+The desktop and mobile clients use the ADE. The terminal has its own
+runtime and exposes ACP over stdio for external clients.
 
 ## Current frontends
 
 | Frontend | Location | How it links core |
 | --- | --- | --- |
-| Terminal UI (its own product, separate from `rc`) | `rustcode/tui/` (`rustcode-harness`, owns the `rustcode` binary) | `rustcode = { path = "../.." }` |
+| Terminal UI (its own product, separate from `rc`) | `rustcode/tui/` (`rustcode-harness`, owns the `rustcode` binary) | `terminal_agent` and private `terminal-*` crates |
 | Desktop (Tauri, React) | `apps/desktop` | spawns `rc --acp` (ACP over stdio) |
 | ACP | in-tree (`engine/src/acp.rs`, driven by the CLI) | same crate |
 | Daemon / headless | in-tree (`engine/src/daemon/`, `rc daemon`) | same crate |
@@ -28,27 +27,11 @@ for controlling and observing a session: `InteractiveController`,
 desktop apps instead run `rc --acp`, whose surface is wider (see
 [`acp.md`](acp.md) and [`desktop.md`](desktop.md)).
 
-The terminal UI lives in its own crate and follows the same seam
-(enforced by `scripts/check-frontend-seam.sh`). It drives `controller` for
-turns, config, skills, background tasks, and shared domain types. Its render
-layer renders from `controller::RenderState`, a per-frame owned projection of
-a live session (`controller::render_state`), in place of the `AppState`
-snapshot bridge it used to read. Anything that needed an `AppState` method —
-whether the turn is interruptible, whether an overlay owns the screen, the
-active model profile / context window / tool protocol, the unexpired transient
-notice — is resolved into the view by the engine, so a frontend never
-re-derives engine policy. The TUI's event loop (`rustcode/tui/src/runtime`) is
-out of scope by design: it moves with the frontend and drives turns directly.
-The update prompt renders a binary-local `env!("CARGO_PKG_VERSION")` helper
-plus the shared `rustcode_core::update` leaf, and render tests spawn
-background tasks through `controller::spawn_background_task` — neither path
-names engine internals. Treat `controller` as the stable seam for anything
-new.
-
-`controller` also re-exports the shared domain types a frontend renders —
-session status, chat history and tool records, live tool calls, subagents,
-pending confirmations, approval/question answers, and `UiRect`. Prefer
-extending the view over reaching past `controller`.
+The terminal render layer reads its own `terminal_agent::controller::RenderState`.
+The controller projects the live session for each frame, including permissions,
+model selection and active overlays. `scripts/check-frontend-seam.sh` guards
+render imports. `scripts/check-harness-boundary.py` guards local Cargo
+dependencies in both directions.
 
 ## Rules
 

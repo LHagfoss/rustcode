@@ -43,8 +43,6 @@ impl AlternateScreen {
         if self.active {
             return Ok(());
         }
-        // A partial write can have entered the alternate screen. Keep cleanup
-        // armed until a leave sequence has been written successfully.
         self.active = true;
         out.write_all(b"\x1b[?1049h")?;
         out.flush()
@@ -87,9 +85,6 @@ fn install_panic_restore() {
             if from_owner {
                 PANIC_UNWINDING.store(true, Ordering::SeqCst);
             }
-            // Only the owner tears down the screen: a recovered background
-            // panic must leave raw mode and the alternate screen alone, or
-            // the still-running session loses its terminal mid-turn. (#1564)
             if from_owner && FULLSCREEN_ACTIVE.load(Ordering::SeqCst) {
                 let mut out = io::stdout();
                 let _ = execute!(out, PopKeyboardEnhancementFlags);
@@ -203,13 +198,6 @@ impl TerminalRuntime {
             )
         );
 
-        // Both modes need the hook: fullscreen to release the alternate screen
-        // before the message prints, inline to arm `PANIC_UNWINDING` so the
-        // restore on `Drop` keeps the projection and the panic message during
-        // an actual owner unwind. The latch is owner-scoped (a recovered
-        // background panic never arms it) and only suppresses the erase while
-        // the restoring thread is actively unwinding, so later normal exits,
-        // suspend/resume and editor handoffs clean up as usual. (#1564)
         let _ = PANIC_OWNER.get_or_init(|| thread::current().id());
         install_panic_restore();
         if fullscreen_requested {
@@ -223,9 +211,6 @@ impl TerminalRuntime {
             }
         }
         let fullscreen = alternate_screen.is_active();
-        // Both modes now paint a full-height viewport. Enable wheel input only
-        // on local terminals whose capabilities we recognize, so tmux and SSH
-        // sessions never receive an unverified mouse protocol sequence.
         if mouse_capture {
             let _ = execute!(stdout, EnableMouseCapture);
         }
@@ -270,8 +255,6 @@ impl TerminalRuntime {
     {
         struct EndSynchronizedUpdate;
         impl Drop for EndSynchronizedUpdate {
-            // Also runs when `render` panics: a terminal left mid-update
-            // stops repainting until its own timeout expires.
             fn drop(&mut self) {
                 let mut out = io::stdout();
                 let _ = out.write_all(b"\x1b[?2026l");
@@ -288,26 +271,7 @@ impl TerminalRuntime {
     }
 
     pub(crate) fn restore_at(&mut self, cursor_y: Option<u16>) -> io::Result<()> {
-        // Erase the whole inline projection on every restore — exit, Ctrl-Z
-        // suspend, editor handoff — not just the first. Returning early for
-        // an already-restored lifecycle left stale rows above the exit handoff
-        // whenever the viewport had grown or scrolled since. The erase covers
-        // every row this session painted, from the row it started at (kept
-        // correct by scroll distance, so growth, `scroll_screen_up` and a
-        // mid-session resize cannot strand it) down to the bottom of the
-        // screen. It is exact and idempotent, so repeats are safe. A panic
-        // suppresses the erase only while the restoring thread is actively
-        // unwinding from an owner panic; a recovered background panic (or a
-        // caught owner panic) has already returned the app to idle, so later
-        // restores erase normally.
-        // (#1564; #1545 deliberately keeps the projection on a live unwind.)
         //
-        // The erase is enough now, because the transcript is not in native
-        // scrollback: the readable conversation lives in this mutable viewport,
-        // which is re-projected from the render snapshot every frame, and
-        // `preserve_transcript_scrollback` is the opt-in that would put rows
-        // where no erase can reach them. #1587 is the report that they used to
-        // be there; with the opt-in, that trade is the user's to make.
         let erase_result = if should_erase_session_projection(
             self.alternate_screen.is_active(),
             self.fullscreen,
@@ -322,10 +286,6 @@ impl TerminalRuntime {
         }
 
         let raw_result = terminal::disable_raw_mode();
-        // Keyboard enhancement flags are unsupported by Crossterm's legacy
-        // Windows console API. Startup already treats enabling them as
-        // best-effort; cleanup must do the same or a normal quit reports a
-        // spurious `Unsupported` error after the app has otherwise exited.
         let _ = execute!(self.terminal.backend_mut(), PopKeyboardEnhancementFlags);
         let mode_result = execute!(
             self.terminal.backend_mut(),
@@ -342,7 +302,6 @@ impl TerminalRuntime {
             }
             result
         } else {
-            // The inline session projection was already erased above.
             Ok(())
         };
         let cursor_result = self.terminal.show_cursor();
@@ -360,8 +319,6 @@ impl TerminalRuntime {
     #[cfg(unix)]
     pub(crate) async fn suspend(&mut self) -> io::Result<()> {
         self.restore()?;
-        // Ctrl-Z is read as a key in raw mode, so the shell cannot suspend us
-        // until raw mode and the alternate screen have been released.
         unsafe { libc::raise(libc::SIGTSTP) };
         self.activate().await
     }
@@ -403,8 +360,6 @@ impl TerminalRuntime {
     }
 
     fn fullscreen_requested(&self) -> bool {
-        // A restored fullscreen session remains opted in for editor handoff
-        // and job control. Inline sessions never switch screens on resume.
         self.fullscreen
     }
 }
@@ -427,8 +382,6 @@ mod tests {
         assert!(should_erase_session_projection(false, false, false));
         assert!(!should_erase_session_projection(true, false, false));
         assert!(!should_erase_session_projection(false, true, false));
-        // A panic is not an exit: the conversation and the panic message are
-        // the only context the user has, so nothing is erased.
         assert!(!should_erase_session_projection(false, false, true));
         assert!(!should_erase_session_projection(true, true, true));
     }
@@ -486,35 +439,19 @@ mod tests {
             .join()
             .unwrap();
         assert_ne!(owner, background);
-        // A recovered background tool/turn/child panic must not arm the latch,
-        // or every later /exit, Ctrl-C/Ctrl-D, suspend and editor cleanup
-        // would skip the erase even though the app is back at idle. (#1564)
         assert!(!panic_from_owner(Some(owner), background));
-        // Before startup no owner is recorded; keep the emergency behavior.
         assert!(panic_from_owner(None, background));
     }
 
     #[test]
     fn only_an_active_owner_unwind_suppresses_the_erase() {
-        // No panic at all: normal exits erase.
         assert!(!panic_suppresses_erase(false, false));
-        // Recovered background panic never arms the latch, so even while some
-        // other thread unwinds the owner's restore still erases. This is the
-        // #1564 regression: the old code latched globally forever, so any
-        // thread panic suppressed every later restore.
-        // Owner panicked and the restoring thread is unwinding: keep the
-        // projection and the panic message. (#1545 behavior, retained.)
         assert!(panic_suppresses_erase(true, true));
-        // Owner panic recovered (caught) and the app is back at idle: later
-        // restores erase normally again.
         assert!(!panic_suppresses_erase(true, false));
     }
 
     #[test]
     fn recovered_background_panic_leaves_later_restores_erasing() {
-        // End-to-end through the decision function: simulate a background
-        // panic that never arms the latch, followed by a normal restore on
-        // the idle owner thread. The erase must still happen.
         let owner = std::thread::current().id();
         let background = std::thread::spawn(|| std::thread::current().id())
             .join()
@@ -526,7 +463,6 @@ mod tests {
             false,
             panic_suppresses_erase(latched, false),
         ));
-        // And while the owner itself unwinds, the erase stays suppressed.
         assert!(!should_erase_session_projection(
             false,
             false,

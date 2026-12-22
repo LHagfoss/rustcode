@@ -19,12 +19,12 @@ rc server connect   # ACP on stdin/stdout, relayed to the server
   `SIGTERM` or `SIGHUP`. If a server already runs for this user it says
   which one (pid, version, socket) and exits with status 0, doing nothing.
 - `server connect` relays newline-delimited ACP JSON-RPC between its
-  stdin/stdout and the server, the same protocol `rustcode --acp` speaks over
+  stdin/stdout and the server, the same protocol `rc --acp` speaks over
   stdio. If no server runs it starts `rc server run` in the background
   first (its own process group, output in `logs/server.log`) and waits up to
   30 seconds for it. When stdin closes it still relays what the server owes,
   then exits once the server closes the connection.
-- `rustcode --acp` is unchanged: a standalone engine with exactly one client,
+- `rc --acp` is unchanged: a standalone engine with exactly one client,
   which ends with it. While it runs it also publishes where another local
   process can open ACP on that same engine (`run/engine.json`), so the remote
   gateway relays a paired desktop to the threads the app shows without a
@@ -68,7 +68,7 @@ server); its log is `<config dir>/logs/server.log` (see
 | `server.lock` | Held (advisory lock) for the server's life; one server per user and config directory. The OS releases it however the process ends. |
 | `server.json` | `pid`, `version`, `endpoint`, `started_at` of the running server, removed when it stops. A crash can leave it behind; clients only trust a connection. |
 | `server.sock` | The Unix socket (macOS, Linux). |
-| `engine.json` | Same fields for an engine started by a client (`rustcode --acp`, the app's engine) that no server runs behind, with the `engine-<pid>.sock` it listens on. Removed when it stops; a crash can leave it behind, so the reader connects to decide. |
+| `engine.json` | Same fields for an engine started by a client (`rc --acp`, the app's engine) that no server runs behind, with the `engine-<pid>.sock` it listens on. Removed when it stops; a crash can leave it behind, so the reader connects to decide. |
 
 On Windows the endpoint is a named pipe, `\\.\pipe\rustcode-server-<random>`,
 published only in `server.json`.
@@ -229,7 +229,7 @@ which RustCode shows as *server not running*.
   what it is for: it stays up when the app closes and starts when you log
   in, so the threads that live in it keep running. Threads the app starts itself are still its own
   engine's and end with it, until the app is switched to the server (a later
-  step: the app runs its own `rustcode --acp`, not a client of this one). The
+  step: the app runs its own `rc --acp`, not a client of this one). The
   app runs the same `rc server install` with the `rustcode` the app
   itself runs, so a development build is refused there with the reason shown,
   and a server another process runs is never stopped while a turn is running —

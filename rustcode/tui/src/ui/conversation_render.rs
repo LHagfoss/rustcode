@@ -52,7 +52,9 @@ pub(crate) fn render_live_tail_with_transcript(
 /// running and the ones that have ended but are not in history yet. Without
 /// the last group a row vanished the moment its call finished and the whole
 /// batch reappeared at once when it was recorded.
-fn visible_live_tool_calls(state: &RenderSnapshot) -> Vec<&rustcode::controller::LiveToolCall> {
+fn visible_live_tool_calls(
+    state: &RenderSnapshot,
+) -> Vec<terminal_agent::controller::LiveToolCall> {
     let block_shown = state
         .live_tool_calls()
         .iter()
@@ -67,6 +69,7 @@ fn visible_live_tool_calls(state: &RenderSnapshot) -> Vec<&rustcode::controller:
                     || call.finished.is_some()
                     || super::history_cell::live_tool_call_is_settled(call))
         })
+        .cloned()
         .collect()
 }
 
@@ -131,9 +134,6 @@ fn render_live_tail_mode(
 
     let mut has_visible_active_cell = false;
     let mut model_live_text = "";
-    // A `Running` block appears once a call has really been running for a
-    // moment. Calls still being written by the model, and calls that finish at
-    // once, never open one; calls waiting behind a running one are listed.
     let visible_live_tool_calls = visible_live_tool_calls(state);
     if !tail.is_empty() {
         let parsed_tool =
@@ -149,13 +149,6 @@ fn render_live_tail_mode(
         }
     }
 
-    // A tool may start after the assistant's thought has already entered
-    // committed history while current_response still holds the same text.
-    // Keep the committed thought and the live tool row, but do not paint the
-    // stale thought a second time below the tool. The live call may not be
-    // visible yet (an argument-less MCP call has no target until it starts),
-    // and the inline tail holds only the unflushed part of the stream, so the
-    // check compares the whole response and does not wait for a tool (#1770).
     if !model_live_text.is_empty()
         && state.history().last().is_some_and(|message| {
             let committed = message.content.trim();
@@ -167,12 +160,17 @@ fn render_live_tail_mode(
         model_live_text = "";
     }
 
-    // Running calls are named in the transcript at every verbosity; the status
-    // row by the composer only says what state the turn is in.
-    // These calls belong to the immutable frame snapshot. Borrow them for
-    // painting instead of copying their potentially large output into a cell.
-    transcript.clear_tools();
-    has_visible_active_cell |= !visible_live_tool_calls.is_empty();
+    if visible_live_tool_calls.is_empty() {
+        transcript.clear_tools();
+    } else {
+        transcript.set_tools_with_verbosity(
+            &visible_live_tool_calls,
+            state.verbosity(),
+            state.home_path(),
+            live_tools_join_committed_block(state),
+        );
+        has_visible_active_cell = true;
+    }
     if model_live_text.is_empty() {
         transcript.clear_assistant();
     } else {
@@ -213,34 +211,10 @@ fn render_live_tail_mode(
             live_thought_time_ms,
             live_thought_tokens,
         );
-        transcript.set_assistant_reasoning_summary(state.live_reasoning_summary());
     }
 
     if has_visible_active_cell {
-        // Compact verbosity shows only the call running now; the calls before
-        // it fold into the committed block's `N tool calls` row.
-        let live_calls = if state.verbosity().compact() {
-            &visible_live_tool_calls[visible_live_tool_calls.len().saturating_sub(1)..]
-        } else {
-            &visible_live_tool_calls[..]
-        };
-        let mut tool_lines = super::history_cell::render_live_tool_cell_at_refs(
-            live_calls,
-            width,
-            &state.verbosity().row_level(),
-            false,
-            std::time::Instant::now(),
-            state.home_path(),
-        );
-        if live_tools_join_committed_block(state) && !tool_lines.is_empty() {
-            tool_lines.remove(0);
-        }
-        let assistant_lines = transcript.display_lines(width);
-        if !tool_lines.is_empty() && !assistant_lines.is_empty() {
-            tool_lines.push(Line::from(""));
-        }
-        lines.extend(tool_lines);
-        lines.extend(assistant_lines);
+        lines.extend(transcript.display_lines(width));
     }
 
     if state.recap_loading() {
@@ -250,8 +224,6 @@ fn render_live_tail_mode(
         ));
     }
 
-    // Full viewport callers slice the combined committed + live projection.
-    // Clipping the live cell here would make its older rows unreachable.
     if !full_viewport && height > 0 && lines.len() > height as usize {
         let visible_start = lines.len() - height as usize;
         lines = lines.split_off(visible_start);
@@ -274,10 +246,7 @@ pub(super) fn live_running_indicator(state: &RenderSnapshot, width: u16) -> Opti
     ) {
         return None;
     }
-    // Output only (thinking + answer) for this turn. Prompt tokens are
-    // re-sent with every request, so adding them made the figure track
-    // the whole conversation instead of the work done this turn.
-    let usage_tokens = |usage: Option<&rustcode::controller::TokenUsage>| {
+    let usage_tokens = |usage: Option<&terminal_agent::controller::TokenUsage>| {
         usage.map_or(0, |usage| u64::from(usage.completion_tokens))
     };
     let completed = usage_tokens(state.current_turn_token_usage());
@@ -308,8 +277,6 @@ pub(super) fn live_running_indicator(state: &RenderSnapshot, width: u16) -> Opti
             super::composer_render::format_token_count(tokens.min(u64::from(u32::MAX)) as u32)
         )
     });
-    // Since the turn started, not since the last request or tool call: the
-    // transcript rows time those.
     let elapsed_label = state
         .current_turn_started_at()
         .map(|started| super::composer_render::fmt_elapsed_compact(started.elapsed().as_secs()));
@@ -320,23 +287,18 @@ pub(super) fn live_running_indicator(state: &RenderSnapshot, width: u16) -> Opti
             get_themed_style(COLOR_MUTED(), COLOR_BG(), Modifier::empty(), false),
         )
     });
-    // Foreground/queued work must not swallow the cumulative turn total: the
-    // transcript cell carries identity and elapsed time, while this row keeps
-    // the token accounting. Both are composed into the single reserved row so
-    // head, detail and total can never overflow together (#1725).
     if let Some(indicator) =
         super::composer_render::active_work_indicator(state, width, token_suffix.clone())
     {
         return Some(indicator);
     }
-    let activity = rustcode::controller::classify_live_tools(&state.live_tool_calls()).unwrap_or(
-        rustcode::controller::classify_activity(&state.status(), &state.running_tools()),
-    );
+    let activity =
+        terminal_agent::controller::classify_live_tools(&state.live_tool_calls()).unwrap_or(
+            terminal_agent::controller::classify_activity(&state.status(), &state.running_tools()),
+        );
     match activity.kind {
-        // Nothing is running, and waiting on the user is not "running": the
-        // approval/question panel is its own signal, so no indicator is added.
-        rustcode::controller::ActivityKind::Ready
-        | rustcode::controller::ActivityKind::ActionRequired => None,
+        terminal_agent::controller::ActivityKind::Ready
+        | terminal_agent::controller::ActivityKind::ActionRequired => None,
         _ => {
             let spans = vec![
                 Span::styled(
@@ -348,7 +310,6 @@ pub(super) fn live_running_indicator(state: &RenderSnapshot, width: u16) -> Opti
                     get_themed_style(COLOR_MUTED(), COLOR_BG(), Modifier::empty(), false),
                 ),
             ];
-            // Long model names truncate; token accounting is reserved first.
             Some(Line::from(super::composer_render::fit_indicator_row(
                 spans,
                 token_suffix,
@@ -379,8 +340,6 @@ pub(crate) fn render_visible_conversation_with_transcript(
 ) -> Vec<Line<'static>> {
     let history_len = state.history().len();
     let history_revision = state.history().revision();
-    // Anything that can add rows below the reader: committed history and the
-    // live stream both land at the tail of the same projection.
     let mut live_content = std::collections::hash_map::DefaultHasher::new();
     state.current_response().len().hash(&mut live_content);
     state.recap_loading().hash(&mut live_content);
@@ -397,18 +356,12 @@ pub(crate) fn render_visible_conversation_with_transcript(
         call.omitted_output_bytes.hash(&mut live_content);
         for chunk in &call.output {
             chunk.stderr.hash(&mut live_content);
-            // Live output is append-only. Its extent marks new activity;
-            // hashing every byte made scrolling cost grow with output size.
-            chunk.text.len().hash(&mut live_content);
+            chunk.text.hash(&mut live_content);
         }
     }
     let content_mark = (history_revision, live_content.finish() as usize);
     transcript.tool_line_flags = Some(Vec::new());
-    transcript.message_line_flags = Some(Vec::new());
-    transcript.viz_line_flags = Some(Vec::new());
     if let Some(agent) = state.selected_subagent() {
-        // An agent context has no reading anchor of its own, so it scrolls as
-        // a plain offset from the newest row of the agent's whole history.
         let content_mark = (
             agent.history().len() as u64,
             usize::from(agent.active_turn()),
@@ -430,8 +383,6 @@ pub(crate) fn render_visible_conversation_with_transcript(
         return Vec::new();
     }
     let live = render_live_tail_mode(state, width, height, transcript, true);
-    // The welcome banner moves to the committed prefix after the first turn;
-    // it is not mutable tail growth and must not be subtracted on that handoff.
     let live_rows = if welcome_is_live(state) {
         0
     } else {
@@ -459,8 +410,6 @@ pub(crate) fn render_visible_conversation_with_transcript(
 
     if transcript.selection.is_active() {
         transcript.tool_line_flags = None;
-        transcript.message_line_flags = None;
-        transcript.viz_line_flags = None;
         return render_selected_history_projection(
             state,
             width,
@@ -495,17 +444,13 @@ pub(crate) fn render_visible_conversation_with_transcript(
             (transcript.committed_block(state, last, width), last)
         };
         rows += block.len();
-        let message = (!is_tool && is_copyable_message(state, last)).then_some(last);
-        blocks.push((block, is_tool.then_some((next_index, index)), message));
+        blocks.push((block, is_tool.then_some((next_index, index))));
         index = next_index;
     }
-    // The welcome cell is the first item in the projected transcript, and the
-    // full-height viewport must include it so a notice or turn cannot make it
-    // disappear.
     if index == state.history_display_start() && rows < target_rows && !welcome_is_live(state) {
         let banner = build_claude_startup_banner_snapshot(state, width as usize, height as usize);
         rows += banner.len();
-        blocks.push((Arc::new(banner), None, None));
+        blocks.push((Arc::new(banner), None));
     }
     let max_scroll = rows.saturating_sub(capacity);
     let scroll = transcript.clamp_scroll_rows(max_scroll);
@@ -530,103 +475,37 @@ pub(crate) fn render_visible_conversation_with_transcript(
             },
         });
     }
-    // Tail visibility is a fact about the offset this frame clamped to, so it
-    // is recomputed here rather than tracked; a revision change while the user
-    // is reading only raises the "new activity" flag, it never moves the
-    // viewport (#1595).
     transcript.note_projection(scroll == 0, content_changed, content_mark);
     let end = rows.saturating_sub(scroll);
     let start = end.saturating_sub(capacity);
     let mut lines = Vec::with_capacity(capacity);
-    // A call's rows are one hover and click target; the heading and the
-    // spacer rows of its block belong to no call.
     let mut tool_lines = Vec::with_capacity(capacity);
-    // A message's rows light together under the pointer, and a right-click
-    // on any of them copies it.
-    let mut message_lines = Vec::with_capacity(capacity);
-    // Table headers and tree nodes a click can sort or fold.
-    let mut viz_lines = Vec::new();
     let mut offset = 0;
-    for (block, tool_block, message) in blocks.into_iter().rev() {
+    for (block, tool_block) in blocks.into_iter().rev() {
         let block_end = offset + block.len();
         let from = start.saturating_sub(offset).min(block.len());
         let through = end.saturating_sub(offset).min(block.len());
         if from < through {
-            if let Some(index) = message {
-                let hits = transcript.committed_block_viz_hits(state, index, width);
-                viz_lines.extend(
-                    hits.iter()
-                        .filter(|hit| (from..through).contains(&hit.line))
-                        .map(|hit| {
-                            (
-                                lines.len() + hit.line - from,
-                                hit.columns.clone(),
-                                super::VizTarget {
-                                    message: index,
-                                    ordinal: hit.ordinal,
-                                    source: hit.source,
-                                    action: hit.action,
-                                    width,
-                                },
-                            )
-                        }),
-                );
-            }
             lines.extend_from_slice(&block[from..through]);
-            let owners = tool_block.map(|(first, end)| {
-                transcript.committed_tool_group_owners(state, first, end, width)
-            });
-            tool_lines
-                .extend((from..through).map(|row| owners.as_ref()?.get(row).copied().flatten()));
-            // A message is one target from its first row to its last: the
-            // blank rows between its paragraphs belong to it, the spacing
-            // around it and the timing line under it do not.
-            let body = message.and_then(|index| {
-                let footer = render_turn_completion(&state.history()[index], width).len();
-                let text = &block[..trailing_content_end(&block).saturating_sub(footer)];
-                let first = text.iter().position(|line| line.width() > 0)?;
-                let last = text.iter().rposition(|line| line.width() > 0)?;
-                Some(first..=last)
-            });
-            message_lines.extend((from..through).map(|row| {
-                message.filter(|_| body.as_ref().is_some_and(|body| body.contains(&row)))
-            }));
+            tool_lines.extend(
+                block[from..through]
+                    .iter()
+                    .map(|line| tool_block.filter(|_| line.width() > 0)),
+            );
         }
         offset = block_end;
         if offset >= end {
             transcript.tool_line_flags = Some(tool_lines);
-            transcript.message_line_flags = Some(message_lines);
-            transcript.viz_line_flags = Some(viz_lines);
             return lines;
         }
     }
     transcript.tool_line_flags = Some(tool_lines);
-    transcript.message_line_flags = Some(message_lines);
-    transcript.viz_line_flags = Some(viz_lines);
     let from = start.saturating_sub(offset).min(live.len());
     let through = end.saturating_sub(offset).min(live.len());
     if from < through {
         lines.extend_from_slice(&live[from..through]);
     }
     lines
-}
-
-/// Row after the last one of `block` that shows anything.
-fn trailing_content_end(block: &[Line<'static>]) -> usize {
-    block
-        .iter()
-        .rposition(|line| line.width() > 0)
-        .map_or(0, |last| last + 1)
-}
-
-/// Whether the block at `index` is a user or assistant message whose text a
-/// right-click can copy.
-fn is_copyable_message(state: &RenderSnapshot, index: usize) -> bool {
-    state.history().get(index).is_some_and(|message| {
-        matches!(message.role.as_str(), "user" | "assistant")
-            && !message.conversation_recap
-            && !message.content.trim().is_empty()
-    })
 }
 
 /// Reuse the immutable history projection pinned at selection start. As an
@@ -751,8 +630,6 @@ fn render_selected_history_projection(
         });
     }
 
-    // Keep the "new activity" affordance tied to the offset this frame
-    // clamped to, exactly as the uncached projection path does.
     transcript.note_projection(scroll == 0, content_changed, content_mark);
     let end = total_rows.saturating_sub(scroll);
     let start = end.saturating_sub(capacity);
@@ -909,12 +786,12 @@ fn selected_subagent_lines(
     let mut lines = Vec::new();
     if index == 0 {
         let status = match agent.status() {
-            rustcode::controller::SubAgentStatus::Queued => "Queued",
-            rustcode::controller::SubAgentStatus::Interrupted => "Interrupted",
-            rustcode::controller::SubAgentStatus::Running => "Running",
-            rustcode::controller::SubAgentStatus::Completed => "Completed",
-            rustcode::controller::SubAgentStatus::Failed => "Failed",
-            rustcode::controller::SubAgentStatus::Cancelled => "Cancelled",
+            terminal_agent::controller::SubAgentStatus::Queued => "Queued",
+            terminal_agent::controller::SubAgentStatus::Interrupted => "Interrupted",
+            terminal_agent::controller::SubAgentStatus::Running => "Running",
+            terminal_agent::controller::SubAgentStatus::Completed => "Completed",
+            terminal_agent::controller::SubAgentStatus::Failed => "Failed",
+            terminal_agent::controller::SubAgentStatus::Cancelled => "Cancelled",
         };
         lines.push(Line::from(vec![Span::styled(
             format!("• {status} {}", agent.name()),
@@ -923,103 +800,6 @@ fn selected_subagent_lines(
     }
     lines.extend(blocks.into_iter().rev().flatten());
     lines.into_iter().map(|line| own_line(&line)).collect()
-}
-
-/// [`render_committed_history_block_snapshot`] for the in-app transcript:
-/// an assistant message's widgets are drawn under their view state, and the
-/// clickable spans of its rows come back with them. Terminal scrollback
-/// keeps the default rendering, since nothing written there can change.
-pub(crate) fn render_committed_history_block_interactive(
-    state: &RenderSnapshot,
-    message_index: usize,
-    width: u16,
-    views: Vec<(usize, super::visualization::VizView)>,
-) -> (Vec<Line<'static>>, Vec<super::visualization::VizHit>) {
-    let history = state.active_history();
-    let Some(message) = history.get(message_index) else {
-        return (Vec::new(), Vec::new());
-    };
-    if message.role != "assistant"
-        || message.conversation_recap
-        || is_hidden_system_notice(&message.content)
-        || !message.content.contains("rustcode-viz")
-    {
-        return (
-            render_committed_history_block_snapshot(state, message_index, width),
-            Vec::new(),
-        );
-    }
-    let content = shown_assistant_content(state, message_index);
-    let (mut response, hits) = history_cell::AssistantMarkdownCell::committed(
-        &content,
-        message.token_usage.clone(),
-        message.response_time_ms,
-        message.thought_time_ms,
-        message.thought_tokens,
-    )
-    .with_reasoning_summary(message.reasoning_summary)
-    .interactive_display_lines(width, views);
-    let completion = render_turn_completion(message, width);
-    if !completion.is_empty() {
-        response.extend(completion);
-        response.push(Line::from(""));
-    }
-    (response, hits)
-}
-
-/// An assistant message as the transcript shows it. At low and edits
-/// verbosity a turn shows only its first thought: a reasoning header before
-/// every step made a long turn mostly headers (session 01a16b37). What the
-/// model says before a tool call shows as its first sentence: a paragraph
-/// per step kept a long turn as tall as before; the reply stays whole.
-fn shown_assistant_content(
-    state: &RenderSnapshot,
-    message_index: usize,
-) -> std::borrow::Cow<'_, str> {
-    let history = state.active_history();
-    let message = &history[message_index];
-    let content = message.content.as_str();
-    if !state.verbosity().compact() {
-        return std::borrow::Cow::Borrowed(content);
-    }
-    let content = if content.contains("<think>") && is_later_thought(history, message_index) {
-        std::borrow::Cow::Owned(rustcode_tool_protocol::text::strip_think_blocks(content))
-    } else {
-        std::borrow::Cow::Borrowed(content)
-    };
-    if message.tool_calls.is_empty() {
-        return content;
-    }
-    let split = content
-        .rfind("</think>")
-        .map_or(0, |end| end + "</think>".len());
-    let (thought, said) = content.split_at(split);
-    match first_sentence(said) {
-        Some(sentence) if sentence.len() < said.trim().len() => {
-            std::borrow::Cow::Owned(format!("{thought}\n\n{sentence}"))
-        }
-        _ => content,
-    }
-}
-
-/// The first sentence of the first non-empty line of `text`.
-fn first_sentence(text: &str) -> Option<&str> {
-    let line = text.lines().map(str::trim).find(|line| !line.is_empty())?;
-    let end = line
-        .char_indices()
-        .find(|&(index, ch)| matches!(ch, '.' | '!' | '?') && line[index + 1..].starts_with(' '))
-        .map_or(line.len(), |(index, _)| index + 1);
-    Some(&line[..end])
-}
-
-/// Whether an assistant message in this turn, before `message_index`, already
-/// showed a thought.
-fn is_later_thought(history: &[rustcode::controller::ChatMessage], message_index: usize) -> bool {
-    history[..message_index]
-        .iter()
-        .rev()
-        .take_while(|message| !message.is_user_request())
-        .any(|message| message.role == "assistant" && message.content.contains("<think>"))
 }
 
 /// Render one finalized history entry for insertion into terminal scrollback.
@@ -1104,15 +884,13 @@ pub(crate) fn render_committed_history_block_snapshot(
             if is_hidden_system_notice(&message.content) {
                 return Vec::new();
             }
-            let content = shown_assistant_content(state, message_index);
             let mut response = history_cell::AssistantMarkdownCell::committed(
-                &content,
+                &message.content,
                 message.token_usage.clone(),
                 message.response_time_ms,
                 message.thought_time_ms,
                 message.thought_tokens,
             )
-            .with_reasoning_summary(message.reasoning_summary)
             .display_lines(width);
             let completion = render_turn_completion(message, width);
             if !completion.is_empty() {
@@ -1156,12 +934,7 @@ pub(crate) fn render_committed_history_block_snapshot(
             }
         }
         "system" => {
-            // A provider failure reads as the provider's own message, without
-            // the harness prefix or the stream diagnostics (#2584).
-            if let Some(content) = rustcode::controller::provider_error_display(&message.content) {
-                push_notice_rows(&content, true, width, show_picker, &mut lines);
-                lines.push(Line::from(""));
-            } else if let Some(content) = system_notice_for_display(&message.content) {
+            if let Some(content) = system_notice_for_display(&message.content) {
                 render_status_panel(content, width, show_picker, &mut lines);
                 lines.push(Line::from(""));
             }
@@ -1173,7 +946,7 @@ pub(crate) fn render_committed_history_block_snapshot(
 }
 
 fn render_turn_completion(
-    message: &rustcode::controller::ChatMessage,
+    message: &terminal_agent::controller::ChatMessage,
     width: u16,
 ) -> Vec<Line<'static>> {
     let Some(completed_at) = message
@@ -1266,7 +1039,7 @@ fn render_conversation_recap(content: &str, width: u16) -> Vec<Line<'static>> {
         .as_ref()
         .and_then(|value| value["summary"].as_str())
         .map(str::to_owned)
-        .unwrap_or_else(|| rustcode::controller::sanitize_recap_content(content));
+        .unwrap_or_else(|| terminal_agent::controller::sanitize_recap_content(content));
     let next = generated
         .as_ref()
         .and_then(|value| value["next_action"].as_str());
@@ -1303,7 +1076,6 @@ fn render_conversation_recap(content: &str, width: u16) -> Vec<Line<'static>> {
             continuation,
         ));
     }
-    // The recap closes a turn; whatever follows starts a new block.
     lines.push(Line::from(""));
     lines
 }
@@ -1442,7 +1214,7 @@ pub(crate) fn render_committed_assistant_text(
 pub(super) fn render_committed_assistant_text_with_metrics(
     content: &str,
     width: u16,
-    token_usage: Option<rustcode::controller::TokenUsage>,
+    token_usage: Option<terminal_agent::controller::TokenUsage>,
     response_time_ms: Option<u64>,
     thought_time_ms: Option<u64>,
     thought_tokens: Option<u32>,
@@ -1458,7 +1230,6 @@ pub(super) fn render_committed_assistant_text_with_metrics(
             response_time_ms,
             thought_time_ms,
             thought_tokens,
-            reasoning_summary: false,
             is_generating: false,
             viewport_width: width,
             show_picker: false,
@@ -1472,93 +1243,7 @@ pub(super) fn render_committed_assistant_text_with_metrics(
 mod projection_tests {
     use super::*;
     use crate::ui::render_snapshot::set_current_response;
-    use rustcode::controller::ChatMessage;
-
-    // Session 01a16b37: every step of a long turn opened with its own
-    // reasoning header. At low verbosity only the turn's first one shows.
-    #[test]
-    fn low_verbosity_shows_only_a_turns_first_thought() {
-        let mut state = RenderState::new();
-        state.history.push(ChatMessage::new("user", "add towers"));
-        state.history.push(ChatMessage::new(
-            "assistant",
-            "<think>Planning towers</think>\n\nReading the rules.",
-        ));
-        state.history.push(ChatMessage::new(
-            "assistant",
-            "<think>Checking projectiles</think>\n\nRunning the tests now.",
-        ));
-        state.history.push(ChatMessage::new("user", "next"));
-        state.history.push(ChatMessage::new(
-            "assistant",
-            "<think>New turn thought</think>\n\nDone.",
-        ));
-        let text = |state: &RenderState, index: usize| {
-            render_committed_history_block_snapshot(&render_snapshot(state), index, 80)
-                .iter()
-                .map(|line| line.to_string())
-                .collect::<Vec<_>>()
-                .join("\n")
-        };
-
-        state.verbosity = rustcode::controller::Verbosity::Low;
-        assert!(text(&state, 1).contains("Thought"));
-        let later = text(&state, 2);
-        assert!(!later.contains("Thought"), "{later}");
-        assert!(later.contains("Running the tests now."), "{later}");
-        assert!(text(&state, 4).contains("Thought"));
-
-        state.verbosity = rustcode::controller::Verbosity::High;
-        assert!(text(&state, 2).contains("Thought"));
-    }
-
-    #[test]
-    fn low_verbosity_shows_the_first_sentence_before_a_tool_call() {
-        let mut state = RenderState::new();
-        state.history.push(ChatMessage::new("user", "add towers"));
-        let mut step = ChatMessage::new(
-            "assistant",
-            "<think>Planning towers</think>\n\nI've read the rules. Next I'll edit the picker\nand then the panel.",
-        );
-        step.tool_calls = vec![rustcode::controller::ToolCallRef {
-            id: "call_1".to_string(),
-            name: "view_file".to_string(),
-            arguments: "{}".to_string(),
-        }];
-        state.history.push(step);
-        state.history.push(ChatMessage::new(
-            "assistant",
-            "Done. The picker now shows costs.\n\nRun the tests to check.",
-        ));
-        let text = |state: &RenderState, index: usize| {
-            render_committed_history_block_snapshot(&render_snapshot(state), index, 80)
-                .iter()
-                .map(|line| line.to_string())
-                .collect::<Vec<_>>()
-                .join("\n")
-        };
-
-        state.verbosity = rustcode::controller::Verbosity::Low;
-        let step = text(&state, 1);
-        assert!(step.contains("Thought"), "{step}");
-        assert!(step.contains("read the rules."), "{step}");
-        assert!(!step.contains("Next I'll edit"), "{step}");
-        let reply = text(&state, 2);
-        assert!(reply.contains("Run the tests to check."), "{reply}");
-
-        state.verbosity = rustcode::controller::Verbosity::High;
-        assert!(text(&state, 1).contains("and then the panel."));
-    }
-
-    #[test]
-    fn first_sentence_stops_at_the_end_of_a_sentence() {
-        assert_eq!(
-            first_sentence("\n  Read v1.2 now. Then edit."),
-            Some("Read v1.2 now.")
-        );
-        assert_eq!(first_sentence("Checking it\nmore"), Some("Checking it"));
-        assert_eq!(first_sentence(" \n "), None);
-    }
+    use terminal_agent::controller::ChatMessage;
 
     fn streaming_state() -> RenderState {
         let mut state = RenderState::new();
@@ -1594,7 +1279,7 @@ mod projection_tests {
 
     #[test]
     fn scrolling_can_inspect_the_middle_of_a_long_live_response() {
-        let _guard = crate::ui::tests::lock_theme_test();
+        let _guard = crate::ui::tests::THEME_TEST_LOCK.lock().unwrap();
         let state = streaming_state();
         let mut transcript = TranscriptState::default();
         let bottom = visible_text(&state, &mut transcript, 40, 8).join("\n");
@@ -1623,7 +1308,7 @@ mod projection_tests {
 
     #[test]
     fn live_growth_holds_manual_reading_rows_and_jump_resumes_following() {
-        let _guard = crate::ui::tests::lock_theme_test();
+        let _guard = crate::ui::tests::THEME_TEST_LOCK.lock().unwrap();
         let mut state = streaming_state();
         let mut transcript = TranscriptState::default();
         let _ = visible_text(&state, &mut transcript, 40, 8);
@@ -1651,7 +1336,7 @@ mod projection_tests {
 
     #[test]
     fn live_reading_survives_completion_cancellation_and_height_resize() {
-        let _guard = crate::ui::tests::lock_theme_test();
+        let _guard = crate::ui::tests::THEME_TEST_LOCK.lock().unwrap();
         for cancelled in [false, true] {
             let mut state = streaming_state();
             let mut transcript = TranscriptState::default();
@@ -1684,9 +1369,9 @@ mod projection_tests {
 
     #[test]
     fn tool_output_announces_unseen_activity_without_timer_only_updates() {
-        let _guard = crate::ui::tests::lock_theme_test();
+        let _guard = crate::ui::tests::THEME_TEST_LOCK.lock().unwrap();
         let mut state = streaming_state();
-        let mut call = rustcode::controller::LiveToolCall::new(
+        let mut call = terminal_agent::controller::LiveToolCall::new(
             "call-1",
             None,
             "run_command",
@@ -1704,7 +1389,7 @@ mod projection_tests {
         assert!(!transcript.unseen_activity());
         std::sync::Arc::make_mut(&mut state.live_tool_calls)[0]
             .output
-            .push_back(rustcode::controller::LiveToolOutputChunk {
+            .push_back(terminal_agent::controller::LiveToolOutputChunk {
                 stderr: false,
                 text: "new output".to_owned(),
             });
@@ -1716,8 +1401,92 @@ mod projection_tests {
     }
 
     #[test]
+    fn growing_foreground_output_stays_reachable_with_a_bounded_preview() {
+        let _guard = crate::ui::tests::THEME_TEST_LOCK.lock().unwrap();
+        for width in [24, 80] {
+            let mut state = RenderState::new();
+            state.verbosity = terminal_agent::controller::Verbosity::Low;
+            state.status = AppStatus::Streaming;
+            state
+                .history
+                .push(ChatMessage::new("assistant", streamed_rows(0..30)));
+            let mut call = terminal_agent::controller::LiveToolCall::new(
+                "foreground-1",
+                None,
+                "run_command",
+                "Bash",
+                "echo rows",
+            );
+            call.execution_started = true;
+            call.output
+                .push_back(terminal_agent::controller::LiveToolOutputChunk {
+                    stderr: false,
+                    text: "command row 00 界\ncommand row 01 界".to_owned(),
+                });
+            std::sync::Arc::make_mut(&mut state.live_tool_calls).push(call);
+            let mut transcript = TranscriptState::default();
+            let initial = visible_text(&state, &mut transcript, width, 8).join("\n");
+            assert!(
+                initial.contains("command row 01 界"),
+                "width={width}: {initial}"
+            );
+
+            transcript.scroll_up(12);
+            let reading = visible_text(&state, &mut transcript, width, 8);
+            assert!(reading.join("\n").contains("live row"), "{reading:?}");
+            assert!(!transcript.is_following());
+            std::sync::Arc::make_mut(&mut state.live_tool_calls)[0]
+                .output
+                .push_back(terminal_agent::controller::LiveToolOutputChunk {
+                    stderr: false,
+                    text: (2..10)
+                        .map(|row| format!("command row {row:02} 界"))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                });
+            assert_eq!(
+                visible_text(&state, &mut transcript, width, 8),
+                reading,
+                "foreground body growth must preserve history reading at width={width}"
+            );
+            assert!(transcript.unseen_activity());
+
+            transcript.scroll_down(transcript.scroll_rows().saturating_sub(1));
+            let near_live = visible_text(&state, &mut transcript, width, 8).join("\n");
+            assert!(
+                near_live.contains("command row 08 界"),
+                "width={width}: {near_live}"
+            );
+            assert!(!transcript.is_following());
+            transcript.jump_to_latest();
+            let latest = visible_text(&state, &mut transcript, width, 8);
+            let latest_text = latest.join("\n");
+            assert!(
+                latest_text.contains("command row 09 界"),
+                "width={width}: {latest_text}"
+            );
+            assert!(latest_text.contains("… +6 lines"), "{latest_text}");
+            assert_eq!(
+                latest
+                    .iter()
+                    .filter(|row| row.contains("command row"))
+                    .count(),
+                4,
+                "the five-row body keeps two head rows, the omission marker, and two tail rows"
+            );
+            assert!(!latest_text.contains("command row 02"), "{latest_text}");
+            assert!(
+                latest.iter().all(|row| row.width() <= usize::from(width)),
+                "{latest:?}"
+            );
+            assert!(transcript.is_following());
+            assert!(!transcript.unseen_activity());
+        }
+    }
+
+    #[test]
     fn width_resize_rewraps_unicode_live_rows_and_preserves_subsequent_reading() {
-        let _guard = crate::ui::tests::lock_theme_test();
+        let _guard = crate::ui::tests::THEME_TEST_LOCK.lock().unwrap();
         let mut state = streaming_state();
         let mut transcript = TranscriptState::default();
         let _ = visible_text(&state, &mut transcript, 40, 8);
@@ -1737,9 +1506,9 @@ mod projection_tests {
 
     #[test]
     fn visible_slice_matches_full_projection_across_blocks_welcome_and_live_tail() {
-        // Both projections are rendered with the ambient theme, so a test that
-        // changes `ACTIVE_THEME` mid-run would make the two renders disagree.
-        let _theme_guard = crate::ui::tests::lock_theme_test();
+        let _theme_guard = crate::ui::tests::THEME_TEST_LOCK
+            .lock()
+            .expect("theme test lock");
         let mut state = RenderState::new();
         state
             .history
@@ -1807,9 +1576,10 @@ mod completion_tests {
 
     #[test]
     fn completion_metadata_is_persisted_and_renders_after_prose() {
-        let _guard = crate::ui::tests::lock_theme_test();
+        let _guard = crate::ui::tests::THEME_TEST_LOCK.lock().unwrap();
         let mut state = RenderState::new();
-        let mut message = rustcode::controller::ChatMessage::new("assistant", "Task finished.");
+        let mut message =
+            terminal_agent::controller::ChatMessage::new("assistant", "Task finished.");
         message.completed_at = Some("2000-09-06T14:32:00+02:00".to_string());
         message.response_time_ms = Some(125_999);
         let json = serde_json::to_string(&message).unwrap();
@@ -1830,7 +1600,10 @@ mod completion_tests {
         assert!(lines.last().unwrap().spans.is_empty());
         state
             .history
-            .push(rustcode::controller::ChatMessage::new("user", "Next task"));
+            .push(terminal_agent::controller::ChatMessage::new(
+                "user",
+                "Next task",
+            ));
         let next = render_committed_history_block_snapshot(&render_snapshot(&state), 1, 100);
         assert!(
             next[0]
@@ -1856,8 +1629,8 @@ mod completion_tests {
 
     #[test]
     fn completion_omits_unknown_times_and_wraps_short_durations() {
-        let _guard = crate::ui::tests::lock_theme_test();
-        let mut message = rustcode::controller::ChatMessage::new("assistant", "Done");
+        let _guard = crate::ui::tests::THEME_TEST_LOCK.lock().unwrap();
+        let mut message = terminal_agent::controller::ChatMessage::new("assistant", "Done");
         message.response_time_ms = Some(250);
         assert!(render_turn_completion(&message, 100).is_empty());
         message.completed_at = Some("invalid".to_string());
@@ -1884,27 +1657,4 @@ mod completion_tests {
             );
         }
     }
-}
-
-#[cfg(test)]
-#[test]
-fn visible_live_calls_borrow_output_instead_of_copying_it() {
-    let mut state = RenderState::new();
-    let mut call =
-        rustcode::controller::LiveToolCall::new("test", None, "run_command", "Bash", "cargo test");
-    call.execution_started = true;
-    call.output
-        .push_back(rustcode::controller::LiveToolOutputChunk {
-            stderr: false,
-            text: "large output".repeat(1024),
-        });
-    state.live_tool_calls = Arc::new(vec![call]);
-    let snapshot = render_snapshot(&state);
-    let visible = visible_live_tool_calls(&snapshot);
-    assert_eq!(visible.len(), 1);
-    assert_eq!(
-        visible[0].output[0].text.as_ptr(),
-        state.live_tool_calls[0].output[0].text.as_ptr(),
-        "frame projection must borrow live output storage"
-    );
 }
