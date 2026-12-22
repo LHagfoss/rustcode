@@ -568,8 +568,16 @@ function asField(view: EditorView): ComposerFieldElement {
       value: (options?: FocusOptions) => {
         if (focusing) return nativeFocus(options);
         focusing = true;
-        view.focus();
-        focusing = false;
+        try {
+          const selection = dom.ownerDocument.getSelection();
+          if (!view.state.doc.length && selection?.isCollapsed && selection.anchorNode === dom) {
+            const { node, offset } = view.domAtPos(0);
+            selection.collapse(node, offset);
+          }
+          view.focus();
+        } finally {
+          focusing = false;
+        }
       },
     },
   }) as ComposerFieldElement;
