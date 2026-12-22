@@ -252,6 +252,7 @@ public final class RemoteStore {
 
     /// Forgets the host: closes the connection and removes the token and all cached host data.
     public func unpair() async {
+        cancelProbe()
         connectionTask?.cancel()
         attachTask?.cancel()
         await client.disconnect()
@@ -281,6 +282,7 @@ public final class RemoteStore {
         case .unpaired, .unauthorized, .suspended: return
         default: break
         }
+        cancelProbe()
         connectionTask?.cancel()
         attachTask?.cancel()
         receipts.connectionLost()
@@ -473,6 +475,7 @@ public final class RemoteStore {
 
     public func select(_ sessionID: String?) {
         guard sessionID != selectedSessionID else { return }
+        cancelProbe()
         attachTask?.cancel()
         if let previous = attached?.session {
             let client = client
@@ -809,6 +812,7 @@ public final class RemoteStore {
     }
 
     private func resetHostState() {
+        cancelProbe()
         hostGeneration &+= 1
         isCreatingSession = false
         creationAttempt &+= 1
@@ -841,7 +845,98 @@ public final class RemoteStore {
         receiptTask?.cancel()
     }
 
+    @ObservationIgnored private(set) var probe: Task<Void, Never>?
+    @ObservationIgnored private var preference: Bool?
+    @ObservationIgnored private var nextProbe = ContinuousClock.now
+
+    func cancelProbe() {
+        probe?.cancel()
+        probe = nil
+        preference = nil
+    }
+
+    func networkPathChanged(prefersLAN: Bool) {
+        guard connection == .connected, let source = client as? LiveRemoteClient,
+              let stored = credential, preference != prefersLAN else { return }
+        cancelProbe()
+        guard ContinuousClock.now >= nextProbe else { return }
+        preference = prefersLAN
+        probe = Task { [weak self] in
+            defer {
+                if !Task.isCancelled {
+                    self?.probe = nil
+                    self?.preference = nil
+                }
+            }
+            guard let active = await source.activeAddress, !Task.isCancelled else { return }
+            func preferred(_ address: HostAddress) -> Bool {
+                switch address.network {
+                case .privateLAN, .localName, .linkLocal: prefersLAN
+                case .overlay, .other: !prefersLAN
+                case .loopback: false
+                }
+            }
+            let routes = [stored.host.address] + (stored.alternates ?? [])
+            guard !preferred(active), let address = routes.first(where: { preferred($0) }) else { return }
+            self?.nextProbe = .now + .seconds(10)
+            let candidate = await source.alternateClient()
+            var grant = stored
+            grant.host.address = address
+            grant.alternates = []
+            do {
+                try await withTaskCancellationHandler {
+                    try Task.checkCancellation()
+                    let identity = try await candidate.connect(using: grant)
+                    guard let self, identity.instanceID == self.currentInstanceID else { throw CancellationError() }
+                    let lists = try await candidate.subscribeSessions()
+                    let snapshot = self.attached
+                    var attachment: SessionAttachment?
+                    if let snapshot {
+                        guard let cursor = await source.cursor(for: snapshot.session, sequence: snapshot.sequence)
+                        else { throw CancellationError() }
+                        attachment = try await candidate.resume(snapshot.session, cursor: cursor)
+                    }
+                    let capabilities = await candidate.hostCapabilities()
+                    guard await candidate.activeAddress == address, await source.activeAddress == active,
+                          !Task.isCancelled, self.connection == .connected,
+                          self.attached?.session == snapshot?.session,
+                          self.selectedSessionID == snapshot?.session.sessionID else { throw CancellationError() }
+                    if case .snapshot(let replacement) = attachment?.start {
+                        guard replacement.session == snapshot?.session,
+                              replacement.sequence >= (self.attached?.sequence ?? 0) else { throw CancellationError() }
+                    }
+                    grant.alternates = routes.filter { $0 != address }
+                    self.connectionTask?.cancel()
+                    self.attachTask?.cancel()
+                    self.client = candidate
+                    self.credential = grant
+                    self.host = grant.host
+                    self.hostCapabilities = capabilities
+                    try? self.credentials.save(grant)
+                    self.nextProbe = .now + .seconds(30)
+                    let ready = PreparedRoute(identity: identity, lists: lists, session: snapshot?.session, attachment: attachment)
+                    self.connectionTask = Task { [grant] in
+                        await self.runConnection(grant, client: candidate, prepared: ready)
+                    }
+                } onCancel: {
+                    Task { await candidate.disconnect() }
+                }
+                await source.disconnect()
+            } catch {
+                await candidate.disconnect()
+            }
+        }
+    }
+
+    private struct PreparedRoute {
+        let identity: ConnectionIdentity
+        let lists: AsyncThrowingStream<[SessionSummary], any Error>
+        let session: SessionRef?
+        let attachment: SessionAttachment?
+    }
+
     private func startConnection() {
+        cancelProbe()
         guard let credential else { return }
         connectionTask?.cancel()
         attachTask?.cancel()
@@ -852,12 +947,17 @@ public final class RemoteStore {
         }
     }
 
-    private func runConnection(_ credential: StoredCredential, client: any RemoteClient) async {
+    private func runConnection(_ credential: StoredCredential, client: any RemoteClient, prepared: PreparedRoute? = nil) async {
+        var route = prepared
         var credential = credential
         var reconnect = ReconnectState(policy: backoff)
         while !Task.isCancelled {
             do {
-                let identity = try await client.connect(using: credential)
+                let ready = route
+                route = nil
+                let identity: ConnectionIdentity
+                if let ready { identity = ready.identity }
+                else { identity = try await client.connect(using: credential) }
                 try Task.checkCancellation()
                 currentInstanceID = identity.instanceID
                 adoptIdentity(identity, for: credential)
@@ -869,7 +969,9 @@ public final class RemoteStore {
                         self?.settle(receipt)
                     }
                 }
-                let lists = try await client.subscribeSessions()
+                let lists: AsyncThrowingStream<[SessionSummary], any Error>
+                if let ready { lists = ready.lists }
+                else { lists = try await client.subscribeSessions() }
                 try Task.checkCancellation()
                 hostCapabilities = await client.hostCapabilities()
                 try Task.checkCancellation()
@@ -882,13 +984,14 @@ public final class RemoteStore {
                     applySessionList(list)
                     if isFirst {
                         isFirst = false
-                        resyncAfterConnect()
+                        resyncAfterConnect(ready?.session == attached?.session ? ready?.attachment : nil)
                     }
                 }
                 try Task.checkCancellation()
                 throw RemoteError.connectionClosed
             } catch {
                 if Task.isCancelled || error is CancellationError { return }
+                cancelProbe()
                 attachTask?.cancel()
                 receipts.connectionLost()
 
@@ -997,28 +1100,29 @@ public final class RemoteStore {
         }
     }
 
-    private func resyncAfterConnect() {
+    private func resyncAfterConnect(_ prepared: SessionAttachment?) {
         // Data the app could not read would only fail the same way again: wait for Try Again.
         let waitsForRetry = attachFailure?.category == .invalidData && attachFailure?.sessionID == selectedSessionID
         if let selectedSessionID, !waitsForRetry {
             attachFailure = nil
             // The protocol marks the beginning of replay, but not its end. A fresh
             // bounded snapshot gives feedback a live baseline after reconnecting.
-            startAttachment(selectedSessionID, freshSnapshot: true)
+            startAttachment(selectedSessionID, freshSnapshot: true, prepared: prepared)
         }
         for (id, _) in pendingMutations {
             Task { await checkStatus(of: id) }
         }
     }
 
-    private func startAttachment(_ sessionID: String, freshSnapshot: Bool = false) {
+    private func startAttachment(_ sessionID: String, freshSnapshot: Bool = false, prepared: SessionAttachment? = nil) {
         attachTask?.cancel()
         attachTask = Task { [weak self] in
-            await self?.runAttachment(sessionID, freshSnapshot: freshSnapshot)
+            await self?.runAttachment(sessionID, freshSnapshot: freshSnapshot, prepared: prepared)
         }
     }
 
-    private func runAttachment(_ sessionID: String, freshSnapshot: Bool) async {
+    private func runAttachment(_ sessionID: String, freshSnapshot: Bool, prepared: SessionAttachment?) async {
+        var first = prepared
         var wantsSnapshot = freshSnapshot
         var resyncs = 0
         attachAttempt += 1
@@ -1042,7 +1146,13 @@ public final class RemoteStore {
             let canResume = !wantsSnapshot && attached?.session == ref && snapshotInstanceID == currentInstanceID
             let resumeAfter = canResume ? attached?.sequence : nil
             do {
-                let attachment = try await client.attach(ref, resumeAfter: resumeAfter)
+                let attachment: SessionAttachment
+                if let firstAttachment = first {
+                    attachment = firstAttachment
+                    first = nil
+                } else {
+                    attachment = try await client.attach(ref, resumeAfter: resumeAfter)
+                }
                 guard !Task.isCancelled, selectedSessionID == sessionID else { return }
                 switch attachment.start {
                 case .snapshot(let snapshot):
