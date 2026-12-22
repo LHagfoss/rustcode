@@ -1,11 +1,12 @@
-use rustcode::controller::{
+use std::sync::Arc;
+use terminal_agent::controller::{
     AppStatus, ChatMessage, History, LiveToolCall, McpEditState, MonthlyUsage, PendingQuestion,
     RenderState, StreamTracker, SubAgentStatus, SubAgentView, TokenUsage, ToolConfirmation,
     Verbosity,
 };
-use std::sync::Arc;
 
 /// Immutable data captured for one UI render attempt.
+#[allow(dead_code)]
 pub(crate) struct RenderSnapshot {
     revision: u64,
     input_buffer: String,
@@ -18,10 +19,11 @@ pub(crate) struct RenderSnapshot {
     current_response: Arc<String>,
     recap_loading: bool,
     current_token_usage: Option<TokenUsage>,
-    last_compaction: Option<rustcode::controller::CompactionStats>,
     current_turn_token_usage: Option<TokenUsage>,
     current_round_token_usage: Option<TokenUsage>,
+    current_round_estimated_input_tokens: u32,
     current_round_estimated_output_tokens: u32,
+    current_provider_request_prompt_estimate: u32,
     current_turn_token_usage_is_estimated: bool,
     token_usage_in_flight: bool,
     provider_request_in_flight: bool,
@@ -29,18 +31,17 @@ pub(crate) struct RenderSnapshot {
     current_thought_time_ms: u64,
     current_thought_tokens: u32,
     current_thought_started_at: Option<std::time::Instant>,
-    provider_rate_limits: Option<rustcode::controller::ProviderRateLimits>,
+    model_quota_remaining: Option<f32>,
+    provider_rate_limits: Option<terminal_agent::controller::ProviderRateLimits>,
     pending_queue: Vec<String>,
     pending_steers: Vec<String>,
-    #[cfg(test)]
-    draft_submit_mode: rustcode::controller::DraftSubmitMode,
-    #[cfg(test)]
+    draft_submit_mode: terminal_agent::controller::DraftSubmitMode,
     steering_interruptible: bool,
+    steering_escape_will_interrupt: bool,
     status: AppStatus,
     active_suggestion_index: Option<usize>,
     dismissed_completion: Option<String>,
-    theme_names: Vec<String>,
-    config: rustcode::controller::AppConfig,
+    config: terminal_agent::controller::AppConfig,
     model_name: String,
     api_base_url: String,
     active_session_id: String,
@@ -57,9 +58,8 @@ pub(crate) struct RenderSnapshot {
     pending_question_chain_position: usize,
     pending_question_chain_answered: usize,
     running_tools: Vec<String>,
-    background_tasks: Vec<rustcode::controller::TaskDisplay>,
-    pending_background_results: Vec<rustcode::controller::BackgroundResultDisplay>,
-    #[cfg(test)]
+    background_tasks: Vec<terminal_agent::controller::TaskDisplay>,
+    pending_background_results: Vec<terminal_agent::controller::BackgroundResultDisplay>,
     waiting_for_background_terminal: bool,
     live_tool_calls: Arc<Vec<LiveToolCall>>,
     stream_tracker: Option<StreamTracker>,
@@ -68,15 +68,15 @@ pub(crate) struct RenderSnapshot {
     delegation_active: bool,
     modal_open: bool,
     user_overlay_open: bool,
+    last_copy_text: Option<(String, std::time::Instant)>,
     transient_notice: Option<String>,
     expanded_thoughts: std::collections::HashSet<usize>,
-    expanded_tool_runs: std::collections::HashSet<usize>,
-    agent_mode: rustcode::controller::AgentMode,
+    agent_mode: terminal_agent::controller::AgentMode,
     subagents: Vec<SubAgentSnapshot>,
     selected_subagent_id: Option<u32>,
     active_context_window: u32,
-    active_model_profile: Option<rustcode::controller::ModelProfile>,
-    active_tool_protocol: rustcode::controller::ToolProtocol,
+    active_model_profile: Option<terminal_agent::controller::ModelProfile>,
+    active_tool_protocol: terminal_agent::controller::ToolProtocol,
     command_suggestion: Option<String>,
     selected_subagent: Option<SelectedSubagentSnapshot>,
 }
@@ -118,14 +118,14 @@ struct OverlaySnapshot {
     command_picker_search_cursor: usize,
     show_history_picker: bool,
     history_picker_index: usize,
-    history_picker_sessions: Vec<rustcode::controller::SessionMeta>,
+    history_picker_sessions: Vec<terminal_agent::controller::SessionMeta>,
     history_picker_truncated: bool,
     pending_delete_session_idx: Option<usize>,
     show_subagent_picker: bool,
     subagent_picker_index: usize,
-    settings_picker: Option<rustcode::controller::SettingsPicker>,
-    command_panel: Option<rustcode::controller::CommandPanel>,
-    tasks_panel: Option<rustcode::controller::TasksPanelView>,
+    settings_picker: Option<terminal_agent::controller::SettingsPicker>,
+    command_panel: Option<terminal_agent::controller::CommandPanel>,
+    tasks_panel: Option<terminal_agent::controller::TasksPanelView>,
     show_context_modal: bool,
     show_status_modal: bool,
     show_stats_modal: bool,
@@ -137,8 +137,6 @@ struct OverlaySnapshot {
     show_mcp_config: bool,
     mcp_picker_index: usize,
     mcp_edit_state: Option<McpEditState>,
-    mcp_live_labels: Vec<String>,
-    skills_panel: Option<rustcode::controller::SkillsPanel>,
     modal_scroll_row: u16,
     tool_confirmation_selected: usize,
 }
@@ -179,8 +177,6 @@ impl OverlaySnapshot {
             show_mcp_config: view.show_mcp_config,
             mcp_picker_index: view.mcp_picker_index,
             mcp_edit_state: view.mcp_edit_state.clone(),
-            mcp_live_labels: view.mcp_live_labels.clone(),
-            skills_panel: view.skills_panel.clone(),
             modal_scroll_row: view.modal_scroll_row,
             tool_confirmation_selected: view.tool_confirmation_selected,
         }
@@ -199,7 +195,6 @@ impl RenderSnapshot {
                     history: Arc::clone(&agent.history),
                     status: agent.status,
                     active_turn: agent.active_turn,
-                    #[cfg(test)]
                     parent_id: agent.parent_id,
                 });
 
@@ -215,10 +210,11 @@ impl RenderSnapshot {
             current_response: Arc::clone(&view.current_response),
             recap_loading: view.recap_loading,
             current_token_usage: view.current_token_usage.clone(),
-            last_compaction: view.last_compaction.clone(),
             current_turn_token_usage: view.current_turn_token_usage.clone(),
             current_round_token_usage: view.current_round_token_usage.clone(),
+            current_round_estimated_input_tokens: view.current_round_estimated_input_tokens,
             current_round_estimated_output_tokens: view.current_round_estimated_output_tokens,
+            current_provider_request_prompt_estimate: view.current_provider_request_prompt_estimate,
             current_turn_token_usage_is_estimated: view.current_turn_token_usage_is_estimated,
             token_usage_in_flight: view.token_usage_in_flight,
             provider_request_in_flight: view.provider_request_in_flight,
@@ -226,17 +222,16 @@ impl RenderSnapshot {
             current_thought_time_ms: view.current_thought_time_ms,
             current_thought_tokens: view.current_thought_tokens,
             current_thought_started_at: view.current_thought_started_at,
+            model_quota_remaining: view.model_quota_remaining,
             provider_rate_limits: view.provider_rate_limits.clone(),
             pending_queue: view.pending_queue.clone(),
             pending_steers: view.pending_steers.clone(),
-            #[cfg(test)]
             draft_submit_mode: view.draft_submit_mode,
-            #[cfg(test)]
             steering_interruptible: view.steering_interruptible,
+            steering_escape_will_interrupt: view.steering_escape_will_interrupt,
             status: view.status.clone(),
             active_suggestion_index: view.active_suggestion_index,
             dismissed_completion: view.dismissed_completion.clone(),
-            theme_names: view.theme_names.clone(),
             config: view.config.clone(),
             model_name: view.model_name.clone(),
             api_base_url: view.api_base_url.clone(),
@@ -254,7 +249,6 @@ impl RenderSnapshot {
             running_tools: view.running_tools.clone(),
             background_tasks: view.background_tasks.clone(),
             pending_background_results: view.pending_background_results.clone(),
-            #[cfg(test)]
             waiting_for_background_terminal: view.waiting_for_background_terminal,
             live_tool_calls: Arc::clone(&view.live_tool_calls),
             stream_tracker: view.stream_tracker.clone(),
@@ -263,9 +257,9 @@ impl RenderSnapshot {
             delegation_active: view.delegation_active,
             modal_open: view.modal_open(),
             user_overlay_open: view.user_overlay_open(),
+            last_copy_text: view.last_copy_text.clone(),
             transient_notice: view.transient_notice.clone(),
             expanded_thoughts: view.expanded_thoughts.clone(),
-            expanded_tool_runs: view.expanded_tool_runs.clone(),
             agent_mode: view.agent_mode,
             subagents: view
                 .subagents
@@ -318,10 +312,6 @@ impl RenderSnapshot {
     pub(crate) fn history_display_start(&self) -> usize {
         self.history_display_start
     }
-    /// The reasoning streaming in the main chat is the provider's summary.
-    pub(crate) fn live_reasoning_summary(&self) -> bool {
-        self.selected_subagent.is_none() && self.history.reasoning_summary()
-    }
     pub(crate) fn active_history(&self) -> &[ChatMessage] {
         self.selected_subagent
             .as_ref()
@@ -364,9 +354,6 @@ impl RenderSnapshot {
     pub(crate) fn current_token_usage(&self) -> Option<&TokenUsage> {
         self.current_token_usage.as_ref()
     }
-    pub(crate) fn last_compaction(&self) -> Option<&rustcode::controller::CompactionStats> {
-        self.last_compaction.as_ref()
-    }
     pub(crate) fn current_turn_token_usage(&self) -> Option<&TokenUsage> {
         self.current_turn_token_usage.as_ref()
     }
@@ -397,7 +384,9 @@ impl RenderSnapshot {
     pub(crate) fn current_thought_started_at(&self) -> Option<std::time::Instant> {
         self.current_thought_started_at
     }
-    pub(crate) fn provider_rate_limits(&self) -> Option<&rustcode::controller::ProviderRateLimits> {
+    pub(crate) fn provider_rate_limits(
+        &self,
+    ) -> Option<&terminal_agent::controller::ProviderRateLimits> {
         self.provider_rate_limits.as_ref()
     }
     pub(crate) fn pending_queue(&self) -> &[String] {
@@ -407,7 +396,7 @@ impl RenderSnapshot {
         &self.pending_steers
     }
     #[cfg(test)]
-    pub(crate) fn draft_submit_mode(&self) -> rustcode::controller::DraftSubmitMode {
+    pub(crate) fn draft_submit_mode(&self) -> terminal_agent::controller::DraftSubmitMode {
         self.draft_submit_mode
     }
     #[cfg(test)]
@@ -420,11 +409,10 @@ impl RenderSnapshot {
     pub(crate) fn active_suggestion_index(&self) -> Option<usize> {
         self.active_suggestion_index
     }
-    #[cfg(test)]
     pub(crate) fn dismissed_completion(&self) -> Option<&str> {
         self.dismissed_completion.as_deref()
     }
-    pub(crate) fn config(&self) -> &rustcode::controller::AppConfig {
+    pub(crate) fn config(&self) -> &terminal_agent::controller::AppConfig {
         &self.config
     }
     pub(crate) fn model_name(&self) -> &str {
@@ -445,12 +433,12 @@ impl RenderSnapshot {
     pub(crate) fn running_tools(&self) -> &[String] {
         &self.running_tools
     }
-    pub(crate) fn background_tasks(&self) -> &[rustcode::controller::TaskDisplay] {
+    pub(crate) fn background_tasks(&self) -> &[terminal_agent::controller::TaskDisplay] {
         &self.background_tasks
     }
     pub(crate) fn pending_background_results(
         &self,
-    ) -> &[rustcode::controller::BackgroundResultDisplay] {
+    ) -> &[terminal_agent::controller::BackgroundResultDisplay] {
         &self.pending_background_results
     }
     #[cfg(test)]
@@ -517,7 +505,7 @@ impl RenderSnapshot {
     pub(crate) fn history_picker_index(&self) -> usize {
         self.overlay.history_picker_index
     }
-    pub(crate) fn history_picker_sessions(&self) -> &[rustcode::controller::SessionMeta] {
+    pub(crate) fn history_picker_sessions(&self) -> &[terminal_agent::controller::SessionMeta] {
         &self.overlay.history_picker_sessions
     }
     pub(crate) fn history_picker_truncated(&self) -> bool {
@@ -536,14 +524,14 @@ impl RenderSnapshot {
         self.user_overlay_open
     }
 
-    pub(crate) fn settings_picker(&self) -> Option<rustcode::controller::SettingsPicker> {
+    pub(crate) fn settings_picker(&self) -> Option<terminal_agent::controller::SettingsPicker> {
         self.overlay.settings_picker
     }
 
-    pub(crate) fn tasks_panel(&self) -> Option<&rustcode::controller::TasksPanelView> {
+    pub(crate) fn tasks_panel(&self) -> Option<&terminal_agent::controller::TasksPanelView> {
         self.overlay.tasks_panel.as_ref()
     }
-    pub(crate) fn command_panel(&self) -> Option<&rustcode::controller::CommandPanel> {
+    pub(crate) fn command_panel(&self) -> Option<&terminal_agent::controller::CommandPanel> {
         self.overlay.command_panel.as_ref()
     }
 
@@ -580,13 +568,6 @@ impl RenderSnapshot {
     pub(crate) fn mcp_edit_state(&self) -> Option<&McpEditState> {
         self.overlay.mcp_edit_state.as_ref()
     }
-    /// Live connection label of the MCP server at `index` in the config.
-    pub(crate) fn mcp_live_label(&self, index: usize) -> Option<&str> {
-        self.overlay.mcp_live_labels.get(index).map(String::as_str)
-    }
-    pub(crate) fn skills_panel(&self) -> Option<&rustcode::controller::SkillsPanel> {
-        self.overlay.skills_panel.as_ref()
-    }
     pub(crate) fn generation_start_time(&self) -> Option<std::time::Instant> {
         self.generation_start_time
     }
@@ -622,17 +603,7 @@ impl RenderSnapshot {
     pub(crate) fn expanded_thoughts(&self) -> &std::collections::HashSet<usize> {
         &self.expanded_thoughts
     }
-    /// Whether the tool body at `index` renders open. The stored set records
-    /// flips from the verbosity's default, which is open only for a file
-    /// edit at `edits` verbosity.
-    /// Whether the folded run of tool calls starting at `first` is open.
-    pub(crate) fn tool_run_open(&self, first: usize) -> bool {
-        self.expanded_tool_runs.contains(&first)
-    }
-    pub(crate) fn tool_body_expanded(&self, index: usize, is_edit: bool) -> bool {
-        self.expanded_thoughts.contains(&index) != (is_edit && self.verbosity.edits_open())
-    }
-    pub(crate) fn agent_mode(&self) -> rustcode::controller::AgentMode {
+    pub(crate) fn agent_mode(&self) -> terminal_agent::controller::AgentMode {
         self.agent_mode
     }
     pub(crate) fn subagents(&self) -> &[SubAgentSnapshot] {
@@ -644,23 +615,18 @@ impl RenderSnapshot {
     pub(crate) fn active_context_window(&self) -> u32 {
         self.active_context_window
     }
-    pub(crate) fn active_model_profile(&self) -> Option<&rustcode::controller::ModelProfile> {
+    pub(crate) fn active_model_profile(&self) -> Option<&terminal_agent::controller::ModelProfile> {
         self.active_model_profile.as_ref()
     }
-    pub(crate) fn active_tool_protocol(&self) -> rustcode::controller::ToolProtocol {
+    pub(crate) fn active_tool_protocol(&self) -> terminal_agent::controller::ToolProtocol {
         self.active_tool_protocol
     }
-    /// The completion popup for this frame, resolved by the engine's rules.
-    pub(crate) fn completion_popup(&self) -> rustcode::controller::CompletionPopup {
-        rustcode::controller::completion_popup(
-            &self.input_buffer,
-            self.cursor_position,
-            self.dismissed_completion.as_deref(),
-            &rustcode::controller::ArgumentSources {
-                models: &self.config.models,
-                themes: &self.theme_names,
-            },
-        )
+    pub(crate) fn completion_identity(&self) -> Option<String> {
+        if let Some(command) = terminal_agent::controller::command_token(&self.input_buffer) {
+            return Some(format!("command:{command}"));
+        }
+        rustcode_core::input::get_at_word_query(&self.input_buffer, self.cursor_position)
+            .map(|(start, query)| format!("file:{start}:{query}"))
     }
     pub(crate) fn get_command_suggestion(&self) -> Option<&str> {
         self.command_suggestion.as_deref()
@@ -699,7 +665,7 @@ impl SubAgentSnapshot {
         let history_tokens = agent
             .history
             .iter()
-            .map(rustcode::controller::estimate_message_tokens)
+            .map(terminal_agent::controller::estimate_message_tokens)
             .sum();
         Self {
             id: agent.id,
@@ -726,6 +692,7 @@ impl SubAgentSnapshot {
 }
 
 /// The selected child context rendered in place of the root conversation.
+#[allow(dead_code)]
 pub(crate) struct SelectedSubagentSnapshot {
     #[cfg(test)]
     id: u32,
@@ -733,7 +700,6 @@ pub(crate) struct SelectedSubagentSnapshot {
     history: Arc<Vec<ChatMessage>>,
     status: SubAgentStatus,
     active_turn: bool,
-    #[cfg(test)]
     parent_id: Option<u32>,
 }
 
@@ -763,10 +729,10 @@ impl SelectedSubagentSnapshot {
 #[cfg(test)]
 mod tests {
     use super::{render_snapshot, set_current_response};
-    use rustcode::controller::{
+    use std::sync::Arc;
+    use terminal_agent::controller::{
         AppStatus, ChatMessage, RenderState, SubAgentStatus, SubAgentView, TaskDisplay,
     };
-    use std::sync::Arc;
 
     #[test]
     fn tool_candidates_are_lazy_reused_and_isolated_to_displayed_revision() {
@@ -882,28 +848,31 @@ mod tests {
         state.status = AppStatus::Streaming;
         state.steering_interruptible = true;
         state.pending_steers = vec!["first steer".to_owned(), "second steer".to_owned()];
-        state.draft_submit_mode = rustcode::controller::DraftSubmitMode::Queue;
+        state.draft_submit_mode = terminal_agent::controller::DraftSubmitMode::Queue;
         state.dismissed_completion = Some("command:/help".to_owned());
         state.running_tools = vec!["run_command".to_owned()];
-        Arc::make_mut(&mut state.live_tool_calls).push(rustcode::controller::LiveToolCall::new(
-            "live",
-            None,
-            "run_command",
-            "Ran",
-            "cargo test",
-        ));
+        Arc::make_mut(&mut state.live_tool_calls).push(
+            terminal_agent::controller::LiveToolCall::new(
+                "live",
+                None,
+                "run_command",
+                "Ran",
+                "cargo test",
+            ),
+        );
         state.current_thought_time_ms = 42;
         state.current_thought_tokens = 7;
-        state.pending_tool_confirmation = Some(vec![rustcode::controller::ToolConfirmation {
-            request_id: None,
-            tool_name: "run_command".to_owned(),
-            path: "cargo test".to_owned(),
-            content_preview: String::new(),
-            content_bytes: 0,
-            rememberable_prefix: None,
-            forbidden_prefix: None,
-        }]);
-        state.pending_question = Some(rustcode::controller::PendingQuestion::new(
+        state.pending_tool_confirmation =
+            Some(vec![terminal_agent::controller::ToolConfirmation {
+                request_id: None,
+                tool_name: "run_command".to_owned(),
+                path: "cargo test".to_owned(),
+                content_preview: String::new(),
+                content_bytes: 0,
+                rememberable_prefix: None,
+                forbidden_prefix: None,
+            }]);
+        state.pending_question = Some(terminal_agent::controller::PendingQuestion::new(
             "Proceed?".to_owned(),
             vec!["yes".to_owned()],
             false,
@@ -915,11 +884,8 @@ mod tests {
         assert_eq!(snapshot.pending_steers(), ["first steer", "second steer"]);
         assert_eq!(
             snapshot.draft_submit_mode(),
-            rustcode::controller::DraftSubmitMode::Queue
+            terminal_agent::controller::DraftSubmitMode::Queue
         );
-        // The snapshot projects the view's resolved turn flags; the engine
-        // decides them (`controller::render_state`), see
-        // `pending_confirmation_blocks_steering`.
         assert!(snapshot.steering_interruptible());
         assert_eq!(snapshot.dismissed_completion(), Some("command:/help"));
         assert_eq!(snapshot.running_tools(), ["run_command"]);
@@ -976,13 +942,15 @@ mod tests {
             None,
         ));
         state.selected_subagent_id = Some(7);
-        Arc::make_mut(&mut state.live_tool_calls).push(rustcode::controller::LiveToolCall::new(
-            "live",
-            None,
-            "run_command",
-            "Ran",
-            "cargo test",
-        ));
+        Arc::make_mut(&mut state.live_tool_calls).push(
+            terminal_agent::controller::LiveToolCall::new(
+                "live",
+                None,
+                "run_command",
+                "Ran",
+                "cargo test",
+            ),
+        );
 
         let snapshot = render_snapshot(&state);
         let selected = snapshot.selected_subagent().expect("selected subagent");
@@ -1004,7 +972,7 @@ mod tests {
 
         Arc::make_mut(&mut state.live_tool_calls)[0]
             .output
-            .push_back(rustcode::controller::LiveToolOutputChunk {
+            .push_back(terminal_agent::controller::LiveToolOutputChunk {
                 stderr: false,
                 text: "new output".into(),
             });
@@ -1051,12 +1019,6 @@ mod tests {
         assert_eq!(selected.history()[1].content, "selected result");
     }
 
-    // Whether an overlay's payload is captured at all is the engine's call,
-    // not the bridge's: `controller::render_state` only clones the session
-    // list, the usage history, and the MCP buffer while their overlay is
-    // open, so a frame never pays for a modal nobody is looking at. See
-    // `controller::tests::render_state_tests::overlay_payloads_are_captured_only_while_their_overlay_is_open`.
-
     #[test]
     fn render_snapshot_captures_active_overlay_payloads() {
         let mut state = RenderState::new();
@@ -1064,14 +1026,14 @@ mod tests {
         state.show_mcp_config = true;
         state
             .history_picker_sessions
-            .push(rustcode::controller::SessionMeta {
+            .push(terminal_agent::controller::SessionMeta {
                 path: std::path::PathBuf::from("session.json"),
                 title: "A session title".to_owned(),
                 message_count: 3,
                 when: "now".to_owned(),
                 workspace_cwd: None,
             });
-        state.mcp_edit_state = Some(rustcode::controller::McpEditState {
+        state.mcp_edit_state = Some(terminal_agent::controller::McpEditState {
             is_add: true,
             edit_index: None,
             name_input: "server".to_owned(),

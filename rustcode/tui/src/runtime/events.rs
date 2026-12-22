@@ -1,6 +1,6 @@
 use crate::ui::TuiEvent;
-use rustcode::app::events::Overlay;
-use rustcode::app::{ApprovalDecision, QuestionAnswer, SessionAction, UpdateDecision};
+use terminal_agent::app::events::Overlay;
+use terminal_agent::app::{ApprovalDecision, QuestionAnswer, SessionAction, UpdateDecision};
 use tokio::sync::mpsc;
 
 #[cfg(test)]
@@ -19,8 +19,6 @@ impl AppRuntime {
             }
             AppEvent::SubmitPrompt(prompt) => {
                 let mut state = self.app_state.lock().await;
-                // Mirrors the test-only `replace_input`: set the draft and
-                // invalidate, without depending on engine test helpers.
                 state.input_buffer = prompt;
                 state.cursor_position = state.input_buffer.len();
                 state.history_index = None;
@@ -29,7 +27,8 @@ impl AppRuntime {
                 Ok(AppRunControl::Continue)
             }
             AppEvent::CancelActiveTurn => {
-                rustcode::app::handle_escape(&self.app_state, &mut self.current_cancel_token).await;
+                terminal_agent::app::handle_escape(&self.app_state, &mut self.current_cancel_token)
+                    .await;
                 self.app_state.lock().await.request_redraw();
                 Ok(AppRunControl::Continue)
             }
@@ -41,8 +40,14 @@ impl AppRuntime {
                     &state,
                 )))
             }
+            AppEvent::CloseOverlay => {
+                let mut state = self.app_state.lock().await;
+                state.overlays().close_all();
+                state.request_redraw();
+                Ok(AppRunControl::Continue)
+            }
             AppEvent::ApprovalDecision(decision) => {
-                super::decisions::apply_terminal_approval(
+                terminal_agent::controller::apply_approval_decision(
                     &self.app_state,
                     &mut self.current_cancel_token,
                     decision,
@@ -51,7 +56,7 @@ impl AppRuntime {
                 Ok(AppRunControl::Continue)
             }
             AppEvent::AnswerQuestion(answer) => {
-                super::decisions::apply_terminal_answer(
+                terminal_agent::controller::apply_question_answer(
                     &self.app_state,
                     &mut self.current_cancel_token,
                     answer,
@@ -74,6 +79,9 @@ impl AppRuntime {
             }
             event @ (AppEvent::NewSession
             | AppEvent::ResumeSession(_)
+            | AppEvent::ForkSession(_)
+            | AppEvent::ClearSession
+            | AppEvent::ArchiveSession
             | AppEvent::DeleteSession(_)) => {
                 let mut state = self.app_state.lock().await;
                 super::sessions::apply_session_event(
@@ -97,25 +105,25 @@ impl AppRuntime {
 /// production builds (prompt submit bypasses the queue via direct
 /// `handle_enter` calls); they remain for protocol stability and are
 /// constructed in tests.
+#[allow(dead_code)]
 pub enum AppEvent {
     /// Terminal input produced and consumed by the interactive frontend.
     Tui(TuiEvent),
-    #[cfg_attr(not(test), allow(dead_code))]
     SubmitPrompt(String),
-    #[cfg_attr(not(test), allow(dead_code))]
     CancelActiveTurn,
     ApprovalDecision(ApprovalDecision),
     AnswerQuestion(QuestionAnswer),
     UpdateDecision(UpdateDecision),
+    ClearSession,
+    ArchiveSession,
     DeleteSession(SessionAction),
     OpenOverlay(Overlay),
-    #[cfg_attr(not(test), allow(dead_code))]
+    CloseOverlay,
     NewSession,
     ResumeSession(SessionAction),
+    ForkSession(SessionAction),
     SelectSubagent(u32),
-    #[cfg_attr(not(test), allow(dead_code))]
     RequestDraw,
-    #[cfg_attr(not(test), allow(dead_code))]
     Exit,
 }
 
@@ -137,8 +145,8 @@ impl AppEventSender {
 #[cfg(test)]
 mod tests {
     use super::{AppEvent, AppEventSender};
-    use rustcode::app::events::Overlay;
-    use rustcode::app::{ApprovalDecision, QuestionAnswer, SessionAction, UpdateDecision};
+    use terminal_agent::app::events::Overlay;
+    use terminal_agent::app::{ApprovalDecision, QuestionAnswer, SessionAction, UpdateDecision};
 
     #[test]
     fn approval_and_submit_events_preserve_payloads() {

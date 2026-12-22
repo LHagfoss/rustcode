@@ -9,7 +9,7 @@ pub(in crate::ui) fn render_question_modal(
     let Some(question) = pending else {
         return;
     };
-    let panel = crate::ui::theme::palette_for(&state.config().theme).panel;
+    let panel = crate::ui::theme::get_palette(&state.config().theme).panel;
     let content_area = render_padded_panel_with_color(f, area, panel);
     let header_line = question_modal_header(
         &question,
@@ -29,9 +29,6 @@ pub(in crate::ui) fn render_question_modal(
     let footer_start = lines.len();
     lines.extend(footer);
 
-    // Keep the submission and chain-navigation hint visible when a long
-    // question fills the panel. While editing, scroll the body to keep the
-    // custom-answer cursor in view.
     let visible_height = content_area.height as usize;
     let footer = lines.split_off(footer_start.min(lines.len()));
     let body_height = visible_height.saturating_sub(footer.len());
@@ -88,7 +85,7 @@ pub(in crate::ui) fn render_question_modal(
 /// Build the question body as explicitly wrapped rows so height measurement
 /// and painting use the same layout.
 pub(super) fn question_modal_lines(
-    question: &rustcode::controller::PendingQuestion,
+    question: &terminal_agent::controller::PendingQuestion,
     header: &str,
     width: usize,
 ) -> (Vec<Line<'static>>, Option<u16>, u16) {
@@ -190,15 +187,7 @@ pub(super) fn question_modal_lines(
             }),
         )],
         vec![Span::styled(
-            if question.custom_draft.is_empty() {
-                "Type your own answer".to_owned()
-            } else {
-                // A draft kept from stepping back up shows where it waits.
-                format!(
-                    "Your answer: {}",
-                    question.custom_draft.lines().next().unwrap_or_default()
-                )
-            },
+            "Type your own answer",
             Style::default()
                 .fg(if custom_selected {
                     COLOR_TEXT()
@@ -294,7 +283,7 @@ pub(super) fn question_custom_cursor_position(
 }
 
 pub(super) fn question_modal_header(
-    question: &rustcode::controller::PendingQuestion,
+    question: &terminal_agent::controller::PendingQuestion,
     chain_len: usize,
     position: usize,
     unanswered: usize,
@@ -310,17 +299,13 @@ pub(super) fn question_modal_header(
 }
 
 pub(super) fn question_modal_footer(
-    question: &rustcode::controller::PendingQuestion,
+    question: &terminal_agent::controller::PendingQuestion,
     chained: bool,
     width: usize,
 ) -> Line<'static> {
     if width < 40 {
         let text = if question.custom_input.is_some() {
-            if question.options.is_empty() {
-                "↵ submit · esc back".to_owned()
-            } else {
-                "↵ submit · ↑ options · esc".to_owned()
-            }
+            "↵ submit · esc back".to_owned()
         } else if question.is_multi_select {
             "space toggle · ↵ submit · esc".to_owned()
         } else if chained {
@@ -337,12 +322,7 @@ pub(super) fn question_modal_footer(
     };
     Line::from(Span::styled(
         if question.custom_input.is_some() {
-            let options_hint = if question.options.is_empty() {
-                ""
-            } else {
-                " | ↑ to options"
-            };
-            format!("enter to submit answer{options_hint} | esc to go back{nav_hint}")
+            format!("enter to submit answer | esc to go back{nav_hint}")
         } else if question.is_multi_select {
             format!("space to toggle | enter to submit answer | esc to interrupt{nav_hint}")
         } else {
@@ -353,7 +333,7 @@ pub(super) fn question_modal_footer(
 }
 
 pub(super) fn question_modal_footer_lines(
-    question: &rustcode::controller::PendingQuestion,
+    question: &terminal_agent::controller::PendingQuestion,
     chained: bool,
     width: usize,
 ) -> Vec<Line<'static>> {

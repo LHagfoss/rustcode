@@ -1,0 +1,10 @@
+[package]
+name = "terminal-tool-protocol"
+version = "1.71.17"
+edition = "2024"
+license = "Apache-2.0"
+
+[dependencies]
+regex = "1"
+rustcode-core = { package = "terminal-core", path = "../rustcode-core" }
+serde_json = "1.0.150"

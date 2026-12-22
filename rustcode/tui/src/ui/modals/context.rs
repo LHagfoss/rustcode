@@ -4,12 +4,11 @@ use unicode_width::UnicodeWidthStr;
 /// Rectangle containing the selectable body of the active read-only info
 /// modal. The geometry mirrors the corresponding render function below, while
 /// excluding panel borders and outer padding from mouse selection and copy.
-/// The final field is the last full viewport offset, or zero for fixed panels.
 pub(in crate::ui) fn panel_selection_surface(
     f: &Frame,
     state: &RenderSnapshot,
     input_area: ratatui::layout::Rect,
-) -> Option<(ratatui::layout::Rect, Vec<bool>, u16)> {
+) -> Option<(ratatui::layout::Rect, Vec<bool>)> {
     if state.show_context_modal() {
         let area = input_anchor_rect(f, input_area, CONTEXT_MODAL_HEIGHT);
         let inner = area.inner(Margin {
@@ -25,7 +24,7 @@ pub(in crate::ui) fn panel_selection_surface(
             ])
             .split(inner);
         let area = chunks[2];
-        return Some((area, vec![false; usize::from(area.height)], 0));
+        return Some((area, vec![false; usize::from(area.height)]));
     }
 
     let height = if state.show_status_modal() {
@@ -35,7 +34,7 @@ pub(in crate::ui) fn panel_selection_surface(
     } else if state.show_session_modal() {
         SESSION_MODAL_HEIGHT
     } else if state.command_panel().is_some() {
-        let area = super::panel::command_panel_area(f, state, input_area);
+        let area = input_anchor_rect(f, input_area, super::panel::COMMAND_PANEL_HEIGHT);
         let inner = area
             .inner(Margin {
                 vertical: 1,
@@ -57,25 +56,22 @@ pub(in crate::ui) fn panel_selection_surface(
             return None;
         };
         let lines = super::panel::render_panel_content(&panel.content, inner.width as usize);
-        let row_counts = lines
+        let scroll = usize::from(state.modal_scroll_row());
+        let soft_wrap_before = lines
             .iter()
-            .map(|line| {
-                Paragraph::new(line.clone())
+            .flat_map(|line| {
+                let count = Paragraph::new(line.clone())
                     .wrap(Wrap { trim: false })
                     .line_count(body.width.max(1))
-                    .max(1)
+                    .max(1);
+                std::iter::once(false).chain(std::iter::repeat_n(true, count - 1))
             })
-            .collect::<Vec<_>>();
-        let max_scroll_row = super::panel::panel_scroll_limit(row_counts.iter().sum(), body);
-        let scroll = usize::from(state.modal_scroll_row().min(max_scroll_row));
-        let mut visible_wraps = row_counts
-            .into_iter()
-            .flat_map(|count| std::iter::once(false).chain(std::iter::repeat_n(true, count - 1)))
             .skip(scroll)
             .take(usize::from(body.height))
             .collect::<Vec<_>>();
+        let mut visible_wraps = soft_wrap_before;
         visible_wraps.resize(usize::from(body.height), false);
-        return Some((body, visible_wraps, max_scroll_row));
+        return Some((body, visible_wraps));
     } else {
         return None;
     };
@@ -83,11 +79,7 @@ pub(in crate::ui) fn panel_selection_surface(
         vertical: 1,
         horizontal: 2,
     });
-    (inner.width > 0 && inner.height > 0).then_some((
-        inner,
-        vec![false; usize::from(inner.height)],
-        0,
-    ))
+    (inner.width > 0 && inner.height > 0).then_some((inner, vec![false; usize::from(inner.height)]))
 }
 
 pub(in crate::ui) fn render_status_modal(
@@ -95,7 +87,16 @@ pub(in crate::ui) fn render_status_modal(
     state: &RenderSnapshot,
     input_area: ratatui::layout::Rect,
 ) {
-    let inner = open_modal_panel(f, input_area, STATUS_MODAL_HEIGHT);
+    let area = input_anchor_rect(f, input_area, STATUS_MODAL_HEIGHT);
+    f.render_widget(Clear, area);
+    f.render_widget(
+        Block::default().style(Style::default().bg(COLOR_PANEL())),
+        area,
+    );
+    let inner = area.inner(Margin {
+        vertical: 1,
+        horizontal: 2,
+    });
     if inner.height == 0 || inner.width == 0 {
         return;
     }
@@ -107,12 +108,12 @@ pub(in crate::ui) fn render_status_modal(
         .filter(|m| m.role == "assistant")
         .count();
     let tool_count = state.history().iter().filter(|m| m.role == "tool").count();
-    let mut lines = vec![modal_header("Thread status"), Line::default()];
+    let mut lines = vec![modal_header("Session status"), Line::default()];
     lines.extend(provider_summary_lines(state.config(), inner.width as usize));
     lines.extend([
         panel_line("Model       ", state.model_name(), PanelEmphasis::Normal),
         panel_line(
-            "Thread      ",
+            "Session     ",
             state.active_session_id(),
             PanelEmphasis::Normal,
         ),
@@ -140,7 +141,16 @@ pub(in crate::ui) fn render_stats_modal(
     state: &RenderSnapshot,
     input_area: ratatui::layout::Rect,
 ) {
-    let inner = open_modal_panel(f, input_area, stats_modal_height(state));
+    let area = input_anchor_rect(f, input_area, stats_modal_height(state));
+    f.render_widget(Clear, area);
+    f.render_widget(
+        Block::default().style(Style::default().bg(COLOR_PANEL())),
+        area,
+    );
+    let inner = area.inner(Margin {
+        vertical: 1,
+        horizontal: 2,
+    });
     if inner.height == 0 || inner.width == 0 {
         return;
     }
@@ -172,7 +182,7 @@ pub(in crate::ui) fn render_stats_modal(
                 ""
             };
             lines.push(panel_line(
-                "Thread turn  ",
+                "Session turn",
                 &format!(
                     "{} prompt + {} completion = {} tokens{estimate}",
                     usage.prompt_tokens, usage.completion_tokens, usage.total_tokens
@@ -181,16 +191,11 @@ pub(in crate::ui) fn render_stats_modal(
             ));
         }
         None => lines.push(panel_line(
-            "Thread turn  ",
+            "Session turn",
             "no token data yet",
             PanelEmphasis::Normal,
         )),
     }
-    lines.push(panel_line(
-        "Thread total ",
-        &session_total_summary(state),
-        PanelEmphasis::Normal,
-    ));
     if let Some(rt) = state.response_time() {
         lines.push(panel_line(
             "Latency     ",
@@ -231,7 +236,16 @@ pub(in crate::ui) fn render_session_modal(
     state: &RenderSnapshot,
     input_area: ratatui::layout::Rect,
 ) {
-    let inner = open_modal_panel(f, input_area, SESSION_MODAL_HEIGHT);
+    let area = input_anchor_rect(f, input_area, SESSION_MODAL_HEIGHT);
+    f.render_widget(Clear, area);
+    f.render_widget(
+        Block::default().style(Style::default().bg(COLOR_PANEL())),
+        area,
+    );
+    let inner = area.inner(Margin {
+        vertical: 1,
+        horizontal: 2,
+    });
     if inner.height == 0 || inner.width == 0 {
         return;
     }
@@ -242,14 +256,8 @@ pub(in crate::ui) fn render_session_modal(
         .iter()
         .filter(|m| m.role == "assistant")
         .count();
-    let context = crate::ui::context_usage::context_usage(state);
-    let window = state.active_context_window().max(1);
-    let context_source = match context.source {
-        crate::ui::context_usage::ContextUsageSource::ProviderPrompt => "provider-counted",
-        crate::ui::context_usage::ContextUsageSource::HistoryEstimate => "estimated",
-    };
     let lines = vec![
-        modal_header("Thread"),
+        modal_header("Session"),
         Line::default(),
         panel_line(
             "ID         ",
@@ -262,49 +270,9 @@ pub(in crate::ui) fn render_session_modal(
             &format!("{user_count} user · {assistant_count} assistant"),
             PanelEmphasis::Normal,
         ),
-        panel_line(
-            "Context    ",
-            &format!(
-                "{} of {} tokens · {}% left ({context_source})",
-                thousands(u64::from(context.used_tokens)),
-                thousands(u64::from(window)),
-                rustcode_core::status::context_remaining_percent(context.used_tokens, window)
-            ),
-            PanelEmphasis::Normal,
-        ),
-        panel_line(
-            "Tokens     ",
-            &session_total_summary(state),
-            PanelEmphasis::Normal,
-        ),
     ];
 
     render_modal_body(f, lines, inner);
-}
-
-/// One-line session total shared by `/stats` and `/session`: the sum of the
-/// usage recorded per provider response, with cached prompt tokens reported
-/// beside it rather than subtracted.
-fn session_total_summary(state: &RenderSnapshot) -> String {
-    let total = crate::ui::context_usage::session_token_total(state);
-    if total.responses == 0 {
-        return "no token data yet".to_owned();
-    }
-    let cached = if total.cached_tokens > 0 {
-        format!(" · {} cached", thousands(total.cached_tokens))
-    } else {
-        String::new()
-    };
-    // Only the request still running can be a local estimate; once a response
-    // is recorded its usage is whatever the provider (or the engine, for a
-    // provider that reports none) settled on.
-    let estimate = if total.estimated { " (estimated)" } else { "" };
-    format!(
-        "{} prompt + {} completion = {} tokens{cached}{estimate}",
-        thousands(total.prompt_tokens),
-        thousands(total.completion_tokens),
-        thousands(total.total_tokens),
-    )
 }
 
 /// Title row shared by the read-only info modals: bold title plus the key that
@@ -329,10 +297,10 @@ fn render_modal_body(f: &mut Frame, lines: Vec<Line<'static>>, inner: ratatui::l
 }
 
 fn provider_summary_lines(
-    config: &rustcode::controller::AppConfig,
+    config: &terminal_agent::controller::AppConfig,
     width: usize,
 ) -> Vec<Line<'static>> {
-    let summary = rustcode::controller::provider_summary(config);
+    let summary = terminal_agent::controller::provider_summary(config);
     let mut provider = None;
     let mut account = None;
     let mut method = None;
@@ -366,10 +334,10 @@ fn provider_summary_lines(
 }
 
 fn provider_usage_lines(
-    config: &rustcode::controller::AppConfig,
+    config: &terminal_agent::controller::AppConfig,
     width: usize,
 ) -> Vec<Line<'static>> {
-    let summary = rustcode::controller::provider_usage_summary(config);
+    let summary = terminal_agent::controller::provider_usage_summary(config);
     if summary.contains("chatgpt.com/settings/usage") {
         return [
             "Subscription limits appear here once OpenAI reports them with a response.".to_owned(),
@@ -388,7 +356,7 @@ const QUOTA_BAR_MAX_WIDTH: usize = 50;
 /// Bars for the subscription quota windows a provider reported: a label, a
 /// filled bar with the used share, and when the window resets.
 fn rate_limit_lines(
-    limits: &rustcode::controller::ProviderRateLimits,
+    limits: &terminal_agent::controller::ProviderRateLimits,
     width: usize,
     now: chrono::DateTime<chrono::FixedOffset>,
     time_zone: &str,
@@ -400,8 +368,6 @@ fn rate_limit_lines(
         let value = format!("  {used:.0}% used");
         let bar_width = width.saturating_sub(value.len()).min(QUOTA_BAR_MAX_WIDTH);
         let filled = ((used / 100.0) * bar_width as f64).round() as usize;
-        // Any use at all shows as at least one cell, and only a full window
-        // fills the bar.
         let filled = if used > 0.0 { filled.max(1) } else { filled };
         let filled = if used < 100.0 {
             filled.min(bar_width.saturating_sub(1))
@@ -456,10 +422,10 @@ fn quota_window_label(window_minutes: Option<u64>, short: bool) -> String {
             } else {
                 format!("{minutes}m")
             };
-            format!("Current thread ({span})")
+            format!("Current session ({span})")
         }
         Some(minutes) => format!("Current {}-day window", minutes.div_ceil(DAY)),
-        None if short => "Current thread".to_owned(),
+        None if short => "Current session".to_owned(),
         None => "Current week (all models)".to_owned(),
     }
 }
@@ -513,34 +479,194 @@ pub(in crate::ui) fn render_theme_picker_modal(
     state: &RenderSnapshot,
     input_area: ratatui::layout::Rect,
 ) {
+    let modal_area = input_anchor_rect(f, input_area, THEME_PICKER_HEIGHT);
+    f.render_widget(Clear, modal_area);
+    f.render_widget(
+        Block::default().style(Style::default().bg(COLOR_PANEL())),
+        modal_area,
+    );
+
+    let inner_area = modal_area.inner(Margin {
+        vertical: 1,
+        horizontal: 2,
+    });
+
+    let modal_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Min(6),
+            Constraint::Length(1),
+        ])
+        .split(inner_area);
+
+    let title_text = "Select theme (live preview)";
+    let right_esc = "esc";
+    let padding_header = picker_header_padding(inner_area.width as usize, &title_text, right_esc);
+    let header_line = Line::from(vec![
+        Span::styled(
+            title_text,
+            Style::default()
+                .fg(COLOR_TEXT())
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(" ".repeat(padding_header), Style::default()),
+        Span::styled(right_esc, Style::default().fg(COLOR_MUTED())),
+    ]);
+    f.render_widget(
+        Paragraph::new(header_line).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[0],
+    );
+
     let themes = crate::ui::theme::load_available_themes();
-    render_choice_picker(
-        f,
-        input_area,
-        THEME_PICKER_HEIGHT,
-        6,
-        "Select theme (live preview)",
-        state.theme_picker_index(),
-        themes.iter().map(|theme| {
-            let is_active = state
-                .theme_picker_initial()
-                .eq_ignore_ascii_case(&theme.name);
-            (theme.name.as_str(), theme.description.as_str(), is_active)
-        }),
-        true,
-        &[
-            ("preview ", "↑/↓   "),
-            ("confirm ", "enter   "),
-            ("cancel ", "esc"),
-        ],
+    let selected_idx = state
+        .theme_picker_index()
+        .min(themes.len().saturating_sub(1));
+
+    let mut list_lines = Vec::new();
+    for (idx, theme) in themes.iter().enumerate() {
+        let is_selected = selected_idx == idx;
+        let is_active = state
+            .theme_picker_initial()
+            .eq_ignore_ascii_case(&theme.name);
+        let active_badge = if is_active { " (active)" } else { "" };
+        let full_desc = format!("{}{}", theme.description, active_badge);
+        let line = if is_selected {
+            let left_text = format!("› {}", theme.name);
+            let padding_len = picker_row_padding(inner_area.width as usize, &left_text, &full_desc);
+            Line::from(vec![
+                Span::styled(
+                    left_text,
+                    Style::default()
+                        .fg(COLOR_TEXT())
+                        .bg(COLOR_HOVER_BG())
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    " ".repeat(padding_len),
+                    Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG()),
+                ),
+                Span::styled(
+                    full_desc,
+                    Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG()),
+                ),
+            ])
+        } else {
+            let left_text = format!("  {}", theme.name);
+            let padding_len = picker_row_padding(inner_area.width as usize, &left_text, &full_desc);
+            Line::from(vec![
+                Span::styled(left_text, Style::default().fg(COLOR_TEXT())),
+                Span::styled(" ".repeat(padding_len), Style::default()),
+                Span::styled(full_desc, Style::default().fg(COLOR_MUTED())),
+            ])
+        };
+        list_lines.push(line);
+    }
+
+    let list_height = modal_chunks[2].height as usize;
+    let total_lines = list_lines.len();
+    let scroll_y = picker_list_window(selected_idx, total_lines, list_height);
+    let list_paragraph = Paragraph::new(list_lines)
+        .scroll((scroll_y, 0))
+        .style(Style::default().bg(COLOR_PANEL()));
+    f.render_widget(list_paragraph, modal_chunks[2]);
+
+    let footer_line = Line::from(vec![
+        Span::styled("preview ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("↑/↓   ", Style::default().fg(COLOR_MUTED())),
+        Span::styled("confirm ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("enter   ", Style::default().fg(COLOR_MUTED())),
+        Span::styled("cancel ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("esc", Style::default().fg(COLOR_MUTED())),
+    ]);
+    f.render_widget(
+        Paragraph::new(footer_line).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[3],
     );
 }
 
-pub use rustcode::controller::ContextBreakdown;
+#[derive(Debug, Clone)]
+pub struct ContextBreakdown {
+    pub context_window: usize,
+    pub current_usage: super::super::context_usage::ContextUsage,
+    pub configured_guards: Option<ConfiguredContextGuards>,
+    pub user_tokens: usize,
+    pub assistant_tokens: usize,
+    pub tool_tokens: usize,
+    pub system_prompt_tokens: usize,
+    pub system_tools_tokens: usize,
+    pub skills_tokens: usize,
+    pub subagent_tokens: usize,
+    pub remaining_tokens: usize,
+}
 
-/// The engine's breakdown for the context in view: the root conversation or
-/// the selected subagent's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConfiguredContextGuards {
+    pub output_tokens: u32,
+    pub thinking_tokens: u32,
+    pub tool_tokens: u32,
+    pub safety_tokens: u32,
+    pub provider_framing_tokens: u32,
+}
+
 pub fn calculate_context_breakdown(state: &RenderSnapshot) -> ContextBreakdown {
+    let context_window = state.active_context_window() as usize;
+    let current_usage = super::super::context_usage::context_usage(state);
+    let configured_guards = state.active_model_profile().and_then(|profile| {
+        if let Some(selected_id) = state.selected_subagent_id() {
+            let selected_model = state
+                .subagents()
+                .iter()
+                .find(|agent| agent.id == selected_id)?
+                .model
+                .as_deref()?;
+            if !selected_model.eq_ignore_ascii_case(&profile.model)
+                && !selected_model.eq_ignore_ascii_case(&profile.name)
+            {
+                return None;
+            }
+        }
+        let budget = profile.context_budget();
+        if budget.context_window != state.active_context_window() {
+            return None;
+        }
+        Some(ConfiguredContextGuards {
+            output_tokens: budget.max_output_tokens,
+            thinking_tokens: budget.thinking_reserve,
+            tool_tokens: budget.tool_reserve,
+            safety_tokens: budget.safety_reserve,
+            provider_framing_tokens: budget.provider_overhead_margin,
+        })
+    });
+
+    let mut user_tokens = 0;
+    let mut assistant_tokens = 0;
+    let mut tool_tokens = 0;
+
+    for msg in state.active_history() {
+        match msg.role.as_str() {
+            "user" => {
+                user_tokens += terminal_agent::controller::estimate_tokens(&msg.content);
+            }
+            "assistant" => {
+                assistant_tokens += terminal_agent::controller::estimate_tokens(&msg.content);
+                if !msg.tool_calls.is_empty() {
+                    if let Ok(tc_str) = serde_json::to_string(&msg.tool_calls) {
+                        tool_tokens += terminal_agent::controller::estimate_tokens(&tc_str);
+                    }
+                }
+            }
+            "tool" => {
+                tool_tokens += terminal_agent::controller::estimate_tokens(&msg.content);
+                if let Some(ref id) = msg.tool_call_id {
+                    tool_tokens += terminal_agent::controller::estimate_tokens(id);
+                }
+            }
+            _ => {}
+        }
+    }
+
     let protocol = state
         .config()
         .models
@@ -548,13 +674,31 @@ pub fn calculate_context_breakdown(state: &RenderSnapshot) -> ContextBreakdown {
         .find(|m| m.url == state.api_base_url())
         .and_then(|m| m.tool_protocol)
         .unwrap_or(state.config().tool_protocol);
-    let selected_subagent_model = state.selected_subagent_id().map(|selected_id| {
-        state
-            .subagents()
-            .iter()
-            .find(|agent| agent.id == selected_id)
-            .and_then(|agent| agent.model.as_deref())
-    });
+    let agent_mode = state.agent_mode();
+    let tools_prompt = terminal_agent::controller::tool_system_prompt(
+        state.delegation_active(),
+        protocol,
+        agent_mode,
+    );
+    let full_system_prompt_tokens = terminal_agent::controller::estimate_tokens(&tools_prompt);
+
+    let skills = terminal_agent::controller::discover_skills();
+    let skills_str = skills
+        .iter()
+        .map(|s| format!("{} {}", s.name, s.description))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let skills_tokens = if skills.is_empty() {
+        0
+    } else {
+        terminal_agent::controller::estimate_tokens(&skills_str)
+    };
+
+    let system_tools_tokens = full_system_prompt_tokens.saturating_sub(skills_tokens) / 2;
+    let system_prompt_tokens = full_system_prompt_tokens
+        .saturating_sub(system_tools_tokens)
+        .saturating_sub(skills_tokens);
+
     let subagent_tokens: usize = if state.selected_subagent_id().is_none() {
         state
             .subagents()
@@ -564,25 +708,32 @@ pub fn calculate_context_breakdown(state: &RenderSnapshot) -> ContextBreakdown {
     } else {
         0
     };
-    rustcode::controller::context_breakdown(rustcode::controller::ContextBreakdownInput {
-        context_window: state.active_context_window(),
-        current_usage: super::super::context_usage::context_usage(state),
-        active_profile: state.active_model_profile(),
-        selected_subagent_model,
-        history: state.active_history(),
-        tool_protocol: protocol,
-        delegation_active: state.delegation_active(),
-        agent_mode: state.agent_mode(),
+
+    let remaining_tokens = context_window.saturating_sub(current_usage.used_tokens as usize);
+
+    ContextBreakdown {
+        context_window,
+        current_usage,
+        configured_guards,
+        user_tokens,
+        assistant_tokens,
+        tool_tokens,
+        system_prompt_tokens,
+        system_tools_tokens,
+        skills_tokens,
         subagent_tokens,
-        // The TUI renders visualizations, so its root requests carry the hint.
-        visualization_level: 1,
-        smart_ui: Default::default(),
-        compaction: state.last_compaction().cloned(),
-    })
+        remaining_tokens,
+    }
 }
 
 pub(super) fn format_token_count(tokens: usize) -> String {
-    rustcode::controller::format_token_count(tokens)
+    if tokens >= 1_000_000 {
+        format!("{:.1}M", tokens as f64 / 1_000_000.0)
+    } else if tokens >= 1_000 {
+        format!("{:.1}k", tokens as f64 / 1_000.0)
+    } else {
+        tokens.to_string()
+    }
 }
 
 pub(in crate::ui) fn render_context_modal(
@@ -590,8 +741,6 @@ pub(in crate::ui) fn render_context_modal(
     state: &RenderSnapshot,
     input_area: ratatui::layout::Rect,
 ) {
-    // The stats column fits twelve content rows in the existing modal height.
-    // On narrow panels, keep the usage source on a separate row beneath USED.
     let modal_area = input_anchor_rect(f, input_area, CONTEXT_MODAL_HEIGHT);
     f.render_widget(Clear, modal_area);
     f.render_widget(
@@ -607,13 +756,29 @@ pub(in crate::ui) fn render_context_modal(
     let modal_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(1), // Top padding
-            Constraint::Length(1), // Header
-            Constraint::Min(6),    // Content
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Min(6),
         ])
         .split(inner_area);
 
-    render_modal_header(f, modal_chunks[1], "context usage", "esc");
+    let title_text = "context usage";
+    let right_esc = "esc";
+    let padding_header = picker_header_padding(inner_area.width as usize, &title_text, right_esc);
+    let header_line = Line::from(vec![
+        Span::styled(
+            title_text,
+            Style::default()
+                .fg(COLOR_TEXT())
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(" ".repeat(padding_header), Style::default()),
+        Span::styled(right_esc, Style::default().fg(COLOR_MUTED())),
+    ]);
+    f.render_widget(
+        Paragraph::new(header_line).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[1],
+    );
 
     let breakdown = calculate_context_breakdown(state);
 
@@ -623,9 +788,9 @@ pub(in crate::ui) fn render_context_modal(
         let cols = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
-                Constraint::Percentage(42), // Matrix grid
-                Constraint::Length(2),      // Spacer
-                Constraint::Percentage(56), // Stats breakdown
+                Constraint::Percentage(42),
+                Constraint::Length(2),
+                Constraint::Percentage(56),
             ])
             .split(modal_chunks[2]);
         (cols[0], cols[2])
@@ -633,7 +798,6 @@ pub(in crate::ui) fn render_context_modal(
     grid_area.y = grid_area.y.saturating_add(1);
     grid_area.height = grid_area.height.saturating_sub(1);
 
-    // Build the matrix of token dots/blocks
     let grid_w = (grid_area.width as usize).max(4);
     let grid_h = (grid_area.height as usize).max(2);
     let cols_per_row = (grid_w / 2).max(1);
@@ -649,18 +813,15 @@ pub(in crate::ui) fn render_context_modal(
         }
     };
 
-    // Category colors come from the active theme (see `panel::context_category_colors`)
-    // so the panel matches the themed UI in light and dark modes alike.
     let cat_colors = context_category_colors();
     let color_user = cat_colors[0];
     let color_asst = cat_colors[1];
     let color_tool = cat_colors[2];
-    let color_compact = cat_colors[3];
-    let color_sys_p = cat_colors[4];
-    let color_sys_t = cat_colors[5];
-    let color_skill = cat_colors[6];
-    let color_sub = cat_colors[7];
-    let color_free = cat_colors[8];
+    let color_sys_p = cat_colors[3];
+    let color_sys_t = cat_colors[4];
+    let color_skill = cat_colors[5];
+    let color_sub = cat_colors[6];
+    let color_free = cat_colors[7];
 
     let mut dot_spans: Vec<Span<'static>> = Vec::with_capacity(total_blocks);
 
@@ -673,15 +834,11 @@ pub(in crate::ui) fn render_context_modal(
         }
     };
 
-    // One grid segment per usage category, in legend order, so the matrix
-    // shows the same breakdown as the stats column. Segments are capped at
-    // the remaining cells so rounding never overflows the grid.
     let mut remaining = total_blocks;
     for (tokens, color) in [
         breakdown.user_tokens,
         breakdown.assistant_tokens,
         breakdown.tool_tokens,
-        breakdown.compacted_history_tokens,
         breakdown.system_prompt_tokens,
         breakdown.system_tools_tokens,
         breakdown.skills_tokens,
@@ -692,7 +849,6 @@ pub(in crate::ui) fn render_context_modal(
         color_user,
         color_asst,
         color_tool,
-        color_compact,
         color_sys_p,
         color_sys_t,
         color_skill,
@@ -722,7 +878,6 @@ pub(in crate::ui) fn render_context_modal(
         grid_area,
     );
 
-    // Right side breakdown stats
     let current_usage_pct = if breakdown.context_window > 0 {
         (breakdown.current_usage.used_tokens as f64 / breakdown.context_window as f64) * 100.0
     } else {
@@ -745,7 +900,6 @@ pub(in crate::ui) fn render_context_modal(
 
     let mut stats_lines: Vec<Line<'static>> = Vec::new();
 
-    // Report live provider usage or the saved-history estimate explicitly.
     let usage_source = match breakdown.current_usage.source {
         super::super::context_usage::ContextUsageSource::ProviderPrompt => {
             "measured provider prompt"
@@ -802,9 +956,6 @@ pub(in crate::ui) fn render_context_modal(
             .fg(COLOR_TEXT())
             .add_modifier(Modifier::BOLD),
     )));
-    // Category breakdown lines. Every swatch uses the same ● glyph as the
-    // grid; over-threshold categories (see OVER_THRESHOLD_PCT) get an
-    // emphasized value through the shared panel markup helper.
     let categories = [
         (
             "●",
@@ -828,14 +979,6 @@ pub(in crate::ui) fn render_context_modal(
             "Tool calls",
             breakdown.tool_tokens,
             pct(breakdown.tool_tokens),
-            true,
-        ),
-        (
-            "●",
-            color_compact,
-            "Compacted history",
-            breakdown.compacted_history_tokens,
-            pct(breakdown.compacted_history_tokens),
             true,
         ),
         (

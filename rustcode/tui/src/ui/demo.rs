@@ -3,11 +3,11 @@
 //! The returned view belongs only to the TUI presentation. It is never
 //! installed in the engine session or sent to the provider.
 
-use rustcode::controller::{
+use std::sync::Arc;
+use terminal_agent::controller::{
     AppStatus, ChatMessage, LiveToolCall, PendingQuestion, RenderState, ToolCallRef,
     ToolResultRecord, Verbosity,
 };
-use std::sync::Arc;
 
 pub(crate) struct DemoState {
     view: RenderState,
@@ -21,7 +21,6 @@ impl DemoState {
 
     pub(crate) fn freeze(&mut self) {
         self.view.config.reduced_motion = true;
-        // Future timestamps make elapsed output clamp at zero.
         let started_at = std::time::Instant::now() + std::time::Duration::from_secs(86_400);
         for call in Arc::make_mut(&mut self.view.live_tool_calls) {
             call.started_at = started_at;
@@ -56,9 +55,6 @@ impl DemoState {
 }
 
 pub(crate) fn demo_state(mut view: RenderState) -> DemoState {
-    // Start from a read-only projection, then discard every field that could
-    // disclose or act on the real session. AppState::new() is intentionally
-    // not used here because it creates and records a session.
     view.revision = 0;
     view.status = AppStatus::Streaming;
     view.input_buffer.clear();
@@ -70,7 +66,7 @@ pub(crate) fn demo_state(mut view: RenderState) -> DemoState {
     view.active_suggestion_index = None;
     view.dismissed_completion = None;
     view.command_suggestion = None;
-    view.history = rustcode::controller::History::default();
+    view.history = terminal_agent::controller::History::default();
     view.history_display_start = 0;
     view.current_response = Arc::new(String::new());
     view.recap_loading = false;
@@ -105,8 +101,8 @@ pub(crate) fn demo_state(mut view: RenderState) -> DemoState {
     view.transient_notice = None;
     view.delegation_active = false;
     view.auto_confirm = false;
-    view.config = rustcode::controller::AppConfig::default();
-    view.verbosity = Verbosity::High;
+    view.config = terminal_agent::controller::AppConfig::default();
+    view.verbosity = Verbosity::Low;
     view.model_name = "TUI demo".to_owned();
     view.api_base_url.clear();
     view.active_session_id = "static-visual-demo".to_owned();
@@ -114,7 +110,7 @@ pub(crate) fn demo_state(mut view: RenderState) -> DemoState {
     view.home_path = None;
     view.active_context_window = 0;
     view.active_model_profile = None;
-    view.active_tool_protocol = rustcode::controller::ToolProtocol::default();
+    view.active_tool_protocol = terminal_agent::controller::ToolProtocol::default();
     view.background_tasks.clear();
     view.pending_background_results.clear();
     view.waiting_for_background_terminal = false;
@@ -192,7 +188,7 @@ pub(crate) fn demo_state(mut view: RenderState) -> DemoState {
         "demo-call-running",
         None,
         "run_command",
-        rustcode::controller::shell_label(),
+        terminal_agent::controller::shell_label(),
         "cargo test --workspace",
     );
     let mut queued = LiveToolCall::new(
@@ -218,7 +214,7 @@ mod tests {
         ui::{TranscriptState, render_snapshot::render_snapshot, render_with_transcript_snapshot},
     };
     use ratatui::backend::TestBackend;
-    use rustcode::controller::{AppStatus, RenderState};
+    use terminal_agent::controller::{AppStatus, RenderState};
 
     fn demo_view() -> DemoState {
         demo_state(RenderState::new())
@@ -248,10 +244,9 @@ mod tests {
 
     #[test]
     fn demo_uses_existing_renderer_for_each_preview_state_and_is_stable() {
-        // The frame decides where the indicator goes by comparing cells with
-        // the theme's background. A test switching themes mid-frame made this
-        // one lose its indicator about once in ten runs.
-        let _theme_guard = crate::ui::tests::lock_theme_test();
+        let _theme_guard = crate::ui::tests::THEME_TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut demo = demo_view();
         demo.freeze();
         let snapshot = render_snapshot(demo.render_state());

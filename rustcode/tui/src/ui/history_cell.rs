@@ -9,10 +9,10 @@ use ratatui::{
     style::Modifier,
     text::{Line, Span},
 };
-use rustcode::controller::{History, LiveToolCall, Verbosity};
 use std::cell::RefCell;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
+use terminal_agent::controller::{History, LiveToolCall, Verbosity};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
@@ -79,16 +79,7 @@ pub(crate) struct TranscriptState {
     pub(crate) panel_selection_area: Option<ratatui::layout::Rect>,
     /// Whether the visible panel body responds to vertical scrolling.
     pub(crate) panel_selection_scrollable: bool,
-    /// Last full viewport of the wrapped command panel in the painted frame.
-    pub(crate) panel_max_scroll_row: u16,
-    pub(crate) task_log_max_scroll_row: usize,
     committed_cache: Option<super::lru::LruCache<CommittedKey, Arc<Vec<Line<'static>>>>>,
-    /// For each cached tool chain, the call every one of its rows belongs to.
-    tool_owner_cache: Option<super::lru::LruCache<CommittedKey, Arc<Vec<Option<ToolBlock>>>>>,
-    /// `(inputs fingerprint, (expanded, collapsible))` of the last expand
-    /// readout. Finding the collapsible rows renders every tool result in the
-    /// session, which is far too much to redo on each frame.
-    expand_progress: Option<(u64, (usize, usize))>,
     /// For each transcript line of the projection just built, the tool block
     /// it belongs to. `None` while a selection pins the view: the rows painted
     /// before the press stay the click targets.
@@ -99,20 +90,9 @@ pub(crate) struct TranscriptState {
     pub(crate) tool_click: Option<((u16, u16), ToolBlock)>,
     /// The tool block under the pointer, lit so it reads as clickable.
     hovered_tool_block: Option<ToolBlock>,
-    /// For each transcript line of the projection just built, the history
-    /// index of the user or assistant message it belongs to. `None` while a
-    /// selection pins the view, like [`Self::tool_line_flags`].
-    pub(super) message_line_flags: Option<Vec<Option<usize>>>,
-    /// Painted transcript area and, per row, the message shown there.
-    message_rows: (ratatui::layout::Rect, Vec<Option<usize>>),
-    /// The message under the pointer, lit so a right-click's target is clear.
-    hovered_message: Option<usize>,
     /// Where the footer's task counter was painted, if it was.
     pub(crate) tasks_chip: Option<ratatui::layout::Rect>,
     pub(crate) tasks_chip_hovered: bool,
-    /// The permission posture token in the footer.
-    pub(crate) posture_chip: Option<ratatui::layout::Rect>,
-    pub(crate) posture_chip_hovered: bool,
     /// Clickable cells of the panel painted last frame: its `esc` hint and
     /// the rows of its list.
     panel_targets: Vec<(ratatui::layout::Rect, PanelTarget)>,
@@ -124,40 +104,6 @@ pub(crate) struct TranscriptState {
     /// The running indicator last painted and when, see
     /// [`Self::settle_indicator`].
     held_indicator: Option<HeldIndicator>,
-    /// Click counting and word/line units for mouse selection in the composer.
-    pub(crate) composer_mouse: super::ComposerMouse,
-    /// Sort and collapse state of visualization widgets, keyed by
-    /// `(history index, viz ordinal)`. Terminal UI state only: never saved
-    /// with the session or sent to a provider.
-    viz_views: std::collections::BTreeMap<(usize, usize), super::visualization::VizView>,
-    /// Clickable widget spans of each cached committed block.
-    viz_hit_cache:
-        Option<super::lru::LruCache<CommittedKey, Arc<Vec<super::visualization::VizHit>>>>,
-    /// For each widget target of the projection just built, its transcript
-    /// line and columns. `None` while a selection pins the view, like
-    /// [`Self::tool_line_flags`].
-    pub(super) viz_line_flags: Option<Vec<(usize, std::ops::Range<u16>, VizTarget)>>,
-    /// Painted cells of each widget target in the last frame.
-    viz_rows: Vec<(ratatui::layout::Rect, VizTarget)>,
-    /// A press on a widget target; releasing in place applies it.
-    pub(crate) viz_click: Option<((u16, u16), VizTarget)>,
-    /// The widget target under the pointer, lit so it reads as clickable.
-    hovered_viz: Option<ratatui::layout::Rect>,
-}
-
-/// One clickable part of a visualization in the transcript: a table header
-/// or a tree node with children.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct VizTarget {
-    /// History index of the assistant message holding the widget.
-    pub(crate) message: usize,
-    /// Which `rustcode-viz` fence of that message.
-    pub(crate) ordinal: usize,
-    /// Fingerprint of the fence body the target was drawn from.
-    pub(crate) source: u64,
-    pub(crate) action: super::visualization::VizAction,
-    /// Layout width the target was drawn at.
-    pub(crate) width: u16,
 }
 
 struct HeldIndicator {
@@ -174,7 +120,6 @@ struct HeldIndicator {
 /// transcript jump down and back up on every round.
 #[cfg(not(test))]
 const INDICATOR_HOLD: std::time::Duration = std::time::Duration::from_millis(350);
-// Render tests assert the frame right after a state change.
 #[cfg(test)]
 const INDICATOR_HOLD: std::time::Duration = std::time::Duration::ZERO;
 
@@ -210,33 +155,17 @@ impl Default for TranscriptState {
             panel_selection: super::selection::TranscriptSelection::default(),
             panel_selection_area: None,
             panel_selection_scrollable: false,
-            panel_max_scroll_row: 0,
-            task_log_max_scroll_row: 0,
             committed_cache: None,
-            tool_owner_cache: None,
-            expand_progress: None,
             tool_line_flags: None,
             tool_rows: (ratatui::layout::Rect::default(), Vec::new()),
             tool_click: None,
             hovered_tool_block: None,
-            message_line_flags: None,
-            message_rows: (ratatui::layout::Rect::default(), Vec::new()),
-            hovered_message: None,
             tasks_chip: None,
             tasks_chip_hovered: false,
-            posture_chip: None,
-            posture_chip_hovered: false,
             panel_targets: Vec::new(),
             hovered_target: None,
             pointer: None,
             held_indicator: None,
-            composer_mouse: super::ComposerMouse::default(),
-            viz_views: std::collections::BTreeMap::new(),
-            viz_hit_cache: None,
-            viz_line_flags: None,
-            viz_rows: Vec::new(),
-            viz_click: None,
-            hovered_viz: None,
         }
     }
 }
@@ -255,41 +184,12 @@ pub(super) struct ReadingAnchor {
     pub(super) live_rows: usize,
 }
 
-/// The finest wheel step: one row per event.
+/// Rows the mouse wheel moves per event.
 ///
+/// Each wheel event advances one row for precise transcript navigation.
 /// Selected wheel scrolling applies the same delta in the next frame.
-/// Keyboard and edge-drag scrolling also advance one row at a time. The step
-/// the wheel actually uses is [`wheel_scroll_lines`].
+/// Keyboard and edge-drag scrolling also advance one row at a time.
 pub(crate) const WHEEL_SCROLL_LINES: usize = 1;
-
-/// The configured wheel step; 0 until startup sets it.
-static CONFIGURED_WHEEL_LINES: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
-
-/// Rows one wheel event moves unless `scroll_lines` says otherwise.
-///
-/// One row per event (#1800): the terminal decides how many events a wheel
-/// notch or trackpad gesture sends, so its own setting (kitty's
-/// `touch_scroll_multiplier` on Wayland, for one) speeds up every TUI at once.
-pub(crate) const fn default_wheel_scroll_lines() -> usize {
-    WHEEL_SCROLL_LINES
-}
-
-/// Apply `scroll_lines` from the config: `None` keeps the default.
-pub(crate) fn set_wheel_scroll_lines(configured: Option<u16>) {
-    let lines = configured.map_or(default_wheel_scroll_lines(), |lines| {
-        usize::from(rustcode::controller::effective_scroll_lines(Some(lines)))
-    });
-    CONFIGURED_WHEEL_LINES.store(lines, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// Rows one mouse wheel event moves the transcript or a scrollable panel.
-pub(crate) fn wheel_scroll_lines() -> usize {
-    match CONFIGURED_WHEEL_LINES.load(std::sync::atomic::Ordering::Relaxed) {
-        0 => default_wheel_scroll_lines(),
-        lines => lines,
-    }
-}
 
 /// Upper bound on the reading offset between two frames. Each projection
 /// clamps the offset to the real transcript height, so this only stops a
@@ -379,15 +279,12 @@ impl TranscriptState {
         area: ratatui::layout::Rect,
         rows: Vec<Option<ToolBlock>>,
     ) {
-        // A block that scrolled away or was replaced is no longer hovered.
         if self
             .hovered_tool_block
             .is_some_and(|hovered| !rows.contains(&Some(hovered)))
         {
             self.hovered_tool_block = None;
         }
-        // A panel over the bottom of the chat cuts the area short; the rows
-        // under it are not on screen.
         let mut rows = rows;
         rows.truncate(usize::from(area.height));
         self.tool_rows = (area, rows);
@@ -402,41 +299,9 @@ impl TranscriptState {
         rows.get(usize::from(row - area.y)).copied().flatten()
     }
 
-    pub(super) fn set_message_rows(
-        &mut self,
-        area: ratatui::layout::Rect,
-        rows: Vec<Option<usize>>,
-    ) {
-        if self
-            .hovered_message
-            .is_some_and(|hovered| !rows.contains(&Some(hovered)))
-        {
-            self.hovered_message = None;
-        }
-        let mut rows = rows;
-        rows.truncate(usize::from(area.height));
-        self.message_rows = (area, rows);
-    }
-
-    /// History index of the user or assistant message the last painted frame
-    /// showed at this cell.
-    pub(crate) fn message_at(&self, column: u16, row: u16) -> Option<usize> {
-        let (area, rows) = &self.message_rows;
-        if !area.contains(ratatui::layout::Position::new(column, row)) {
-            return None;
-        }
-        rows.get(usize::from(row - area.y)).copied().flatten()
-    }
-
     /// Whether this cell is on the footer's task counter.
     pub(crate) fn tasks_chip_at(&self, column: u16, row: u16) -> bool {
         self.tasks_chip
-            .is_some_and(|area| area.contains(ratatui::layout::Position::new(column, row)))
-    }
-
-    /// Whether this cell is on the footer's permission posture token.
-    pub(crate) fn posture_chip_at(&self, column: u16, row: u16) -> bool {
-        self.posture_chip
             .is_some_and(|area| area.contains(ratatui::layout::Position::new(column, row)))
     }
 
@@ -451,8 +316,6 @@ impl TranscriptState {
         list: bool,
     ) {
         let area = area.intersection(buffer.area);
-        // Per row: the column and symbol of its first cell with text, and the
-        // column after its last.
         let rows = (area.y..area.bottom())
             .map(|y| {
                 let filled = |x: &u16| !buffer[(*x, y)].symbol().trim().is_empty();
@@ -485,8 +348,6 @@ impl TranscriptState {
             (buffer[(first, area.y + offset as u16)].symbol() == "›").then_some((offset, first))
         });
         if list && let Some((selected, marker)) = selected {
-            // An item's text starts two cells in from the marker; a heading
-            // or a hint row starts elsewhere and ends the list.
             let is_item = |offset: usize| {
                 rows.get(offset)
                     .copied()
@@ -550,7 +411,6 @@ impl TranscriptState {
     fn resolve_hover(&mut self, column: u16, row: u16) -> bool {
         let block = self.tool_block_at(column, row);
         let chip = self.tasks_chip_at(column, row);
-        let posture = self.posture_chip_at(column, row);
         let target = self
             .panel_target_rect_at(column, row)
             .map(|(rect, _)| rect)
@@ -559,25 +419,11 @@ impl TranscriptState {
                     .area()
                     .filter(|area| area.contains(ratatui::layout::Position::new(column, row)))
             });
-        // A panel painted over the chat owns the pointer.
-        let message = self
-            .message_at(column, row)
-            .filter(|_| target.is_none() && self.panel_selection_area.is_none());
-        let viz = self
-            .viz_rect_at(column, row)
-            .map(|(rect, _)| rect)
-            .filter(|_| target.is_none() && self.panel_selection_area.is_none());
         let changed = block != self.hovered_tool_block
             || chip != self.tasks_chip_hovered
-            || posture != self.posture_chip_hovered
-            || target != self.hovered_target
-            || message != self.hovered_message
-            || viz != self.hovered_viz;
-        self.hovered_viz = viz;
-        self.hovered_message = message;
+            || target != self.hovered_target;
         self.hovered_tool_block = block;
         self.tasks_chip_hovered = chip;
-        self.posture_chip_hovered = posture;
         self.hovered_target = target;
         changed
     }
@@ -601,46 +447,13 @@ impl TranscriptState {
     }
 
     /// Light the hovered block's rows in the painted frame.
-    ///
-    /// `lights` decides which blocks get the hover background: file edits
-    /// stay unlit so a diff never flashes under the pointer, while every
-    /// block stays a click and right-click copy target.
-    pub(super) fn highlight_hovered_tool_block(
-        &self,
-        buffer: &mut ratatui::buffer::Buffer,
-        lights: impl Fn(ToolBlock) -> bool,
-    ) {
-        let Some(hovered) = self.hovered_tool_block.filter(|&block| lights(block)) else {
+    pub(super) fn highlight_hovered_tool_block(&self, buffer: &mut ratatui::buffer::Buffer) {
+        let Some(hovered) = self.hovered_tool_block else {
             return;
         };
         let (area, rows) = &self.tool_rows;
         for (offset, block) in rows.iter().enumerate() {
             if *block != Some(hovered) {
-                continue;
-            }
-            let y = area.y + offset as u16;
-            for x in area.x..area.right() {
-                buffer[(x, y)].set_bg(super::COLOR_HOVER_BG());
-            }
-        }
-    }
-
-    /// Light the hovered message's rows in the painted frame.
-    ///
-    /// `lights` decides which messages get the hover background: plain model
-    /// prose stays unlit (it reads as text, not a control), while user bubbles
-    /// do. Every message stays a right-click copy target either way.
-    pub(super) fn highlight_hovered_message(
-        &self,
-        buffer: &mut ratatui::buffer::Buffer,
-        lights: impl Fn(usize) -> bool,
-    ) {
-        let Some(hovered) = self.hovered_message.filter(|&index| lights(index)) else {
-            return;
-        };
-        let (area, rows) = &self.message_rows;
-        for (offset, message) in rows.iter().enumerate() {
-            if *message != Some(hovered) {
                 continue;
             }
             let y = area.y + offset as u16;
@@ -742,8 +555,6 @@ impl TranscriptState {
 
     pub(crate) fn sync_model(&mut self, history: &History, live_text: &str) {
         if self.history_revision != Some(history.revision()) {
-            // Recovery notices remain in canonical/provider history, but are
-            // implementation details and must not become transcript cells.
             let visible_history = history
                 .iter()
                 .filter(|message| {
@@ -758,7 +569,7 @@ impl TranscriptState {
         self.model.replace_live_text(live_text);
     }
 
-    pub(crate) fn apply_agent_event(&mut self, event: &rustcode::controller::AgentUiEvent) {
+    pub(crate) fn apply_agent_event(&mut self, event: &terminal_agent::controller::AgentUiEvent) {
         self.model.apply_agent_event(event);
     }
 
@@ -776,134 +587,11 @@ impl TranscriptState {
         if let Some(lines) = self.committed_cache().get(&key) {
             return Arc::clone(lines);
         }
-        self.render_committed_block(state, index, width, key).0
-    }
-
-    /// Render the block behind `key` and cache its rows and widget targets.
-    fn render_committed_block(
-        &mut self,
-        state: &super::RenderSnapshot,
-        index: usize,
-        width: u16,
-        key: CommittedKey,
-    ) -> (
-        Arc<Vec<Line<'static>>>,
-        Arc<Vec<super::visualization::VizHit>>,
-    ) {
-        let (lines, hits) = super::render_committed_history_block_interactive(
-            state,
-            index,
-            width,
-            self.viz_views_for(index),
-        );
-        let (lines, hits) = (Arc::new(lines), Arc::new(hits));
+        let lines = Arc::new(super::render_committed_history_block_snapshot(
+            state, index, width,
+        ));
         self.committed_cache().insert(key, Arc::clone(&lines));
-        self.viz_hit_cache().insert(key, Arc::clone(&hits));
-        (lines, hits)
-    }
-
-    /// The clickable widget spans of [`Self::committed_block`].
-    pub(crate) fn committed_block_viz_hits(
-        &mut self,
-        state: &super::RenderSnapshot,
-        index: usize,
-        width: u16,
-    ) -> Arc<Vec<super::visualization::VizHit>> {
-        let key = self.committed_key(state, index, index, width);
-        if let Some(hits) = self.viz_hit_cache().get(&key) {
-            return Arc::clone(hits);
-        }
-        self.render_committed_block(state, index, width, key).1
-    }
-
-    fn viz_views_for(&self, message: usize) -> Vec<(usize, super::visualization::VizView)> {
-        self.viz_views
-            .range((message, 0)..(message + 1, 0))
-            .map(|(&(_, ordinal), view)| (ordinal, view.clone()))
-            .collect()
-    }
-
-    /// Apply a click on a widget target: sort the table or open or close the
-    /// tree node. A reader scrolled up keeps the clicked row where it is.
-    pub(crate) fn apply_viz_target(&mut self, state: &super::RenderSnapshot, target: VizTarget) {
-        let before = self
-            .committed_block(state, target.message, target.width)
-            .len();
-        let key = (target.message, target.ordinal);
-        let view = self.viz_views.entry(key).or_default();
-        if view.source != target.source {
-            *view = super::visualization::VizView {
-                source: target.source,
-                ..Default::default()
-            };
-        }
-        view.apply(target.action);
-        if view.sort.is_none() && view.toggled.is_empty() {
-            self.viz_views.remove(&key);
-        }
-        let after = self
-            .committed_block(state, target.message, target.width)
-            .len();
-        if self.scroll_rows > 0 && after != before {
-            // Rows came or went below the clicked one; the offset counts
-            // from the bottom.
-            self.shift_reading_offset(after as isize - before as isize);
-            self.reading_anchor = None;
-        }
-    }
-
-    pub(super) fn set_viz_rows(
-        &mut self,
-        area: ratatui::layout::Rect,
-        targets: Vec<(u16, std::ops::Range<u16>, VizTarget)>,
-    ) {
-        self.viz_rows = targets
-            .into_iter()
-            .filter(|(row, columns, _)| *row < area.height && columns.start < columns.end)
-            .map(|(row, columns, target)| {
-                let rect = ratatui::layout::Rect::new(
-                    area.x.saturating_add(columns.start),
-                    area.y + row,
-                    columns.end - columns.start,
-                    1,
-                )
-                .intersection(area);
-                (rect, target)
-            })
-            .filter(|(rect, _)| !rect.is_empty())
-            .collect();
-        if self
-            .hovered_viz
-            .is_some_and(|hovered| !self.viz_rows.iter().any(|(rect, _)| *rect == hovered))
-        {
-            self.hovered_viz = None;
-        }
-    }
-
-    fn viz_rect_at(&self, column: u16, row: u16) -> Option<(ratatui::layout::Rect, VizTarget)> {
-        let position = ratatui::layout::Position::new(column, row);
-        self.viz_rows
-            .iter()
-            .find(|(rect, _)| rect.contains(position))
-            .copied()
-    }
-
-    /// The widget target the last painted frame showed at this cell.
-    pub(crate) fn viz_target_at(&self, column: u16, row: u16) -> Option<VizTarget> {
-        self.viz_rect_at(column, row).map(|(_, target)| target)
-    }
-
-    /// Light the widget target under the pointer.
-    pub(super) fn highlight_hovered_viz(&self, buffer: &mut ratatui::buffer::Buffer) {
-        let Some(hovered) = self.hovered_viz else {
-            return;
-        };
-        let hovered = hovered.intersection(buffer.area);
-        for y in hovered.y..hovered.bottom() {
-            for x in hovered.x..hovered.right() {
-                buffer[(x, y)].set_bg(super::COLOR_HOVER_BG());
-            }
-        }
+        lines
     }
 
     /// The committed tool chain `first..end`, including its trailing blank
@@ -923,81 +611,23 @@ impl TranscriptState {
         if let Some(lines) = self.committed_cache().get(&key) {
             return Arc::clone(lines);
         }
-        self.render_tool_group(state, first, end, width, key).0
-    }
-
-    /// Render the chain behind `key` and cache its rows and their owners.
-    fn render_tool_group(
-        &mut self,
-        state: &super::RenderSnapshot,
-        first: usize,
-        end: usize,
-        width: u16,
-        key: CommittedKey,
-    ) -> (Arc<Vec<Line<'static>>>, Arc<Vec<Option<ToolBlock>>>) {
         let indices = (first..end)
             .filter(|&index| state.history()[index].role == "tool")
             .collect::<Vec<_>>();
-        let (mut block, mut owners) =
-            super::render_committed_tool_result_group_rows(state, &indices, width, false);
-        // Calls still in flight are the next rows of this block, so nothing
-        // separates them from it.
+        let mut block =
+            super::render_committed_tool_result_group_snapshot(state, &indices, width, false);
         if !block.is_empty() && !Self::block_stays_open(state, end) {
             block.push(Line::from(""));
-            owners.push(None);
         }
-        let (lines, owners) = (Arc::new(block), Arc::new(owners));
+        let lines = Arc::new(block);
         self.committed_cache().insert(key, Arc::clone(&lines));
-        self.tool_owner_cache().insert(key, Arc::clone(&owners));
-        (lines, owners)
-    }
-
-    /// For each row of [`Self::committed_tool_group`], the call it belongs
-    /// to, or the folded run a summary row stands for.
-    pub(crate) fn committed_tool_group_owners(
-        &mut self,
-        state: &super::RenderSnapshot,
-        first: usize,
-        end: usize,
-        width: u16,
-    ) -> Arc<Vec<Option<ToolBlock>>> {
-        let key = self.committed_key(state, first, end, width);
-        if let Some(owners) = self.tool_owner_cache().get(&key) {
-            return Arc::clone(owners);
-        }
-        self.render_tool_group(state, first, end, width, key).1
+        lines
     }
 
     /// Whether the tool block ending at `end` is the one live calls continue.
     fn block_stays_open(state: &super::RenderSnapshot, end: usize) -> bool {
         end == state.history().len()
             && super::conversation_render::live_tools_join_committed_block(state)
-    }
-
-    /// The state of the child a `spawn_agent` result at `message` started, as
-    /// its row draws it: a row follows its agent live (#2327). A running
-    /// child's clock is not part of it, so its row is not redrawn each second.
-    fn spawned_agent_state(
-        state: &super::RenderSnapshot,
-        message: usize,
-    ) -> Option<(u32, u8, Option<u64>)> {
-        let message = state.history().get(message)?;
-        if message.role != "tool" {
-            return None;
-        }
-        let result = message.content.strip_prefix("spawn_agent: ")?;
-        let id = super::tool_transcript::spawn_receipt_agent_id(result)?;
-        let agent = state.subagents().iter().find(|agent| agent.id == id)?;
-        use rustcode::controller::SubAgentStatus;
-        let finished = !matches!(
-            agent.status,
-            SubAgentStatus::Queued | SubAgentStatus::Running
-        );
-        Some((
-            id,
-            agent.status as u8,
-            finished.then_some(agent.elapsed_ms / 1000),
-        ))
     }
 
     /// `end == index` names a single block; a tool chain uses its exclusive
@@ -1011,7 +641,6 @@ impl TranscriptState {
     ) -> CommittedKey {
         let mut theme_hash = std::collections::hash_map::DefaultHasher::new();
         super::theme::active_palette().name.hash(&mut theme_hash);
-        // Tool rows also depend on presentation settings outside history.
         state.verbosity().hash(&mut theme_hash);
         state.home_path().hash(&mut theme_hash);
         Self::block_stays_open(state, end).hash(&mut theme_hash);
@@ -1020,14 +649,6 @@ impl TranscriptState {
                 .expanded_thoughts()
                 .contains(&message)
                 .hash(&mut theme_hash);
-            state.tool_run_open(message).hash(&mut theme_hash);
-            Self::spawned_agent_state(state, message).hash(&mut theme_hash);
-        }
-        // A sorted table or collapsed tree draws different rows.
-        if end == index {
-            for view in self.viz_views.range((index, 0)..(index + 1, 0)) {
-                view.hash(&mut theme_hash);
-            }
         }
         let mut session_hash = std::collections::hash_map::DefaultHasher::new();
         state.active_session_id().hash(&mut session_hash);
@@ -1041,71 +662,10 @@ impl TranscriptState {
         )
     }
 
-    /// How much of the transcript is expanded, as `(expanded, collapsible)`,
-    /// recomputed only when something it depends on changed.
-    pub(super) fn expand_progress(
-        &mut self,
-        state: &super::RenderSnapshot,
-        width: u16,
-    ) -> (usize, usize) {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        state.active_session_id().hash(&mut hasher);
-        state.selected_subagent_id().hash(&mut hasher);
-        state.history().revision().hash(&mut hasher);
-        width.hash(&mut hasher);
-        super::theme::active_palette().name.hash(&mut hasher);
-        state.verbosity().hash(&mut hasher);
-        state.home_path().hash(&mut hasher);
-        // A subagent's history has no revision of its own: fingerprint the
-        // shape of whichever history is on screen.
-        let history = state.active_history();
-        history.len().hash(&mut hasher);
-        for message in history {
-            message.content.len().hash(&mut hasher);
-            message.tool_calls.len().hash(&mut hasher);
-        }
-        // Order-independent: the set iterates in arbitrary order.
-        let expanded = state.expanded_thoughts();
-        expanded.len().hash(&mut hasher);
-        expanded
-            .iter()
-            .fold(0u64, |acc, index| {
-                acc ^ (*index as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)
-            })
-            .hash(&mut hasher);
-        let key = hasher.finish();
-        if let Some((cached_key, progress)) = self.expand_progress
-            && cached_key == key
-        {
-            return progress;
-        }
-        let progress = super::tool_transcript::expand_progress(state, width);
-        self.expand_progress = Some((key, progress));
-        progress
-    }
-
     fn committed_cache(
         &mut self,
     ) -> &mut super::lru::LruCache<CommittedKey, Arc<Vec<Line<'static>>>> {
-        // The walk from the newest row to a deep reading position touches
-        // every block in between on each frame. A cache smaller than that span
-        // evicts what the next frame needs and re-renders the whole span per
-        // wheel tick, which is what froze fast scrolling in long sessions.
         self.committed_cache
-            .get_or_insert_with(|| super::lru::LruCache::new(COMMITTED_CACHE_BLOCKS))
-    }
-
-    fn viz_hit_cache(
-        &mut self,
-    ) -> &mut super::lru::LruCache<CommittedKey, Arc<Vec<super::visualization::VizHit>>> {
-        self.viz_hit_cache
-            .get_or_insert_with(|| super::lru::LruCache::new(COMMITTED_CACHE_BLOCKS))
-    }
-
-    fn tool_owner_cache(
-        &mut self,
-    ) -> &mut super::lru::LruCache<CommittedKey, Arc<Vec<Option<ToolBlock>>>> {
-        self.tool_owner_cache
             .get_or_insert_with(|| super::lru::LruCache::new(COMMITTED_CACHE_BLOCKS))
     }
 
@@ -1178,17 +738,6 @@ impl TranscriptState {
         }
     }
 
-    /// Label the live message's reasoning as a provider summary or not.
-    pub(crate) fn set_assistant_reasoning_summary(&mut self, reasoning_summary: bool) {
-        if let Some(cell) = self.assistant.as_mut()
-            && cell.reasoning_summary != reasoning_summary
-        {
-            cell.reasoning_summary = reasoning_summary;
-            cell.cached_display.replace(None);
-            self.revision = self.revision.saturating_add(1);
-        }
-    }
-
     #[cfg(test)]
     pub(crate) fn set_tools(&mut self, calls: &[LiveToolCall]) {
         let changed = self.tools.as_ref().is_none_or(|cell| cell.calls != calls);
@@ -1199,6 +748,30 @@ impl TranscriptState {
                 verbosity: Verbosity::Low,
                 home_path: None,
                 continues: false,
+            });
+        }
+    }
+
+    pub(crate) fn set_tools_with_verbosity(
+        &mut self,
+        calls: &[LiveToolCall],
+        verbosity: &Verbosity,
+        home_path: Option<&str>,
+        continues: bool,
+    ) {
+        let changed = self.tools.as_ref().is_none_or(|cell| {
+            cell.calls != calls
+                || cell.verbosity != *verbosity
+                || cell.home_path.as_deref() != home_path
+                || cell.continues != continues
+        });
+        if changed {
+            self.revision = self.revision.saturating_add(1);
+            self.tools = Some(LiveToolCell {
+                calls: calls.to_vec(),
+                verbosity: verbosity.clone(),
+                home_path: home_path.map(str::to_owned),
+                continues,
             });
         }
     }
@@ -1245,12 +818,10 @@ impl TranscriptState {
 
 pub(super) struct AssistantMarkdownCell {
     pub(super) source: String,
-    token_usage: Option<rustcode::controller::TokenUsage>,
+    token_usage: Option<terminal_agent::controller::TokenUsage>,
     pub(super) response_time_ms: Option<u64>,
     thought_time_ms: Option<u64>,
     thought_tokens: Option<u32>,
-    /// Its `<think>` spans are the provider's reasoning summary.
-    reasoning_summary: bool,
     generating: bool,
     pub(super) continuation: bool,
     cached_display: RefCell<Option<(u16, String, Vec<Line<'static>>)>>,
@@ -1287,7 +858,7 @@ impl HistoryCell for LiveToolCell {
 impl AssistantMarkdownCell {
     pub(super) fn committed(
         source: &str,
-        token_usage: Option<rustcode::controller::TokenUsage>,
+        token_usage: Option<terminal_agent::controller::TokenUsage>,
         response_time_ms: Option<u64>,
         thought_time_ms: Option<u64>,
         thought_tokens: Option<u32>,
@@ -1298,7 +869,6 @@ impl AssistantMarkdownCell {
             response_time_ms,
             thought_time_ms,
             thought_tokens,
-            reasoning_summary: false,
             generating: false,
             continuation: false,
             cached_display: RefCell::new(None),
@@ -1319,76 +889,11 @@ impl AssistantMarkdownCell {
             response_time_ms,
             thought_time_ms,
             thought_tokens,
-            reasoning_summary: false,
             generating: true,
             continuation,
             cached_display: RefCell::new(None),
             streaming_markdown: RefCell::new(Vec::new()),
         }
-    }
-}
-
-impl AssistantMarkdownCell {
-    pub(super) fn with_reasoning_summary(mut self, reasoning_summary: bool) -> Self {
-        self.reasoning_summary = reasoning_summary;
-        self
-    }
-
-    /// Rows of a finalized message drawn under its widgets' view state, and
-    /// the clickable spans of those widgets. Not cached here: the committed
-    /// block cache keys on the view state instead.
-    pub(super) fn interactive_display_lines(
-        &self,
-        width: u16,
-        views: Vec<(usize, super::visualization::VizView)>,
-    ) -> (Vec<Line<'static>>, Vec<super::visualization::VizHit>) {
-        debug_assert!(!self.generating, "a live stream is never interactive");
-        let mut viz = super::visualization::VizContext {
-            views,
-            hits: Vec::new(),
-        };
-        let lines = self.render_lines(width, Some(&mut viz));
-        (lines, viz.hits)
-    }
-
-    fn render_lines(
-        &self,
-        width: u16,
-        viz: Option<&mut super::visualization::VizContext>,
-    ) -> Vec<Line<'static>> {
-        let mut lines = Vec::new();
-        let mut copy_clicks = Vec::new();
-        let mut streaming_markdown = self.streaming_markdown.borrow_mut();
-        super::render_assistant_message_with_cache(
-            &self.source,
-            &mut lines,
-            &mut copy_clicks,
-            super::AssistantRenderOptions {
-                token_usage: self.token_usage.clone(),
-                response_time_ms: self.response_time_ms,
-                thought_time_ms: self.thought_time_ms,
-                thought_tokens: self.thought_tokens,
-                reasoning_summary: self.reasoning_summary,
-                is_generating: self.generating,
-                viewport_width: width,
-                show_picker: false,
-                last_copy_text: None,
-            },
-            self.generating.then_some(&mut *streaming_markdown),
-            viz.filter(|_| !self.generating),
-        );
-        if self.continuation {
-            super::demote_assistant_bullet(&mut lines);
-        }
-        if self.generating {
-            while lines.last().is_some_and(|line| line.spans.is_empty()) {
-                lines.pop();
-            }
-        }
-        lines
-            .into_iter()
-            .map(|line| super::own_line(&line))
-            .collect::<Vec<_>>()
     }
 }
 
@@ -1401,7 +906,38 @@ impl HistoryCell for AssistantMarkdownCell {
         {
             return lines.clone();
         }
-        let lines = self.render_lines(width, None);
+
+        let mut lines = Vec::new();
+        let mut copy_clicks = Vec::new();
+        let mut streaming_markdown = self.streaming_markdown.borrow_mut();
+        super::render_assistant_message_with_cache(
+            &self.source,
+            &mut lines,
+            &mut copy_clicks,
+            super::AssistantRenderOptions {
+                token_usage: self.token_usage.clone(),
+                response_time_ms: self.response_time_ms,
+                thought_time_ms: self.thought_time_ms,
+                thought_tokens: self.thought_tokens,
+                is_generating: self.generating,
+                viewport_width: width,
+                show_picker: false,
+                last_copy_text: None,
+            },
+            self.generating.then_some(&mut *streaming_markdown),
+        );
+        if self.continuation {
+            super::demote_assistant_bullet(&mut lines);
+        }
+        if self.generating {
+            while lines.last().is_some_and(|line| line.spans.is_empty()) {
+                lines.pop();
+            }
+        }
+        let lines = lines
+            .into_iter()
+            .map(|line| super::own_line(&line))
+            .collect::<Vec<_>>();
         self.cached_display
             .replace(Some((width, theme_name, lines.clone())));
         lines
@@ -1419,13 +955,9 @@ pub(super) const LIVE_TOOL_CALL_GRACE: std::time::Duration = std::time::Duration
 
 /// Whether a visible call has been in flight long enough to draw.
 pub(super) fn live_tool_call_is_settled(call: &LiveToolCall) -> bool {
-    // A call that ended inside the grace period never earned a row of its
-    // own; it only rides along once the block is on screen for another call.
     if let Some(finish) = call.finished {
         return finish.elapsed >= LIVE_TOOL_CALL_GRACE;
     }
-    // Rendering tests build calls and draw them in the same instant, and the
-    // frozen `/test` preview pins its calls to a start time in the future.
     cfg!(test)
         || call.started_at > std::time::Instant::now()
         || call.started_at.elapsed() >= LIVE_TOOL_CALL_GRACE
@@ -1512,18 +1044,6 @@ pub(super) fn render_live_tool_cell_at(
     now: std::time::Instant,
     home_path: Option<&str>,
 ) -> Vec<Line<'static>> {
-    let calls = calls.iter().collect::<Vec<_>>();
-    render_live_tool_cell_at_refs(&calls, width, verbosity, show_picker, now, home_path)
-}
-
-pub(super) fn render_live_tool_cell_at_refs(
-    calls: &[&LiveToolCall],
-    width: u16,
-    verbosity: &Verbosity,
-    show_picker: bool,
-    now: std::time::Instant,
-    home_path: Option<&str>,
-) -> Vec<Line<'static>> {
     let calls = calls
         .iter()
         .filter(|call| is_live_tool_call_visible(call))
@@ -1532,9 +1052,6 @@ pub(super) fn render_live_tool_cell_at_refs(
         return Vec::new();
     }
 
-    // Calls in flight take the shape and the heading of the committed block
-    // they become, so finishing changes a row's glyph and nothing else. How to
-    // interrupt them is on the status row (#1850).
     let detail_style = get_themed_style(COLOR_MUTED(), COLOR_BG(), Modifier::empty(), show_picker);
     let action_style = get_themed_style(COLOR_TEXT(), COLOR_BG(), Modifier::BOLD, show_picker);
     let target_style = get_themed_style(COLOR_TEXT(), COLOR_BG(), Modifier::empty(), show_picker);
@@ -1567,16 +1084,12 @@ pub(super) fn render_live_tool_cell_at_refs(
         } else {
             String::new()
         };
-        // How long the call has run sits behind it. A call still waiting its
-        // turn looks the same without a time: it is in flight either way.
         if call.execution_started && call.finished.is_none() {
             let elapsed = now.saturating_duration_since(call.started_at).as_secs();
             if elapsed >= 1 {
                 suffix.push_str(&format!(" · {}", super::fmt_elapsed_compact(elapsed)));
             }
         }
-        // The same one-line layout as a finished row: the state keeps its
-        // place and the target takes what is left.
         let state = if suffix.is_empty() {
             Vec::new()
         } else {
@@ -1585,39 +1098,24 @@ pub(super) fn render_live_tool_cell_at_refs(
                 detail_style,
             ))]
         };
-        let lead = vec![Span::styled(
-            // A call that has ended keeps its row, with the glyph it will
-            // have once its batch is recorded.
-            format!(
-                "  {} ",
-                match call.finished {
-                    None => super::tool_transcript::LIVE_ROW_GLYPH,
-                    Some(finish) if finish.success => '✓',
-                    Some(_) => '✗',
-                }
-            ),
-            detail_style,
-        )];
-        let label = vec![Span::styled(call.action.clone(), action_style)];
-        let mut target = if target.is_empty() {
-            Vec::new()
-        } else {
-            vec![Span::styled(target, target_style)]
-        };
-        super::tool_transcript::push_call_summary(
-            &lead,
-            &label,
-            &mut target,
-            &state,
-            call.summary.as_deref(),
-            usize::from(width),
-            show_picker,
-        );
         lines.push(super::tool_transcript::fit_tool_row(
-            lead,
-            label,
-            target,
-            // A command is recognised by how it starts, a path by how it ends.
+            vec![Span::styled(
+                format!(
+                    "  {} ",
+                    match call.finished {
+                        None => super::tool_transcript::LIVE_ROW_GLYPH,
+                        Some(finish) if finish.success => '✓',
+                        Some(_) => '✗',
+                    }
+                ),
+                detail_style,
+            )],
+            vec![Span::styled(call.action.clone(), action_style)],
+            if target.is_empty() {
+                Vec::new()
+            } else {
+                vec![Span::styled(target, target_style)]
+            },
             if call.tool_name == "run_command" {
                 super::tool_transcript::TargetKeep::Head
             } else {
@@ -1640,9 +1138,10 @@ pub(super) fn render_live_tool_cell_at_refs(
                 Some(Span::styled("    ", detail_style)),
             );
         }
-        // High verbosity keeps output closed while a call runs, as it does
-        // once the call has finished.
-        if !call.execution_started || call.finished.is_some() || verbosity.closed_by_default() {
+        if !call.execution_started
+            || call.finished.is_some()
+            || matches!(verbosity, Verbosity::High)
+        {
             continue;
         }
         if lone_command {
@@ -1782,13 +1281,10 @@ mod tests {
         let mut transcript = TranscriptState::default();
         transcript.set_panel_targets(&buffer, area, true);
 
-        // Both `esc` hints close the panel; the title and the blank row do nothing.
         assert_eq!(transcript.panel_target_at(37, 0), Some(PanelTarget::Escape));
         assert_eq!(transcript.panel_target_at(38, 5), Some(PanelTarget::Escape));
         assert_eq!(transcript.panel_target_at(4, 0), None);
         assert_eq!(transcript.panel_target_at(4, 1), None);
-        // Rows are counted from the selected one, which is not a target
-        // itself, and the hint row under the list is not an item.
         assert_eq!(transcript.panel_target_at(10, 2), None);
         assert_eq!(
             transcript.panel_target_at(10, 3),
@@ -1800,15 +1296,12 @@ mod tests {
         );
         assert_eq!(transcript.panel_target_at(4, 5), None);
 
-        // The row under the pointer is lit, and only that row.
         assert!(transcript.hover_at(10, 3));
         assert!(!transcript.hover_at(12, 3));
         transcript.highlight_hovered_target(&mut buffer);
         assert_eq!(buffer[(0, 3)].bg, crate::ui::COLOR_HOVER_BG());
         assert_ne!(buffer[(0, 4)].bg, crate::ui::COLOR_HOVER_BG());
 
-        // A panel that is not a list offers only its `esc` hint, and a
-        // target that is no longer painted stops being lit.
         transcript.set_panel_targets(&buffer, area, false);
         assert_eq!(transcript.panel_target_at(10, 3), None);
         assert_eq!(transcript.panel_target_at(37, 0), Some(PanelTarget::Escape));
@@ -1824,10 +1317,9 @@ mod tests {
         transcript.set_tool_rows(area, vec![Some(ran), None, Some(read), None, None]);
         assert!(transcript.hover_at(1, 2));
 
-        // The indicator row went away and every row moved down two.
         transcript.set_tool_rows(area, vec![None, None, Some(ran), None, Some(read)]);
         transcript.refresh_hover();
-        transcript.highlight_hovered_tool_block(&mut buffer, |_| true);
+        transcript.highlight_hovered_tool_block(&mut buffer);
         assert_eq!(buffer[(0, 2)].bg, hover);
         assert_ne!(buffer[(0, 4)].bg, hover);
         assert_eq!(transcript.tool_block_at(1, 2), Some(ran));
@@ -1841,104 +1333,12 @@ mod tests {
         let mut transcript = TranscriptState::default();
         transcript.set_tool_rows(visible, vec![Some((2, 3)); 4]);
         assert!(transcript.hover_at(1, 0));
-        transcript.highlight_hovered_tool_block(&mut buffer, |_| true);
+        transcript.highlight_hovered_tool_block(&mut buffer);
         assert_eq!(buffer[(0, 1)].bg, hover);
         assert_ne!(buffer[(0, 2)].bg, hover);
         assert_ne!(buffer[(0, 3)].bg, hover);
     }
-
-    #[test]
-    fn hovering_an_edit_block_keeps_it_clickable_without_lighting_it() {
-        let (mut buffer, area) = painted(&["• Edited", "  src/main.rs"]);
-        let edit = (2, 3);
-        let mut transcript = TranscriptState::default();
-        transcript.set_tool_rows(area, vec![Some(edit); 2]);
-        assert!(transcript.hover_at(1, 1));
-        assert_eq!(transcript.tool_block_at(1, 1), Some(edit));
-        transcript.highlight_hovered_tool_block(&mut buffer, |block| block != edit);
-        assert_ne!(buffer[(0, 1)].bg, crate::ui::COLOR_HOVER_BG());
-    }
-
-    #[test]
-    fn hovering_a_message_lights_its_rows_and_names_it_for_copy() {
-        let (mut buffer, area) = painted(&["› first", "  second", "", "• answer"]);
-        let hover = crate::ui::COLOR_HOVER_BG();
-        let mut transcript = TranscriptState::default();
-        transcript.set_message_rows(area, vec![Some(0), Some(0), None, Some(1)]);
-
-        assert!(transcript.hover_at(3, 1));
-        // Moving within the same message costs no frame.
-        assert!(!transcript.hover_at(5, 0));
-        assert_eq!(transcript.message_at(5, 0), Some(0));
-        assert_eq!(transcript.message_at(5, 2), None);
-        transcript.highlight_hovered_message(&mut buffer, |_| true);
-        assert_eq!(buffer[(0, 0)].bg, hover);
-        assert_eq!(buffer[(area.right() - 1, 1)].bg, hover);
-        assert_ne!(buffer[(0, 3)].bg, hover);
-
-        // A message that scrolled out of the frame is no longer lit.
-        transcript.set_message_rows(area, vec![None, None, None, Some(1)]);
-        let (mut repainted, _) = painted(&["", "", "", "• answer"]);
-        transcript.highlight_hovered_message(&mut repainted, |_| true);
-        assert_ne!(repainted[(0, 0)].bg, hover);
-    }
-
-    #[test]
-    fn hovering_model_prose_keeps_it_a_copy_target_without_lighting_it() {
-        let (mut buffer, area) = painted(&["• answer"]);
-        let mut transcript = TranscriptState::default();
-        transcript.set_message_rows(area, vec![Some(1)]);
-        assert!(transcript.hover_at(2, 0));
-        assert_eq!(transcript.message_at(2, 0), Some(1));
-        transcript.highlight_hovered_message(&mut buffer, |index| index != 1);
-        assert_ne!(buffer[(0, 0)].bg, crate::ui::COLOR_HOVER_BG());
-    }
-
-    #[test]
-    fn completion_menu_rows_are_click_targets() {
-        let (buffer, area) = painted(&[
-            "› /model   Open model picker",
-            "  /models  Open the model picker",
-        ]);
-        let mut transcript = TranscriptState::default();
-        transcript.set_panel_targets(&buffer, area, true);
-        assert_eq!(
-            transcript.panel_target_at(4, 1),
-            Some(PanelTarget::ListRow(1))
-        );
-        assert_eq!(transcript.panel_target_at(4, 0), None);
-    }
-    use rustcode::controller::{ChatMessage, History, RenderState};
-
-    #[test]
-    fn remote_panel_clears_a_hidden_indicator_hold() {
-        let _theme_guard = super::super::tests::lock_theme_test();
-        let mut transcript = TranscriptState::default();
-        let now = std::time::Instant::now();
-        let hold = std::time::Duration::from_secs(1);
-        transcript.settle_indicator_at(
-            Some(ratatui::text::Line::from("Executing")),
-            true,
-            now,
-            hold,
-        );
-        transcript.settle_indicator_at(None, true, now, hold);
-        assert!(transcript.indicator_hold_remaining().is_some());
-        let mut state = RenderState::new();
-        state.command_panel = Some(rustcode::controller::CommandPanel {
-            title: "Remote",
-            content: "Pair a device".into(),
-        });
-        let mut terminal =
-            crate::inline_terminal::InlineTerminal::new(ratatui::backend::TestBackend::new(80, 40))
-                .unwrap();
-        terminal
-            .draw(|frame| {
-                crate::ui::render_with_transcript(frame, &state, &mut transcript);
-            })
-            .unwrap();
-        assert!(transcript.indicator_hold_remaining().is_none());
-    }
+    use terminal_agent::controller::{ChatMessage, History, RenderState};
 
     #[test]
     fn indicator_survives_a_short_gap_but_not_a_long_or_deliberate_one() {
@@ -1956,14 +1356,12 @@ mod tests {
         transcript.settle_indicator_at(Some(line.clone()), true, start, hold);
         assert!(transcript.indicator_hold_remaining().is_none());
 
-        // A gap between two tool rounds keeps the row, so nothing jumps.
         assert_eq!(
             transcript.settle_indicator_at(None, true, after(100), hold),
             Some(line.clone())
         );
         assert!(transcript.indicator_hold_remaining().is_some());
 
-        // The turn really ended: the row leaves once the hold runs out.
         assert!(
             transcript
                 .settle_indicator_at(None, true, after(400), hold)
@@ -1971,7 +1369,6 @@ mod tests {
         );
         assert!(transcript.indicator_hold_remaining().is_none());
 
-        // An approval prompt hides the indicator at once.
         transcript.settle_indicator_at(Some(line), true, after(500), hold);
         assert!(
             transcript
@@ -1982,9 +1379,9 @@ mod tests {
 
     #[test]
     fn committed_history_cache_shares_large_block_and_projects_only_viewport() {
-        // The cache key mixes in the process-global active theme, so a
-        // concurrent theme test would change it between the two lookups.
-        let _theme_guard = super::super::tests::lock_theme_test();
+        let _theme_guard = super::super::tests::THEME_TEST_LOCK
+            .lock()
+            .expect("theme test lock");
         let mut state = RenderState::new();
         state.history.push(ChatMessage::new(
             "assistant",
@@ -2013,9 +1410,9 @@ mod tests {
 
     #[test]
     fn deep_scroll_reuses_every_block_between_the_tail_and_the_reader() {
-        let _theme_guard = super::super::tests::lock_theme_test();
-        // More blocks than the old 32-entry cache: walking back to the first
-        // one evicted the newest, so each frame re-rendered the whole span.
+        let _theme_guard = super::super::tests::THEME_TEST_LOCK
+            .lock()
+            .expect("theme test lock");
         let mut state = RenderState::new();
         for index in 0..200 {
             state.history.push(ChatMessage::new(
@@ -2041,8 +1438,6 @@ mod tests {
                 .all(|(first, second)| std::sync::Arc::ptr_eq(first, second))
         );
 
-        // A burst of wheel events is clamped by the next frame, not by a fixed
-        // row cap that stops short of the first message.
         transcript.scroll_up(50_000);
         let top = crate::ui::render_visible_conversation_with_transcript(
             &snapshot,
@@ -2069,38 +1464,30 @@ mod tests {
             "a transcript that has painted nothing yet is following"
         );
 
-        transcript.note_projection(/* tail_visible */ true, false, (1, 0));
+        transcript.note_projection(true, false, (1, 0));
         assert!(transcript.is_following());
         assert!(transcript.tail_visible());
         assert!(!transcript.unseen_activity());
 
-        // The user scrolls up: follow is released, and the affordance appears.
         transcript.scroll_up(3);
-        transcript.note_projection(/* tail_visible */ false, false, (1, 0));
+        transcript.note_projection(false, false, (1, 0));
         assert!(!transcript.is_following());
         assert!(!transcript.tail_visible());
         assert!(!transcript.unseen_activity());
 
-        // Output arrives below the reader. The flag is raised; the offset is
-        // untouched, because the projection never moves a reading position.
         let offset = transcript.scroll_rows();
-        transcript.note_projection(/* tail_visible */ false, true, (2, 40));
+        transcript.note_projection(false, true, (2, 40));
         assert!(transcript.unseen_activity());
         assert_eq!(transcript.scroll_rows(), offset);
 
-        // Showing the tail again clears it, so the control cannot claim
-        // activity the user has already seen.
-        transcript.note_projection(/* tail_visible */ true, true, (2, 40));
+        transcript.note_projection(true, true, (2, 40));
         assert!(!transcript.unseen_activity());
         assert!(transcript.is_following());
 
-        // And returning to the newest row re-follows and clears the flag.
-        // The first frame after the user's own scroll carries no new content,
-        // so it must not be reported back to them as unseen activity.
         transcript.scroll_up(3);
-        transcript.note_projection(/* tail_visible */ false, false, (2, 40));
+        transcript.note_projection(false, false, (2, 40));
         assert!(!transcript.unseen_activity());
-        transcript.note_projection(/* tail_visible */ false, true, (3, 90));
+        transcript.note_projection(false, true, (3, 90));
         assert!(transcript.unseen_activity());
         transcript.jump_to_latest();
         assert_eq!(transcript.scroll_rows(), 0);
@@ -2206,7 +1593,9 @@ mod tests {
 
     #[test]
     fn completed_stream_blocks_are_not_reparsed_for_every_append() {
-        let _theme_guard = super::super::tests::lock_theme_test();
+        let _theme_guard = super::super::tests::THEME_TEST_LOCK
+            .lock()
+            .expect("theme test lock");
         super::super::markdown::take_parsed_bytes();
         let mut transcript = TranscriptState::default();
         let mut source = String::new();
@@ -2230,7 +1619,9 @@ mod tests {
 
     #[test]
     fn streamed_markdown_matches_full_render_after_each_append() {
-        let _theme_guard = super::super::tests::lock_theme_test();
+        let _theme_guard = super::super::tests::THEME_TEST_LOCK
+            .lock()
+            .expect("theme test lock");
         let cases: &[&[&str]] = &[
             &[
                 "# Heading",
@@ -2282,7 +1673,9 @@ mod tests {
 
     #[test]
     fn streamed_markdown_matches_full_render_for_partial_tokens() {
-        let _theme_guard = super::super::tests::lock_theme_test();
+        let _theme_guard = super::super::tests::THEME_TEST_LOCK
+            .lock()
+            .expect("theme test lock");
         let source = "# Heading\n\nA **bold** paragraph with [a link](https://example.com).\n\n- first item\n\n- second item\n\n| Key | Value |\n|---|---|\n| one | two |";
         let mut transcript = TranscriptState::default();
         for end in source
@@ -2300,7 +1693,9 @@ mod tests {
 
     #[test]
     fn streaming_markdown_invalidates_after_source_rewrite_and_theme_change() {
-        let _theme_guard = super::super::tests::lock_theme_test();
+        let _theme_guard = super::super::tests::THEME_TEST_LOCK
+            .lock()
+            .expect("theme test lock");
         super::super::theme::set_active_theme("default");
         let mut transcript = TranscriptState::default();
         for source in [
@@ -2326,7 +1721,9 @@ mod tests {
 
     #[test]
     fn thought_timer_redraw_keeps_streaming_cell_and_markdown_cache() {
-        let _theme_guard = super::super::tests::lock_theme_test();
+        let _theme_guard = super::super::tests::THEME_TEST_LOCK
+            .lock()
+            .expect("theme test lock");
         let mut transcript = TranscriptState::default();
         let source = "<think>Working through this.\n\nAnother thought.</think>\n\nFinal paragraph";
         transcript.set_assistant(source, false, Some(100), Some(100), Some(4));
@@ -2352,7 +1749,9 @@ mod tests {
     #[test]
     #[ignore = "manual before/after streaming Markdown benchmark"]
     fn benchmark_long_multi_block_stream() {
-        let _theme_guard = super::super::tests::lock_theme_test();
+        let _theme_guard = super::super::tests::THEME_TEST_LOCK
+            .lock()
+            .expect("theme test lock");
         for run in 0..3 {
             let mut transcript = TranscriptState::default();
             let mut source = String::new();

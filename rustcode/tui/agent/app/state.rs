@@ -1,0 +1,1419 @@
+use std::sync::Arc;
+
+use super::geometry::UiRect;
+
+#[path = "state/models.rs"]
+mod models;
+use models::MAX_LIVE_TOOL_OUTPUT_BYTES;
+pub use models::*;
+
+pub struct StallRecovery {
+    pub reset_orchestrator: bool,
+    /// The queue still holds prompts: recovery must preserve them (the spawn
+    /// loop restarts them) instead of telling the user to reissue.
+    pub queue_preserved: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ToolConfirmationResponse {
+    Approve,
+    ApproveAndRemember(String),
+    ForbidAndRemember(String),
+    Deny,
+}
+
+/// A single-flight claim for the queue orchestrator.  The session and
+/// generation are both part of the claim so a task that is unwinding after a
+/// cancellation or session switch cannot release a newer orchestrator.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrchestratorLease {
+    pub session_id: String,
+    pub(crate) generation: u64,
+}
+
+/// Stall watchdog timeout (issue #1226). The provider stream idle timeout
+/// (120s) already bounds supplier silence, so a longer active-state silence
+/// means our own machinery died, not the provider.
+pub(crate) const STALL_WATCHDOG_TIMEOUT_SECS: u64 = 5 * 60;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingSteer {
+    pub session_id: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DraftSubmitMode {
+    #[default]
+    Steer,
+    Queue,
+}
+
+pub struct AppState {
+    pub input_buffer: String,
+    /// Deadline through which a second Ctrl+C confirms application exit.
+    pub ctrl_c_exit_deadline: Option<std::time::Instant>,
+    pub history: History,
+    /// First history index shown in the TUI. The full history remains available
+    /// to the model; `/clear` advances this boundary without deleting messages.
+    pub history_display_start: usize,
+    pub current_response: Arc<String>,
+    /// Monotonic content revision used by snapshot delta consumers.
+    pub(crate) current_response_revision: u64,
+    /// Revision of the most recent clear or replacement, if any.
+    pub(crate) current_response_last_rewrite_revision: u64,
+    pub current_token_usage: Option<TokenUsage>,
+    /// Sticky-routing token a ChatGPT-plan response returned for the turn in
+    /// progress. Sent back on the turn's later requests so they reach the
+    /// backend that holds the prompt cache; cleared when a turn starts.
+    pub provider_turn_state: Option<String>,
+    /// Provider usage accumulated across the current logical turn's completed
+    /// requests. While a request is in flight, the renderer adds its live
+    /// `current_token_usage` and marks the result provisional.
+    pub current_turn_token_usage: Option<TokenUsage>,
+    /// Usage reported by completed provider continuations in the current
+    /// response collection; provisional until the runner settles the round.
+    pub current_round_token_usage: Option<TokenUsage>,
+    /// Input and output estimates for completed provider requests with no
+    /// usage footer.
+    pub current_round_estimated_input_tokens: u32,
+    pub current_round_estimated_output_tokens: u32,
+    /// Estimated prompt tokens for the active provider request, if needed.
+    pub current_provider_request_prompt_estimate: u32,
+    /// The current turn total includes at least one locally estimated request.
+    pub current_turn_token_usage_is_estimated: bool,
+    pub token_usage_in_flight: bool,
+    /// True only while one provider request is streaming inside a runner round.
+    pub provider_request_in_flight: bool,
+    pub current_thought_time_ms: u64,
+    pub current_thought_tokens: u32,
+    pub current_thought_started_at: Option<std::time::Instant>,
+    pub model_quota_remaining: Option<f32>,
+    /// Latest subscription quota windows the active provider reported.
+    pub provider_rate_limits: Option<crate::provider_auth::ProviderRateLimits>,
+    pub pending_queue: Vec<String>,
+    /// User instructions submitted during an explicitly steerable active turn.
+    /// These remain separate from ordinary follow-up prompts until applied.
+    pub pending_steers: Vec<PendingSteer>,
+    /// Number of promoted steering prompts at the head of `pending_queue`.
+    /// This prefix survives FIFO edits so its segment wakeup can retain context.
+    pub(crate) promoted_steer_prefix_count: usize,
+    /// Session ID of the regular interactive turn currently allowed to accept
+    /// steering input. Other kinds of active work leave this unset.
+    pub active_turn_steerable_session: Option<String>,
+    pub draft_submit_mode: DraftSubmitMode,
+    /// Background task IDs whose terminal completion has already been queued.
+    /// This makes completion notifications idempotent across callback races.
+    pub background_wakeup_ids: std::collections::BTreeSet<String>,
+    /// Completed background outputs withheld while a turn is in flight. They
+    /// join history at the next turn boundary instead of derailing the
+    /// current turn's context mid-stream.
+    pub pending_background_outputs: Vec<crate::PendingBackgroundOutput>,
+    /// The logical turn state waiting for a background task completion. This
+    /// is intentionally kept outside serialized history so an orchestrator
+    /// restart can resume the same in-memory task without creating a second
+    /// planning or verification ledger.
+    pub background_turn_context: Option<Box<crate::network::TurnContext>>,
+    /// Valid tool calls the scheduler held back from a model response because
+    /// the per-round mutation budget ran out (#1590). They execute in a later
+    /// round without another provider request, so the model is never asked to
+    /// reissue them. Cleared with the turn that queued them: on a session
+    /// switch, on cancellation, and when a turn ends without draining.
+    pub deferred_tool_calls: Vec<crate::tools::ToolCall>,
+    pub status: AppStatus,
+    /// Single-flight guard for the agent loop. `status` transiently reads Idle
+    /// in windows where an orchestrator is still alive, so gating spawns on it
+    /// let a background wakeup (or the event-loop drainer) start a *second*
+    /// concurrent orchestrator — two turns streaming the same history produced
+    /// duplicate assistant messages. Spawns gate on this instead.
+    pub orchestrator_running: bool,
+    pub(crate) orchestrator_generation: u64,
+    pub(crate) orchestrator_owner: Option<OrchestratorLease>,
+    /// Time at which the app most recently entered an eligible idle state.
+    /// Unlike user activity, this cannot be stale from before a turn ran.
+    pub(crate) idle_since: std::time::Instant,
+    /// Whether the latest logical turn completed with a model-facing final
+    /// response. Tool-only, interrupted, and failed turns must not trigger an
+    /// automatic presentation recap.
+    pub(crate) last_turn_had_model_final_response: bool,
+    /// Prevents manual and automatic summaries from running concurrently.
+    pub summary_in_flight: bool,
+    pub(crate) recap_request_id: Option<String>,
+    pub(crate) last_recapped_turn_count: Option<usize>,
+    pub(crate) recap_retry_after: Option<std::time::Instant>,
+    pub(crate) recap_failed_turn_count: Option<usize>,
+    /// Count of conversational messages at which the last summary completed.
+    /// A changed conversation is required before the idle timer can summarize again.
+    pub(crate) last_summary_history_len: Option<usize>,
+    pub cursor_position: usize,
+    /// Anchor byte offset for composer text selection (#1493). When `Some`,
+    /// the selected range is `anchor..cursor_position` (ordered). `None`
+    /// means no composer selection.
+    pub composer_selection_anchor: Option<usize>,
+    /// True while a left-button drag inside the composer is extending the
+    /// selection. Prevents drag/up events from reaching transcript selection.
+    pub composer_selecting: bool,
+
+    pub suggestion_cycle: crate::app::suggestion::SuggestionCycle,
+    pub response_time: Option<std::time::Duration>,
+    pub last_turn_performance: Option<crate::benchmark::TurnPerformance>,
+    pub history_index: Option<usize>,
+    pub temp_input: String,
+    /// Every input the user submitted this run, oldest first — both plain text
+    /// and slash commands. Arrow-up/down recalls from this, not from chat
+    /// history (commands never become chat messages, and generated user blobs
+    /// like /goal's "Goal: ..." text aren't typed input).
+    pub input_history: Vec<String>,
+
+    pub api_base_url: String,
+    pub model_name: String,
+    /// Probed function-calling support, keyed by endpoint URL. Populated once
+    /// per endpoint per run; a negative result is also written back to the
+    /// profile so later runs skip the probe.
+    pub function_calling_support: std::collections::HashMap<String, bool>,
+    /// Successful image analyses keyed by the image bytes' stable hash.
+    pub image_analysis_cache: std::collections::HashMap<String, String>,
+    pub config: crate::config::AppConfig,
+    pub cwd_and_branch: String,
+    /// Cached workspace path and Git branch used by the composer footer.
+    pub(crate) workspace_location: crate::app::workspace::WorkspaceLocationCache,
+    /// Active managed or externally supplied workspace; sandbox backends
+    /// canonicalize it before use.
+    pub workspace_root: Option<std::path::PathBuf>,
+    /// Immutable source checkout for this session. Used for execution when no
+    /// managed or externally supplied workspace is active.
+    source_session_workspace_root: Option<std::path::PathBuf>,
+    /// Task/project directory supplied by an external frontend. This is the
+    /// default navigation scope; `workspace_root` remains the hard boundary.
+    pub task_working_directory: Option<std::path::PathBuf>,
+
+    pub update_check: rustcode_core::update::UpdateState,
+    pub show_update_prompt: bool,
+    pub update_prompt_index: usize,
+    pub dismissed_update_version: Option<rustcode_core::update::Version>,
+    pub update_requested: bool,
+
+    pub active_suggestion_index: Option<usize>,
+    /// Completion token explicitly dismissed with Esc. It remains suppressed
+    /// until the token under the cursor changes, matching Codex popup behavior.
+    pub dismissed_completion: Option<String>,
+
+    pub show_model_picker: bool,
+    pub model_picker_index: usize,
+    pub modal_picker_index: usize,
+    pub model_picker_search: String,
+    pub model_picker_search_cursor: usize,
+
+    pub show_theme_picker: bool,
+    pub theme_picker_index: usize,
+    pub theme_picker_initial: String,
+
+    pub show_command_picker: bool,
+    pub command_picker_index: usize,
+    pub command_picker_search: String,
+    pub command_picker_search_cursor: usize,
+
+    pub show_history_picker: bool,
+    pub history_picker_index: usize,
+    pub history_picker_sessions: Vec<crate::config::SessionMeta>,
+    pub history_picker_truncated: bool,
+    pub pending_delete_session_idx: Option<usize>,
+    pub show_subagent_picker: bool,
+    pub subagent_picker_index: usize,
+    /// The interactive tasks panel, while it is open.
+    pub tasks_panel: Option<crate::controller::TasksPanelState>,
+    pub settings_picker: Option<crate::app::SettingsPicker>,
+    pub command_panel: Option<crate::app::CommandPanel>,
+    command_panel_generation: u64,
+    pub show_context_modal: bool,
+    pub show_status_modal: bool,
+    pub show_stats_modal: bool,
+    pub show_session_modal: bool,
+    /// Monthly usage captured when the stats panel is opened, so rendering the
+    /// panel does not reread the usage file on every frame.
+    pub stats_usage_history: std::collections::BTreeMap<String, crate::config::MonthlyUsage>,
+    pub active_session_id: String,
+    /// Whether the current logical turn may set the title of a new session.
+    pub session_title_tool_available: bool,
+
+    pub show_mcp_config: bool,
+    pub mcp_picker_index: usize,
+    pub mcp_edit_state: Option<McpEditState>,
+
+    pub last_copy_text: Option<(String, std::time::Instant)>,
+    /// Short-lived UI feedback; never part of the model conversation.
+    pub transient_notice: Option<(String, std::time::Instant)>,
+    pub generation_start_time: Option<std::time::Instant>,
+    /// When the turn in progress started: the user's submission, moved back
+    /// by the time earlier runs of the same turn took when the harness
+    /// resumed it. Unlike `generation_start_time` it does not restart with
+    /// each run, so its elapsed time is the turn's total. Time the turn
+    /// waited on the user is taken out of it (`exclude_user_wait`).
+    pub current_turn_started_at: Option<std::time::Instant>,
+    pub pending_tool_confirmation: Option<Vec<ToolConfirmation>>,
+    /// Complete serialized arguments for the pending confirmation actions.
+    /// Kept separately from the bounded terminal/UI preview on each action.
+    pub pending_approval_details: Option<Vec<String>>,
+    /// Controller-issued identity for the currently pending approval batch.
+    pub pending_approval_batch_id: Option<String>,
+    pub modal_scroll_row: u16,
+    /// Selected approval row: 0 = approve, 1 = deny. UI-only state.
+    pub tool_confirmation_selected: usize,
+
+    pub tool_confirmation_response: Option<tokio::sync::oneshot::Sender<ToolConfirmationResponse>>,
+    /// How long batch approval prompts were open since the turn last
+    /// collected it into its user-wait total (`turn.performance`).
+    pub(crate) approval_wait: std::time::Duration,
+
+    /// Active interactive `ask_question` prompt and the channel that delivers the
+    /// user's selection back to the awaiting tool call.
+    pub pending_question: Option<PendingQuestion>,
+    pub question_response: Option<tokio::sync::oneshot::Sender<String>>,
+    /// Remaining questions in a chained `ask_question` call (everything after
+    /// the active `pending_question`), plus already-answered ones in order.
+    /// Empty for the legacy single-question shape.
+    pub pending_question_queue: Vec<PendingQuestion>,
+    pub pending_question_done: Vec<PendingQuestion>,
+
+    /// The names of user-approved tools currently running in the background.
+    /// While this is not empty, the modal overlay stays closed and the user can
+    /// keep working normally.
+    pub running_tools: Vec<String>,
+    /// Tool calls currently being executed, including read/search calls that
+    /// finish too quickly to be useful as a name-only `running_tools` status.
+    /// This is deliberately not serialized: it is a terminal presentation
+    /// projection, not conversation context.
+    pub live_tool_calls: Arc<Vec<LiveToolCall>>,
+    /// Whether finished live calls stay listed until their batch is recorded.
+    pub(crate) retain_finished_live_tool_calls: bool,
+    /// Monotonic identity source for presentation-only live tool projections.
+    pub live_tool_call_sequence: u64,
+
+    pub stream_tracker: Option<StreamTracker>,
+    /// Last sign of life from the turn outside a provider stream: a tool
+    /// finished, or the user answered a question or approval. The stall
+    /// watchdog reads it so time spent there is not mistaken for a dead turn.
+    pub turn_progress_at: Option<std::time::Instant>,
+
+    pub auto_confirm: bool,
+
+    pub subagent_supervisor: crate::app::SubagentSupervisor,
+    pub subagents: Vec<SubAgent>,
+    /// Selected conversation context for the subagent picker. `None` keeps
+    /// the root conversation active without changing its stored history.
+    pub selected_subagent_id: Option<u32>,
+    pub delegation_armed: bool,
+    /// Set by `/delegate on`: every task in this session may delegate until
+    /// `/delegate off` or a new session.
+    pub delegation_sticky: bool,
+    pub delegation_active: bool,
+    pub continuous_mode: bool,
+    pub next_subagent_id: u32,
+
+    /// Persistent task plan, written via the `todo_write` agent tool.
+    pub todos: Vec<TodoItem>,
+
+    /// File paths the agent has read this session, mapped to the file's mtime at
+    /// read time. Surfaced back to the model so it doesn't re-read unchanged files,
+    /// and used by the repeat guard to ALLOW re-reads when a file changed on disk.
+    pub read_workspace_generation: Option<(std::path::PathBuf, u64)>,
+    pub read_file_mtimes: std::collections::HashMap<String, std::time::SystemTime>,
+
+    /// Signatures of recent read-only tool calls, used by the repeat-loop guard
+    /// to short-circuit identical re-reads (e.g. viewing the same file twice).
+    pub recent_read_calls: std::collections::VecDeque<String>,
+
+    /// Structured facts from recent reads, keyed by the same signature. Content
+    /// is retained separately only for small reads, while failure, truncation,
+    /// and bounded-output recovery metadata remain available for every entry.
+    pub recent_read_outputs: std::collections::HashMap<String, CachedReadOutput>,
+
+    pub scroll_row: u16,
+    pub is_scroll_locked_to_bottom: bool,
+    pub last_max_scroll: u16,
+    /// Wrapped transcript height from the latest conversation render. The UI
+    /// uses this to keep the composer close to short conversations.
+    pub conversation_content_height: u16,
+    pub viewport_height: u16,
+    pub mouse_capture_enabled: bool,
+    pub agent_mode: crate::config::AgentMode,
+    pub chat_area: Option<UiRect>,
+    /// Screen rect of the bottom input box. Kept so shutdown can erase the
+    /// transient composer without disturbing the transcript above it.
+    pub input_text_area: Option<UiRect>,
+    pub scroll_to_bottom_btn: Option<UiRect>,
+    /// Clickable element the pointer is over, refreshed on every mouse move.
+    pub hover: HoverTarget,
+    pub selected_text: Option<String>,
+    pub sel_start: Option<(u16, u16)>,
+    pub sel_end: Option<(u16, u16)>,
+    pub selecting: bool,
+    /// True when the active selection lives in the input box rather than the
+    /// chat. Input has no scroll offset, so highlight/extract use scroll_row 0.
+    pub sel_in_input: bool,
+    /// Screen rows carrying a code-block `[Copy]` badge, mapped to the block's
+    /// text, for click-to-copy hit-testing.
+    #[cfg(test)]
+    pub code_copy_rows: Vec<(u16, String)>,
+
+    /// Timestamp of the last escape key press (for double-esc detection)
+    pub last_escape_time: Option<std::time::Instant>,
+
+    pub raw_cli_mode: bool,
+    pub tip_index: usize,
+
+    pub current_terminal_title: Option<String>,
+    pub current_terminal_progress: Option<crate::app::activity::TerminalProgress>,
+    /// Cached custom session title: the session id it was read for, and the
+    /// title found on disk (`None` when that session has no `title.txt`).
+    /// Keeps the draw loop from hitting the filesystem on every frame.
+    pub session_title_cache: Option<(String, Option<String>)>,
+    /// Changes whenever an in-flight title load must be discarded.
+    pub session_title_cache_generation: u64,
+    /// Set by background tasks that mutate state outside the input path, so the
+    /// draw loop knows to render once even though no key was pressed.
+    pub redraw_requested: bool,
+    /// Monotonic version of render-visible state. A render may publish its
+    /// layout metrics only while this remains unchanged.
+    pub render_revision: u64,
+    /// Requests the terminal loop to clear the entire screen and reset the inline viewport.
+    pub clear_screen_requested: bool,
+
+    /// Snapshot of environment context from the first turn, used for delta diffing.
+    pub context_snapshot: Option<crate::context::ContextSnapshot>,
+    /// Cached static system prompt + tool schema, rebuilt only when the tool
+    /// protocol, agent mode, or MCP tool set changes.
+    pub prompt_cache: PromptCache,
+    pub verbosity: Verbosity,
+    /// How far the expand key has opened tool batches at high verbosity.
+    pub expanded_thoughts: std::collections::HashSet<usize>,
+    /// Message index the single-entry expand step is currently pointed at.
+    ///
+    /// `ctrl+shift+o` toggles the focused entry. `ctrl+o` is the
+    /// whole-transcript toggle and does not use this, so a press there is
+    /// decided by the visible set rather than by invisible focus (#1594).
+    /// Keeping the focus next to `expanded_thoughts` means a step always
+    /// collapses what the previous step expanded, even when new tool output
+    /// has arrived in between.
+    pub expanded_thought_focus: Option<usize>,
+    /// Warning or informational notices collected from background operations (e.g. MCP startup timeouts)
+    /// to be displayed cleanly upon application exit instead of interrupting active terminal rendering.
+    pub exit_warnings: Vec<String>,
+}
+
+impl AppState {
+    /// Return the cached custom title for the active session without touching
+    /// the filesystem. `Some(None)` means the cache contains a miss.
+    pub fn cached_session_title(&self) -> Option<Option<String>> {
+        self.session_title_cache
+            .as_ref()
+            .filter(|(cached_id, _)| *cached_id == self.active_session_id)
+            .map(|(_, title)| title.clone())
+    }
+
+    /// Install a title loaded for `session_id` only if that session is still
+    /// active. Returns whether the cache was installed.
+    pub fn install_session_title_cache(
+        &mut self,
+        session_id: &str,
+        generation: u64,
+        title: Option<String>,
+    ) -> bool {
+        if self.active_session_id != session_id || self.session_title_cache_generation != generation
+        {
+            return false;
+        }
+        self.session_title_cache = Some((session_id.to_owned(), title));
+        true
+    }
+
+    /// Forget the cached session title so it is re-read from disk on the next
+    /// draw. Use after `save_session_title`.
+    pub fn invalidate_session_title_cache(&mut self) {
+        self.session_title_cache = None;
+        self.session_title_cache_generation = self.session_title_cache_generation.wrapping_add(1);
+    }
+
+    /// Ask the draw loop for one more frame. Background tasks that mutate state
+    /// while the app is otherwise idle should call this, since the loop no
+    /// longer redraws on a fixed timer.
+    pub fn request_redraw(&mut self) {
+        self.redraw_requested = true;
+        self.render_revision = self.render_revision.wrapping_add(1);
+    }
+
+    pub fn mark_user_activity(&mut self) {
+        let now = std::time::Instant::now();
+        if self.status == AppStatus::Idle {
+            self.idle_since = now;
+        }
+    }
+
+    /// Claim the queue orchestrator for the current session.  The returned
+    /// lease must be supplied when the task finishes; this makes release
+    /// conditional on the task that originally claimed the slot.
+    pub fn claim_orchestrator(&mut self) -> Option<OrchestratorLease> {
+        if self.orchestrator_running {
+            return None;
+        }
+        self.orchestrator_generation = self.orchestrator_generation.wrapping_add(1);
+        let lease = OrchestratorLease {
+            session_id: self.active_session_id.clone(),
+            generation: self.orchestrator_generation,
+        };
+        self.orchestrator_owner = Some(lease.clone());
+        self.orchestrator_running = true;
+        Some(lease)
+    }
+
+    /// Release only the exact ownership claim that was acquired by a task.
+    /// Returns false when a newer session or generation owns the slot.
+    pub(crate) fn release_orchestrator(&mut self, lease: &OrchestratorLease) -> bool {
+        if self.orchestrator_owner.as_ref() != Some(lease)
+            || self.active_session_id != lease.session_id
+        {
+            return false;
+        }
+        self.orchestrator_owner = None;
+        self.orchestrator_running = false;
+        true
+    }
+
+    /// Invalidate the current owner before cancelling or switching sessions.
+    /// A stale task may still unwind, but its release can no longer affect a
+    /// later claim.
+    pub fn invalidate_orchestrator(&mut self) {
+        self.orchestrator_generation = self.orchestrator_generation.wrapping_add(1);
+        self.orchestrator_owner = None;
+        self.orchestrator_running = false;
+    }
+
+    /// Take time spent waiting on the user (an open question or approval)
+    /// out of the turn clock: the `Working` row and `Worked for` report how
+    /// long the agent worked, not how long the user took to answer (#1891).
+    pub(crate) fn exclude_user_wait(&mut self, wait: std::time::Duration) {
+        if let Some(started) = self.current_turn_started_at {
+            self.current_turn_started_at = Some((started + wait).min(std::time::Instant::now()));
+        }
+    }
+
+    pub fn enter_idle(&mut self) {
+        self.status = AppStatus::Idle;
+        self.idle_since = std::time::Instant::now();
+        self.generation_start_time = None;
+        self.current_turn_started_at = None;
+        self.stream_tracker = None;
+        self.turn_progress_at = None;
+    }
+
+    /// Record that the turn machinery just did something the stream clock
+    /// does not see (see `turn_progress_at`).
+    pub fn note_turn_progress(&mut self) {
+        self.turn_progress_at = Some(std::time::Instant::now());
+    }
+
+    /// Start a chained question flow: the first question becomes active, the
+    /// rest wait in the queue. Single-question callers pass an empty queue,
+    /// which behaves exactly like the legacy flow.
+    pub fn begin_question_chain(&mut self, mut questions: Vec<PendingQuestion>) {
+        self.pending_question_done.clear();
+        self.pending_question_queue.clear();
+        self.pending_question = if questions.is_empty() {
+            None
+        } else {
+            Some(questions.remove(0))
+        };
+        self.pending_question_queue = questions;
+    }
+
+    /// Drop the whole chain (cancel / session reset paths).
+    pub(crate) fn clear_question_chain(&mut self) {
+        self.pending_question = None;
+        self.pending_question_queue.clear();
+        self.pending_question_done.clear();
+    }
+
+    /// Total questions in the active chain (answered + active + queued).
+    pub fn question_chain_len(&self) -> usize {
+        self.pending_question_done.len()
+            + usize::from(self.pending_question.is_some())
+            + self.pending_question_queue.len()
+    }
+
+    /// 1-based position of the active question within its chain.
+    pub fn question_chain_position(&self) -> usize {
+        self.pending_question_done.len() + usize::from(self.pending_question.is_some())
+    }
+
+    /// Chain questions with a recorded answer (accepted via Enter).
+    pub fn question_chain_answered(&self) -> usize {
+        self.pending_question_done
+            .iter()
+            .filter(|question| question.is_answered())
+            .count()
+            + usize::from(
+                self.pending_question
+                    .as_ref()
+                    .is_some_and(PendingQuestion::is_answered),
+            )
+    }
+
+    /// Record `answer` for the active question and advance to the next queued
+    /// one. Returns true when another question became active.
+    pub(crate) fn advance_question_chain(&mut self, answer: String) -> bool {
+        if let Some(mut current) = self.pending_question.take() {
+            current.answer = Some(answer);
+            current.custom_input = None;
+            current.custom_cursor = 0;
+            self.pending_question_done.push(current);
+        }
+        if self.pending_question_queue.is_empty() {
+            false
+        } else {
+            self.pending_question = Some(self.pending_question_queue.remove(0));
+            true
+        }
+    }
+
+    /// Move focus between chain questions without answering (Tab /
+    /// Shift+Tab). Highlight, ticks, and recorded answers travel with each
+    /// question, so coming back restores exactly what the user left.
+    pub fn focus_question(&mut self, delta: isize) {
+        let Some(active) = self.pending_question.take() else {
+            return;
+        };
+        let mut ordered = std::mem::take(&mut self.pending_question_done);
+        let active_pos = ordered.len();
+        ordered.push(active);
+        ordered.extend(std::mem::take(&mut self.pending_question_queue));
+        if ordered.len() < 2 {
+            let mut iter = ordered.into_iter();
+            self.pending_question = iter.next();
+            self.pending_question_queue = iter.collect();
+            return;
+        }
+        let next = (active_pos as isize + delta).rem_euclid(ordered.len() as isize) as usize;
+        let mut iter = ordered.into_iter();
+        self.pending_question_done = iter.by_ref().take(next).collect();
+        self.pending_question = iter.next();
+        self.pending_question_queue = iter.collect();
+    }
+
+    /// Drain the whole chain for submission, recording `current_answer` for
+    /// the active question first. Returns `(header, question, answer)` triples
+    /// in original order; unanswered questions yield an empty answer.
+    pub(crate) fn take_question_chain_answers(
+        &mut self,
+        current_answer: Option<String>,
+    ) -> Vec<(String, String, String)> {
+        if let (Some(answer), Some(active)) = (current_answer, self.pending_question.as_mut()) {
+            active.answer = Some(answer);
+        }
+        let mut ordered = std::mem::take(&mut self.pending_question_done);
+        if let Some(active) = self.pending_question.take() {
+            ordered.push(active);
+        }
+        ordered.extend(std::mem::take(&mut self.pending_question_queue));
+        ordered
+            .into_iter()
+            .map(|question| {
+                (
+                    question.header.clone(),
+                    question.question.clone(),
+                    question.answer.clone().unwrap_or_default(),
+                )
+            })
+            .collect()
+    }
+
+    /// Detect a dead turn: status says work is in flight but nothing can make
+    /// progress — no background tasks, no running tools, no question or
+    /// approval waiting on the user, and both the stream (if any) and the
+    /// turn's own progress clock silent past the watchdog timeout. Also catches a stuck
+    /// orchestrator flag wedging a non-empty queue (the loop only spawns
+    /// while the flag is clear), and a queue orphaned with no owner at all
+    /// (invalidated while prompts remained, or a spawn that never happened):
+    /// the prompts are preserved and the spawn loop restarts them. Returns
+    /// recovery instructions; the caller logs the event and resets state.
+    pub fn check_stall_watchdog(
+        &self,
+        background_active: bool,
+        now: std::time::Instant,
+    ) -> Option<StallRecovery> {
+        if !matches!(self.status, AppStatus::Streaming | AppStatus::Queued) {
+            return None;
+        }
+        if background_active || !self.running_tools.is_empty() {
+            return None;
+        }
+        if self.pending_question.is_some() || self.pending_tool_confirmation.is_some() {
+            return None;
+        }
+        let timeout = std::time::Duration::from_secs(STALL_WATCHDOG_TIMEOUT_SECS);
+        if self
+            .turn_progress_at
+            .is_some_and(|at| now.saturating_duration_since(at) < timeout)
+        {
+            return None;
+        }
+        let generation_stale = self
+            .generation_start_time
+            .is_some_and(|started| now.saturating_duration_since(started) >= timeout);
+        let stream_stale = match &self.stream_tracker {
+            None => true,
+            Some(tracker) => now.saturating_duration_since(tracker.last_update) >= timeout,
+        };
+        if !self.pending_queue.is_empty() {
+            if self.orchestrator_running && generation_stale && stream_stale {
+                return Some(StallRecovery {
+                    reset_orchestrator: true,
+                    queue_preserved: true,
+                });
+            }
+            if !self.orchestrator_running && generation_stale && stream_stale {
+                return Some(StallRecovery {
+                    reset_orchestrator: false,
+                    queue_preserved: true,
+                });
+            }
+            return None;
+        }
+        if generation_stale && stream_stale {
+            return Some(StallRecovery {
+                reset_orchestrator: self.orchestrator_running,
+                queue_preserved: false,
+            });
+        }
+        None
+    }
+
+    pub fn should_start_idle_summary(
+        &self,
+        now: std::time::Instant,
+        background_tasks_active: bool,
+        idle_after: std::time::Duration,
+    ) -> bool {
+        self.status == AppStatus::Idle
+            && !self.orchestrator_running
+            && self.pending_queue.is_empty()
+            && !self.summary_in_flight
+            && !background_tasks_active
+            && !self.modal_open()
+            && self.input_buffer.trim().is_empty()
+            && self.last_turn_had_model_final_response
+            && self.summary_history_len() >= 2
+            && self.last_summary_history_len != Some(self.summary_history_len())
+            && now.duration_since(self.idle_since) >= idle_after
+    }
+
+    fn summary_history_len(&self) -> usize {
+        self.history
+            .iter()
+            .filter(|message| message.role != "system" && !message.conversation_recap)
+            .count()
+    }
+
+    pub fn claim_summary(&mut self) -> bool {
+        if self.summary_in_flight {
+            return false;
+        }
+        self.summary_in_flight = true;
+        true
+    }
+
+    pub(crate) fn finish_summary(&mut self) {
+        self.summary_in_flight = false;
+        self.last_summary_history_len = Some(self.summary_history_len());
+        self.enter_idle();
+    }
+
+    /// Clear the pending Ctrl+C exit confirmation, invalidating the footer
+    /// snapshot only when the confirmation was actually armed.
+    pub fn clear_ctrl_c_exit_arming(&mut self) {
+        if self.ctrl_c_exit_deadline.take().is_some() {
+            self.request_redraw();
+        }
+    }
+
+    /// Expire a pending Ctrl+C exit confirmation and request the redraw that
+    /// removes its footer warning. Returns whether an armed deadline expired.
+    pub fn expire_ctrl_c_exit_arming(&mut self, now: std::time::Instant) -> bool {
+        if self
+            .ctrl_c_exit_deadline
+            .is_some_and(|deadline| deadline <= now)
+        {
+            self.ctrl_c_exit_deadline = None;
+            self.request_redraw();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn ctrl_c_exit_armed(&self) -> bool {
+        self.ctrl_c_exit_deadline
+            .is_some_and(|deadline| deadline > std::time::Instant::now())
+    }
+
+    /// Clear the render-visible response buffer and invalidate in-flight layout metrics.
+    pub fn clear_current_response(&mut self) {
+        let changed = !self.current_response.is_empty();
+        Arc::make_mut(&mut self.current_response).clear();
+        if changed {
+            self.current_response_revision = self.current_response_revision.wrapping_add(1);
+            self.current_response_last_rewrite_revision = self.current_response_revision;
+        }
+        self.request_redraw();
+    }
+
+    /// Append streamed render-visible response text and invalidate in-flight layout metrics.
+    pub fn append_current_response(&mut self, chunk: &str) {
+        Arc::make_mut(&mut self.current_response).push_str(chunk);
+        if !chunk.is_empty() {
+            self.current_response_revision = self.current_response_revision.wrapping_add(1);
+        }
+        self.request_redraw();
+    }
+
+    /// Replace the render-visible response buffer and invalidate in-flight layout metrics.
+    pub fn replace_current_response(&mut self, response: impl Into<String>) {
+        let response = response.into();
+        if self.current_response.as_str() != response {
+            self.current_response = Arc::new(response);
+            self.current_response_revision = self.current_response_revision.wrapping_add(1);
+            self.current_response_last_rewrite_revision = self.current_response_revision;
+        }
+        self.request_redraw();
+    }
+
+    /// Claim a debounced footer refresh. The terminal frontend runs Git in a
+    /// blocking worker and sends the result back through
+    /// `complete_workspace_location_refresh`.
+    pub(crate) fn claim_workspace_location_refresh(
+        &mut self,
+        now: std::time::Instant,
+    ) -> Option<crate::app::workspace::WorkspaceLocationRefresh> {
+        let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+        self.workspace_location
+            .claim_refresh(&cwd, &self.active_session_id, now)
+    }
+
+    pub(crate) fn complete_workspace_location_refresh(
+        &mut self,
+        request: crate::app::workspace::WorkspaceLocationRefresh,
+        location: Option<crate::app::workspace::WorkspaceLocation>,
+    ) -> bool {
+        let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+        if self.workspace_location.complete_refresh(
+            request,
+            &cwd,
+            &self.active_session_id,
+            location,
+        ) {
+            self.cwd_and_branch = self.workspace_location.display();
+            self.request_redraw();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Publish layout information only if the state rendered to obtain it is
+    /// still current. Returns false when a newer redraw invalidated it.
+    pub fn publish_render_metrics(
+        &mut self,
+        revision: u64,
+        height: u16,
+        input_area: UiRect,
+    ) -> bool {
+        if revision != self.render_revision {
+            return false;
+        }
+        self.conversation_content_height = height;
+        self.input_text_area = Some(input_area);
+        true
+    }
+
+    /// Request that the draw loop clear the physical terminal screen and reset the inline viewport.
+    pub fn request_clear_screen(&mut self) {
+        self.clear_screen_requested = true;
+        self.request_redraw();
+    }
+
+    /// Add a live tool projection for the TUI without changing canonical
+    /// conversation history or provider-facing state.
+    pub fn begin_live_tool_call(
+        &mut self,
+        provider_call_id: Option<&str>,
+        tool_name: &str,
+        arguments: &serde_json::Value,
+    ) -> String {
+        let (action, target) = crate::app::activity::summarize_tool_call(tool_name, arguments);
+        let cwd = arguments
+            .get("cwd")
+            .and_then(serde_json::Value::as_str)
+            .map(|cwd| rustcode_core::activity::sanitize_tool_parameter(cwd, 160));
+        if let Some(call) = Arc::make_mut(&mut self.live_tool_calls)
+            .iter_mut()
+            .find(|call| {
+                !call.execution_started
+                    && match provider_call_id {
+                        Some(call_id) => call.provider_call_id.as_deref() == Some(call_id),
+                        None => call.provider_call_id.is_none(),
+                    }
+            })
+        {
+            call.tool_name = tool_name.to_owned();
+            call.action = action;
+            call.target = target;
+            call.cwd = cwd;
+            call.execution_started = true;
+            call.started_at = std::time::Instant::now();
+            let key = call.key.clone();
+            self.request_redraw();
+            return key;
+        }
+
+        let sequence = self.live_tool_call_sequence;
+        self.live_tool_call_sequence = self.live_tool_call_sequence.saturating_add(1);
+        let key = match provider_call_id {
+            Some(call_id) => format!("provider:{call_id}:{sequence}"),
+            None => format!("local:{sequence}"),
+        };
+        let mut call = LiveToolCall::new(
+            key.clone(),
+            provider_call_id.map(str::to_owned),
+            tool_name,
+            action,
+            target,
+        );
+        call.cwd = cwd;
+        Arc::make_mut(&mut self.live_tool_calls).push(call);
+        self.request_redraw();
+        key
+    }
+
+    /// Update or project a speculative live tool call during stream reception
+    /// so partial arguments (e.g. TargetFile, CommandLine, Query) render live.
+    pub fn update_speculative_live_tool_call(
+        &mut self,
+        provider_call_id: Option<&str>,
+        tool_name: &str,
+        arguments: &serde_json::Value,
+    ) {
+        if tool_name.is_empty() {
+            return;
+        }
+        let (action, target) = crate::app::activity::summarize_tool_call(tool_name, arguments);
+        self.update_speculative_live_tool_call_with_summary(
+            provider_call_id,
+            tool_name,
+            action,
+            target,
+        );
+    }
+
+    /// Project a native text-protocol call before its arguments identify a
+    /// target. Fenced calls retain their existing target-based visibility.
+    pub fn update_speculative_native_tool_call(
+        &mut self,
+        tool_name: &str,
+        arguments: &serde_json::Value,
+    ) {
+        if tool_name.is_empty() {
+            return;
+        }
+        let (mut action, mut target) =
+            crate::app::activity::summarize_tool_call(tool_name, arguments);
+        if target.is_empty() || target == "?" {
+            action = "Calling".to_owned();
+            target = crate::tools::mcp_tool_display_name(tool_name)
+                .unwrap_or_else(|| tool_name.to_owned());
+        }
+        self.update_speculative_live_tool_call_with_summary(None, tool_name, action, target);
+    }
+
+    fn update_speculative_live_tool_call_with_summary(
+        &mut self,
+        provider_call_id: Option<&str>,
+        tool_name: &str,
+        action: String,
+        target: String,
+    ) {
+        if let Some(call) = Arc::make_mut(&mut self.live_tool_calls)
+            .iter_mut()
+            .find(|call| {
+                !call.execution_started
+                    && match provider_call_id {
+                        Some(call_id) => call.provider_call_id.as_deref() == Some(call_id),
+                        None => call.provider_call_id.is_none(),
+                    }
+            })
+        {
+            call.tool_name = tool_name.to_owned();
+            call.action = action;
+            call.target = target;
+            self.request_redraw();
+            return;
+        }
+
+        let sequence = self.live_tool_call_sequence;
+        self.live_tool_call_sequence = self.live_tool_call_sequence.saturating_add(1);
+        let key = match provider_call_id {
+            Some(call_id) => format!("provider:{call_id}:{sequence}"),
+            None => format!("local:{sequence}"),
+        };
+        let mut call = LiveToolCall::new(
+            key,
+            provider_call_id.map(str::to_owned),
+            tool_name,
+            action,
+            target,
+        );
+        call.execution_started = false;
+        Arc::make_mut(&mut self.live_tool_calls).push(call);
+        self.request_redraw();
+    }
+
+    /// Append bounded command output to one presentation-only live tool cell.
+    /// `stderr` is retained so failures can be styled independently while the
+    /// canonical tool result continues to own the complete bounded payload.
+    pub fn append_live_tool_output(&mut self, key: &str, bytes: &[u8], stderr: bool) {
+        if bytes.is_empty() {
+            return;
+        }
+        let Some(call) = Arc::make_mut(&mut self.live_tool_calls)
+            .iter_mut()
+            .find(|call| call.key == key)
+        else {
+            return;
+        };
+        let text = String::from_utf8_lossy(bytes);
+        if let Some(last) = call.output.back_mut()
+            && last.stderr == stderr
+        {
+            last.text.push_str(&text);
+        } else {
+            call.output.push_back(LiveToolOutputChunk {
+                stderr,
+                text: text.into_owned(),
+            });
+        }
+
+        let mut retained = call
+            .output
+            .iter()
+            .map(|chunk| chunk.text.len())
+            .sum::<usize>();
+        while retained > MAX_LIVE_TOOL_OUTPUT_BYTES && call.output.len() > 1 {
+            if let Some(removed) = call.output.pop_front() {
+                retained = retained.saturating_sub(removed.text.len());
+                call.omitted_output_bytes =
+                    call.omitted_output_bytes.saturating_add(removed.text.len());
+            }
+        }
+        if retained > MAX_LIVE_TOOL_OUTPUT_BYTES
+            && let Some(chunk) = call.output.front_mut()
+        {
+            let remove = retained - MAX_LIVE_TOOL_OUTPUT_BYTES;
+            let mut boundary = remove.min(chunk.text.len());
+            while boundary < chunk.text.len() && !chunk.text.is_char_boundary(boundary) {
+                boundary += 1;
+            }
+            chunk.text.drain(..boundary);
+            call.omitted_output_bytes = call.omitted_output_bytes.saturating_add(boundary);
+        }
+        self.request_redraw();
+    }
+
+    /// Finish one live tool projection. The completed semantic result is
+    /// persisted separately as the normal `ChatMessage` tool result.
+    ///
+    /// While a turn is executing a batch the projection is kept and marked
+    /// finished, so its row holds its place until the whole batch is recorded;
+    /// removing it at once made rows vanish and reappear together.
+    pub fn finish_live_tool_call(&mut self, key: &str, success: bool) {
+        let Some(position) = self
+            .live_tool_calls
+            .iter()
+            .position(|live_call| live_call.key == key)
+        else {
+            return;
+        };
+        let calls = Arc::make_mut(&mut self.live_tool_calls);
+        if self.retain_finished_live_tool_calls {
+            let call = &mut calls[position];
+            call.finished = Some(models::LiveToolFinish {
+                success,
+                elapsed: call.started_at.elapsed(),
+            });
+        } else {
+            calls.remove(position);
+        }
+        self.request_redraw();
+    }
+
+    /// Keep finished projections until [`Self::clear_finished_live_tool_calls`].
+    pub fn retain_finished_live_tool_calls(&mut self) {
+        self.retain_finished_live_tool_calls = true;
+    }
+
+    /// Drop the projections of calls whose results are now in history.
+    pub fn clear_finished_live_tool_calls(&mut self) {
+        self.retain_finished_live_tool_calls = false;
+        let before = self.live_tool_calls.len();
+        if self
+            .live_tool_calls
+            .iter()
+            .any(|call| call.finished.is_some())
+        {
+            Arc::make_mut(&mut self.live_tool_calls).retain(|call| call.finished.is_none());
+        }
+        if self.live_tool_calls.len() != before {
+            self.request_redraw();
+        }
+    }
+
+    /// Remove projections left by cancellation or an interrupted turn.
+    pub fn clear_live_tool_calls(&mut self) {
+        self.retain_finished_live_tool_calls = false;
+        if !self.live_tool_calls.is_empty() {
+            Arc::make_mut(&mut self.live_tool_calls).clear();
+            self.request_redraw();
+        }
+    }
+
+    /// Drop not-yet-started projections (e.g. scheduler-deferred calls) so a
+    /// completed or rescheduled batch cannot linger under an active group.
+    /// Executing calls are left untouched (#1495).
+    pub fn clear_speculative_live_tool_calls(&mut self) {
+        let before = self.live_tool_calls.len();
+        Arc::make_mut(&mut self.live_tool_calls).retain(|call| call.execution_started);
+        if self.live_tool_calls.len() != before {
+            self.request_redraw();
+        }
+    }
+
+    /// Clear all render-only state left by a cancelled or interrupted turn.
+    pub fn clear_active_turn_projection(&mut self) {
+        self.clear_current_response();
+        self.clear_live_tool_calls();
+        self.running_tools.clear();
+        self.current_token_usage = None;
+        self.current_turn_token_usage = None;
+        self.current_round_token_usage = None;
+        self.current_round_estimated_input_tokens = 0;
+        self.current_round_estimated_output_tokens = 0;
+        self.current_provider_request_prompt_estimate = 0;
+        self.current_turn_token_usage_is_estimated = false;
+        self.token_usage_in_flight = false;
+        self.provider_request_in_flight = false;
+        self.stream_tracker = None;
+        self.turn_progress_at = None;
+        self.generation_start_time = None;
+        self.current_turn_started_at = None;
+        self.request_redraw();
+    }
+
+    /// Drop the calls the scheduler is holding for a later round (#1590).
+    /// Nothing owed to the model survives the turn that queued it, so a
+    /// session switch, a cancellation, and a turn that ends before draining
+    /// all release the batch here.
+    pub fn clear_deferred_tool_calls(&mut self) {
+        self.deferred_tool_calls.clear();
+    }
+
+    pub fn move_tool_confirmation_selection(&mut self, direction: i8) {
+        let max = self
+            .pending_tool_confirmation
+            .as_ref()
+            .filter(|items| {
+                items.len() == 1
+                    && (items[0].rememberable_prefix.is_some()
+                        || items[0].forbidden_prefix.is_some())
+            })
+            .map_or(1, |items| {
+                1 + items[0].rememberable_prefix.is_some() as usize
+                    + items[0].forbidden_prefix.is_some() as usize
+            });
+        self.tool_confirmation_selected = if direction < 0 {
+            self.tool_confirmation_selected.saturating_sub(1)
+        } else {
+            (self.tool_confirmation_selected + 1).min(max)
+        };
+        self.request_redraw();
+    }
+
+    /// Consume a pending redraw request.
+    pub fn take_redraw_request(&mut self) -> bool {
+        std::mem::take(&mut self.redraw_requested)
+    }
+
+    pub fn scroll_to_bottom(&mut self) {
+        self.scroll_row = self.last_max_scroll;
+    }
+
+    pub fn new() -> Self {
+        let workspace = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+        Self::new_with_workspace_session(&workspace, None)
+    }
+
+    /// YOLO is a session-only override; keep the user's saved restricted mode intact.
+    pub fn effective_sandbox_mode(&self) -> crate::config::SandboxMode {
+        self.config.sandbox_mode.effective(self.auto_confirm)
+    }
+
+    pub(crate) fn effective_workspace_root(&self) -> Option<std::path::PathBuf> {
+        self.workspace_root
+            .clone()
+            .or_else(|| self.source_session_workspace_root.clone())
+    }
+
+    /// Explicit construction for daemon turns without changing the active TUI session.
+    pub(crate) fn new_with_workspace_session(
+        workspace: &std::path::Path,
+        session: Option<&str>,
+    ) -> Self {
+        let (api_base_url, model_name, mut config) =
+            crate::config::load_config_for_workspace(&workspace);
+        config.start_time = Some(std::time::SystemTime::now());
+        let active_session_id = session
+            .map(str::to_owned)
+            .unwrap_or_else(|| crate::config::start_session(&mut config));
+        if session.is_none() {
+            crate::config::record_session_settings(&active_session_id, &config);
+        }
+        let agent_mode = config.agent_mode;
+        let verbosity = config.verbosity.clone();
+        let delegation_enabled = config.delegation_enabled;
+        let subagent_supervisor =
+            crate::app::SubagentSupervisor::new(config.subagent_concurrency_limit);
+        let history = History::default();
+        let workspace_location = crate::app::workspace::WorkspaceLocationCache::new(
+            &workspace,
+            std::time::Instant::now(),
+        );
+        let cwd_and_branch = workspace_location.display();
+
+        let mut app = Self {
+            input_buffer: String::new(),
+            ctrl_c_exit_deadline: None,
+            scroll_to_bottom_btn: None,
+            hover: HoverTarget::None,
+            history,
+            history_display_start: 0,
+            current_response: Arc::new(String::new()),
+            current_response_revision: 0,
+            current_response_last_rewrite_revision: 0,
+            current_token_usage: None,
+            provider_turn_state: None,
+            current_turn_token_usage: None,
+            current_round_token_usage: None,
+            current_round_estimated_input_tokens: 0,
+            current_round_estimated_output_tokens: 0,
+            current_provider_request_prompt_estimate: 0,
+            current_turn_token_usage_is_estimated: false,
+            token_usage_in_flight: false,
+            provider_request_in_flight: false,
+            current_thought_time_ms: 0,
+            current_thought_tokens: 0,
+            current_thought_started_at: None,
+            model_quota_remaining: None,
+            provider_rate_limits: None,
+            pending_queue: Vec::new(),
+            pending_steers: Vec::new(),
+            promoted_steer_prefix_count: 0,
+            active_turn_steerable_session: None,
+            draft_submit_mode: DraftSubmitMode::Steer,
+            background_wakeup_ids: std::collections::BTreeSet::new(),
+            pending_background_outputs: Vec::new(),
+            background_turn_context: None,
+            deferred_tool_calls: Vec::new(),
+            status: AppStatus::Idle,
+            orchestrator_running: false,
+            orchestrator_generation: 0,
+            orchestrator_owner: None,
+            idle_since: std::time::Instant::now(),
+            last_turn_had_model_final_response: false,
+            summary_in_flight: false,
+            recap_request_id: None,
+            last_recapped_turn_count: None,
+            recap_retry_after: None,
+            recap_failed_turn_count: None,
+            last_summary_history_len: None,
+            cursor_position: 0,
+            composer_selection_anchor: None,
+            composer_selecting: false,
+            suggestion_cycle: crate::app::suggestion::SuggestionCycle::new(),
+            response_time: None,
+            last_turn_performance: None,
+            history_index: None,
+            temp_input: String::new(),
+            input_history: Vec::new(),
+            api_base_url,
+            function_calling_support: std::collections::HashMap::new(),
+            image_analysis_cache: std::collections::HashMap::new(),
+            model_name,
+            config,
+            cwd_and_branch,
+            workspace_location,
+            workspace_root: None,
+            source_session_workspace_root: Some(workspace.to_path_buf()),
+            task_working_directory: None,
+            update_check: rustcode_core::update::UpdateState::Unknown,
+            show_update_prompt: false,
+            update_prompt_index: 0,
+            dismissed_update_version: None,
+            update_requested: false,
+            active_suggestion_index: None,
+            dismissed_completion: None,
+            show_model_picker: false,
+            model_picker_index: 0,
+            modal_picker_index: 0,
+            model_picker_search: String::new(),
+            model_picker_search_cursor: 0,
+            show_theme_picker: false,
+            theme_picker_index: 0,
+            theme_picker_initial: String::new(),
+            verbosity,
+            expanded_thoughts: std::collections::HashSet::new(),
+            expanded_thought_focus: None,
+            show_command_picker: false,
+            command_picker_index: 0,
+            command_picker_search: String::new(),
+            command_picker_search_cursor: 0,
+            show_history_picker: false,
+            history_picker_index: 0,
+            history_picker_sessions: Vec::new(),
+            history_picker_truncated: false,
+            pending_delete_session_idx: None,
+            show_subagent_picker: false,
+            subagent_picker_index: 0,
+            tasks_panel: None,
+            settings_picker: None,
+            command_panel: None,
+            command_panel_generation: 0,
+            show_context_modal: false,
+            show_status_modal: false,
+            show_stats_modal: false,
+            show_session_modal: false,
+            stats_usage_history: std::collections::BTreeMap::new(),
+            session_title_tool_available: false,
+            show_mcp_config: false,
+            mcp_picker_index: 0,
+            mcp_edit_state: None,
+            last_copy_text: None,
+            transient_notice: None,
+            generation_start_time: None,
+            current_turn_started_at: None,
+            pending_tool_confirmation: None,
+            pending_approval_details: None,
+            pending_approval_batch_id: None,
+            modal_scroll_row: 0,
+            tool_confirmation_selected: 0,
+            tool_confirmation_response: None,
+            approval_wait: std::time::Duration::ZERO,
+            pending_question: None,
+            question_response: None,
+            pending_question_queue: Vec::new(),
+            pending_question_done: Vec::new(),
+            running_tools: Vec::new(),
+            live_tool_calls: Arc::new(Vec::new()),
+            retain_finished_live_tool_calls: false,
+            live_tool_call_sequence: 0,
+            stream_tracker: None,
+            turn_progress_at: None,
+            auto_confirm: false,
+            subagent_supervisor,
+            active_session_id,
+            subagents: Vec::new(),
+            selected_subagent_id: None,
+            delegation_armed: false,
+            delegation_sticky: delegation_enabled,
+            delegation_active: false,
+            next_subagent_id: 1,
+            todos: Vec::new(),
+            read_workspace_generation: None,
+            read_file_mtimes: std::collections::HashMap::new(),
+            recent_read_calls: std::collections::VecDeque::new(),
+            recent_read_outputs: std::collections::HashMap::new(),
+            scroll_row: 0,
+            is_scroll_locked_to_bottom: true,
+            current_terminal_title: None,
+            current_terminal_progress: None,
+            session_title_cache: None,
+            session_title_cache_generation: 0,
+            redraw_requested: false,
+            render_revision: 0,
+            clear_screen_requested: false,
+            last_max_scroll: 0,
+            conversation_content_height: 0,
+            viewport_height: 0,
+            mouse_capture_enabled: true,
+            agent_mode,
+            chat_area: None,
+            input_text_area: None,
+            selected_text: None,
+            sel_start: None,
+            sel_end: None,
+            selecting: false,
+            sel_in_input: false,
+            #[cfg(test)]
+            code_copy_rows: Vec::new(),
+
+            last_escape_time: None,
+
+            raw_cli_mode: false,
+            tip_index: random_tip_index(),
+            continuous_mode: false,
+            context_snapshot: None,
+            prompt_cache: PromptCache::default(),
+            exit_warnings: Vec::new(),
+        };
+        if session.is_some() {
+            crate::app::subagent_persistence::restore(&mut app);
+        }
+        app
+    }
+}
+#[cfg(test)]
+#[path = "state/chat_message_tests.rs"]
+mod chat_message_tests;
+#[cfg(test)]
+#[path = "state/composer_selection_tests.rs"]
+mod composer_selection_tests;
+#[cfg(test)]
+#[path = "state/history_tests.rs"]
+mod history_tests;
+#[cfg(test)]
+#[path = "state/hover_tests.rs"]
+mod hover_tests;
+#[cfg(test)]
+#[path = "state/idle_summary_tests.rs"]
+mod idle_summary_tests;
+#[cfg(test)]
+#[path = "state/input_history_tests.rs"]
+mod input_history_tests;
+#[path = "state_interaction.rs"]
+mod interaction;
+#[cfg(test)]
+#[path = "state/live_tool_tests.rs"]
+mod live_tool_tests;
+#[cfg(test)]
+#[path = "state/prompt_cache_tests.rs"]
+mod prompt_cache_tests;
+#[cfg(test)]
+#[path = "state/protocol_tests.rs"]
+mod protocol_tests;
+#[cfg(test)]
+#[path = "state/question_chain_tests.rs"]
+mod question_chain_tests;
+#[cfg(test)]
+#[path = "state/queue_pull_back_tests.rs"]
+mod queue_pull_back_tests;
+#[cfg(test)]
+#[path = "state/stall_watchdog_tests.rs"]
+mod stall_watchdog_tests;
+#[cfg(test)]
+#[path = "state/steering_tests.rs"]
+mod steering_tests;

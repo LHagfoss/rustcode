@@ -3,7 +3,7 @@ use crate::ui::keymap::{KeyAction, KeyMap};
 use crate::ui::render_snapshot::RenderSnapshot;
 use crossterm::event::KeyEvent;
 use ratatui::layout::{Margin, Rect};
-use rustcode::app::AppState;
+use terminal_agent::app::{AppState, ChatMessage};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ComposerAction {
@@ -13,8 +13,6 @@ pub(crate) enum ComposerAction {
     ClearScreen,
     ToggleExpandAll,
     ToggleExpandStep,
-    ToggleExpandEdits,
-    BackgroundCommand,
     Unhandled,
 }
 
@@ -53,13 +51,6 @@ fn frame_pasted_text(text: &str) -> String {
 /// screenshot. Clipboard managers and Finder drops deliver an image this way,
 /// shell-escaped (`Application\ Support`), quoted, or as a `file://` URL.
 fn pasted_image_path_marker(text: &str) -> Option<String> {
-    let path = parse_pasted_image_path(text, cfg!(windows))?;
-    let file = std::path::Path::new(&path);
-    (file.is_absolute() && file.is_file()).then(|| format!("![image](file://{path})"))
-}
-
-// Parse separately from filesystem validation so Windows syntax is tested on every host.
-fn parse_pasted_image_path(text: &str, windows: bool) -> Option<String> {
     let trimmed = text.trim();
     if trimmed.is_empty() || trimmed.contains('\n') {
         return None;
@@ -74,14 +65,12 @@ fn parse_pasted_image_path(text: &str, windows: bool) -> Option<String> {
         });
     let path = match unquoted {
         Some(inner) => inner.to_owned(),
-        None if windows => trimmed.to_owned(),
         None => {
             let mut unescaped = String::with_capacity(trimmed.len());
             let mut chars = trimmed.chars();
             while let Some(character) = chars.next() {
                 match character {
                     '\\' => unescaped.push(chars.next()?),
-                    // An unescaped space means prose or several paths.
                     ' ' => return None,
                     _ => unescaped.push(character),
                 }
@@ -90,29 +79,19 @@ fn parse_pasted_image_path(text: &str, windows: bool) -> Option<String> {
         }
     };
     let path = match path.strip_prefix("file://") {
-        Some(rest) => {
-            let rest = rest.replace("%20", " ");
-            if windows {
-                let rest = rest
-                    .strip_prefix('/')
-                    .filter(|path| path.as_bytes().get(1) == Some(&b':'))
-                    .unwrap_or(&rest);
-                rest.replace('/', "\\")
-            } else {
-                rest
-            }
-        }
+        Some(rest) => rest.replace("%20", " "),
         None => path,
     };
     let extension = std::path::Path::new(&path).extension()?.to_str()?;
     let is_image = ["png", "jpg", "jpeg", "gif", "webp"]
         .iter()
         .any(|known| extension.eq_ignore_ascii_case(known));
-    // The marker ends at the first `)`, so such a path cannot be framed.
-    if !is_image || path.contains(')') {
+    if !is_image || !path.starts_with('/') || path.contains(')') {
         return None;
     }
-    Some(path)
+    std::path::Path::new(&path)
+        .is_file()
+        .then(|| format!("![image](file://{path})"))
 }
 
 impl Composer {
@@ -127,7 +106,10 @@ impl Composer {
         match action {
             KeyAction::Insert(c) => {
                 if c == '?' && state.input_buffer.is_empty() {
-                    state.show_command_panel("Help", rustcode::app::build_help_text());
+                    state.history.push(ChatMessage::new(
+                        "system",
+                        terminal_agent::app::build_help_text(),
+                    ));
                     state.request_redraw();
                 } else {
                     state.insert_char(c);
@@ -143,13 +125,8 @@ impl Composer {
             KeyAction::Submit => ComposerAction::Submit,
             KeyAction::ClearScreen => ComposerAction::ClearScreen,
             KeyAction::Paste => ComposerAction::Paste,
-            // The transcript owns the expand state, so the composer only
-            // reports the intent; the runtime applies it (#1541). Ctrl+O is the
-            // whole-transcript toggle, ctrl+shift+O the single-entry step.
             KeyAction::ToggleExpandAll => ComposerAction::ToggleExpandAll,
             KeyAction::ToggleExpandStep => ComposerAction::ToggleExpandStep,
-            KeyAction::ToggleExpandEdits => ComposerAction::ToggleExpandEdits,
-            KeyAction::BackgroundCommand => ComposerAction::BackgroundCommand,
             KeyAction::MoveLeft => {
                 state.move_cursor_left();
                 ComposerAction::Handled
@@ -167,16 +144,11 @@ impl Composer {
                 ComposerAction::Handled
             }
             KeyAction::MoveStart => {
-                state.move_cursor_line_start();
+                state.move_cursor_to_start();
                 ComposerAction::Handled
             }
             KeyAction::MoveEnd => {
-                state.move_cursor_line_end();
-                ComposerAction::Handled
-            }
-            KeyAction::KillLineEnd => {
-                state.kill_line_to_end();
-                state.reset_suggestion_cycle();
+                state.move_cursor_to_end();
                 ComposerAction::Handled
             }
             KeyAction::DeleteBackward => {
@@ -211,14 +183,17 @@ impl Composer {
             KeyAction::Complete => {
                 if state.can_accept_steer()
                     && !state.input_buffer.trim().is_empty()
-                    && state.completion_len() == 0
+                    && terminal_agent::app::get_completion_len(
+                        &state.input_buffer,
+                        state.cursor_position,
+                    ) == 0
                 {
                     state.draft_submit_mode = match state.draft_submit_mode {
-                        rustcode::app::state::DraftSubmitMode::Steer => {
-                            rustcode::app::state::DraftSubmitMode::Queue
+                        terminal_agent::app::state::DraftSubmitMode::Steer => {
+                            terminal_agent::app::state::DraftSubmitMode::Queue
                         }
-                        rustcode::app::state::DraftSubmitMode::Queue => {
-                            rustcode::app::state::DraftSubmitMode::Steer
+                        terminal_agent::app::state::DraftSubmitMode::Queue => {
+                            terminal_agent::app::state::DraftSubmitMode::Steer
                         }
                     };
                     state.request_redraw();
@@ -259,7 +234,8 @@ impl Composer {
     }
 
     pub(crate) fn recall_previous(&self, state: &mut AppState) {
-        let completion_len = state.completion_len();
+        let completion_len =
+            terminal_agent::app::get_completion_len(&state.input_buffer, state.cursor_position);
         if let Some(current) = state.active_suggestion_index
             && completion_len > 0
         {
@@ -282,7 +258,8 @@ impl Composer {
     }
 
     pub(crate) fn recall_next(&self, state: &mut AppState) {
-        let completion_len = state.completion_len();
+        let completion_len =
+            terminal_agent::app::get_completion_len(&state.input_buffer, state.cursor_position);
         if let Some(current) = state.active_suggestion_index
             && completion_len > 0
         {
@@ -311,7 +288,8 @@ impl Composer {
     }
 
     fn cycle_suggestion(&self, state: &mut AppState, next: bool) -> bool {
-        let completion_len = state.completion_len();
+        let completion_len =
+            terminal_agent::app::get_completion_len(&state.input_buffer, state.cursor_position);
         if state.active_suggestion_index.is_some() && completion_len > 0 {
             let current = state.active_suggestion_index.unwrap_or(0);
             state.active_suggestion_index = Some(if next {
@@ -332,78 +310,45 @@ impl Composer {
     }
 
     fn complete(&self, state: &mut AppState) {
-        rustcode::app::tab_complete(state);
+        state.dismissed_completion = None;
+        let has_at =
+            rustcode_core::input::get_at_word_query(&state.input_buffer, state.cursor_position)
+                .is_some();
+        if state.active_suggestion_index.is_some() || has_at {
+            terminal_agent::app::apply_autocomplete(state);
+        } else if terminal_agent::app::suggestion::command_token(&state.input_buffer).is_some() {
+            state.cycle_suggestion();
+        }
     }
 
     fn toggle_agent_mode(&self, state: &mut AppState) {
-        let mode = match state.agent_mode {
-            rustcode::controller::AgentMode::Build => rustcode::controller::AgentMode::Plan,
-            rustcode::controller::AgentMode::Plan => rustcode::controller::AgentMode::Build,
+        state.agent_mode = match state.agent_mode {
+            terminal_agent::controller::AgentMode::Build => {
+                terminal_agent::controller::AgentMode::Plan
+            }
+            terminal_agent::controller::AgentMode::Plan => {
+                terminal_agent::controller::AgentMode::Build
+            }
         };
-        set_agent_mode(state, mode);
+        state.config.agent_mode = state.agent_mode;
+        terminal_agent::controller::save_config(&state.config);
         let notice = match state.agent_mode {
-            rustcode::controller::AgentMode::Build => "Switched to Build Mode (Full Code Editing)",
-            rustcode::controller::AgentMode::Plan => {
+            terminal_agent::controller::AgentMode::Build => {
+                "Switched to Build Mode (Full Code Editing)"
+            }
+            terminal_agent::controller::AgentMode::Plan => {
                 "Switched to Plan Mode (Read-only / Design only)"
             }
         };
-        state.set_transient_notice(notice);
+        terminal_agent::app::actions::push_ephemeral_status(state, notice.to_string());
     }
-}
-
-fn set_agent_mode(state: &mut AppState, mode: rustcode::controller::AgentMode) {
-    state.agent_mode = mode;
-    state.config.agent_mode = mode;
-    rustcode::controller::save_config(&state.config);
-}
-
-/// Advance the permission posture shown in the footer:
-/// `ask` -> `auto-approve` -> `plan` -> `ask`. Plan mode wins over
-/// auto-approval on screen, so entering plan turns auto-approval off and the
-/// next click lands on `ask` rather than on a hidden `auto-approve`.
-pub(crate) fn cycle_permission_posture(state: &mut AppState) {
-    use rustcode::controller::AgentMode;
-    let notice = if state.agent_mode == AgentMode::Plan {
-        set_agent_mode(state, AgentMode::Build);
-        if state.auto_confirm {
-            state.set_auto_confirm(false);
-        }
-        "Permission posture: ask"
-    } else if state.auto_confirm {
-        state.set_auto_confirm(false);
-        set_agent_mode(state, AgentMode::Plan);
-        "Permission posture: plan (read-only)"
-    } else {
-        state.set_auto_confirm(true);
-        "Permission posture: auto-approve"
-    };
-    state.set_transient_notice(notice);
 }
 
 #[cfg(test)]
 mod tests {
     use super::{Composer, ComposerAction, pasted_image_path_marker};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-    use rustcode::app::AppState;
-
-    #[test]
-    fn parses_windows_image_paths_without_shell_unescaping() {
-        for (input, expected) in [
-            (r"C:\Users\ada\shot.png", r"C:\Users\ada\shot.png"),
-            (r#""C:\Users\ada\my shot.png""#, r"C:\Users\ada\my shot.png"),
-            (r"\\server\share\shot.png", r"\\server\share\shot.png"),
-            (
-                "file:///C:/Users/ada/my%20shot.png",
-                r"C:\Users\ada\my shot.png",
-            ),
-        ] {
-            assert_eq!(
-                super::parse_pasted_image_path(input, true).as_deref(),
-                Some(expected)
-            );
-        }
-        assert!(super::parse_pasted_image_path(r"C:\notes.txt", true).is_none());
-    }
+    use terminal_agent::app::AppState;
 
     #[test]
     fn pasted_image_path_becomes_an_image_marker() {
@@ -416,9 +361,7 @@ mod tests {
         let marker = format!("![image](file://{plain})");
 
         let escaped = plain.replace(' ', "\\ ");
-        if !cfg!(windows) {
-            assert_eq!(pasted_image_path_marker(&escaped), Some(marker.clone()));
-        }
+        assert_eq!(pasted_image_path_marker(&escaped), Some(marker.clone()));
         assert_eq!(
             pasted_image_path_marker(&format!("'{plain}'\n")),
             Some(marker.clone())
@@ -427,11 +370,7 @@ mod tests {
             pasted_image_path_marker(&format!("file://{}", plain.replace(' ', "%20"))),
             Some(marker)
         );
-        // POSIX unescaped spaces, prose, non-images and missing files stay text.
-        assert_eq!(
-            pasted_image_path_marker(&plain),
-            cfg!(windows).then(|| format!("![image](file://{plain})"))
-        );
+        assert_eq!(pasted_image_path_marker(&plain), None);
         assert_eq!(pasted_image_path_marker("look at /tmp/a.png"), None);
         assert_eq!(pasted_image_path_marker("/tmp/missing-rustcode.png"), None);
         let text = directory.join("notes.txt");
@@ -538,7 +477,7 @@ mod tests {
     fn shift_tab_toggles_agent_mode_without_changing_auto_confirm() {
         let composer = Composer::default();
         let mut state = AppState::new();
-        state.agent_mode = rustcode::controller::AgentMode::Build;
+        state.agent_mode = terminal_agent::controller::AgentMode::Build;
         state.auto_confirm = false;
         state.input_buffer = "cargo test".to_owned();
         state.cursor_position = state.input_buffer.chars().count();
@@ -551,38 +490,17 @@ mod tests {
             ),
             ComposerAction::Handled
         );
-        assert_eq!(state.agent_mode, rustcode::controller::AgentMode::Plan);
+        assert_eq!(
+            state.agent_mode,
+            terminal_agent::controller::AgentMode::Plan
+        );
         assert!(!state.auto_confirm);
 
         composer.handle_key(&mut state, KeyEvent::new(KeyCode::Tab, KeyModifiers::SHIFT));
-        assert_eq!(state.agent_mode, rustcode::controller::AgentMode::Build);
-        assert!(!state.auto_confirm);
-    }
-
-    #[test]
-    fn posture_click_cycles_ask_auto_approve_plan() {
-        use rustcode::controller::AgentMode;
-        let mut state = AppState::new();
-        state.agent_mode = AgentMode::Build;
-        state.auto_confirm = false;
-
-        super::cycle_permission_posture(&mut state);
-        assert_eq!(state.agent_mode, AgentMode::Build);
-        assert!(state.auto_confirm);
-
-        super::cycle_permission_posture(&mut state);
-        assert_eq!(state.agent_mode, AgentMode::Plan);
-        assert!(!state.auto_confirm, "plan and auto-approve never both hold");
-
-        super::cycle_permission_posture(&mut state);
-        assert_eq!(state.agent_mode, AgentMode::Build);
-        assert!(!state.auto_confirm);
-
-        // Plan entered with /yolo still on returns straight to ask.
-        state.agent_mode = AgentMode::Plan;
-        state.auto_confirm = true;
-        super::cycle_permission_posture(&mut state);
-        assert_eq!(state.agent_mode, AgentMode::Build);
+        assert_eq!(
+            state.agent_mode,
+            terminal_agent::controller::AgentMode::Build
+        );
         assert!(!state.auto_confirm);
     }
 
@@ -590,7 +508,7 @@ mod tests {
     fn plain_tab_does_not_toggle_agent_mode_without_completion() {
         let composer = Composer::default();
         let mut state = AppState::new();
-        state.agent_mode = rustcode::controller::AgentMode::Plan;
+        state.agent_mode = terminal_agent::controller::AgentMode::Plan;
         state.input_buffer = "/context".to_owned();
         state.cursor_position = state.input_buffer.chars().count();
         state.active_suggestion_index = Some(0);
@@ -599,12 +517,15 @@ mod tests {
             composer.handle_key(&mut state, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE),),
             ComposerAction::Handled
         );
-        assert_eq!(state.agent_mode, rustcode::controller::AgentMode::Plan);
+        assert_eq!(
+            state.agent_mode,
+            terminal_agent::controller::AgentMode::Plan
+        );
     }
 
     #[test]
     fn tab_toggles_draft_mode_without_an_available_completion() {
-        use rustcode::app::{AppStatus, state::DraftSubmitMode};
+        use terminal_agent::app::{AppStatus, state::DraftSubmitMode};
 
         let composer = Composer::default();
         let mut state = AppState::new();
@@ -626,7 +547,7 @@ mod tests {
 
     #[test]
     fn tab_does_not_toggle_draft_mode_for_empty_or_unsteerable_drafts() {
-        use rustcode::app::{AppStatus, state::DraftSubmitMode};
+        use terminal_agent::app::{AppStatus, state::DraftSubmitMode};
 
         let composer = Composer::default();
         let mut empty = AppState::new();
@@ -648,7 +569,7 @@ mod tests {
 
     #[test]
     fn tab_keeps_completion_acceptance_ahead_of_draft_mode_toggle() {
-        use rustcode::app::{AppStatus, state::DraftSubmitMode};
+        use terminal_agent::app::{AppStatus, state::DraftSubmitMode};
 
         let composer = Composer::default();
         let mut state = AppState::new();
@@ -667,74 +588,19 @@ mod tests {
 
     #[test]
     fn tab_keeps_command_completion_ahead_of_draft_mode_toggle() {
-        use rustcode::app::{AppStatus, state::DraftSubmitMode};
+        use terminal_agent::app::{AppStatus, state::DraftSubmitMode};
 
         let composer = Composer::default();
         let mut state = AppState::new();
         state.status = AppStatus::Streaming;
         state.active_turn_steerable_session = Some(state.active_session_id.clone());
-        state.input_buffer = "/hel".to_owned();
+        state.input_buffer = "/mo".to_owned();
         state.cursor_position = state.input_buffer.len();
         state.active_suggestion_index = Some(0);
 
         composer.handle_key(&mut state, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
 
         assert_eq!(state.draft_submit_mode, DraftSubmitMode::Steer);
-        assert_eq!(state.input_buffer, "/help");
-    }
-
-    fn type_text(composer: &Composer, state: &mut AppState, text: &str) {
-        for character in text.chars() {
-            composer.handle_key(
-                state,
-                KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE),
-            );
-        }
-    }
-
-    #[test]
-    fn typing_then_tab_completes_the_command_and_its_argument() {
-        let composer = Composer::default();
-        let mut state = AppState::new();
-        let tab = KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE);
-
-        // The first Tab commits the command; no second press is needed.
-        type_text(&composer, &mut state, "/sandb");
-        assert_eq!(state.active_suggestion_index, Some(0));
-        composer.handle_key(&mut state, tab);
-        assert_eq!(state.input_buffer, "/sandbox ");
-
-        // The argument values follow, and Down then Tab picks the second one.
-        assert_eq!(state.completion_len(), 4);
-        composer.recall_next(&mut state);
-        assert_eq!(state.active_suggestion_index, Some(1));
-        composer.handle_key(&mut state, tab);
-        assert_eq!(state.input_buffer, "/sandbox workspace_write");
-        assert_eq!(state.cursor_position, state.input_buffer.len());
-    }
-
-    #[test]
-    fn arrows_move_the_cursor_in_a_multi_line_slash_draft() {
-        let composer = Composer::default();
-        let mut state = AppState::new();
-        type_text(&composer, &mut state, "/goal first");
-        composer.handle_key(
-            &mut state,
-            KeyEvent::new(KeyCode::Char('j'), KeyModifiers::CONTROL),
-        );
-        if !state.input_buffer.contains('\n') {
-            state.insert_char('\n');
-        }
-        type_text(&composer, &mut state, "second");
-        let end = state.cursor_position;
-
-        // No popup owns the arrows, so Up reaches the first line and Down
-        // returns: the draft is never stuck behind a completion list.
-        assert_eq!(state.completion_len(), 0);
-        composer.recall_previous(&mut state);
-        assert!(state.cursor_position < "/goal first".len() + 1);
-        assert_eq!(state.active_suggestion_index, None);
-        composer.recall_next(&mut state);
-        assert_eq!(state.cursor_position, end);
+        assert_eq!(state.input_buffer, "/model");
     }
 }

@@ -1,6 +1,6 @@
 use crate::ui::render_snapshot::render_snapshot;
-use rustcode::app::AppState;
 use std::sync::Arc;
+use terminal_agent::app::AppState;
 use tokio::sync::Mutex;
 
 use super::terminal::{clear_terminal_for_transcript_replacement, reset_transcript_presentation};
@@ -28,7 +28,7 @@ pub(super) async fn session_title_for_render(
         return (session_id, title);
     }
 
-    let title = rustcode::sessions::load_session_title(&session_id);
+    let title = terminal_agent::config::load_session_title(&session_id);
     let mut guard = state.lock().await;
     if guard.install_session_title_cache(&session_id, generation, title.clone()) {
         return (session_id, title);
@@ -47,11 +47,14 @@ pub(super) async fn session_title_for_render(
 /// (`controller::current_spinner_frame_index`). Measuring from
 /// `Instant::now()` instead yields the gap between two adjacent clock reads —
 /// always ~0 — which pinned the title on its first frame for the whole turn.
-fn terminal_title_display(kind: rustcode::controller::ActivityKind, session_name: &str) -> String {
-    rustcode::app::activity::format_terminal_title(
+fn terminal_title_display(
+    kind: terminal_agent::controller::ActivityKind,
+    session_name: &str,
+) -> String {
+    terminal_agent::app::activity::format_terminal_title(
         kind,
         session_name,
-        rustcode::controller::current_spinner_frame_index(),
+        terminal_agent::controller::current_spinner_frame_index(),
     )
 }
 
@@ -59,7 +62,7 @@ pub(super) struct RenderFrameContext<'a> {
     pub terminal_runtime: &'a mut TerminalRuntime,
     pub frame_requester: &'a FrameRequester,
     pub app_state: &'a Arc<Mutex<AppState>>,
-    pub discord_rpc: &'a rustcode::discord_rpc::DiscordRpcWorker,
+    pub discord_rpc: &'a terminal_agent::discord_rpc::DiscordRpcWorker,
     pub transcript_cursor: &'a mut crate::ui::scrollback::TranscriptCursor,
     pub transcript_state: &'a mut TranscriptState,
     pub stream_commits: &'a mut crate::ui::scrollback::StreamCommitQueue,
@@ -71,7 +74,7 @@ pub(super) struct RenderFrameContext<'a> {
     /// inside the terminal) so the loop can notice and schedule a clean
     /// redraw instead of leaving a stale viewport.
     pub frame_presented: &'a mut bool,
-    pub demo_state: Option<&'a rustcode::controller::RenderState>,
+    pub demo_state: Option<&'a terminal_agent::controller::RenderState>,
 }
 
 pub(super) async fn render_frame(
@@ -139,11 +142,13 @@ pub(super) async fn render_frame(
             .history
             .iter()
             .find(|m| m.role == "user" && !m.content.starts_with('/'))
-            .map(|_| rustcode::sessions::session_title(&guard.history));
-        let snapshot = render_snapshot(&rustcode::controller::render_state(&guard));
+            .map(|_| terminal_agent::config::session_title(&guard.history));
+        let snapshot = render_snapshot(&terminal_agent::controller::render_state(&guard));
         discord_rpc.set_enabled(guard.config.discord_rpc_enabled);
-        let activity =
-            rustcode::app::activity::classify_activity(snapshot.status(), snapshot.running_tools());
+        let activity = terminal_agent::app::activity::classify_activity(
+            snapshot.status(),
+            snapshot.running_tools(),
+        );
         let terminal_title = generated_title.clone().or(prompt_title);
         let session_name = terminal_title
             .as_deref()
@@ -160,7 +165,7 @@ pub(super) async fn render_frame(
                     .or(guard.task_working_directory.as_deref())
                     .map(std::path::Path::to_path_buf)
                     .or_else(|| std::env::current_dir().ok());
-                rustcode::discord_rpc::workspace_basename(workspace.as_deref())
+                terminal_agent::discord_rpc::workspace_basename(workspace.as_deref())
             });
         let title_display = terminal_title_display(activity.kind, session_name);
         let old_title = guard.current_terminal_title.clone();
@@ -168,16 +173,16 @@ pub(super) async fn render_frame(
             guard.current_terminal_title = Some(title_display.clone());
         }
 
-        let progress = rustcode::app::activity::terminal_progress_for_activity(activity.kind);
+        let progress = terminal_agent::app::activity::terminal_progress_for_activity(activity.kind);
         discord_rpc.update(
-            rustcode::discord_rpc::DiscordPresence::from_activity_with_usage(
+            terminal_agent::discord_rpc::DiscordPresence::from_activity_with_usage(
                 &activity,
                 &presence_title,
                 snapshot.current_token_usage(),
             ),
         );
         let should_send_progress = guard.current_terminal_progress != Some(progress)
-            || (progress != rustcode::app::activity::TerminalProgress::Hidden
+            || (progress != terminal_agent::app::activity::TerminalProgress::Hidden
                 && last_progress_sent.elapsed() >= std::time::Duration::from_secs(3));
         if should_send_progress {
             guard.current_terminal_progress = Some(progress);
@@ -250,37 +255,24 @@ pub(super) async fn render_frame(
         ));
     })?;
     *frame_presented = presented;
-    // A held indicator has to be repainted away even when nothing else changes.
     if let Some(remaining) = transcript_state.indicator_hold_remaining() {
         frame_requester.schedule_frame_in(remaining);
     }
     if !presented {
-        // The terminal kept the last good frame; metrics from a skipped
-        // frame must not overwrite the live layout.
         return Ok(());
     }
     let (content_height, input_area) =
         frame_metrics.expect("render_with_transcript_snapshot must run once");
-    let mut state = app_state.lock().await;
-    if state.publish_render_metrics(
+    app_state.lock().await.publish_render_metrics(
         snapshot.revision(),
         content_height,
-        rustcode::app::UiRect::new(
+        terminal_agent::app::UiRect::new(
             input_area.x,
             input_area.y,
             input_area.width,
             input_area.height,
         ),
-    ) {
-        if state.command_panel.is_some() {
-            state.modal_scroll_row = state
-                .modal_scroll_row
-                .min(transcript_state.panel_max_scroll_row);
-        }
-        if let Some(panel) = state.tasks_panel.as_mut() {
-            panel.set_log_scroll_limit(transcript_state.task_log_max_scroll_row);
-        }
-    }
+    );
     Ok(())
 }
 
@@ -291,9 +283,9 @@ mod tests {
     use crate::ui::render_snapshot::render_snapshot;
     use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
     use ratatui::backend::TestBackend;
-    use rustcode::app::ChatMessage;
-    use rustcode::controller::ActivityKind;
     use std::time::Duration;
+    use terminal_agent::app::ChatMessage;
+    use terminal_agent::controller::ActivityKind;
 
     /// The tab title must animate while a turn runs.
     ///
@@ -318,7 +310,6 @@ mod tests {
             "the title never changed across 600ms, so the spinner is pinned"
         );
 
-        // Idle hides the spinner entirely, so the animation is tied to activity.
         assert_eq!(
             terminal_title_display(ActivityKind::Ready, "bench"),
             "bench"
@@ -344,7 +335,7 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n\n"),
         ));
-        let snapshot = render_snapshot(&rustcode::controller::render_state(&state));
+        let snapshot = render_snapshot(&terminal_agent::controller::render_state(&state));
         let mut transcript = TranscriptState::default();
         let mut terminal = InlineTerminal::new(TestBackend::new(32, 14)).unwrap();
         terminal
@@ -359,7 +350,7 @@ mod tests {
                 area.x + 2,
                 area.bottom() - 1,
             ),
-            render_snapshot(&rustcode::controller::render_state(&state)),
+            render_snapshot(&terminal_agent::controller::render_state(&state)),
             transcript.scroll_rows(),
         );
         transcript.selection.mouse(mouse(

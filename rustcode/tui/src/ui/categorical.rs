@@ -43,13 +43,10 @@
 //! are therefore separated by colour as well as by glyph.
 
 use ratatui::style::Color;
-use rustcode::controller::themes::color::{
-    Rgb, from_oklch, gamut_map, oklab_to_rgb, relative_luminance, to_oklab,
-};
 
 /// Number of filled usage categories (legend order: user, agent, tool calls,
-/// compacted history, system prompt, system tools, skills, subagents).
-pub const CATEGORY_COUNT: usize = 8;
+/// system prompt, system tools, skills, subagents).
+pub const CATEGORY_COUNT: usize = 7;
 
 /// Oklab chroma below which a seed token counts as neutral and borrows the
 /// palette hue centre.
@@ -117,15 +114,12 @@ pub fn ramp() -> [Color; CATEGORY_COUNT + 1] {
     let mut out = [[0.0; 3]; CATEGORY_COUNT + 1];
     for (rank, category) in order.iter().enumerate() {
         let hue = hues[*category];
-        // Tier by hue rank, so hue-neighbours always land on different tiers.
         let lightness = near + span * (1.0 + (rank % 3) as f64);
-        out[*category] = from_oklch(lightness, chroma[*category].max(CHROMA_FLOOR), hue);
+        out[*category] = from_oklab(lightness, chroma[*category].max(CHROMA_FLOOR), hue);
     }
-    // The free block is a recessive track: the palette's own `muted` hue at a
-    // third of the category chroma, sitting on the tier nearest the panel.
     let muted = to_oklab(rgb_of(palette.muted));
     let free_chroma = ((muted[1].powi(2) + muted[2].powi(2)).sqrt() * FREE_CHROMA_SCALE).max(0.02);
-    out[CATEGORY_COUNT] = from_oklch(near, free_chroma, free_hue);
+    out[CATEGORY_COUNT] = from_oklab(near, free_chroma, free_hue);
 
     repair(&mut out, panel);
 
@@ -140,13 +134,10 @@ pub fn ramp() -> [Color; CATEGORY_COUNT + 1] {
 /// same tokens the pre-#1537 mapping read straight through; the ramp only
 /// re-derives hue, chroma and lightness from them.
 fn seed_colors(palette: &crate::ui::theme::ThemePalette) -> [Color; CATEGORY_COUNT] {
-    // Index order matches the `/context` legend: user, agent, tool calls,
-    // compacted history, system prompt, system tools, skills, subagents.
     [
         palette.primary,
         palette.green,
         palette.tip,
-        palette.selection,
         palette.secondary,
         palette.muted,
         palette.text,
@@ -209,8 +200,6 @@ fn hue_fan(hues: &[f64; CATEGORY_COUNT]) -> [f64; CATEGORY_COUNT] {
         .collect();
     rest.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
 
-    // Desired gap before each remaining hue, opened to the minimum where the
-    // palette crowds two roles together.
     let mut previous = 0.0;
     let mut gaps: Vec<f64> = rest
         .iter()
@@ -221,8 +210,6 @@ fn hue_fan(hues: &[f64; CATEGORY_COUNT]) -> [f64; CATEGORY_COUNT] {
         })
         .collect();
 
-    // The wrap-around gap back to the anchor is whatever the placed hues leave
-    // over, so if it is too small the widest placed gaps have to give ground.
     for _ in 0..CATEGORY_COUNT {
         let wrap = tau - gaps.iter().sum::<f64>();
         if wrap >= MIN_HUE_GAP - 1e-12 {
@@ -279,9 +266,6 @@ fn lightness_band(panel: [f64; 3]) -> (f64, f64) {
 /// passes alternate because each can move a color the other just placed.
 fn repair(colors: &mut [[f64; 3]], panel: [f64; 3]) {
     let panel_lightness = to_oklab(panel)[0];
-    // Separation first, contrast last: separating a pair can walk a color back
-    // towards the panel surface, so the contrast floor has to be reapplied
-    // afterwards or the ramp trades one invariant for the other.
     for _ in 0..4 {
         for _ in 0..300 {
             let mut worst: Option<(f64, usize, usize)> = None;
@@ -300,7 +284,6 @@ fn repair(colors: &mut [[f64; 3]], panel: [f64; 3]) {
             let mut push: [f64; 3] = std::array::from_fn(|k| colors[i][k] - colors[j][k]);
             let mut length = (push[0].powi(2) + push[1].powi(2) + push[2].powi(2)).sqrt();
             if length < 1e-9 {
-                // Exact duplicate: fan out on a deterministic hue instead.
                 let angle = std::f64::consts::TAU * (i as f64 + 0.5) / colors.len() as f64;
                 push = [0.0, angle.cos(), angle.sin()];
                 length = 1.0;
@@ -317,8 +300,6 @@ fn repair(colors: &mut [[f64; 3]], panel: [f64; 3]) {
                 colors[j][2] - push[2] * step,
             ]);
             if distance(left, right) <= distance(colors[i], colors[j]) + 1e-9 {
-                // Gamut-blocked at this lightness: trade a little lightness for
-                // chroma headroom and try the push again.
                 for slot in [i, j] {
                     let towards_headroom = if colors[slot][0] <= 0.65 { 0.02 } else { -0.02 };
                     colors[slot][0] = (colors[slot][0] + towards_headroom).clamp(0.0, 1.0);
@@ -350,9 +331,113 @@ fn repair(colors: &mut [[f64; 3]], panel: [f64; 3]) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Colour math
-// ---------------------------------------------------------------------------
+/// sRGB triple in `0.0..=1.0`.
+type Rgb = [f64; 3];
+
+fn srgb_to_linear(channel: f64) -> f64 {
+    if channel <= 0.04045 {
+        channel / 12.92
+    } else {
+        ((channel + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn linear_to_srgb(channel: f64) -> f64 {
+    if channel <= 0.0031308 {
+        12.92 * channel
+    } else {
+        1.055 * channel.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+fn relative_luminance(rgb: Rgb) -> f64 {
+    0.2126 * srgb_to_linear(rgb[0])
+        + 0.7152 * srgb_to_linear(rgb[1])
+        + 0.0722 * srgb_to_linear(rgb[2])
+}
+
+fn from_oklab(lightness: f64, chroma: f64, hue: f64) -> [f64; 3] {
+    gamut_map([lightness, chroma * hue.cos(), chroma * hue.sin()])
+}
+
+fn to_oklab(rgb: Rgb) -> [f64; 3] {
+    const LMS_FROM_LINEAR: [[f64; 3]; 3] = [
+        [0.412_221_470_8, 0.536_332_536_3, 0.051_445_992_9],
+        [0.211_903_498_2, 0.680_699_545_1, 0.107_396_956_6],
+        [0.088_302_461_9, 0.281_718_837_6, 0.629_978_700_5],
+    ];
+    const LAB_FROM_LMS: [[f64; 3]; 3] = [
+        [0.210_454_255_3, 0.793_617_785, -0.004_072_046_8],
+        [1.977_998_495_1, -2.428_592_205, 0.450_593_709_9],
+        [0.025_904_037_1, 0.782_771_766_2, -0.808_675_766],
+    ];
+    let linear = [
+        srgb_to_linear(rgb[0]),
+        srgb_to_linear(rgb[1]),
+        srgb_to_linear(rgb[2]),
+    ];
+    let mut lms = [0.0; 3];
+    for (row, out) in LMS_FROM_LINEAR.iter().zip(lms.iter_mut()) {
+        *out = (0..3).map(|c| row[c] * linear[c]).sum::<f64>().cbrt();
+    }
+    let mut lab = [0.0; 3];
+    for (row, out) in LAB_FROM_LMS.iter().zip(lab.iter_mut()) {
+        *out = (0..3).map(|c| row[c] * lms[c]).sum::<f64>();
+    }
+    lab
+}
+
+/// Pull an Oklab colour back into sRGB by scaling chroma down uniformly, which
+/// preserves hue and lightness.
+fn gamut_map(lab: [f64; 3]) -> [f64; 3] {
+    if oklab_to_rgb(lab)
+        .iter()
+        .all(|c| (-1e-4..=1.0001).contains(c))
+    {
+        return lab;
+    }
+    let mut low = 0.0;
+    let mut high = 1.0;
+    for _ in 0..20 {
+        let mid = (low + high) / 2.0;
+        let scaled = [lab[0], lab[1] * mid, lab[2] * mid];
+        if oklab_to_rgb(scaled)
+            .iter()
+            .all(|c| (-1e-4..=1.0001).contains(c))
+        {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    [lab[0], lab[1] * low, lab[2] * low]
+}
+
+fn oklab_to_rgb(lab: [f64; 3]) -> Rgb {
+    const LMS_FROM_LAB: [[f64; 3]; 3] = [
+        [1.0, 0.396_337_777_4, 0.215_803_757_3],
+        [1.0, -0.105_561_345_8, -0.063_854_172_8],
+        [1.0, -0.089_484_177_5, -1.291_485_548],
+    ];
+    const LINEAR_FROM_LMS: [[f64; 3]; 3] = [
+        [4.076_741_662_1, -3.307_711_591_3, 0.230_969_929_2],
+        [-1.268_438_004_6, 2.609_757_401_1, -0.341_319_396_5],
+        [-0.004_196_086_3, -0.703_418_614_7, 1.707_614_700_9],
+    ];
+    let mut lms = [0.0; 3];
+    for (row, out) in LMS_FROM_LAB.iter().zip(lms.iter_mut()) {
+        *out = ((0..3).map(|c| row[c] * lab[c]).sum::<f64>()).powi(3);
+    }
+    let mut linear = [0.0; 3];
+    for (row, out) in LINEAR_FROM_LMS.iter().zip(linear.iter_mut()) {
+        *out = (0..3).map(|c| row[c] * lms[c]).sum::<f64>();
+    }
+    [
+        linear_to_srgb(linear[0]),
+        linear_to_srgb(linear[1]),
+        linear_to_srgb(linear[2]),
+    ]
+}
 
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt()
@@ -453,7 +538,7 @@ fn oklab_color(lab: [f64; 3]) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::tests::lock_theme_test;
+    use crate::ui::tests::THEME_TEST_LOCK;
 
     const THEMES: [&str; 8] = [
         "default",
@@ -468,7 +553,7 @@ mod tests {
 
     #[test]
     fn every_shipped_theme_yields_eight_distinguishable_roles() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         for theme in THEMES {
             crate::ui::theme::set_active_theme(theme);
             let panel = crate::ui::COLOR_PANEL();
@@ -493,7 +578,7 @@ mod tests {
 
     #[test]
     fn filled_and_empty_blocks_differ_by_colour_not_only_by_glyph() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         for theme in THEMES {
             crate::ui::theme::set_active_theme(theme);
             let colors = ramp();
@@ -510,9 +595,7 @@ mod tests {
 
     #[test]
     fn free_block_clears_the_panel_contrast_floor_in_light_themes() {
-        let _theme_guard = lock_theme_test();
-        // #1515 reported the empty block as effectively invisible on light
-        // palettes; `turn_separator` against the light panel is 1.2:1.
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("light");
         let panel = crate::ui::COLOR_PANEL();
         let free = ramp()[CATEGORY_COUNT];
@@ -526,13 +609,12 @@ mod tests {
 
     #[test]
     fn sky_separates_the_tokens_that_used_to_collide() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("sky");
-        // `sky` maps `secondary` and `green` to the same #88c438.
         assert_eq!(crate::ui::COLOR_SECONDARY(), crate::ui::COLOR_GREEN());
         let colors = ramp();
         let agent = colors[1];
-        let system_prompt = colors[4];
+        let system_prompt = colors[3];
         assert_ne!(agent, system_prompt);
         assert!(separation(agent, system_prompt) >= MIN_SEPARATION);
         crate::ui::theme::set_active_theme("default");
@@ -540,13 +622,11 @@ mod tests {
 
     #[test]
     fn dracula_separates_the_empty_block_from_system_tools() {
-        let _theme_guard = lock_theme_test();
-        // `dracula` maps `muted` and `turn_separator` to the same #6272a4, so
-        // filled and empty used to be colour-identical.
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("dracula");
         assert_eq!(crate::ui::COLOR_MUTED(), crate::ui::COLOR_TURN_SEPARATOR());
         let colors = ramp();
-        let system_tools = colors[5];
+        let system_tools = colors[4];
         let free = colors[CATEGORY_COUNT];
         assert_ne!(system_tools, free);
         assert!(separation(system_tools, free) >= MIN_SEPARATION);
@@ -564,7 +644,6 @@ mod tests {
             3.0,
             4.0,
             5.0,
-            5.5,
         ]);
         assert!(
             (hues[0] - primary).abs() < 1e-9,
@@ -583,7 +662,7 @@ mod tests {
 
     #[test]
     fn ramp_is_deterministic_for_one_theme() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         crate::ui::theme::set_active_theme("tokyo-night");
         let first = ramp();
         let second = ramp();

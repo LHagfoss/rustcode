@@ -2,24 +2,17 @@ use super::*;
 
 const STATUS_PANEL_MIN_WIDTH: usize = 40;
 
-/// Lowercase `text` with "thread" read as "session", so the headings the
-/// engine writes now ("Thread usage", "Resumed thread …") and the ones stored
-/// in older transcripts ("Session usage") match the same rules (#2632).
-fn legacy_heading(text: &str) -> String {
-    text.to_ascii_lowercase().replace("thread", "session")
-}
-
 fn status_panel_title(content: &str) -> Option<&'static str> {
     let first_line = content.lines().find(|line| !line.trim().is_empty())?;
     let first_line = first_line.trim().trim_end_matches(':');
-    let lower = legacy_heading(first_line);
+    let lower = first_line.to_ascii_lowercase();
 
     if lower.starts_with("session usage") {
         Some("Usage")
     } else if lower.starts_with("session status") {
         Some("Status")
     } else if lower.starts_with("session id") {
-        Some("Thread")
+        Some("Session")
     } else if lower == "rustcode info" || lower.starts_with("about rustcode") {
         Some("Info")
     } else if lower.starts_with("available commands")
@@ -39,7 +32,7 @@ fn status_panel_title(content: &str) -> Option<&'static str> {
 }
 
 fn is_status_panel_heading(line: &str, title: Option<&str>) -> bool {
-    let normalized = legacy_heading(line.trim().trim_end_matches(':'));
+    let normalized = line.trim().trim_end_matches(':').to_ascii_lowercase();
     match title {
         Some("Usage") => normalized == "session usage",
         Some("Info") => normalized == "rustcode info" || normalized == "about rustcode",
@@ -119,7 +112,7 @@ fn agent_activity_summary(content: &str) -> Option<String> {
     let summary = if let Some(tool_activity) = activity.strip_prefix("→ ") {
         let (tool_name, target) = tool_activity.split_once(' ').unwrap_or((tool_activity, ""));
         let (action, _) = super::format_pi_tool_action(tool_name, &serde_json::Value::Null, None);
-        let home = rustcode::controller::home_dir().map(|home| home.to_string_lossy().into_owned());
+        let home = std::env::var("HOME").ok();
         let target = super::contract_home_path(target, home.as_deref());
         if target.is_empty() {
             format!("Agent {id} · {action}")
@@ -168,55 +161,16 @@ fn is_compact_tool_batch_notice(content: &str) -> bool {
         || content.starts_with("Some tool calls were not run;")
 }
 
-/// A notice as plain rows, wrapped under its text, marked `!` when it warns.
-pub(super) fn push_notice_rows<'a>(
-    content: &str,
-    is_warning: bool,
-    width: u16,
-    show_picker: bool,
-    lines: &mut Vec<Line<'a>>,
-) {
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            lines.push(Line::from(""));
-            continue;
-        }
-        let (marker, color, marker_weight) = if is_warning {
-            ("! ", COLOR_TIP(), Modifier::BOLD)
-        } else {
-            ("  ", COLOR_MUTED(), Modifier::empty())
-        };
-        let text_style = get_themed_style(color, COLOR_BG(), Modifier::empty(), show_picker);
-        // Wrapped here so the rows after the first stay under the text
-        // instead of starting at the left edge, under the marker.
-        let mut wrapped = Vec::new();
-        push_wrapped_with_continuation(
-            &mut wrapped,
-            vec![
-                Span::styled(
-                    marker,
-                    get_themed_style(color, COLOR_BG(), marker_weight, show_picker),
-                ),
-                Span::styled(trimmed.to_string(), text_style),
-            ],
-            usize::from(width).max(4),
-            Some(Span::styled("  ", text_style)),
-        );
-        lines.extend(wrapped);
-    }
-}
-
 pub(super) fn render_status_panel<'a>(
     content: &str,
     width: u16,
     show_picker: bool,
     lines: &mut Vec<Line<'a>>,
 ) {
-    let lower = legacy_heading(content);
+    let lower = content.to_ascii_lowercase();
 
     if lower.starts_with("resumed session") {
-        push_centered_separator(lines, "Resumed Thread", width, show_picker);
+        push_centered_separator(lines, "Resumed Session", width, show_picker);
         return;
     }
     if lower.contains("new chat started") {
@@ -232,7 +186,6 @@ pub(super) fn render_status_panel<'a>(
         return;
     }
 
-    // Convert verbose internal agent-steering prompts into concise, human-friendly status lines in the UI.
     let human_summary = if content.contains("stuck in a loop")
         || content.contains("CRITICAL — you are stuck in a loop")
     {
@@ -312,7 +265,33 @@ pub(super) fn render_status_panel<'a>(
             .any(|word| lower.contains(word));
 
     if !is_info_notice {
-        push_notice_rows(content, is_warning, width, show_picker, lines);
+        for line in content.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                lines.push(Line::from(""));
+                continue;
+            }
+            let (marker, color, marker_weight) = if is_warning {
+                ("! ", COLOR_TIP(), Modifier::BOLD)
+            } else {
+                ("  ", COLOR_MUTED(), Modifier::empty())
+            };
+            let text_style = get_themed_style(color, COLOR_BG(), Modifier::empty(), show_picker);
+            let mut wrapped = Vec::new();
+            push_wrapped_with_continuation(
+                &mut wrapped,
+                vec![
+                    Span::styled(
+                        marker,
+                        get_themed_style(color, COLOR_BG(), marker_weight, show_picker),
+                    ),
+                    Span::styled(trimmed.to_string(), text_style),
+                ],
+                usize::from(width).max(4),
+                Some(Span::styled("  ", text_style)),
+            );
+            lines.extend(wrapped);
+        }
         return;
     }
 
@@ -337,7 +316,6 @@ pub(super) fn render_status_panel<'a>(
         Style::default().fg(border_c).bg(reset_bg),
     )]));
 
-    // Top blank padding line
     lines.push(Line::from(vec![
         Span::styled("│", Style::default().fg(border_c).bg(reset_bg)),
         Span::styled(" ".repeat(inner_w), Style::default().bg(reset_bg)),
@@ -364,7 +342,6 @@ pub(super) fn render_status_panel<'a>(
             || trimmed.starts_with("📦")
             || trimmed.starts_with("🎨")
             || trimmed.starts_with("Core & Session")
-            || trimmed.starts_with("Core & Thread")
             || trimmed.starts_with("Help & Commands")
             || trimmed.starts_with("Discovered Skills");
 
@@ -456,14 +433,12 @@ pub(super) fn render_status_panel<'a>(
         }
     }
 
-    // Bottom blank padding line
     lines.push(Line::from(vec![
         Span::styled("│", Style::default().fg(border_c).bg(reset_bg)),
         Span::styled(" ".repeat(inner_w), Style::default().bg(reset_bg)),
         Span::styled("│", Style::default().fg(border_c).bg(reset_bg)),
     ]));
 
-    // Bottom border: ╰──────────────────────────────────────────────────────────╯
     let bot_border = format!("╰{}╯", "─".repeat(inner_w));
     lines.push(Line::from(vec![Span::styled(
         bot_border,
@@ -505,7 +480,6 @@ pub(crate) fn build_claude_startup_banner_snapshot(
     let muted_c = COLOR_MUTED();
     let reset_bg = COLOR_BG();
 
-    // Top border
     let title_str = fit_to_width(
         &format!(">_ RustCode v{version}"),
         inner_w.saturating_sub(3),
@@ -543,21 +517,15 @@ pub(crate) fn build_claude_startup_banner_snapshot(
         Line::from(line_spans)
     };
 
-    // Blank padding above the session row (the legacy boxed panel had this;
-    // the compact rewrite dropped it).
     banner.push(make_row(vec![]));
 
-    // Session identity is useful when copying a report or resuming a run, so
-    // keep it visually separate from the mutable model/workspace settings.
-    // Keep the welcome card's content comfortably away from the border on
-    // roomy terminals, while retaining a compact layout on narrow ones.
     let label_indent = if total_width >= 80 { "    " } else { "  " };
     let label_w = if total_width >= 80 { 17 } else { 15 }.min(inner_w);
     let label = |name: &str| format!("{label_indent}{name}:");
     let session_id = fit_to_width(state.active_session_id(), inner_w.saturating_sub(label_w));
     banner.push(make_row(vec![
         Span::styled(
-            fit_to_width(&label("thread"), label_w),
+            fit_to_width(&label("session"), label_w),
             Style::default().fg(muted_c).bg(reset_bg),
         ),
         Span::styled(
@@ -569,8 +537,6 @@ pub(crate) fn build_claude_startup_banner_snapshot(
         ),
     ]));
 
-    // Model and reasoning settings. Keep each hint beside its value when it
-    // fits; dropping the hint is preferable to letting it touch the border.
     let model_display = fit_to_width(&model_name, inner_w.saturating_sub(label_w))
         .trim_end()
         .to_owned();
@@ -580,12 +546,9 @@ pub(crate) fn build_claude_startup_banner_snapshot(
         .active_model_profile()
         .and_then(|profile| profile.reasoning_effort.clone())
         .unwrap_or_else(|| "default".to_string());
-    let effort_display = fit_to_width(
-        &rustcode::controller::effort_label(&effort),
-        inner_w.saturating_sub(label_w),
-    )
-    .trim_end()
-    .to_owned();
+    let effort_display = fit_to_width(&effort, inner_w.saturating_sub(label_w))
+        .trim_end()
+        .to_owned();
     let effort_width = effort_display.width();
 
     let context_window = format!(
@@ -597,9 +560,6 @@ pub(crate) fn build_claude_startup_banner_snapshot(
         .to_owned();
     let context_width = context_display.width();
 
-    // Keep the command hints in a stable second column. The values are all
-    // rendered after the fixed label column, so the longest displayed value
-    // determines where every hint starts.
     let hint_column = label_w + model_width.max(effort_width).max(context_width) + 4;
     let append_change_hint = |spans: &mut Vec<Span<'static>>, left_width: usize, command: &str| {
         let hint_width = command.width() + " to change".width();
@@ -666,7 +626,6 @@ pub(crate) fn build_claude_startup_banner_snapshot(
     append_change_hint(&mut context_spans, label_w + context_width, "/context");
     banner.push(make_row(context_spans));
 
-    // Workspace location
     let (dir_display, _) = state
         .cwd_and_branch()
         .rsplit_once(':')
@@ -702,7 +661,6 @@ pub(crate) fn build_claude_startup_banner_snapshot(
         Span::styled(branch_fitted, Style::default().fg(text_c).bg(reset_bg)),
     ]));
 
-    // Access mode
     let (perm_text, perm_style) = if state.auto_confirm() {
         (
             "YOLO mode",
@@ -734,7 +692,7 @@ pub(crate) fn build_claude_startup_banner_snapshot(
     ]));
 
     let sandbox_display = fit_to_width(
-        rustcode::controller::sandbox_effective_description(
+        terminal_agent::controller::sandbox_effective_description(
             state.config().sandbox_mode.effective(state.auto_confirm()),
         ),
         inner_w.saturating_sub(label_w),
@@ -749,10 +707,6 @@ pub(crate) fn build_claude_startup_banner_snapshot(
         Span::styled(sandbox_display, Style::default().fg(text_c).bg(reset_bg)),
     ]));
 
-    // Help gets its own row because it explains the command interface rather
-    // than changing one of the values above.
-    // Start the explanatory help copy immediately after its label. Unlike the
-    // value hints above, this row needs the extra room before `/help`.
     let help_column = label_w;
     let help_available = inner_w.saturating_sub(help_column);
     let mut help_spans = vec![
@@ -778,17 +732,14 @@ pub(crate) fn build_claude_startup_banner_snapshot(
     ));
     banner.push(make_row(help_spans));
 
-    // Blank line before the bottom border
     banner.push(make_row(vec![]));
 
-    // Bottom border
     let bot_border = format!("╰{}╯", "─".repeat(inner_w));
     banner.push(Line::from(vec![Span::styled(
         bot_border,
         Style::default().fg(border_c).bg(reset_bg),
     )]));
 
-    // Padding below welcome message
     banner.push(Line::from(""));
 
     banner

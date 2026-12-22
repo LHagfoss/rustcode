@@ -13,7 +13,7 @@ pub(in crate::ui) fn render_tool_confirmation_modal(
         Some(confirmations) if !confirmations.is_empty() => confirmations,
         _ => return,
     };
-    let panel = crate::ui::theme::palette_for(&state.config().theme).panel;
+    let panel = crate::ui::theme::get_palette(&state.config().theme).panel;
     let content_area = render_padded_panel_with_color(f, area, panel);
 
     let mut lines = Vec::new();
@@ -139,30 +139,67 @@ pub(in crate::ui) fn render_tool_confirmation_modal(
     }
 
     lines.push(Line::from(""));
-    let mut options: Vec<(String, &'static str)> = vec![
-        ("1. Yes, proceed".to_owned(), " (y)"),
-        ("2. No, cancel this tool call ".to_owned(), "(esc)"),
-    ];
-    if let Some(prefix) = rememberable_prefix {
-        options.push((
-            format!("3. Always allow plain token prefix `{prefix}`"),
-            " (r)",
-        ));
-    }
-    if let Some(prefix) = forbidden_prefix {
-        let number = options.len() + 1;
-        options.push((
-            format!("{number}. Always forbid literal tokens `{prefix}…`"),
-            " (f)",
-        ));
-    }
-    for (row_index, (label, shortcut)) in options.into_iter().enumerate() {
-        let selected = state.tool_confirmation_selected() == row_index;
-        let bold = if selected {
-            Modifier::BOLD
-        } else {
-            Modifier::empty()
-        };
+    let approve_selected = state.tool_confirmation_selected() == 0;
+    lines.push(Line::from(vec![
+        Span::styled(
+            if approve_selected { "› " } else { "  " },
+            Style::default()
+                .fg(if approve_selected {
+                    COLOR_PRIMARY()
+                } else {
+                    COLOR_MUTED()
+                })
+                .add_modifier(if approve_selected {
+                    Modifier::BOLD
+                } else {
+                    Modifier::empty()
+                }),
+        ),
+        Span::styled(
+            "1. Yes, proceed",
+            Style::default()
+                .fg(COLOR_TEXT())
+                .add_modifier(if approve_selected {
+                    Modifier::BOLD
+                } else {
+                    Modifier::empty()
+                }),
+        ),
+        Span::styled(" (y)", Style::default().fg(COLOR_MUTED())),
+    ]));
+    lines.push(Line::from(vec![
+        Span::styled(
+            if state.tool_confirmation_selected() == 1 {
+                "› "
+            } else {
+                "  "
+            },
+            Style::default()
+                .fg(if state.tool_confirmation_selected() == 1 {
+                    COLOR_PRIMARY()
+                } else {
+                    COLOR_MUTED()
+                })
+                .add_modifier(if state.tool_confirmation_selected() == 1 {
+                    Modifier::BOLD
+                } else {
+                    Modifier::empty()
+                }),
+        ),
+        Span::styled(
+            "2. No, cancel this tool call ",
+            Style::default().fg(COLOR_TEXT()).add_modifier(
+                if state.tool_confirmation_selected() == 1 {
+                    Modifier::BOLD
+                } else {
+                    Modifier::empty()
+                },
+            ),
+        ),
+        Span::styled("(esc)", Style::default().fg(COLOR_MUTED())),
+    ]));
+    if rememberable_prefix.is_some() {
+        let selected = state.tool_confirmation_selected() == 2;
         lines.push(Line::from(vec![
             Span::styled(
                 if selected { "› " } else { "  " },
@@ -172,28 +209,89 @@ pub(in crate::ui) fn render_tool_confirmation_modal(
                     } else {
                         COLOR_MUTED()
                     })
-                    .add_modifier(bold),
+                    .add_modifier(if selected {
+                        Modifier::BOLD
+                    } else {
+                        Modifier::empty()
+                    }),
             ),
-            Span::styled(label, Style::default().fg(COLOR_TEXT()).add_modifier(bold)),
-            Span::styled(shortcut, Style::default().fg(COLOR_MUTED())),
+            Span::styled(
+                format!(
+                    "3. Always allow plain token prefix `{}`",
+                    rememberable_prefix.unwrap_or_default()
+                ),
+                Style::default().fg(COLOR_TEXT()).add_modifier(if selected {
+                    Modifier::BOLD
+                } else {
+                    Modifier::empty()
+                }),
+            ),
+            Span::styled(" (r)", Style::default().fg(COLOR_MUTED())),
+        ]));
+    }
+    if let Some(prefix) = forbidden_prefix.as_deref() {
+        let row_index = 2 + usize::from(rememberable_prefix.is_some());
+        let selected = state.tool_confirmation_selected() == row_index;
+        lines.push(Line::from(vec![
+            Span::styled(
+                if selected { "› " } else { "  " },
+                Style::default()
+                    .fg(if selected {
+                        COLOR_PRIMARY()
+                    } else {
+                        COLOR_MUTED()
+                    })
+                    .add_modifier(if selected {
+                        Modifier::BOLD
+                    } else {
+                        Modifier::empty()
+                    }),
+            ),
+            Span::styled(
+                format!(
+                    "{}. Always forbid literal tokens `{prefix}…`",
+                    row_index + 1
+                ),
+                Style::default().fg(COLOR_TEXT()).add_modifier(if selected {
+                    Modifier::BOLD
+                } else {
+                    Modifier::empty()
+                }),
+            ),
+            Span::styled(" (f)", Style::default().fg(COLOR_MUTED())),
         ]));
     }
     lines.push(Line::from(""));
-    let toggle = if state.auto_confirm() {
-        "disable"
-    } else {
-        "enable"
-    };
-    let mut hint_parts = vec!["Press enter to confirm".to_owned()];
-    if rememberable_prefix.is_some() {
-        hint_parts.push("r allows this token prefix".to_owned());
-    }
-    if forbidden_prefix.is_some() {
-        hint_parts.push("f blocks literal tokens".to_owned());
-    }
-    hint_parts.push(format!("tab to {toggle} auto-confirm"));
     lines.push(Line::from(Span::styled(
-        format!("  {}", hint_parts.join(" · ")),
+        if rememberable_prefix.is_some() && forbidden_prefix.is_some() {
+            format!(
+                "  Press enter to confirm · r allows this token prefix · f blocks literal tokens · tab to {} auto-confirm",
+                if state.auto_confirm() {
+                    "disable"
+                } else {
+                    "enable"
+                }
+            )
+        } else if rememberable_prefix.is_some() {
+            format!(
+                "  Press enter to confirm · r allows this token prefix · tab to {} auto-confirm",
+                if state.auto_confirm() { "disable" } else { "enable" }
+            )
+        } else if forbidden_prefix.is_some() {
+            format!(
+                "  Press enter to confirm · f blocks literal tokens · tab to {} auto-confirm",
+                if state.auto_confirm() { "disable" } else { "enable" }
+            )
+        } else {
+            format!(
+                "  Press enter to confirm · tab to {} auto-confirm",
+                if state.auto_confirm() {
+                    "disable"
+                } else {
+                    "enable"
+                }
+            )
+        },
         Style::default().fg(COLOR_MUTED()),
     )));
 
@@ -290,8 +388,6 @@ pub(in crate::ui) fn question_height(state: &RenderSnapshot, width: u16, availab
         width as usize,
     )
     .len() as u16;
-    // Two rows are the panel's vertical inset; keep one extra trailing row so
-    // short questions retain the existing breathing room beneath the hint.
     let height = body.len() as u16 + footer_rows + 3;
     height.min(available.max(1))
 }

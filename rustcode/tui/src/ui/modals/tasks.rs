@@ -8,11 +8,20 @@ pub(in crate::ui) fn render_tasks_panel_modal(
     f: &mut Frame,
     state: &RenderSnapshot,
     input_area: ratatui::layout::Rect,
-) -> usize {
+) {
     let Some(panel) = state.tasks_panel() else {
-        return 0;
+        return;
     };
-    let inner = open_modal_panel(f, input_area, TASKS_PANEL_HEIGHT);
+    let modal_area = input_anchor_rect(f, input_area, TASKS_PANEL_HEIGHT);
+    f.render_widget(Clear, modal_area);
+    f.render_widget(
+        Block::default().style(Style::default().bg(COLOR_PANEL())),
+        modal_area,
+    );
+    let inner = modal_area.inner(Margin {
+        vertical: 1,
+        horizontal: 2,
+    });
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -39,11 +48,26 @@ pub(in crate::ui) fn render_tasks_panel_modal(
             &["↑/↓ select", "enter log", "x stop", "esc close"],
         ),
     };
+    let right = "esc";
     let title = crate::ui::composer_render::truncate_queue_prompt(
         &title,
-        width.saturating_sub("esc".len() + 1),
+        width.saturating_sub(right.len() + 1),
     );
-    render_modal_header(f, chunks[0], &title, "esc");
+    let padding = picker_header_padding(width, &title, right);
+    f.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled(
+                title,
+                Style::default()
+                    .fg(COLOR_TEXT())
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::raw(" ".repeat(padding)),
+            Span::styled(right, muted),
+        ]))
+        .style(Style::default().bg(COLOR_PANEL())),
+        chunks[0],
+    );
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             crate::ui::composer_render::fit_hint_clauses("", hints, width).unwrap_or_default(),
@@ -54,32 +78,29 @@ pub(in crate::ui) fn render_tasks_panel_modal(
     );
 
     let height = chunks[2].height as usize;
-    let (lines, max_scroll_row) = match &panel.log {
+    let lines = match &panel.log {
         Some(log) => tasks_panel_log_lines(log, width, height),
-        None => (tasks_panel_list_lines(panel, running, width, height), 0),
+        None => tasks_panel_list_lines(panel, running, width, height),
     };
     f.render_widget(
         Paragraph::new(lines).style(Style::default().bg(COLOR_PANEL())),
         chunks[2],
     );
-    max_scroll_row
 }
 
 fn tasks_panel_label(command: &str, width: usize) -> String {
-    rustcode::controller::background_command_label(command, width.clamp(8, 80))
+    terminal_agent::controller::background_command_label(command, width.clamp(8, 80))
 }
 
 fn tasks_panel_list_lines(
-    panel: &rustcode::controller::TasksPanelView,
+    panel: &terminal_agent::controller::TasksPanelView,
     running: usize,
     width: usize,
     height: usize,
 ) -> Vec<Line<'static>> {
-    use rustcode::controller::{TaskOutcome, TaskRowState};
+    use terminal_agent::controller::{TaskOutcome, TaskRowState};
     let muted = Style::default().fg(COLOR_MUTED());
     let mut lines = Vec::with_capacity(panel.rows.len() + 3);
-    // The row index each line stands for, so the window follows the selection
-    // across the headings between the groups.
     let mut line_rows = Vec::with_capacity(panel.rows.len() + 3);
     if running == 0 {
         lines.push(Line::from(Span::styled("No tasks are running.", muted)));
@@ -143,10 +164,10 @@ fn tasks_panel_list_lines(
 
 /// The newest rows of the log that fit, moved up by the view's scroll.
 fn tasks_panel_log_lines(
-    log: &rustcode::controller::TaskLogView,
+    log: &terminal_agent::controller::TaskLogView,
     width: usize,
     height: usize,
-) -> (Vec<Line<'static>>, usize) {
+) -> Vec<Line<'static>> {
     let muted = Style::default().fg(COLOR_MUTED());
     let mut rows = Vec::new();
     if log.earlier_omitted {
@@ -171,14 +192,9 @@ fn tasks_panel_log_lines(
         }
         rows.extend(wrapped);
     }
-    let max_scroll_row = if width == 0 || height == 0 {
-        0
-    } else {
-        rows.len().saturating_sub(height)
-    };
-    let scroll = log.scroll.min(max_scroll_row);
+    let scroll = log.scroll.min(rows.len().saturating_sub(height));
     let end = rows.len() - scroll;
     rows.drain(..end.saturating_sub(height));
     rows.truncate(height);
-    (rows, max_scroll_row)
+    rows
 }

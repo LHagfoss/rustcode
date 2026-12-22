@@ -20,6 +20,6 @@ fn isolate_test_config() {
     // SAFETY: runs at binary startup, before the test harness spawns threads,
     // and the value never changes afterwards, so no thread can observe a race.
     unsafe {
-        std::env::set_var("RUSTCODE_CONFIG_DIR", &dir);
+        std::env::set_var("RUSTCODE_CLI_CONFIG_DIR", &dir);
     }
 }

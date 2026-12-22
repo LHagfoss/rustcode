@@ -2,9 +2,9 @@
 //!
 //! The unknown-id path calls `std::process::exit(1)`, so it can only be
 //! asserted by running the real binary — a `#[test]` cannot observe it
-//! in-process. Every case gets a private `RUSTCODE_CONFIG_DIR` and `HOME`
+//! in-process. Every case gets a private `RUSTCODE_CLI_CONFIG_DIR` and `HOME`
 //! under the system temp dir, removed on drop, so the developer's real
-//! `~/.config/rustcode/sessions` is never read or written.
+//! `~/.config/rustcode-cli/sessions` is never read or written.
 //!
 //! No case needs a TTY: resume-by-id resolves before the terminal is taken
 //! over, and the runs that get that far (`--resume` with no id) only assert
@@ -55,7 +55,7 @@ impl Sandbox {
     /// layout that session discovery walks. A transcript needs at least one
     /// user and one assistant turn to be resumable.
     fn write_session(&self, id: &str, prompt: &str) {
-        let directory = self.config_dir().join("threads").join(id);
+        let directory = self.config_dir().join("sessions").join(id);
         std::fs::create_dir_all(&directory).expect("create session dir");
         let transcript = format!(
             r#"[{{"role":"user","content":"{prompt}"}},{{"role":"assistant","content":"ack"}}]"#
@@ -66,7 +66,7 @@ impl Sandbox {
     /// Simulate a session that existed and was later deleted or archived: the
     /// id stays known to the user, the transcript does not.
     fn delete_session(&self, id: &str) {
-        std::fs::remove_dir_all(self.config_dir().join("threads").join(id))
+        std::fs::remove_dir_all(self.config_dir().join("sessions").join(id))
             .expect("remove session dir");
     }
 
@@ -86,14 +86,10 @@ impl Sandbox {
         let mut command = Command::new(BINARY);
         command
             .args(args)
-            // The sandbox root doubles as the workspace so workspace-scoped
-            // lookups and project config discovery stay off the real repo.
             .current_dir(&self.root)
-            .env("RUSTCODE_CONFIG_DIR", self.config_dir())
+            .env("RUSTCODE_CLI_CONFIG_DIR", self.config_dir())
             .env("HOME", self.root.join("home"))
             .env("XDG_CONFIG_HOME", self.root.join("home"))
-            // Mark the process as a shell-probe child so startup skips
-            // spawning the developer's login shell and parsing their dotfiles.
             .env("RUSTCODE_SHELL_PROBE", "1")
             .env("NO_COLOR", "1")
             .stdin(Stdio::null())
@@ -164,7 +160,6 @@ fn text(bytes: &[u8]) -> String {
 #[test]
 fn resume_unknown_id_exits_nonzero_on_stderr_only() {
     let sandbox = Sandbox::new("unknown");
-    // A resumable session exists, so the failure can only come from the id.
     sandbox.write_session(RECENT_ID, "hello");
 
     for args in [
@@ -181,12 +176,12 @@ fn resume_unknown_id_exits_nonzero_on_stderr_only() {
             text(&output.stdout)
         );
         assert!(
-            stderr.contains("cannot resume thread") && stderr.contains(UNKNOWN_ID),
+            stderr.contains("cannot resume session") && stderr.contains(UNKNOWN_ID),
             "`rustcode {}` stderr should name the id it could not resume: {stderr:?}",
             args.join(" ")
         );
         assert!(
-            stderr.contains("thread not found"),
+            stderr.contains("session not found"),
             "`rustcode {}` stderr should say the session is missing: {stderr:?}",
             args.join(" ")
         );
@@ -213,7 +208,7 @@ fn resume_deleted_id_exits_nonzero_on_stderr_only() {
         text(&output.stdout)
     );
     assert!(
-        stderr.contains("cannot resume thread") && stderr.contains(RECENT_ID),
+        stderr.contains("cannot resume session") && stderr.contains(RECENT_ID),
         "stderr should name the deleted id: {stderr:?}"
     );
     assert!(
@@ -234,13 +229,10 @@ fn bare_resume_still_adopts_the_most_recent_session() {
     sandbox.write_session(OLDER_ID, "older");
     sandbox.write_session(RECENT_ID, "newer");
 
-    // The sandbox has no terminal, so the run cannot open the TUI. What this
-    // guards is that `--resume` with no id still resolves to the most recent
-    // session instead of falling into the explicit-id failure path.
     let output = sandbox.run(&["--resume"]);
     let stderr = text(&output.stderr);
     assert!(
-        !stderr.contains("cannot resume thread"),
+        !stderr.contains("cannot resume session"),
         "a bare --resume must not fail as an explicit id: {stderr:?}"
     );
     assert_eq!(

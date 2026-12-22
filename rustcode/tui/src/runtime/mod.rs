@@ -16,14 +16,14 @@ use crossterm::{
     execute,
 };
 use ratatui::layout::Size;
-use rustcode::app::{AppState, AppStatus};
-use rustcode::app::{UpdateDecision, Verbosity};
-use rustcode::network::{AgentUiEvent, AgentUiEventReceiver, AgentUiEventSender};
 use std::collections::HashMap;
 use std::error::Error;
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
+use terminal_agent::app::{AppState, AppStatus};
+use terminal_agent::app::{ChatMessage, UpdateDecision, Verbosity};
+use terminal_agent::network::{AgentUiEvent, AgentUiEventReceiver, AgentUiEventSender};
 use tokio::sync::Mutex;
 #[cfg(test)]
 use tokio::sync::MutexGuard;
@@ -31,7 +31,6 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 mod composer;
-mod decisions;
 pub(crate) mod events;
 mod input;
 mod orchestration;
@@ -42,34 +41,42 @@ mod transcript;
 mod updates;
 
 pub(crate) use composer::{Composer, ComposerAction};
-pub(crate) use rustcode::controller::{apply_background_task_event, spawn_observed_orchestrator};
+pub(crate) use terminal_agent::controller::{
+    apply_background_task_event, spawn_observed_orchestrator,
+};
 
 use input::{InputContext, InputFlow, handle_app_event};
 #[cfg(test)]
 use render::session_title_for_render;
 use render::{RenderFrameContext, render_frame};
-pub(crate) use rustcode::controller::{apply_approval_decision, apply_question_answer};
 use sessions::{apply_session_event, apply_subagent_selection, open_overlay};
 use terminal::{handle_terminal_resize, notify_response_finished, restore_terminal};
+pub(crate) use terminal_agent::controller::{apply_approval_decision, apply_question_answer};
 #[cfg(test)]
 use transcript::render_finalized_assistant_scrollback;
 use updates::{apply_update_decision, run_update_command};
 
 const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(16);
-/// Apply queued input for at most one display interval before painting.
-/// Frame cost already consumes this interval; doubling it deferred expensive
-/// scroll/selection frames for another 16–48 ms under continuous input.
-fn input_coalesce_window(_last_frame_cost: Duration) -> Duration {
-    EVENT_POLL_INTERVAL
+/// Bounds on how long a frame is postponed while input keeps arriving, so a
+/// sustained burst still repaints at a steady rate instead of once at its end.
+const INPUT_COALESCE_MIN: Duration = EVENT_POLL_INTERVAL;
+const INPUT_COALESCE_MAX: Duration = Duration::from_millis(48);
+
+/// How long queued input is applied before the next paint. A cheap frame waits
+/// one poll interval, so a wheel gesture repaints at display rate. A costly
+/// one waits twice its own duration, which keeps input from queueing faster
+/// than frames drain it.
+fn input_coalesce_window(last_frame_cost: Duration) -> Duration {
+    last_frame_cost
+        .saturating_mul(2)
+        .clamp(INPUT_COALESCE_MIN, INPUT_COALESCE_MAX)
 }
-// Keep streaming frames at the same cadence as the event loop so a provider
-// chunk cannot sit in the live response buffer for a perceptible interval.
 const STREAM_FRAME_INTERVAL: Duration = EVENT_POLL_INTERVAL;
 
 pub(crate) struct AppRuntime {
     terminal_runtime: Option<TerminalRuntime>,
     app_state: Arc<Mutex<AppState>>,
-    discord_rpc: rustcode::discord_rpc::DiscordRpcWorker,
+    discord_rpc: terminal_agent::discord_rpc::DiscordRpcWorker,
     client: reqwest::Client,
     current_cancel_token: CancellationToken,
     needs_redraw: bool,
@@ -103,7 +110,7 @@ impl fmt::Display for AppError {
 
 impl Error for AppError {}
 
-#[cfg(test)]
+#[allow(dead_code)]
 pub(crate) enum AppRunControl {
     Continue,
     Exit(crate::run::ExitSummary),
@@ -127,7 +134,7 @@ impl AppRuntime {
         Ok(Self {
             terminal_runtime: Some(terminal_runtime),
             app_state,
-            discord_rpc: rustcode::discord_rpc::DiscordRpcWorker::new(discord_rpc_enabled),
+            discord_rpc: terminal_agent::discord_rpc::DiscordRpcWorker::new(discord_rpc_enabled),
             client,
             current_cancel_token: CancellationToken::new(),
             needs_redraw: true,
@@ -158,7 +165,7 @@ impl AppRuntime {
         Self {
             terminal_runtime: None,
             app_state: Arc::new(Mutex::new(app_state)),
-            discord_rpc: rustcode::discord_rpc::DiscordRpcWorker::new(false),
+            discord_rpc: terminal_agent::discord_rpc::DiscordRpcWorker::new(false),
             client: reqwest::Client::new(),
             current_cancel_token: CancellationToken::new(),
             needs_redraw: false,
@@ -190,12 +197,12 @@ impl AppRuntime {
 #[cfg(test)]
 mod tests {
     use super::{
-        AppRunControl, AppRuntime, Duration, EVENT_POLL_INTERVAL, STREAM_FRAME_INTERVAL,
-        apply_update_decision, input_coalesce_window,
+        AppRunControl, AppRuntime, Duration, EVENT_POLL_INTERVAL, INPUT_COALESCE_MAX,
+        STREAM_FRAME_INTERVAL, apply_update_decision, input_coalesce_window,
     };
     use crate::runtime::events::AppEvent;
     use crate::ui::render_snapshot::render_snapshot;
-    use rustcode::app::{
+    use terminal_agent::app::{
         AppState, AppStatus, ApprovalDecision, PendingQuestion, QuestionAnswer, SessionAction,
         UpdateDecision,
     };
@@ -206,15 +213,13 @@ mod tests {
     }
 
     #[test]
-    fn input_coalescing_never_adds_delay_after_a_slow_frame() {
+    fn input_coalescing_tracks_frame_cost_within_its_bounds() {
         let ms = Duration::from_millis;
-        // Cheap frames repaint at the poll cadence during a wheel burst.
         assert_eq!(input_coalesce_window(Duration::ZERO), EVENT_POLL_INTERVAL);
         assert_eq!(input_coalesce_window(ms(2)), EVENT_POLL_INTERVAL);
-        // A slow frame must not add another frame-dependent delay.
-        assert_eq!(input_coalesce_window(ms(15)), EVENT_POLL_INTERVAL);
-        assert_eq!(input_coalesce_window(ms(500)), EVENT_POLL_INTERVAL);
-        assert_eq!(input_coalesce_window(Duration::MAX), EVENT_POLL_INTERVAL);
+        assert_eq!(input_coalesce_window(ms(15)), ms(30));
+        assert_eq!(input_coalesce_window(ms(500)), INPUT_COALESCE_MAX);
+        assert_eq!(input_coalesce_window(Duration::MAX), INPUT_COALESCE_MAX);
     }
 
     #[tokio::test]
@@ -263,20 +268,20 @@ mod tests {
         let (revision, input_area) = {
             let state = runtime.app_state().await;
             (
-                render_snapshot(&rustcode::controller::render_state(&state)).revision(),
+                render_snapshot(&terminal_agent::controller::render_state(&state)).revision(),
                 ratatui::layout::Rect::new(1, 2, 30, 4),
             )
         };
 
         let mut state = runtime.app_state().await;
         state.conversation_content_height = 7;
-        state.input_text_area = Some(rustcode::app::UiRect::new(3, 4, 20, 2));
+        state.input_text_area = Some(terminal_agent::app::UiRect::new(3, 4, 20, 2));
         state.request_redraw();
 
         assert!(!state.publish_render_metrics(
             revision,
             99,
-            rustcode::app::UiRect::new(
+            terminal_agent::app::UiRect::new(
                 input_area.x,
                 input_area.y,
                 input_area.width,
@@ -286,7 +291,7 @@ mod tests {
         assert_eq!(state.conversation_content_height, 7);
         assert_eq!(
             state.input_text_area,
-            Some(rustcode::app::UiRect::new(3, 4, 20, 2))
+            Some(terminal_agent::app::UiRect::new(3, 4, 20, 2))
         );
     }
 
@@ -331,15 +336,16 @@ mod tests {
         let mut state = AppState::new();
         state
             .history
-            .push(rustcode::app::ChatMessage::new("user", "hello"));
+            .push(terminal_agent::app::ChatMessage::new("user", "hello"));
         state.status = AppStatus::Streaming;
         state.replace_current_response("final answer");
-        state
-            .history
-            .push(rustcode::app::ChatMessage::new("assistant", "final answer"));
+        state.history.push(terminal_agent::app::ChatMessage::new(
+            "assistant",
+            "final answer",
+        ));
         state.clear_current_response();
         state.enter_idle();
-        let snapshot = render_snapshot(&rustcode::controller::render_state(&state));
+        let snapshot = render_snapshot(&terminal_agent::controller::render_state(&state));
         let mut cursor = crate::ui::scrollback::TranscriptCursor::default();
 
         let lines = super::render_finalized_assistant_scrollback(
@@ -393,7 +399,7 @@ mod tests {
         let old_session = state.active_session_id.clone();
         state
             .history
-            .push(rustcode::app::ChatMessage::new("user", "old"));
+            .push(terminal_agent::app::ChatMessage::new("user", "old"));
         let mut runtime = AppRuntime::for_test(state);
 
         runtime
@@ -404,8 +410,12 @@ mod tests {
         let state = runtime.app_state().await;
         assert_ne!(state.active_session_id, old_session);
         assert!(!state.show_history_picker);
-        assert!(state.history.is_empty());
-        assert_eq!(state.active_transient_notice(), Some("New chat started"));
+        assert!(
+            state
+                .history
+                .iter()
+                .any(|message| message.content == "Started a new session")
+        );
     }
 
     #[tokio::test]
@@ -427,8 +437,8 @@ mod tests {
         let mut state = AppState::new();
         state
             .history
-            .push(rustcode::app::ChatMessage::new("user", "parent"));
-        let id = rustcode::app::SubagentController.spawn(
+            .push(terminal_agent::app::ChatMessage::new("user", "parent"));
+        let id = terminal_agent::app::SubagentController.spawn(
             &mut state,
             "child",
             None,
@@ -457,7 +467,7 @@ mod tests {
 
         assert!(matches!(
             runtime.handle_event(AppEvent::Exit).await,
-            Ok(AppRunControl::Exit(summary)) if summary.prompt_tokens == 0
+            Ok(AppRunControl::Exit(_))
         ));
     }
 
@@ -477,7 +487,7 @@ mod tests {
 
         assert_eq!(
             rx.await.expect("approval response"),
-            rustcode::app::ToolConfirmationResponse::Approve
+            terminal_agent::app::ToolConfirmationResponse::Approve
         );
         let state = runtime.app_state().await;
         assert!(state.auto_confirm);
@@ -501,7 +511,7 @@ mod tests {
 
         assert_eq!(
             rx.await.expect("approval response"),
-            rustcode::app::ToolConfirmationResponse::Deny
+            terminal_agent::app::ToolConfirmationResponse::Deny
         );
         assert!(previous_token.is_cancelled());
     }
@@ -564,7 +574,7 @@ mod tests {
 
     #[tokio::test]
     async fn chained_questions_advance_then_submit_all_answers() {
-        use rustcode::controller::apply_question_answer;
+        use terminal_agent::controller::apply_question_answer;
 
         let (tx, mut rx) = tokio::sync::oneshot::channel();
         let mut state = AppState::new();
@@ -579,7 +589,6 @@ mod tests {
         let state = std::sync::Arc::new(tokio::sync::Mutex::new(state));
         let mut cancel_token = tokio_util::sync::CancellationToken::new();
 
-        // Answering the first question advances without resolving the call.
         apply_question_answer(
             &state,
             &mut cancel_token,
@@ -593,7 +602,6 @@ mod tests {
             assert_eq!(state.status, AppStatus::AwaitingQuestion);
         }
 
-        // Answering the last question submits every answer at once.
         apply_question_answer(
             &state,
             &mut cancel_token,

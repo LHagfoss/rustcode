@@ -7,43 +7,122 @@ pub(in crate::ui) fn render_model_picker_modal(
     input_area: ratatui::layout::Rect,
 ) {
     let filtered_items = get_filtered_picker_items(state);
+
     let selected_idx = state
         .model_picker_index()
         .min(filtered_items.len().saturating_sub(1));
-    let (inner_area, modal_chunks) =
-        render_picker_frame(f, input_area, MODEL_PICKER_HEIGHT, 3, "Select model");
-    let width = inner_area.width as usize;
 
+    let modal_area = input_anchor_rect(f, input_area, MODEL_PICKER_HEIGHT);
+    f.render_widget(Clear, modal_area);
+    f.render_widget(
+        Block::default().style(Style::default().bg(COLOR_PANEL())),
+        modal_area,
+    );
+
+    let inner_area = modal_area.inner(Margin {
+        vertical: 1,
+        horizontal: 2,
+    });
+
+    let modal_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Min(3),
+            Constraint::Length(1),
+        ])
+        .split(inner_area);
+
+    let title_text = "Select model";
+    let right_esc = "esc";
+    let padding_header = picker_header_padding(inner_area.width as usize, &title_text, right_esc);
+    let header_line = Line::from(vec![
+        Span::styled(
+            title_text,
+            Style::default()
+                .fg(COLOR_TEXT())
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(" ".repeat(padding_header), Style::default()),
+        Span::styled(right_esc, Style::default().fg(COLOR_MUTED())),
+    ]);
+    f.render_widget(
+        Paragraph::new(header_line).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[0],
+    );
+
+    let mut list_lines = Vec::new();
     let search = state.model_picker_search().to_lowercase();
-    let list_lines: Vec<Line<'static>> = filtered_items
-        .iter()
-        .enumerate()
-        .map(|(idx, item)| {
-            let is_selected = selected_idx == idx;
-            let max_name_width = picker_column_budget(width, item.desc.width());
-            let name_display = truncate_middle_to_width(&item.name, max_name_width);
-            if is_selected {
-                picker_row_line(width, &name_display, &item.desc, true)
-            } else {
-                let left_text = format!("  {name_display}");
-                let padding_len = picker_row_padding(width, &left_text, &item.desc);
-                let mut spans = vec![
-                    Span::styled(left_text, Style::default().fg(COLOR_TEXT())),
-                    Span::styled(" ".repeat(padding_len), Style::default()),
-                ];
-                spans.extend(highlight_match_spans(
-                    &item.desc,
-                    search.as_str(),
-                    item.desc.width().max(1),
-                    Style::default().fg(COLOR_MUTED()),
-                ));
-                Line::from(spans)
-            }
-        })
-        .collect();
+    for (idx, item) in filtered_items.iter().enumerate() {
+        let is_selected = selected_idx == idx;
+        let max_name_width = picker_column_budget(inner_area.width as usize, item.desc.width());
+        let name_display = truncate_middle_to_width(&item.name, max_name_width);
+        let match_search: &str = if is_selected { "" } else { search.as_str() };
+        let desc_width = item.desc.width().max(1);
+        let desc_base = if is_selected {
+            Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG())
+        } else {
+            Style::default().fg(COLOR_MUTED())
+        };
+        let line = if is_selected {
+            let left_text = format!("› {}", name_display);
+            let padding_len = picker_row_padding(inner_area.width as usize, &left_text, &item.desc);
+            Line::from(vec![
+                Span::styled(
+                    left_text,
+                    Style::default()
+                        .fg(COLOR_TEXT())
+                        .bg(COLOR_HOVER_BG())
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    " ".repeat(padding_len),
+                    Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG()),
+                ),
+                Span::styled(
+                    item.desc.clone(),
+                    Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG()),
+                ),
+            ])
+        } else {
+            let left_text = format!("  {}", name_display);
+            let padding_len = picker_row_padding(inner_area.width as usize, &left_text, &item.desc);
+            let mut spans = vec![
+                Span::styled(left_text, Style::default().fg(COLOR_TEXT())),
+                Span::styled(" ".repeat(padding_len), Style::default()),
+            ];
+            spans.extend(highlight_match_spans(
+                &item.desc,
+                match_search,
+                desc_width,
+                desc_base,
+            ));
+            Line::from(spans)
+        };
+        list_lines.push(line);
+    }
 
-    render_scrollable_picker_list(f, modal_chunks[2], list_lines, selected_idx);
-    render_modal_footer(f, modal_chunks[3], STANDARD_PICKER_FOOTER);
+    let list_height = modal_chunks[2].height as usize;
+    let total_lines = list_lines.len();
+    let scroll_y = picker_list_window(selected_idx, total_lines, list_height);
+    let list_paragraph = Paragraph::new(list_lines)
+        .scroll((scroll_y, 0))
+        .style(Style::default().bg(COLOR_PANEL()));
+    f.render_widget(list_paragraph, modal_chunks[2]);
+
+    let footer_line = Line::from(vec![
+        Span::styled("select ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("↑/↓   ", Style::default().fg(COLOR_MUTED())),
+        Span::styled("confirm ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("enter   ", Style::default().fg(COLOR_MUTED())),
+        Span::styled("cancel ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("esc", Style::default().fg(COLOR_MUTED())),
+    ]);
+    f.render_widget(
+        Paragraph::new(footer_line).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[3],
+    );
 }
 
 /// Render the session history picker modal overlay (/history).
@@ -53,7 +132,17 @@ pub(in crate::ui) fn render_history_picker_modal(
     input_area: ratatui::layout::Rect,
 ) {
     if let Some(del_idx) = state.pending_delete_session_idx() {
-        let inner_area = open_modal_panel(f, input_area, HISTORY_CONFIRM_HEIGHT);
+        let modal_area = input_anchor_rect(f, input_area, HISTORY_CONFIRM_HEIGHT);
+        f.render_widget(Clear, modal_area);
+        f.render_widget(
+            Block::default().style(Style::default().bg(COLOR_PANEL())),
+            modal_area,
+        );
+
+        let inner_area = modal_area.inner(Margin {
+            vertical: 1,
+            horizontal: 2,
+        });
         let modal_chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([
@@ -67,7 +156,7 @@ pub(in crate::ui) fn render_history_picker_modal(
             .split(inner_area);
 
         let header_line = Line::from(vec![Span::styled(
-            "⚠ Delete thread?",
+            "⚠ Delete session?",
             Style::default()
                 .fg(COLOR_PRIMARY())
                 .add_modifier(Modifier::BOLD),
@@ -79,7 +168,7 @@ pub(in crate::ui) fn render_history_picker_modal(
 
         if let Some(meta) = state.history_picker_sessions().get(del_idx) {
             let title_line = Line::from(vec![
-                Span::styled("  thread   ", Style::default().fg(COLOR_MUTED())),
+                Span::styled("  session  ", Style::default().fg(COLOR_MUTED())),
                 Span::styled(
                     &meta.title,
                     Style::default()
@@ -133,30 +222,101 @@ pub(in crate::ui) fn render_history_picker_modal(
     let selected_idx = state
         .history_picker_index()
         .min(sessions.len().saturating_sub(1));
-    let (inner_area, modal_chunks) =
-        render_picker_frame(f, input_area, HISTORY_PICKER_HEIGHT, 3, "Resume thread");
-    let width = inner_area.width as usize;
 
-    let list_lines: Vec<Line<'static>> = sessions
-        .iter()
-        .enumerate()
-        .map(|(idx, session)| {
-            let workspace_label = session
-                .workspace_cwd
-                .as_deref()
-                .and_then(|cwd| cwd.file_name().and_then(|name| name.to_str()))
-                .unwrap_or("no workspace recorded");
-            let desc = format!(
-                "{} msgs  {}  {}",
-                session.message_count, session.when, workspace_label
-            );
-            let max_title_width = picker_column_budget(width, desc.width());
-            let title_display = truncate_middle_to_width(&session.title, max_title_width);
-            picker_row_line(width, &title_display, &desc, selected_idx == idx)
-        })
-        .collect();
+    let modal_area = input_anchor_rect(f, input_area, HISTORY_PICKER_HEIGHT);
+    f.render_widget(Clear, modal_area);
+    f.render_widget(
+        Block::default().style(Style::default().bg(COLOR_PANEL())),
+        modal_area,
+    );
 
-    render_scrollable_picker_list(f, modal_chunks[2], list_lines, selected_idx);
+    let inner_area = modal_area.inner(Margin {
+        vertical: 1,
+        horizontal: 2,
+    });
+
+    let modal_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Min(3),
+            Constraint::Length(1),
+        ])
+        .split(inner_area);
+
+    let title_text = "Resume session";
+    let right_esc = "esc";
+    let padding_header = picker_header_padding(inner_area.width as usize, &title_text, right_esc);
+    let header_line = Line::from(vec![
+        Span::styled(
+            title_text,
+            Style::default()
+                .fg(COLOR_TEXT())
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(" ".repeat(padding_header), Style::default()),
+        Span::styled(right_esc, Style::default().fg(COLOR_MUTED())),
+    ]);
+    f.render_widget(
+        Paragraph::new(header_line).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[0],
+    );
+
+    let mut list_lines = Vec::new();
+    for (idx, session) in sessions.iter().enumerate() {
+        let workspace_label = session
+            .workspace_cwd
+            .as_deref()
+            .and_then(|cwd| {
+                cwd.file_name()
+                    .and_then(|name| name.to_str())
+                    .map(str::to_owned)
+            })
+            .unwrap_or_else(|| "no workspace recorded".to_owned());
+        let desc = format!(
+            "{} msgs  {}  {}",
+            session.message_count, session.when, workspace_label
+        );
+        let is_selected = selected_idx == idx;
+        let max_title_width = picker_column_budget(inner_area.width as usize, desc.width());
+        let title_display = truncate_middle_to_width(&session.title, max_title_width);
+        let line = if is_selected {
+            let left_text = format!("› {}", title_display);
+            let padding_len = picker_row_padding(inner_area.width as usize, &left_text, &desc);
+            Line::from(vec![
+                Span::styled(
+                    left_text,
+                    Style::default()
+                        .fg(COLOR_TEXT())
+                        .bg(COLOR_HOVER_BG())
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    " ".repeat(padding_len),
+                    Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG()),
+                ),
+                Span::styled(desc, Style::default().fg(COLOR_TEXT()).bg(COLOR_HOVER_BG())),
+            ])
+        } else {
+            let left_text = format!("  {}", title_display);
+            let padding_len = picker_row_padding(inner_area.width as usize, &left_text, &desc);
+            Line::from(vec![
+                Span::styled(left_text, Style::default().fg(COLOR_TEXT())),
+                Span::styled(" ".repeat(padding_len), Style::default()),
+                Span::styled(desc, Style::default().fg(COLOR_MUTED())),
+            ])
+        };
+        list_lines.push(line);
+    }
+
+    let list_height = modal_chunks[2].height as usize;
+    let total_lines = list_lines.len();
+    let scroll_y = picker_list_window(selected_idx, total_lines, list_height);
+    let list_paragraph = Paragraph::new(list_lines)
+        .scroll((scroll_y, 0))
+        .style(Style::default().bg(COLOR_PANEL()));
+    f.render_widget(list_paragraph, modal_chunks[2]);
 
     let mut footer_spans = vec![
         Span::styled("select ", Style::default().fg(COLOR_TEXT())),
@@ -168,7 +328,7 @@ pub(in crate::ui) fn render_history_picker_modal(
     ];
     if state.history_picker_truncated() {
         footer_spans.push(Span::styled(
-            "   (Truncated to 50 threads. Use /delete_chat to clean up.)",
+            "   (Truncated to 50 sessions. Use /delete_chat to clean up.)",
             Style::default()
                 .fg(COLOR_PRIMARY())
                 .add_modifier(Modifier::BOLD),
@@ -191,8 +351,43 @@ pub(in crate::ui) fn render_subagent_picker_modal(
 ) {
     let total = state.subagents().len() + 1;
     let selected = state.subagent_picker_index().min(total.saturating_sub(1));
-    let (inner, chunks) =
-        render_picker_frame(f, input_area, SUBAGENT_PICKER_HEIGHT, 3, "Agent contexts");
+    let modal_area = input_anchor_rect(f, input_area, SUBAGENT_PICKER_HEIGHT);
+    f.render_widget(Clear, modal_area);
+    f.render_widget(
+        Block::default().style(Style::default().bg(COLOR_PANEL())),
+        modal_area,
+    );
+
+    let inner = modal_area.inner(Margin {
+        vertical: 1,
+        horizontal: 2,
+    });
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Min(3),
+            Constraint::Length(1),
+        ])
+        .split(inner);
+    let title_text = "Agent contexts";
+    let right_esc = "esc";
+    let padding_header = picker_header_padding(inner.width as usize, title_text, right_esc);
+    f.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled(
+                title_text,
+                Style::default()
+                    .fg(COLOR_TEXT())
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(" ".repeat(padding_header), Style::default()),
+            Span::styled(right_esc, Style::default().fg(COLOR_MUTED())),
+        ]))
+        .style(Style::default().bg(COLOR_PANEL())),
+        chunks[0],
+    );
     let switch_hint = if inner.width >= 68 {
         "alt+←/→ switch from the prompt"
     } else {
@@ -226,12 +421,12 @@ pub(in crate::ui) fn render_subagent_picker_modal(
     for (index, agent) in state.subagents().iter().enumerate() {
         let is_selected = selected == index + 1;
         let status = match agent.status {
-            rustcode::controller::SubAgentStatus::Queued => "queued",
-            rustcode::controller::SubAgentStatus::Interrupted => "interrupted",
-            rustcode::controller::SubAgentStatus::Running => "running",
-            rustcode::controller::SubAgentStatus::Completed => "completed",
-            rustcode::controller::SubAgentStatus::Failed => "failed",
-            rustcode::controller::SubAgentStatus::Cancelled => "cancelled",
+            terminal_agent::controller::SubAgentStatus::Queued => "queued",
+            terminal_agent::controller::SubAgentStatus::Interrupted => "interrupted",
+            terminal_agent::controller::SubAgentStatus::Running => "running",
+            terminal_agent::controller::SubAgentStatus::Completed => "completed",
+            terminal_agent::controller::SubAgentStatus::Failed => "failed",
+            terminal_agent::controller::SubAgentStatus::Cancelled => "cancelled",
         };
         let task = agent.task.chars().take(32).collect::<String>();
         let mut depth = 1usize;
@@ -248,12 +443,12 @@ pub(in crate::ui) fn render_subagent_picker_modal(
                 .and_then(|candidate| candidate.parent_id);
         }
         let marker = match agent.status {
-            rustcode::controller::SubAgentStatus::Queued => '○',
-            rustcode::controller::SubAgentStatus::Running => '●',
-            rustcode::controller::SubAgentStatus::Completed => '✓',
-            rustcode::controller::SubAgentStatus::Failed => '✗',
-            rustcode::controller::SubAgentStatus::Interrupted
-            | rustcode::controller::SubAgentStatus::Cancelled => '✗',
+            terminal_agent::controller::SubAgentStatus::Queued => '○',
+            terminal_agent::controller::SubAgentStatus::Running => '●',
+            terminal_agent::controller::SubAgentStatus::Completed => '✓',
+            terminal_agent::controller::SubAgentStatus::Failed => '✗',
+            terminal_agent::controller::SubAgentStatus::Interrupted
+            | terminal_agent::controller::SubAgentStatus::Cancelled => '✗',
         };
         let tree_name = format!("{}{marker} {}", "  ".repeat(depth - 1), agent.name);
         lines.push(agent_picker_line(
@@ -291,12 +486,12 @@ pub(in crate::ui) fn render_subagent_picker_modal(
         "main · root context".to_owned()
     } else if let Some(agent) = state.subagents().get(selected - 1) {
         let status = match agent.status {
-            rustcode::controller::SubAgentStatus::Queued => "queued",
-            rustcode::controller::SubAgentStatus::Interrupted => "interrupted",
-            rustcode::controller::SubAgentStatus::Running => "running",
-            rustcode::controller::SubAgentStatus::Completed => "completed",
-            rustcode::controller::SubAgentStatus::Failed => "failed",
-            rustcode::controller::SubAgentStatus::Cancelled => "cancelled",
+            terminal_agent::controller::SubAgentStatus::Queued => "queued",
+            terminal_agent::controller::SubAgentStatus::Interrupted => "interrupted",
+            terminal_agent::controller::SubAgentStatus::Running => "running",
+            terminal_agent::controller::SubAgentStatus::Completed => "completed",
+            terminal_agent::controller::SubAgentStatus::Failed => "failed",
+            terminal_agent::controller::SubAgentStatus::Cancelled => "cancelled",
         };
         format!("{} · {} · {}", agent.name, status, agent.last_message())
     } else {
@@ -344,7 +539,18 @@ pub(in crate::ui) fn render_mcp_config_modal(
         .mcp_picker_index()
         .min(servers.len().saturating_sub(1));
 
-    let inner_area = open_modal_panel(f, input_area, MCP_CONFIG_HEIGHT);
+    let modal_area = input_anchor_rect(f, input_area, MCP_CONFIG_HEIGHT);
+    f.render_widget(Clear, modal_area);
+    f.render_widget(
+        Block::default().style(Style::default().bg(COLOR_PANEL())),
+        modal_area,
+    );
+
+    let inner_area = modal_area.inner(Margin {
+        vertical: 1,
+        horizontal: 2,
+    });
+
     let modal_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -356,7 +562,6 @@ pub(in crate::ui) fn render_mcp_config_modal(
         .split(inner_area);
 
     if let Some(ref edit_state) = state.mcp_edit_state() {
-        // --- ADD / EDIT MODE ---
         let title = if edit_state.is_add {
             "Add MCP Server"
         } else {
@@ -373,13 +578,12 @@ pub(in crate::ui) fn render_mcp_config_modal(
             modal_chunks[0],
         );
 
-        // Draw 3 input fields
         let form_chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([
-                Constraint::Length(3), // Name input
-                Constraint::Length(3), // Command input
-                Constraint::Length(3), // Args input
+                Constraint::Length(3),
+                Constraint::Length(3),
+                Constraint::Length(3),
             ])
             .split(modal_chunks[2]);
 
@@ -396,11 +600,12 @@ pub(in crate::ui) fn render_mcp_config_modal(
             };
 
             let is_active = edit_state.active_field == field_idx;
-            let inner_width = usize::from(form_chunks[field_idx].width.saturating_sub(2));
             let display_val = if is_active {
-                single_line_field(val, edit_state.cursor_pos, inner_width)
+                let pos = edit_state.cursor_pos.min(val.len());
+                let (left, right) = val.split_at(pos);
+                format!("{left}█{right}")
             } else {
-                Line::from(val.clone())
+                val.clone()
             };
 
             let border_style = if is_active {
@@ -451,27 +656,36 @@ pub(in crate::ui) fn render_mcp_config_modal(
             modal_chunks[3],
         );
     } else {
-        render_modal_header(f, modal_chunks[0], "MCP Servers Configuration", "esc");
+        let title_text = "MCP Servers Configuration";
+        let right_esc = "esc";
+        let padding_header =
+            picker_header_padding(inner_area.width as usize, title_text, right_esc);
+        let header_line = Line::from(vec![
+            Span::styled(
+                title_text,
+                Style::default()
+                    .fg(COLOR_TEXT())
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(" ".repeat(padding_header), Style::default()),
+            Span::styled(right_esc, Style::default().fg(COLOR_MUTED())),
+        ]);
+        f.render_widget(
+            Paragraph::new(header_line).style(Style::default().bg(COLOR_PANEL())),
+            modal_chunks[0],
+        );
 
         let mut list_lines = Vec::new();
         for (idx, srv) in servers.iter().enumerate() {
             let is_selected = selected_idx == idx;
-            // Enabled is what the config says; the live label says whether
-            // the server is actually connected in this process.
-            let status = state.mcp_live_label(idx).unwrap_or(if srv.enabled {
-                "enabled"
-            } else {
-                "disabled"
-            });
-            let status_style = if status.starts_with("connected") {
+            let status = if srv.enabled { "Enabled" } else { "Disabled" };
+            let status_style = if srv.enabled {
                 Style::default().fg(Color::Green)
-            } else if status.starts_with("failed") {
-                Style::default().fg(Color::Red)
             } else {
                 Style::default().fg(COLOR_MUTED())
             };
 
-            let cmd_text = rustcode::controller::redacted_target(srv);
+            let cmd_text = format!("{} {}", srv.command, srv.args.join(" "));
 
             let line = if is_selected {
                 let left_text = format!("› {}", srv.name);
@@ -523,7 +737,15 @@ pub(in crate::ui) fn render_mcp_config_modal(
                 modal_chunks[2],
             );
         } else {
-            render_scrollable_picker_list(f, modal_chunks[2], list_lines, selected_idx);
+            let list_height = modal_chunks[2].height as usize;
+            let total_lines = list_lines.len();
+            let scroll_y = picker_list_window(selected_idx, total_lines, list_height);
+            f.render_widget(
+                Paragraph::new(list_lines)
+                    .scroll((scroll_y, 0))
+                    .style(Style::default().bg(COLOR_PANEL())),
+                modal_chunks[2],
+            );
         }
 
         let footer_line = Line::from(vec![
@@ -554,108 +776,13 @@ pub(in crate::ui) fn render_mcp_config_modal(
                     .fg(COLOR_TEXT())
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::styled(" Toggle (user config)", Style::default().fg(COLOR_MUTED())),
+            Span::styled(" Toggle Enabled", Style::default().fg(COLOR_MUTED())),
         ]);
         f.render_widget(
             Paragraph::new(footer_line).style(Style::default().bg(COLOR_PANEL())),
             modal_chunks[3],
         );
     }
-}
-
-/// `/skills`: every discovered skill with its toggle (#2165).
-pub(in crate::ui) fn render_skills_panel_modal(
-    f: &mut Frame,
-    state: &RenderSnapshot,
-    input_area: ratatui::layout::Rect,
-) {
-    let Some(panel) = state.skills_panel() else {
-        return;
-    };
-    let inner_area = open_modal_panel(f, input_area, SKILLS_PANEL_HEIGHT);
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(1),
-            Constraint::Length(1),
-            Constraint::Min(3),
-            Constraint::Length(1),
-            Constraint::Length(1),
-        ])
-        .split(inner_area);
-    let width = inner_area.width as usize;
-
-    let enabled = panel.entries.iter().filter(|entry| entry.enabled).count();
-    let title_text = format!("Skills · {enabled} of {} enabled", panel.entries.len());
-    render_modal_header(f, chunks[0], &title_text, "esc");
-
-    let selected = panel.selected.min(panel.entries.len().saturating_sub(1));
-    let lines = panel
-        .entries
-        .iter()
-        .enumerate()
-        .map(|(index, entry)| {
-            let check = if entry.enabled { "[x]" } else { "[ ]" };
-            let marker = if index == selected { "›" } else { " " };
-            let left = format!("{marker} {check} {}", entry.name);
-            let right = format!(" {}", entry.source);
-            let padding = picker_row_padding(width, &left, &right);
-            let style = if index == selected {
-                Style::default()
-                    .fg(COLOR_TEXT())
-                    .bg(COLOR_HOVER_BG())
-                    .add_modifier(Modifier::BOLD)
-            } else if entry.enabled {
-                Style::default().fg(COLOR_TEXT())
-            } else {
-                Style::default().fg(COLOR_MUTED())
-            };
-            Line::from(vec![
-                Span::styled(left, style),
-                Span::styled(" ".repeat(padding), style),
-                Span::styled(right, style.fg(COLOR_MUTED())),
-            ])
-        })
-        .collect::<Vec<_>>();
-    render_scrollable_picker_list(f, chunks[2], lines, selected);
-
-    let detail = panel
-        .notice
-        .clone()
-        .or_else(|| {
-            panel
-                .entries
-                .get(selected)
-                .map(|entry| entry.description.clone())
-        })
-        .unwrap_or_default();
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            crate::ui::composer_render::truncate_queue_prompt(&detail, width),
-            Style::default().fg(COLOR_MUTED()),
-        )))
-        .style(Style::default().bg(COLOR_PANEL())),
-        chunks[3],
-    );
-
-    let footer = crate::ui::composer_render::fit_hint_clauses(
-        "",
-        &[
-            "enter/space toggle",
-            "saved to user config",
-            "applies from the next message",
-        ],
-        width,
-    )
-    .unwrap_or_default();
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            footer,
-            Style::default().fg(COLOR_MUTED()),
-        )))
-        .style(Style::default().bg(COLOR_PANEL())),
-        chunks[4],
-    );
 }
 
 #[derive(Clone)]
@@ -667,32 +794,32 @@ pub struct PaletteItem {
 
 pub const PALETTE_ITEMS: &[PaletteItem] = &[
     PaletteItem {
-        group: "Thread",
-        name: "New thread",
+        group: "Session",
+        name: "New session",
         shortcut: "/new",
     },
     PaletteItem {
-        group: "Thread",
-        name: "Fork thread",
+        group: "Session",
+        name: "Fork session",
         shortcut: "/fork",
     },
     PaletteItem {
-        group: "Thread",
-        name: "Archive thread",
+        group: "Session",
+        name: "Archive session",
         shortcut: "/archive",
     },
     PaletteItem {
-        group: "Thread",
-        name: "Resume thread",
+        group: "Session",
+        name: "Resume session",
         shortcut: "/resume",
     },
     PaletteItem {
-        group: "Thread",
+        group: "Session",
         name: "Continue pending work",
         shortcut: "/continue",
     },
     PaletteItem {
-        group: "Thread",
+        group: "Session",
         name: "Copy last reply",
         shortcut: "/copy",
     },
@@ -712,8 +839,8 @@ pub const PALETTE_ITEMS: &[PaletteItem] = &[
         shortcut: "/context",
     },
     PaletteItem {
-        group: "Thread",
-        name: "Show thread status",
+        group: "Session",
+        name: "Show session status",
         shortcut: "/status",
     },
     PaletteItem {
@@ -747,27 +874,17 @@ pub const PALETTE_ITEMS: &[PaletteItem] = &[
         shortcut: "/yolo",
     },
     PaletteItem {
-        group: "System",
-        name: "Set mouse wheel scroll speed",
-        shortcut: "/scroll-speed",
-    },
-    PaletteItem {
-        group: "Thread",
-        name: "Change thread title",
+        group: "Session",
+        name: "Change session title",
         shortcut: "/change_title",
     },
     PaletteItem {
-        group: "Thread",
-        name: "Export thread to Downloads",
-        shortcut: "/export",
-    },
-    PaletteItem {
-        group: "Thread",
+        group: "Session",
         name: "Clear conversation",
         shortcut: "/clear",
     },
     PaletteItem {
-        group: "Thread",
+        group: "Session",
         name: "Cancel active stream",
         shortcut: "/cancel",
     },
@@ -824,8 +941,6 @@ pub(in crate::ui) fn render_command_picker_modal(
     input_area: ratatui::layout::Rect,
 ) {
     let search = state.command_picker_search().to_lowercase();
-    // Fuzzy matching, shared with the slash-command popup, so the palette finds
-    // a command whose name the user only half remembers (#1588).
     let filtered_items: Vec<&PaletteItem> = PALETTE_ITEMS
         .iter()
         .filter(|item| {
@@ -839,16 +954,52 @@ pub(in crate::ui) fn render_command_picker_modal(
         .command_picker_index()
         .min(filtered_items.len().saturating_sub(1));
 
-    let (inner_area, modal_chunks) =
-        render_picker_frame(f, input_area, COMMAND_PICKER_HEIGHT, 3, "Commands");
-    let width = inner_area.width as usize;
+    let modal_area = input_anchor_rect(f, input_area, COMMAND_PICKER_HEIGHT);
+    f.render_widget(Clear, modal_area);
+    f.render_widget(
+        Block::default().style(Style::default().bg(COLOR_PANEL())),
+        modal_area,
+    );
+
+    let inner_area = modal_area.inner(Margin {
+        vertical: 1,
+        horizontal: 2,
+    });
+
+    let modal_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Min(3),
+            Constraint::Length(1),
+        ])
+        .split(inner_area);
+
+    let title_text = "Commands";
+    let right_esc = "esc";
+    let padding_header = picker_header_padding(inner_area.width as usize, &title_text, right_esc);
+    let header_line = Line::from(vec![
+        Span::styled(
+            title_text,
+            Style::default()
+                .fg(COLOR_TEXT())
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(" ".repeat(padding_header), Style::default()),
+        Span::styled(right_esc, Style::default().fg(COLOR_MUTED())),
+    ]);
+    f.render_widget(
+        Paragraph::new(header_line).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[0],
+    );
 
     let mut list_lines = Vec::new();
     for (idx, item) in filtered_items.iter().enumerate() {
         let is_selected = selected_idx == idx;
         let marker = if is_selected { "› " } else { "  " };
-        let name_budget = picker_column_budget(width, item.shortcut.width());
-        let name_display = truncate_to_width(item.name, name_budget);
+        let name_budget = picker_column_budget(inner_area.width as usize, item.shortcut.width());
+        let name_display = truncate_to_width(&item.name, name_budget);
         let left_style = if is_selected {
             Style::default()
                 .fg(COLOR_TEXT())
@@ -858,7 +1009,7 @@ pub(in crate::ui) fn render_command_picker_modal(
             Style::default().fg(COLOR_TEXT())
         };
         let left_text = format!("{marker}{name_display}");
-        let padding_len = picker_row_padding(width, &left_text, item.shortcut);
+        let padding_len = picker_row_padding(inner_area.width as usize, &left_text, &item.shortcut);
         let mut spans = vec![Span::styled(marker.to_owned(), left_style)];
         spans.extend(highlight_match_spans(
             &name_display,
@@ -885,8 +1036,26 @@ pub(in crate::ui) fn render_command_picker_modal(
         list_lines.push(Line::from(spans));
     }
 
-    render_scrollable_picker_list(f, modal_chunks[2], list_lines, selected_idx);
-    render_modal_footer(f, modal_chunks[3], STANDARD_PICKER_FOOTER);
+    let list_height = modal_chunks[2].height as usize;
+    let total_lines = list_lines.len();
+    let scroll_y = picker_list_window(selected_idx, total_lines, list_height);
+    let list_paragraph = Paragraph::new(list_lines)
+        .scroll((scroll_y, 0))
+        .style(Style::default().bg(COLOR_PANEL()));
+    f.render_widget(list_paragraph, modal_chunks[2]);
+
+    let footer_line = Line::from(vec![
+        Span::styled("select ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("↑/↓   ", Style::default().fg(COLOR_MUTED())),
+        Span::styled("confirm ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("enter   ", Style::default().fg(COLOR_MUTED())),
+        Span::styled("cancel ", Style::default().fg(COLOR_TEXT())),
+        Span::styled("esc", Style::default().fg(COLOR_MUTED())),
+    ]);
+    f.render_widget(
+        Paragraph::new(footer_line).style(Style::default().bg(COLOR_PANEL())),
+        modal_chunks[3],
+    );
 }
 
 pub(in crate::ui) fn tool_confirmation_height(state: &RenderSnapshot, available: u16) -> u16 {
@@ -908,44 +1077,6 @@ pub(in crate::ui) fn tool_confirmation_height(state: &RenderSnapshot, available:
         9u16.saturating_add(preview).saturating_add(reusable_rows)
     };
     content.saturating_add(2).min(available.max(3))
-}
-
-/// One line of an edited field: the part of `text` around the cursor that fits
-/// `width`, with the cursor drawn on its own cell so the text does not shift.
-/// Text longer than the field scrolls to keep the cursor in view.
-pub(super) fn single_line_field(text: &str, cursor: usize, width: usize) -> Line<'static> {
-    let cursor = rustcode::controller::text_edit::clamp(text, cursor);
-    let cursor_style = Style::default().add_modifier(Modifier::REVERSED);
-    if width == 0 {
-        return Line::default();
-    }
-    // Drop leading characters until the cursor's own cell fits the field.
-    let mut start = 0;
-    while text[start..cursor].width() + 1 > width {
-        start = rustcode::controller::text_edit::right(text, start);
-    }
-    let before = text[start..cursor].to_owned();
-    let under_end = rustcode::controller::text_edit::right(text, cursor);
-    let under = if under_end > cursor {
-        text[cursor..under_end].to_owned()
-    } else {
-        " ".to_owned()
-    };
-    let mut used = before.width() + under.width();
-    let mut after = String::new();
-    for character in text[under_end..].chars() {
-        let character_width = character.width().unwrap_or(0);
-        if used + character_width > width {
-            break;
-        }
-        used += character_width;
-        after.push(character);
-    }
-    Line::from(vec![
-        Span::raw(before),
-        Span::styled(under, cursor_style),
-        Span::raw(after),
-    ])
 }
 
 #[cfg(test)]
@@ -979,8 +1110,6 @@ mod tests {
                 !inactive.contains('●'),
                 "inactive rows carry no marker at width {width}: {inactive:?}"
             );
-            // Selection highlight and active context are independent: the
-            // highlighted entry differs from the active entry here.
             let highlighted = picker_text(true, false, width);
             assert!(
                 highlighted.starts_with("›   "),
@@ -992,19 +1121,5 @@ mod tests {
                 "highlighted active row at width {width}: {highlighted_active:?}"
             );
         }
-    }
-    #[test]
-    fn a_long_field_scrolls_to_keep_the_cursor_in_view_without_shifting_text() {
-        let text = "abcdefghij";
-        // At the end: the tail of the text, then the cursor's own cell.
-        let line = super::single_line_field(text, text.len(), 5);
-        assert_eq!(line.to_string(), "ghij ");
-        // In the middle the cursor sits on its character; nothing moves.
-        let line = super::single_line_field(text, 2, 5);
-        assert_eq!(line.to_string(), "abcde");
-        assert_eq!(line.spans[1].content, "c");
-        // A stale cursor inside a wide character is tolerated.
-        let line = super::single_line_field("a界b", 2, 3);
-        assert!(line.width() <= 3, "{line}");
     }
 }

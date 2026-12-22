@@ -54,10 +54,10 @@ pub(super) fn render_tool_result<'a>(
     tool_name: &str,
     result: &str,
     width: usize,
-    verbosity: &rustcode::controller::Verbosity,
+    verbosity: &terminal_agent::controller::Verbosity,
     show_picker: bool,
 ) -> Vec<Line<'a>> {
-    if verbosity.closed_by_default() {
+    if matches!(verbosity, terminal_agent::controller::Verbosity::High) {
         return Vec::new();
     }
 
@@ -93,8 +93,6 @@ pub(super) fn render_tool_result<'a>(
         | "movefile"
         | "copy_file"
         | "copyfile" => render_mutation_result(result, width, show_picker),
-        // These never get a transcript row of their own, so their
-        // acknowledgement has nowhere to be shown.
         "set_goal" | "todo_write" | "complete_task" => Vec::new(),
         _ => render_generic_result(result, show_picker),
     };
@@ -163,8 +161,6 @@ fn render_mutation_result<'a>(result: &str, width: usize, show_picker: bool) -> 
     let mut lines = Vec::new();
     if !diffs.is_empty() {
         for diff in diffs {
-            // The Edit heading already identifies this as a patch. Hunk metadata
-            // is useful to a patch parser but adds visual noise in the transcript.
             lines.extend(render_file_edit_diff(diff, width, show_picker));
         }
     } else {
@@ -202,7 +198,6 @@ fn render_file_edit_diff_with_language<'a>(
     show_picker: bool,
 ) -> Vec<Line<'a>> {
     let line_number_width = diff_max_line_number(diff).to_string().len();
-    // Resolve the syntax once: a diff renders one line per source row.
     let syntax = super::highlight::syntax_for_language(language);
     let mut old_line = 1usize;
     let mut new_line = 1usize;
@@ -290,9 +285,6 @@ fn render_file_edit_diff_with_language<'a>(
             width.max(1),
             Some(continuation),
         );
-        // The added/removed band must span the whole row. Without padding, a
-        // short line left the trailing columns unpainted, so the diff read as a
-        // green block that stopped mid-row instead of a full-width band.
         let background = diff_bg(sign);
         for row in &mut rendered[first_new_row..] {
             let used = row.width();
@@ -488,10 +480,6 @@ pub(super) fn synthesized_edit_preview<'a>(
         return Vec::new();
     }
     let _path = edit_args_path(args);
-    // Render the new content as added diff lines so the transcript keeps the
-    // same syntax/diff cues as real edit diffs. Line numbers and wrapping are
-    // handled by the unified-diff renderer; the transcript layer truncates the
-    // preview and expands the full body on Ctrl+O.
     let diff_text = content
         .lines()
         .map(|line| format!("+{line}"))
@@ -532,9 +520,6 @@ fn render_directory_result<'a>(result: &str, show_picker: bool) -> Vec<Line<'a>>
 /// line above already identifies the tool, so the body only needs a muted
 /// gutter and enough error contrast to remain actionable.
 fn render_generic_result<'a>(result: &str, show_picker: bool) -> Vec<Line<'a>> {
-    // The harness knows nothing about this tool's formatting, so interior blank
-    // lines are the only paragraph structure it has. Keep them, but collapse
-    // long runs so a padded result cannot eat the whole line budget.
     let body: Vec<&str> = result.lines().collect();
     let start = body.iter().position(|raw| !raw.trim().is_empty());
     let Some(start) = start else {
@@ -662,7 +647,6 @@ fn render_read_result<'a>(result: &str, width: usize, show_picker: bool) -> Vec<
             )));
             continue;
         }
-        // A note to the model about how to continue reading, not file content.
         if raw.starts_with("[Read complete:") {
             continue;
         }
@@ -719,7 +703,7 @@ mod tests {
         COLOR_MUTED, TOOL_RESULT_TRANSCRIPT_MAX_LINES, edit_diff_counts, render_file_edit_diff,
         render_file_preview, render_tool_result, synthesized_edit_preview,
     };
-    use crate::ui::tests::lock_theme_test;
+    use crate::ui::tests::THEME_TEST_LOCK;
     use ratatui::style::Color;
 
     fn text_of(line: &ratatui::text::Line<'_>) -> String {
@@ -731,7 +715,7 @@ mod tests {
 
     #[test]
     fn file_edit_diff_keeps_hunk_line_numbers_and_hides_metadata() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         let diff = "--- a/src/main.rs\n+++ b/src/main.rs\n@@ -30,3 +30,3 @@\n before\n-old\n+new\n@@ -90 +90 @@\n--- old-code\n+++ new-code\n";
         let lines = render_file_edit_diff(diff, 80, false);
         let text = lines.iter().map(text_of).collect::<Vec<_>>();
@@ -766,7 +750,7 @@ mod tests {
 
     #[test]
     fn file_edit_diff_wraps_long_code_without_repeating_line_numbers() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         let content = "pub fn long_name() { let value = \"012345678901234567890123456789\"; }";
         let diff = format!("@@ -1 +1 @@\n+{content}\n");
         let lines = render_file_edit_diff(&diff, 24, false);
@@ -789,7 +773,7 @@ mod tests {
 
     #[test]
     fn file_edit_diff_handles_tabs_unicode_and_disjoint_hunks() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         let diff = "@@ -12 +12 @@\n-\t旧value\n+\t新value\n@@ -90 +90 @@\n+tail\n";
         for width in [12, 24, 80] {
             let lines = render_file_edit_diff(diff, width, false);
@@ -811,7 +795,7 @@ mod tests {
 
     #[test]
     fn unreadable_overwrite_does_not_synthesize_added_content() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         let args = serde_json::json!({"path": "src/data.bin", "content": "replacement"});
         assert!(
             synthesized_edit_preview(
@@ -828,13 +812,13 @@ mod tests {
 
     #[test]
     fn read_results_have_header_and_line_numbered_code() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_tool_result(
             "view_file",
             "[File: src/main.rs, Lines 4 to 5 of 5]\n4: fn main() {}",
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
         assert_eq!(lines.len(), 2);
@@ -849,13 +833,13 @@ mod tests {
 
     #[test]
     fn read_results_leave_out_the_continuation_note_for_the_model() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_tool_result(
             "view_file",
             "[File: src/main.rs, Lines 1 to 1 of 1]\n[Read complete: all lines in the requested range were delivered; no continuation is needed.]\n1: fn main() {}",
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
         let text = lines.iter().map(ToString::to_string).collect::<Vec<_>>();
@@ -866,13 +850,13 @@ mod tests {
 
     #[test]
     fn grep_results_distinguish_file_headers_and_matches() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_tool_result(
             "grep",
             "src/main.rs:\n  12: fn main() {}",
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
         assert_eq!(lines.len(), 2);
@@ -887,13 +871,13 @@ mod tests {
 
     #[test]
     fn directory_results_get_tree_markers() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_tool_result(
             "list_directory",
             "src/\nmain.rs",
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
         assert!(lines[0].spans[0].content.contains('▸'));
@@ -902,13 +886,13 @@ mod tests {
 
     #[test]
     fn command_results_have_compact_status_and_output() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_tool_result(
             "run_command",
             "exit code: 0\nstdout:\ncargo test\nstderr:\n",
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
         assert!(!lines.iter().any(|line| {
@@ -922,13 +906,13 @@ mod tests {
 
     #[test]
     fn failed_commands_use_error_status_and_stderr_marker() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_tool_result(
             "run_command",
             "exit code: 1\nstderr:\npermission denied",
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
         assert!(lines[0].spans[0].content.contains("✗ exit 1"));
@@ -937,13 +921,13 @@ mod tests {
 
     #[test]
     fn edit_results_show_only_a_compact_success_summary() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_tool_result(
             "replace_file_content",
             "successfully replaced target_content in 'src/main.rs'",
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
         assert_eq!(lines.len(), 1);
@@ -956,13 +940,13 @@ mod tests {
 
     #[test]
     fn edit_results_preserve_embedded_diffs() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_tool_result(
             "replace_file_content",
             "successfully replaced target_content in 'src/main.rs'\n\n```diff\n@@\n-old\n+new\n```",
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
         assert!(lines.len() > 1);
@@ -983,7 +967,7 @@ mod tests {
 
     #[test]
     fn write_preview_synthesizes_added_lines_from_content_args() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
         use serde_json::json;
 
         let args = json!({"path": "src/new.rs", "content": "pub fn new() {}\n"});
@@ -1050,24 +1034,29 @@ mod tests {
 
     #[test]
     fn control_plane_results_render_like_any_other_tool() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         for (tool, result) in [("use_skill", "loaded skill"), ("spawn_agent", "agent done")] {
             let lines = render_tool_result(
                 tool,
                 result,
                 80,
-                &rustcode::controller::Verbosity::Low,
+                &terminal_agent::controller::Verbosity::Low,
                 false,
             );
             assert_eq!(lines.len(), 1, "{tool}");
             assert!(lines[0].to_string().contains(result), "{tool}");
         }
-        // These have no transcript row to hang a result under.
         for tool in ["set_goal", "todo_write", "complete_task"] {
             assert!(
-                render_tool_result(tool, "ok", 80, &rustcode::controller::Verbosity::Low, false)
-                    .is_empty(),
+                render_tool_result(
+                    tool,
+                    "ok",
+                    80,
+                    &terminal_agent::controller::Verbosity::Low,
+                    false
+                )
+                .is_empty(),
                 "{tool}"
             );
         }
@@ -1075,13 +1064,13 @@ mod tests {
 
     #[test]
     fn tool_output_uses_darker_muted_color() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_tool_result(
             "run_command",
             "exit code: 0\nstdout:\nhello world",
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
         assert!(!lines.is_empty());
@@ -1091,13 +1080,13 @@ mod tests {
 
     #[test]
     fn generic_results_are_muted_and_keep_errors_visible() {
-        let _theme_guard = lock_theme_test();
+        let _theme_guard = THEME_TEST_LOCK.lock().expect("theme test lock");
 
         let lines = render_tool_result(
             "mcp_custom_tool",
             "completed\nerror: remote service failed",
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
         assert_eq!(lines.len(), 2);
@@ -1132,21 +1121,16 @@ mod tests {
             "mcp_custom_tool",
             &result,
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
 
-        // #1593: the transcript no longer promises every stored line. A body
-        // that outgrows the cap keeps its head and its tail, names the omitted
-        // count between them, and points at the session log for the rest.
         assert_eq!(lines.len(), TOOL_RESULT_TRANSCRIPT_MAX_LINES + 1);
         assert!(text_of(&lines[0]).contains("line 0"));
         let head = TOOL_RESULT_TRANSCRIPT_MAX_LINES - TOOL_RESULT_TRANSCRIPT_MAX_LINES / 4;
         let marker = text_of(&lines[head]);
         assert!(marker.contains("more lines"), "{marker}");
         assert!(marker.contains("session log"), "{marker}");
-        // The newest rows are the ones a reader opened the result for, so the
-        // cap drops the middle rather than the end.
         let last = text_of(lines.last().expect("a body is never empty"));
         assert!(last.contains("line 349"), "{last}");
         assert!(
@@ -1166,14 +1150,14 @@ mod tests {
             "run_command",
             &result,
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
         let generic = render_tool_result(
             "mcp_custom_tool",
             &result,
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
 
@@ -1201,7 +1185,7 @@ mod tests {
             "run_command",
             &result,
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
 
@@ -1224,7 +1208,7 @@ mod tests {
             "run_command",
             &result,
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
 
@@ -1240,7 +1224,7 @@ mod tests {
             "mcp_custom_tool",
             "first\n\nsecond",
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
 
@@ -1256,7 +1240,7 @@ mod tests {
             "mcp_custom_tool",
             "\n\nfirst\n\n\n\nsecond\n\n",
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
 
@@ -1271,7 +1255,7 @@ mod tests {
             "view_file",
             "[File: src/main.rs, Lines 1 to 2 of 9, Bytes offset: 0]\n1: fn main() {}",
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
         let header = text_of(&lines[0]);
@@ -1291,7 +1275,7 @@ mod tests {
             "replace_file_content",
             &result,
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
 
@@ -1302,9 +1286,6 @@ mod tests {
                 .any(|line| text_of(line).contains("more lines"))
         );
 
-        // The old assertion was that a diff is *never* truncated. The contract
-        // is now bounded rather than absolute: a diff that fits the cap stays
-        // whole, and one that does not is cut with a marker (#1593).
         let oversized = (0..TOOL_RESULT_TRANSCRIPT_MAX_LINES + 40)
             .map(|index| format!("-removed line {index}"))
             .collect::<Vec<_>>()
@@ -1313,7 +1294,7 @@ mod tests {
             "replace_file_content",
             &format!("successfully edited file\n\n```diff\n{oversized}\n```"),
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
         assert_eq!(capped.len(), TOOL_RESULT_TRANSCRIPT_MAX_LINES + 1);
@@ -1332,7 +1313,7 @@ mod tests {
             "manage_task",
             result,
             80,
-            &rustcode::controller::Verbosity::Low,
+            &terminal_agent::controller::Verbosity::Low,
             false,
         );
         assert!(!lines.is_empty());
@@ -1347,7 +1328,7 @@ mod tests {
                 "manage_task",
                 result,
                 80,
-                &rustcode::controller::Verbosity::High,
+                &terminal_agent::controller::Verbosity::High,
                 false
             )
             .is_empty()
@@ -1357,7 +1338,7 @@ mod tests {
                 "replace_file_content",
                 "edited file",
                 80,
-                &rustcode::controller::Verbosity::High,
+                &terminal_agent::controller::Verbosity::High,
                 false
             )
             .is_empty()
@@ -1367,7 +1348,7 @@ mod tests {
                 "run_command",
                 "command output",
                 80,
-                &rustcode::controller::Verbosity::High,
+                &terminal_agent::controller::Verbosity::High,
                 false
             )
             .is_empty()
