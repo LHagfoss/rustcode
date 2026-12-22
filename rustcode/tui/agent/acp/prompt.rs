@@ -1,5 +1,6 @@
 use agent_client_protocol::schema::v1::{
-    ContentBlock, SessionInfoUpdate, SessionNotification, SessionUpdate, StopReason,
+    ContentBlock, PromptResponse, SessionInfoUpdate, SessionNotification, SessionUpdate,
+    StopReason, Usage,
 };
 use agent_client_protocol::{Client, ConnectionTo};
 use rustcode_tasks::{TaskEvent, TaskManager};
@@ -183,7 +184,7 @@ pub(crate) async fn run_prompt(
     connection: ConnectionTo<Client>,
     client: Arc<reqwest::Client>,
     auto_approve: bool,
-) -> Result<StopReason, agent_client_protocol::Error> {
+) -> Result<PromptResponse, agent_client_protocol::Error> {
     let turn = scheduled_turn.begin().await;
     crate::tools::set_active_session_id(Some(session_id.clone()));
     let (workspace_root, sandbox_mode) = {
@@ -224,7 +225,7 @@ pub(crate) async fn run_prompt(
                 .await
                 .history
                 .push(crate::app::ChatMessage::new("system", message.clone()));
-            return Ok(StopReason::EndTurn);
+            return Ok(PromptResponse::new(StopReason::EndTurn));
         }
     }
     state
@@ -263,7 +264,7 @@ pub(crate) async fn run_prompt(
         Some(crate::network::lifecycle::StopReason::BackgroundPending)
     ) {
         if turn.cancel_token().is_cancelled() {
-            return Ok(StopReason::Cancelled);
+            return Ok(PromptResponse::new(StopReason::Cancelled));
         }
         turn_tasks.observe_live_tasks(task_manager, &session_id);
         turn_tasks.observe_retained_completions(task_manager.completions(&session_id));
@@ -274,7 +275,7 @@ pub(crate) async fn run_prompt(
         }
         loop {
             if turn.cancel_token().is_cancelled() {
-                return Ok(StopReason::Cancelled);
+                return Ok(PromptResponse::new(StopReason::Cancelled));
             }
             if terminal_overflow.load(Ordering::Acquire) {
                 return Err(agent_client_protocol::Error::internal_error().data(
@@ -290,7 +291,7 @@ pub(crate) async fn run_prompt(
                         }
                         tokio::select! {
                             _ = turn.cancel_token().cancelled() => {
-                                return Ok(StopReason::Cancelled);
+                                return Ok(PromptResponse::new(StopReason::Cancelled));
                             }
                             _ = tokio::time::sleep(std::time::Duration::from_millis(10)) => {}
                         }
@@ -302,7 +303,7 @@ pub(crate) async fn run_prompt(
                 }
             };
             if turn.cancel_token().is_cancelled() {
-                return Ok(StopReason::Cancelled);
+                return Ok(PromptResponse::new(StopReason::Cancelled));
             }
             turn_tasks.observe_event(&event, &known_task_ids);
             turn_tasks.observe_live_tasks(task_manager, &session_id);
@@ -331,10 +332,56 @@ pub(crate) async fn run_prompt(
         .stop_reason
         .as_ref()
         .map(ToString::to_string);
-    Ok(acp_stop_reason(
+    let reason = acp_stop_reason(
         turn.cancel_token().is_cancelled(),
         harness_reason.as_deref(),
+    );
+    Ok(prompt_response(
+        reason,
+        context.response.turn_token_usage.as_ref(),
+        context.response.turn_token_usage_is_estimated,
     ))
+}
+
+fn prompt_response(
+    reason: StopReason,
+    usage: Option<&crate::app::TokenUsage>,
+    estimated: bool,
+) -> PromptResponse {
+    let mut response = PromptResponse::new(reason);
+    if let Some(tokens) = usage.filter(|_| !estimated) {
+        response = response.usage(
+            Usage::new(
+                tokens.total_tokens.into(),
+                tokens.prompt_tokens.into(),
+                tokens.completion_tokens.into(),
+            )
+            .cached_read_tokens(tokens.cached_tokens.map(u64::from))
+            .cached_write_tokens(tokens.cache_write_tokens.map(u64::from)),
+        );
+    }
+    response
+}
+
+#[test]
+fn acp_reports_only_measured_turn_usage() {
+    let tokens = crate::app::TokenUsage {
+        prompt_tokens: 30,
+        completion_tokens: 5,
+        total_tokens: 35,
+        cached_tokens: Some(12),
+        ..Default::default()
+    };
+    let measured = prompt_response(StopReason::EndTurn, Some(&tokens), false)
+        .usage
+        .unwrap();
+    assert_eq!(measured.total_tokens, 35);
+    assert_eq!(measured.cached_read_tokens, Some(12));
+    assert!(
+        prompt_response(StopReason::EndTurn, Some(&tokens), true)
+            .usage
+            .is_none()
+    );
 }
 
 fn try_receive_task_event(

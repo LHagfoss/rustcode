@@ -121,8 +121,29 @@ impl AppState {
         self.active_context_budget().context_window
     }
 
+    pub fn select_session_profile(&mut self, name: &str) -> Result<(), String> {
+        let profile = self
+            .config
+            .models
+            .iter()
+            .find(|p| p.name == name)
+            .ok_or_else(|| {
+                format!("unknown model profile '{name}'. Run rustcode auth status to list profiles")
+            })?;
+        self.api_base_url.clone_from(&profile.url);
+        self.model_name.clone_from(&profile.model);
+        self.session_profile = Some(name.to_owned());
+        Ok(())
+    }
+
+    pub(crate) fn selected_profile_name(&self) -> &str {
+        self.session_profile
+            .as_deref()
+            .unwrap_or_else(|| self.config.default.big())
+    }
+
     pub fn active_model_profile(&self) -> Option<crate::config::ModelProfile> {
-        let selected_name = self.config.default.big();
+        let selected_name = self.selected_profile_name();
         let matching = self
             .config
             .models

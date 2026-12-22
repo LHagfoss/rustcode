@@ -109,32 +109,18 @@ fn background_task_history_message(
 }
 
 /// Build the initial application state and apply any model overrides.
-pub fn build_state(prompt: &str, model_override: Option<&str>) -> AppState {
+fn build_state(prompt: &str, model_override: Option<&str>) -> Result<AppState, String> {
     let mut state = AppState::new();
+    if let Some(name) = model_override {
+        state.select_session_profile(name)?;
+    }
     state.raw_cli_mode = true;
     crate::app::actions::begin_task_delegation(&mut state);
-
-    if let Some(m_name) = model_override {
-        if let Some(profile) = state.config.models.iter().find(|m| m.name == m_name) {
-            state.api_base_url = profile.url.clone();
-            state.model_name = profile.model.clone();
-            println!(
-                "Overriding model profile to: {} ({})",
-                m_name, profile.model
-            );
-        } else {
-            println!(
-                "Warning: Model profile '{}' not found in models.json. Using default.",
-                m_name
-            );
-        }
-    }
-
     state
         .history
-        .push(ChatMessage::new("user", prompt.to_string()));
+        .push(ChatMessage::new("user", prompt.to_owned()));
     state.session_title_tool_available = true;
-    state
+    Ok(state)
 }
 
 /// Load a recorded workspace and session, without consulting or replacing the
@@ -591,11 +577,10 @@ pub async fn run_raw_cli_loop(
         .connect_timeout(std::time::Duration::from_secs(10))
         .build()?;
 
-    let mut state = build_state(prompt, model_override);
+    let mut state = build_state(prompt, model_override)?;
     state.auto_confirm = auto_confirm;
+    let mcp_servers = state.config.mcp_servers.clone();
     let state_arc = Arc::new(Mutex::new(state));
-
-    let mcp_servers = state_arc.lock().await.config.mcp_servers.clone();
     for warning in crate::mcp::start_enabled_servers(&mcp_servers, |name| async move {
         crate::mcp::start_server_by_name(&name).await
     })
@@ -640,25 +625,9 @@ pub async fn run_raw_cli(
         }
     }
 
-    let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(10))
-        .build()?;
-
-    let mut state = build_state(prompt, model_override);
-    state.auto_confirm = auto_confirm;
-
-    let state_arc = Arc::new(Mutex::new(state));
-
-    let mcp_servers = state_arc.lock().await.config.mcp_servers.clone();
-    for warning in crate::mcp::start_enabled_servers(&mcp_servers, |name| async move {
-        crate::mcp::start_server_by_name(&name).await
-    })
-    .await
-    {
-        eprintln!("{warning}");
-    }
-
-    run_headless_turn(&client, state_arc).await.map(|_| ())
+    run_raw_cli_loop(prompt, model_override, 1, auto_confirm)
+        .await
+        .map(|_| ())
 }
 
 #[cfg(test)]
@@ -666,6 +635,11 @@ mod tests {
     use super::*;
     use crate::network::policy::TurnPolicy;
     use crate::tools::ToolCall;
+
+    #[test]
+    fn unknown_profile_never_falls_back_to_the_default() {
+        assert!(build_state("do not send", Some("missing-profile")).is_err());
+    }
 
     fn call(name: &str) -> ToolCall {
         ToolCall {
@@ -677,7 +651,7 @@ mod tests {
 
     #[test]
     fn build_state_seeds_user_prompt_and_raw_mode() {
-        let state = build_state("inspect the project", None);
+        let state = build_state("inspect the project", None).unwrap();
         assert!(state.raw_cli_mode);
         assert_eq!(state.history.len(), 1);
         assert_eq!(state.history[0].role, "user");
@@ -685,14 +659,14 @@ mod tests {
     }
 
     #[test]
-    fn headless_task_has_delegation_tools_by_default() {
-        let state = build_state("inspect the project", None);
-        assert!(state.delegation_active);
+    fn headless_task_starts_without_delegation_tools() {
+        let state = build_state("inspect the project", None).unwrap();
+        assert!(!state.delegation_active);
     }
 
     #[tokio::test]
     async fn headless_policy_auto_approves_in_build_mode() {
-        let mut state = build_state("edit a file", None);
+        let mut state = build_state("edit a file", None).unwrap();
         state.agent_mode = crate::config::AgentMode::Build;
         let state = Arc::new(Mutex::new(state));
 
@@ -704,7 +678,7 @@ mod tests {
 
     #[tokio::test]
     async fn headless_policy_rejects_mutating_tool_in_plan_mode() {
-        let mut state = build_state("plan only", None);
+        let mut state = build_state("plan only", None).unwrap();
         state.agent_mode = crate::config::AgentMode::Plan;
         let state = Arc::new(Mutex::new(state));
 
@@ -716,7 +690,7 @@ mod tests {
 
     #[tokio::test]
     async fn headless_policy_rejects_one_shot_network_escalation() {
-        let state = Arc::new(Mutex::new(build_state("network access", None)));
+        let state = Arc::new(Mutex::new(build_state("network access", None).unwrap()));
         let call = ToolCall {
             name: "run_command".to_owned(),
             arguments: serde_json::json!({
@@ -734,7 +708,7 @@ mod tests {
 
     #[tokio::test]
     async fn headless_policy_rejects_one_shot_filesystem_escalation() {
-        let state = Arc::new(Mutex::new(build_state("filesystem access", None)));
+        let state = Arc::new(Mutex::new(build_state("filesystem access", None).unwrap()));
         let call = ToolCall {
             name: "run_command".to_owned(),
             arguments: serde_json::json!({
@@ -752,7 +726,7 @@ mod tests {
 
     #[tokio::test]
     async fn headless_yolo_auto_approves_one_shot_permissions() {
-        let mut state = build_state("permission request", None);
+        let mut state = build_state("permission request", None).unwrap();
         state.auto_confirm = true;
         let state = Arc::new(Mutex::new(state));
         let call = ToolCall {

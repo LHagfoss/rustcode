@@ -1914,12 +1914,12 @@ fn submit_plain_prompt_ignores_empty_text_and_queues_in_order() {
 }
 
 #[test]
-fn delegation_is_default_on_and_session_opt_out_persists() {
+fn delegation_can_be_armed_once_or_for_the_session() {
     use crate::app::AppState;
 
     let mut state = AppState::new();
     super::submit_plain_prompt(&mut state, "check PRs".into());
-    assert!(state.delegation_active);
+    assert!(!state.delegation_active);
 
     state.delegation_sticky = false;
     super::submit_plain_prompt(&mut state, "use 1 subagent to check PRs".into());
@@ -1945,6 +1945,7 @@ fn a_wakeup_from_idle_gets_the_standing_delegation_setting() {
     use crate::app::AppState;
 
     let mut state = AppState::new();
+    state.delegation_sticky = true;
     state.delegation_active = false;
     super::resume_delegation_for_wakeup(&mut state);
     assert!(state.delegation_active);
@@ -1966,13 +1967,13 @@ fn a_wakeup_from_idle_gets_the_standing_delegation_setting() {
 }
 
 #[test]
-fn delegation_is_enabled_for_a_fresh_session_without_a_magic_phrase() {
+fn fresh_sessions_start_without_delegation() {
     use crate::app::AppState;
 
     let mut state = AppState::new();
     super::submit_plain_prompt(&mut state, "review the latest PRs".into());
 
-    assert!(state.delegation_active);
+    assert!(!state.delegation_active);
 }
 
 #[test]

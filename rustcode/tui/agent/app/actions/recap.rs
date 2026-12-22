@@ -243,6 +243,7 @@ pub async fn generate_conversation_recap(
         let mut temporary = AppState::new_with_workspace_session(&workspace, Some(&request_id));
         temporary.config = live.config.clone();
         temporary.api_base_url = live.api_base_url.clone();
+        temporary.session_profile.clone_from(&live.session_profile);
         temporary.model_name = live.model_name.clone();
         let turns = live.completed_recap_turns();
         let session_id = live.active_session_id.clone();

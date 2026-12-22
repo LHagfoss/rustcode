@@ -1,5 +1,10 @@
 use super::*;
 
+pub fn save_global_config(config: &AppConfig) -> Result<(), String> {
+    let dir = get_config_dir().ok_or("cannot locate the terminal config directory")?;
+    save_config_to_result(&dir, config)
+}
+
 pub fn save_entire_config(config: &AppConfig) {
     if !config.is_valid {
         return;

@@ -707,25 +707,24 @@ pub(crate) fn build_claude_startup_banner_snapshot(
         Span::styled(sandbox_display, Style::default().fg(text_c).bg(reset_bg)),
     ]));
 
-    let help_column = label_w;
-    let help_available = inner_w.saturating_sub(help_column);
-    let mut help_spans = vec![
-        Span::styled(
-            fit_to_width(&label("help"), label_w),
-            Style::default().fg(muted_c).bg(reset_bg),
-        ),
-        Span::styled(
-            " ".repeat(help_column.saturating_sub(label_w)),
-            Style::default().bg(reset_bg),
-        ),
+    let help_available = inner_w.saturating_sub(label_w);
+    let mut help_spans = vec![Span::styled(
+        fit_to_width(&label("help"), label_w),
+        Style::default().fg(muted_c).bg(reset_bg),
+    )];
+    let shortcuts = [
+        "/login openai /model /account ",
+        "/login openai  /model  ",
+        "/login openai  ",
     ];
-    let help_prefix = "run this command to get help: ";
-    if help_prefix.width() + "/help".width() <= help_available {
-        help_spans.push(Span::styled(
-            help_prefix,
-            Style::default().fg(muted_c).bg(reset_bg),
-        ));
-    }
+    let prefix = shortcuts
+        .into_iter()
+        .find(|value| value.width() + "/help".width() <= help_available)
+        .unwrap_or("");
+    help_spans.push(Span::styled(
+        prefix,
+        Style::default().fg(muted_c).bg(reset_bg),
+    ));
     help_spans.push(Span::styled(
         fit_to_width("/help", help_available).trim_end().to_owned(),
         Style::default().fg(primary).bg(reset_bg),

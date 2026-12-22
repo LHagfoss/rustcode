@@ -2123,7 +2123,7 @@ fn welcome_banner_places_hints_beside_values_and_help_on_its_own_row() {
         .iter()
         .find(|line| line.contains("help:"))
         .expect("banner help row");
-    assert!(help_row.contains("run this command to get help: /help"));
+    assert!(help_row.contains("/login openai /model /account /help"));
 
     let hint_positions = ["/model", "/effort", "/context"]
         .into_iter()

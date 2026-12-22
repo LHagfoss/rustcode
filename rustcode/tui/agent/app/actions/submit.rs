@@ -43,9 +43,8 @@ pub(crate) fn submit_plain_prompt(state: &mut AppState, text: String) -> SubmitO
 }
 
 /// Decide whether the task may use subagents, consuming the one-shot
-/// `/delegate` arming. Delegation is available by default for the session, but
-/// the user config setting is a hard gate and `/delegate off` remains in force
-/// until an explicit `/delegate` or `/delegate on` command.
+/// `/delegate` request. The session starts with delegation off. The user
+/// config can disable delegation even for explicit requests.
 pub(crate) fn begin_task_delegation(state: &mut AppState) {
     state.delegation_active =
         state.config.delegation_enabled && (state.delegation_armed || state.delegation_sticky);

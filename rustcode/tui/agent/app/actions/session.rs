@@ -307,7 +307,8 @@ pub(crate) fn reset_active_session_state(s: &mut AppState) {
     s.subagent_picker_index = 0;
     s.tasks_panel = None;
     s.delegation_armed = false;
-    s.delegation_sticky = s.config.delegation_enabled;
+    s.delegation_sticky = false;
+    s.session_profile = None;
     s.delegation_active = false;
     s.next_subagent_id = 1;
     s.todos.clear();

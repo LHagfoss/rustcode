@@ -8,7 +8,7 @@ pub(crate) use agent_client_protocol::schema::v1::{
     AgentCapabilities, CancelNotification, CloseSessionRequest, CloseSessionResponse,
     InitializeRequest, InitializeResponse, ListSessionsRequest, ListSessionsResponse,
     LoadSessionRequest, LoadSessionResponse, NewSessionRequest, NewSessionResponse, PromptRequest,
-    PromptResponse, SessionCapabilities, SessionCloseCapabilities, SessionInfo, SessionInfoUpdate,
+    SessionCapabilities, SessionCloseCapabilities, SessionInfo, SessionInfoUpdate,
     SessionListCapabilities, SessionNotification, SessionUpdate, SetSessionConfigOptionRequest,
     SetSessionConfigOptionResponse,
 };
@@ -610,6 +610,13 @@ impl AcpServer {
     }
 }
 
+fn fresh_session(cwd: &std::path::Path) -> crate::app::AppState {
+    let id = rustcode_session::next_session_id();
+    let state = crate::app::AppState::new_with_workspace_session(cwd, Some(&id));
+    crate::config::record_session_settings(&id, &state.config);
+    state
+}
+
 async fn unregister_acp_session(server: &AcpServer, session_id: &str) {
     server
         .task_routes
@@ -648,7 +655,7 @@ pub async fn run_acp(auto_approve: bool) -> Result<(), Box<dyn std::error::Error
                 let server = server.clone();
                 async move |request: NewSessionRequest, responder, _connection| {
                     let cwd = canonical_acp_cwd(&request.cwd, "session/new")?;
-                    let mut state = crate::app::AppState::new_with_workspace_session(&cwd, None);
+                    let mut state = fresh_session(&cwd);
                     let session_id = state.active_session_id.clone();
                     state.raw_cli_mode = false;
                     state.task_working_directory = Some(cwd.clone());
@@ -841,8 +848,8 @@ pub async fn run_acp(auto_approve: bool) -> Result<(), Box<dyn std::error::Error
                         .await;
 
                         match result {
-                            Ok(stop_reason) => {
-                                responder.respond(PromptResponse::new(stop_reason))?;
+                            Ok(response) => {
+                                responder.respond(response)?;
                             }
                             Err(error) => {
                                 responder.respond_with_error(error)?;
@@ -1830,6 +1837,32 @@ mod tests {
         let config_opts = resp.config_options.unwrap();
         assert_eq!(config_opts.len(), 1);
         assert_eq!(config_opts[0].id.0.as_ref(), "model");
+    }
+
+    #[test]
+    fn new_sessions_are_distinct_even_before_the_first_prompt() {
+        let cwd = tempfile::tempdir().unwrap();
+        let first = fresh_session(cwd.path());
+        let second = fresh_session(cwd.path());
+        assert_ne!(first.active_session_id, second.active_session_id);
+    }
+
+    #[test]
+    fn selecting_an_account_does_not_change_the_saved_default() {
+        let mut state = crate::app::AppState::new();
+        let default = state.config.default.big().to_owned();
+        let mut second = state.active_model_profile().unwrap();
+        second.name = "same endpoint, different key".into();
+        second.env_key = Some("SECOND_API_KEY".into());
+        state.config.models.push(second.clone());
+        handle_set_config_option(
+            &mut state,
+            &SessionConfigId::new("model"),
+            &SessionConfigOptionValue::value_id(second.name.clone()),
+        )
+        .unwrap();
+        assert_eq!(state.active_model_profile().unwrap(), second);
+        assert_eq!(state.config.default.big(), default);
     }
 
     #[test]

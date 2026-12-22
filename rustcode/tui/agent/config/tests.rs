@@ -443,16 +443,16 @@ enabled = true
 }
 
 #[test]
-fn discord_rich_presence_defaults_enabled_and_round_trips() {
-    assert!(AppConfig::default().discord_rpc_enabled);
+fn discord_rich_presence_defaults_disabled_and_round_trips() {
+    assert!(!AppConfig::default().discord_rpc_enabled);
 
     let dir = temp_dir("discord-rpc");
     let mut config = AppConfig::default();
-    config.discord_rpc_enabled = false;
+    config.discord_rpc_enabled = true;
     save_config_to(&dir, &config);
 
     let (_, _, loaded) = load_config_from(&dir);
-    assert!(!loaded.discord_rpc_enabled);
+    assert!(loaded.discord_rpc_enabled);
 }
 
 #[test]

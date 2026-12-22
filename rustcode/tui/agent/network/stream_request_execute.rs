@@ -20,7 +20,7 @@ pub(super) async fn stream_request_with_timeouts(
     let request_started = std::time::Instant::now();
     let (profile, profile_error, active_session_id) = {
         let app = state.lock().await;
-        let selected_name = app.config.default.big();
+        let selected_name = app.selected_profile_name();
         let (profile, error) =
             match select_request_profile(&app.config.models, selected_name, url, model) {
                 Ok(profile) => (profile, None),

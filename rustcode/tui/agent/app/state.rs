@@ -167,6 +167,7 @@ pub struct AppState {
 
     pub api_base_url: String,
     pub model_name: String,
+    pub(crate) session_profile: Option<String>,
     /// Probed function-calling support, keyed by endpoint URL. Populated once
     /// per endpoint per run; a negative result is also written back to the
     /// profile so later runs skip the probe.
@@ -1185,7 +1186,6 @@ impl AppState {
         }
         let agent_mode = config.agent_mode;
         let verbosity = config.verbosity.clone();
-        let delegation_enabled = config.delegation_enabled;
         let subagent_supervisor =
             crate::app::SubagentSupervisor::new(config.subagent_concurrency_limit);
         let history = History::default();
@@ -1254,6 +1254,7 @@ impl AppState {
             function_calling_support: std::collections::HashMap::new(),
             image_analysis_cache: std::collections::HashMap::new(),
             model_name,
+            session_profile: None,
             config,
             cwd_and_branch,
             workspace_location,
@@ -1329,7 +1330,7 @@ impl AppState {
             subagents: Vec::new(),
             selected_subagent_id: None,
             delegation_armed: false,
-            delegation_sticky: delegation_enabled,
+            delegation_sticky: false,
             delegation_active: false,
             next_subagent_id: 1,
             todos: Vec::new(),

@@ -914,6 +914,7 @@ async fn handle_enter_inner(
                         let model = profile.model.clone();
                         s.api_base_url = url;
                         s.model_name = model;
+                        s.session_profile = None;
                         s.config.default.set_big(name.clone());
                         crate::config::save_entire_config(&s.config);
                         s.show_command_panel(
@@ -973,6 +974,7 @@ async fn handle_enter_inner(
                             ..Default::default()
                         });
                     }
+                    s.session_profile = None;
                     s.config.default.set_big(name.clone());
                     crate::config::save_entire_config(&s.config);
                     s.show_command_panel(
@@ -1121,6 +1123,7 @@ async fn handle_enter_inner(
                             ..Default::default()
                         });
                     }
+                    s.session_profile = None;
                     s.config.default.set_big("ollama".to_string());
                     crate::config::save_entire_config(&s.config);
                     s.show_command_panel(

@@ -84,6 +84,7 @@ pub(crate) async fn improve_prompt(
         let mut temporary = AppState::new_with_workspace_session(&workspace, Some(&request_id));
         temporary.config = live.config.clone();
         temporary.api_base_url = live.api_base_url.clone();
+        temporary.session_profile.clone_from(&live.session_profile);
         temporary.model_name = live.model_name.clone();
         (Arc::new(Mutex::new(temporary)), request_id)
     };

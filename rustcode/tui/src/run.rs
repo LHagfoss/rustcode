@@ -285,6 +285,10 @@ fn run_mcp_command(
 
 pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cli_args = crate::cli::Cli::parse();
+    if let Some(crate::cli::Commands::Auth { command }) = &cli_args.command {
+        crate::auth::run(command).await?;
+        return Ok(());
+    }
     if run_daemon_or_cron_command(&cli_args).await? {
         return Ok(());
     }
@@ -761,20 +765,13 @@ async fn run_interactive(
         eprintln!("rustcode: cannot resume session '{id}': {error}");
         std::process::exit(1);
     }
+    if let Some(name) = model_override {
+        app_state_struct.select_session_profile(&name)?;
+    }
     terminal_agent::clipboard::warm_image_paste();
     let terminal_runtime = TerminalRuntime::start(fullscreen, local_terminal)?;
     crate::ui::theme::ensure_themes_dir();
     crate::ui::theme::set_active_theme(&app_state_struct.config.theme);
-    if let Some(ref m_name) = model_override
-        && let Some(profile) = app_state_struct
-            .config
-            .models
-            .iter()
-            .find(|m| m.name == *m_name)
-    {
-        app_state_struct.api_base_url = profile.url.clone();
-        app_state_struct.model_name = profile.model.clone();
-    }
     let app_state = Arc::new(Mutex::new(app_state_struct));
 
     let client = reqwest::Client::builder()

@@ -16,7 +16,7 @@ pub struct Cli {
     /// Resume a session and continue pending work: bare `--continue`
     /// uses the most recent session in the current workspace,
     /// `--continue <id>` continues that exact session from any workspace.
-    #[arg(short = 'c', long = "continue", num_args = 0..=1, default_missing_value = "")]
+    #[arg(short = 'c', long = "continue", conflicts_with = "resume", num_args = 0..=1, default_missing_value = "")]
     pub continue_session: Option<String>,
 
     /// Run a quick prompt non-interactively and exit
@@ -24,7 +24,7 @@ pub struct Cli {
     pub prompt: Option<String>,
 
     /// Repeat a headless prompt up to N turns until `<loop:done/>` (circuit breaker, max 10)
-    #[arg(long = "loop")]
+    #[arg(long = "loop", requires = "prompt")]
     pub loop_count: Option<usize>,
 
     /// Override the active AI model name
@@ -36,7 +36,7 @@ pub struct Cli {
     pub update: bool,
 
     /// Run as a headless Agent Client Protocol server over stdio
-    #[arg(long = "acp")]
+    #[arg(long = "acp", conflicts_with_all = ["prompt", "model", "resume", "continue_session"])]
     pub acp: bool,
 
     /// Automatically approve tool confirmations for this run
@@ -63,6 +63,12 @@ pub struct Cli {
 
 #[derive(clap::Subcommand, Debug)]
 pub enum Commands {
+    /// Connect ChatGPT, add an OpenAI-compatible endpoint or select a profile
+    Auth {
+        #[command(subcommand)]
+        command: crate::auth::Command,
+    },
+
     /// Create a project-local .rustcode-cli/config.toml from global defaults
     Init,
 

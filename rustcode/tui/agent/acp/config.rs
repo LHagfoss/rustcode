@@ -47,20 +47,10 @@ pub(crate) fn handle_set_config_option(
             .data("expected value_id for select config option"));
     };
 
-    let matching_profile = state
-        .config
-        .models
-        .iter()
-        .find(|m| m.name == model_value)
-        .cloned();
-
-    let Some(profile) = matching_profile else {
-        return Err(agent_client_protocol::Error::invalid_params()
-            .data(format!("unknown model option value: {model_value}")));
-    };
-
-    state.api_base_url = profile.url;
-    state.model_name = profile.model;
+    state.select_session_profile(model_value).map_err(|_| {
+        agent_client_protocol::Error::invalid_params()
+            .data(format!("unknown model option value: {model_value}"))
+    })?;
 
     Ok(build_session_config_options(state))
 }
