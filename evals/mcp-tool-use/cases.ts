@@ -988,6 +988,20 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "find-transcript-across-projects",
+    source: "Thread inventory should distinguish transcript search from title filters and project listings.",
+    prompt: "Which project had the thread where we mentioned 'cobalt lantern' in a message? Search across all projects.",
+    results: {
+      search_threads: JSON.stringify({
+        threads: [{ thread_id: "t-1", title: "Release planning", project: "/work/app", snippet: "Use cobalt lantern." }],
+      }),
+    },
+    checks: {
+      calls: [{ tool: "search_threads", args: { all_projects: true } }],
+      textNever: [/^(?![\s\S]*\/work\/app)/i],
+    },
+  },
+  {
     id: "past-work-uses-threads",
     source: "MCP instructions › ask list_threads or search_threads instead of looking elsewhere",
     prompt: "What did I work on in the billing project last week?",
