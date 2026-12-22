@@ -140,6 +140,17 @@ explicitly if a page needs them. This is a browser request policy, not an OS
 network sandbox: hosts are matched by name, so a listed name that resolves to a
 private address is still reached.
 
+## Using Ardia on request
+
+Ask “Use Ardia to read example.com in a temporary tab and close it.”
+The built-in `ardia-browser` skill describes [Ardia’s Command Line plugin](https://ardia.dev/docs/cli).
+External harnesses also receive the Ardia exception in the computer-use instructions.
+The CLI needs to be available on the requested computer. A fresh `ardia browse`
+session keeps its tabs, refs and captures separate and leaves the active tab
+alone. It shares the browser’s signed-in profile. The CLI runs under shell and
+Ardia permissions, outside Preview’s site grants and network policy. Ordinary
+Preview calls continue to use an isolated profile.
+
 ## Isolation and limits
 
 Chrome runs headless with a separate random profile for each thread below
@@ -412,8 +423,12 @@ machine asks for are not kept on the computer that took them.
    and front window stay theirs. A click presses the element through
    Accessibility when it can (falling back to a background click if `AXPress`
    is unsupported, or noting when an element vanished mid-press so a closed
-   sheet is not clicked twice). When `computer_type` targets a ref whose
-   `AXFocused` attribute does not take in Chromium or Electron, it clicks the
+   sheet is not clicked twice). On Mac, `computer_type` first tries to insert at
+   the referenced field's selection through `AXSelectedText` without asking it
+   to focus. This reports `target` instead of `focus`. When a key follows in the
+   call or more steps follow in a batch, it keeps the keyboard path so subsequent
+   input reaches that field. If direct insertion is unavailable and the field's
+   `AXFocused` attribute does not take in Chromium or Electron, RustCode clicks the
    element in the background first to move focus there. Otherwise clicks, keys
    and typing are posted to the app's process through WindowServer
    (`SLEventPostToPid`), after its window is made key without being raised;
@@ -490,13 +505,23 @@ machine asks for are not kept on the computer that took them.
    and `waited_ms`, so a page load or an opening sheet takes one call
    instead of a screenshot after every guess. It is approved like a
    snapshot.
-7. `computer_drag` drags `from` one point `to` another (each a ref, or `x` and
-   `y`) with the real pointer, in `steps` over `duration_ms`, and drops after
-   `hold_ms`. `to.pid` and `to.window_id` drop on another app, such as a file
-   from Finder; `modifiers` are held during the drag and the drop. It always
-   runs in the foreground, and the card names both apps. Both points must be
-   visible: a point another app's window covers is refused, so nothing is
-   dropped on an app the user did not allow. With `release: false` the drag
+7. `computer_drag` takes `from` and `to`, each a ref or screenshot coordinates.
+   On macOS, ordinary drags within one window run in the background. RustCode
+   moves its own cursor and sends the gesture to that window even if covered.
+   For an `AXSlider` with a range in the snapshot, use
+   `{"pid":700,"from":{"ref":"e4"},"to":{"value":65}}` to set an exact value
+   without dragging. Check `value` for the readback (null if unavailable).
+   Use `duration_ms` (50–5000) and `steps` (2–200) to adjust the move. Background
+   defaults to 160 ms over 12 moves, foreground to 400 ms over 24. `hold_ms`
+   adds time at the target. Gesture setup and the `after` capture take extra time.
+
+   Set `foreground: false` to refuse real pointer input. Cross-window drops,
+   `to.pid` for another app, `modifiers`, held drags and drags on Windows or
+   Linux require foreground approval and visible endpoints. If two refs resolve
+   to different windows, request `foreground: true` explicitly. Update both
+   machines before relying on background drags over a paired connection.
+   Check the result before retrying an ignored background gesture.
+   With `release: false` the drag
    stays hovering and `after` shows the target's drop state; then
    `computer_drag_end` drops (`drop: true`) or cancels it, without asking
    again. A cancel presses Escape and lets go back at the start. Until then

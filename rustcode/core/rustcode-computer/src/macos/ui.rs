@@ -280,9 +280,24 @@ pub fn press() {
     MOVING.store(false, Ordering::SeqCst);
 }
 
-/// Keep the cursor's window from taking clicks and drags while the agent
-/// uses the real pointer.
+pub fn start_drag(point: CGPoint) {
+    MOVING.store(true, Ordering::SeqCst);
+    appear(point);
+}
+
+pub fn track_drag(point: CGPoint) {
+    place(point);
+    *lock(&POSITION) = Some(point);
+}
+
+/// Keep the cursor's window from taking clicks and drags during input.
 pub fn set_acting(acting: bool) {
+    if !acting {
+        *lock(&RESTED) = Some(Instant::now());
+        if let Some(point) = *lock(&POSITION) {
+            save_position(point);
+        }
+    }
     MOVING.store(acting, Ordering::SeqCst);
 }
 

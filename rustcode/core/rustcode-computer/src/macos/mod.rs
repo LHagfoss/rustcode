@@ -111,11 +111,12 @@ fn dispatch(op: Op) -> Result<Value, String> {
             element,
             window_id,
             text,
+            direct,
             foreground,
         } => {
             needs_accessibility()?;
             let target = input_target(pid, foreground)?;
-            type_text(target, pid, element, window_id, &text)
+            type_text(target, pid, element, window_id, &text, direct)
         }
         Op::Key {
             pid,
@@ -158,6 +159,10 @@ fn dispatch(op: Op) -> Result<Value, String> {
                 json!({"scrolled": {"dx": dx, "dy": dy}, "how": how(foreground), "window_id": window}),
             )
         }
+        Op::BackgroundDrag(request) => {
+            needs_accessibility()?;
+            background_drag(&request)
+        }
         Op::Drag(request) => {
             needs_accessibility()?;
             drag_between(&request)
@@ -165,6 +170,58 @@ fn dispatch(op: Op) -> Result<Value, String> {
         Op::DragEnd { drop } => drag::end(drop),
         Op::Open(request) => super::open::run(&request),
     }
+}
+
+fn background_drag(request: &drag::DragRequest) -> Result<Value, String> {
+    request.background(true, Some(false))?;
+    let pid = request.pid;
+    let target = input::Target::Background(pid);
+    let _session = background::Session::begin(target, pid);
+    if let (Some(element), Some(value)) = (&request.from.element, request.to.value) {
+        return with_ref(pid, element, |found| {
+            let id = found.window().and_then(|window| window.window_id());
+            if request
+                .from_window()
+                .or(request.to_window())
+                .is_some_and(|expected| Some(expected) != id)
+            {
+                return Err(
+                    "The slider belongs to a different window. Take a fresh snapshot".into(),
+                );
+            }
+            let actual = found.set_slider(value)?;
+            Ok(
+                json!({"how":"accessibility", "pid":pid, "window_id":id, "requested":value, "value":actual}),
+            )
+        });
+    }
+    let locate = |place: &drag::Place, window| {
+        let (point, resolved) =
+            target_point(pid, place.element.as_deref(), window, place.x, place.y)?;
+        let id = resolved
+            .filter(|id| window.is_none_or(|expected| expected == *id))
+            .ok_or("Could not confirm the drag window. Take a fresh snapshot or screenshot")?;
+        Ok::<_, String>((point, id))
+    };
+    let (from, id) = locate(&request.from, request.from_window())?;
+    let (to, end) = locate(&request.to, request.to_window())?;
+    if id != end {
+        return Err("Dragging across windows requires foreground: true".into());
+    }
+    let listed = capture::windows()
+        .into_iter()
+        .find(|w| w.pid == pid && w.window_id == id && holds(w.bounds, from) && holds(w.bounds, to))
+        .ok_or("Both points must be inside the same app window. Take a fresh screenshot")?;
+    let window = input::Window {
+        id,
+        origin: listed.bounds.origin,
+    };
+    let plan = request.plan_for((from.x, from.y), (to.x, to.y), Some(id), true);
+    ui::start_drag(from);
+    drag::run(
+        Box::new(input::DragMouse::new(0, target, Some(window))),
+        plan,
+    )
 }
 
 fn drag_between(request: &drag::DragRequest) -> Result<Value, String> {
@@ -190,7 +247,11 @@ fn drag_between(request: &drag::DragRequest) -> Result<Value, String> {
     }
     ui::glide(from);
     drag::run(
-        Box::new(input::DragMouse::new(flags)),
+        Box::new(input::DragMouse::new(
+            flags,
+            input::Target::Foreground,
+            None,
+        )),
         request.plan((from.x, from.y), (to.x, to.y), window),
     )
 }
@@ -466,33 +527,57 @@ fn type_text(
     element: Option<String>,
     window_id: Option<u32>,
     text: &str,
+    direct: bool,
 ) -> Result<Value, String> {
     let session = background::Session::begin(target, pid);
     let foreground = target == input::Target::Foreground;
     let mut element_window = None;
     if let Some(element) = &element {
-        let (point, found_window, focused_ok) = with_ref(pid, element, |found| {
+        enum Field {
+            Inserted(Value),
+            Keyboard(Option<u32>, Option<CGPoint>),
+        }
+        let field = with_ref(pid, element, |found| {
             if found.is_secure() {
                 return Err("That is a password field; hand it to the user instead".to_owned());
             }
-            let focused_ok = found.focus().is_ok() && found.flag("AXFocused") == Some(true);
-            let found_window = found.window().and_then(|window| window.window_id());
-            Ok((
-                found.frame().map(|frame| frame.center()),
-                found_window,
-                focused_ok,
-            ))
-        })?;
-        element_window = found_window;
-        if let Some(point) = point {
-            ui::glide(point);
-            if !focused_ok {
-                let click_window = background::window(pid, window_id.or(element_window));
-                background::Session::prepare(&session, click_window.map(|window| window.id));
-                let pointer = input::PointerReturn::hold(target);
-                let _ = input::click(target, point, click_window, false, 1);
-                drop(pointer);
+            let window = found.window().and_then(|window| window.window_id());
+            if window_id.zip(window).is_some_and(|(a, b)| a != b) {
+                return Err(
+                    "The field belongs to a different window. Take a fresh snapshot".into(),
+                );
             }
+            if direct && !foreground && found.insert_text(text)? {
+                return Ok(Field::Inserted(json!({
+                    "typed": text.chars().count(), "how": "accessibility",
+                    "target": found.focus_description(), "window_id": window.or(window_id),
+                })));
+            }
+            let focused = found.flag("AXFocused") == Some(true)
+                || (found.focus().is_ok() && found.flag("AXFocused") == Some(true));
+            let click = if focused {
+                None
+            } else {
+                Some(
+                    found
+                        .frame()
+                        .ok_or("Cannot focus or locate that field")?
+                        .center(),
+                )
+            };
+            Ok(Field::Keyboard(window, click))
+        })?;
+        let (window, click) = match field {
+            Field::Inserted(answer) => return Ok(answer),
+            Field::Keyboard(window, click) => (window, click),
+        };
+        element_window = window;
+        if let Some(point) = click {
+            ui::glide(point);
+            let click_window = background::window(pid, window_id.or(element_window));
+            background::Session::prepare(&session, click_window.map(|window| window.id));
+            let _pointer = input::PointerReturn::hold(target);
+            input::click(target, point, click_window, false, 1)?;
         }
     }
     let app = ax::Element::app(pid)?;

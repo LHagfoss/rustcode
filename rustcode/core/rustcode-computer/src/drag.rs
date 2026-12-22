@@ -1,4 +1,4 @@
-//! A drag with the real pointer, the same on every platform: press, move in
+//! A drag with a process-local or real pointer: press, move in
 //! steps so the app sees a drag rather than a jump, hover, and let go. A drag
 //! can be left hovering, so an agent can look at a drop target while it is
 //! lit; it is then dropped or cancelled by a second request, or cancelled by
@@ -36,6 +36,8 @@ pub struct Place {
     pub window_id: Option<u32>,
     #[serde(default)]
     pub pid: Option<i32>,
+    #[serde(default)]
+    pub value: Option<f64>,
 }
 
 /// What the engine asks for.
@@ -78,6 +80,34 @@ impl DragRequest {
             .or(self.window_id.filter(|_| self.target_pid() == self.pid))
     }
 
+    pub fn background(&self, mac: bool, foreground: Option<bool>) -> Result<bool, String> {
+        let eligible = mac
+            && self.pid == self.target_pid()
+            && self.release
+            && self.modifiers.is_empty()
+            && !matches!((self.from_window(), self.to_window()), (Some(a), Some(b)) if a != b);
+        if self.from.value.is_some() || self.from.pid.is_some_and(|pid| pid != self.pid) {
+            return Err("Use pid and from.ref or from.x and from.y for the source".into());
+        }
+        if self.to.value.is_some()
+            && (!eligible
+                || foreground == Some(true)
+                || self.from.element.is_none()
+                || self.to.element.is_some()
+                || self.to.x.is_some()
+                || self.to.y.is_some()
+                || self.hold_ms.unwrap_or(0) != 0)
+        {
+            return Err("A slider value needs a Mac slider ref in from and only value in to, without foreground, hold or modifiers".into());
+        }
+        if foreground == Some(false) && !eligible {
+            return Err(
+                "Background dragging needs one Mac window, release: true and no modifiers".into(),
+            );
+        }
+        Ok(eligible && foreground != Some(true))
+    }
+
     /// The modifiers as a key combo ending in escape, the key that cancels a
     /// drag, for the platform's own combo parser.
     pub fn cancel_combo(&self) -> String {
@@ -87,12 +117,27 @@ impl DragRequest {
     }
 
     pub fn plan(&self, from: Point, to: Point, window_id: Option<u32>) -> Plan {
-        let millis = self.duration_ms.unwrap_or(DEFAULT_MS).clamp(50, MAX_MS);
+        self.plan_for(from, to, window_id, false)
+    }
+
+    pub fn plan_for(
+        &self,
+        from: Point,
+        to: Point,
+        window_id: Option<u32>,
+        background: bool,
+    ) -> Plan {
+        let (millis, steps) = if background {
+            (160, 12)
+        } else {
+            (DEFAULT_MS, DEFAULT_STEPS)
+        };
         Plan {
             from,
             to,
-            steps: self.steps.unwrap_or(DEFAULT_STEPS).clamp(2, 200),
-            duration: Duration::from_millis(millis),
+            steps: self.steps.unwrap_or(steps).clamp(2, 200),
+            duration: Duration::from_millis(self.duration_ms.unwrap_or(millis).clamp(50, MAX_MS)),
+            background,
             hold: Duration::from_millis(self.hold_ms.unwrap_or(0).min(MAX_HOLD_MS)),
             release: self.release,
             pid: self.target_pid(),
@@ -107,6 +152,7 @@ pub struct Plan {
     to: Point,
     steps: u32,
     duration: Duration,
+    background: bool,
     hold: Duration,
     release: bool,
     pid: i32,
@@ -114,6 +160,22 @@ pub struct Plan {
 }
 
 impl Plan {
+    fn press_gap(&self) -> Duration {
+        if self.background {
+            Duration::from_millis(10)
+        } else {
+            PRESS_GAP
+        }
+    }
+
+    fn settle(&self) -> Duration {
+        if self.background {
+            Duration::from_millis(8)
+        } else {
+            SETTLE
+        }
+    }
+
     fn points(&self) -> Vec<Point> {
         (1..=self.steps)
             .map(|step| {
@@ -129,7 +191,7 @@ impl Plan {
     fn answer(&self, state: &str) -> Value {
         let mut answer = json!({
             "drag": state,
-            "how": "foreground",
+            "how": if self.background { "event" } else { "foreground" },
             "pid": self.pid,
             "window_id": self.window_id,
         });
@@ -143,8 +205,7 @@ impl Plan {
     }
 }
 
-/// The real pointer and the keys held with it. Dropping it puts the user's
-/// pointer back.
+/// The pointer and the keys held with it. A real pointer is restored on drop.
 pub trait Mouse: Send {
     fn move_to(&mut self, at: Point, pressed: bool) -> Result<(), String>;
     fn button(&mut self, at: Point, down: bool) -> Result<(), String>;
@@ -225,9 +286,9 @@ pub fn covered(end: &str, app: &str) -> String {
 
 fn carry(mouse: &mut dyn Mouse, plan: &Plan) -> Result<(), String> {
     mouse.move_to(plan.from, false)?;
-    std::thread::sleep(PRESS_GAP);
+    std::thread::sleep(plan.press_gap());
     mouse.button(plan.from, true)?;
-    std::thread::sleep(PRESS_GAP);
+    std::thread::sleep(plan.press_gap());
     let points = plan.points();
     let gap = plan.duration / plan.steps;
     for (index, point) in points.into_iter().enumerate() {
@@ -237,9 +298,9 @@ fn carry(mouse: &mut dyn Mouse, plan: &Plan) -> Result<(), String> {
         }
         std::thread::sleep(gap);
     }
-    std::thread::sleep(SETTLE);
+    std::thread::sleep(plan.settle());
     mouse.move_to(plan.to, true)?;
-    std::thread::sleep(SETTLE + plan.hold);
+    std::thread::sleep(plan.settle() + plan.hold);
     Ok(())
 }
 
@@ -249,12 +310,12 @@ fn carry(mouse: &mut dyn Mouse, plan: &Plan) -> Result<(), String> {
 fn let_go(mouse: &mut dyn Mouse, plan: &Plan, drop_it: bool) -> Result<(), String> {
     if drop_it {
         let released = mouse.button(plan.to, false);
-        std::thread::sleep(SETTLE);
+        std::thread::sleep(plan.settle());
         return released.and(mouse.modifiers(false));
     }
     let lifted = mouse.modifiers(false);
     let escaped = mouse.escape();
-    std::thread::sleep(SETTLE);
+    std::thread::sleep(plan.settle());
     let moved = mouse.move_to(plan.from, true);
     let released = mouse.button(plan.from, false);
     lifted.and(escaped).and(moved).and(released)
@@ -356,6 +417,23 @@ mod tests {
             ["modifiers false", "escape", "drag 0,0", "up 0,0"]
         );
         assert!(end(true).unwrap_err().contains("No drag is held"));
+    }
+
+    #[test]
+    fn background_gestures_are_short_and_honor_explicit_timing() {
+        let plan = |fields| request(fields).plan_for((0., 0.), (120., 0.), Some(10), true);
+        let fast = plan(json!({"duration_ms":null, "steps":null}));
+        assert_eq!(fast.answer("dropped")["how"], "event");
+        assert_eq!(fast.points().len(), 12);
+        assert_eq!(fast.points().last(), Some(&(120., 0.)));
+        assert_eq!(
+            fast.duration + fast.press_gap() * 2 + fast.settle() * 3,
+            Duration::from_millis(204)
+        );
+        let slow = plan(json!({"duration_ms":700, "steps":48, "hold_ms":100}));
+        assert_eq!(slow.duration, Duration::from_millis(700));
+        assert_eq!(slow.hold, Duration::from_millis(100));
+        assert_eq!(slow.points().len(), 48);
     }
 
     #[test]

@@ -164,6 +164,42 @@ impl Element {
         code == 0 && settable != 0
     }
 
+    fn number(&self, name: &str) -> Option<f64> {
+        ffi::float(self.copy(name).ok()?.get()).filter(|n| n.is_finite())
+    }
+
+    fn range(&self) -> Option<(f64, f64)> {
+        Some((self.number("AXMinValue")?, self.number("AXMaxValue")?))
+    }
+
+    pub fn set_slider(&self, value: f64) -> Result<Option<f64>, String> {
+        if self.role()? != "AXSlider"
+            || !self.settable("AXValue")
+            || self.flag("AXEnabled") == Some(false)
+        {
+            return Err(
+                "That ref is not an adjustable slider. Take a new computer_snapshot".into(),
+            );
+        }
+        let (min, max) = self
+            .range()
+            .ok_or("No slider range available. Use a background drag instead")?;
+        if !(min..=max).contains(&value) {
+            return Err(format!("Slider value must be between {min} and {max}"));
+        }
+        // SAFETY: CFNumberCreate copies the live f64 before returning.
+        let number = Cf::created(unsafe {
+            ffi::CFNumberCreate(
+                std::ptr::null(),
+                ffi::kCFNumberFloat64Type,
+                (&raw const value).cast(),
+            )
+        })
+        .ok_or("Could not create the slider value")?;
+        self.set("AXValue", number.get())?;
+        Ok(self.number("AXValue"))
+    }
+
     pub fn focus(&self) -> Result<(), String> {
         // SAFETY: kCFBooleanTrue is a constant.
         self.set("AXFocused", unsafe { ffi::kCFBooleanTrue })
@@ -314,6 +350,11 @@ pub fn snapshot(
                 && Some(value) != label.as_ref()
             {
                 line.push_str(&format!(" value=\"{value}\""));
+            }
+            if role == "AXSlider"
+                && let Some((min, max)) = element.range()
+            {
+                line.push_str(&format!(" range={min}..{max}"));
             }
             if secure {
                 line.push_str(" (password)");

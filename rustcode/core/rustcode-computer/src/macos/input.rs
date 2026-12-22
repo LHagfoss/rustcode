@@ -197,9 +197,7 @@ pub fn click(
 ) -> Result<(), String> {
     let button = if right { RIGHT_BUTTON } else { LEFT_BUTTON };
     let background = matches!(target, Target::Background(_));
-    let group = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| i64::from(since.subsec_nanos()));
+    let group = click_group();
     let source = Source::new();
     for step in click_steps(point, right, count, background) {
         // SAFETY: creating an event has no preconditions; a null source is allowed.
@@ -213,6 +211,12 @@ pub fn click(
         std::thread::sleep(step.pause);
     }
     Ok(())
+}
+
+fn click_group() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| i64::from(since.subsec_nanos()))
 }
 
 fn stamp(
@@ -340,9 +344,11 @@ pub fn scroll(target: Target, point: CGPoint, dx: i32, dy: i32) -> Result<(), St
     post(target, event, false)
 }
 
-/// The real pointer during a drag. The agent's own cursor lets events through
-/// until it is dropped, so it never takes the drag.
+/// One gesture, routed to the same destination through release or cancellation.
 pub struct DragMouse {
+    target: Target,
+    window: Option<Window>,
+    group: i64,
     flags: u64,
     held: u64,
     last: Option<CGPoint>,
@@ -360,13 +366,16 @@ const ESCAPE: Combo = Combo { code: 53, flags: 0 };
 
 impl DragMouse {
     /// `flags` are the modifiers the drag is made with.
-    pub fn new(flags: u64) -> Self {
+    pub fn new(flags: u64, target: Target, window: Option<Window>) -> Self {
         super::ui::set_acting(true);
         Self {
+            target,
+            window,
+            group: click_group(),
             flags,
             held: 0,
             last: None,
-            _pointer: PointerReturn::hold(Target::Foreground),
+            _pointer: PointerReturn::hold(target),
         }
     }
 
@@ -379,14 +388,34 @@ impl DragMouse {
         if event.is_null() {
             return Err("Could not create the drag".into());
         }
-        if kind != MOUSE_MOVED {
-            skylight::set_field(event, CLICK_STATE, 1);
-        }
+        let step = Step {
+            kind,
+            at,
+            phase: if kind == MOUSE_MOVED {
+                PHASE_MOVE
+            } else {
+                PHASE_TARGET
+            },
+            click_state: i64::from(kind != MOUSE_MOVED),
+            pause: Duration::ZERO,
+        };
+        stamp(
+            event,
+            &step,
+            self.target,
+            self.window,
+            self.group,
+            LEFT_BUTTON,
+        );
         skylight::set_field(event, DELTA_X, (at.x - from.x).round() as i64);
         skylight::set_field(event, DELTA_Y, (at.y - from.y).round() as i64);
         // SAFETY: `event` is a live CGEvent.
         unsafe { ffi::CGEventSetFlags(event, self.held) };
-        post(Target::Foreground, event, false)
+        post(self.target, event, false)?;
+        if matches!(self.target, Target::Background(_)) {
+            super::ui::track_drag(at);
+        }
+        Ok(())
     }
 }
 
@@ -420,13 +449,13 @@ impl drag::Mouse for DragMouse {
             }
             // SAFETY: `event` is a live CGEvent.
             unsafe { ffi::CGEventSetFlags(event, self.held) };
-            post(Target::Foreground, event, true)?;
+            post(self.target, event, true)?;
         }
         Ok(())
     }
 
     fn escape(&mut self) -> Result<(), String> {
-        key(Target::Foreground, ESCAPE)
+        key(self.target, ESCAPE)
     }
 }
 

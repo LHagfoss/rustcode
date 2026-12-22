@@ -84,6 +84,7 @@ const BUILTIN_SKILLS: &[&str] = &[
     include_str!("skills_builtin/rustcode-themes.md"),
     include_str!("skills_builtin/create-skill.md"),
     include_str!("skills_builtin/rc-cli.md"),
+    include_str!("skills_builtin/ardia-browser.md"),
 ];
 
 /// The directory a built-in skill reports: not on disk, named so `/skills`
@@ -1200,6 +1201,22 @@ mod tests {
         ] {
             assert!(content.contains(name), "the skill names {name}");
         }
+    }
+
+    #[test]
+    fn ardia_is_an_explicit_browser_choice() {
+        let skills = with_builtin_skills(Vec::new());
+        let ardia = skills
+            .iter()
+            .find(|skill| skill.name == "ardia-browser")
+            .unwrap();
+        assert_eq!(ardia.path, builtin_skill_path("ardia-browser"));
+        assert_eq!(ardia.keywords, ["ardia"]);
+        assert!(
+            builtin_skill_content("ardia-browser")
+                .unwrap()
+                .contains("ardia browse close --session")
+        );
     }
 
     #[test]
