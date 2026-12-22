@@ -60,7 +60,7 @@ import { CardPopover } from "./cardPopover";
 import { HarnessIcon } from "./HarnessIcon";
 import { ChevronDown, UserRound, Zap } from "./icons";
 import { AnimatedSwapIcon, AnimatedSwapText, EFFORT_TRANSITION, MotionRoot } from "./motion";
-import { Skeleton } from "./primitives";
+import { cx, Skeleton } from "./primitives";
 
 const CustomModels = lazy(() => import("./CustomModels").then((m) => ({ default: m.CustomModels })));
 const loadModelPickerBody = () => import("./ModelPickerBody");
@@ -796,7 +796,12 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
               aria-label="Model"
               onPointerEnter={() => void loadModelPickerBody()}
               onFocus={() => void loadModelPickerBody()}
-              className="group flex h-8 min-w-0 items-center gap-1.5 rounded-full pr-1.5 pl-2 font-medium text-callout text-fg/80 hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
+              className={cx(
+                "group flex h-8 min-w-0 items-center gap-1.5 rounded-full pl-2 font-medium text-callout text-fg/80 hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg",
+                hasTraits
+                  ? "pr-0.5 transition-[padding-right] duration-150 ease-out hover:pr-1.5 focus-visible:pr-1.5 data-[state=open]:pr-1.5 motion-reduce:transition-none"
+                  : "pr-1.5",
+              )}
             >
               <span className="relative inline-flex shrink-0">
                 <AnimatedSwapIcon activeKey={iconId} className="size-4">
@@ -867,7 +872,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                 aria-label="Effort"
                 onPointerEnter={() => void loadModelPickerBody()}
                 onFocus={() => void loadModelPickerBody()}
-                className="group flex h-8 shrink-0 items-center gap-1 rounded-full px-2 font-medium text-callout text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
+                className="group flex h-8 shrink-0 items-center gap-1 rounded-full pr-2 pl-1 font-medium text-callout text-fg-muted transition-[padding-left] duration-150 ease-out hover:bg-fill hover:pl-[9px] hover:text-fg focus-visible:pl-[9px] data-[state=open]:bg-fill-strong data-[state=open]:pl-[9px] data-[state=open]:text-fg motion-reduce:transition-none"
               >
                 <AnimatedSwapText
                   value={effortTriggerLabel}
