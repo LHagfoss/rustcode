@@ -6,6 +6,8 @@
 
 import { useEffect, useState } from "react";
 import { type Json, num, obj, RpcError, str } from "../acp/jsonrpc";
+import type { SessionSummary } from "../acp/types";
+import { STATUS_LABEL, type ThreadStatus } from "../acp/v2";
 import { type AppMemory, appMemory } from "../lib/native";
 import { requestOn } from "./hostMachines";
 import { errorText } from "./store";
@@ -120,4 +122,29 @@ export function useMachineMemory(): MemoryState {
     };
   }, []);
   return state;
+}
+
+export function harnessOwner(
+  harness: HarnessMemory,
+  session: SessionSummary | undefined,
+  live?: ThreadStatus,
+) {
+  if (!harness.thread) return { label: "No thread assigned" };
+  if (
+    !session ||
+    session.host ||
+    session.id !== harness.thread ||
+    (session.harness && session.harness !== harness.harness)
+  ) {
+    return { label: "Thread unavailable" };
+  }
+  const busy = [live, session.execution, session.status].find(
+    (state) => state === "running" || state === "needs_input" || state === "stalled",
+  );
+  const label = busy
+    ? STATUS_LABEL[busy]
+    : session.execution === "idle" || session.status === "idle"
+      ? "Idle"
+      : "Activity unknown";
+  return { label, id: session.id, title: session.title?.trim() || session.id };
 }

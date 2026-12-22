@@ -230,7 +230,12 @@ Part of [docs/desktop.md](../desktop.md).
   `debug.log`, restarts after a crash and the last exit's code or signal and
   time (`engine.rs` keeps them), with *Restart server* and *Open logs
   folder*. *Server log*: the last 1000 stderr lines live, a level filter,
-  search, Pause/Follow, Copy and Save (redacted). *System*: OS and version
+  search, Pause/Follow, Copy and Save (redacted). *Memory* lists local harnesses
+  by memory use, largest first. Select a thread title to open it. Activity
+  describes the thread, not whether its process can be released. The idle
+  timeout defaults to 30 minutes. Above the process cap, memory pressure can
+  trigger earlier release. The next message resumes the session.
+  *System*: OS and version
   (`sw_vers`, `/etc/os-release` and the kernel, `ver`), architecture, app
   and Tauri versions, the web view (WKWebView, WebView2, WebKitGTK) and its
   version, the GPU WebGL names, display scale, `data-platform` and the
