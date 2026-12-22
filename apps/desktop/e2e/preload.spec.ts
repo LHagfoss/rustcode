@@ -1,11 +1,24 @@
 import { expect, test } from "./fixtures";
 
-test("sidebar search still opens when the background Settings preload fails", async ({ context, page }) => {
-  const stylesheet = "**/assets/Settings-*.css";
-  await context.route(stylesheet, (route) => route.fulfill({ status: 503 }));
-  const response = page.waitForResponse(stylesheet);
+test("sidebar search still opens when the background Settings preload fails", async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener(
+      "load",
+      (event) => {
+        const link = event.target;
+        if (!(link instanceof HTMLLinkElement) || !/\/Settings-.*\.css$/.test(link.href)) return;
+        event.stopImmediatePropagation();
+        link.dispatchEvent(new Event("error"));
+      },
+      true,
+    );
+  });
+  const warning = page.waitForEvent(
+    "console",
+    (message) => message.type() === "warning" && message.text().includes("Background preload failed"),
+  );
   await page.goto("/");
-  expect((await response).status()).toBe(503);
+  await warning;
 
   await page.getByRole("button", { name: "Search threads", exact: true }).click();
   await expect(page.getByLabel("Search threads and actions")).toBeFocused();
