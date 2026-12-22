@@ -10,7 +10,7 @@ import { engineBusy } from "../../state/runState";
 import { useApp, worktreeOf } from "../../state/store";
 import { isLoading, isRunning } from "../../state/thread";
 import { splitThreadKey } from "../../state/threadKeys";
-import { statusOf } from "../../state/threadStatus";
+import { sessionById, statusOf } from "../../state/threadStatus";
 import { delegateBranchCount } from "../DelegateTree";
 import { useStoredTurns, withStoredTurns } from "../storedTurns";
 import { itemFacts, useChanges } from "../ThreadDetails";
@@ -47,7 +47,7 @@ export function useThreadInfo() {
   const links = useApp((s) => s.links.links);
   const host = id ? splitThreadKey(id).host : "";
   const machine = useApp((s) => s.machineNames[host]);
-  const summary = useApp((s) => (s.selectedId ? s.sessions.find((x) => x.id === s.selectedId) : undefined));
+  const summary = useApp((s) => (s.selectedId ? sessionById(s, s.selectedId) : undefined));
   const choice = currentChoice(thread, summary);
   const pullsOn = useApp((s) => !!s.agent?.pullRequests);
   const harnessId = choice.harness;

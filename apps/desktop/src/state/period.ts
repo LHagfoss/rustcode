@@ -184,17 +184,44 @@ const sumOptional = (values: readonly (number | undefined)[]): number | undefine
   return any ? total : undefined;
 };
 
+export function threadActivity(
+  sessions: readonly { updatedAt?: number }[],
+  days: readonly string[],
+  now = Date.now(),
+) {
+  const weekFrom = now - 7 * DAY_MS;
+  let threads = 0;
+  const counts = new Map<string, number>();
+  for (const { updatedAt } of sessions) {
+    if ((updatedAt ?? 0) >= weekFrom) threads++;
+    if (!updatedAt) continue;
+    const day = localDay(updatedAt);
+    counts.set(day, (counts.get(day) ?? 0) + 1);
+  }
+  return { threads, active: days.map((day) => counts.get(day) ?? 0) };
+}
+
+export const usageDay = (row: UsageRow) => row.day || undefined;
+
+export function groupUsageRows(rows: readonly UsageRow[], keyOf: (row: UsageRow) => string | undefined) {
+  const groups = new Map<string, UsageRow[]>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    if (key === undefined) continue;
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  return groups;
+}
+
 /**
  * One point per day in `days`, or every day the rows name when `days` is empty
  * (the page's "All"). Days the store recorded nothing for are still a point, so
  * a gap stays a gap on the chart.
  */
 export function dailySeries(rows: readonly UsageRow[], days: readonly string[]): DayPoint[] {
-  const byDay = new Map<string, UsageRow[]>();
-  for (const row of rows) {
-    if (!row.day) continue;
-    byDay.set(row.day, [...(byDay.get(row.day) ?? []), row]);
-  }
+  const byDay = groupUsageRows(rows, usageDay);
   const keys = days.length ? [...days] : [...byDay.keys()].sort();
   return keys.map((day) => {
     const of = byDay.get(day) ?? [];

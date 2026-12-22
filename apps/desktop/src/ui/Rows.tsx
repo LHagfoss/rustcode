@@ -1,3 +1,4 @@
+import { sessionById } from "../state/threadStatus";
 // Transcript rows, after TranscriptRows.swift: user bubbles on the right,
 // replies full width without a bubble, quiet thought disclosures, one-line
 // tool rows that open to their diff or output, and a turn footer.
@@ -1367,9 +1368,7 @@ export function TurnEndRow({
   // the row always keeps (docs/design.md › Type).
   const [filesOpen, setFilesOpen] = useState(false);
   const row = turnActions({ text: reply, at: item.at, threadId });
-  const sideChat = useApp(
-    (s) => s.sessions.find((session) => session.id === threadId)?.parent?.relationship === "side_chat",
-  );
+  const sideChat = useApp((s) => sessionById(s, threadId)?.parent?.relationship === "side_chat");
   // An empty turn that folded its work: its header already says the time, and there is no reply
   // to copy or fork, so a footer row of icons would sit over nothing.
   if (

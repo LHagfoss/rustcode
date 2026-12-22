@@ -7,6 +7,7 @@ import {
   dailyModelBreakdown,
   dailySeries,
   daysAgo,
+  groupUsageRows,
   localDay,
   OTHER_MODEL_KEY,
   previousRows,
@@ -15,7 +16,9 @@ import {
   sparklineSeries,
   statsRange,
   sumRows,
+  threadActivity,
   trend,
+  usageDay,
   utcOffsetMinutes,
 } from "./period";
 
@@ -243,4 +246,24 @@ describe("a day at a time", () => {
     expect(result.byDay.get("2026-11-02")?.get(OTHER_MODEL_KEY)).toBe(3);
     expect(result.byDay.has("2026-11-03")).toBe(false);
   });
+});
+
+test("the rolling week can split a local activity day", () => {
+  const cutoff = at.getTime();
+  const sessions = [{ updatedAt: cutoff - 1 }, { updatedAt: cutoff }, {}, { updatedAt: 0 }];
+  expect(threadActivity(sessions, [localDay(at), "2026-11-11"], cutoff + 7 * 86400000)).toEqual({
+    threads: 1,
+    active: [2, 0],
+  });
+});
+
+test("usage groups preserve first appearance and row order, skipping missing days only for day keys", () => {
+  const a = row({ day: "b" });
+  const b = row({ day: "a" });
+  const c = row({ day: "b", cost: 0 });
+  expect([...groupUsageRows([a, row(), b, row({ day: "" }), c], usageDay)]).toEqual([
+    ["b", [a, c]],
+    ["a", [b]],
+  ]);
+  expect(groupUsageRows([a, b], () => "").get("")).toEqual([a, b]);
 });

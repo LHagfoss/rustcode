@@ -1,3 +1,4 @@
+import { sessionById } from "../state/threadStatus";
 // Subagents, one way for every harness: a row per agent a turn started (the
 // same row the threads this one delegated to get), that says what it is doing
 // while it works and what it answered once done, and how long it took.
@@ -411,7 +412,7 @@ export function ThreadAgentRow({
   popover?: boolean;
 }) {
   const state = useApp((s) => stateOf(s, link));
-  const session = useApp((s) => s.sessions.find((x) => x.id === link.target));
+  const session = useApp((s) => sessionById(s, link.target));
   const active = isActive(state);
   // What the thread does now, when this one has it open: its live line is the row's own step.
   const step = useApp((s) =>
@@ -532,7 +533,7 @@ export function SubagentRow({
   const title = subagentTitle(name, agent.task);
   // A subagent runs on its parent's harness, and on its model unless the call chose another.
   const parentHarness = useApp((s) => s.threads[threadId]?.harness?.id);
-  const parentModel = useApp((s) => s.sessions.find((x) => x.id === threadId)?.model);
+  const parentModel = useApp((s) => sessionById(s, threadId)?.model);
   const asked =
     item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input.model : undefined;
   const meta = useAgentMeta(
@@ -824,7 +825,7 @@ export function StartedThreadsRow({
   const [checked, setChecked] = useState<string>();
   const sessions = useApp((s) => s.sessions);
   const entries = actions.map((action) => {
-    const session = sessions.find((x) => x.id === action.target);
+    const session = sessionById({ sessions }, action.target);
     return {
       ...action,
       title: session?.title || action.link?.targetTitle || action.title || action.target || "Thread",
