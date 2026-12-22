@@ -872,7 +872,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                 aria-label="Effort"
                 onPointerEnter={() => void loadModelPickerBody()}
                 onFocus={() => void loadModelPickerBody()}
-                className="group flex h-8 shrink-0 items-center gap-1 rounded-full pr-2 pl-1.5 font-medium text-callout text-fg-muted transition-[padding-left] duration-150 ease-out hover:bg-fill hover:pl-[9px] hover:text-fg focus-visible:pl-[9px] data-[state=open]:bg-fill-strong data-[state=open]:pl-[9px] data-[state=open]:text-fg motion-reduce:transition-none"
+                className="group flex h-8 shrink-0 items-center gap-1 rounded-full pr-2 pl-1 font-medium text-callout text-fg-muted transition-[padding-left] duration-150 ease-out hover:bg-fill hover:pl-[9px] hover:text-fg focus-visible:pl-[9px] data-[state=open]:bg-fill-strong data-[state=open]:pl-[9px] data-[state=open]:text-fg motion-reduce:transition-none"
               >
                 <AnimatedSwapText
                   value={effortTriggerLabel}
