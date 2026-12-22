@@ -1,21 +1,30 @@
-# Swift remote package
+# RustCode for iPhone and iPad
 
-RustCodeRemote is a development baseline for a future SwiftUI iPhone client.
-It restores the Swift package from `75f660ffd9cb6695eec8a0b21d84626ead60c14a`
-with updated v1 wire models and contract tests. There is no app target,
-signing configuration or release workflow here.
+Open RustCode.xcodeproj in Xcode 26, choose an iOS 18 or newer simulator
+and enable `-demo` in the RustCode scheme’s Run arguments. Without this flag
+the app explains why pairing is unavailable. There is no live transport,
+production pairing or release configuration in the app.
 
-**Never use production credentials, pairing codes or QR payloads with the
-legacy unprotected WebSocket connection.** It can send pairing secrets and
-bearer tokens in cleartext. Use demo data and scripted transports for development.
+The demo starts with Studio and MacBook. Search across machines or filter
+by name. Open “Page the session store” to answer a question, “Add reconnect
+backoff” to review a simulated command, or “Draft release notes” to reply.
+Both machines deliberately share thread IDs. Actions use the gateway and
+session registration together. Backgrounding pauses the fleet.
 
-The store and live client assume one host and one active connection. The codec
-can read new handshake fields, but the client does not implement sealed
-transport, key authentication, token rotation or relay selection. It cannot
-use a rotating pairing grant. New saved-thread notifications and connection
-approval messages are decoded but ignored by the live client. Secure transport,
-multi-machine routing and SwiftUI are separate follow-ups.
+Open Machines to retry a failed connection, remove a machine or add Lab.
+The simulator uses the Add buttons. The optional camera scanner accepts
+only QR text `Studio`, `MacBook` or `Lab`. Each machine has a separate
+DemoRemoteClient and in-memory credentials. A temporary fleet index contains
+only demo IDs and UUIDs. Relaunching starts fresh.
 
+**Never enter production credentials, pairing codes or QR payloads.**
+The package’s legacy WebSocket client lacks sealed transport and can expose
+secrets. This app does not instantiate it.
+
+## Verification
+
+Run the RustCode scheme’s tests to check approval isolation. The macOS
+simulator CI job exports the inbox screenshot in the `ios-demo` artifact.
 From the repository root on macOS 15 or newer with Swift 6, run
 `swift test --package-path ios/RustCodeRemote`. CI runs the same command.
 The contract tests read [v1 schemas and fixtures](../docs/remote-protocol/v1)
