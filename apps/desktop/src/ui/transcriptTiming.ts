@@ -1,15 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-
-/** The time, ticking each second while `active`. */
-export function useNow(active: boolean) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (!active) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [active]);
-  return now;
-}
+import { useLayoutEffect, useRef, useState } from "react";
 
 /** How long the finished turn's live header holds its check before the fold replaces it. */
 const TURN_SETTLE_MS = 400;

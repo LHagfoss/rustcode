@@ -1,5 +1,7 @@
 import { type ComponentType, memo, useLayoutEffect, useRef } from "react";
-import type { LiveActivity } from "../state/fold";
+import { displayCommand, stripLeadingCd } from "../lib/command";
+import { commandOf } from "../lib/toolBody";
+import { inferToolKind, type LiveActivity } from "../state/fold";
 import { formatDuration } from "../state/thread";
 import { thoughtPreview } from "../state/threadFormat";
 import { displayTool } from "../state/toolNames";
@@ -9,15 +11,17 @@ import { SquareStop } from "./iconsExtra";
 import { cx } from "./primitives";
 import { targetSummary, useThreadTargets } from "./ThreadToolTarget";
 
-function ToolLabel({ item }: { item: Extract<LiveActivity, { kind: "tool" }> }) {
+function ToolLabel({ item, cwd }: { cwd?: string; item: Extract<LiveActivity, { kind: "tool" }> }) {
   const targets = useThreadTargets(item.title, item.input);
   const database = databaseCommandLabel(item);
   if (database) return database;
   const { title, summary } = displayTool(item.title, item.input, item.status);
+  const command = inferToolKind(item) === "execute" ? commandOf(item.input) : undefined;
+  const label = stripLeadingCd(displayCommand(command ?? title), cwd);
   const detail = summary || targetSummary(targets);
   return (
     <>
-      {title}
+      {label}
       {detail && ` · ${detail}`}
     </>
   );
@@ -25,11 +29,13 @@ function ToolLabel({ item }: { item: Extract<LiveActivity, { kind: "tool" }> }) 
 
 export const ActivityList = memo(function ActivityList({
   Detail,
+  cwd,
   steps,
   open,
   onToggle,
 }: {
   Detail: ComponentType<{ item: LiveActivity }>;
+  cwd?: string;
   steps: LiveActivity[];
   open: ReadonlySet<string>;
   onToggle: (key: string) => void;
@@ -76,7 +82,7 @@ export const ActivityList = memo(function ActivityList({
           item.kind === "thought" ? (
             thoughtPreview(item.text) || "Thinking…"
           ) : item.kind === "tool" ? (
-            <ToolLabel item={item} />
+            <ToolLabel item={item} cwd={cwd} />
           ) : item.kind === "notice" && (item.count ?? 1) > 1 ? (
             `${item.text} ×${item.count}`
           ) : (
@@ -104,19 +110,20 @@ export const ActivityList = memo(function ActivityList({
                 {failed ? (
                   <CircleX size={13} className="text-danger" />
                 ) : active ? (
-                  <span className="size-1.5 rounded-full bg-fg-muted ring-4 ring-fill-subtle motion-safe:animate-pulse" />
+                  <span className="size-1.5 rounded-full bg-accent ring-4 ring-accent/15 motion-safe:animate-pulse" />
                 ) : (
                   <Check size={13} />
                 )}
               </span>
+              {active && <span className="sr-only">In progress</span>}
               <span className="truncate">{label}</span>
               {failed && <span className="sr-only">Failed</span>}
               <ChevronDown
-                size={13}
+                size={16}
                 aria-hidden
                 className={cx(
                   "shrink-0 motion-safe:transition-transform",
-                  expanded ? "rotate-180" : "text-fg-faint",
+                  expanded ? "rotate-180" : "text-fg-muted",
                 )}
               />
             </button>
@@ -162,7 +169,7 @@ export function WorkingRow({
   awaitingApproval?: boolean;
 }) {
   const elapsed = elapsedMs ?? (startedAt ? Math.max(0, now - startedAt) : undefined);
-  const time = elapsed !== undefined ? formatDuration(Math.floor(elapsed / 1000) * 1000) : undefined;
+  const time = elapsed !== undefined ? formatDuration(elapsed) : undefined;
   const Icon = stopped ? SquareStop : done ? CircleCheck : Sparkles;
   const content = (
     <>
@@ -192,7 +199,7 @@ export function WorkingRow({
       {timestamp && <span className="shrink-0 text-sub font-normal tabular">· {timestamp}</span>}
       {!!steps && (
         <ChevronDown
-          size={13}
+          size={16}
           aria-hidden
           className={cx("shrink-0 motion-safe:transition-transform", expanded && "rotate-180")}
         />

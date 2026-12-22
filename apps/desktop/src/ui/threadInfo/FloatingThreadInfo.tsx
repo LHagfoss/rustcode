@@ -54,9 +54,9 @@ export function compactThreadStats(info: Pick<ThreadInfo, "totals" | "billing">)
   if (cost.value !== "–") stats.push({ label: cost.label, value: cost.value, tip: cost.tip });
   if (info.totals.workedMs > 0) {
     stats.push({
-      label: "Worked",
+      label: "Total time",
       value: fmt.duration(info.totals.workedMs),
-      tip: "Time the agent spent on turns",
+      tip: "Time spent working across all turns in this thread",
     });
   }
   if (info.totals.tokens !== undefined && info.totals.tokens > 0) {

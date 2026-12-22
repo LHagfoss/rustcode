@@ -1226,6 +1226,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   running turn. Its three-row list follows new calls, thoughts and progress
   replies. Select a step to read its details directly beneath it. The list grows
   and pauses automatic scrolling while details are open. Press the header to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
+  After a question is answered, earlier steps stay above the exchange in
+  expandable groups. Later commands follow the answer and any progress reply.
+  Command previews omit shell wrappers and redundant changes to the current
+  folder. Open a step to see the command and output.
   Pending approvals and the latest reply stay visible. A completed answer keeps a `Worked`
   header with the time above it. Open it to review the turn. A stopped turn
   shows “Stopped by you” and its duration once, in the header when present.
@@ -1383,7 +1387,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   tabs: a header (the harness mark, the title, then status · model · age), the
   properties (Account, Machine, Project, Branch), To-dos while the agent keeps a
   plan, This thread (a context ring with Compact, then three boxes — Cost,
-  Worked and Tokens — and under them, in dimmer text and no box, the rates that
+  Total time (work across all turns) and Tokens — and under them, in dimmer text and no box, the rates that
   explain them: Speed, the tokens a turn read, and the share of those the
   harness served from its cache, over the thread's message and tool counts).
   Speed is the output tokens the model wrote per second of its own time, read
@@ -1511,11 +1515,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   approvals use (`Answered: Plain · 2 files`, `rc-resolve`); reduced motion
   makes both instant.
 - **Question row:** after the user answers, `QuestionRow` in `ui/Rows.tsx`
-  shows two bubbles in the transcript. The left bubble (`bg-fill-subtle`)
-  labels the prompt “Question” with a `MessageCircleQuestion` icon and any
-  custom title. The prompt shows up to three lines. The right bubble
-  (`bg-accent/12`) labels the reply “Your answer” with a `CornerUpLeft`
-  icon. Attached files appear below the answer as `Paperclip` chips.
+  shows the full prompt beside a `MessageCircleQuestion` icon, with any
+  custom title above the prompt. The answer uses the same right-aligned
+  `bg-message` bubble and 80% width limit as a sent message, with tighter
+  vertical padding. Screen readers announce “Question” and “Your answer”.
+  Attached files appear below the answer as `Paperclip` chips.
   The exchange stays visible when its turn folds. Pending questions keep
   their form over the composer.
 - **To-dos:** a thread's plan, listed in one place, Thread info
