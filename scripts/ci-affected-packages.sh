@@ -23,7 +23,7 @@ while IFS= read -r path; do
             engine=true ;;
         rustcode/cli/Cargo.toml|rustcode/cli/build.rs|rustcode/cli/src/*|rustcode/cli/tests/*|rustcode/cli/benches/*|rustcode/cli/examples/*)
             cli=true ;;
-        rustcode/tui/Cargo.toml|rustcode/tui/build.rs|rustcode/tui/src/*|rustcode/tui/tests/*|rustcode/tui/benches/*|rustcode/tui/examples/*)
+        rustcode/tui/agent/*|rustcode/tui/core/*/src/*|rustcode/tui/core/*/Cargo.toml|rustcode/tui/CHANGELOG.md|rustcode/tui/Cargo.toml|rustcode/tui/build.rs|rustcode/tui/src/*|rustcode/tui/tests/*|rustcode/tui/benches/*|rustcode/tui/examples/*)
             harness=true ;;
         rustcode/client/Cargo.toml|rustcode/client/build.rs|rustcode/client/src/*|rustcode/client/tests/*|rustcode/client/benches/*|rustcode/client/examples/*)
             client=true ;;
@@ -39,10 +39,9 @@ if "$all"; then
     exit 0
 fi
 
-# Engine feeds both binaries; the machine client feeds the orchestrator CLI (`rc`).
+# Engine feeds the orchestrator; the machine client feeds the orchestrator CLI (`rc`).
 if "$engine"; then
     cli=true
-    harness=true
 fi
 if "$client"; then
     cli=true
@@ -51,7 +50,7 @@ fi
 args=()
 if "$engine"; then args+=(-p rustcode); fi
 if "$cli"; then args+=(-p rustcode-cli); fi
-if "$harness"; then args+=(-p rustcode-harness); fi
+if "$harness"; then args+=(-p rustcode-harness -p 'terminal-*'); fi
 if "$client"; then args+=(-p rustcode-client); fi
 if ((${#args[@]})); then printf '%s ' "${args[@]}"; fi
 printf '\n'
