@@ -75,13 +75,5 @@ export function turnFooterHidden({
   trace?: boolean;
   outcome: TurnOutcome;
 }): boolean {
-  return (
-    !!folded &&
-    !reply?.trim() &&
-    !completion &&
-    !changes &&
-    !trace &&
-    outcome !== "failed" &&
-    outcome !== "cancelled"
-  );
+  return !!folded && !reply?.trim() && !completion && !changes && !trace && outcome !== "failed";
 }

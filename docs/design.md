@@ -1227,8 +1227,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   replies. Select a step to read its details directly beneath it. The list grows
   and pauses automatic scrolling while details are open. Press the header to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
   Pending approvals and the latest reply stay visible. A completed answer keeps a `Worked`
-  header with the time above it. Open it to review the turn. Stopped or
-  failed turns retain their divider and outcome. A turn that wrote no answer keeps its time in
+  header with the time above it. Open it to review the turn. A stopped turn
+  shows “Stopped by you” and its duration once, in the header when present.
+  Failed turns retain their divider and outcome. A turn that wrote no answer keeps its time in
   the header (`Worked for 4s · 09:55 PM`) and has no footer, since there is
   nothing under it to copy or fork. A turn with no steps folds nothing and
   so has no header, and its duration goes with it: a short direct answer

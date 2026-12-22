@@ -17,7 +17,7 @@ export function NoticeShell({
       {...triggerProps}
       role="group"
       aria-label={label}
-      className={cx("flex min-w-0 items-center gap-3 text-caption text-fg-muted", flat ? "py-0" : "py-1")}
+      className={cx("flex min-w-0 items-center gap-3 text-sub text-fg-muted", flat ? "py-0" : "py-1")}
     >
       <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
       <span
