@@ -45,6 +45,10 @@ final class FleetTests: XCTestCase {
         addLab.tap()
         let forget = app.buttons["Forget"]
         XCTAssertTrue(forget.waitForExistence(timeout: 10))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Lab-demo-backoff"].waitForExistence(timeout: 10))
+        machines.tap()
+        XCTAssertTrue(forget.waitForExistence(timeout: 10))
         forget.tap()
         let confirm = app.alerts.buttons["Forget"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))

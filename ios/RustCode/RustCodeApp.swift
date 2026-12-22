@@ -130,7 +130,8 @@ private struct Inbox: View {
                                    makeClient: { LiveRemoteClient() })
         }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let fleet = try RemoteFleet(indexURL: url, credentials: { _ in InMemoryCredentialStore() },
+        let credentials = DemoCredentials()
+        let fleet = try RemoteFleet(indexURL: url, credentials: { credentials.store(for: $0) },
                                     makeClient: { DemoMachine() })
         if !ProcessInfo.processInfo.arguments.contains("-empty") {
             for name in DemoMachine.names.prefix(2) {

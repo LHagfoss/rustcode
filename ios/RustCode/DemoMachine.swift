@@ -1,6 +1,18 @@
 import Foundation
 import RustCodeRemote
 
+@MainActor
+final class DemoCredentials {
+    private var stores: [UUID: InMemoryCredentialStore] = [:]
+
+    func store(for account: UUID) -> any CredentialStore {
+        if let existing = stores[account] { return existing }
+        let store = InMemoryCredentialStore()
+        stores[account] = store
+        return store
+    }
+}
+
 struct DemoMachine: RemoteClient {
     static let names = ["Studio", "MacBook", "Lab"]
     private let client = DemoRemoteClient(pace: .zero)
