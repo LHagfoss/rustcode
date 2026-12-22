@@ -1,3 +1,15 @@
+## [v1.71.17](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.17) - 2026-12-22
+
+### Features
+- Thread launches now share a compact row with a floating thread picker and a group status. Repeated status checks stay under Worked. (#5551)
+- Organize threads in editable folders and drag them to the top of the sidebar to pin, group, snooze or settle them. (#5541, #5544)
+- See more of each thread title, the installed RustCode version and a larger What’s New card in the sidebar. Hover over the compose icon to see the New thread shortcut. (#5538, #5540, #5542, #5553)
+- Preview three to-dos in compact Thread info and expand it with a dedicated button. (#5543)
+- Review answered questions in labeled chat bubbles with attachments grouped under your answer. (#5554)
+- Large thread lists, streaming chats, the command palette and usage reports respond faster. (#5545, #5546, #5550)
+- Settings and overlays have clearer controls and better contrast in light and dark themes. (#5539, #5552)
+- The Claude Code model picker shows the models available through your installed Claude CLI. (#5548)
+- When you ask for a new standalone thread, RustCode asks which model to use if you haven’t picked a model or preset. (#5549)
 ## [v1.71.16](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.16) - 2026-12-21
 
 ### Features
