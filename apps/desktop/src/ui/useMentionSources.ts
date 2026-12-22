@@ -5,6 +5,7 @@ import type { ThreadChoice } from "../state/compose";
 import { agentStateOf, type DelegateNode, delegateTree } from "../state/delegates";
 import { newThreadChoice, useApp } from "../state/store";
 import { isRunning } from "../state/thread";
+import { sessionById } from "../state/threadStatus";
 import { agentChoices, mentionStateOf, NO_PLANS, projectKeyOf } from "./composerMentions";
 
 /** What the composer's `@` and `#` drawer can point at, besides the project's files and machines. */
@@ -43,10 +44,8 @@ export function useMentionSources({
   const newHarness = useApp((s) => newThreadChoice(s)?.harness);
   const newAccount = useApp((s) => s.newThreadAccount);
   const signedOut = useApp((s) => s.signedOutLogins);
-  const home = useMemo(() => {
-    const open = openId ? sessions.find((s) => s.id === openId) : undefined;
-    return open ? projectKeyOf(open) : cwdForFiles;
-  }, [sessions, openId, cwdForFiles]);
+  const open = openId ? sessionById({ sessions }, openId) : undefined;
+  const home = open ? projectKeyOf(open) : cwdForFiles;
   const working = useApp(
     useShallow((s) => Object.values(s.threads).flatMap((t) => (isRunning(t) ? [t.id] : []))),
   );
@@ -80,7 +79,7 @@ export function useMentionSources({
     const found: ThreadChoice[] = [];
     const walk = (nodes: readonly DelegateNode[]) => {
       for (const node of nodes) {
-        const session = sessions.find((s) => s.id === node.id);
+        const session = sessionById({ sessions }, node.id);
         const title = session?.title?.trim();
         const activity = askingIds.has(node.id)
           ? "needs_input"
@@ -107,10 +106,10 @@ export function useMentionSources({
   }, [openId, sessions, links, working, asking]);
   const parent = useMemo(
     () => ({
-      harness: openId ? sessions.find((x) => x.id === openId)?.harness : newHarness,
-      account: openId ? (sessions.find((x) => x.id === openId)?.account ?? null) : newAccount,
+      harness: openId ? open?.harness : newHarness,
+      account: openId ? (open?.account ?? null) : newAccount,
     }),
-    [openId, sessions, newHarness, newAccount],
+    [openId, open, newHarness, newAccount],
   );
   const plans = host ? NO_PLANS : planCache;
   const agents = useMemo(

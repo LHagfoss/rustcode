@@ -1,5 +1,6 @@
 import type { Json } from "../acp/jsonrpc";
 import { selectThread, useApp } from "../state/store";
+import { sessionById } from "../state/threadStatus";
 import { orchestrationTool } from "../state/toolNames";
 import { AgentRow } from "./AgentViews";
 import { HarnessIcon } from "./HarnessIcon";
@@ -61,7 +62,7 @@ export function useThreadTargets(title: string, input: Json | undefined): Thread
     for (const id of ids) {
       if (seen.has(id)) continue;
       seen.add(id);
-      const session = s.sessions.find((x) => x.id === id);
+      const session = sessionById(s, id);
       const link = s.links.links.find((l) => l.target === id);
       const name = session?.title || link?.targetTitle;
       if (name) out.push({ id, harness: session?.harness ?? link?.harness, title: name });

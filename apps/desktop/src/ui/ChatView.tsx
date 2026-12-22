@@ -1,4 +1,5 @@
 import { isLoading, openError, shownWhileLoading } from "../state/thread";
+import { sessionById } from "../state/threadStatus";
 import { BrowserGrantChip } from "./BrowserGrantChip";
 // The chat view: the header (project / title, plan, usage, panels), then one row
 // holding the chat column — transcript and composer stack with error and
@@ -232,7 +233,7 @@ const Header = memo(function Header({
   const projectCwd = useApp((s) => s.projectCwd);
   const shown = useApp((s) => s.headerButtons);
   const folderKey = useShortcutHint("thread-folder");
-  const session = useApp((s) => (thread ? s.sessions.find((x) => x.id === thread.id) : undefined));
+  const session = useApp((s) => (thread ? sessionById(s, thread.id) : undefined));
   const listed = session?.title;
   const machineHost = thread ? splitThreadKey(thread.id).host : "";
   const title = pending?.title ?? (thread ? (thread.title ?? listed ?? "New thread") : "New thread");

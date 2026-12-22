@@ -38,7 +38,11 @@ const set = (patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) =>
 // The thread list by id, built once per list: selectors in every sidebar row run on each store
 // change (60 times a second while a reply streams), so a scan of 500 sessions per row adds up.
 const sessionIndex = new WeakMap<SessionSummary[], Map<string, SessionSummary>>();
-export function sessionById(s: AppState, id: string): SessionSummary | undefined {
+export function sessionById(
+  s: Pick<AppState, "sessions">,
+  id: string | undefined,
+): SessionSummary | undefined {
+  if (id === undefined) return undefined;
   let index = sessionIndex.get(s.sessions);
   if (!index) {
     index = new Map();

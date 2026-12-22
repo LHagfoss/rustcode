@@ -11,7 +11,15 @@ import type { UsageRow } from "../acp/rustcode";
 import { count } from "../lib/plural";
 import { useInboxItems } from "../state/inboxRead";
 import { useOutsideCallCount } from "../state/outside";
-import { DAY_MS, daysAgo, localDay, previousRows, trend } from "../state/period";
+import {
+  daysAgo,
+  groupUsageRows,
+  localDay,
+  previousRows,
+  threadActivity,
+  trend,
+  usageDay,
+} from "../state/period";
 import { costLine, costOfRows, formatBestCost } from "../state/pricing";
 import { useApp } from "../state/store";
 import { formatTokens } from "../state/thread";
@@ -72,8 +80,7 @@ export function DashboardFigures({
   const figures = useMemo(() => {
     const days = lastDays(RECENT_DAYS);
     const all = rows ?? [];
-    const byDay = new Map<string, UsageRow[]>();
-    for (const row of all) if (row.day) byDay.set(row.day, [...(byDay.get(row.day) ?? []), row]);
+    const byDay = groupUsageRows(all, usageDay);
     const week = periodTotals(all, daysAgo(new Date(), 6));
     const weekBefore = periodTotals(all, daysAgo(new Date(), 13), daysAgo(new Date(), 7));
     const recent = periodTotals(all, days[0] ?? "");
@@ -82,19 +89,17 @@ export function DashboardFigures({
       daysAgo(new Date(), 2 * RECENT_DAYS - 1),
       daysAgo(new Date(), RECENT_DAYS),
     );
-    const weekFrom = Date.now() - 7 * DAY_MS;
-    const dayOf = (at?: number) => (at ? localDay(at) : "");
+    const daily = days.map((day) => periodTotals(byDay.get(day) ?? [], day, day));
     return {
       days,
       week,
       weekBefore,
       recent,
       recentBefore,
-      threads: sessions.filter((session) => (session.updatedAt ?? 0) >= weekFrom).length,
-      turns: days.map((day) => periodTotals(byDay.get(day) ?? [], day, day).turns),
-      tokens: days.map((day) => periodTotals(byDay.get(day) ?? [], day, day).tokens),
+      ...threadActivity(sessions, days),
+      turns: daily.map((point) => point.turns),
+      tokens: daily.map((point) => point.tokens),
       cost: days.map((day) => costOfRows(byDay.get(day) ?? []).usd),
-      active: days.map((day) => sessions.filter((session) => dayOf(session.updatedAt) === day).length),
     };
   }, [rows, sessions]);
   const spend = useMemo(
@@ -305,11 +310,7 @@ export function ModelsCard({ month, onExpand }: { month?: UsageRow[]; onExpand?:
   const fit = useShownRows(SHARE_ROW) * columns;
   const shares = useMemo(() => sharesBy(month ?? [], "model"), [month]);
   const costs = useMemo(() => {
-    const byModel = new Map<string, UsageRow[]>();
-    for (const row of month ?? []) {
-      const key = modelGroup(row);
-      byModel.set(key, [...(byModel.get(key) ?? []), row]);
-    }
+    const byModel = groupUsageRows(month ?? [], modelGroup);
     return new Map([...byModel].map(([key, rows]) => [key, costOfRows(rows)]));
   }, [month]);
   const shown = shares.slice(0, fit);

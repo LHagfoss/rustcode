@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useApp } from "../state/store";
 import type { ThreadState } from "../state/thread";
 import { renameThread } from "../state/threadActions";
+import { sessionById } from "../state/threadStatus";
 import { ChevronDown } from "./icons";
 import { cx, MenuContent, titleFieldClass } from "./primitives";
 import { ThreadMenuItems } from "./ThreadMenuItems";
@@ -13,7 +14,7 @@ import { ThreadMenuItems } from "./ThreadMenuItems";
  * Rename edits the title in place, once the menu has closed and given focus back.
  */
 export function ThreadTitle({ thread, title }: { thread?: ThreadState; title: string }) {
-  const session = useApp((s) => (thread ? s.sessions.find((x) => x.id === thread.id) : undefined));
+  const session = useApp((s) => (thread ? sessionById(s, thread.id) : undefined));
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState("");
   if (!session)

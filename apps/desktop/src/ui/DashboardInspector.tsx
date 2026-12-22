@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { UsageRow } from "../acp/rustcode";
 import { isImeEvent } from "../lib/ime";
 import { count } from "../lib/plural";
-import { daysAgo, localDay, previousRows, trend } from "../state/period";
+import { daysAgo, groupUsageRows, localDay, previousRows, trend, usageDay } from "../state/period";
 import { costOfRows, formatBestCost } from "../state/pricing";
 import { useApp } from "../state/store";
 import { formatTokens } from "../state/thread";
@@ -208,11 +208,7 @@ function SpendInspector({
 }) {
   const days = useMemo(() => Array.from({ length: 30 }, (_, i) => daysAgo(new Date(), 29 - i)), []);
   const byDay = useMemo(() => {
-    const map = new Map<string, UsageRow[]>();
-    for (const row of rows) {
-      if (!row.day) continue;
-      map.set(row.day, [...(map.get(row.day) ?? []), row]);
-    }
+    const map = groupUsageRows(rows, usageDay);
     return days.map((day) => {
       const list = map.get(day) ?? [];
       const cost = costOfRows(list);
@@ -225,11 +221,7 @@ function SpendInspector({
   const prevCost = useMemo(() => costOfRows(previousRows(twoMonths, month)), [twoMonths, month]);
   const peak = Math.max(0.01, ...byDay.map((d) => d.usd));
   const modelCosts = useMemo(() => {
-    const map = new Map<string, UsageRow[]>();
-    for (const row of month) {
-      const key = modelGroup(row);
-      map.set(key, [...(map.get(key) ?? []), row]);
-    }
+    const map = groupUsageRows(month, modelGroup);
     return [...map.entries()]
       .map(([name, list]) => ({
         name,
@@ -340,11 +332,7 @@ function SpendInspector({
 function ModelsInspector({ month }: { month: UsageRow[] }) {
   const shares = useMemo(() => sharesBy(month, "model"), [month]);
   const costs = useMemo(() => {
-    const byModel = new Map<string, UsageRow[]>();
-    for (const row of month) {
-      const key = modelGroup(row);
-      byModel.set(key, [...(byModel.get(key) ?? []), row]);
-    }
+    const byModel = groupUsageRows(month, modelGroup);
     return new Map([...byModel].map(([key, list]) => [key, costOfRows(list)]));
   }, [month]);
 
@@ -393,11 +381,7 @@ function HarnessesInspector({ month }: { month: UsageRow[] }) {
   );
   const shares = useMemo(() => sharesBy(month, "harness"), [month]);
   const costs = useMemo(() => {
-    const byHarness = new Map<string, UsageRow[]>();
-    for (const row of month) {
-      const key = row.harness || "rustcode";
-      byHarness.set(key, [...(byHarness.get(key) ?? []), row]);
-    }
+    const byHarness = groupUsageRows(month, (row) => row.harness || "rustcode");
     return new Map([...byHarness].map(([key, list]) => [key, costOfRows(list)]));
   }, [month]);
 
