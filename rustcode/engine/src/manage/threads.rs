@@ -69,7 +69,7 @@ pub fn remove_worktree(path: &Path, force: bool) -> Result<Value, String> {
 /// worktree folders are gone. Existing worktrees and unrelated files are never
 /// touched.
 pub fn prune_worktrees(repo: &Path) -> Result<String, String> {
-    let output = std::process::Command::new("git")
+    let output = crate::platform::command("git")
         .arg("-C")
         .arg(repo)
         .args(["worktree", "prune", "--verbose"])
@@ -92,4 +92,16 @@ pub fn prune_worktrees(repo: &Path) -> Result<String, String> {
         lines.push(format!("Removing orphan worktree record: {name}"));
     }
     Ok(lines.join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prune_worktrees_surfaces_git_errors_from_non_repo() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let error = prune_worktrees(dir.path()).unwrap_err();
+        assert!(!error.is_empty());
+    }
 }

@@ -355,7 +355,7 @@ async fn run(program: &Path, args: &[&str], limit: Duration) -> Result<Vec<u8>, 
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| program.display().to_string());
-    let mut command = tokio::process::Command::new(program);
+    let mut command = crate::platform::tokio_command(program);
     command
         .args(args)
         .env("PATH", crate::platform::augmented_path())

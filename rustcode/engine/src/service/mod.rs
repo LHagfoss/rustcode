@@ -285,7 +285,7 @@ pub(crate) fn home_dir() -> Result<PathBuf> {
 
 /// Run a service manager's command line tool.
 pub(crate) fn run_tool(program: &str, args: &[&str]) -> Result<std::process::Output> {
-    std::process::Command::new(program)
+    crate::platform::command(program)
         .args(args)
         .stdin(std::process::Stdio::null())
         .output()
@@ -467,5 +467,26 @@ mod tests {
             let mode = std::fs::metadata(&path).expect("meta").permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+    }
+
+    #[test]
+    fn run_tool_captures_output_and_surfaces_failures() {
+        #[cfg(unix)]
+        let output = run_tool("sh", &["-c", "printf ok; printf boom >&2; exit 7"]).expect("run");
+        #[cfg(windows)]
+        let output = run_tool(
+            &windows_system_tool("cmd.exe"),
+            &["/C", "echo ok& echo boom 1>&2& exit /b 7"],
+        )
+        .expect("run");
+
+        assert!(!output.status.success());
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "ok");
+        assert_eq!(failure(&output), "boom");
+
+        let missing = run_tool("rustcode-nonexistent-service-tool-xyz", &[])
+            .unwrap_err()
+            .to_string();
+        assert!(missing.contains("rustcode-nonexistent-service-tool-xyz"));
     }
 }
