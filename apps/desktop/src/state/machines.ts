@@ -122,6 +122,7 @@ import type {
   ServerService,
 } from "./machineTypes";
 import { configureQueuedPromptReceipts } from "./queuedPromptReceipt";
+import { engineBusy } from "./runState";
 import { reconcileRunState } from "./runStatePoll";
 import {
   askConfirm,
@@ -129,6 +130,7 @@ import {
   errorText,
   flushMachineOutbox,
   hasCompleteThreadList,
+  isKeptUnlisted,
   isTombstoned,
   keptUnlisted,
   machineInitializeParams,
@@ -846,8 +848,17 @@ async function readThreads(id: string, connection: AcpConnection): Promise<void>
       !connection.isClosed &&
       threadListReads.get(id) === read &&
       linkConnection(links.get(id)) === connection;
-    const sessions = await readSessionPages(connection, 10_000, isCurrent);
+    let sessions = await readSessionPages(connection, 10_000, isCurrent);
     if (!sessions || !isCurrent()) return;
+    const previous = useMachines.getState().sessions[id] ?? [];
+    const busy = previous.filter((row) => engineBusy(row.execution ?? row.status));
+    if (busy.length) {
+      const received = new Set(sessions.map((row) => row.id));
+      if (busy.some((row) => !received.has(row.id) && !isKeptUnlisted(threadKey(id, row.id)))) {
+        sessions = await readSessionPages(connection, 10_000, isCurrent);
+        if (!sessions || !isCurrent()) return;
+      }
+    }
     noteThreadList(id, true);
     // Rows the app keeps that this read does not name yet stay: a snapshot from before a thread
     // was announced is not news that it is gone. The ones it names now need no keeping.
