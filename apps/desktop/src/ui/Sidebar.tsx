@@ -1225,7 +1225,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       }}
       className={cx(
         "relative flex shrink-0 flex-col",
-        !hidden && "z-1",
+        !sidebarMotion.edgePeek && "z-1",
         !resizing && "rc-sidebar-slot",
         sidebarMotion.clipSlot && "items-end overflow-clip",
         sidebarMotion.edgePeek && "rc-edge-peek rc-edge-peek-left",
