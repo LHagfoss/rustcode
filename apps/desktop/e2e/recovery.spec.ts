@@ -48,6 +48,9 @@ test("the server cannot be restarted from the palette while a turn runs", async 
   await page.getByLabel("Search threads and actions").fill("Restart server");
   const palette = page.getByRole("dialog");
   await expect(palette.getByText("A turn is running")).toBeVisible();
+  const restart = palette.getByRole("option", { name: /Restart server/ });
+  await expect(restart).toHaveAttribute("aria-disabled", "true");
+  await expect(restart).toHaveAttribute("aria-selected", "true");
   await page.getByLabel("Search threads and actions").press("Enter");
   await expect(page.getByText("Restarting the server…")).toHaveCount(0);
   await expect(page.locator("main").getByRole("region", { name: "Approval needed" })).toContainText(APPROVAL);

@@ -295,7 +295,15 @@ test("F6 skips folder controls and row navigation survives rename", async ({ pag
 test("Tab scopes just one palette search", async ({ page }) => {
   await page.getByLabel("Search threads", { exact: true }).click();
   const input = page.getByLabel("Search threads and actions");
-  await input.press("Tab");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  for (const checked of [true, false, true]) {
+    await input.press("Tab");
+    await palette.getByRole("button", { name: "Filter threads" }).click();
+    const item = page.getByRole("menuitemcheckbox", { name: "Only rustcode" });
+    await expect(item).toHaveAttribute("aria-checked", String(checked));
+    await item.press("Escape");
+    await expect(item).toHaveCount(0);
+  }
   await input.fill("pricing");
   await page.getByRole("button", { name: "Search all projects" }).click();
   await expect(page.getByRole("option", { name: /pricing/ })).toBeVisible();

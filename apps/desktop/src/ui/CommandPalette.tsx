@@ -16,7 +16,7 @@ import { Tooltip } from "./primitives";
 
 import { Command } from "cmdk";
 import { Dialog } from "radix-ui";
-import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { modelName, projectName } from "../acp/types";
 import { dismissAllTips } from "../lib/hover";
 import { openNewWindow } from "../lib/native";
@@ -691,7 +691,8 @@ export function CommandPalette({
     themeActive,
   ]);
 
-  const first = results.find((r) => r.kind !== "action" || !r.action.disabled);
+  const navigated = useRef(false);
+  const first = results[0];
   const firstValue = first ? resultKey(first) : "";
   useEffect(() => {
     setActiveValue((current) => (results.some((r) => resultKey(r) === current) ? current : firstValue));
@@ -699,8 +700,14 @@ export function CommandPalette({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset active highlight when query, sort, scope or page changes
   useEffect(() => {
+    navigated.current = false;
     setActiveValue(firstValue);
   }, [q, sort, scope, page, firstValue]);
+
+  useLayoutEffect(() => {
+    if (!navigated.current && first?.kind === "action" && first.action.disabled && activeValue !== firstValue)
+      setActiveValue(firstValue);
+  }, [activeValue, first, firstValue]);
 
   const grouped = useMemo(() => {
     const sections: { heading: string; items: Result[] }[] = [];
@@ -810,6 +817,16 @@ export function CommandPalette({
             loop
             value={activeValue}
             onValueChange={setActiveValue}
+            onPointerMoveCapture={(e) => {
+              if ((e.target as Element).closest("[cmdk-item]")) navigated.current = true;
+            }}
+            onKeyDownCapture={(e) => {
+              if (
+                ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) ||
+                (e.ctrlKey && ["n", "p", "j", "k"].includes(e.key))
+              )
+                navigated.current = true;
+            }}
             className="flex min-h-0 flex-col"
           >
             <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
@@ -1041,6 +1058,7 @@ export function CommandPalette({
                             </>
                           )}
                           {selected &&
+                            !disabled &&
                             ((r.kind === "thread" && !r.open) ||
                               (r.kind === "action" && !r.action.submenu && !r.action.keys)) && (
                               <CornerDownLeft size={12} className="relative z-10 shrink-0 text-fg-faint" />

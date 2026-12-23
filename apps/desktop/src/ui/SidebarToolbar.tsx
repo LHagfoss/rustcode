@@ -81,7 +81,7 @@ export function SortMenu() {
 /** Filtering and the existing list presentation preferences. */
 export function FilterMenu({ filtering, onScopeChange }: { filtering: boolean; onScopeChange?: () => void }) {
   const projectCwd = useApp((s) => s.projectCwd);
-  const [onlyProject, setOnlyProject] = usePref(PREF.onlyProject, false);
+  const [, setOnlyProject] = usePref(PREF.onlyProject, false);
   const [working, setWorking] = usePref(PREF.workingSection, true);
   const [density, setDensity] = useSidebarDensity();
   const [, setToolbar] = usePref(PREF.toolbar, true);
@@ -103,7 +103,7 @@ export function FilterMenu({ filtering, onScopeChange }: { filtering: boolean; o
         <DropdownMenu.Label className={menuLabel}>Show</DropdownMenu.Label>
         <DropdownMenu.CheckboxItem
           className={menuItem}
-          checked={onlyProject}
+          checked={filtering}
           disabled={!projectCwd}
           onCheckedChange={(on) => {
             setOnlyProject(on === true);
@@ -114,7 +114,7 @@ export function FilterMenu({ filtering, onScopeChange }: { filtering: boolean; o
           <span className="min-w-0 truncate">
             {projectCwd ? `Only ${projectName(projectCwd)}` : "Only this project"}
           </span>
-          {check(onlyProject)}
+          {check(filtering)}
         </DropdownMenu.CheckboxItem>
         <DropdownMenu.Item
           className={menuItem}
