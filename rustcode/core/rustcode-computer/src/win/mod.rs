@@ -199,7 +199,7 @@ fn background_drag(request: &drag::DragRequest) -> Result<Value, String> {
     if from_window != to_window {
         return Err("Dragging across windows requires foreground: true".into());
     }
-    let check_bounds = || {
+    let check_bounds = || -> Result<(), String> {
         ensure_live(from_window, request.pid)?;
         let bounds = listing::frame(from_window)
             .or_else(|| listing::outer(from_window))
