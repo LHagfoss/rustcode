@@ -207,6 +207,7 @@ export const ActivityList = memo(function ActivityList({
  */
 export function WorkingRow({
   steps,
+  failed,
   expanded,
   onToggle,
   startedAt,
@@ -220,6 +221,7 @@ export function WorkingRow({
   awaitingAnswer,
 }: {
   steps?: number;
+  failed?: number;
   expanded?: boolean;
   onToggle?: () => void;
   startedAt?: number;
@@ -294,6 +296,13 @@ export function WorkingRow({
       </span>
       {time && done && <span className="sr-only">{stopped ? " after " : " for "}</span>}
       {time && <span className="shrink-0 font-normal text-fg-faint text-sub tabular">{time}</span>}
+      {!!steps && !done && (
+        <span className="shrink-0 text-sub font-normal tabular">
+          {time && "· "}
+          {steps} {steps === 1 ? "step" : "steps"}
+        </span>
+      )}
+      {!!failed && <span className="shrink-0 text-sub font-normal text-danger">{failed} failed</span>}
       {summary && <span className="min-w-0 truncate text-callout font-normal">{summary}</span>}
       {timestamp && <span className="shrink-0 text-sub font-normal tabular">· {timestamp}</span>}
       {!!steps && <RowChevron end open={!!expanded} />}

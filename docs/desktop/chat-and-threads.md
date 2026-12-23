@@ -339,9 +339,13 @@ Part of [docs/desktop.md](../desktop.md).
 - **Turn folding.** A finished turn's work (thoughts, tool calls,
   subagents, the replies between steps) folds into one row above its final
   answer. Select “Worked” or “Stopped by you” to review the steps.
-  The live “Working…” timer follows the latest steer or answered question.
-  In Compact mode, earlier calls stay above the exchange and later calls
-  follow the answer. Expand a database command to see its SQL and output. A completed
+  In Compact mode, one “Working…” row below the opening message shows
+  elapsed time, step count and any failed steps. The latest update, questions,
+  answers and approvals stay visible. Open the row to inspect earlier work
+  in order, or search the thread to reveal matching steps. If the assistant
+  repeats a question and its options verbatim, only the question card or
+  answered exchange appears. Expand a database command to see its SQL and
+  output. A completed
   compaction and its immediate continuation share one divider.
   Replayed threads fold the same way (`src/state/fold.ts`, tests in
   `fold.test.ts`; recipe in [design.md](../design.md)).

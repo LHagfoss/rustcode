@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useState } from "react";
 import type { PermissionRequest } from "../acp/types";
 import { proposedPlan } from "../lib/approval";
+import { answerOptions } from "../lib/questionAnswer";
 import { setThreadStatus } from "../state/store";
 import { subagentOf, type ThreadState } from "../state/thread";
 import { orchestrationTool, runIdOf } from "../state/toolNames";
@@ -42,12 +43,50 @@ export function insertThreadStatus(rows: Row[]) {
   rows.push({ key: "settled", settled: true });
 }
 
+function hideQuestionEchoes(rows: Row[], pending?: PermissionRequest) {
+  let assistant = -1;
+  let write = 0;
+  function match(text: string, options: string[] = []) {
+    const item = rows[assistant]?.item;
+    if (item?.kind !== "assistant") return;
+    const message = item.text.trim();
+    const prompt = text.trim();
+    if (!prompt || !message.startsWith(prompt)) return;
+    if (message !== prompt) {
+      const choices = options.map((name) => `- ${name}`).join("\n");
+      if (!choices || (message !== `${prompt}\n${choices}` && message !== `${prompt}\n\n${choices}`)) return;
+    }
+    rows.copyWithin(assistant, assistant + 1, write);
+    write--;
+  }
+  for (const row of rows) {
+    const item = row.item;
+    if (item?.kind === "question") match(item.text, item.options);
+    if (item?.kind === "assistant") assistant = write;
+    if (
+      item?.kind === "user" ||
+      item?.kind === "question" ||
+      (item?.kind === "notice" && item.turnStart === "woken")
+    )
+      assistant = -1;
+    if (rows[write] !== row) rows[write] = row;
+    write++;
+  }
+  if (pending?.question)
+    match(
+      pending.question.text || pending.title,
+      answerOptions(pending).map((option) => option.name),
+    );
+  rows.length = write;
+}
+
 export function insertRequests(
   rows: Row[],
   thread: Pick<ThreadState, "permissions" | "followUpQuestion">,
   dockQuestion = false,
 ) {
   const first = thread.permissions[0] ?? thread.followUpQuestion;
+  hideQuestionEchoes(rows, first);
   const requests = thread.permissions.length ? thread.permissions : first ? [first] : [];
   let waiting = 0;
   for (const request of requests) {

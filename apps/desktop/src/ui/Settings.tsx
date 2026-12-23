@@ -302,7 +302,7 @@ const pageLabel = (id: SettingsSection) => PAGES.find((p) => p.id === id)?.label
 
 const ACTIVITY_DETAIL_HINT: Record<ActivityDetail, string> = {
   detailed: "Every step stays in view with its command, output and changes.",
-  compact: "Finished turns fold into one line you can open.",
+  compact: "Open Working or Worked to see the steps behind a reply.",
   hidden: "Only replies show. Approvals and errors always show.",
 };
 

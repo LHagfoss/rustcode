@@ -449,7 +449,11 @@ function groupable(row: FoldRow, live = false): row is GroupRow {
 
 export type LiveActivity = Extract<TranscriptItem, { kind: "thought" | "tool" | "assistant" | "notice" }>;
 
-function isActivity(item: TranscriptItem, beforeAction: boolean, approval: boolean): item is LiveActivity {
+export function isActivity(
+  item: TranscriptItem,
+  beforeAction: boolean,
+  approval: boolean,
+): item is LiveActivity {
   if (item.kind === "assistant") return beforeAction;
   if (item.kind === "thought") return true;
   return (

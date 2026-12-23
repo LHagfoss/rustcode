@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { Tooltip } from "radix-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PermissionRequest } from "../acp/types";
+import { questionItem } from "../state/thread";
 import { ApprovalNotice, ApprovalRow, ChildRequestCard } from "./AttentionCards";
 
+import { compactTurn } from "./liveTurn";
 import type { Row } from "./Transcript";
 import { insertRequests, insertThreadStatus, TranscriptRequest } from "./transcriptRequests";
 
@@ -87,6 +89,68 @@ describe("inline chat events", () => {
     insertRequests(active, { permissions: [request] }, true);
     expect(active).toEqual([]);
   });
+  test("an exact question and its options appear once while pending and after an answer", () => {
+    const request = {
+      ...install,
+      asyncFollowUp: true,
+      question: { header: "", text: "Continue?", multiple: false, descriptions: [] },
+    };
+    const echo: Row = {
+      key: "echo",
+      item: { kind: "assistant", id: "echo", text: "Continue?\n- Allow once" },
+    };
+    const command: Row = {
+      key: "command",
+      item: { kind: "tool", id: "c", title: "cat", status: "completed", diffs: [] },
+    };
+    const answered: Row = { key: "question", item: questionItem(request, "Yes") };
+    const active = [echo, command];
+    insertRequests(active, { permissions: [request] }, true);
+    expect(active).toEqual([command]);
+    const history = [echo, command, answered];
+    insertRequests(history, { permissions: [] });
+    expect(history).toEqual([command, answered]);
+    const end: Row = { key: "end", item: { kind: "turnEnd", id: "end", outcome: "completed" } };
+    const spaced: Row = {
+      key: "spaced",
+      item: { kind: "assistant", id: "spaced", text: "Continue?\n\n- Allow once" },
+    };
+    const pending = [spaced, end];
+    const followUpQuestion = { ...request, title: "Continue?", question: { ...request.question, text: "" } };
+    insertRequests(pending, { permissions: [], followUpQuestion }, true);
+    expect(pending).toEqual([end]);
+    const resolved = [echo, end, answered];
+    insertRequests(resolved, { permissions: [] });
+    expect(resolved).toEqual([end, answered]);
+    const distinct: Row[] = [
+      echo,
+      { key: "u", item: { kind: "user", id: "u", text: "Next" } },
+      answered,
+      { key: "other", item: { kind: "assistant", id: "other", text: "Continue?\n- Something else" } },
+      answered,
+    ];
+    insertRequests(distinct, { permissions: [] });
+    expect(distinct.map((row) => row.key)).toEqual(["echo", "u", "question", "other", "question"]);
+  });
+
+  test("a later live step stays below a command waiting for approval", () => {
+    const command: Row = {
+      key: "command",
+      item: { kind: "tool", id: install.toolCallId, title: "bash", status: "in_progress", diffs: [] },
+    };
+    const next: Row = {
+      key: "next",
+      item: { kind: "tool", id: "next", title: "cat", status: "completed", diffs: [] },
+    };
+    for (const expanded of [true, false]) {
+      const rows = [command, next];
+      insertRequests(rows, { permissions: [install] });
+      expect(compactTurn(rows, 0, expanded)).toEqual({ count: 1, failed: 0 });
+      expect(rows.slice(0, 2).map((row) => row.key)).toEqual(["command", "request-1"]);
+      expect(rows[2]?.activity?.map((item) => item.id)).toEqual(expanded ? ["next"] : undefined);
+    }
+  });
+
   test("a batch has one actionable request and shortcuts only when it is on screen", () => {
     const rows: Row[] = [
       {

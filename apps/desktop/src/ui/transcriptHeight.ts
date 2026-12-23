@@ -39,7 +39,8 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
   if (row.queueWake || row.queueNotice || isWakeRow(row) || (row.item?.kind === "user" && row.item.continued))
     return 28;
   if (row.statusGroup) return 28;
-  if (row.working) return 28 + (row.working.expanded && row.working.steps.length ? 96 : 0);
+  if (row.working) return 28;
+  if (row.activity) return Math.min(128, row.activity.length * 32);
   const item = row.item;
   if (!item) return 24;
   if (htmlRenderOf(item) !== undefined) return 320;
@@ -83,7 +84,7 @@ const TURN_GAP = 28;
 /** A step of the work: one line of the turn's process, not its answer. */
 export function flowRow(row: Row | undefined): boolean {
   if (!row) return false;
-  if (row.group || row.agents || row.threads) return true;
+  if (row.activity || row.group || row.agents || row.threads) return true;
   if (row.item && htmlRenderOf(row.item) !== undefined) return false;
   return row.item?.kind === "tool" || row.item?.kind === "thought";
 }
