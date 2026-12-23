@@ -210,7 +210,15 @@ pub fn windows() -> Result<Vec<Window>, String> {
     if ids.is_empty() {
         ids = display.longs(display.root, atoms._NET_CLIENT_LIST, AtomEnum::WINDOW);
     }
-    if ids.is_empty() {
+    if ids.is_empty() && super::agent::private() {
+        ids = display
+            .conn
+            .query_tree(display.root)
+            .map_err(x_error)?
+            .reply()
+            .map_err(x_error)?
+            .children;
+    } else if ids.is_empty() {
         return Err(
             "The window manager lists no windows (EWMH _NET_CLIENT_LIST); desktop control needs one that does"
                 .into(),
@@ -330,6 +338,27 @@ pub fn screenshot(window: XWindow, max_side: u32) -> Result<Shot, String> {
             image::Rgba([high, mid, low, 255])
         }
     });
+    let mut image = image;
+    if super::agent::private()
+        && let Some((x, y)) = super::input::pointer(display)
+        && super::holds(bounds, (i32::from(x), i32::from(y)))
+    {
+        static ARROW: OnceLock<(image::RgbaImage, i64, i64)> = OnceLock::new();
+        let (arrow, tip_x, tip_y) = ARROW.get_or_init(|| {
+            let bitmap = crate::cursor_image::draw_bitmap(21., 1.);
+            (
+                image::RgbaImage::from_raw(bitmap.width, bitmap.height, bitmap.rgba).unwrap(),
+                bitmap.tip.0.round() as i64,
+                bitmap.tip.1.round() as i64,
+            )
+        });
+        image::imageops::overlay(
+            &mut image,
+            arrow,
+            i64::from(x) - i64::from(bounds.x) - tip_x,
+            i64::from(y) - i64::from(bounds.y) - tip_y,
+        );
+    }
     finish_shot(image, bounds, max_side)
 }
 

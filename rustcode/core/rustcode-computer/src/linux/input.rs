@@ -189,6 +189,33 @@ fn active(display: &Display) -> Option<u32> {
 /// has (or give it the input focus directly when it does not answer).
 pub fn bring_to_front(window: u32) -> Result<(), String> {
     let display = display()?;
+    if super::agent::private() {
+        use x11rb::protocol::xproto::{ConfigureWindowAux, StackMode};
+        display
+            .conn
+            .configure_window(
+                window,
+                &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE),
+            )
+            .map_err(x_error)?
+            .check()
+            .map_err(x_error)?;
+        display
+            .conn
+            .set_input_focus(InputFocus::PARENT, window, CURRENT_TIME)
+            .map_err(x_error)?
+            .check()
+            .map_err(x_error)?;
+        let focus = display
+            .conn
+            .get_input_focus()
+            .map_err(x_error)?
+            .reply()
+            .map_err(x_error)?;
+        return (focus.focus == window)
+            .then_some(())
+            .ok_or_else(|| "The private desktop could not focus that window".into());
+    }
     if active(display) == Some(window) {
         return Ok(());
     }
@@ -226,7 +253,7 @@ pub fn bring_to_front(window: u32) -> Result<(), String> {
     Ok(())
 }
 
-fn pointer(display: &Display) -> Option<(i16, i16)> {
+pub(super) fn pointer(display: &Display) -> Option<(i16, i16)> {
     let reply = display
         .conn
         .query_pointer(display.root)
@@ -241,7 +268,9 @@ fn at_point(
     act: impl FnOnce(&Display, i16, i16) -> Result<(), String>,
 ) -> Result<(), String> {
     let display = display()?;
-    let before = pointer(display);
+    let before = (!super::agent::private())
+        .then(|| pointer(display))
+        .flatten();
     let (x, y) = (point.0 as i16, point.1 as i16);
     fake(display, MOTION_NOTIFY_EVENT, 0, x, y)?;
     sync(display)?;
@@ -433,7 +462,9 @@ impl DragMouse {
                 .collect::<Result<_, _>>()?,
             escape: code(cancel.key)?,
             held: false,
-            before: pointer(display),
+            before: (!super::agent::private())
+                .then(|| pointer(display))
+                .flatten(),
         })
     }
 

@@ -209,7 +209,20 @@ What the first slice built, and where it departs from the plan above:
   dispatch over IPC (in the Lua syntax, then the older one). The keyboard brings a US keymap
   with any other characters on spare keys (`hyprland_keys.rs`). The pointer goes back after
   the whole action, because focus that follows the mouse would send later keys elsewhere.
-  Compiled and unit tested in CI only; #5047 tracks the test on a real desktop.
+  This path still shares the user's seat. The private desktop supersedes it.
+- **Hyprland private input (2026-12-23).** Keep host reads and AT-SPI actions.
+  Refuse raw input on the host even with foreground approval. Use the
+  [per-session display approach in OpenComputerUse](https://github.com/IAmJSD/OpenComputerUse)
+  and [Xvfb as in Cloudroom](https://github.com/davidondrej/cloudroom/blob/main/core/src/computer_use/mod.rs).
+  An approved open starts a per-thread Xvfb server with a private cookie,
+  home and session bus. Select a high display number, skip locks and both
+  Xwayland socket names, and confirm the server owns its lock before use.
+  Automatic allocation can replace a live Hyprland Xwayland socket.
+  Route by the PIDs reported on that thread's display and separate the
+  grants from host apps. Reuse XTEST and render the actual private pointer
+  in captures. This works for fresh X11 apps with the user's Unix permissions.
+  Existing native Wayland windows retain ref actions only. See
+  [the Hyprland test matrix](https://github.com/LHagfoss/rustcode/issues/5047).
 - **GNOME and KDE Wayland (experimental, #4629).** Reuse the AT-SPI2
   registry and identify top-level objects by bus and path. Require approval
   for every read. A short-lived isolated system Python helper uses Gio for
@@ -219,8 +232,8 @@ What the first slice built, and where it departs from the plan above:
   explicit single-window selection each time, refuse monitor streams and
   omit unverified identifiers. This supersedes the restore-token plan above.
   Live testing on both desktops remains pending.
-- **Not yet:** input on GNOME and KDE, other Wayland compositors and the agent
-  cursor on Linux.
+- **Not yet:** input on GNOME and KDE, other Wayland compositors and a separate
+  pointer on existing Linux windows.
 
 ## Consequences
 
