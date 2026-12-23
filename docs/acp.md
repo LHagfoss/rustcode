@@ -117,6 +117,9 @@ ID, so clients track them separately when several batches remain open.
 The engine retains these questions and answers in the thread's storage and
 replays their current state on load. A completed batch uses its delivery ID as
 a queued-prompt receipt so clients cannot each start a separate follow-up.
+If two clients race to send a saved answer, the losing prompt receives
+`error.data` with `code: "follow_up_already_claimed"` and the matching
+`deliveryId`. It removes its own pending copy and follows the winning turn.
 If the engine exits while a question is active, reopening the thread recovers
 the unanswered portion as a follow-up; an ownership lock prevents a load from
 recovering a question whose original turn is still alive. If a steer or queued
@@ -365,6 +368,11 @@ Each connection keeps its own position; the engine holds none for them. A
 prompt shown to the session's other clients is logged too, but not sent to the
 connection that sent it, so that connection's cursors skip it; if it drops
 before the next update it gets its own prompt again on resume.
+
+When an external harness accepts `_rustcode/steer`, the other attached clients
+receive a `user_message_chunk` with `_meta.rustcode.steered: true`. It appears
+inside the current turn and in its live replay. The sending connection already
+shows the message. A rejected steer stays with the sender for queuing.
 
 ## Queued prompt delivery
 

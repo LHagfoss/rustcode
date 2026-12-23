@@ -54,6 +54,7 @@ class RecordingTransport extends MockTransport {
   readonly batchId = `question-test-${++batchCounter}`;
   receiptMode: "ready" | "claimed" | "manual" = "ready";
   onReceipt?: () => void;
+  promptError?: JsonObject;
   onResponse?: (message: JsonObject) => void;
   private readonly onPrompt?: (id: string) => void;
   private emit?: (event: TransportEvent) => void;
@@ -326,7 +327,11 @@ class RecordingTransport extends MockTransport {
       queueMicrotask(() =>
         this.emit?.({
           type: "line",
-          line: JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { stopReason: "end_turn" } }),
+          line: JSON.stringify({
+            jsonrpc: "2.0",
+            id: message.id,
+            ...(this.promptError ? { error: this.promptError } : { result: { stopReason: "end_turn" } }),
+          }),
         }),
       );
       return;
@@ -357,6 +362,23 @@ async function readyThread(transport: RecordingTransport): Promise<string> {
   await stateReached(() => useApp.getState().threads[id]?.load.phase === "loaded");
   return id;
 }
+
+test("repeated submissions of a live question send and display only the first answer", async () => {
+  const transport = new RecordingTransport();
+  const id = await readyThread(transport);
+  transport.lateQuestion(id);
+  await stateReached(() => useApp.getState().threads[id]?.permissions[0]?.rpcId === 501);
+  const question = useApp.getState().threads[id]!.permissions[0]!;
+  const choice = { options: [], text: "Use SQLite", attachments: [] };
+  expect(answerQuestion(question, choice)).toBe(true);
+  const repeated = answerQuestion(question, choice);
+  answerPermission(question, null);
+  expect(transport.sent.filter((message) => message.id === 501 && "result" in message)).toHaveLength(1);
+  expect(useApp.getState().threads[id]?.items.filter((item) => item.kind === "question")).toMatchObject([
+    { answer: "Use SQLite" },
+  ]);
+  expect(repeated).toBe(false);
+});
 
 test("a blocking request comes before a background question without losing it", async () => {
   const transport = new RecordingTransport(() => {});
@@ -610,6 +632,34 @@ test("a batch already answered on another client is delivered once after complet
   const blocks = (prompts[1]!.params as JsonObject).prompt as { text?: string }[];
   expect(blocks[0]?.text).toBe("Database? [database]: SQLite\nTests? [tests]: Yes");
   expect(useApp.getState().threads[id]?.followUpQuestion).toBeUndefined();
+});
+
+test("a competing follow-up claim keeps the other window's turn and one answer", async () => {
+  const transport = new RecordingTransport((sessionId) => {
+    transport.resolveBatch(sessionId, 2, "claimed");
+    updateThread(sessionId, (t) => ({
+      ...t,
+      enginePhase: { startedAt: 42 },
+      items: [...t.items, { id: "peer", kind: "user", text: "SQLite" }],
+    }));
+  });
+  const id = await readyThread(transport);
+  transport.promptError = {
+    code: -32602,
+    message: "Invalid params",
+    data: { code: "follow_up_already_claimed", deliveryId: transport.batchId },
+  };
+  const dispatch = { id: transport.batchId, text: "SQLite", followUpDelivery: true, dispatchPending: true };
+  const outcome = await runPrompt(id, dispatch.text, undefined, { queueDelivery: dispatch, queued: true });
+  const thread = useApp.getState().threads[id]!;
+  expect(outcome).toBe("skipped");
+  expect(thread.turn).toMatchObject({ kind: "rejoined", startedAt: 42 });
+  expect(thread.items.filter((item) => item.kind === "user" && item.text === "SQLite")).toEqual([
+    { id: "peer", kind: "user", text: "SQLite" },
+  ]);
+  expect(thread.queueDispatch).toBeUndefined();
+  expect(thread.queue).toEqual([]);
+  expect(thread.error).toBeUndefined();
 });
 
 test("another client's claimed follow-up clears its duplicate and releases the queue", async () => {
@@ -892,6 +942,9 @@ test("completing a turn cancels pending question RPCs, clears Working, and keeps
     attachments: [],
   });
   expect(answered).toBe(true);
+  expect(answerQuestion(thread!.followUpQuestion!, { options: [], text: "Again", attachments: [] })).toBe(
+    false,
+  );
   expect(useApp.getState().threads[id]?.followUpQuestion).toBeUndefined();
 
   await until(() => transport.sent.filter((m) => m.method === Method.sessionPrompt).length > promptsBefore);
@@ -1017,11 +1070,14 @@ test("a fresh load resumes the first unanswered question and ignores older snaps
   await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 8);
   expect(useApp.getState().threads[id]?.followUpQuestion?.question?.text).toBe("Tests?");
   expect(useApp.getState().threads[id]?.followUpBatch?.[0]?.answer?.text).toBe("SQLite");
+  const pending = useApp.getState().threads[id]!.followUpQuestion!;
 
   transport.batch(id, [null, null], 7);
   transport.resolveBatch(id, 9);
   await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 9);
   expect(useApp.getState().threads[id]?.followUpQuestion).toBeUndefined();
+  expect(answerQuestion(pending, { options: [pending.options[0]!], text: "", attachments: [] })).toBe(false);
+  expect(transport.sent.some((message) => message.method === Method.followUpAnswer)).toBe(false);
   transport.batch(id, [null, null], 8);
   transport.resolveBatch(id, 10);
   await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 10);
