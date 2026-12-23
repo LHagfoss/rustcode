@@ -146,7 +146,7 @@ export class MockTransport implements Transport {
       if (!address) throw new Error("Enter a machine address first.");
       if (mockIsPublic(address))
         throw new Error(
-          `refusing to dial ${address}: it is a public address and the gateway has no TLS listener, so the pairing code and the device token would travel in the clear. Dial a LAN, Tailscale or VPN address instead; encrypted transport is tracked in #2651`,
+          `refusing to dial ${address}: it is a public address and the gateway has no TLS listener, so the pairing code and the device token would travel in the clear. Dial a LAN, Tailscale or VPN address instead.`,
         );
       // Asked, then accepted on the machine: the code is what comes next. The
       // ask id is the page's own, and it names the request for `machines_pair`.

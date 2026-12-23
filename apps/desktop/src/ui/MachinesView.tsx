@@ -515,7 +515,9 @@ export function MachinesView() {
             </div>
           </div>
           {grid ? (
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-3">{items}</ul>
+            <ul className="grid items-start grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-3">
+              {items}
+            </ul>
           ) : (
             <div className="@container overflow-hidden rounded-xl bg-surface">
               <div

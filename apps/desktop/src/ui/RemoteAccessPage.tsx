@@ -32,7 +32,7 @@ import {
   tickRemotePairing,
 } from "../state/remoteAccess";
 import { remainingPairingSeconds } from "../state/remotePairing";
-import { remoteSummary } from "../state/remoteSummary";
+import { hasGatewayRoute, remoteSummary } from "../state/remoteSummary";
 import { askConfirm, errorText, toast, useApp } from "../state/store";
 import { Plus } from "./icons";
 import { copyText, cx, Spinner, Switch } from "./primitives";
@@ -226,8 +226,8 @@ export function RemoteAccessPage() {
                     )
                   }
                 />
-                {gateway?.routes && gateway.routes.length > 0 ? (
-                  gateway.routes.map((route) => (
+                {hasGatewayRoute(gateway) ? (
+                  gateway?.routes?.map((route) => (
                     <Row
                       key={route.address}
                       title={
@@ -568,10 +568,12 @@ export function PairingCard({
               </span>
               {lockedFor > 0 && <Chip tone="warn">Pairing locked</Chip>}
               {offer.loopbackOnly && <Chip tone="warn">This computer only</Chip>}
-              <Action quiet size="sm" onClick={onDismiss}>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              <Action size="sm" onClick={onDismiss}>
                 Dismiss
               </Action>
-              <Action quiet size="sm" disabled={busy} onClick={onRenew}>
+              <Action size="sm" disabled={busy} onClick={onRenew}>
                 {busy ? <Spinner /> : null}
                 New code
               </Action>

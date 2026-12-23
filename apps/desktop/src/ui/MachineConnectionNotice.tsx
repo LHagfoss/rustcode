@@ -9,7 +9,7 @@ import {
 import { openMachineSettings, openSettings } from "../state/store";
 import { Settings } from "./icons";
 import { machineRecovery, recoveryLabel } from "./machineLabels";
-import { ChromeButton, cx, Pill, Spinner, Tooltip } from "./primitives";
+import { ChromeButton, cx, Pill, Spinner } from "./primitives";
 
 /**
  * Actionable connection bar for an open thread whose machine is offline, reconnecting, or needs
@@ -80,7 +80,7 @@ export function MachineConnectionNotice({
     <div
       role="status"
       aria-live="polite"
-      className="rc-in flex min-h-8 items-center gap-2 rounded-full bg-surface px-3 py-1 shadow-1"
+      className="rc-in flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-surface px-3 py-1 shadow-1"
     >
       <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>
         {dialing ? (
@@ -94,11 +94,9 @@ export function MachineConnectionNotice({
           />
         )}
       </span>
-      <Tooltip label={fullText}>
-        <div className="selectable min-w-0 flex-1 truncate text-caption text-fg-muted">{fullText}</div>
-      </Tooltip>
+      <div className="selectable min-w-0 w-56 grow wrap-anywhere text-caption text-fg-muted">{fullText}</div>
       {machine && (
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
           {onContinue && (
             <Pill size="sm" prominent onClick={onContinue}>
               Continue here
