@@ -261,9 +261,10 @@ impl TerminalRuntime {
                 let _ = out.flush();
             }
         }
-        io::stdout().write_all(b"\x1b[?2026h")?;
-        let _end = EndSynchronizedUpdate;
-        self.terminal.draw_height(height, render)
+        self.terminal.draw_height_with(height, render, || {
+            io::stdout().write_all(b"\x1b[?2026h")?;
+            Ok(EndSynchronizedUpdate)
+        })
     }
 
     pub(crate) fn restore(&mut self) -> io::Result<()> {

@@ -49,6 +49,7 @@ impl AppRuntime {
         let mut consecutive_skipped_frames = 0u32;
         let mut last_frame_at = std::time::Instant::now();
         let mut last_frame_cost = Duration::ZERO;
+        let mut last_spinner = None;
         let composer = ui::Composer::new();
         loop {
             let active_session_id = app_state.lock().await.active_session_id.clone();
@@ -228,17 +229,9 @@ impl AppRuntime {
                 continue;
             }
 
-            if handle_terminal_resize(
-                &mut terminal_runtime,
-                &app_state,
-                &mut terminal_size,
-                &mut transcript_cursor,
-                &mut transcript_state,
-                &mut stream_commits,
-                &mut replaying_transcript,
-            )
-            .await?
-            {
+            let observed_size = terminal_runtime.terminal().size()?;
+            if observed_size != terminal_size {
+                terminal_size = observed_size;
                 needs_redraw = true;
             }
 
@@ -261,12 +254,12 @@ impl AppRuntime {
                     ));
                 }
                 transcript_state.apply_agent_event(&agent_event);
-                frame_requester.schedule_frame();
                 needs_redraw = true;
             }
-            if response_active {
-                frame_requester.schedule_frame();
-            }
+            let spinner =
+                response_active.then(terminal_agent::controller::current_spinner_frame_index);
+            needs_redraw |= spinner != last_spinner;
+            last_spinner = spinner;
 
             let should_drain_queue = {
                 let state = app_state.lock().await;
@@ -294,7 +287,10 @@ impl AppRuntime {
                 notify_response_finished(&mut terminal_runtime);
             }
             was_responding = response_active;
-            let should_draw = needs_redraw || frame_stream.try_next().is_some();
+            while frame_stream.try_next().is_some() {
+                needs_redraw = true;
+            }
+            let should_draw = needs_redraw;
             let mut prefetched_event = None;
             if should_draw && last_frame_at.elapsed() < input_coalesce_window(last_frame_cost) {
                 use futures_util::FutureExt as _;
