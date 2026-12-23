@@ -81,6 +81,14 @@
   list-style-type: lower-roman;
 }
 
+.rc-message-markdown :is(p, li) {
+  white-space: pre-wrap;
+}
+
+.rc-message-markdown li:has(> p) {
+  white-space: normal;
+}
+
 .rc-markdown li + li {
   margin-top: 0.3rem;
 }
