@@ -6,7 +6,8 @@
 // machine "Browse Folders…" walks that machine's folders and makes a new project there
 // (ui/MachineFolderBrowser.tsx), since its disk has no file dialog here.
 
-import { type ReactElement, type ReactNode, useMemo, useState } from "react";
+import { ContextMenu } from "radix-ui";
+import { lazy, type ReactElement, type ReactNode, Suspense, useMemo, useState } from "react";
 import { displayPath, projectName, type SessionSummary } from "../acp/types";
 import { folderRows, matchSpans, middleEllipsis } from "../lib/folderList";
 import { canOpenTerminal, openFolderInEditor, openPath, openTerminalAt, pickFolder } from "../lib/native";
@@ -31,8 +32,21 @@ import {
   SquarePen,
   SquareTerminal,
 } from "./icons";
-import { MachineFolderBrowser } from "./MachineFolderBrowser";
-import { cx, type MenuQuickAction, MenuQuickActions, MenuSearchField, menuSeparator } from "./primitives";
+
+import { ProjectIconItem, ProjectIconMenu } from "./ProjectIconMenu";
+import { ProjectMark } from "./ProjectMark";
+import {
+  ContextMenuSurface,
+  cx,
+  type MenuQuickAction,
+  MenuQuickActions,
+  MenuSearchField,
+  menuSeparator,
+} from "./primitives";
+
+const MachineFolderBrowser = lazy(() =>
+  import("./MachineFolderBrowser").then((m) => ({ default: m.MachineFolderBrowser })),
+);
 
 /** How much of a path a row shows before it is cut in the middle. */
 const PATH_CHARS = 30;
@@ -63,6 +77,7 @@ const EMPTY_SESSIONS: readonly SessionSummary[] = [];
 export function ProjectPicker({
   thread,
   cwd,
+  repo,
   host,
   trigger,
   tooltip,
@@ -71,6 +86,7 @@ export function ProjectPicker({
 }: {
   thread?: ThreadState;
   cwd: string;
+  repo?: string;
   host: string;
   trigger: ReactElement<CardTriggerProps & Record<string, unknown>>;
   tooltip?: ReactNode;
@@ -112,8 +128,9 @@ export function ProjectPicker({
     : cwd
       ? `Project folder: ${projectName(cwd)}`
       : "Choose a folder";
+  const path = repo || thread?.worktree?.repo || cwd;
   return (
-    <>
+    <ContextMenu.Root modal={false}>
       <CardPopover
         label={label}
         onKeyDown={menuKeys}
@@ -127,7 +144,7 @@ export function ProjectPicker({
           // A search is about the panel it was typed in, not a filter the next one inherits.
           if (!next) setFilter("");
         }}
-        trigger={trigger}
+        trigger={path ? <ContextMenu.Trigger asChild>{trigger}</ContextMenu.Trigger> : trigger}
       >
         {open && (
           <>
@@ -162,14 +179,14 @@ export function ProjectPicker({
                 const current = isCurrentProject(picked, cwd, row.path);
                 // The thread's own project is no move; while a move is blocked no row is one either.
                 const disabled = !!thread && (!!blocked || current);
-                return (
+                const item = (
                   <CardMenuItem
-                    key={row.path}
                     onSelect={() => choose(row.path)}
                     disabled={disabled}
                     aria-current={current || undefined}
                     className={cx(
-                      "gap-2 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent",
+                      "w-full gap-2 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent",
+                      disabled && "pointer-events-none",
                       current && "bg-fill",
                       row.repo && "pl-6",
                     )}
@@ -179,7 +196,12 @@ export function ProjectPicker({
                     {row.repo ? (
                       <GitBranch size={12} className="shrink-0 text-fg-faint" />
                     ) : (
-                      <Folder size={13} className="shrink-0 text-fg-muted" />
+                      <ProjectMark
+                        name={row.name}
+                        size={13}
+                        project={{ path: row.path, host }}
+                        fallback={<Folder size={13} className="shrink-0 text-fg-muted" />}
+                      />
                     )}
                     <span className="min-w-[40%] flex-1 truncate text-body text-fg">
                       {matchSpans(row.name, filter).map((span, i) =>
@@ -197,6 +219,15 @@ export function ProjectPicker({
                     </span>
                     {current && <Check size={13} className="shrink-0 text-fg-muted" />}
                   </CardMenuItem>
+                );
+                return (
+                  <ProjectIconMenu
+                    key={row.path}
+                    project={{ path: row.repo || row.path, host }}
+                    onSelect={() => setOpen(false)}
+                  >
+                    <div className="flex">{item}</div>
+                  </ProjectIconMenu>
                 );
               })}
               {!rows.length && all.length > 0 && (
@@ -224,18 +255,25 @@ export function ProjectPicker({
           </>
         )}
       </CardPopover>
-      {host && (
-        <MachineFolderBrowser
-          open={browsing}
-          onOpenChange={setBrowsing}
-          host={host}
-          machine={machineName ?? "that computer"}
-          start={cwd || undefined}
-          action={thread ? "Move Here" : "Open"}
-          onPick={choose}
-        />
+      {path && (
+        <ContextMenuSurface>
+          <ProjectIconItem project={{ path, host }} Item={ContextMenu.Item} />
+        </ContextMenuSurface>
       )}
-    </>
+      {host && browsing && (
+        <Suspense fallback={null}>
+          <MachineFolderBrowser
+            open={browsing}
+            onOpenChange={setBrowsing}
+            host={host}
+            machine={machineName ?? "that computer"}
+            start={cwd || undefined}
+            action={thread ? "Move Here" : "Open"}
+            onPick={choose}
+          />
+        </Suspense>
+      )}
+    </ContextMenu.Root>
   );
 }
 

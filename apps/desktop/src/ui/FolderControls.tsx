@@ -7,7 +7,9 @@ import type { ProjectGroup } from "../state/sidebarGroups";
 import { setPinned, useApp } from "../state/store";
 import { changeFolder, readFolders, saveFolders, useFolders } from "../state/threadFolders";
 import { AlarmClock, CircleCheck, CornerUpLeft, Ellipsis, FolderPlus, Pencil, Pin, PinOff } from "./icons";
+import { ProjectIconItem } from "./ProjectIconMenu";
 import { MenuContent, menuItem, Tooltip } from "./primitives";
+import { folderIconProject } from "./projectIcons";
 import { ThreadsHeading } from "./SidebarTitlebar";
 import { FilterMenu, SortMenu, TOOL_BUTTON } from "./SidebarToolbar";
 import { ROW_BUTTON } from "./sidebarRowStyle";
@@ -46,6 +48,7 @@ export function FolderControls({ group }: { group?: ProjectGroup }) {
         </button>
       </Tooltip>
     );
+  const project = folderIconProject(cwd, group.items);
   function setDefault(defaultCwd?: string) {
     saveFolders(
       readFolders().map((f) => (f.key === group?.key ? { ...f, defaultCwd, repositoryName: undefined } : f)),
@@ -93,6 +96,7 @@ export function FolderControls({ group }: { group?: ProjectGroup }) {
             {pinned ? "Unpin folder" : "Pin folder"}
           </DropdownMenu.Item>
         )}
+        {project && <ProjectIconItem Item={DropdownMenu.Item} project={project} />}
         <DropdownMenu.Item className={menuItem} onSelect={() => openGroupEditor([], group)}>
           <Pencil size={14} />
           Rename folder…

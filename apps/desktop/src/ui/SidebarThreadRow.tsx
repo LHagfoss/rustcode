@@ -374,7 +374,8 @@ export const ThreadRow = memo(function ThreadRow({
   const menuFromKeys = useRef(false);
   const { harness, harnessName, model } = rowModelInfo(harnesses, choice.harness, choice.model);
   // Where the row runs: the worktree's repository, else the thread's own folder.
-  const project = projectName(worktree?.repo || session.cwd || "");
+  const path = worktree?.repo || session.cwd || "";
+  const project = projectName(path);
   const menuIsOpen = useRef(false);
   /** Rename was picked in the menu: it starts once the menu has closed, instead of giving focus back. */
   const renameOnClose = useRef(false);
@@ -590,6 +591,7 @@ export const ThreadRow = memo(function ThreadRow({
                   parent={parent}
                   compact={compact}
                   project={project}
+                  iconProject={session.workspaceUnknown ? undefined : { path, host: session.host }}
                   dim={(section === "settled" || section === "snoozed") && !lit}
                   model={modelLabel}
                   marks={renaming ? null : marks}
@@ -725,6 +727,7 @@ export const PendingRow = memo(function PendingRow({
               variant={variant}
               compact={compact}
               project={project}
+              iconProject={{ path: pending.worktree?.repo || pending.cwd, host: pending.host }}
               model={modelLabel}
               title={
                 <span className={rowTitleTint({ recedes: !selected && !failure, compact })}>

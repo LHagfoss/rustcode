@@ -35,6 +35,7 @@ import {
   setProjectCwd,
   startNewThread,
   useApp,
+  worktreeOf,
 } from "../state/store";
 import { isRunning, type ThreadState } from "../state/thread";
 import { CardMenuItem, CardPopover, menuKeys } from "./cardPopover";
@@ -52,6 +53,7 @@ import {
   SquarePen,
   WifiOff,
 } from "./icons";
+import { ProjectMark } from "./ProjectMark";
 import { ProjectPicker, useMoveBlockedReason } from "./ProjectPicker";
 import { cx, MenuShortcut, menuSeparator, noTextHelpers, Pill, Tooltip } from "./primitives";
 
@@ -158,10 +160,12 @@ export function WorktreeToggle({ draft }: { draft: string }) {
  */
 export function FolderMenu({ thread, cwd, host }: { thread?: ThreadState; cwd: string; host: string }) {
   const blocked = useMoveBlockedReason(thread);
+  const repo = useApp((s) => (thread ? worktreeOf(s, thread.id)?.repo : undefined));
   return (
     <ProjectPicker
       thread={thread}
       cwd={cwd}
+      repo={repo}
       host={host}
       // Always above the button, pinned: the list is what it is about, and the card above it has
       // the room (docs/design.md › Composer strip).
@@ -179,7 +183,12 @@ export function FolderMenu({ thread, cwd, host }: { thread?: ThreadState; cwd: s
             "min-w-0 shrink data-[state=open]:bg-fill disabled:hover:bg-transparent",
           )}
         >
-          <Folder size={14} className="shrink-0" />
+          <ProjectMark
+            project={{ path: repo || cwd, host }}
+            name={projectName(repo || cwd)}
+            size={12}
+            fallback={<Folder size={14} className="shrink-0" />}
+          />
           <span className="min-w-0 max-w-[220px] truncate @max-lg/composer:max-w-[96px] @max-sm/composer:hidden">
             {cwd === HOME_FOLDER ? "Home folder" : cwd ? projectName(cwd) : "Choose a folder"}
           </span>
