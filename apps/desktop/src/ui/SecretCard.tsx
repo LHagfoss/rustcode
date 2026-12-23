@@ -23,7 +23,7 @@ export function cleanSecret(value: string): string {
 }
 
 /**
- * Asks for a credential in the transcript. The link opens where the
+ * Asks for a credential above the composer. The link opens where the
  * value comes from and leaves the field focused, so returning to the app and pasting is enough.
  * Local field state is discarded as soon as the response leaves this card.
  */

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { displayPath, projectName } from "../acp/types";
+import { useOnline } from "../lib/connectivity";
 import { offlineNotice } from "../state/machineCache";
 import { hasPendingChange, useOutbox } from "../state/machineOutbox";
 import { offlineSinceLabel, useMachineReconnecting, useMachines } from "../state/machines";
@@ -16,16 +17,16 @@ import {
 } from "../state/store";
 import { isLoading, openError, type ThreadState } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
-import { AttentionCard } from "../ui/AttentionCards";
 import { ChevronLeft, FileDiff, ListChecks } from "../ui/icons";
 import { MoreHorizontal } from "../ui/iconsExtra";
 import { ProjectMark } from "../ui/ProjectMark";
 import { Callout, cx, Pill, Skeleton } from "../ui/primitives";
+import RequestDock from "../ui/RequestDock";
 import { Transcript } from "../ui/Transcript";
 import { MobileComposer } from "./MobileComposer";
 import { mobileStatusLabel } from "./mobileState";
 
-/** Touch-first conversation screen reusing desktop's streaming Transcript and AttentionCard. */
+/** Touch-first conversation screen reusing desktop's streaming Transcript and RequestDock. */
 export function MobileThreadView({
   thread,
   onBack,
@@ -63,9 +64,9 @@ export function MobileThreadView({
   const host = thread ? splitThreadKey(thread.id).host : newHost;
   const machineLabel = host ? (machineNames[host] ?? host) : undefined;
 
+  const online = useOnline();
   const ownRequest = thread?.permissions[0] ?? thread?.followUpQuestion;
-  const question = ownRequest?.question && !offline ? ownRequest : undefined;
-  const blockingQuestion = question && !question.asyncFollowUp;
+  const blockingQuestion = !!ownRequest?.question && !ownRequest.asyncFollowUp && !offline && online;
   const rawError = thread ? (openError(thread) ?? thread.error) : undefined;
   const shownError = rawError && rawError !== dismissedError ? rawError : undefined;
   const planTotal = thread?.plan.length ?? 0;
@@ -157,8 +158,8 @@ export function MobileThreadView({
         )}
       </div>
 
-      <div className={cx("flex shrink-0 flex-col bg-bg", blockingQuestion && "rc-m-safe-bottom")}>
-        {(offline || shownError || question) && (
+      <div className={cx("flex min-h-0 flex-col bg-bg", blockingQuestion && "rc-m-safe-bottom")}>
+        {(offline || shownError) && (
           <div className="flex flex-col gap-2 px-3 pt-2">
             {thread && offline && (
               <Callout floating>
@@ -205,14 +206,13 @@ export function MobileThreadView({
                 </div>
               </div>
             )}
-            {question && (
-              <div className="rc-mobile-attention">
-                <AttentionCard key={thread?.id} request={question} keys={!question.asyncFollowUp} />
-              </div>
-            )}
           </div>
         )}
-
+        {thread && !offline && online && (
+          <div className="rc-mobile-attention flex min-h-0 flex-col px-3 pt-2 empty:hidden">
+            <RequestDock key={thread.id} thread={thread} />
+          </div>
+        )}
         {!blockingQuestion && <MobileComposer thread={thread} onOpenModelSheet={onOpenModelSheet} />}
       </div>
     </div>

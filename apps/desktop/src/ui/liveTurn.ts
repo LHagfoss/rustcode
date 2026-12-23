@@ -26,7 +26,7 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
   for (let i = start; i < tail; i++) {
     const row = rows[i]!;
     const item = row.item;
-    const activity = item && isActivity(item, i !== latest, !!rows[i + 1]?.approval);
+    const activity = item && isActivity(item, i !== latest, !!row.approval);
     if (activity || row.group) {
       if (!row.inFold) {
         count += row.group?.count ?? 1;

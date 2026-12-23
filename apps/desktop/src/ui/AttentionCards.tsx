@@ -83,10 +83,12 @@ function field(input: Json | undefined, key: string): string | undefined {
 
 function useDigitKeys(count: number, pick: (index: number) => void) {
   useEffect(() => {
+    if (!count) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.defaultPrevented) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (isImeEvent(e)) return;
+      if (isImeEvent(e) || document.querySelector('[role="menu"], [role="dialog"], [role="listbox"]')) return;
       const n = Number.parseInt(e.key, 10);
       if (n >= 1 && n <= count) {
         e.preventDefault();
@@ -101,7 +103,9 @@ function useDigitKeys(count: number, pick: (index: number) => void) {
 /** ⏎ approves and Esc declines, unless something else has the keyboard: a field, a menu or a dialog. */
 function useApprovalKeys(decline?: () => void, approve?: () => void) {
   useEffect(() => {
+    if (!decline && !approve) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.defaultPrevented) return;
       if (e.key !== "Escape" && e.key !== "Enter") return;
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing) return;
       const target = e.target as HTMLElement | null;
@@ -120,8 +124,7 @@ function useApprovalKeys(decline?: () => void, approve?: () => void) {
 /**
  * The answers to one approval, ordered for the digit keys: the three that get a button of their
  * own (reject, approve once, and the grant menu for an hour or always), and whatever else the
- * engine offered (always-reject, "Allow all"). Shared by the timeline row and the bar over the
- * composer, so both offer the same answers in the same order.
+ * engine offered (always-reject, "Allow all"). The active thread and its children share this order.
  *
  * A destructive call offers no grant at all, whatever the engine listed: the answers are Approve
  * once and Decline, and a digit key cannot pick the hidden ones either.
@@ -152,7 +155,7 @@ function useApproval(request: PermissionRequest, risk: RiskAssessment) {
 }
 
 /**
- * The buttons either of them offers, at the timeline's 24px pill: Decline, Approve (once), and a
+ * The buttons for the current approval: Decline, Approve (once), and a
  * Grant menu that says how long an approval lasts — For 1 hour, Always — with the engine's other
  * answers and Allow all when the turn waits on a batch.
  */
@@ -367,7 +370,7 @@ export function ApprovalRow({
   pending?: number;
   /** Which of the waiting approvals this is, from 1. */
   number?: number;
-  /** Starts open, where no bar shows the request: a thread beside this one, or one that is away. */
+  /** Show the full request on first render. */
   detailed?: boolean;
   /** The thread's folder: a path outside it is called out as destructive. */
   project?: string;
@@ -527,7 +530,10 @@ export function ApprovalNotice({
               className={cx("shrink-0 text-fg-muted transition-transform", expanded && "rotate-180")}
             />
           </button>
-          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
+          <div
+            data-approval-actions
+            className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5"
+          >
             <ApprovalActions embedded request={request} pending={pending} answers={answers} keys={keys} />
           </div>
         </div>
@@ -546,6 +552,7 @@ export function ApprovalNotice({
       aria-label="Approval needed"
       className={cx(
         "elevated mx-auto flex w-full flex-col rc-in",
+        plan !== undefined && !from && "sticky bottom-0",
         expanded || from
           ? "max-w-[calc(100%-24px)] gap-1.5 rounded-xl px-3 py-1"
           : "min-h-8 max-w-[min(36rem,calc(100%-24px))] justify-center rounded-xl px-2 py-0.5",
@@ -613,7 +620,7 @@ export function ApprovalNotice({
           </span>
           {!from && badges}
         </span>
-        <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+        <span data-approval-actions className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
           <ApprovalActions request={request} pending={pending} answers={answers} keys={keys} />
         </span>
       </div>
@@ -627,7 +634,7 @@ export function ApprovalNotice({
 }
 
 /**
- * What an answered approval leaves where its card was: one line, tinted by
+ * What an answered approval leaves in chat: one line, tinted by
  * whether it was allowed or declined, held for a moment (state/store.ts
  * `RESOLVED_APPROVAL_MS`) so the answer has a visible result, then faded out
  * over `RESOLVED_EXIT_MS` before it goes.
@@ -819,9 +826,7 @@ export function QuestionCard({
       aria-describedby={textId}
       {...(files ? { [QUESTION_DROP_ATTR]: "" } : {})}
       className={cx(
-        embedded
-          ? "flex flex-col gap-3 pt-2 pb-1 outline-none rc-in"
-          : cx(requestCard, "max-h-[55dvh] overflow-y-auto outline-none"),
+        embedded ? "flex flex-col gap-3 pt-2 pb-1 outline-none rc-in" : cx(requestCard, "outline-none"),
         dropping && "outline-2 outline-accent/60 outline-dashed -outline-offset-4",
       )}
       onDragOver={(e) => {
@@ -1075,7 +1080,7 @@ export function AttentionCard({
 }
 
 /**
- * A request from a thread this one started, at the transcript's foot: a small
+ * A request from a thread this one started, above the composer: a small
  * header naming the thread (a click opens it), then the same card that thread's
  * own chat shows. Its answer goes through that card's own function, so the two
  * places cannot answer differently.
@@ -1099,7 +1104,11 @@ export function ChildRequestCard({
 }) {
   if (!request.question && !request.secret) {
     return (
-      <div role="group" aria-label={`Approval from ${from}`}>
+      <div
+        role="group"
+        aria-label={`Approval from ${from}`}
+        className={proposedPlan(request) !== undefined ? "sticky bottom-0" : undefined}
+      >
         <ApprovalNotice
           key={`${request.rpcId}`}
           request={request}
@@ -1115,7 +1124,7 @@ export function ChildRequestCard({
   }
   return (
     <div
-      className="flex max-w-xl flex-col gap-1"
+      className="flex flex-col gap-1"
       role="group"
       aria-label={`${request.question ? "Question" : "Approval"} from ${from}`}
     >

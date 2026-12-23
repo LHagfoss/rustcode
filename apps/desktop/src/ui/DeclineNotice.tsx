@@ -1,4 +1,13 @@
+import type { PermissionRequest } from "../acp/types";
 import { ShieldAlert } from "./icons";
+
+export function redirectFor(request?: PermissionRequest) {
+  if (!request || request.question || request.secret) return;
+  const decline =
+    request.options.find((o) => o.kind === "reject_once") ??
+    request.options.find((o) => o.kind === "reject_always");
+  return decline && { request, decline };
+}
 
 /** What ⏎ does to the approval that waits: the message declines it and says what to do instead. */
 export function DeclineNotice({ waiting }: { waiting: number }) {

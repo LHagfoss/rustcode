@@ -208,15 +208,20 @@ Part of [docs/desktop.md](../desktop.md).
   those fixes, with no network, on a server error, a timeout, a conflict or a
   rate limit). A bad request with room left offers neither, since it fails
   the same way again.
-- **Questions and approvals.** The active thread’s question stays above
-  the composer. A blocking question hides the draft until answered. An
-  asynchronous question leaves the composer available. Approvals remain
-  in the transcript. Press *Needs you* to jump to an offscreen approval.
+- **Questions and approvals.** The active thread keeps requests directly
+  above the composer while you scroll through earlier messages. This
+  includes permissions, plan reviews, secret requests and questions.
+  Scroll within this area to read a long plan or inspect later requests.
+  A blocking question hides the draft until answered. An asynchronous
+  question leaves the composer available. Answers and tool results
+  appear in chat. Secret values never enter the transcript. A thread in
+  the side panel offers *Open to answer* when a request is waiting.
   The first approval shows the action, its risk, *Deny* and *Allow once*.
   Press the command to inspect its folder, paths and diff. Later requests
   can be inspected before they become actionable. *More* offers available
   grants and batch actions. Destructive calls allow only a one-time decision.
-  After a decision the card briefly shows what was allowed or declined.
+  Send a different instruction to deny the current approval and redirect
+  the agent. After a decision, chat briefly shows the result.
   Plan mode's "ready to code?" (a `switch_mode` call carrying the plan, as
   Claude Code's ExitPlanMode sends it) is not a tool to allow: the row reads
   *Plan ready* with the plan's title and its Markdown rendered (folded past
@@ -229,9 +234,8 @@ Part of [docs/desktop.md](../desktop.md).
   A timed grant is kept by the engine beside the permanent always-allow
   rules and listed with its minutes left under Details › Allowed, where
   Revoke drops it. Keys 1–9 still pick in the engine's order. A child thread's approval or question
-  also appears at the foot of the transcript of the thread above it, under a
-  header naming the child (a click opens it); answering there answers the
-  child through the same card, and it leaves both chats. The composer is glass
+  also appears above the parent’s composer. Click the child’s name to
+  open it. Answering from either thread clears the request in both. The composer is glass
   (`--rc-composer-bg`: 80% of the raised surface, 88% on focus; blur 12px,
   16px in dark), solid under Reduce transparency. Queued messages are rows above the composer that can be
   edited in place, moved up, sent now as a steer, or removed. Whether a message
@@ -453,8 +457,8 @@ Part of [docs/desktop.md](../desktop.md).
   finished: *Waiting on 2 threads* at the foot of the transcript (the titles in
   its tooltip) and *Waiting* in its sidebar row's status slot, one state read in
   one place (`src/state/waiting.ts`). A child waiting on an approval or a
-  question shows there too, one card per request, oldest first, with the thread
-  it came from in the header; a grandchild's request reaches the top-level
+  question appears above the composer, oldest request first, with the thread
+  it came from in the header. A grandchild's request reaches the top-level
   thread once (`src/state/pending.ts`).
 - **Worktree threads.** The new-thread composer's *Worktree* toggle starts
   the thread in its own worktree, with a branch name suggested from the

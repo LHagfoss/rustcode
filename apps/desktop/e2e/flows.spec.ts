@@ -67,10 +67,19 @@ test("reviews an autopilot suggestion and restores a previous runbook as a draft
 test("declines one of two pending approvals", async ({ page }) => {
   await openThread(page, "Add the login form");
   const main = page.locator("main");
-  await expect(main.getByLabel("Approval needed", { exact: true })).toHaveCount(2);
+  const dock = main.getByRole("region", { name: "Pending requests" });
+  const approvals = dock.getByLabel("Approval needed", { exact: true });
+  await expect(approvals).toHaveCount(2);
+  await expect(dock.getByRole("button", { name: /^Deny/ })).toHaveCount(1);
 
-  await main.getByRole("button", { name: /^Deny/ }).first().click();
-  await expect(main.getByLabel("Approval needed", { exact: true })).toHaveCount(1);
+  await openThread(page, "Bump the bun lockfile");
+  await expect(dock).toHaveCount(0);
+  await openThread(page, "Add the login form");
+  await expect(approvals).toHaveCount(2);
+  await main.click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("Escape");
+  await expect(approvals).toHaveCount(1);
+  await expect(dock).toContainText("LoginForm.tsx");
 });
 
 test("settles a thread from the sidebar", async ({ page }) => {

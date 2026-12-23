@@ -1,40 +1,49 @@
-import { isLoaded, isLoading } from "./thread";
-// What the threads below a thread wait on: an approval or a question in a child,
-// a grandchild or a thread further down is shown in the parent's transcript too,
-// so the user does not have to find the child first. The decision is pure, so
-// the transcript and its tests read it the same way; answering still goes
-// through the card the child's own chat uses (state/store.ts `reply`).
-
 import { useEffect, useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type { PermissionRequest } from "../acp/types";
 import type { Link, LinkState } from "./orchestration";
 import { openThread, useApp } from "./store";
+import { isLoaded, isLoading, type ThreadState } from "./thread";
+import { splitThreadKey } from "./threadKeys";
+
+export function requestsOf(thread: Pick<ThreadState, "permissions" | "followUpQuestion">) {
+  return thread.permissions.length || !thread.followUpQuestion
+    ? thread.permissions
+    : [thread.followUpQuestion];
+}
+
+interface NumberedRequest {
+  request: PermissionRequest;
+  pending: number;
+  number: number;
+}
+
+export function numberedRequests(requests: readonly PermissionRequest[]): NumberedRequest[] {
+  const pending = Math.max(1, requests.filter((request) => !request.question).length);
+  let number = 0;
+  return requests.map((request) => ({ request, pending, number: request.question ? 1 : ++number }));
+}
 
 /** A pending request from a thread below the one showing it. */
-export interface ChildRequest {
+export interface ChildRequest extends NumberedRequest {
   /** The thread that asks. */
   thread: string;
+  project?: string;
   /** Its title, for the card's header. */
   title: string;
-  /** The request itself, as its own thread's card shows it. */
-  request: PermissionRequest;
   /** When it was asked, for oldest first (the request's arrival, else the link's start). */
   at: number;
-  /** How many approvals the asking thread waits on, for `1 of 2` and Allow all. */
-  pending: number;
-  /** Which of those approvals this is, from 1. */
-  number: number;
 }
 
 /** What the decision reads of the app. */
 export interface PendingRead {
-  /** The thread whose transcript shows them. */
+  /** The thread whose composer shows them. */
   id: string;
   /** Every link in the book. */
   links: readonly Link[];
   /** A thread's pending requests, when the app holds its state. */
   requests: (threadId: string) => readonly PermissionRequest[] | undefined;
-  /** A thread's title, when the app holds it. */
+  project?: (threadId: string) => string | undefined;
   title: (threadId: string) => string | undefined;
 }
 
@@ -69,8 +78,7 @@ function under(read: PendingRead): Map<string, Link> {
  * The pending requests a thread shows from the threads below it, oldest first.
  * A thread further down appears once, named as itself (not as the link it came
  * through), so a grandchild's question is answerable from the top-level thread
- * without appearing twice. A request answered in the child leaves that child's
- * `permissions` at once, which is the one signal both chats read.
+ * without appearing twice. Both chats read the same requests from the child.
  */
 export function pendingRequestsOn(read: PendingRead): ChildRequest[] {
   const below = under(read);
@@ -79,17 +87,13 @@ export function pendingRequestsOn(read: PendingRead): ChildRequest[] {
     const requests = read.requests(threadId);
     if (!requests?.length) continue;
     const title = read.title(threadId) ?? link.targetTitle;
-    const pending = requests.filter((request) => !request.question).length;
-    let number = 0;
-    for (const request of requests) {
-      if (!request.question) number++;
+    for (const entry of numberedRequests(requests)) {
       out.push({
+        ...entry,
         thread: threadId,
+        project: read.project?.(threadId),
         title,
-        request,
-        at: request.at ?? link.createdAt,
-        pending: Math.max(1, pending),
-        number: request.question ? 1 : number,
+        at: entry.request.at ?? link.createdAt,
       });
     }
   }
@@ -97,33 +101,44 @@ export function pendingRequestsOn(read: PendingRead): ChildRequest[] {
 }
 
 /**
- * The child requests a thread's transcript shows, read once for it. The store's
+ * The child requests a thread's composer shows, read once for it. The store's
  * threads object changes with every streamed chunk, so the requests are read
- * through a compact signature: ids, arrival times and titles, never whole items.
+ * through a shallow list of requests and thread metadata, never whole items.
  * A request whose thread is not loaded is loaded now, so it can be answered and
  * its answer recorded in that thread like any other.
  */
 export function useChildRequests(threadId: string): ChildRequest[] {
   const links = useApp((s) => s.links.links);
-  const signature = useApp((s) => {
-    const parts: string[] = [];
-    for (const thread of Object.values(s.threads)) {
-      if (!thread.permissions.length) continue;
-      const requests = thread.permissions.map((p) => `${p.rpcId}@${p.at ?? 0}`).join(",");
-      parts.push(`${thread.id}|${isLoaded(thread) ? 1 : 0}|${thread.title ?? ""}|${requests}`);
-    }
-    return parts.join("\u0000");
-  });
+  const hosts = useApp((s) => s.connectedHosts);
+  const signature = useApp(
+    useShallow((s) => {
+      const parts: (string | boolean | PermissionRequest)[] = [];
+      if (!links.length) return parts;
+      for (const thread of Object.values(s.threads)) {
+        if (thread.id === threadId) continue;
+        const pending = requestsOf(thread);
+        if (pending.length)
+          parts.push(thread.id, isLoaded(thread), thread.title ?? "", thread.cwd, ...pending);
+      }
+      return parts;
+    }),
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: the signature stands for the requests and titles it was built from
   const requests = useMemo(() => {
     const s = useApp.getState();
     return pendingRequestsOn({
       id: threadId,
       links,
-      requests: (id) => s.threads[id]?.permissions,
+      requests: (id) => {
+        const thread = s.threads[id];
+        const host = splitThreadKey(id).host;
+        if (!thread || (host && !hosts.includes(host))) return;
+        return requestsOf(thread);
+      },
+      project: (id) => s.threads[id]?.cwd,
       title: (id) => s.threads[id]?.title,
     });
-  }, [threadId, links, signature]);
+  }, [threadId, links, signature, hosts]);
   useEffect(() => {
     for (const entry of requests) {
       const thread = useApp.getState().threads[entry.thread];

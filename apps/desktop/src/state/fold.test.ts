@@ -374,7 +374,7 @@ describe("the running turn", () => {
       { threads: [{}] },
       { agents: {} },
       { statusGroup: {} },
-      { approval: { asyncFollowUp: true } },
+      { item: tool("review", "in_progress"), approval: { asyncFollowUp: true } },
     ];
     for (const boundary of boundaries) {
       const rows = [
@@ -407,11 +407,10 @@ describe("the running turn", () => {
   test("an approval keeps its command visible even with hundreds of steps collapsed", () => {
     const rows = [
       ...Array.from({ length: 500 }, (_, i) => ({ key: String(i), item: tool(String(i)) })),
-      { key: "pending", item: tool("pending", "in_progress") },
-      { key: "approval", approval: true },
+      { key: "pending", item: tool("pending", "in_progress"), approval: true },
     ];
     expect(compactLiveSteps(rows, 0)).toHaveLength(500);
-    expect(rows.map((row) => row.key)).toEqual(["pending", "approval"]);
+    expect(rows.map((row) => row.key)).toEqual(["pending"]);
   });
 
   test("shows as it streams, nothing folded", () => {

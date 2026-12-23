@@ -119,7 +119,7 @@ import {
   keywordEntries,
   NOT_EXPANDED,
 } from "./composerMentions";
-import { DeclineNotice, sendTip } from "./DeclineNotice";
+import { DeclineNotice, redirectFor, sendTip } from "./DeclineNotice";
 import { DictationButton, MicrophoneNotice, useDictation } from "./Dictation";
 import { overFolderDrop, overQuestionDrop } from "./folderDropTarget";
 import { Paperclip, Pencil, Sparkles, X } from "./icons";
@@ -513,7 +513,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     };
   }, []);
 
-  const approval = thread?.permissions.find((p) => !p.question);
+  const redirect = redirectFor(thread?.permissions[0]);
   // A suggested next prompt (lib/nextPrompt.ts): ghost text in an empty field after a completed
   // turn, when Settings › Chat turns it on. Typing hides it, Tab puts it in the field to edit,
   // Escape dismisses it for that turn. It is never sent on its own.
@@ -574,12 +574,8 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     const sentExtras = live.extras[key] ?? emptyExtras;
     if (!text.trim() && !hasExtras(sentExtras) && !(steer && running)) return;
     // A message sent while an approval waits declines it: the message says what to do instead.
-    if (approval && (text.trim() || hasExtras(sentExtras))) {
-      const decline =
-        approval.options.find((o) => o.kind === "reject_once") ??
-        approval.options.find((o) => o.kind === "reject_always");
-      if (decline) answerPermission(approval, decline);
-    }
+    if (redirect && (text.trim() || hasExtras(sentExtras)))
+      answerPermission(redirect.request, redirect.decline);
     update("");
     change(() => emptyExtras);
     history.current = null;
@@ -929,10 +925,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     });
   };
 
-  const declines =
-    !queuedEdit &&
-    (!!draft.trim() || hasExtras(extras)) &&
-    !!approval?.options.some((o) => o.kind === "reject_once" || o.kind === "reject_always");
+  const declines = !queuedEdit && (!!draft.trim() || hasExtras(extras)) && !!redirect;
   const queueEditAction = queueEditMissing ? "Add as a new queued message" : "Save the queued message";
   const placeholder = offline
     ? offReconnecting
@@ -942,7 +935,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
       ? queueEditAction
       : extras.command
         ? extras.command.description || "Arguments…"
-        : approval
+        : redirect
           ? "Send to deny and redirect…"
           : running
             ? decision?.action === "steer"

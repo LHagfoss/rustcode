@@ -515,7 +515,7 @@ export function compactLiveSteps<
   for (let i = start; i < rows.length; i++) {
     const row = rows[i]!;
     const item = row.item;
-    if (!row.inFold && item && isActivity(item, i < lastAction, !!rows[i + 1]?.approval)) {
+    if (!row.inFold && item && isActivity(item, i < lastAction, !!row.approval)) {
       steps.push(item);
       continue;
     }

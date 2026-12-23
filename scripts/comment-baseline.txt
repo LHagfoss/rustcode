@@ -326,7 +326,6 @@
 5 apps/desktop/src/state/outside.ts
 3 apps/desktop/src/state/pageCache.ts
 2 apps/desktop/src/state/pending.test.ts
-5 apps/desktop/src/state/pending.ts
 7 apps/desktop/src/state/period.test.ts
 14 apps/desktop/src/state/period.ts
 5 apps/desktop/src/state/permissionGrants.ts
@@ -568,7 +567,7 @@
 6 apps/desktop/src/ui/Titlebar.tsx
 27 apps/desktop/src/ui/Toaster.tsx
 7 apps/desktop/src/ui/Transcript.test.ts
-87 apps/desktop/src/ui/Transcript.tsx
+83 apps/desktop/src/ui/Transcript.tsx
 9 apps/desktop/src/ui/TurnChanges.tsx
 27 apps/desktop/src/ui/TurnTrace.tsx
 4 apps/desktop/src/ui/Updates.tsx

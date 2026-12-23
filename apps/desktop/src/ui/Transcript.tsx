@@ -48,7 +48,6 @@ import {
   writingRow,
 } from "../state/fold";
 import { selectOption } from "../state/harness";
-import { type ChildRequest, useChildRequests } from "../state/pending";
 import type { SteeringCapabilities, TurnState } from "../state/queue";
 import { engineBusy } from "../state/runState";
 import {
@@ -82,7 +81,7 @@ import {
 import type { UpdateRun } from "../state/updateRuns";
 import { useWaiting, type Waiting } from "../state/waiting";
 import { SubagentGroupRow, SubagentRow } from "./AgentViews";
-import { ChildRequestCard, ResolvedApprovalBar } from "./AttentionCards";
+import { ResolvedApprovalBar } from "./AttentionCards";
 import { BranchRow } from "./Branches";
 import { ChatRecapCard } from "./ChatRecap";
 import { DelegateStatusPanel, StatusReplyRow } from "./DelegateStatus";
@@ -129,13 +128,7 @@ import {
   rowGap,
   turnFoldHasRule,
 } from "./transcriptHeight";
-import {
-  insertRequests,
-  insertThreadStatus,
-  SettledBar,
-  TranscriptRequest,
-  useRequestVisibility,
-} from "./transcriptRequests";
+import { insertThreadStatus, prepareRequestHistory, SettledBar } from "./transcriptRequests";
 import { useTurnSettle } from "./transcriptTiming";
 import { UpdatesRow } from "./UpdatesRow";
 
@@ -168,22 +161,15 @@ export type Row = {
   branch?: Branch;
   /** The thread's background work, when no turn of its own runs (state/waiting.ts). */
   waiting?: Waiting;
-  /** A request from a thread below this one, at the foot (state/pending.ts). */
-  childRequest?: ChildRequest;
-  /** Whether this child card is the first on screen, and so takes the keyboard. */
-  childKeys?: boolean;
   fold?: TurnFold;
   group?: ToolGroup;
   updates?: UpdateRun;
   inFold?: string;
-  /** An approval the thread is waiting on, shown at the call it is about. */
   approval?: PermissionRequest;
   linked?: { shownTargets: ReadonlySet<string>; shownRuns: ReadonlySet<string> };
   settled?: boolean;
   report?: string;
   resolved?: boolean;
-  /** Which of the thread's waiting approvals it is, from 1: `2 of 3`. */
-  approvalNumber?: number;
   /** A message waiting for the thread, at the end of it. */
   queued?: {
     item: QueuedPrompt;
@@ -375,22 +361,12 @@ function TranscriptInner({
   const links = useApp((s) => s.links.links);
   // No turn runs, but the threads it started or messaged still work: not finished, not working.
   const wait = useWaiting(thread.id);
-  // What the threads below this one wait on: answered here, in the same cards their own chat shows.
-  const childRequests = useChildRequests(thread.id);
   const ownRequest = thread.permissions[0] ?? thread.followUpQuestion;
   const interactive = active && !peek && !offline;
   const report = useApp((s) => (active && s.report?.threadId === thread.id ? s.report.text : undefined));
   const resolved = useApp((s) => s.resolvedApprovals[thread.id]);
   const showResolved =
-    interactive &&
-    !ownRequest &&
-    !!resolved &&
-    !thread.items.some((item) => item.id === `question-${resolved.rpcId}`);
-  const { setNode: requestRef, visible: requestVisible } = useRequestVisibility(
-    scrollRef,
-    topInset,
-    bottomInset,
-  );
+    interactive && !!resolved && !thread.items.some((item) => item.id === `question-${resolved.rpcId}`);
   // The branches as a string, so a status change elsewhere in the list does not rebuild the rows.
   const branchKey = useApp((s) => JSON.stringify(branchesOf(s.sessions, thread.id)));
   const spokenTitle = useApp((s) => spokenTitleOf(s, thread.id));
@@ -463,7 +439,7 @@ function TranscriptInner({
       const rowsFor = branches.map((branch): Row => ({ key: `branch-${branch.id}`, branch }));
       out.splice(lastEnd < 0 ? out.length : lastEnd + 1, 0, ...rowsFor);
     }
-    insertRequests(out, thread, interactive);
+    prepareRequestHistory(out, thread);
     if (showResolved) out.push({ key: "resolved", resolved: true });
     if (report && !peek) out.push({ key: "report", report });
     // A quiet turn is the app's own (an automatic compaction): it draws no working line, so the
@@ -506,14 +482,6 @@ function TranscriptInner({
         out.push({ key: "waiting", waiting: { links: [], commands: wait.commands } });
     }
     if (!peek) insertThreadStatus(out);
-    const ownKeys = !ownRequest;
-    childRequests.forEach((childRequest, i) => {
-      out.push({
-        key: `child-${childRequest.thread}-${childRequest.request.rpcId}`,
-        childRequest,
-        childKeys: ownKeys && i === 0,
-      });
-    });
     // What waits for the thread comes after all of it: its queued messages, the one quiet line a
     // wake turn waits under, and Resume when a stopped or failed turn held them. They scroll with
     // the transcript, and the pinned view follows them like any other row.
@@ -531,9 +499,7 @@ function TranscriptInner({
     open,
     searching,
     wait,
-    childRequests,
     showResolved,
-    interactive,
     report,
     peek,
     ownRequest,
@@ -563,12 +529,6 @@ function TranscriptInner({
     return set;
   }, [rows]);
 
-  const requestIndex =
-    interactive && (ownRequest || childRequests.length)
-      ? rows.findIndex((row) => (ownRequest ? row.approval === ownRequest : row.childKeys))
-      : -1;
-  const needsJump = requestIndex >= 0 && !requestVisible;
-  const approvals = thread.permissions.filter((p) => !p.question).length;
   const rewind = useApp((s) => !!s.agent?.rewind) && (thread.harness?.capabilities.rewind ?? true);
   const checkpoints = useApp((s) => s.checkpoints[thread.id]);
   // Each finished turn's checkpoint, for its Changes chip.
@@ -739,19 +699,6 @@ function TranscriptInner({
 
   const [ready, setReady] = useState(false);
   useLayoutEffect(() => setReady(true), []);
-
-  // An approval appearing or resolving changes how tall the rows around it
-  // are, and the virtualizer's cached measurements are stale until each mounted row reports
-  // again: ask it to measure the ones on screen.
-  const approvalSig = JSON.stringify([
-    thread.permissions.map((p) => p.rpcId),
-    thread.followUpQuestion?.rpcId,
-  ]);
-  const childSig = childRequests.map((entry) => `${entry.thread}:${entry.request.rpcId}`).join(" ");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the signature is what changed
-  useEffect(() => {
-    virtualizer.measure();
-  }, [approvalSig, childSig]);
 
   // Where the thread's own rows end: the last live row just above the composer, past the earlier
   // attempts a rewind keeps below it, so a new turn is never scrolled into a record the reader is
@@ -1213,14 +1160,6 @@ function TranscriptInner({
                 return (
                   <div key={v.key} data-index={v.index} ref={measureRef} className="w-full">
                     <div
-                      ref={v.index === requestIndex ? requestRef : undefined}
-                      onFocusCapture={
-                        row.approval?.asyncFollowUp
-                          ? (event) => {
-                              if (event.target.matches("input,textarea")) pinned.current = false;
-                            }
-                          : undefined
-                      }
                       data-rc-row={row.key === sentRow?.key ? row.key : undefined}
                       className={cx(
                         "mx-auto w-full max-w-[var(--rc-chat-content-max-width)]",
@@ -1256,25 +1195,6 @@ function TranscriptInner({
                         <ReportPanel text={row.report} />
                       ) : row.resolved && resolved ? (
                         <ResolvedApprovalBar approval={resolved} />
-                      ) : row.approval ? (
-                        <TranscriptRequest
-                          request={row.approval}
-                          first={row.approval === ownRequest}
-                          keys={interactive && requestVisible}
-                          pending={approvals}
-                          number={row.approvalNumber}
-                          detailed={!interactive}
-                          project={thread.cwd}
-                        />
-                      ) : row.childRequest ? (
-                        <ChildRequestCard
-                          request={row.childRequest.request}
-                          from={row.childRequest.title}
-                          pending={row.childRequest.pending}
-                          number={row.childRequest.number}
-                          keys={interactive && requestVisible && row.childKeys}
-                          project={thread.cwd}
-                        />
                       ) : row.leaving ? (
                         <LeavingQueuedRow item={row.leaving} />
                       ) : row.agents ? (
@@ -1449,36 +1369,24 @@ function TranscriptInner({
       <button
         type="button"
         onClick={() => {
-          if (needsJump) {
-            jumpToTurn(requestIndex);
-            return;
-          }
           pinned.current = true;
           setShowLatest(false);
           const el = scrollRef.current;
           el?.scrollTo({ top: threadEnd(el), behavior: "smooth" });
         }}
-        aria-hidden={!showLatest && !needsJump}
-        tabIndex={showLatest || needsJump ? 0 : -1}
+        aria-hidden={!showLatest}
+        tabIndex={showLatest ? 0 : -1}
         className={cx(
           "rc-glass-overlay rc-lane-center absolute z-30 flex h-[30px] -translate-x-1/2 items-center gap-1.5 rounded-full px-3 font-medium text-callout text-fg transition-[opacity,translate,bottom] duration-200 ease-snappy",
-          showLatest || needsJump
-            ? "translate-y-0 opacity-100"
-            : "pointer-events-none translate-y-1 opacity-0",
+          showLatest ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-1 opacity-0",
         )}
         style={{
           bottom: `max(${bottomInset - 8}px, calc(var(--rc-composer-float, 0px) + 8px))`,
           maxWidth: "min(360px, calc(100% - 32px))",
         }}
       >
-        {needsJump ? (
-          "Needs you"
-        ) : (
-          <>
-            <ArrowDown size={13} />
-            Latest
-          </>
-        )}
+        <ArrowDown size={13} />
+        Latest
       </button>
     </div>
   );

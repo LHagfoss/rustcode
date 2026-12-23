@@ -4,10 +4,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { PermissionRequest } from "../acp/types";
 import { questionItem } from "../state/thread";
 import { ApprovalNotice, ApprovalRow, ChildRequestCard } from "./AttentionCards";
-
+import { redirectFor } from "./DeclineNotice";
 import { compactTurn } from "./liveTurn";
+import RequestDock from "./RequestDock";
 import type { Row } from "./Transcript";
-import { insertRequests, insertThreadStatus, TranscriptRequest } from "./transcriptRequests";
+import { insertThreadStatus, prepareRequestHistory } from "./transcriptRequests";
 
 const install: PermissionRequest = {
   rpcId: 1,
@@ -66,8 +67,11 @@ function render(node: React.ReactElement): string {
   return renderToStaticMarkup(<Tooltip.Provider>{node}</Tooltip.Provider>);
 }
 
-describe("inline chat events", () => {
-  test("an async question keeps its place as work arrives and a restored follow-up remains reachable", () => {
+const dock = (permissions: PermissionRequest[], followUpQuestion?: PermissionRequest) =>
+  render(<RequestDock thread={{ id: "s1", cwd: "", permissions, followUpQuestion }} />);
+
+describe("pending decisions and chat history", () => {
+  test("a live or restored async question stays out of history and leaves steering alone", () => {
     const request: PermissionRequest = {
       ...install,
       asyncFollowUp: true,
@@ -81,14 +85,34 @@ describe("inline chat events", () => {
         item: { kind: "thought", id: "t", startedAt: 13, text: "Reading", done: false, summary: false },
       },
     ];
-    insertRequests(rows, { permissions: [], followUpQuestion: request });
-    expect(rows.map((row) => row.key)).toEqual(["early", "request-1", "late"]);
-    expect(rows[1]?.approval).toBe(request);
-    const active: Row[] = [];
-    insertRequests(active, { permissions: [], followUpQuestion: request }, true);
-    insertRequests(active, { permissions: [request] }, true);
-    expect(active).toEqual([]);
+    for (const permissions of [[], [request]]) {
+      prepareRequestHistory(rows, { permissions, followUpQuestion: request });
+      expect(rows.map((row) => row.key)).toEqual(["early", "late"]);
+      const html = dock(permissions, request);
+      expect(count(html, "Which format?")).toBe(1);
+      expect(html).not.toContain("aria-keyshortcuts");
+    }
+    const mixed = [request, edit];
+    expect(redirectFor(mixed[0])).toBeUndefined();
+    expect(dock(mixed)).not.toContain(">Deny ");
+    expect(redirectFor(edit)?.decline.id).toBe("reject");
   });
+
+  test("plan buttons and a masked secret form use the same request area", () => {
+    const plan = {
+      ...install,
+      toolKind: "switch_mode",
+      input: { plan: "# Login form\nReview keyboard navigation." },
+    };
+    const proposal = dock([plan]);
+    expect(proposal).toContain("Review keyboard navigation.");
+    expect(proposal).toContain("Keep planning");
+    expect(proposal).toContain(">Build ");
+    const secret = { ...install, secret: { name: "TOKEN", reason: "Deploy", env: true } };
+    expect(dock([secret])).toContain('type="password"');
+    expect(redirectFor(secret)).toBeUndefined();
+  });
+
   test("an exact question and its options appear once while pending and after an answer", () => {
     const request = {
       ...install,
@@ -105,10 +129,10 @@ describe("inline chat events", () => {
     };
     const answered: Row = { key: "question", item: questionItem(request, "Yes") };
     const active = [echo, command];
-    insertRequests(active, { permissions: [request] }, true);
+    prepareRequestHistory(active, { permissions: [request] });
     expect(active).toEqual([command]);
     const history = [echo, command, answered];
-    insertRequests(history, { permissions: [] });
+    prepareRequestHistory(history, { permissions: [] });
     expect(history).toEqual([command, answered]);
     const end: Row = { key: "end", item: { kind: "turnEnd", id: "end", outcome: "completed" } };
     const spaced: Row = {
@@ -117,10 +141,10 @@ describe("inline chat events", () => {
     };
     const pending = [spaced, end];
     const followUpQuestion = { ...request, title: "Continue?", question: { ...request.question, text: "" } };
-    insertRequests(pending, { permissions: [], followUpQuestion }, true);
+    prepareRequestHistory(pending, { permissions: [], followUpQuestion });
     expect(pending).toEqual([end]);
     const resolved = [echo, end, answered];
-    insertRequests(resolved, { permissions: [] });
+    prepareRequestHistory(resolved, { permissions: [] });
     expect(resolved).toEqual([end, answered]);
     const distinct: Row[] = [
       echo,
@@ -129,7 +153,7 @@ describe("inline chat events", () => {
       { key: "other", item: { kind: "assistant", id: "other", text: "Continue?\n- Something else" } },
       answered,
     ];
-    insertRequests(distinct, { permissions: [] });
+    prepareRequestHistory(distinct, { permissions: [] });
     expect(distinct.map((row) => row.key)).toEqual(["echo", "u", "question", "other", "question"]);
   });
 
@@ -144,14 +168,15 @@ describe("inline chat events", () => {
     };
     for (const expanded of [true, false]) {
       const rows = [command, next];
-      insertRequests(rows, { permissions: [install] });
+      prepareRequestHistory(rows, { permissions: [install] });
       expect(compactTurn(rows, 0, expanded)).toEqual({ count: 1, failed: 0 });
-      expect(rows.slice(0, 2).map((row) => row.key)).toEqual(["command", "request-1"]);
-      expect(rows[2]?.activity?.map((item) => item.id)).toEqual(expanded ? ["next"] : undefined);
+      expect(rows[0]?.key).toBe("command");
+      expect(rows.some((r) => r.key.startsWith("request-"))).toBe(false);
+      expect(rows[1]?.activity?.map((item) => item.id)).toEqual(expanded ? ["next"] : undefined);
     }
   });
 
-  test("a batch has one actionable request and shortcuts only when it is on screen", () => {
+  test("only the head approval has actions and shortcuts, and history keeps the tool", () => {
     const rows: Row[] = [
       {
         key: "tool",
@@ -159,31 +184,17 @@ describe("inline chat events", () => {
       },
       { key: "progress" },
     ];
-    insertRequests(rows, { permissions: [install, edit] });
-    expect(rows.map((r) => r.key)).toEqual(["tool", "request-1", "progress", `request-${edit.rpcId}`]);
-    const renderBatch = (visible: boolean) =>
-      rows
-        .map((row) =>
-          row.approval
-            ? render(
-                <TranscriptRequest
-                  request={row.approval}
-                  project=""
-                  pending={2}
-                  number={row.approvalNumber}
-                  first={row.approval === install}
-                  detailed={false}
-                  keys={visible}
-                />,
-              )
-            : "",
-        )
-        .join("");
-    expect(count(renderBatch(true), ">Allow once ")).toBe(1);
-    expect(renderBatch(true)).toContain("⏎");
-    expect(renderBatch(false)).not.toContain("⏎");
-    expect(renderBatch(false)).toContain("LoginForm.tsx");
+    prepareRequestHistory(rows, { permissions: [install, edit] });
+    expect(rows.map((r) => r.key)).toEqual(["tool", "progress"]);
+    const html = dock([install, edit]);
+    expect(count(html, ">Allow once ")).toBe(1);
+    expect(count(html, "⏎")).toBe(1);
+    expect(html).toContain("2 of 2");
+    expect(html).toContain("LoginForm.tsx");
+    expect(render(<ApprovalNotice request={install} keys={false} />)).not.toContain("⏎");
+    expect(dock([])).toBe("");
   });
+
   test("the live delegate panel follows the launch before later progress", () => {
     const rows: Row[] = [{ key: "launch", threads: [{ id: "start", target: "docs" }] }, { key: "progress" }];
     insertThreadStatus(rows);
