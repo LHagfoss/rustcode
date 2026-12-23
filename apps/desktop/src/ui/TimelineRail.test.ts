@@ -10,10 +10,22 @@ import {
   railScale,
   rewindOffer,
   sampleTicks,
+  timelineTurns,
   turnTitle,
 } from "./TimelineRail";
 
 describe("the timeline minimap", () => {
+  test("refreshes replayed messages at the same positions and reuses streamed titles", () => {
+    const rows = (id: string, text: string) => [{ item: { kind: "user" as const, id, text } }, {}];
+    const original = timelineTurns(rows("old", "first"), []);
+    const replay = timelineTurns(rows("new", "first"), original);
+    expect(replay[0]?.id).toBe("new");
+    const renamed = timelineTurns(rows("new", "second"), replay);
+    expect(renamed).toEqual([{ row: 0, id: "new", title: "second" }]);
+    expect(timelineTurns(rows("new", "second"), renamed)).toBe(renamed);
+    expect(timelineTurns([], renamed)).toEqual([]);
+  });
+
   test("spaces strips naturally, then squeezes them into the view", () => {
     expect(railHeight(5, 800)).toBe(32);
     const height = railHeight(65, 650);

@@ -26,7 +26,7 @@ import { hasTimeline } from "../lib/trace";
 import { useNow } from "../lib/useNow";
 import { useSettledState } from "../lib/useSettledState";
 import { htmlRenderOf } from "../smartui/htmlRender";
-import { checkpointsByMessage } from "../state/attempts";
+import { checkpointsByMessage, transcriptTurns } from "../state/attempts";
 import { type Branch, branchesOf } from "../state/branches";
 import {
   compactLiveSteps,
@@ -74,7 +74,6 @@ import {
 import {
   cachedFoldedRows,
   cachedIdleTurnItems,
-  cachedTurnTitle,
   transcriptBaseModel,
   turnsOpenByDefault,
 } from "../state/transcriptModel";
@@ -116,7 +115,7 @@ import {
 import { turnFooterHidden } from "./replyActions";
 import { StartedThreadsRow } from "./StartedThreadsRow";
 import { useStuckFold } from "./StuckFold";
-import { plainPreview, type RailNode, TimelineRail, type Turn, turnTitle } from "./TimelineRail";
+import { plainPreview, type RailNode, TimelineRail, type Turn, timelineTurns } from "./TimelineRail";
 import { TurnChanges } from "./TurnChanges";
 import { TurnTrace } from "./TurnTrace";
 import { paintMatches, searchable, selecting } from "./transcriptFind";
@@ -534,13 +533,7 @@ function TranscriptInner({
   // Each finished turn's checkpoint, for its Changes chip.
   const turnCheckpoints = useMemo(() => {
     if (!checkpoints?.length) return NO_CHECKPOINTS;
-    const turns: { id: string; prompt: string; at?: number }[] = [];
-    let prompt = "";
-    for (const item of thread.items) {
-      if (item.kind === "user") prompt = item.text;
-      else if (item.kind === "turnEnd") turns.push({ id: item.id, prompt, at: item.at });
-    }
-    return checkpointsByTurn(turns, checkpoints);
+    return checkpointsByTurn(transcriptTurns(thread.items), checkpoints);
   }, [thread.items, checkpoints]);
 
   // The turns an earlier rewind abandoned, faded under their divider after the live transcript
@@ -661,6 +654,15 @@ function TranscriptInner({
     [rows, footerless],
   );
 
+  const matches = useMemo(() => {
+    const q = find?.query.trim().toLowerCase();
+    if (!q) return [];
+    return rows.flatMap((row, i) => (row.item && searchable(row.item).toLowerCase().includes(q) ? [i] : []));
+  }, [rows, find?.query]);
+  const currentRow = find && matches.length ? matches[Math.min(find.index, matches.length - 1)] : undefined;
+
+  const [size, setSize] = useState(() => lastLaneSize);
+  const toolMatch = currentRow !== undefined && rows[currentRow]?.item?.kind === "tool";
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
@@ -677,7 +679,7 @@ function TranscriptInner({
     },
     overscan: 8,
     useAnimationFrameWithResizeObserver: true,
-    scrollPaddingStart: topInset,
+    scrollPaddingStart: toolMatch ? topInset + (size.height - topInset - bottomInset) / 3 : topInset,
     paddingStart: FIRST_ROW_PAD + topInset,
     paddingEnd: bottomInset,
   });
@@ -780,21 +782,10 @@ function TranscriptInner({
     if (activeRef.current && pinned.current && !selecting()) toBottom();
   }, [totalSize, rows.length, toBottom, bottomInset]);
 
-  const turnsKey = useRef<{ sig: string; turns: Turn[] }>({ sig: "", turns: [] });
+  const drawnTurns = useRef<Turn[]>([]);
   const turns = useMemo(() => {
-    let sig = "";
-    for (let i = 0; i < rows.length; i++) if (rows[i]!.item?.kind === "user") sig += `${i},`;
-    if (sig !== turnsKey.current.sig) {
-      turnsKey.current = {
-        sig,
-        turns: rows.flatMap((row, i) =>
-          row.item?.kind === "user"
-            ? [{ row: i, id: row.item.id, title: cachedTurnTitle(row.item, turnTitle) }]
-            : [],
-        ),
-      };
-    }
-    return turnsKey.current.turns;
+    drawnTurns.current = timelineTurns(rows, drawnTurns.current);
+    return drawnTurns.current;
   }, [rows]);
   // Each message you sent that started a turn with a checkpoint: named in that turn's hover card.
   // The same array while the nodes are the same, so a streamed chunk does not redraw the rail.
@@ -842,7 +833,6 @@ function TranscriptInner({
     }
     return reply && plainPreview(reply);
   }, []);
-  const [size, setSize] = useState(() => lastLaneSize);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -922,7 +912,7 @@ function TranscriptInner({
     [virtualizer, setShowLatest],
   );
 
-  const { updateStuck, stuckHeader } = useStuckFold({
+  const { updateStuck, stuckHeader, stuck } = useStuckFold({
     rows,
     scrollRef,
     innerRef,
@@ -939,13 +929,6 @@ function TranscriptInner({
     // Scrolling up during a stream unpins at once, before the next chunk pulls the view down.
     if (e.deltaY < 0) pinned.current = false;
   };
-
-  const matches = useMemo(() => {
-    const q = find?.query.trim().toLowerCase();
-    if (!q) return [];
-    return rows.flatMap((row, i) => (row.item && searchable(row.item).toLowerCase().includes(q) ? [i] : []));
-  }, [rows, find?.query]);
-  const currentRow = find && matches.length ? matches[Math.min(find.index, matches.length - 1)] : undefined;
 
   useEffect(() => {
     if (peek || !active || findTrigger === 0 || findTrigger === seenFindTrigger.current) return;
@@ -972,8 +955,8 @@ function TranscriptInner({
   useEffect(() => {
     if (!active || currentRow === undefined) return;
     pinned.current = false;
-    virtualizer.scrollToIndex(currentRow, { align: "center" });
-  }, [active, currentRow]);
+    virtualizer.scrollToIndex(currentRow, { align: toolMatch ? "start" : "center" });
+  }, [active, currentRow, toolMatch, find?.query]);
 
   const hadFind = useRef(false);
   useEffect(() => {
@@ -1137,35 +1120,27 @@ function TranscriptInner({
                 // The air above the row, from the same answer its estimate reads (`rowGap`), so a row
                 // mounts at the size the transcript already reserved for it.
                 const turnGap = rowGap(rows, v.index);
-                if (row.fold) {
-                  return (
-                    <div key={v.key} data-index={v.index} ref={measureRef} className="w-full">
-                      <div
-                        className={cx("mx-auto w-full max-w-[var(--rc-chat-content-max-width)]", LANE_MOTION)}
-                        style={{ paddingTop: turnGap }}
-                      >
-                        <TurnFoldRow
-                          fold={row.fold}
-                          onToggle={toggleFold}
-                          rule={turnFoldHasRule(rows, v.index)}
-                        />
-                      </div>
-                    </div>
-                  );
-                }
+                const hidden = (row.fold || row.group) && stuck.some((s) => s.index === v.index);
                 // A turn whose footer has nothing to add leaves no row, and no gap for one.
                 if (item?.kind === "turnEnd" && footerless.has(item.id)) return null;
                 const inToolGroup = !!row.inFold?.startsWith("tools-");
                 const lastInToolGroup = inToolGroup && rows[v.index + 1]?.inFold !== row.inFold;
                 return (
-                  <div key={v.key} data-index={v.index} ref={measureRef} className="w-full">
+                  <div
+                    key={v.key}
+                    data-index={v.index}
+                    ref={measureRef}
+                    className={hidden ? "w-full invisible" : "w-full"}
+                  >
                     <div
                       data-rc-row={row.key === sentRow?.key ? row.key : undefined}
                       className={cx(
                         "mx-auto w-full max-w-[var(--rc-chat-content-max-width)]",
                         LANE_MOTION,
                         inToolGroup && "relative pl-6",
-                        row.inFold ? "rc-expand" : fresh(row.key) && row.key !== sentRow?.key && "rc-row-in",
+                        row.inFold
+                          ? "rc-expand"
+                          : !row.fold && fresh(row.key) && row.key !== sentRow?.key && "rc-row-in",
                       )}
                       style={{ paddingTop: turnGap }}
                     >
@@ -1178,7 +1153,13 @@ function TranscriptInner({
                           )}
                         />
                       )}
-                      {row.statusGroup ? (
+                      {row.fold ? (
+                        <TurnFoldRow
+                          fold={row.fold}
+                          onToggle={toggleFold}
+                          rule={turnFoldHasRule(rows, v.index)}
+                        />
+                      ) : row.statusGroup ? (
                         <StatusGroupRow
                           group={row.statusGroup}
                           onToggle={() => toggleFold(row.key)}
@@ -1289,7 +1270,12 @@ function TranscriptInner({
                       ) : item && htmlRenderOf(item) !== undefined ? (
                         <HtmlRenderRow source={htmlRenderOf(item) ?? ""} threadId={thread.id} />
                       ) : item?.kind === "tool" ? (
-                        <ToolRow item={item} cwd={thread.cwd} threadId={thread.id} />
+                        <ToolRow
+                          item={item}
+                          cwd={thread.cwd}
+                          threadId={thread.id}
+                          query={currentRow === v.index ? find?.query.trim() : undefined}
+                        />
                       ) : item?.kind === "notice" ? (
                         <NoticeRow item={item} cwd={thread.cwd} />
                       ) : item?.kind === "status" ? (
