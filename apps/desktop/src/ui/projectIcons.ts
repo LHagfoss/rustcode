@@ -1,7 +1,9 @@
+import { useEffect } from "react";
 import { create } from "zustand";
 import { projectName } from "../acp/types";
 import { writeStorage } from "../lib/storage";
 import { cleanProjectPath } from "../state/orchestration";
+import { openKeyStorage, readQueueStorage, updateQueueStorage } from "../state/queueStorage";
 import { notifySidebarPrefs, readPref, usePref } from "../state/sidebarPrefs";
 import type { symbols } from "./ProjectSymbol";
 
@@ -51,27 +53,58 @@ export function validIcon(value: ProjectIcon | null): ProjectIcon | null {
 type Edit = { project: IconProject; key: string; name: string; icon: ProjectIcon | null };
 export const useIconEditor = create<{ edit: Edit | null }>(() => ({ edit: null }));
 
-export function openIconEditor(project: IconProject) {
+const useSavedIcons = create<Record<string, ProjectIcon | null>>(() => ({}));
+let database: ReturnType<typeof openKeyStorage> | undefined;
+const iconDatabase = () => (database ??= openKeyStorage("rustcode-project-icons"));
+const reads = new Map<string, Promise<void>>();
+
+async function loadIcon(key: string) {
+  if (!key || key in useSavedIcons.getState()) return;
+  const pending = reads.get(key);
+  if (pending) return pending;
+  const read = iconDatabase().then(async (db) => {
+    if (!db) return;
+    const value = await readQueueStorage(db, key).catch(() => undefined);
+    if (value !== undefined && !(key in useSavedIcons.getState()))
+      useSavedIcons.setState({ [key]: validIcon(value as ProjectIcon | null) });
+  });
+  reads.set(key, read);
+  return read;
+}
+
+export async function saveProjectIcon(key: string, icon: ProjectIcon | null) {
+  const db = await iconDatabase();
+  if (db && (await updateQueueStorage(db, key, () => icon))) {
+    useSavedIcons.setState({ [key]: icon });
+    writeStorage(key, null);
+  } else if (db || !writeStorage(key, icon ? JSON.stringify(icon) : null)) return false;
+  notifySidebarPrefs();
+  return true;
+}
+
+export async function openIconEditor(project: IconProject) {
   const key = iconKey(project);
+  await loadIcon(key);
   useIconEditor.setState({
     edit: {
       project,
       key,
       name: projectName(project.path),
-      icon: validIcon(readPref<ProjectIcon | null>(key, null)),
+      icon:
+        key in useSavedIcons.getState()
+          ? useSavedIcons.getState()[key]!
+          : validIcon(readPref<ProjectIcon | null>(key, null)),
     },
   });
 }
 
 export function useProjectIcon(project?: IconProject) {
   const key = project ? iconKey(project) : "";
+  useEffect(() => {
+    void loadIcon(key);
+  }, [key]);
+  const saved = useSavedIcons((s) => s[key]);
   const [stored] = usePref<ProjectIcon | null>(key, null);
   const preview = useIconEditor((s) => (s.edit?.key === key ? s.edit.icon : undefined));
-  return preview === undefined ? validIcon(stored) : preview;
-}
-
-export function saveProjectIcon(key: string, icon: ProjectIcon | null) {
-  if (!writeStorage(key, icon ? JSON.stringify(icon) : null)) return false;
-  notifySidebarPrefs();
-  return true;
+  return preview !== undefined ? preview : saved !== undefined ? saved : validIcon(stored);
 }

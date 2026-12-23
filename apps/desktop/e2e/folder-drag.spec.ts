@@ -21,13 +21,20 @@ test("carries the open group past a neighbor by its leading edge", async ({ page
     await handle.hover();
     const box = (await handle.boundingBox())!;
     await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y - 12);
+    expect((await handle.boundingBox())!.y).toBeCloseTo(box.y, 0);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height * 1.9);
     await expect(row).toBeVisible();
     await expect(handle).toHaveAttribute("aria-expanded", "true");
     expect((await row.boundingBox())!.y).toBeGreaterThan(box.y + box.height * 2);
     await expect(page.locator("[data-drop-preview]")).toBeVisible();
-    if (cancel) await page.keyboard.press("Escape");
+    if (cancel) {
+      await page.keyboard.press("Escape");
+      await expect(page.locator("[data-drop-preview]")).toBeHidden();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    }
     await page.mouse.up();
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
     await expect(row).toBeVisible();
     await expect(first).toHaveAttribute("data-project-id", cancel ? "folder-a" : "folder-b");
     await expect(page.locator("[data-drop-preview]")).toBeHidden();
@@ -102,4 +109,25 @@ test("drops directly into pinned, active and settled sections", async ({ page })
   await expect(settled.locator('[data-row-id="mock-thread-attempts"]')).toBeVisible();
   await row.dragTo(first);
   await expect(pinned.locator('[data-row-id="mock-thread-attempts"]')).toBeVisible();
+});
+
+test("opening a loose thread closes folders and keeps manual expansion available", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "rustcode.sidebar.threadFolders",
+      JSON.stringify([{ key: "folder-a", label: "Launch", ids: ["mock-thread-1"], looseBefore: 1 }]),
+    );
+  });
+  await page.goto("/");
+  const heading = page.locator("[data-project-handle]").first();
+  const loose = page.locator('[data-row-id="mock-thread-claude"]');
+  await expect(heading).toBeVisible();
+  await expect(loose).toBeVisible();
+  expect((await heading.boundingBox())!.y).toBeLessThan((await loose.boundingBox())!.y);
+  await expect(heading).toHaveAttribute("aria-expanded", "true");
+  await loose.click();
+  await expect(heading).toHaveAttribute("aria-expanded", "false");
+  await heading.click();
+  await expect(heading).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator('[data-row-id="mock-thread-1"]')).toBeVisible();
 });

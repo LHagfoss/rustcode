@@ -147,7 +147,7 @@ export function MainHeader({
       onDoubleClick={maximizes ? onTitleRowDoubleClick : undefined}
       className={cx(
         // Glass over the content, which scrolls under it (docs/design.md, Header).
-        "rc-header-glass rc-header-inset absolute inset-x-0 top-0 z-10 flex items-center gap-2 pr-2",
+        "rc-header-glass rc-header-inset absolute inset-x-0 top-0 z-20 flex items-center gap-2 pr-2",
         !underLights && "pl-2",
         className,
       )}

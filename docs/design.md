@@ -841,7 +841,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   groups **New folder** with those menus
   (sort by Title, Activity or Last updated; Only this project, Create folders from repositories, Working at the top, Compact rows). **New thread** sits beside the first **Threads** heading. With the toolbar
   visible, the "Only <project>" chip above the list has its own clear button.
-  The menu button carries an accent dot while a filter is active. Title is the default sort, so rows stay put
+  The menu button carries an accent dot while a filter is active. Manual is the default sort, so rows stay put
   while threads work and finish; Activity is the only one that moves rows as
   turns start and end. Repository import creates editable folders alongside manual ones.
   Collapsing a folder hides all its rows, including the open thread. Threads settle after 3 idle days
@@ -1189,7 +1189,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   takes the reader to the first actionable request. The request keeps its
   draft and the jump leaves room for the header.
 - **Transcript rows.** Use the shared parts in `ui/TranscriptParts.tsx`.
-  Working, thinking, tools and questions have a 24px icon slot followed by an
+  Thinking, tools and questions have a 24px icon slot followed by an
   8px gap. Align previews and expanded details with the label. Fold controls
   point right when closed and down when open. The icon can carry accent,
   waiting or success color while the label still names the state. Questions,
@@ -1213,8 +1213,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   for input. Hover for individual details, including the machine. Press a launch
   without a target to inspect it. Status checks stay under Worked.
 - **Turn fold:** a shimmering `Working…` label and elapsed time head the
-  running turn. Its three-row list follows new calls, thoughts and progress
-  replies. Select a step to read its details directly beneath it. The list grows
+  running turn. Its list follows new calls and thoughts. Progress replies
+  remain readable as text and thoughts stay separate from tool groups. Select a step to read its details directly beneath it. The list grows
   and pauses automatic scrolling while details are open. Press the header to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
   Earlier steps stay above questions, steering messages, thread launches
   and status changes. Later commands follow the event and any progress reply.
@@ -1465,7 +1465,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   then drops away over `RESOLVED_EXIT_MS` (140 ms, `rc-resolve-out`, fade and
   4px down, `ease-in` as a closing surface is), so an answer has a visible
   result instead of a card vanishing under the pointer.
-- **Inline questions.** The question and its choices appear in the transcript
+- **Questions.** Pending questions stay above the composer
   (`ui/AttentionCards.tsx` `QuestionCard`). A blocking question hides the
   composer and preserves its draft. An asynchronous question leaves the
   composer available for steering while the agent continues.

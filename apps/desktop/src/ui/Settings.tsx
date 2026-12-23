@@ -790,7 +790,7 @@ function SettingsNav() {
       tabIndex={-1}
       aria-label="Settings sections"
       data-focus-area="sections"
-      className="rc-in relative flex h-full min-h-0 flex-col gap-3 px-3 pb-3 outline-none"
+      className="relative flex h-full min-h-0 flex-col gap-3 px-3 pb-3 outline-none"
     >
       <div className="gutter-stable shrink-0">
         <div className="flex h-8 items-center gap-2 rounded-md border border-border bg-fill-subtle px-2 text-callout focus-within:border-border-strong focus-within:bg-fill keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40 keyboard:focus-within:ring-inset">
@@ -957,7 +957,7 @@ export function SettingsPage({ sidebarWidth }: { sidebarWidth: number }) {
       aria-label="Settings"
       data-focus-scope=""
       data-tab-free
-      className="rc-in fixed inset-0 z-30 flex overflow-hidden text-fg"
+      className="fixed inset-0 z-30 flex overflow-hidden text-fg"
     >
       <div className="rc-settings-rail z-1 flex min-h-0 shrink-0 flex-col" style={{ width: sidebarWidth }}>
         <TitlebarRow className="mt-2 mb-1 gap-2 pr-3">
@@ -1091,7 +1091,7 @@ function SettingsContent() {
               <div
                 key={pageKey}
                 className={cx(
-                  "rc-in @container mx-auto w-full px-6 pt-8 pb-24",
+                  "@container mx-auto w-full px-6 pt-8 pb-24",
                   section === "usage" ? "max-w-[960px]" : "max-w-[808px]",
                 )}
               >

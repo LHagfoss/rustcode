@@ -162,7 +162,10 @@ describe("reading the mirror", () => {
 
 describe("what a machine that is away draws", () => {
   test("keeps its own rows and adds only the mirrored ones it lacks", () => {
-    const merged = withMirroredRows([row("a", { title: "live" })], [row("a", { title: "old" }), row("b")]);
+    const merged = withMirroredRows(
+      [row("a", { title: "live" })],
+      [row("a", { title: "old" }), row("b"), row("b", { title: "duplicate" })],
+    );
     expect(merged.map((r) => [r.id, r.title])).toEqual([
       ["a", "live"],
       ["b", undefined],

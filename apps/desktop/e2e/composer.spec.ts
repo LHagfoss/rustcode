@@ -349,7 +349,8 @@ function pasteScreenshot(page: Page, name: string, itemsOnly = false) {
 test("sends a screenshot exposed only as a clipboard item from the question field", async ({ page }) => {
   await send(page, "question");
   const log = page.getByRole("main").getByRole("log");
-  const answer = log.getByRole("textbox", { name: "Your own answer" });
+  const answer = page.locator("[data-composer-question]").getByRole("textbox", { name: "Your own answer" });
+  await expect(log.getByRole("textbox", { name: "Your own answer" })).toHaveCount(0);
   await answer.click();
   await pasteScreenshot(page, "example.png", true);
   await expect(page.getByRole("button", { name: "Remove example.png" })).toBeVisible();

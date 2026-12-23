@@ -42,12 +42,16 @@ export function insertThreadStatus(rows: Row[]) {
   rows.push({ key: "settled", settled: true });
 }
 
-export function insertRequests(rows: Row[], thread: Pick<ThreadState, "permissions" | "followUpQuestion">) {
+export function insertRequests(
+  rows: Row[],
+  thread: Pick<ThreadState, "permissions" | "followUpQuestion">,
+  dockQuestion = false,
+) {
   const first = thread.permissions[0] ?? thread.followUpQuestion;
   const requests = thread.permissions.length ? thread.permissions : first ? [first] : [];
   let waiting = 0;
   for (const request of requests) {
-    if (request.question && request !== first) continue;
+    if (request.question && (dockQuestion || request !== first)) continue;
     const row: Row = {
       key: `request-${request.rpcId}`,
       approval: request,

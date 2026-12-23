@@ -50,7 +50,9 @@ test("cancels a rename with Escape", async ({ page }) => {
 
 test("unsettles a settled thread back into the list", async ({ page }) => {
   const aside = sidebar(page);
-  await aside.getByRole("button", { name: "Settled 9" }).click();
+  await aside.getByRole("button", { name: "Settled", exact: true }).click();
+  const rows = aside.getByRole("region", { name: "Settled" }).locator("[data-row-id]");
+  await expect(rows).toHaveCount(9);
   const settled = row(page, "Add a dark mode toggle");
   await expect(settled).toBeVisible();
 
@@ -59,7 +61,7 @@ test("unsettles a settled thread back into the list", async ({ page }) => {
   await expect(settle).toBeChecked();
   await settle.click();
 
-  await expect(aside.getByRole("button", { name: /^Settled 8/ })).toBeVisible();
+  await expect(rows).toHaveCount(8);
   await expect(
     aside.getByRole("region", { name: "Threads" }).getByText("Add a dark mode toggle"),
   ).toBeVisible();
@@ -158,7 +160,13 @@ test("settles two picked threads at once", async ({ page }) => {
   await page.getByRole("button", { name: "Settle", exact: true }).last().click();
 
   await expect(page.getByText("2 selected")).toHaveCount(0);
-  await expect(sidebar(page).getByRole("button", { name: "Settled 11" })).toBeVisible();
+  const aside = sidebar(page);
+  await aside.getByRole("button", { name: "Settled", exact: true }).click();
+  const shelf = aside.getByRole("region", { name: "Settled" });
+  await shelf.getByRole("button", { name: "Show 1 more" }).click();
+  await expect(shelf.locator("[data-row-id]")).toHaveCount(11);
+  await expect(shelf.getByText("Give the settings panel a search field")).toBeVisible();
+  await expect(shelf.getByText("Review agent screenshots")).toBeVisible();
 });
 
 test("clears a selection of threads", async ({ page }) => {

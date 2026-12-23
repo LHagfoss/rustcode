@@ -65,7 +65,7 @@ export function ProjectMark({
         draggable={false}
         src={icon.image}
         style={{ width: size + 2, height: size + 2 }}
-        className={cx("shrink-0 object-contain", className)}
+        className={cx("shrink-0 object-contain", radius, className)}
       />
     );
   const initials = projectInitials(name);

@@ -97,6 +97,7 @@ const loadTranscript = () => import("./Transcript");
 import { TranscriptPool } from "./TranscriptPool";
 
 const loadRows = () => import("./Rows");
+const AttentionCard = lazy(() => import("./AttentionCards").then((m) => ({ default: m.AttentionCard })));
 const ComputerActivity = lazy(() =>
   import("./ComputerActivity").then((m) => ({ default: m.ComputerActivity })),
 );
@@ -920,6 +921,15 @@ export function ChatView() {
                       void refreshSessions();
                     }}
                   />
+                </LaneItem>
+              )}
+              {ownRequest?.question && !offline && (
+                <LaneItem over>
+                  <div className="flex justify-center" data-composer-question>
+                    <Suspense fallback={null}>
+                      <AttentionCard key={thread?.id} request={ownRequest} keys={!ownRequest.asyncFollowUp} />
+                    </Suspense>
+                  </div>
                 </LaneItem>
               )}
               <LaneItem over hidden={blockingQuestion}>

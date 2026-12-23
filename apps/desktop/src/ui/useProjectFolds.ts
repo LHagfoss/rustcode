@@ -2,14 +2,16 @@ import { useEffect, useRef } from "react";
 import type { ProjectGroup } from "../state/sidebarGroups";
 import type { Folder } from "../state/threadFolders";
 
-type View = { selected?: string | null; target?: string; keys: string[] };
+type View = { selected?: string | null; target?: string; loose?: boolean; keys: string[] };
 
 function openProject(folded: string[], keys: string[], id: string) {
   const peers = new Set(keys);
   return [...folded.filter((key) => !peers.has(key)), ...keys.filter((key) => key !== id)];
 }
 
-export function projectFolds(last: View | null, { selected, target, keys }: View, folded: string[]) {
+export function projectFolds(last: View | null, { selected, target, loose, keys }: View, folded: string[]) {
+  if (loose && (!last?.loose || last.selected !== selected) && keys.some((key) => !folded.includes(key)))
+    return [...new Set([...folded, ...keys])];
   if (
     target &&
     (last?.selected !== selected || last?.target !== target) &&
@@ -33,12 +35,16 @@ export function useProjectFolds(
 ) {
   const previous = useRef<View | null>(null);
   const previousGroups = useRef({ folders, groups });
-  const projects = groups?.filter((g) => g.key !== "unassigned") ?? [];
+  const projects = groups?.filter((g) => g.key !== "unassigned" && g.key !== "loose-pinned") ?? [];
   const keys = projects.map((g) => `project:${g.key}`);
   const active = projects.find((g) => g.items.some((item) => item.id === selected));
+  const loose = groups?.some(
+    (g) =>
+      (g.key === "unassigned" || g.key === "loose-pinned") && g.items.some((item) => item.id === selected),
+  );
   const target = active && `project:${active.key}`;
   useEffect(() => {
-    const view = { selected, target, keys };
+    const view = { selected, target, loose, keys };
     const { folders: lastFolders, groups: lastGroups } = previousGroups.current;
     previousGroups.current = { folders, groups };
     let next = projectFolds(previous.current, view, folded);
@@ -47,6 +53,7 @@ export function useProjectFolds(
       const moved = groups.find(
         (g) =>
           g.key !== "unassigned" &&
+          g.key !== "loose-pinned" &&
           folded.includes(`project:${g.key}`) &&
           g.items.some((item) => homes.has(item.id) && homes.get(item.id) !== g.key),
       );
@@ -54,7 +61,7 @@ export function useProjectFolds(
     }
     previous.current = keys.length ? view : null;
     if (next !== folded) setFolded(next);
-  }, [selected, target, keys, folded, setFolded, groups, folders]);
+  }, [selected, target, loose, keys, folded, setFolded, groups, folders]);
   return (id: string, shift: boolean) => {
     setFolded((prev) => {
       const current = Array.isArray(prev) ? prev : [];

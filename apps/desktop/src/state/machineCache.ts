@@ -11,6 +11,7 @@
 // and the tests share it (state/machines.ts, state/store.ts).
 
 import type { SessionSummary } from "../acp/types";
+import { MAX_MIRRORED_ROWS } from "./machineMirror";
 import type { ThreadState, TranscriptItem } from "./thread";
 import { splitThreadKey } from "./threadKeys";
 
@@ -94,24 +95,24 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  * machine answers (a running status, the host the list came through). A stored status (Settled,
  * Review) is the thread's own, so a settled thread stays in Settled while its machine is away.
  */
-export function listToKeep(sessions: readonly SessionSummary[]): SessionSummary[] {
-  return [...sessions]
-    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+export function saveThreadList(host: string, sessions: readonly SessionSummary[]): void {
+  if (!host) return;
+  const ordered = [...sessions].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+  const rows = ordered
     .slice(0, MAX_CACHED_THREADS)
     .map(({ status, host: _host, ...row }) =>
       status === "done" || status === "review" ? { ...row, status } : row,
     );
+  const overflow = ordered.slice(MAX_CACHED_THREADS, MAX_MIRRORED_ROWS).map((row) => row.id);
+  write(LIST_KEY_PREFIX + host, { savedAt: Date.now(), sessions: rows, overflow });
 }
 
-/** Keeps what a machine last listed. */
-export function saveThreadList(host: string, sessions: readonly SessionSummary[]): void {
-  if (!host) return;
-  const rows = listToKeep(sessions);
-  if (!rows.length) {
-    remove(LIST_KEY_PREFIX + host);
-    return;
-  }
-  write(LIST_KEY_PREFIX + host, { savedAt: Date.now(), sessions: rows });
+export function listedMirrorRows(host: string, rows: SessionSummary[]) {
+  const value = read(LIST_KEY_PREFIX + host);
+  if (!isObject(value) || !Array.isArray(value.sessions)) return rows;
+  if (!Array.isArray(value.overflow)) return value.sessions.length < MAX_CACHED_THREADS ? [] : rows;
+  const listed = new Set([...value.sessions.map((row) => row?.id), ...value.overflow]);
+  return rows.filter((row) => listed.has(row.id));
 }
 
 /** What a machine last listed, or nothing if it never did. */
