@@ -36,6 +36,7 @@ import {
   harnessesOn,
   isFloatingDetails,
   openSettings,
+  openThread,
   refreshSessions,
   repairThread,
   retryPendingSetup,
@@ -53,6 +54,7 @@ import {
 import { isLoading, isRunning, openError, shownWhileLoading, type ThreadState } from "../state/thread";
 import { retryStalledFirstMessage, retryThread } from "../state/threadActions";
 import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
+import { isRepairableOpenError } from "../state/threadOpen";
 import { sameThreadShell } from "../state/threadShell";
 import { sessionById } from "../state/threadStatus";
 import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
@@ -884,10 +886,21 @@ export function ChatView() {
                     text={(thread && signedOutText(thread)) ?? error}
                     detail={thread?.errorDetail}
                     action={
-                      thread && error.startsWith("Could not open this thread") ? (
-                        <Pill prominent onClick={() => void repairThread(thread.id)}>
-                          Repair Thread
-                        </Pill>
+                      thread && openError(thread) === error ? (
+                        <>
+                          <Pill
+                            prominent={!isRepairableOpenError(error)}
+                            onClick={() => void openThread(thread.id)}
+                          >
+                            Try again
+                          </Pill>
+                          <Pill
+                            prominent={isRepairableOpenError(error)}
+                            onClick={() => void repairThread(thread.id)}
+                          >
+                            Repair Thread
+                          </Pill>
+                        </>
                       ) : thread ? (
                         <ErrorFixes thread={thread} />
                       ) : undefined
