@@ -14,6 +14,7 @@ import { darkenOverlay, useBanner } from "../lib/banner";
 import { openExternal } from "../lib/native";
 import { observeSize } from "../lib/resize";
 import { motionAllowed, PENDING_ENTRY_MS } from "../lib/sendFlight";
+import { canCompact } from "../state/autoCompactRun";
 import { composedText, emptyExtras, sentAttachments } from "../state/compose";
 import { contextPercent } from "../state/details";
 import { chooseFolder } from "../state/folders";
@@ -322,6 +323,7 @@ function ErrorBanner({
   return (
     <Callout
       floating
+      expanded={open}
       action={
         (action || onDismiss || detail) && (
           <>
@@ -336,11 +338,15 @@ function ErrorBanner({
         )
       }
     >
-      {text}
+      <span className={open ? "line-clamp-3" : undefined}>{text}</span>
       {detail && open && (
-        <span className="mt-1 block select-text break-all font-mono text-caption text-fg-muted">
-          {detail}
-        </span>
+        <textarea
+          aria-label="Error details"
+          readOnly
+          value={detail}
+          rows={8}
+          className="mt-1 block max-h-[25vh] w-full resize-none overflow-y-auto whitespace-pre-wrap select-text break-words bg-transparent font-mono text-caption text-fg-muted"
+        />
       )}
     </Callout>
   );
@@ -373,10 +379,12 @@ function signedOutText(thread: ThreadState): string | undefined {
  * while a turn runs.
  */
 function ErrorFixes({ thread }: { thread: ThreadState }) {
+  const compact = useApp((s) => canCompact(s, thread.id));
   if (isRunning(thread) || thread.queue[0]?.dispatchPending) return null;
   const { fixes } = turnErrorAdvice(
     thread.errorDetail ?? openError(thread) ?? thread.error,
     contextPercent(thread.usage),
+    compact,
   );
   if (!fixes.length) return null;
   const first = fixes[0];
@@ -770,7 +778,8 @@ export function ChatView() {
   const showsRequests = thread && !showsPending && !offline;
   const blockingQuestion = !!showsRequests && !!ownRequest?.question && !ownRequest.asyncFollowUp;
   const failure = openError(thread) ?? thread?.error;
-  const error = failure && failure !== dismissed ? failure : undefined;
+  const occurrence = failure && `${selectedId}:${thread?.items.at(-1)?.id}:${failure}`;
+  const error = occurrence !== dismissed ? failure : undefined;
   // The lane's gutter sits outside the cap: `rc-lane-pad` on the transcript's scroller (its rows
   // carry the cap alone) and `rc-lane-inset` here, so the field's edges and a message's edges are
   // one line at every width, with the right panel's card open or not (index.css).
@@ -895,7 +904,7 @@ export function ChatView() {
               {error && (
                 <LaneItem over>
                   <ErrorBanner
-                    key={error}
+                    key={occurrence}
                     text={(thread && signedOutText(thread)) ?? error}
                     detail={thread?.errorDetail}
                     action={
@@ -919,7 +928,7 @@ export function ChatView() {
                       ) : undefined
                     }
                     onDismiss={() => {
-                      setDismissed(error);
+                      setDismissed(occurrence);
                       // Dismissed here is seen: its "Needs you" row goes with it.
                       if (thread) seeFailure(thread.id);
                       void refreshSessions();

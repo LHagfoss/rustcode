@@ -12,7 +12,7 @@
 // Layout, sorting and the slowest mark live here too, so the panel only draws
 // and the tests drive this file directly.
 
-export type TraceStatus = "completed" | "failed" | "running";
+export type TraceStatus = "interrupted" | "completed" | "failed" | "running";
 export type TraceKind = "model" | "tool" | "delegates";
 /** How the panel orders its rows. */
 export type TraceSort = "timeline" | "duration" | "cost";

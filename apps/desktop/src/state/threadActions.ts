@@ -16,9 +16,11 @@ import { dismissRows, restoreRows } from "./inboxDismissed";
 import { forgetThreadOutbox, queueChange } from "./machineOutbox";
 import { forgetMachineThread } from "./machines";
 import { forget } from "./orchestration";
+import { sendToThread } from "./sendActions";
 import { keepThreads, rememberOrder, type SidebarOrder, withoutThreads } from "./sidebarOrder";
 import {
   type AppState,
+  acceptsImages,
   applySnooze,
   clearFinished,
   closeThread,
@@ -35,7 +37,6 @@ import {
   startNewThread,
   stopNow,
   store,
-  submit,
   syncNote,
   threadIsRemote,
   toast,
@@ -96,10 +97,30 @@ export async function rewindTo(
 export async function retryStalledFirstMessage(id: string, itemId: string) {
   const state = get();
   if (statusOf(state, id) !== "stalled") return;
-  const item = state.threads[id]?.items.find((item) => item.id === itemId);
-  if (item?.kind !== "user" || !(await rewindTo(id, itemId, item.text, true))) return;
-  const attachments = pastesOf(item.attachments, item.text);
+  const thread = state.threads[id];
+  const item = thread?.items.find((item) => item.id === itemId);
+  if (!thread || item?.kind !== "user") return;
+  const attachments = retryAttachments(thread, item.text, item.attachments);
+  if (!attachments || !(await rewindTo(id, itemId, item.text, true))) return;
   await runPrompt(id, item.text, { ...emptyExtras, attachments });
+}
+
+function retryAttachments(thread: ThreadState, text: string, sent: SentAttachment[] = []) {
+  const attachments = pastesOf(sent, text);
+  const unavailable = (name: string) => {
+    toast(`Cannot retry with ${name}. Reattach it in a new message.`, "error");
+    return undefined;
+  };
+  if (splitImageMarkers(text).images) return unavailable("a saved image");
+  for (const { kind, name, preview, text: body } of sent) {
+    if (kind === "image") {
+      const match = /^data:(image\/[^;]+);base64,(.+)$/.exec(preview ?? "");
+      if (!match || !acceptsImages(thread)) return unavailable(name);
+      attachments.push({ id: localId(kind), kind, name, mimeType: match[1]!, data: match[2]! });
+    } else if (body === undefined) return unavailable(name);
+    else if (kind === "file") attachments.push({ id: localId(kind), kind, name, text: body });
+  }
+  return attachments;
 }
 
 /** Retry: the thread goes back to just before the message and sends it again (after a confirm when later messages go too). */
@@ -107,11 +128,15 @@ export function retryMessage(id: string, itemId: string) {
   const thread = get().threads[id];
   const item = thread?.items.find((i) => i.id === itemId);
   if (!thread || item?.kind !== "user") return;
-  const extras = { ...emptyExtras, attachments: pastesOf(item.attachments, item.text) };
+  const attachments = retryAttachments(thread, item.text, item.attachments);
+  if (!attachments) return;
+  const extras = { ...emptyExtras, attachments };
   const go = async () => {
-    if (canRewind(thread)) {
-      if (await rewindTo(id, itemId, item.text)) void runPrompt(id, item.text, extras);
-    } else void submit(item.text, extras);
+    const rewind = canRewind(thread);
+    if (rewind && !(await rewindTo(id, itemId, item.text))) return;
+    clearFinished(id);
+    if (rewind) void runPrompt(id, item.text, extras);
+    else sendToThread(id, item.text, extras);
   };
   const later = messagesAfter(thread, itemId);
   if (later > 0 && canRewind(thread)) {
@@ -173,7 +198,6 @@ export async function retryThread(id: string): Promise<void> {
     const item = thread.items[i]!;
     if (item.kind !== "user") continue;
     // Retried: the failure is answered, so the inbox and the row stop saying Failed.
-    clearFinished(id);
     retryMessage(id, item.id);
     return;
   }

@@ -164,7 +164,7 @@ export function networkFailure(raw: string | undefined): boolean {
  * {@link FULL_CONTEXT_PERCENT} or more, a hint to compact or start over follows, since a full
  * window is the usual reason a request that worked before is refused.
  */
-export function readableTurnError(raw: string, contextPercent?: number): string {
+export function readableTurnError(raw: string, contextPercent?: number, compact = true): string {
   const text = raw.trim();
   // ACP error codes and data belong to the harness's JSON-RPC response.
   if (text.startsWith("Antigravity ACP error (")) return clipped(text, MAX_DISPLAY_ERROR_CHARS);
@@ -181,7 +181,7 @@ export function readableTurnError(raw: string, contextPercent?: number): string 
   const status = statusIn(body, json?.before ?? rest) ?? (message ? statusOfReason(message) : undefined);
   const full = contextPercent !== undefined && contextPercent >= FULL_CONTEXT_PERCENT;
   const clientSide = status === undefined || status < 500;
-  const hint = `The conversation is ${contextPercent}% full — compact it or start a new thread.`;
+  const hint = `The conversation is ${contextPercent}% full — ${compact ? "compact it or " : ""}start a new thread.`;
   // No body: the text is already words, and stays; a refusal of a full conversation still says why.
   if (!body) {
     if (status !== undefined && status < 500 && full) {
@@ -238,7 +238,11 @@ const SAYS_SIGNED_OUT = [
  * of the request itself (a 400 with room left) gets no Try again: the same request fails the same
  * way.
  */
-export function turnErrorAdvice(raw: string | undefined, contextPercent?: number): TurnErrorAdvice {
+export function turnErrorAdvice(
+  raw: string | undefined,
+  contextPercent?: number,
+  compact = true,
+): TurnErrorAdvice {
   const text = raw?.trim() ?? "";
   if (!text) return { signedOut: false, fixes: [] };
   const status = failureStatus(text);
@@ -260,7 +264,7 @@ export function turnErrorAdvice(raw: string | undefined, contextPercent?: number
     status === 429;
   const fixes: TurnErrorFix[] = [];
   if (signedOut) fixes.push("sign_in");
-  if (full) fixes.push("compact");
+  if (full && compact) fixes.push("compact");
   if (retries) fixes.push("retry");
   return { signedOut, fixes };
 }

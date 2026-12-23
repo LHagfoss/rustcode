@@ -63,6 +63,7 @@ export function turnCompletion(items: TranscriptItem[], endIndex: number): TurnC
   const checks = new Map<string, { command: string; outcome: "passed" | "failed" | "unknown" }>();
   for (const item of items.slice(start + 1, endIndex)) {
     if (item.kind !== "tool") continue;
+    if (item.status === "interrupted") continue;
     if (item.status !== "failed") {
       for (const diff of item.diffs) {
         const counts = diffCounts([diff]);
