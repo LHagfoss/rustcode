@@ -652,7 +652,7 @@ function QuestionCard({ request, keys }: { request: PermissionRequest; keys: boo
     let stop: (() => void) | undefined;
     let live = true;
     void onFileDrop((event) => {
-      const over = !!event.position && overQuestionDrop(event.position);
+      const over = overQuestionDrop(event.position, card.current);
       setDropping(event.type === "over" && over);
       if (event.type === "drop" && over && event.paths.length) dropped.current(event.paths);
     }).then((unlisten) => {

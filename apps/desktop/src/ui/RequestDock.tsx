@@ -12,20 +12,32 @@ export default function RequestDock({
   const own = requestsOf(thread);
   const children = useChildRequests(thread.id);
   const settings = useApp((s) => s.settings !== null);
-  const [visible, setVisible] = useState(true);
-  const observeHead = useCallback((node: HTMLDivElement | null) => {
-    if (!node) return;
-    const root = node.parentElement!;
-    root.scrollTop = 0;
-    const observer = new IntersectionObserver(
-      ([entry]) => setVisible(!!entry && entry.intersectionRatio >= 0.1),
-      { root, threshold: 0.1 },
-    );
-    observer.observe(node.querySelector("[data-approval-actions]") ?? node);
-    return () => observer.disconnect();
-  }, []);
+  const head = own[0] ?? children[0]?.request;
+  const [visibleHead, setVisibleHead] = useState<typeof head>();
+  const observeHead = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      const root = node.parentElement!;
+      root.scrollTop = 0;
+      let active = true;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries.at(-1);
+          if (active) setVisibleHead(entry && entry.intersectionRatio >= 0.1 ? head : undefined);
+        },
+        { root, threshold: 0.1 },
+      );
+      observer.observe(node.querySelector("[data-approval-actions]") ?? node);
+      return () => {
+        active = false;
+        observer.disconnect();
+        setVisibleHead(undefined);
+      };
+    },
+    [head],
+  );
   if (!own.length && !children.length) return null;
-  const keys = !settings && visible;
+  const keys = !settings && visibleHead === head;
 
   return (
     <section

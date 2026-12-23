@@ -31,6 +31,19 @@ import { shownModelName } from "./MobileModelSheet";
 
 const MAX_TEXTAREA_PX = 160;
 
+export function StopTurnButton({ threadId }: { threadId?: string }) {
+  return (
+    <button
+      type="button"
+      aria-label="Stop turn"
+      onClick={() => void cancel(threadId)}
+      className="rc-m-tap flex size-9 items-center justify-center rounded-full bg-danger text-accent-fg active:opacity-80"
+    >
+      <Square size={14} fill="currentColor" />
+    </button>
+  );
+}
+
 /** Touch-first composer with auto-growing 16px field, attachments, model/effort sheet trigger, steer/send, and stop. */
 export function MobileComposer({
   thread,
@@ -206,14 +219,7 @@ export function MobileComposer({
               </button>
             )}
             {running ? (
-              <button
-                type="button"
-                aria-label="Stop turn"
-                onClick={() => void cancel(thread?.id)}
-                className="rc-m-tap flex size-9 items-center justify-center rounded-full bg-danger text-accent-fg active:opacity-80"
-              >
-                <Square size={14} fill="currentColor" />
-              </button>
+              <StopTurnButton threadId={thread?.id} />
             ) : (
               <button
                 type="button"

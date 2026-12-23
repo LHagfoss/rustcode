@@ -5,6 +5,7 @@ import type { PermissionRequest } from "../acp/types";
 import { questionItem } from "../state/thread";
 import { ApprovalNotice, ApprovalRow, ChildRequestCard } from "./AttentionCards";
 import { redirectFor } from "./DeclineNotice";
+import { overQuestionDrop, QUESTION_DROP_ATTR } from "./folderDropTarget";
 import { compactTurn } from "./liveTurn";
 import RequestDock from "./RequestDock";
 import type { Row } from "./Transcript";
@@ -71,6 +72,31 @@ const dock = (permissions: PermissionRequest[], followUpQuestion?: PermissionReq
   render(<RequestDock thread={{ id: "s1", cwd: "", permissions, followUpQuestion }} />);
 
 describe("pending decisions and chat history", () => {
+  test("a native drop belongs only to the parent or restored child question under the pointer", () => {
+    const globals = globalThis as Record<string, unknown>;
+    const doc = globals.document;
+    const parent = { id: "parent" } as HTMLElement;
+    const child = { id: "child" } as HTMLElement;
+    globals.document = {
+      elementFromPoint: (x: number, y: number) => ({
+        closest: (selector: string) =>
+          selector !== `[${QUESTION_DROP_ATTR}]` || x !== 40 ? null : y < 100 ? parent : child,
+      }),
+    };
+    try {
+      const targets = (x: number, y: number) =>
+        [parent, child].filter((card) => overQuestionDrop({ x, y }, card));
+      expect(targets(40, 50)).toEqual([parent]);
+      expect(targets(40, 150)).toEqual([child]);
+      expect(targets(0, 50)).toEqual([]);
+      expect(overQuestionDrop({ x: 40, y: 150 })).toBe(true);
+      expect(overQuestionDrop({ x: 40, y: 50 }, null)).toBe(false);
+      expect(overQuestionDrop(undefined, child)).toBe(false);
+    } finally {
+      globals.document = doc;
+    }
+  });
+
   test("a live or restored async question stays out of history and leaves steering alone", () => {
     const request: PermissionRequest = {
       ...install,
@@ -188,7 +214,7 @@ describe("pending decisions and chat history", () => {
     }
   });
 
-  test("only the head approval has actions and shortcuts, and history keeps the tool", () => {
+  test("only the head has actions, pending visibility keeps shortcuts off, and history keeps the tool", () => {
     const rows: Row[] = [
       {
         key: "tool",
@@ -200,7 +226,8 @@ describe("pending decisions and chat history", () => {
     expect(rows.map((r) => r.key)).toEqual(["tool", "progress"]);
     const html = dock([install, edit]);
     expect(count(html, ">Allow once ")).toBe(1);
-    expect(count(html, "⏎")).toBe(1);
+    expect(html).not.toContain("⏎");
+    expect(count(render(<ApprovalNotice request={install} keys />), "⏎")).toBe(1);
     expect(html).toContain("2 of 2");
     expect(html).toContain("LoginForm.tsx");
     expect(render(<ApprovalNotice request={install} keys={false} />)).not.toContain("⏎");
