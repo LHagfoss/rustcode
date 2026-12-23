@@ -522,7 +522,7 @@
 
   /* Keyboard focus only: a 2px ring at 75%, never on a click. `:focus-visible` alone also matches
      a text field, and a control focused from script after a click, so the ring waits for
-     `data-keyboard-nav` (lib/focusModality.ts): on from a Tab, off at the next pointer press. */
+     `data-keyboard-nav` (lib/focusModality.ts): on from keyboard navigation, off at the next pointer press. */
   :focus {
     outline: none;
   }

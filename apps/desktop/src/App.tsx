@@ -436,6 +436,7 @@ export function App() {
 }
 
 function PaletteLoader() {
+  const [toggleScope, setToggleScope] = useState(false);
   const [query, setQuery] = useState("");
   return (
     <Suspense
@@ -449,12 +450,15 @@ function PaletteLoader() {
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape") setSwitcher(false);
-            if (e.key === "Tab") e.preventDefault();
+            if (e.key === "Tab") {
+              e.preventDefault();
+              if (!e.shiftKey) setToggleScope((v) => !v);
+            }
           }}
         />
       }
     >
-      <CommandPalette initialQuery={query} />
+      <CommandPalette initialQuery={query} toggleScope={toggleScope} />
     </Suspense>
   );
 }

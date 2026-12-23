@@ -244,7 +244,7 @@ export function ThreadMenuItems({
         <Menu.Sub>
           <Menu.SubTrigger className={menuItem}>
             <Laptop size={13} />{" "}
-            {remote && machineEntry?.state !== "connected" ? "Continue on Machine" : "Move to Machine"}
+            {remote && machineEntry?.state !== "connected" ? "Continue on machine" : "Move to machine"}
             <ChevronRight size={12} strokeWidth={2.5} className="ml-auto text-fg-muted" />
           </Menu.SubTrigger>
           <Menu.Portal>

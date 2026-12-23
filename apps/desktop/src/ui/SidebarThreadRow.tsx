@@ -4,6 +4,7 @@ import { shallow } from "zustand/shallow";
 import type { PullRequest, SubagentInfo } from "../acp/rustcode";
 import { type HarnessSnapshot, projectName, type SessionSummary } from "../acp/types";
 import { focusedDraftField } from "../lib/composerField";
+import { isImeEvent } from "../lib/ime";
 import { catalogModelTitle } from "../lib/modelNames";
 import { primaryModifier } from "../lib/platform";
 import { delegateCount, liveSubagents, runningSubagentCalls, type StackAgent } from "../state/agentStack";
@@ -400,8 +401,12 @@ export const ThreadRow = memo(function ThreadRow({
         onChange={(e) => setTitle(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
+          if (isImeEvent(e) || (e.key !== "Enter" && e.key !== "Escape")) return;
+          e.preventDefault();
+          e.stopPropagation();
           if (e.key === "Enter") commit();
-          if (e.key === "Escape") setRenaming(false);
+          else setRenaming(false);
+          queueMicrotask(() => rowElement(session.id)?.focus());
         }}
         aria-label="Thread title"
         {...noTextHelpers}
@@ -543,6 +548,7 @@ export const ThreadRow = memo(function ThreadRow({
             <button
               type="button"
               data-row-id={session.id}
+              data-focus-default={navActive || undefined}
               tabIndex={navActive ? 0 : -1}
               onClick={() => selectThread(session.id)}
               onMouseDown={(e) => {
@@ -716,6 +722,7 @@ export const PendingRow = memo(function PendingRow({
         <button
           type="button"
           data-row-id={pending.id}
+          data-focus-default={navActive || undefined}
           tabIndex={navActive ? 0 : -1}
           onClick={() => selectThread(pending.id)}
           aria-current={selected ? "page" : undefined}

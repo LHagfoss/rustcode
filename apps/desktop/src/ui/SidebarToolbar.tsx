@@ -79,7 +79,7 @@ export function SortMenu() {
 }
 
 /** Filtering and the existing list presentation preferences. */
-export function FilterMenu({ filtering }: { filtering: boolean }) {
+export function FilterMenu({ filtering, onScopeChange }: { filtering: boolean; onScopeChange?: () => void }) {
   const projectCwd = useApp((s) => s.projectCwd);
   const [onlyProject, setOnlyProject] = usePref(PREF.onlyProject, false);
   const [working, setWorking] = usePref(PREF.workingSection, true);
@@ -105,7 +105,10 @@ export function FilterMenu({ filtering }: { filtering: boolean }) {
           className={menuItem}
           checked={onlyProject}
           disabled={!projectCwd}
-          onCheckedChange={(on) => setOnlyProject(on === true)}
+          onCheckedChange={(on) => {
+            setOnlyProject(on === true);
+            onScopeChange?.();
+          }}
           onSelect={(e) => e.preventDefault()}
         >
           <span className="min-w-0 truncate">

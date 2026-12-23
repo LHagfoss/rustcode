@@ -493,7 +493,13 @@ function useMachinesNavStatus() {
   );
 }
 
-export function CommandPalette({ initialQuery }: { initialQuery: string }) {
+export function CommandPalette({
+  initialQuery,
+  toggleScope,
+}: {
+  initialQuery: string;
+  toggleScope: boolean;
+}) {
   const machinesStatus = useMachinesNavStatus();
   const open = useApp((s) => s.switcherOpen);
   const sessions = useApp((s) => s.sessions);
@@ -505,7 +511,11 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
   const harnesses = useApp((s) => s.harnesses);
   const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState<PaletteSublist | null>(null);
-  const [onlyProject, setOnlyProject] = usePref(PREF.onlyProject, false);
+  const [savedScope] = usePref(PREF.onlyProject, false);
+  const [temporaryScope, setTemporaryScope] = useState<boolean | undefined>(
+    toggleScope ? !savedScope : undefined,
+  );
+  const onlyProject = temporaryScope ?? savedScope;
   const [sort] = useSidebarSort();
   const runningIds = useApp((s) =>
     sort === "activity"
@@ -681,7 +691,8 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
     themeActive,
   ]);
 
-  const firstValue = results[0] ? resultKey(results[0]) : "";
+  const first = results.find((r) => r.kind !== "action" || !r.action.disabled);
+  const firstValue = first ? resultKey(first) : "";
   useEffect(() => {
     setActiveValue((current) => (results.some((r) => resultKey(r) === current) ? current : firstValue));
   }, [results, firstValue]);
@@ -788,7 +799,7 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
             }
             if (e.key === "Tab" && !e.shiftKey && page === null) {
               e.preventDefault();
-              setOnlyProject(!onlyProject);
+              setTemporaryScope(!onlyProject);
             }
           }}
         >
@@ -851,7 +862,10 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
               {page === null && (
                 <div className="-mr-1 flex shrink-0 items-center gap-1">
                   <SortMenu />
-                  <FilterMenu filtering={scope === "project"} />
+                  <FilterMenu
+                    filtering={scope === "project"}
+                    onScopeChange={() => setTemporaryScope(undefined)}
+                  />
                 </div>
               )}
               <Kbd>Esc</Kbd>
@@ -869,6 +883,20 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
                     <Loader2 size={13} className="animate-spin" />
                     Searching threads…
                   </span>
+                ) : page === null && scope === "project" && projectCwd ? (
+                  <>
+                    Nothing matches “{q}” in {projectName(projectCwd)}.{" "}
+                    <button
+                      type="button"
+                      className="text-accent underline"
+                      onClick={(e) => {
+                        e.currentTarget.closest('[role="dialog"]')?.querySelector("input")?.focus();
+                        setTemporaryScope(false);
+                      }}
+                    >
+                      Search all projects
+                    </button>
+                  </>
                 ) : (
                   <>Nothing matches “{q}”.</>
                 )}
@@ -894,13 +922,13 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
                         <Command.Item
                           key={itemValue}
                           value={itemValue}
-                          data-disabled={disabled ? "true" : undefined}
+                          disabled={disabled}
                           data-glide-current={selected ? "" : undefined}
                           onSelect={() => choose(r)}
                           className={cx(
                             "relative flex w-full cursor-pointer items-center gap-2 rounded-menu-item px-2 text-left outline-none",
                             r.kind === "thread" ? "min-h-10 py-1" : "min-h-8 py-1",
-                            disabled && "cursor-default opacity-45",
+                            disabled && "cursor-default text-fg-muted",
                           )}
                         >
                           {r.kind === "thread" ? (
@@ -995,7 +1023,7 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
                                 )}
                               </span>
                               {r.action.disabled ? (
-                                <span className="relative z-10 shrink-0 truncate text-sub leading-5 text-fg-muted">
+                                <span className="relative z-10 shrink-0 truncate text-sub leading-5 text-fg">
                                   {r.action.disabled}
                                 </span>
                               ) : r.action.submenu ? (

@@ -258,3 +258,56 @@ test("an uploaded project icon survives full preference storage, reload and rese
   await expect(dialog).toHaveCount(0);
   await expect(mark).toHaveCount(0);
 });
+
+test("F6 skips folder controls and row navigation survives rename", async ({ page }) => {
+  await expect(page.getByRole("button", { name: "New folder", exact: true })).toBeVisible();
+  const rows = page.locator("nav [data-row-id]");
+  await page.locator("[data-rc-field]").first().focus();
+  await page.keyboard.press("F6");
+  const focused = page.locator("nav [data-row-id]:focus");
+  await expect(focused).toHaveCount(1);
+  const start = await focused.getAttribute("data-row-id");
+  await page.keyboard.press("ArrowDown");
+  await expect(focused).not.toHaveAttribute("data-row-id", start ?? "");
+  const next = page.locator(`nav [data-row-id="${await focused.getAttribute("data-row-id")}"]`);
+  await expect(next).toBeFocused();
+  await expect(next).toHaveCSS("outline-style", "solid");
+  for (const key of ["Escape", "Enter"]) {
+    await page.keyboard.press("F2");
+    await page.getByLabel("Thread title", { exact: true }).press(key);
+    await expect(next).toBeFocused();
+  }
+  await page.keyboard.press("End");
+  await expect(page.locator("nav button[aria-expanded]").last()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  const handle = page.getByRole("separator", { name: "Resize sidebar" });
+  await expect(handle).toBeFocused();
+  const width = Number(await handle.getAttribute("aria-valuenow"));
+  await handle.press("ArrowRight");
+  await expect(handle).toHaveAttribute("aria-valuenow", String(width + 10));
+  await handle.press("ArrowUp");
+  await page.keyboard.press("Home");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(page.getByText("2 selected", { exact: true })).toBeVisible();
+});
+
+test("Tab scopes just one palette search", async ({ page }) => {
+  await page.getByLabel("Search threads", { exact: true }).click();
+  const input = page.getByLabel("Search threads and actions");
+  await input.press("Tab");
+  await input.fill("pricing");
+  await page.getByRole("button", { name: "Search all projects" }).click();
+  await expect(page.getByRole("option", { name: /pricing/ })).toBeVisible();
+  await input.press("Tab");
+  await input.press("Escape");
+  await expect(page.getByRole("button", { name: /Tidy the pricing/ })).toBeVisible();
+});
+
+test("palette exposes unavailable commands", async ({ page }) => {
+  await page.getByLabel("Search threads", { exact: true }).click();
+  await page.getByLabel("Search threads and actions").fill("copy thread link");
+  const row = page.getByRole("option", { name: /Copy thread link/ });
+  await expect(row).toHaveAttribute("aria-disabled", "true");
+  await expect(row).toContainText("Select a thread");
+});
