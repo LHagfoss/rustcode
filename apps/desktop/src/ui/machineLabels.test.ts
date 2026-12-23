@@ -204,6 +204,13 @@ describe("add machine progress", () => {
 });
 
 describe("failures", () => {
+  test("keeps secure address advice and removes only the trailing transport issue", () => {
+    const advice = "Dial a LAN, Tailscale or VPN address, or the machine's `wss://` public address, instead";
+    expect(addFailure("address", `${advice} (#2651)`).detail).toBe(advice);
+    expect(addFailure("address", `${advice} (#2652)`).detail).toBe(`${advice} (#2652)`);
+    expect(addFailure("address", `(#2651) ${advice}`).detail).toBe(`(#2651) ${advice}`);
+  });
+
   test("say what failed, the plain error and the next thing to try, per method", () => {
     const code = addFailure("code", "The code was refused.\n  Ask for a new one.");
     expect(code.title).toBe("Could not connect with that code");

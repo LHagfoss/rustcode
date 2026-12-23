@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { RemoteGateway, RemoteStatus } from "../acp/remote";
 import type { ServerService } from "./machines";
-import { remoteSummary } from "./remoteSummary";
+import { hasGatewayRoute, remoteSummary } from "./remoteSummary";
 
 const gateway = (patch: Partial<RemoteGateway> = {}): RemoteGateway => ({
   connected: true,
@@ -27,6 +27,12 @@ const status = (patch: Partial<RemoteStatus> = {}): RemoteStatus => ({
 });
 
 const server = (running: boolean) => ({ installed: true, running }) as ServerService;
+
+test("an advertised gateway address counts even without a route list", () => {
+  expect(hasGatewayRoute(gateway())).toBe(true);
+  expect(hasGatewayRoute(gateway({ advertisedAddress: undefined }))).toBe(false);
+  expect(hasGatewayRoute(undefined)).toBe(false);
+});
 
 describe("remoteSummary", () => {
   test("reachable names the address, devices and pairings", () => {

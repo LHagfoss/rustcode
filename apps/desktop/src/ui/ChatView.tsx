@@ -77,7 +77,6 @@ import {
   PanelRight,
 } from "./icons";
 
-import { MachineConnectionNotice } from "./MachineConnectionNotice";
 import { HEADER_HEIGHT, MainHeader } from "./MainHeader";
 import { NewThreadBanner } from "./NewThreadBanner";
 import { NewThreadSuggestions } from "./NewThreadSuggestions";
@@ -98,6 +97,9 @@ const loadTranscript = () => import("./Transcript");
 import { TranscriptPool } from "./TranscriptPool";
 
 const loadRows = () => import("./Rows");
+const MachineConnectionNotice = lazy(() =>
+  import("./MachineConnectionNotice").then((m) => ({ default: m.MachineConnectionNotice })),
+);
 const RequestDock = lazy(() => import("./RequestDock"));
 const ComputerActivity = lazy(() =>
   import("./ComputerActivity").then((m) => ({ default: m.ComputerActivity })),
@@ -887,18 +889,20 @@ export function ChatView() {
               {stalled && thread && !offline && <StalledFirstMessage thread={thread} />}
               {thread && offline && (
                 <LaneItem over>
-                  <MachineConnectionNotice
-                    machine={offMachineRecord}
-                    machineLabel={offMachine}
-                    since={offSince}
-                    reconnecting={offReconnecting}
-                    hasCopy={!!thread.items.length}
-                    unsynced={offUnsynced}
-                    waitingFor={ownRequest ? (ownRequest.question ? "question" : "approval") : undefined}
-                    onContinue={
-                      canTakeOver(thread.id) ? () => void moveOrTakeOver(thread.id, LOCAL_HOST) : undefined
-                    }
-                  />
+                  <Suspense fallback={null}>
+                    <MachineConnectionNotice
+                      machine={offMachineRecord}
+                      machineLabel={offMachine}
+                      since={offSince}
+                      reconnecting={offReconnecting}
+                      hasCopy={!!thread.items.length}
+                      unsynced={offUnsynced}
+                      waitingFor={ownRequest ? (ownRequest.question ? "question" : "approval") : undefined}
+                      onContinue={
+                        canTakeOver(thread.id) ? () => void moveOrTakeOver(thread.id, LOCAL_HOST) : undefined
+                      }
+                    />
+                  </Suspense>
                 </LaneItem>
               )}
               {error && (
