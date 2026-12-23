@@ -167,9 +167,11 @@ computer's disk, through its own engine (`state/machineMirror.ts`, `docs/data-st
 › Thread mirror): every thread a machine listed and the last transcript read
 from each, filled in for every thread while the machine is connected, not only
 the ones opened here (`state/mirrorBackfill.ts`), without the web view's caps, so a wiped web view, a reinstall or a
-machine that is wiped or removed does not take its threads with it. A machine that is away
-draws the mirrored threads its 200 cached rows lack, and a thread whose transcript
-the web view no longer holds opens from the mirror. It is read-only, never deleted
+machine that is wiped or removed does not take its threads with it. If the app starts while a machine
+is away, the mirror fills gaps in the 200 cached rows. Once that machine has
+sent a complete list, disconnects keep the latest list on screen without adding
+older threads from the mirror. A thread whose transcript the web view no longer
+holds still opens from the mirror. It is read-only, never deleted
 and never sent back; Settings › Machines › **Thread copies** switches it off
 and lists projects to leave out. The chat says
 "‹Machine› is offline since HH:MM. This is the last copy this computer saw; it
