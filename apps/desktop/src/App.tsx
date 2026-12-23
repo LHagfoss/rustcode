@@ -1,6 +1,6 @@
 import { Dialog, Tooltip } from "radix-ui";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { appEscapeAction } from "./lib/appEscape";
+import { blocksSettingsEscape } from "./lib/appEscape";
 import { paintAppearance } from "./lib/appearance";
 import { focusedDraftField } from "./lib/composerField";
 import {
@@ -127,12 +127,31 @@ function useShortcuts() {
         e.preventDefault();
         return;
       }
+      const s = useApp.getState();
       // A menu or dialog that closed on this Escape (Radix prevents its default) keeps the page.
-      const escapeAction = appEscapeAction(e, useApp.getState());
-      if (escapeAction === "back-to-chat") {
-        e.preventDefault();
+      if (e.key === "Escape" && e.defaultPrevented) return;
+      if (
+        e.key === "Escape" &&
+        !s.settings &&
+        s.view.kind !== "chat" &&
+        !s.switcherOpen &&
+        !s.grant &&
+        !s.confirm &&
+        !(e.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable=true]")
+      ) {
         setView({ kind: "chat" });
-      } else if (escapeAction === "close-settings") {
+      } else if (
+        e.key === "Escape" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        s.settings &&
+        !s.onboardingOpen &&
+        !s.switcherOpen &&
+        !s.grant &&
+        !s.confirm &&
+        !blocksSettingsEscape(e.target)
+      ) {
         e.preventDefault();
         openSettings(null);
       }
