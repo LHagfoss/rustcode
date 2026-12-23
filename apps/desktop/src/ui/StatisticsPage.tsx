@@ -856,120 +856,125 @@ function UsageRanking({
           />
         </div>
       </div>
-      <div className="overflow-x-auto rounded-xl bg-surface">
-        <table className="w-full min-w-[560px] table-fixed text-right text-callout tabular">
-          <thead>
-            <tr>
-              {([title, "Turns", "Tokens", "Time", "Cost"] as const).map((key) => (
-                <th
-                  key={key}
-                  aria-sort={sort === key ? (ascending ? "ascending" : "descending") : "none"}
-                  className={cx(
-                    "px-3 py-3 font-medium text-caption text-fg-muted",
-                    key === title ? "text-left" : key === "Cost" || key === "Time" ? "w-24" : "w-20",
-                  )}
-                >
-                  <button
-                    type="button"
-                    className={cx("hover:text-fg", sort === key && "text-fg")}
-                    onClick={() => {
-                      setAscending(sort === key ? !ascending : key === title);
-                      setSort(key);
-                    }}
-                  >
-                    {key}
-                    {sort === key ? (
-                      ascending ? (
-                        " ↑"
-                      ) : (
-                        " ↓"
-                      )
-                    ) : (
-                      <span aria-hidden className="text-fg-faint">
-                        {" "}
-                        ↕
-                      </span>
+      <div className="@container">
+        <p className="px-3 py-1 text-caption text-fg-muted rc-stats-scroll-hint">
+          Scroll horizontally for more columns
+        </p>
+        <div className="overflow-x-auto rounded-xl bg-surface">
+          <table className="w-full min-w-[560px] table-fixed text-right text-callout tabular">
+            <thead>
+              <tr>
+                {([title, "Turns", "Tokens", "Time", "Cost"] as const).map((key) => (
+                  <th
+                    key={key}
+                    aria-sort={sort === key ? (ascending ? "ascending" : "descending") : "none"}
+                    className={cx(
+                      "px-3 py-3 font-medium text-caption text-fg-muted",
+                      key === title ? "text-left" : key === "Cost" || key === "Time" ? "w-24" : "w-20",
                     )}
-                  </button>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.slice(0, limit).map((t) => [
-              <tr key={t.id} className="border-border border-t hover:bg-fill">
-                <td className="px-3 py-3 text-left">
-                  <div className="flex items-center gap-2">
-                    <HarnessIcon id={t.harness} name={harness(t)} size={16} />
-                    <div className="min-w-0">
-                      <Tooltip label={t.title}>
-                        <div className="truncate font-medium text-body">{t.title}</div>
-                      </Tooltip>
-                      <div className="truncate text-caption text-fg-muted">
-                        {harness(t)}
-                        {report && t.model && ` · ${modelName(t.model)}`}
-                        {t.delegateCount && t.delegateCount > 0
-                          ? ` · ${count(t.delegateCount, "delegate")}`
-                          : null}
-                        {t.unlinked && " · Unlinked"}
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-3">
-                  {report ? (
+                  >
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1 hover:text-accent"
-                      aria-expanded={expanded === t.id}
-                      aria-label={`Turns for ${t.title}`}
-                      onClick={() => setExpanded(expanded === t.id ? undefined : t.id)}
+                      className={cx("hover:text-fg", sort === key && "text-fg")}
+                      onClick={() => {
+                        setAscending(sort === key ? !ascending : key === title);
+                        setSort(key);
+                      }}
                     >
-                      {t.total.turns}
-                      {expanded === t.id ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                      {key}
+                      {sort === key ? (
+                        ascending ? (
+                          " ↑"
+                        ) : (
+                          " ↓"
+                        )
+                      ) : (
+                        <span aria-hidden className="text-fg-faint">
+                          {" "}
+                          ↕
+                        </span>
+                      )}
                     </button>
-                  ) : (
-                    t.total.turns
-                  )}
-                </td>
-                <td className="px-3">
-                  <Tooltip
-                    label={`${exact(used(t.total)) ?? "Unknown"} · ${t.own ? `${tokensLabel(used(t.own))} own · ` : ""}${count(t.total.turnsWithoutAnyTokens, "turn")} with missing counts`}
-                  >
-                    <span>
-                      {tokensLabel(used(t.total))}
-                      {t.total.turnsWithoutAnyTokens > 0 && "*"}
-                    </span>
-                  </Tooltip>
-                </td>
-                <td className="px-3">
-                  <Tooltip
-                    label={`${count(t.total.timedTurns ?? 0, "timed turn")} of ${t.total.turns} · Parallel turns count separately`}
-                  >
-                    <span>
-                      {t.total.totalTurnMs === undefined
-                        ? "—"
-                        : formatDuration(t.total.totalTurnMs) +
-                          ((t.total.timedTurns ?? 0) < t.total.turns ? "*" : "")}
-                    </span>
-                  </Tooltip>
-                </td>
-                <td className="px-3">
-                  <Tooltip label={costExact(t.cost)}>
-                    <span>{costValue(t.cost)}</span>
-                  </Tooltip>
-                </td>
-              </tr>,
-              report && expanded === t.id && (
-                <tr key={`details:${t.id}`}>
-                  <td colSpan={5}>
-                    <ThreadTurnDetails thread={t.id} />
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.slice(0, limit).map((t) => [
+                <tr key={t.id} className="border-border border-t hover:bg-fill">
+                  <td className="px-3 py-3 text-left">
+                    <div className="flex items-center gap-2">
+                      <HarnessIcon id={t.harness} name={harness(t)} size={16} />
+                      <div className="min-w-0">
+                        <Tooltip label={t.title}>
+                          <div className="truncate font-medium text-body">{t.title}</div>
+                        </Tooltip>
+                        <div className="truncate text-caption text-fg-muted">
+                          {harness(t)}
+                          {report && t.model && ` · ${modelName(t.model)}`}
+                          {t.delegateCount && t.delegateCount > 0
+                            ? ` · ${count(t.delegateCount, "delegate")}`
+                            : null}
+                          {t.unlinked && " · Unlinked"}
+                        </div>
+                      </div>
+                    </div>
                   </td>
-                </tr>
-              ),
-            ])}
-          </tbody>
-        </table>
+                  <td className="px-3">
+                    {report ? (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 hover:text-accent"
+                        aria-expanded={expanded === t.id}
+                        aria-label={`Turns for ${t.title}`}
+                        onClick={() => setExpanded(expanded === t.id ? undefined : t.id)}
+                      >
+                        {t.total.turns}
+                        {expanded === t.id ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                      </button>
+                    ) : (
+                      t.total.turns
+                    )}
+                  </td>
+                  <td className="px-3">
+                    <Tooltip
+                      label={`${exact(used(t.total)) ?? "Unknown"} · ${t.own ? `${tokensLabel(used(t.own))} own · ` : ""}${count(t.total.turnsWithoutAnyTokens, "turn")} with missing counts`}
+                    >
+                      <span>
+                        {tokensLabel(used(t.total))}
+                        {t.total.turnsWithoutAnyTokens > 0 && "*"}
+                      </span>
+                    </Tooltip>
+                  </td>
+                  <td className="px-3">
+                    <Tooltip
+                      label={`${count(t.total.timedTurns ?? 0, "timed turn")} of ${t.total.turns} · Parallel turns count separately`}
+                    >
+                      <span>
+                        {t.total.totalTurnMs === undefined
+                          ? "—"
+                          : formatDuration(t.total.totalTurnMs) +
+                            ((t.total.timedTurns ?? 0) < t.total.turns ? "*" : "")}
+                      </span>
+                    </Tooltip>
+                  </td>
+                  <td className="px-3">
+                    <Tooltip label={costExact(t.cost)}>
+                      <span>{costValue(t.cost)}</span>
+                    </Tooltip>
+                  </td>
+                </tr>,
+                report && expanded === t.id && (
+                  <tr key={`details:${t.id}`}>
+                    <td colSpan={5}>
+                      <ThreadTurnDetails thread={t.id} />
+                    </td>
+                  </tr>
+                ),
+              ])}
+            </tbody>
+          </table>
+        </div>
         {!rows.length && (
           <p className="p-6 text-center text-callout text-fg-muted">
             {entries.length ? `No matching ${noun}s` : `No ${noun}s recorded`}

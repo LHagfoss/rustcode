@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Action } from "./settingsKit";
+import { Action, fieldClass } from "./settingsKit";
 
 interface WindowIdentity {
   harness: string;
@@ -117,7 +117,7 @@ export function QuotaPlan({ row, close }: { row: WindowIdentity; close: () => vo
       setError("Could not save all changes on this computer.");
     }
   }
-  const input = "mt-1 w-full rounded-md border border-border bg-transparent px-2 py-1 text-body text-fg";
+  const input = `${fieldClass} mt-1 w-full keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-focus/40`;
   return (
     <form
       ref={(node) => {
@@ -165,6 +165,8 @@ export function QuotaPlan({ row, close }: { row: WindowIdentity; close: () => vo
           return (
             <label key={label} className="flex items-center gap-1">
               <input
+                style={{ accentColor: "var(--rc-accent)" }}
+                className="keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-focus/40"
                 type="radio"
                 name="sharing"
                 value={value}
@@ -174,10 +176,10 @@ export function QuotaPlan({ row, close }: { row: WindowIdentity; close: () => vo
             </label>
           );
         })}
-        <label>
+        <label className="min-w-0 w-full">
           Pool name{" "}
           <input
-            className="rounded-md border border-border bg-transparent px-2 py-1 text-body text-fg"
+            className={input}
             name="group"
             maxLength={80}
             defaultValue={saved.pool.startsWith("shared:") ? saved.pool.slice(7) : ""}

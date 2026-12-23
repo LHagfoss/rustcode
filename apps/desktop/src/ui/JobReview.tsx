@@ -124,7 +124,7 @@ function ReviewTimelineRow({
             <button
               type="button"
               onClick={openRun}
-              className="truncate text-left font-medium text-callout text-fg after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-accent"
+              className="truncate text-left font-medium text-callout text-fg after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none keyboard:focus-visible:after:ring-2 keyboard:focus-visible:after:ring-focus/75"
             >
               {item.loop.name}
             </button>
@@ -222,7 +222,7 @@ function ReviewBoardCard({
           <button
             type="button"
             onClick={openRun}
-            className="min-w-0 truncate text-left font-medium text-callout text-fg after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-accent"
+            className="min-w-0 truncate text-left font-medium text-callout text-fg after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none keyboard:focus-visible:after:ring-2 keyboard:focus-visible:after:ring-focus/75"
           >
             {item.loop.name}
           </button>
@@ -299,7 +299,7 @@ export function JobReview({
               className="flex min-w-0 flex-col gap-2 rounded-xl bg-fill-subtle/60 p-3"
             >
               <header className="flex items-center gap-2 px-1 py-0.5">
-                {status === "running" ? (
+                {status === "running" && column.length > 0 ? (
                   <Spinner size={10} />
                 ) : (
                   <span aria-hidden className={cx("size-2 rounded-full", meta.dot)} />

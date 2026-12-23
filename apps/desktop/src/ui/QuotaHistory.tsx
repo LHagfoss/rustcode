@@ -4,6 +4,12 @@ import { Method } from "../acp/types";
 import { QuotaPlan } from "./QuotaPlan";
 import { Action, Group, Loading, Row, useEngineData } from "./settingsKit";
 
+function windowLength(minutes: number) {
+  if (minutes % 1440 === 0) return `${minutes / 1440} d`;
+  if (minutes % 60 === 0) return `${minutes / 60} h`;
+  return `${minutes} min`;
+}
+
 export function quotaHistorySql(before?: number, intervals = false): string {
   const where =
     before !== undefined && Number.isSafeInteger(before) && before > 0 ? ` WHERE id < ${before}` : "";
@@ -95,9 +101,10 @@ export function QuotaHistory() {
   });
   return (
     <Group
-      title="Quota history · This computer"
+      title="Quota history"
+      intro="This computer only"
       action={
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Action
             size="sm"
             aria-pressed={intervals}
@@ -124,71 +131,74 @@ export function QuotaHistory() {
       {!history.data ? (
         <Loading error={history.error} onRetry={() => void history.reload()} />
       ) : history.data.rows.length ? (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[700px] text-left text-body">
-            <thead className="text-caption text-fg-muted">
-              <tr>
-                {(intervals
-                  ? ["From", "To", "Account", "Window", "Used", "Resets", "Threads"]
-                  : ["Recorded", "Account", "Window", "Used", "Resets", "Source read"]
-                ).map((label) => (
-                  <th key={label} scope="col" className="px-4 py-3 font-medium">
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {history.data.rows.map((row) => (
-                <tr key={row.id} className="border-border border-t">
-                  <td className="px-4 py-3">{date(intervals ? row.start : row.recordedAt)}</td>
-                  {intervals && <td className="px-4 py-3">{date(row.recordedAt)}</td>}
-                  <td className="px-4 py-3">
-                    {row.account || "Default login"}
-                    <div className="text-caption text-fg-muted">
-                      {row.harness}
-                      {row.plan ? ` · ${row.plan}` : ""}
-                    </div>
-                    {!intervals && (
-                      <Action quiet size="sm" onClick={() => setEditing(row)}>
+        <div className="@container">
+          <p className="px-3 py-1 text-caption text-fg-muted rc-quota-scroll-hint">
+            Scroll horizontally for more columns
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px] text-left text-body">
+              <thead className="text-caption text-fg-muted">
+                <tr>
+                  {(intervals
+                    ? ["From", "To", "Account", "Window", "Used", "Resets", "Threads"]
+                    : ["Recorded", "Account", "Window", "Used", "Resets", "Source read"]
+                  ).map((label) => (
+                    <th key={label} scope="col" className="px-4 py-3 font-medium">
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {history.data.rows.map((row) => (
+                  <tr key={row.id} className="border-border border-t">
+                    <td className="px-4 py-3">{date(intervals ? row.start : row.recordedAt)}</td>
+                    {intervals && <td className="px-4 py-3">{date(row.recordedAt)}</td>}
+                    <td className="px-4 py-3">
+                      {row.account || "Default login"}
+                      <div className="text-caption text-fg-muted">
+                        {row.harness}
+                        {row.plan ? ` · ${row.plan}` : ""}
+                      </div>
+                      <Action quiet className="-ml-2.5" size="sm" onClick={() => setEditing(row)}>
                         Plan details
                       </Action>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    {row.window}
-                    {row.minutes === undefined ? "" : ` · ${row.minutes.toLocaleString()} min`}
-                  </td>
-                  <td className="px-4 py-3 tabular-nums">
-                    <span className="whitespace-nowrap">
-                      {intervals && row.previous !== undefined && (
-                        <span className="text-fg-muted">{row.previous.toLocaleString()}% → </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      {row.window}
+                      {row.minutes !== undefined && ` · ${windowLength(row.minutes)}`}
+                    </td>
+                    <td className="px-4 py-3 tabular-nums">
+                      <span className="whitespace-nowrap">
+                        {intervals && row.previous !== undefined && (
+                          <span className="text-fg-muted">{row.previous.toLocaleString()}% → </span>
+                        )}
+                        {row.used.toLocaleString()}% used
+                      </span>
+                      {intervals && (
+                        <>
+                          <div className="my-1 h-1 overflow-hidden rounded-full bg-fill-strong">
+                            <div className="h-full bg-accent" style={{ width: `${row.used}%` }} />
+                          </div>
+                          <div className="whitespace-nowrap text-caption text-fg-muted">
+                            {row.increase === undefined ? "—" : `+${row.increase.toLocaleString()} pp`}
+                          </div>
+                        </>
                       )}
-                      {row.used.toLocaleString()}%
-                    </span>
-                    {intervals && (
-                      <>
-                        <div className="my-1 h-1 overflow-hidden rounded-full bg-fill-strong">
-                          <div className="h-full bg-accent" style={{ width: `${row.used}%` }} />
-                        </div>
-                        <div className="whitespace-nowrap text-caption text-fg-muted">
-                          {row.increase === undefined ? "—" : `+${row.increase.toLocaleString()} pp`}
-                        </div>
-                      </>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    {date(row.resetsAt === undefined ? undefined : row.resetsAt * 1000)}
-                  </td>
-                  <td className="px-4 py-3 tabular-nums">
-                    {intervals
-                      ? (row.threads ?? "—")
-                      : date(row.sourceAt === undefined ? undefined : row.sourceAt * 1000)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    </td>
+                    <td className="px-4 py-3">
+                      {date(row.resetsAt === undefined ? undefined : row.resetsAt * 1000)}
+                    </td>
+                    <td className="px-4 py-3 tabular-nums">
+                      {intervals
+                        ? (row.threads ?? "—")
+                        : date(row.sourceAt === undefined ? undefined : row.sourceAt * 1000)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : (
         <Row

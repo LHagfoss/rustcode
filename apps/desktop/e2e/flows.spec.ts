@@ -25,6 +25,7 @@ test("opens Autopilots with expandable activity, paused group, and priority grou
   await expect(page.getByRole("region", { name: "Paused" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Priority 1" })).toBeVisible();
   await page.getByRole("button", { name: "New autopilot" }).click();
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
   await expect(page.getByRole("textbox", { name: "Runbook" })).toBeVisible();
   await expect(page.getByRole("dialog").getByLabel("Time", { exact: true })).toHaveValue("09:00");
   const dialog = page.getByRole("dialog");

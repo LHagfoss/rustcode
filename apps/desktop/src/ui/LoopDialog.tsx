@@ -9,7 +9,6 @@ import { Dialog } from "radix-ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { effortLabel, modelName, plainPath, projectName } from "../acp/types";
 import { modelTitle, withoutProviderTag } from "../lib/modelNames";
-import { DIRECTOR_PROMPT } from "../state/director";
 import { useFleet } from "../state/fleet";
 import { jobMachineTargets, remoteLoopError, runThreadKey, targetKeyOf } from "../state/fleetLoops";
 import { concreteModels, defaultEffort, firstModel, listedModel, restoreChoice } from "../state/harness";
@@ -53,6 +52,7 @@ import { CopyButton } from "./CopyButton";
 import { ChevronDown, ChevronRight, Trash2 } from "./icons";
 import { Webhook } from "./iconsExtra";
 import { RunList } from "./JobRuns";
+import { READY_LOOP_TEMPLATES, type ReadyLoopTemplate } from "./LoopTemplates";
 import { LoopWorkflowFields } from "./LoopWorkflowFields";
 import { MachineFolderBrowser } from "./MachineFolderBrowser";
 import { Callout, cx, inputClass, noTextHelpers, Pill, Segments, Switch } from "./primitives";
@@ -83,52 +83,25 @@ const DAY_TOGGLES = [
   { day: 0, label: "Sun" },
 ];
 
-interface LoopTemplate {
-  label: string;
-  name: string;
-  prompt: string;
-  script?: string;
-  /** A Director: picks a stopped thread each run, and needs full access to message it. */
-  director?: boolean;
+const TEMPLATES: (Pick<ReadyLoopTemplate, "name" | "prompt" | "script" | "director" | "priority"> & {
   form: Partial<ScheduleForm>;
-}
-
-const TEMPLATES: LoopTemplate[] = [
+})[] = [
+  ...READY_LOOP_TEMPLATES.filter((t) => ["ci-watch", "security-sweep", "director"].includes(t.id)).map(
+    (t) => ({ ...t, form: formOfCron(t.cron) }),
+  ),
   {
-    label: "CI watch",
-    name: "CI watch",
-    prompt:
-      "Check CI on main. Report the failing job, its first error, and the likely cause. Say Nothing to report if main is green.",
-    script: "gh run list --branch main --status failure --limit 5",
-    form: { repeat: "hours", everyHours: 4 },
-  },
-  {
-    label: "Security sweep",
-    name: "Security sweep",
-    prompt:
-      "Audit recent commits and dependencies for security vulnerabilities, exposed endpoints, or missing auth checks. Rank findings High, Medium, or Low with concrete remediation steps. Say Nothing to report if clean.",
-    form: { repeat: "days", days: [...EVERY_DAY], time: "09:00" },
-  },
-  {
-    label: "Issue triage",
+    priority: 3,
     name: "Issue triage",
     prompt:
       "Review new open issues since yesterday. Group them by area, rank severity (High, Medium, Low), and propose concrete next steps. Say Nothing to report if there are no new issues.",
     form: { repeat: "days", days: [...WEEKDAYS], time: "09:00" },
   },
   {
-    label: "Perf & tech debt",
+    priority: 3,
     name: "Perf & tech debt",
     prompt:
       "Inspect recent changes for performance regressions, hot loops, unbounded allocations, or growing tech debt. Propose the highest-impact fix first. Say Nothing to report if nothing stands out.",
     form: { repeat: "days", days: [1], time: "09:00" },
-  },
-  {
-    label: "Director",
-    name: "Director",
-    prompt: DIRECTOR_PROMPT,
-    director: true,
-    form: { repeat: "hours", everyHours: 1 },
   },
 ];
 
@@ -451,6 +424,7 @@ export function LoopDialog({
   // Each opening starts from the loop being edited, or a fresh draft in the current project, once:
   // the thread list and the loops page refresh while the dialog is open, and must not wipe what
   // the user is typing.
+  const nameInput = useRef<HTMLInputElement>(null);
   const openedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!open) {
@@ -672,8 +646,8 @@ export function LoopDialog({
             // replace an existing job's name. An edit opens with nothing focused; a new job
             // starts in its empty Name field.
             onOpenAutoFocus={(e) => {
-              if (!isEditing) return;
               e.preventDefault();
+              if (!isEditing) return nameInput.current?.focus();
               (e.currentTarget as HTMLElement).focus({ preventScroll: true });
             }}
             className={cx(
@@ -710,11 +684,12 @@ export function LoopDialog({
                           {TEMPLATES.filter((template) => !(isHubDispatch && template.director)).map(
                             (template) => (
                               <Pill
-                                key={template.label}
+                                key={template.name}
                                 size="sm"
                                 onClick={() => {
                                   patch({
                                     name: template.name,
+                                    priority: template.priority,
                                     prompt: template.prompt,
                                     script: isHubDispatch ? undefined : template.script,
                                     director: template.director,
@@ -729,7 +704,7 @@ export function LoopDialog({
                                   if (!isHubDispatch && template.script) setScriptOpen(true);
                                 }}
                               >
-                                {template.label}
+                                {template.name}
                               </Pill>
                             ),
                           )}
@@ -769,6 +744,7 @@ export function LoopDialog({
                             value={draft.name}
                             onChange={(e) => patch({ name: e.target.value })}
                             placeholder="CI watch"
+                            ref={nameInput}
                             aria-label="Name"
                             {...noTextHelpers}
                             className={inputClass}

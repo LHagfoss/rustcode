@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  activeTemplate,
   agoText,
   averageRunUsage,
   boardReviewItems,
@@ -910,4 +911,17 @@ describe("triage and observability helpers", () => {
       },
     ]);
   });
+});
+
+test("active templates belong to one scheduler and project and exclude hub dispatches", () => {
+  const active = (extra: Partial<Loop>) => activeTemplate([loop(extra)], "", "/code/app", "CI watch");
+  expect(active({})).toBe(true);
+  for (const extra of [
+    { paused: true },
+    { workspace: "/other" },
+    { host: "peer" },
+    { machine: "peer" },
+    { name: "Other" },
+  ])
+    expect(active(extra)).toBe(false);
 });

@@ -207,3 +207,15 @@
 .rc-theme-card[aria-checked="true"] {
   background: var(--rc-fill);
 }
+
+@container (min-width: 700px) {
+  .rc-quota-scroll-hint {
+    display: none;
+  }
+}
+
+@container (min-width: 560px) {
+  .rc-stats-scroll-hint {
+    display: none;
+  }
+}

@@ -44,6 +44,11 @@ test("opens installation choices and returns to account management", async ({ pa
   await expect(setup.getByRole("switch", { name: "Use Codex" })).toBeChecked();
   await setup.getByText(/^Install another agent/).click();
   await expect(setup.locator("details").getByText("Gemini CLI", { exact: true })).toBeVisible();
+  await setup.getByRole("button", { name: "Install", exact: true }).first().click();
+  await expect(page.getByText("brew install gemini-cli", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Copy", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(setup.getByRole("button", { name: "Stop waiting" })).toBeVisible();
   await main.getByRole("tab", { name: "Manage" }).click();
   await expect(main.getByRole("button", { name: "Show Codex settings" })).toBeVisible();
 });

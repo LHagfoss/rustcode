@@ -45,9 +45,23 @@ function signInCommand(h: Harness): { command: string[]; env: [string, string][]
   return h.login_command?.length ? { command: h.login_command, env: [] } : null;
 }
 
-function CommandPopover({ trigger, line, note }: { trigger: ReactNode; line: string; note: string }) {
+function CommandPopover({
+  trigger,
+  line,
+  note,
+  onDismiss,
+}: {
+  trigger: ReactNode;
+  line: string;
+  note: string;
+  onDismiss: () => void;
+}) {
   return (
-    <Popover.Root>
+    <Popover.Root
+      onOpenChange={(open) => {
+        if (!open) onDismiss();
+      }}
+    >
       <Popover.Trigger asChild>{trigger}</Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
@@ -75,12 +89,9 @@ function InstallAction({ harness, waits }: { harness: Harness; waits: SetupWaits
   const copy = (
     <CommandPopover
       line={hint}
+      onDismiss={() => waits.wait(harness.id, "install")}
       note="Run this in a terminal. RustCode notices the install when you come back."
-      trigger={
-        <Pill size="sm" onClick={() => waits.wait(harness.id, "install")}>
-          Install
-        </Pill>
-      }
+      trigger={<Pill size="sm">Install</Pill>}
     />
   );
   if (!words || !canOpenTerminal()) return copy;
@@ -106,9 +117,10 @@ function SignInAction({ harness, waits }: { harness: Harness; waits: SetupWaits 
     return (
       <CommandPopover
         line={line}
+        onDismiss={() => waits.wait(harness.id, "signin")}
         note="Run this in a terminal to sign in. RustCode never sees the credentials."
         trigger={
-          <Pill size="sm" prominent onClick={() => waits.wait(harness.id, "signin")}>
+          <Pill size="sm" prominent>
             Sign in
           </Pill>
         }
@@ -214,7 +226,7 @@ function Group({
   stageOf,
   waits,
 }: {
-  title: string;
+  title?: string;
   hint: string;
   list: Harness[];
   stageOf: (h: Harness) => HarnessStage;
@@ -224,7 +236,7 @@ function Group({
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-baseline gap-2">
-        <h3 className="font-medium text-callout">{title}</h3>
+        {title && <h3 className="font-medium text-callout">{title}</h3>}
         <span className="text-caption text-fg-faint">{hint}</span>
       </div>
       <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr))]">
@@ -270,7 +282,6 @@ export function OnboardingHarnesses({
             ({groups.install.length})
           </summary>
           <Group
-            title="Installation"
             hint="Finish installation in your terminal"
             list={groups.install}
             stageOf={stageOf}

@@ -129,6 +129,10 @@ function IconAction({
   );
 }
 
+export async function enableJobHarness(loop: Loop, harness: { id: string; name: string }) {
+  if (!(await setHarnessEnabled(harness.id, true))) throw new Error(`Could not turn on ${harness.name}`);
+  if (pauseReason(loop)) await setLoopPaused(loop.id, false, loop.host);
+}
 export function JobCard({
   loop,
   now,
@@ -180,10 +184,7 @@ export function JobCard({
   const togglePause = () =>
     act(loop.paused ? "Resumed" : "Paused", () => setLoopPaused(loop.id, !loop.paused, loop.host));
   const turnOn = (harness: { id: string; name: string }) =>
-    act(`Turned on ${harness.name}`, async () => {
-      if (!(await setHarnessEnabled(harness.id, true))) throw new Error(`Could not turn on ${harness.name}`);
-      if (paused) await setLoopPaused(loop.id, false, loop.host);
-    });
+    act(`Turned on ${harness.name}`, () => enableJobHarness(loop, harness));
 
   const menu = (
     <DropdownMenu.Root modal={false}>
@@ -238,7 +239,7 @@ export function JobCard({
           <button
             type="button"
             onClick={onOpen}
-            className="flex min-w-0 flex-1 items-center gap-2 text-left font-semibold text-title3 text-fg after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-accent"
+            className="flex min-w-0 flex-1 items-center gap-2 text-left font-semibold text-title3 text-fg after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none keyboard:focus-visible:after:ring-2 keyboard:focus-visible:after:ring-focus/75"
           >
             <span aria-hidden className="size-2 shrink-0 rounded-full bg-danger" />
             <span className="line-clamp-1">{loop.name}</span>
@@ -294,7 +295,7 @@ export function JobCard({
         <button
           type="button"
           onClick={onOpen}
-          className="min-w-0 flex-1 text-left font-semibold text-title3 text-fg after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-accent"
+          className="min-w-0 flex-1 text-left font-semibold text-title3 text-fg after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none keyboard:focus-visible:after:ring-2 keyboard:focus-visible:after:ring-focus/75"
         >
           <span className="line-clamp-2">{loop.name}</span>
         </button>
@@ -390,7 +391,9 @@ export function JobCard({
       <div className="mt-auto flex flex-col gap-2 pt-1 text-caption text-fg-muted">
         <div className="flex min-w-0 items-center gap-1.5 text-fg-muted">
           <Clock size={12} className="shrink-0" />
-          <span className="truncate">{scheduleInWords(loop.schedule)}</span>
+          <span title={scheduleInWords(loop.schedule)} className="truncate">
+            {scheduleInWords(loop.schedule)}
+          </span>
           {loop.script && (
             <Tooltip label="Runs a pre-check script first">
               <span className="relative inline-flex shrink-0">
@@ -410,7 +413,10 @@ export function JobCard({
           </span>
           <span className="flex min-w-0 items-center gap-1 truncate">
             <Folder size={12} className="shrink-0" />
-            <span className="truncate">
+            <span
+              title={[loop.workspace, machineLabel || loop.machine].filter(Boolean).join(" · ")}
+              className="truncate"
+            >
               {projectName(loop.workspace)}
               {(machineLabel || loop.machine) && ` · ${machineLabel || loop.machine}`}
             </span>
