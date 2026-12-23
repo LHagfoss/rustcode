@@ -23,6 +23,12 @@ describe("sidebarMotionFlags", () => {
   });
 
   test("clips during open and mid-close reversal without enabling edge peek or clipping during resize", () => {
+    expect(sidebarMotionFlags(false, true, false, false)).toEqual({
+      edgePeek: false,
+      clipSlot: true,
+      surfaceHidden: false,
+    });
+
     expect(sidebarMotionFlags(false, false, true, false)).toEqual({
       edgePeek: false,
       clipSlot: true,

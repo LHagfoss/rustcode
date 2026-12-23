@@ -1,4 +1,13 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { SessionSummary } from "../acp/types";
 import type { ThreadStatus } from "../acp/v2";
 import { isImeEvent } from "../lib/ime";
@@ -391,7 +400,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const [settledHidden, setSettledHidden] = useState(hidden);
   const [animatingSidebar, setAnimatingSidebar] = useState(false);
   const prevHidden = useRef(hidden);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (prevHidden.current === hidden) return;
     prevHidden.current = hidden;
     if (!motionAllowed()) {

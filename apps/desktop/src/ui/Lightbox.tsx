@@ -459,11 +459,7 @@ export function Lightbox() {
     const targetRect = originRect ? restingImageRect() : null;
     const flip = originRect && targetRect ? computeLightboxFlip(targetRect, originRect) : null;
     const duration = flip ? LIGHTBOX_OPEN_MS : LIGHTBOX_FALLBACK_MS;
-    const fromTransform = flip
-      ? `translate(${flip.dx}px, ${flip.dy}px) scale(${flip.scale})`
-      : allowed
-        ? "scale(0.97)"
-        : "none";
+    const fromTransform = flip ? `translate(${flip.dx}px, ${flip.dy}px) scale(${flip.scale})` : "none";
     const anims: Animation[] = [
       wrap.animate(
         [
@@ -507,11 +503,8 @@ export function Lightbox() {
     const targetRect = originRect ? restingImageRect() : null;
     const flip = originRect && targetRect ? computeLightboxFlip(targetRect, originRect) : null;
     const duration = !allowed ? 100 : flip ? LIGHTBOX_CLOSE_MS : LIGHTBOX_FALLBACK_MS;
-    const toTransform = !allowed
-      ? "none"
-      : flip
-        ? `translate(${flip.dx}px, ${flip.dy}px) scale(${flip.scale})`
-        : "scale(0.97)";
+    const toTransform =
+      !allowed || !flip ? "none" : `translate(${flip.dx}px, ${flip.dy}px) scale(${flip.scale})`;
     const mainAnim = wrap.animate(
       [
         { transform: startTransform, opacity: startOpacity },

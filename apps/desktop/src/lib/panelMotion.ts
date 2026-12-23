@@ -1,6 +1,3 @@
-/** Duration in ms shared by sidebar, right panel, and project fold transitions. */
-export const PANEL_MOTION_MS = 200;
-
 /** Fallback settle delay in ms when `transitionend` does not fire. */
 export const PANEL_SETTLE_MS = 240;
 
@@ -21,7 +18,7 @@ export function sidebarMotionFlags(
   resizing: boolean,
 ): SidebarMotionFlags {
   const edgePeek = hidden && settledHidden;
-  const clipSlot = !resizing && !edgePeek && (hidden || animating);
+  const clipSlot = !resizing && !edgePeek && (hidden || settledHidden || animating);
   return {
     edgePeek,
     clipSlot,
