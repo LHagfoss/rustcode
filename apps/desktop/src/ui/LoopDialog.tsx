@@ -1290,6 +1290,11 @@ export function LoopDialog({
                                   }
                                   onChange={(effort) => patch({ effort })}
                                 />
+                                {chosenModel?.efforts_unknown && (
+                                  <span className="text-caption text-fg-muted">
+                                    Model and provider decide which levels apply.
+                                  </span>
+                                )}
                               </Field>
                             )}
                           </div>

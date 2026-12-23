@@ -1,3 +1,4 @@
+import { ForecastTicks } from "./ForecastTicks";
 // Settings › Usage: every subscription across this computer and its paired
 // machines, merged by subscription under "All machines" (or inspected per
 // machine). Local logins come from `_rustcode/usage/plans`, and each connected
@@ -832,6 +833,7 @@ function LimitRow({
                   }}
                 />
               )}
+              <ForecastTicks pace={pace} left={left} />
             </>
           ) : (
             <span

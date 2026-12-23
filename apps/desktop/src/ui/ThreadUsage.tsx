@@ -15,6 +15,7 @@ import {
 } from "../state/store";
 import { formatTokens, isRunning } from "../state/thread";
 import { isRemoteThread } from "../state/threadKeys";
+import { ForecastTicks } from "./ForecastTicks";
 import { cx, Pill, Segments } from "./primitives";
 
 /** Brand while there is room; amber, then red, as the window fills up. */
@@ -253,6 +254,7 @@ export function PlanWindow({
                 style={{ width: `max(3px, ${100 - pace.percent}%)` }}
               />
             )}
+            <ForecastTicks pace={pace} left={left} />
           </>
         ) : (
           <>

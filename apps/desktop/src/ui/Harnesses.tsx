@@ -1,3 +1,4 @@
+import { repeatedModelNames } from "./modelDuplicates";
 // Harness cards and the default-harness form, shared by first-run
 // onboarding and Settings › Harnesses (docs/harnesses.md). RustCode never
 // signs in for a harness: "Sign in" shows the harness's own login command.
@@ -11,7 +12,6 @@ import {
   type HarnessSnapshot,
   modelName,
 } from "../acp/types";
-import { modelTitle, withoutProviderTag } from "../lib/modelNames";
 import { canOpenTerminal, openInTerminal } from "../lib/native";
 import {
   addRowOpen,
@@ -64,6 +64,7 @@ import { Fold } from "./Fold";
 import { HarnessCards } from "./HarnessCards";
 import { HarnessIcon } from "./HarnessIcon";
 import { Check, ChevronRight, Minus, Plus, RefreshCw } from "./icons";
+import { modelDisplayName, modelProviderOf } from "./ModelPicker";
 import { cx, noTextHelpers, Spinner, Switch, Tooltip } from "./primitives";
 import { Action, Chip, Choice, ErrorDetails, PathText, Select, type SelectOption } from "./settingsKit";
 
@@ -800,6 +801,8 @@ export function DefaultsForm({
           efforts: selectOption(known, "effort")?.choices.map((e) => e.value) ?? [],
         }))
       : [];
+  const modelChoices = models.map((m) => ({ value: m.id, name: m.name }));
+  const duplicates = repeatedModelNames(modelChoices);
   const model = listedModel(value.harness, models, value.model) ?? firstModel(value.harness, models);
   const efforts = model?.efforts ?? [];
   const effort =
@@ -830,13 +833,15 @@ export function DefaultsForm({
           onChange={(model) => set({ model })}
           options={
             models.length
-              ? models.map((m) => ({
-                  value: m.id,
-                  label:
-                    m.name && m.name !== m.id
-                      ? modelTitle(withoutProviderTag(m.name, m.id))
-                      : (modelName(m.id) ?? m.id),
-                }))
+              ? modelChoices.map((choice) => {
+                  const name = modelDisplayName(choice);
+                  return {
+                    value: choice.value,
+                    label: duplicates.has(name.toLowerCase())
+                      ? `${name} · ${modelProviderOf(choice.value) ?? choice.value}`
+                      : name,
+                  };
+                })
               : [
                   {
                     value: "",
@@ -849,7 +854,14 @@ export function DefaultsForm({
           }
         />
         <div className="flex items-center justify-between gap-4 px-4 py-3">
-          <span className="text-body">Effort</span>
+          <span className="text-body">
+            Effort
+            {model && "efforts_unknown" in model && !!model.efforts_unknown && efforts.length > 0 && (
+              <span className="block text-caption text-fg-muted">
+                Model and provider decide which levels apply.
+              </span>
+            )}
+          </span>
           {harness && !harness.capabilities.effort ? (
             <span className="text-callout text-fg-muted">{harness.name} has no effort setting</span>
           ) : efforts.length > 0 && efforts.length <= 4 ? (
