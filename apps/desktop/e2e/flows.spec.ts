@@ -86,12 +86,28 @@ test("settles a thread from the sidebar", async ({ page }) => {
   await expect(aside.getByRole("button", { name: "Settled 10" })).toBeVisible();
 });
 
+test("keeps the dock button on compact Thread info when the header toggle is hidden", async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "rustcode.headerButtons",
+      JSON.stringify({ shown: ["plan"], known: ["plan", "details"] }),
+    );
+  });
+  await page.reload();
+  await openThread(page, "Add the login form");
+  const floating = page.getByRole("complementary", { name: "Thread info" });
+  await expect(floating).toBeVisible();
+  await expect(page.getByRole("button", { name: "Thread info", exact: true })).toHaveCount(0);
+  await floating.getByRole("button", { name: "Dock full panel" }).click();
+  await expect(page.getByRole("complementary", { name: "Side panel" })).toBeVisible();
+});
+
 test("shows a thread's pull request and opens its changes", async ({ page }) => {
   await openThread(page, "Add the login form");
   const floating = page.getByRole("complementary", { name: "Thread info" });
   await expect(floating).toBeVisible();
   await expect(floating.getByText("Checks failing")).toBeVisible();
-  await floating.getByRole("button", { name: "Dock full panel" }).click();
+  await page.getByRole("button", { name: "Thread info", exact: true }).click();
 
   const lists = page.getByRole("navigation", { name: "Thread lists" });
   await expect(lists.getByText("Checks failing")).toBeVisible();

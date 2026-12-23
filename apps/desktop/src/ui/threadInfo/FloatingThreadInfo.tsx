@@ -208,6 +208,7 @@ function CompactMachineRow({ info }: { info: ThreadInfo }) {
 function FloatingCardBody({ info }: { info: ThreadInfo }) {
   const pulls = useBranchPulls(info.host, info.repo, info.branch, info.pullsOn);
   const ctx = contextOf(info);
+  const hasHeaderToggle = useApp((s) => s.headerButtons.includes("details"));
   const autoAt = useApp((s) => autoCompactThresholdFor(s, info.id));
   const compactAt = [ctx?.compactAt, autoAt]
     .filter((v): v is number => v !== undefined && v > 0 && !!ctx && v < ctx.size)
@@ -262,20 +263,22 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
         className="rc-floating-info glass-filter pointer-events-auto relative mx-3 flex min-h-0 min-w-0 flex-col gap-1.5 overflow-y-auto rounded-menu p-2 outline-none"
       >
         <div className="flex flex-col gap-0.5">
-          <div className="mb-1 flex items-center justify-between border-border border-b px-1.5 pb-1 font-medium text-caption">
-            Thread info
-            <Tooltip label="Dock full panel" side="bottom">
-              <button
-                type="button"
-                aria-label="Dock full panel"
-                data-floating-thread-info-expand
-                onClick={dockDetails}
-                className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
-              >
-                <Maximize2 size={12} />
-              </button>
-            </Tooltip>
-          </div>
+          {!hasHeaderToggle && (
+            <div className="mb-1 flex items-center justify-between border-border border-b px-1.5 pb-1 font-medium text-caption">
+              Thread info
+              <Tooltip label="Dock full panel" side="bottom">
+                <button
+                  type="button"
+                  aria-label="Dock full panel"
+                  data-floating-thread-info-expand
+                  onClick={dockDetails}
+                  className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg active:bg-fill-strong"
+                >
+                  <Maximize2 size={12} />
+                </button>
+              </Tooltip>
+            </div>
+          )}
           <CompactProjectRow info={info} />
           <CompactMachineRow info={info} />
           {(info.branch || info.files.length > 0) && (

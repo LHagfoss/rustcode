@@ -66,7 +66,8 @@ test("keeps an open thread's composer to its card and its details in Thread info
   await expect(page.getByRole("menu", { name: "Project: rustcode" })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await info.getByRole("button", { name: "Dock full panel" }).click();
+  await expect(info.getByRole("button", { name: "Dock full panel" })).toHaveCount(0);
+  await main.getByRole("button", { name: "Thread info", exact: true }).click();
   const docked = page.getByRole("complementary", { name: "Side panel" });
   await expect(docked).toBeVisible();
   await docked.getByRole("button", { name: "Float compact card" }).click();
