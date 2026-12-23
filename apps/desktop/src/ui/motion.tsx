@@ -4,10 +4,11 @@ import {
   LazyMotion,
   MotionConfig,
   type Transition,
+  useIsPresent,
   useReducedMotion,
 } from "motion/react";
 import * as m from "motion/react-m";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { cx } from "./primitives";
 
 const loadDomAnimation = () => import("motion/react").then((mod) => mod.domAnimation);
@@ -150,7 +151,29 @@ const SWAP_EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 const SWAP_TRANSITION: Transition = { duration: 0.18, ease: SWAP_EASE };
 
 export const EFFORT_TRANSITION: Transition = { duration: 0.3, ease: [0.22, 1, 0.36, 1] };
-const WHEEL_TRANSITION: Transition = { duration: 0.5, ease: [0.22, 0.65, 0.25, 1] };
+const WHEEL_TRANSITION = { duration: 0.5, ease: [0.22, 0.65, 0.25, 1] } satisfies Transition;
+
+function followWheelWidth(grid: HTMLSpanElement | null) {
+  const frame = grid?.parentElement;
+  if (!grid || !frame) return;
+  const observer = new ResizeObserver(([entry]) => {
+    if (entry) frame.style.width = `${entry.contentRect.width}px`;
+  });
+  observer.observe(grid);
+  return () => observer.disconnect();
+}
+
+function WheelLabel(props: ComponentProps<typeof m.span>) {
+  const present = useIsPresent();
+  return (
+    <span
+      ref={present ? followWheelWidth : undefined}
+      className="col-start-1 row-start-1 grid w-max justify-self-end"
+    >
+      <m.span {...props} />
+    </span>
+  );
+}
 
 export function AnimatedSwapText({
   value,
@@ -175,10 +198,18 @@ export function AnimatedSwapText({
       ? `perspective(160px) translateY(${dir * 65}%) rotateX(${-dir * 70}deg)`
       : `translateY(${dir * 6}px)`;
   };
+  const Label = wheel ? WheelLabel : m.span;
   return (
-    <span className={cx("relative inline-grid overflow-hidden align-middle", className)}>
-      <AnimatePresence mode="popLayout" initial={false} custom={sign}>
-        <m.span
+    <span
+      className={cx("relative inline-grid overflow-hidden align-middle", wheel && "grid-cols-1", className)}
+      style={
+        wheel && !reduce
+          ? { transition: `width ${WHEEL_TRANSITION.duration}s cubic-bezier(${WHEEL_TRANSITION.ease})` }
+          : undefined
+      }
+    >
+      <AnimatePresence mode={wheel ? "sync" : "popLayout"} initial={false} custom={sign}>
+        <Label
           key={value}
           custom={sign}
           variants={{
@@ -202,7 +233,7 @@ export function AnimatedSwapText({
           className={cx("col-start-1 row-start-1", textClassName)}
         >
           {value}
-        </m.span>
+        </Label>
       </AnimatePresence>
     </span>
   );
