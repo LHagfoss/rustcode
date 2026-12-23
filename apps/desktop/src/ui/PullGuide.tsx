@@ -22,8 +22,9 @@ import {
   saveGuide,
   stopQuestion,
 } from "../state/reviewGuide";
-import { openSettings, request, setDraft, setPanel, startNewThread } from "../state/store";
+import { openSettings, request, setPanel } from "../state/store";
 import { relativeAge } from "../state/thread";
+import { prefillNewThread } from "../state/threadOpen";
 import { Patch } from "./DiffView";
 import { Bot, ChevronLeft, ChevronRight, RefreshCw, Sparkles, TriangleAlert } from "./icons";
 import { Markdown } from "./Markdown";
@@ -223,9 +224,7 @@ function GuideStopView({
   hideExcerpts: boolean;
 }) {
   const ask = (question: string) => {
-    startNewThread(cwd);
-    setDraft("new", stopQuestion(pull, stop, question));
-    setPanel(null);
+    if (prefillNewThread(stopQuestion(pull, stop, question), { cwd })) setPanel(null);
   };
   const questions = useMemo(
     () => [...stop.questions, ...(stop.title === LEFTOVER_TITLE ? [] : ["Explain this stop."])],

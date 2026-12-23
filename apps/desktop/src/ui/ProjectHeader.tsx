@@ -127,12 +127,7 @@ export function ProjectHeader({
             }
           />
         </span>
-        <span
-          className={cx(
-            "flex min-w-0 flex-1 items-center gap-1.5",
-            open && onNew && (menu ? "pr-14" : "pr-8"),
-          )}
-        >
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
           <span dir="auto" className="min-w-0 truncate">
             {label}
           </span>
@@ -147,10 +142,11 @@ export function ProjectHeader({
             </span>
           )}
         </span>
-        {!open && (
+        {(!open || onNew) && (
           <span
             className={cx(
-              "flex shrink-0 items-center gap-1.5",
+              "shrink-0 items-center gap-1.5",
+              open ? "hidden group-hover:flex group-focus-within:flex" : "flex",
               onNew && "group-hover:opacity-0 group-focus-within:opacity-0",
               onNew &&
                 (menu
@@ -158,7 +154,7 @@ export function ProjectHeader({
                   : "group-hover:min-w-6 group-focus-within:min-w-6"),
             )}
           >
-            {hasHiddenStatus(hidden) ? (
+            {open ? null : hasHiddenStatus(hidden) ? (
               <HiddenStatusPills counts={hidden} />
             ) : count > 0 ? (
               <RollingNumber value={count} className="font-normal text-fg-muted text-sub tabular-nums" />
