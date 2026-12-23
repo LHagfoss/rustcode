@@ -358,6 +358,23 @@ async function readyThread(transport: RecordingTransport): Promise<string> {
   return id;
 }
 
+test("repeated submissions of a live question send and display only the first answer", async () => {
+  const transport = new RecordingTransport();
+  const id = await readyThread(transport);
+  transport.lateQuestion(id);
+  await stateReached(() => useApp.getState().threads[id]?.permissions[0]?.rpcId === 501);
+  const question = useApp.getState().threads[id]!.permissions[0]!;
+  const choice = { options: [], text: "Use SQLite", attachments: [] };
+  expect(answerQuestion(question, choice)).toBe(true);
+  const repeated = answerQuestion(question, choice);
+  answerPermission(question, null);
+  expect(transport.sent.filter((message) => message.id === 501 && "result" in message)).toHaveLength(1);
+  expect(useApp.getState().threads[id]?.items.filter((item) => item.kind === "question")).toMatchObject([
+    { answer: "Use SQLite" },
+  ]);
+  expect(repeated).toBe(false);
+});
+
 test("a blocking request comes before a background question without losing it", async () => {
   const transport = new RecordingTransport(() => {});
   const id = await readyThread(transport);
@@ -892,6 +909,9 @@ test("completing a turn cancels pending question RPCs, clears Working, and keeps
     attachments: [],
   });
   expect(answered).toBe(true);
+  expect(answerQuestion(thread!.followUpQuestion!, { options: [], text: "Again", attachments: [] })).toBe(
+    false,
+  );
   expect(useApp.getState().threads[id]?.followUpQuestion).toBeUndefined();
 
   await until(() => transport.sent.filter((m) => m.method === Method.sessionPrompt).length > promptsBefore);
@@ -1017,11 +1037,14 @@ test("a fresh load resumes the first unanswered question and ignores older snaps
   await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 8);
   expect(useApp.getState().threads[id]?.followUpQuestion?.question?.text).toBe("Tests?");
   expect(useApp.getState().threads[id]?.followUpBatch?.[0]?.answer?.text).toBe("SQLite");
+  const pending = useApp.getState().threads[id]!.followUpQuestion!;
 
   transport.batch(id, [null, null], 7);
   transport.resolveBatch(id, 9);
   await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 9);
   expect(useApp.getState().threads[id]?.followUpQuestion).toBeUndefined();
+  expect(answerQuestion(pending, { options: [pending.options[0]!], text: "", attachments: [] })).toBe(false);
+  expect(transport.sent.some((message) => message.method === Method.followUpAnswer)).toBe(false);
   transport.batch(id, [null, null], 8);
   transport.resolveBatch(id, 10);
   await stateReached(() => useApp.getState().threads[id]?.followUpRevision === 10);
