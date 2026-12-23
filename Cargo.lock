@@ -3666,7 +3666,7 @@ dependencies = [
 
 [[package]]
 name = "rustcode"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "agent-client-protocol",
  "anyhow",
@@ -3739,7 +3739,7 @@ dependencies = [
 
 [[package]]
 name = "rustcode-cli"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3761,7 +3761,7 @@ dependencies = [
 
 [[package]]
 name = "rustcode-client"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -3787,14 +3787,14 @@ dependencies = [
 
 [[package]]
 name = "rustcode-command"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "rustcode-computer"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -3819,7 +3819,7 @@ dependencies = [
 
 [[package]]
 name = "rustcode-core"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "chrono",
  "serde",
@@ -3829,7 +3829,7 @@ dependencies = [
 
 [[package]]
 name = "rustcode-harness"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "agent-client-protocol",
  "anyhow",
@@ -3897,18 +3897,18 @@ dependencies = [
 
 [[package]]
 name = "rustcode-lifecycle"
-version = "1.71.17"
+version = "1.71.18"
 
 [[package]]
 name = "rustcode-loop-detect"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "rustcode-session"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "chrono",
  "rustcode-command",
@@ -3920,14 +3920,14 @@ dependencies = [
 
 [[package]]
 name = "rustcode-tasks"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "rustcode-command",
 ]
 
 [[package]]
 name = "rustcode-tool-protocol"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "regex",
  "rustcode-core",
@@ -3936,7 +3936,7 @@ dependencies = [
 
 [[package]]
 name = "rustcode-tools"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "rustcode-core",
  "serde_json",
@@ -4727,14 +4727,14 @@ dependencies = [
 
 [[package]]
 name = "terminal-command"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "terminal-core"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "chrono",
  "serde",
@@ -4743,18 +4743,18 @@ dependencies = [
 
 [[package]]
 name = "terminal-lifecycle"
-version = "1.71.17"
+version = "1.71.18"
 
 [[package]]
 name = "terminal-loop-detect"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "terminal-session"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "chrono",
  "serde",
@@ -4765,14 +4765,14 @@ dependencies = [
 
 [[package]]
 name = "terminal-tasks"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "terminal-command",
 ]
 
 [[package]]
 name = "terminal-tool-protocol"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "regex",
  "serde_json",
@@ -4781,7 +4781,7 @@ dependencies = [
 
 [[package]]
 name = "terminal-tools"
-version = "1.71.17"
+version = "1.71.18"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",

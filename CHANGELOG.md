@@ -1,3 +1,18 @@
+## [v1.71.18](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.18) - 2026-12-23
+
+### Features
+- See remaining quota and reset time in the thread header. Click the indicator to open Usage. (#5583)
+- Annotate several elements in Browser Preview and send their notes and screenshots in one message. (#5587)
+- Right-click a thread or project to set a custom project icon. Preview where threads and folders will land as you drag them in the sidebar. (#5579, #5626)
+- Open the command palette from sidebar Search and see each thread’s model beside its icon. (#5566, #5574)
+- The effort picker now resizes smoothly as the new label rolls into place. Panels, folders and chat images also open and close more smoothly. (#5581, #5617, #5624)
+- Questions, approvals and resumed work stay in order as you scroll through chat. Needs you jumps to the pending request. (#5561, #5563, #5578, #5580)
+- Reconnecting keeps large thread lists intact. Settled threads stay hidden, and you can retry opening a thread if it fails. (#5558, #5612, #5620)
+- Typing a reply no longer settles a thread by accident. Slash commands stay visible while the composer loads, and list markers stay beside their text. (#5569, #5576, #5621)
+- Settings follows window transparency and closes with Escape from sliders and checkboxes. Nightly Black has a darker composer. (#5594, #5611, #5627)
+- On Windows, background helpers no longer flash console windows. Thread tools work over local named pipes, and narrow side panels keep their tabs accessible. (#5609, #5614, #5615)
+- Desktop control can drag within a window in the background on Mac and Windows. On Mac, ask for Ardia to browse in a separate background session. (#5575, #5613)
+- The standalone terminal now keeps its own sessions and sign-ins and supports ChatGPT and OpenAI-compatible profiles. (#5564)
 ## [v1.71.17](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.17) - 2026-12-22
 
 ### Features
