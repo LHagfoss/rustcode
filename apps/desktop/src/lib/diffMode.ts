@@ -1,8 +1,3 @@
-// The diff layout the Changes panel and Review share: unified or side by side.
-// One setting in app storage, so both views open the same way, and one width
-// rule, measured on the view's own column, so side by side is never drawn in a
-// column too narrow to read it.
-
 import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { observeSize } from "./resize";
 import { readStorage, writeStorage } from "./storage";

@@ -211,8 +211,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   {
     section: "chat",
     title: "Thread header buttons",
-    keywords:
-      "header buttons show hide reorder drag arrange customize toolbar status plan pull requests terminal details changes",
+    keywords: "header buttons show hide reorder drag arrange customize toolbar plan thread info",
     subpage: "Thread header buttons",
   },
 

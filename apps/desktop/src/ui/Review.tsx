@@ -162,7 +162,7 @@ function CommentBox({
         placeholder={`Comment on this line (${formatBinding("mod+enter")} to save)`}
         aria-label="Comment"
         {...noTextHelpers}
-        className="w-full resize-y rounded-md bg-fill-subtle px-2 py-1.5 text-callout outline-none hover:bg-fill focus:bg-fill"
+        className="w-full resize-y rounded-md bg-fill-subtle px-2 py-1.5 text-callout hover:bg-fill focus:bg-fill"
       />
       <div className="flex justify-end gap-1.5">
         <Pill onClick={onCancel}>Cancel</Pill>
@@ -193,7 +193,7 @@ function Gutter({ line, side, onComment, commented, picked }: Omit<LineProps, "h
       disabled={n === undefined}
       aria-label={n === undefined ? undefined : `Comment on line ${n}`}
       className={cx(
-        "group/g relative w-[6ch] shrink-0 pr-1.5 text-right text-fg-faint tabular enabled:hover:bg-accent/20 enabled:hover:text-accent",
+        "group/g relative w-[6ch] shrink-0 pr-1.5 text-right text-fg-muted tabular enabled:hover:bg-accent/20 enabled:hover:text-accent",
         commented && "text-accent",
         picked && "bg-accent/20 text-accent",
       )}
@@ -329,7 +329,7 @@ const FileDiffView = memo(function FileDiffView({
                 type="button"
                 aria-label="Remove comment"
                 onClick={() => onRemove(c)}
-                className="text-fg-muted hover:text-fg"
+                className="rc-icon-button inline-flex size-6 shrink-0"
               >
                 <X size={12} />
               </button>
@@ -1049,7 +1049,7 @@ export function Review({ threadId }: { threadId: string }) {
                 placeholder="A note for the whole review (optional)"
                 aria-label="Review note"
                 {...noTextHelpers}
-                className="resize-y rounded-lg bg-fill-subtle px-2 py-1.5 text-callout outline-none hover:bg-fill focus:bg-fill"
+                className="resize-y rounded-lg bg-fill-subtle px-2 py-1.5 text-callout hover:bg-fill focus:bg-fill"
               />
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <Pill onClick={discard}>Discard</Pill>

@@ -188,13 +188,13 @@ export function PanelTabs({
             el.scrollLeft += e.deltaY;
           }
         }}
-        className="relative flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]"
+        className="relative flex min-w-0 items-center gap-0.5 overflow-x-auto p-1 [scrollbar-width:none]"
       >
         {mark && (
           <span
             aria-hidden
             className={cx(
-              "pointer-events-none absolute top-0 left-0 h-7 rounded-full bg-fill",
+              "pointer-events-none absolute top-1 left-0 h-7 rounded-full bg-fill",
               mark.ready && "transition-[transform,width] duration-200 ease-snappy",
             )}
             style={{ transform: `translateX(${mark.x}px)`, width: mark.w }}

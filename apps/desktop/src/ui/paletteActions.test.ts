@@ -7,6 +7,7 @@ import { shelfKey } from "../state/sidebarRows";
 import { shortcutHint, useApp } from "../state/store";
 import { emptyThread } from "../state/thread";
 import { readFolders, saveFolders } from "../state/threadFolders";
+import { threadKey } from "../state/threadKeys";
 import { baseActions } from "./CommandPalette";
 import {
   beginContentSearch,
@@ -36,6 +37,27 @@ const ids = () => sidebarActions().map((a) => a.id);
 const actions = () => baseActions();
 const found = (a: { label: string; words?: string; detail?: string }) =>
   `${a.label} ${a.words ?? ""} ${a.detail ?? ""}`;
+
+test("Changes opens the selected remote thread panel without local folder commands", () => {
+  const previous = useApp.getState();
+  const id = threadKey("peer", "t1");
+  try {
+    useApp.setState({
+      selectedId: id,
+      threads: { [id]: emptyThread(id, "/project") },
+      view: { kind: "review", threadId: id },
+    });
+    const commands = actions();
+    expect(
+      commands.filter((a) => ["open-folder", "open-editor", "open-terminal"].includes(a.id)),
+    ).toHaveLength(0);
+    commands.find((a) => a.id === "open-changes")!.run();
+    expect(useApp.getState().view.kind).toBe("chat");
+    expect(useApp.getState().panel).toBe("changes");
+  } finally {
+    useApp.setState(previous);
+  }
+});
 
 describe("finding a thread", () => {
   test("by its title and its project", () => {
