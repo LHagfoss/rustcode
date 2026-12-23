@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { BUILTIN_CAPABILITIES, type ConfigOption, type Harness } from "../acp/types";
+import { BUILTIN_CAPABILITIES, type ConfigOption, type Harness, parseHarnessModels } from "../acp/types";
 import type { CachedPlan } from "../state/store";
 import {
   accountDisplayName,
@@ -16,12 +16,12 @@ import {
   pickerModels,
   pickerPlacement,
   pillLabel,
-  repeatedModelNames,
   shownAccounts,
   traitsLabel,
   writeModelPick,
 } from "./ModelPicker";
 import { filterModelRows, movePickerIndex } from "./ModelPickerBody";
+import { repeatedModelNames } from "./modelDuplicates";
 
 const harness = (efforts: string[]): Harness => ({
   id: "codex",
@@ -386,6 +386,12 @@ describe("account rows", () => {
   });
 });
 
+test("keeps provisional effort metadata from ACP", () => {
+  expect(
+    parseHarnessModels([{ id: "nova", efforts: ["high"], efforts_unknown: true }])[0]?.efforts_unknown,
+  ).toBe(true);
+});
+
 describe("what is left of an account", () => {
   const plan = (used: number, minutes: number): CachedPlan => ({
     source: "test",
@@ -405,6 +411,8 @@ describe("what is left of an account", () => {
       },
     };
     expect(accountLeft(cache, "claude-code", "work")).toBe(75);
+    cache["claude-code#work"]!.windows[0]!.usedPercent = 100;
+    expect(accountLeft(cache, "claude-code", "work")).toBe(0);
   });
 
   test("the harness's own login and a named one never share numbers", () => {

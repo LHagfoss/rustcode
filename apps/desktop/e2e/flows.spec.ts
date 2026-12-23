@@ -212,3 +212,18 @@ test("keeps keyboard focus in the narrow side sheet until Escape", async ({ page
   await page.keyboard.press("Escape");
   await expect(toggle).toBeFocused();
 });
+
+test("Enter on Manage harnesses leaves the highlighted model alone", async ({ page }) => {
+  await page.getByRole("button", { name: "Model", exact: true }).click();
+  const search = page.getByLabel("Search models");
+  await search.fill("Luna");
+  await search.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(search).toBeFocused();
+  await search.press("ArrowDown");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Manage harnesses" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Harnesses", level: 1 })).toBeVisible();
+});

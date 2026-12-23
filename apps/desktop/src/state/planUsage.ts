@@ -101,6 +101,11 @@ export function visiblePlanWindows(harness: string, windows: readonly UsageWindo
   );
 }
 
+export function priorityWindow(plan: PlanUsage) {
+  const windows = visiblePlanWindows(plan.source, plan.windows);
+  return windows.find((item) => item.usedPercent >= 100) ?? windows[0];
+}
+
 /** The plan with every passed reset folded in; undefined when it has no windows. */
 export function planNow(plan: PlanUsage | null | undefined, now = Date.now()): PlanUsage | undefined {
   if (!plan?.windows.length) return undefined;

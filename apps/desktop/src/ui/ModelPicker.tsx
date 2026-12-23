@@ -8,7 +8,7 @@
 // scroll. What the thread's harness cannot do is greyed out with the reason, from capability flags.
 
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { harnessPlanKey, leftPercent, shownWindow } from "../acp/rustcode";
+import { harnessPlanKey, leftPercent } from "../acp/rustcode";
 import {
   type ConfigOption,
   effortLabel,
@@ -31,6 +31,7 @@ import {
   unavailableReason,
 } from "../state/harness";
 import { accountDisplayName, accountSignedOut, newThreadAccountOn } from "../state/logins";
+import { priorityWindow } from "../state/planUsage";
 import {
   type CachedPlan,
   effortMemory,
@@ -173,12 +174,12 @@ export interface AccountChip {
   gone?: boolean;
   /** The plan read found this login signed out: rows say so and are muted. */
   signedOut?: boolean;
-  /** What is left of the login's shortest plan window, in percent, when a plan read has it. */
+  /** What is left of the login's limiting plan window, in percent, when a plan read has it. */
   left?: number | null;
 }
 
 /**
- * What is left of a login's plan, in percent: its shortest window, read from the plan cache the
+ * What is left of a login's plan, in percent: an exhausted window first, then the shortest, read from the plan cache the
  * composer's meter reads. Null when no plan was read for it (or the login is gone).
  */
 export function accountLeft(
@@ -188,7 +189,7 @@ export function accountLeft(
 ): number | null {
   if (account === undefined) return null;
   const { plan } = shownPlan(undefined, cache[harnessPlanKey(harness, account)]);
-  const window = plan ? shownWindow(plan) : undefined;
+  const window = plan ? priorityWindow(plan) : undefined;
   return window ? leftPercent(window) : null;
 }
 
@@ -237,7 +238,7 @@ export function modelProviderOf(value: string): string | null {
  *
  * A name only holds within one provider: two providers can each list a `Claude Sonnet`
  * (`anthropic/…` and `openrouter/anthropic/…`), and hiding either would lose a model the user came
- * to pick. Such a pair stays two rows, which `repeatedModelNames` marks so the row's tip names the
+ * to pick. Such a pair stays two rows, which `repeatedModelNames` marks so the row names the
  * provider it comes through.
  */
 export function dedupeModels(models: Choice[], recommended?: string | null): Choice[] {
@@ -258,19 +259,6 @@ export function dedupeModels(models: Choice[], recommended?: string | null): Cho
     }
   }
   return rows;
-}
-
-/**
- * The names one harness's list holds more than once, so a row among them can name its provider in
- * its tip instead of reading as an unlabelled twin of its neighbour.
- */
-export function repeatedModelNames(models: Choice[]): Set<string> {
-  const counts = new Map<string, number>();
-  for (const model of models) {
-    const key = modelDisplayName(model).toLowerCase();
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return new Set([...counts].filter(([, count]) => count > 1).map(([name]) => name));
 }
 
 /** One harness's models in the list, with what the list needs to offer them. */
@@ -894,7 +882,10 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
                   levels={efforts}
                   effort={effort}
                   effortReason={effortReason}
-                  effortIsRequested={(isNew ? effective.harness : thread?.harness?.id) === "pi"}
+                  effortIsRequested={
+                    harness?.models.find((m) => m.id === model)?.efforts_unknown ||
+                    (isNew ? effective.harness : thread?.harness?.id) === "pi"
+                  }
                   fast={fastAvailable}
                   fastOn={fastOn}
                   onEffort={pickEffort}

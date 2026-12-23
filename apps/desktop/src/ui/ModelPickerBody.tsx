@@ -1,6 +1,5 @@
 import { useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
-
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { effortLabel } from "../acp/types";
 import {
@@ -21,8 +20,8 @@ import {
   type ModelGroup,
   modelDisplayName,
   modelProviderOf,
-  repeatedModelNames,
 } from "./ModelPicker";
+import { repeatedModelNames } from "./modelDuplicates";
 import { AnimatedSwapText, MotionRoot } from "./motion";
 import { cx, MenuSearchField, menuLabel, menuSeparator, Switch, Tooltip } from "./primitives";
 
@@ -475,6 +474,7 @@ function ModelPanel({
   const [picked, setPicked] = useState<{ harness: string; model: string } | null>(null);
   const field = fieldRef;
   const scroller = useRef<HTMLDivElement>(null);
+  const [keyboard, setKeyboard] = useState(false);
   const scrollOnActive = useRef(false);
   const searching = !!filter.trim();
   const rows = useMemo<PickerRow[]>(() => {
@@ -490,6 +490,8 @@ function ModelPanel({
       const model = group?.models.find((m) => m.value === choice.model);
       return group && model ? [{ group, model, section: "Latest", showHarnessBadge: false }] : [];
     });
+    const duplicates = repeatedModelNames(latest.map((r) => r.model));
+    for (const r of latest) r.showHarnessBadge = duplicates.has(modelDisplayName(r.model).toLowerCase());
     const pinned = new Set(
       latest.map((r) => modelKey({ harness: r.group.harness.id, model: r.model.value })),
     );
@@ -531,27 +533,27 @@ function ModelPanel({
   const highlight = (at: number, scroll = false) => {
     const next = rows[at];
     if (!next) return;
+    setKeyboard(scroll);
     scrollOnActive.current = scroll;
     setPicked({ harness: next.group.harness.id, model: next.model.value });
   };
   return (
-    <div
-      className="flex min-h-0 min-w-0 flex-1 flex-col"
-      style={{ maxHeight }}
-      onKeyDown={(e) => {
-        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-          e.preventDefault();
-          highlight(movePickerIndex(active, e.key === "ArrowDown" ? 1 : -1, rows.length), true);
-        } else if (e.key === "Enter") {
-          if (row && !row.group.blocked) {
-            e.preventDefault();
-            choose(row.group, row.model.value);
-          }
-        }
-      }}
-    >
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" style={{ maxHeight }}>
       <div className="flex items-center gap-1 px-2 pt-2 pb-1">
         <MenuSearchField
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              highlight(movePickerIndex(active, e.key === "ArrowDown" ? 1 : -1, rows.length), true);
+            } else if (e.key === "Enter") {
+              if (row && !row.group.blocked) {
+                e.preventDefault();
+                choose(row.group, row.model.value);
+              }
+            }
+          }}
+          onBlur={() => setKeyboard(false)}
           value={filter}
           onChange={setFilter}
           placeholder="Search models"
@@ -637,7 +639,9 @@ function ModelPanel({
                 tabIndex={-1}
                 aria-selected={selected}
                 aria-disabled={!!item.group.blocked}
-                onMouseEnter={() => highlight(i)}
+                onMouseMove={() => {
+                  if (keyboard || i !== active) highlight(i);
+                }}
                 onClick={() => {
                   if (item.group.blocked) return;
                   choose(item.group, item.model.value);
@@ -645,7 +649,8 @@ function ModelPanel({
                 className={cx(
                   "flex min-h-8 cursor-pointer items-center gap-2 rounded-menu-item px-2 py-1",
                   i === active && "bg-accent/12",
-                  item.group.blocked && "opacity-45",
+                  i === active && keyboard && "shadow-[inset_3px_0_currentColor]",
+                  item.group.blocked && "cursor-default text-fg-muted",
                 )}
               >
                 <HarnessIcon
@@ -653,14 +658,16 @@ function ModelPanel({
                   name={iconHarness ? undefined : item.group.harness.name}
                   size={16}
                 />
-                <Tooltip label={providerName ? `${name} · ${providerName}` : undefined}>
-                  <span className={cx("min-w-0 flex-1 truncate text-body", selected && "font-semibold")}>
-                    {name}
-                  </span>
-                </Tooltip>
-                {item.showHarnessBadge && (
-                  <span className="shrink-0 text-caption text-fg-faint">{item.group.harness.name}</span>
-                )}
+                <div className="min-w-0 flex-1">
+                  <div className={cx("truncate text-body", selected && "font-semibold")}>{name}</div>
+                  {(providerName || item.showHarnessBadge || item.group.blocked) && (
+                    <div className="text-caption text-fg-muted wrap-anywhere">
+                      {[item.showHarnessBadge && item.group.harness.name, providerName, item.group.blocked]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                  )}
+                </div>
                 <Check
                   size={13}
                   strokeWidth={2.5}

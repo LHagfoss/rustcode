@@ -1159,6 +1159,7 @@ export interface HarnessModel {
   id: string;
   name: string;
   efforts: string[];
+  efforts_unknown?: boolean;
   default_effort?: string;
   fast?: boolean;
 }
@@ -1320,6 +1321,7 @@ export function parseHarnessModels(value: Json | undefined): HarnessModel[] {
         id,
         name: str(model?.name) ?? id,
         efforts: arr(model?.efforts).flatMap((e) => (typeof e === "string" ? [e] : [])),
+        ...(bool(model?.efforts_unknown) ? { efforts_unknown: true } : {}),
         default_effort: str(model?.default_effort),
         ...(bool(model?.fast) ? { fast: true } : {}),
       },
