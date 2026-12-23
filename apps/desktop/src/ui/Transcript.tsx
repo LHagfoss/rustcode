@@ -1486,5 +1486,5 @@ function TranscriptInner({
 
 export const Transcript = memo(
   TranscriptInner,
-  (prev, next) => !prev.active && !next.active && prev.thread.id === next.thread.id,
+  (prev, next) => prev.active === false && next.active === false && prev.thread.id === next.thread.id,
 );

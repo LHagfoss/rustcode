@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { displayPath, projectName } from "../acp/types";
-import { observeSize } from "../lib/resize";
 import { offlineNotice } from "../state/machineCache";
 import { hasPendingChange, useOutbox } from "../state/machineOutbox";
 import { offlineSinceLabel, useMachineReconnecting, useMachines } from "../state/machines";
@@ -17,11 +16,11 @@ import {
 } from "../state/store";
 import { isLoading, openError, type ThreadState } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
-import { AttentionCard, ResolvedApprovalBar } from "../ui/AttentionCards";
+import { AttentionCard } from "../ui/AttentionCards";
 import { ChevronLeft, FileDiff, ListChecks } from "../ui/icons";
 import { MoreHorizontal } from "../ui/iconsExtra";
 import { ProjectMark } from "../ui/ProjectMark";
-import { Callout, Pill, Skeleton } from "../ui/primitives";
+import { Callout, cx, Pill, Skeleton } from "../ui/primitives";
 import { Transcript } from "../ui/Transcript";
 import { MobileComposer } from "./MobileComposer";
 import { mobileStatusLabel } from "./mobileState";
@@ -48,7 +47,6 @@ export function MobileThreadView({
   const session = useApp((s) => (thread ? s.sessions.find((item) => item.id === thread.id) : undefined));
   const status = useApp((s) => (thread ? statusOf(s, thread.id) : "idle"));
   const repo = useApp((s) => (thread ? worktreeOf(s, thread.id)?.repo : undefined));
-  const resolved = useApp((s) => (thread ? s.resolvedApprovals[thread.id] : undefined));
   const offline = useThreadOffline(thread?.id);
   const offMachine = useMachineOfThread(thread?.id);
   const offReconnecting = useMachineReconnecting(thread ? splitThreadKey(thread.id).host : "");
@@ -58,16 +56,6 @@ export function MobileThreadView({
   const offUnsynced = useOutbox((o) => Boolean(thread && hasPendingChange(o.byHost, thread.id)));
 
   const [dismissedError, setDismissedError] = useState<string | null>(null);
-  const [footHeight, setFootHeight] = useState(132);
-  const footRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const node = footRef.current;
-    if (!node) return;
-    const measure = () => setFootHeight(Math.max(100, Math.round(node.getBoundingClientRect().height)));
-    measure();
-    return observeSize(node, measure);
-  }, []);
 
   const title = thread ? (thread.title ?? session?.title ?? "Untitled thread") : "New thread";
   const cwd = thread?.cwd ?? projectCwd;
@@ -76,6 +64,8 @@ export function MobileThreadView({
   const machineLabel = host ? (machineNames[host] ?? host) : undefined;
 
   const ownRequest = thread?.permissions[0] ?? thread?.followUpQuestion;
+  const question = ownRequest?.question && !offline ? ownRequest : undefined;
+  const blockingQuestion = question && !question.asyncFollowUp;
   const rawError = thread ? (openError(thread) ?? thread.error) : undefined;
   const shownError = rawError && rawError !== dismissedError ? rawError : undefined;
   const planTotal = thread?.plan.length ?? 0;
@@ -144,7 +134,7 @@ export function MobileThreadView({
 
       <div className="rc-mobile-transcript relative flex min-h-0 flex-1 flex-col overflow-hidden">
         {thread && !isLoading(thread) ? (
-          <Transcript key={thread.id} thread={thread} bottomInset={footHeight + 16} topInset={12} />
+          <Transcript key={thread.id} thread={thread} bottomInset={16} topInset={12} />
         ) : thread && isLoading(thread) ? (
           <div className="flex flex-1 flex-col gap-4 px-4 pt-6">
             <Skeleton className="ml-auto h-10 w-3/4 rounded-2xl" />
@@ -167,8 +157,8 @@ export function MobileThreadView({
         )}
       </div>
 
-      <div ref={footRef} className="flex shrink-0 flex-col bg-bg">
-        {(offline || shownError || ownRequest || resolved) && (
+      <div className={cx("flex shrink-0 flex-col bg-bg", blockingQuestion && "rc-m-safe-bottom")}>
+        {(offline || shownError || question) && (
           <div className="flex flex-col gap-2 px-3 pt-2">
             {thread && offline && (
               <Callout floating>
@@ -215,20 +205,15 @@ export function MobileThreadView({
                 </div>
               </div>
             )}
-            {ownRequest && !offline && (
+            {question && (
               <div className="rc-mobile-attention">
-                <AttentionCard
-                  request={ownRequest}
-                  pending={thread?.permissions.filter((p) => !p.question).length ?? 1}
-                  project={thread?.cwd}
-                />
+                <AttentionCard key={thread?.id} request={question} keys={!question.asyncFollowUp} />
               </div>
             )}
-            {!ownRequest && resolved && <ResolvedApprovalBar approval={resolved} />}
           </div>
         )}
 
-        <MobileComposer thread={thread} onOpenModelSheet={onOpenModelSheet} />
+        {!blockingQuestion && <MobileComposer thread={thread} onOpenModelSheet={onOpenModelSheet} />}
       </div>
     </div>
   );

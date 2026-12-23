@@ -19,6 +19,11 @@ client: sign in once, pick a machine, and its threads open like local ones.
   list, the thread view, the composer and its sheets). A narrow viewport, `/m`
   or `?view=mobile` selects it; Settings › Appearance switches and the choice is
   kept per browser (`apps/desktop/src/lib/pwa.ts`).
+- In a thread, review the first approval beside the action it concerns.
+  Tap **Needs you** to return to it after scrolling away. Answering it
+  brings up the next request. A blocking question takes the composer's
+  place until you answer, keeping your draft. A question that can wait
+  leaves the composer available.
 - `GET /app/machines` lists the fleet, `POST /app/ticket` mints a single-use
   socket ticket from the `__Host-` session cookie, and `WS /app/acp?ticket=…&machine=…`
   relays ACP to that member through the hub link
