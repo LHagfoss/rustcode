@@ -467,7 +467,8 @@ fn component_colors_survive_snapshots_and_copies_without_becoming_required() {
     let black = find(&themes, "nightly-black").unwrap();
     let value = serde_json::to_value(black.entry()).unwrap();
     assert_eq!(value["tokens"]["message"], "#1e1e1e");
-    assert_eq!(value["tokens"]["composer_hue"], "#111111");
+    assert_eq!(value["tokens"]["composer_hue"], "#070707");
+    assert_eq!(value["tokens"]["composer_border"], "#191919");
     let copy = template("ink", black);
     let (parsed, diagnostics) = validate(&copy);
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
