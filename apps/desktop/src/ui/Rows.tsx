@@ -286,11 +286,7 @@ export const UserRow = memo(function UserRow({
               "max-h-[176px] overflow-hidden [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent)]",
           )}
         >
-          <Markdown
-            text={markdown}
-            links="plain"
-            className="text-fg [&>:is(h1,h2,h3,h4):first-child]:mt-0 [&_li]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap"
-          />
+          <Markdown text={markdown} links="plain" className="rc-message-markdown" />
         </div>
         {long && (
           <Pill quiet aria-expanded={open} className="mt-1.5 -mr-1 ml-auto" onClick={() => setOpen(!open)}>
