@@ -1,5 +1,13 @@
 import { type ComponentType, memo, useLayoutEffect, useRef } from "react";
+import {
+  activityArrivals,
+  animateArrival,
+  animateStateChange,
+  chatArrivals,
+  isFreshTimestamp,
+} from "../lib/chatMotion";
 import { displayCommand, stripLeadingCd } from "../lib/command";
+import { motionAllowed } from "../lib/sendFlight";
 import { commandOf } from "../lib/toolBody";
 import { inferToolKind, type LiveActivity } from "../state/fold";
 import { formatDuration } from "../state/thread";
@@ -28,6 +36,91 @@ function ToolLabel({ item, cwd }: { cwd?: string; item: Extract<LiveActivity, { 
   );
 }
 
+type StepStatus = "failed" | "active" | "done";
+
+const ActivityStepRow = memo(function ActivityStepRow({
+  Detail,
+  cwd,
+  item,
+  index,
+  expanded,
+  animateMount,
+  onToggle,
+}: {
+  Detail: ComponentType<{ item: LiveActivity }>;
+  cwd?: string;
+  item: LiveActivity;
+  index: number;
+  expanded: boolean;
+  animateMount: boolean;
+  onToggle: (key: string) => void;
+}) {
+  const rowRef = useRef<HTMLLIElement>(null);
+  const iconRef = useRef<HTMLSpanElement>(null);
+  const failed = item.kind === "tool" && item.status === "failed";
+  const active =
+    item.kind === "thought" ? !item.done : item.kind === "tool" && item.status !== "completed" && !failed;
+  const status: StepStatus = failed ? "failed" : active ? "active" : "done";
+  const prevStatus = useRef<StepStatus>(status);
+
+  useLayoutEffect(() => {
+    if (animateMount) animateArrival(rowRef.current);
+  }, [animateMount]);
+
+  useLayoutEffect(() => {
+    if (prevStatus.current !== status) {
+      prevStatus.current = status;
+      animateStateChange(iconRef.current);
+    }
+  }, [status]);
+
+  const label =
+    item.kind === "thought" ? (
+      thoughtPreview(item.text) || "Thinking…"
+    ) : item.kind === "tool" ? (
+      <ToolLabel item={item} cwd={cwd} />
+    ) : item.kind === "notice" && (item.count ?? 1) > 1 ? (
+      `${item.text} ×${item.count}`
+    ) : (
+      item.text
+    );
+  const key = `detail-${item.id}`;
+  return (
+    <li ref={rowRef} className="relative">
+      {index > 0 && <span aria-hidden className="absolute -top-2 left-3 h-4 w-px bg-border" />}
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => onToggle(key)}
+        className={cx(
+          compactRow,
+          "flex h-8 items-center gap-2 rounded-chip text-left text-callout hover:bg-fill-subtle hover:text-fg",
+          active ? "text-fg" : "text-fg-muted",
+        )}
+      >
+        <span ref={iconRef} aria-hidden className="flex w-6 shrink-0 justify-center">
+          {failed ? (
+            <CircleX size={13} className="text-danger" />
+          ) : active ? (
+            <span className="size-1.5 rounded-full bg-accent ring-4 ring-accent/15 motion-safe:animate-pulse" />
+          ) : (
+            <Check size={13} />
+          )}
+        </span>
+        {active && <span className="sr-only">In progress</span>}
+        <span className="truncate">{label}</span>
+        {failed && <span className="sr-only">Failed</span>}
+        <RowChevron end open={expanded} />
+      </button>
+      {expanded && (
+        <div className="rc-reveal-block ml-3 border-l border-border py-2 pr-2 pl-5">
+          <Detail item={item} />
+        </div>
+      )}
+    </li>
+  );
+});
+
 export const ActivityList = memo(function ActivityList({
   Detail,
   cwd,
@@ -43,17 +136,21 @@ export const ActivityList = memo(function ActivityList({
 }) {
   const ref = useRef<HTMLOListElement>(null);
   const follow = useRef(true);
+  const mounted = useRef(false);
   const inspecting = steps.some((item) => open.has(`detail-${item.id}`));
   const last = steps.at(-1)?.id;
+  if (!mounted.current) {
+    activityArrivals.seed(steps.map((s) => s.id));
+  }
+  useLayoutEffect(() => {
+    mounted.current = true;
+  }, []);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !follow.current || inspecting || !last) return;
     el.scrollTo({
       top: el.scrollHeight,
-      behavior:
-        (el.scrollTop === 0 && steps.length > 4) || matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "instant"
-          : "smooth",
+      behavior: (el.scrollTop === 0 && steps.length > 4) || !motionAllowed() ? "instant" : "smooth",
     });
   }, [last, steps.length, inspecting]);
   if (!steps.length) return null;
@@ -73,63 +170,18 @@ export const ActivityList = memo(function ActivityList({
         if (el.scrollTop + el.clientHeight >= el.scrollHeight - 1) follow.current = true;
       }}
     >
-      {steps.map((item, i) => {
-        const failed = item.kind === "tool" && item.status === "failed";
-        const active =
-          item.kind === "thought"
-            ? !item.done
-            : item.kind === "tool" && item.status !== "completed" && !failed;
-        const label =
-          item.kind === "thought" ? (
-            thoughtPreview(item.text) || "Thinking…"
-          ) : item.kind === "tool" ? (
-            <ToolLabel item={item} cwd={cwd} />
-          ) : item.kind === "notice" && (item.count ?? 1) > 1 ? (
-            `${item.text} ×${item.count}`
-          ) : (
-            item.text
-          );
-        const key = `detail-${item.id}`;
-        const expanded = open.has(key);
-        return (
-          <li key={item.id} className="relative rc-reveal-block">
-            {i > 0 && <span aria-hidden className="absolute -top-2 left-3 h-4 w-px bg-border" />}
-            <button
-              type="button"
-              aria-expanded={expanded}
-              onClick={() => onToggle(key)}
-              className={cx(
-                compactRow,
-                "flex h-8 items-center gap-2 rounded-chip text-left text-callout hover:bg-fill-subtle hover:text-fg",
-                active ? "text-fg" : "text-fg-muted",
-              )}
-            >
-              <span
-                key={failed ? "failed" : active ? "active" : "done"}
-                aria-hidden
-                className="rc-reveal-block flex w-6 shrink-0 justify-center"
-              >
-                {failed ? (
-                  <CircleX size={13} className="text-danger" />
-                ) : active ? (
-                  <span className="size-1.5 rounded-full bg-accent ring-4 ring-accent/15 motion-safe:animate-pulse" />
-                ) : (
-                  <Check size={13} />
-                )}
-              </span>
-              {active && <span className="sr-only">In progress</span>}
-              <span className="truncate">{label}</span>
-              {failed && <span className="sr-only">Failed</span>}
-              <RowChevron end open={!!expanded} />
-            </button>
-            {expanded && (
-              <div className="rc-reveal-block ml-3 border-l border-border py-2 pr-2 pl-5">
-                <Detail item={item} />
-              </div>
-            )}
-          </li>
-        );
-      })}
+      {steps.map((item, i) => (
+        <ActivityStepRow
+          key={item.id}
+          Detail={Detail}
+          cwd={cwd}
+          item={item}
+          index={i}
+          expanded={open.has(`detail-${item.id}`)}
+          animateMount={mounted.current && activityArrivals.claim(item.id)}
+          onToggle={onToggle}
+        />
+      ))}
     </ol>
   );
 });
@@ -165,6 +217,32 @@ export function WorkingRow({
   awaitingApproval?: boolean;
   awaitingAnswer?: boolean;
 }) {
+  const rowRef = useRef<HTMLElement>(null);
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const phase = done
+    ? stopped
+      ? "stopped"
+      : "done"
+    : awaitingAnswer
+      ? "answer"
+      : awaitingApproval
+        ? "approval"
+        : "working";
+  const prevPhase = useRef(phase);
+
+  useLayoutEffect(() => {
+    if (!done && isFreshTimestamp(startedAt) && chatArrivals.claim(`working:${startedAt}`)) {
+      animateArrival(rowRef.current);
+    }
+  }, [done, startedAt]);
+
+  useLayoutEffect(() => {
+    if (prevPhase.current !== phase) {
+      prevPhase.current = phase;
+      animateStateChange(labelRef.current);
+    }
+  }, [phase]);
+
   const elapsed = elapsedMs ?? (startedAt ? Math.max(0, now - startedAt) : undefined);
   const time = elapsed !== undefined ? formatDuration(elapsed) : undefined;
   const Icon = stopped ? SquareStop : done ? CircleCheck : Sparkles;
@@ -178,9 +256,9 @@ export function WorkingRow({
         <Icon size={16} />
       </RowMark>
       <span
-        key={done ? "done" : awaitingApproval ? "approval" : "working"}
+        ref={labelRef}
         role={done ? undefined : "status"}
-        className={cx("rc-reveal-block truncate", stopped && "shrink-0")}
+        className={cx("truncate", stopped && "shrink-0")}
       >
         {done ? (
           stopped ? (
@@ -209,10 +287,21 @@ export function WorkingRow({
   );
   const style = "h-7 font-medium text-callout text-fg";
   return steps ? (
-    <button type="button" className={cx(activityButton, style)} aria-expanded={expanded} onClick={onToggle}>
+    <button
+      ref={rowRef as React.RefObject<HTMLButtonElement | null>}
+      type="button"
+      className={cx(activityButton, style)}
+      aria-expanded={expanded}
+      onClick={onToggle}
+    >
       {content}
     </button>
   ) : (
-    <div className={cx(style, "flex min-w-0 items-center gap-2")}>{content}</div>
+    <div
+      ref={rowRef as React.RefObject<HTMLDivElement | null>}
+      className={cx(style, "flex min-w-0 items-center gap-2")}
+    >
+      {content}
+    </div>
   );
 }

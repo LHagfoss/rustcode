@@ -4,9 +4,21 @@ import { activityButton, compactRow, RowChevron, RowMark, sentBubble, stepDetail
 // replies full width without a bubble, quiet thought disclosures, one-line
 // tool rows that open to their diff or output, and a turn footer.
 
-import { Fragment, lazy, memo, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  lazy,
+  memo,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { effortLabel, type HarnessDenial, modelName } from "../acp/types";
 import { type AnsiLine, ansiClass } from "../lib/ansi";
+import { animateArrival, animateStateChange, chatArrivals, isFreshTimestamp } from "../lib/chatMotion";
 import { displayCommand } from "../lib/command";
 import { openExternal, openPath } from "../lib/native";
 import { observeSize } from "../lib/resize";
@@ -170,7 +182,15 @@ export const UserRow = memo(function UserRow({
   }, [text]);
   const markdown = useMemo(() => messageMarkdown(sender ? sender.body : text), [sender, text]);
   const body = useRef<HTMLDivElement>(null);
+  const steerBadge = useRef<HTMLSpanElement>(null);
+  const prevSteering = useRef(item.steering);
   const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    if (prevSteering.current && !item.steering && item.steered) {
+      animateStateChange(steerBadge.current);
+    }
+    prevSteering.current = item.steering;
+  }, [item.steered, item.steering]);
   useEffect(() => {
     const el = body.current;
     if (!el) return;
@@ -326,7 +346,7 @@ export const UserRow = memo(function UserRow({
           )}
         </div>
         {item.steered && (
-          <span className={cx("rc-keep truncate", !item.steering && "text-accent")}>
+          <span ref={steerBadge} className={cx("rc-keep truncate", !item.steering && "text-accent")}>
             {item.steering ? "Steering…" : "Steered"}
           </span>
         )}
@@ -469,6 +489,12 @@ export const AssistantRow = memo(function AssistantRow({
 
 export const ThoughtRow = memo(function ThoughtRow({ item, live }: { item: Item<"thought">; live: boolean }) {
   const [open, setOpen] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (live && isFreshTimestamp(item.startedAt) && chatArrivals.claim(item.id)) {
+      animateArrival(rowRef.current);
+    }
+  }, [live, item.id, item.startedAt]);
   const label = live
     ? "Thinking…"
     : item.durationMs !== undefined && item.durationMs >= 1000
@@ -478,7 +504,7 @@ export const ThoughtRow = memo(function ThoughtRow({ item, live }: { item: Item<
         : "Thinking";
   const preview = thoughtPreview(item.text);
   return (
-    <div className="text-body">
+    <div ref={rowRef} className="text-body">
       <div className={cx("group flex w-fit max-w-full items-center gap-1", open && "rc-sticky-head")}>
         <button
           type="button"
@@ -746,6 +772,20 @@ export const ToolRow = memo(function ToolRow({
   const turnRunning = useApp((s) => (threadId ? isRunning(s.threads[threadId]) : true));
   const running = toolInFlight(item.status, turnRunning);
   const failed = item.status === "failed";
+  const rowRef = useRef<HTMLDivElement>(null);
+  const markRef = useRef<HTMLSpanElement>(null);
+  const prevRunning = useRef(running);
+  useLayoutEffect(() => {
+    if (running && isFreshTimestamp(item.startedAt) && chatArrivals.claim(item.id)) {
+      animateArrival(rowRef.current);
+    }
+  }, [running, item.id, item.startedAt]);
+  useLayoutEffect(() => {
+    if (prevRunning.current && !running) {
+      animateStateChange(markRef.current);
+    }
+    prevRunning.current = running;
+  }, [running]);
   // MCP calls come named `mcp__server__tool`: the row says what they did instead.
   const targets = useThreadTargets(item.title, item.input);
   const formatted = formatToolRow(item, kind, cwd);
@@ -773,26 +813,28 @@ export const ToolRow = memo(function ToolRow({
     if (actions.length) return <StartedThreadsRow actions={actions} Detail={ActivityDetail} />;
   }
   return (
-    <div>
+    <div ref={rowRef}>
       <div className={cx("group flex w-fit max-w-full items-center gap-0.5", open && "rc-sticky-head")}>
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={activityButton}>
-          <RowMark>
-            {running ? (
-              row.server && !targets[0] ? (
-                <McpServerMark server={row.server} className="rc-icon-pulse" />
+          <span ref={markRef} className="inline-flex shrink-0">
+            <RowMark>
+              {running ? (
+                row.server && !targets[0] ? (
+                  <McpServerMark server={row.server} className="rc-icon-pulse" />
+                ) : (
+                  <Icon size={16} className="rc-icon-pulse text-accent" />
+                )
+              ) : failed && exitCode === undefined ? (
+                <CircleX size={16} className="text-danger" />
+              ) : targets[0] ? (
+                <ThreadTargetMark target={targets[0]} />
+              ) : row.server ? (
+                <McpServerMark server={row.server} />
               ) : (
-                <Icon size={16} className="rc-icon-pulse text-accent" />
-              )
-            ) : failed && exitCode === undefined ? (
-              <CircleX size={16} className="text-danger" />
-            ) : targets[0] ? (
-              <ThreadTargetMark target={targets[0]} />
-            ) : row.server ? (
-              <McpServerMark server={row.server} />
-            ) : (
-              <Icon size={16} className="text-fg-muted" />
-            )}
-          </RowMark>
+                <Icon size={16} className="text-fg-muted" />
+              )}
+            </RowMark>
+          </span>
           {row.server && <McpServerName server={row.server} />}
           <span
             className={cx(

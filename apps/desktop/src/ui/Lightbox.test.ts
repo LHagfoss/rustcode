@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { clampPan, collectPictures, picturesAttr, zoomAt } from "./Lightbox";
+import {
+  clampPan,
+  collectPictures,
+  computeLightboxFlip,
+  isRectVisible,
+  picturesAttr,
+  zoomAt,
+} from "./Lightbox";
 import { galleryLayout } from "./MessageGallery";
 
 describe("lightbox zoom", () => {
@@ -78,5 +85,32 @@ describe("message gallery", () => {
     expect(galleryLayout(1)).toEqual({ tiles: 1, more: 0 });
     expect(galleryLayout(3)).toEqual({ tiles: 3, more: 0 });
     expect(galleryLayout(7)).toEqual({ tiles: 3, more: 4 });
+  });
+});
+
+describe("lightbox transition geometry", () => {
+  test("computes thumbnail-to-viewer translation and clamped uniform scale", () => {
+    const target = { left: 200, top: 100, width: 800, height: 600 };
+    const origin = { left: 840, top: 580, width: 120, height: 120 };
+    expect(computeLightboxFlip(target, origin)).toEqual({
+      dx: 300,
+      dy: 240,
+      scale: 0.15,
+    });
+  });
+
+  test("rejects empty rects and clamps scale to [0.05, 1]", () => {
+    const target = { left: 100, top: 100, width: 400, height: 400 };
+    expect(computeLightboxFlip(target, { left: 0, top: 0, width: 0, height: 100 })).toBeNull();
+    expect(computeLightboxFlip(target, { left: 0, top: 0, width: 500, height: 500 })?.scale).toBe(1);
+    expect(computeLightboxFlip(target, { left: 0, top: 0, width: 4, height: 4 })?.scale).toBe(0.05);
+  });
+
+  test("detects visible and scrolled-away thumbnail rects", () => {
+    const viewport = { left: 0, top: 0, width: 1280, height: 800 };
+    expect(isRectVisible({ left: 100, top: 100, width: 120, height: 120 }, viewport)).toBe(true);
+    expect(isRectVisible({ left: 100, top: -120, width: 120, height: 120 }, viewport)).toBe(false);
+    expect(isRectVisible({ left: 100, top: 800, width: 120, height: 120 }, viewport)).toBe(false);
+    expect(isRectVisible({ left: 100, top: 100, width: 0, height: 120 }, viewport)).toBe(false);
   });
 });

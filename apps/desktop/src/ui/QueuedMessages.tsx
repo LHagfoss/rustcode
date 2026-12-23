@@ -6,7 +6,8 @@ import { messageBubble } from "./TranscriptParts";
 // Held at rest, with Resume under it. The composer edits a queued message in place (its pencil, or
 // ↑), so a row never opens a field of its own.
 
-import { memo } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
+import { animateActionFeedback, animateArrival, chatArrivals } from "../lib/chatMotion";
 import { type Attachment, splicePastes } from "../state/compose";
 import {
   isOwnQueued,
@@ -74,10 +75,11 @@ const QueuedAttachments = memo(function QueuedAttachments({ list }: { list: Atta
             key={a.id}
             type="button"
             aria-label={`Open ${a.name}`}
-            onClick={() =>
+            onClick={(e) =>
               openLightbox(
                 pictures,
                 pictures.findIndex((p) => p.alt === a.name),
+                e.currentTarget,
               )
             }
             className="rounded-lg"
@@ -205,6 +207,21 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
   const editing = useApp((s) => s.queuedEdits[threadId]?.queuedId === item.id);
   const checking = !!item.dispatchPending;
   const steeringRow = !!item.steering;
+  const rowRef = useRef<HTMLDivElement>(null);
+  const prevSteering = useRef(steeringRow);
+
+  useLayoutEffect(() => {
+    if (!held && !checking && chatArrivals.claim(`queued:${item.id}`)) {
+      animateArrival(rowRef.current, 6);
+    }
+  }, [held, checking, item.id]);
+
+  useLayoutEffect(() => {
+    if (!prevSteering.current && steeringRow) {
+      animateActionFeedback(rowRef.current);
+    }
+    prevSteering.current = steeringRow;
+  }, [steeringRow]);
   const own = isOwnQueued(item) && !checking && !steeringRow;
   const state = checking ? "Delivery unconfirmed" : steeringRow ? "Steering…" : held ? "Held" : "Queued";
   const label = checking
@@ -217,7 +234,7 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
   const send = sendDecision(item.extras, steering, turn);
   const why = send.action === "queue" ? QUEUE_REASON[send.reason] : "Stops this turn and sends this one";
   return (
-    <div className="group flex flex-col items-end" role="group" aria-label={label}>
+    <div ref={rowRef} className="group flex flex-col items-end" role="group" aria-label={label}>
       {/* A message another thread sent is that thread's, not the user's: it says whose it is, and
           it cannot be edited here. */}
       {from && <p className="mb-1 text-caption text-fg-faint">From “{from}”</p>}

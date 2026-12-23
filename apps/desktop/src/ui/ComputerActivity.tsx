@@ -20,7 +20,7 @@ function Capture({ entry, threadId }: { entry: ComputerAction; threadId: string 
       <button
         type="button"
         className="relative mx-auto block max-w-full overflow-hidden rounded-md"
-        onClick={() => openLightbox([{ src, alt }])}
+        onClick={(e) => openLightbox([{ src, alt }], 0, e.currentTarget)}
       >
         <img src={src} alt={alt} className="block max-h-40 max-w-full" />
         {entry.point && (
