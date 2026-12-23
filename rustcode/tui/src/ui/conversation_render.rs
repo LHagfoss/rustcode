@@ -391,12 +391,16 @@ pub(crate) fn render_visible_conversation_with_transcript(
     let mut measured_tail = None;
     if transcript.scroll_rows() > 0
         && let Some(anchor) = transcript.reading_anchor
-        && anchor.width == width
+        && (anchor.width == width
+            || transcript
+                .scroll_rows()
+                .saturating_add(usize::from(anchor.height))
+                >= anchor.live_rows)
         && anchor.display_start == display_start
         && anchor.history_len <= history_len
         && anchor.tail_start >= display_start
     {
-        let tail_rows = if anchor.history_revision == history_revision {
+        let tail_rows = if anchor.width == width && anchor.history_revision == history_revision {
             anchor.tail_rows
         } else {
             committed_suffix_rows(state, width, transcript, anchor.tail_start)
@@ -1482,6 +1486,30 @@ mod projection_tests {
             assert!(transcript.is_following());
             assert!(!transcript.unseen_activity());
         }
+    }
+
+    #[test]
+    fn rewrapping_a_stream_below_the_reader_keeps_the_request_in_place() {
+        let _guard = crate::ui::tests::THEME_TEST_LOCK.lock().unwrap();
+        let mut state = streaming_state();
+        set_current_response(&mut state, &"word ".repeat(600));
+        let mut transcript = TranscriptState::default();
+        transcript.scroll_up(1000);
+        let request_row = |lines: Vec<String>| {
+            lines
+                .iter()
+                .position(|line| line.contains("older request"))
+                .unwrap()
+        };
+        let row = request_row(visible_text(&state, &mut transcript, 96, 24));
+        assert_eq!(
+            request_row(visible_text(&state, &mut transcript, 72, 24)),
+            row
+        );
+        assert_eq!(
+            request_row(visible_text(&state, &mut transcript, 96, 24)),
+            row
+        );
     }
 
     #[test]

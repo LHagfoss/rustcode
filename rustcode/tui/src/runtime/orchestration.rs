@@ -290,20 +290,16 @@ impl AppRuntime {
             while frame_stream.try_next().is_some() {
                 needs_redraw = true;
             }
-            let should_draw = needs_redraw;
             let mut prefetched_event = None;
-            if should_draw && last_frame_at.elapsed() < input_coalesce_window(last_frame_cost) {
+            if needs_redraw && last_frame_at.elapsed() < input_coalesce_window(last_frame_cost) {
                 use futures_util::FutureExt as _;
                 prefetched_event = tui_events
                     .next()
                     .now_or_never()
                     .filter(|event| !matches!(event, Ok(None)));
             }
-            if prefetched_event.is_some() {
-                needs_redraw = true;
-            }
 
-            if should_draw && prefetched_event.is_none() {
+            if needs_redraw && prefetched_event.is_none() {
                 last_frame_at = std::time::Instant::now();
                 use futures_util::FutureExt as _;
                 let mut frame_presented = true;
