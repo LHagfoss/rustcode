@@ -59,6 +59,7 @@ export function testStorage(seed: Record<string, string> = {}) {
   const scope = globalThis as unknown as Record<string, unknown>;
   scope.localStorage = {
     getItem: (key: string) => data.get(key) ?? null,
+    removeItem: (key: string) => void data.delete(key),
     setItem: (key: string, value: string) => void data.set(key, value),
   } as unknown as Storage;
   return { data, done: () => delete scope.localStorage };

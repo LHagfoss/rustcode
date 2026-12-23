@@ -23,6 +23,18 @@ the SwiftUI app had are not ported yet; see [Not yet ported](desktop/release.md#
 - [Performance](desktop/performance.md) — browser/native frame-rate harnesses, budgets and [Native frame rate](desktop/performance.md#native-frame-rate)
 - [Release and remaining ports](desktop/release.md) — sidecar bundling, signing, notarization, [Updater](desktop/release.md#updater) and [Not yet ported](desktop/release.md#not-yet-ported)
 
+## Project icons
+
+Right-click a thread, the project in its header, a project in the picker or
+a sidebar folder for one project and choose **Set project icon…**. Upload or
+drop a PNG, SVG, WebP, JPEG or ICO image, or pick a built-in icon and color.
+**Save** applies the preview to the project’s threads and worktrees. **Cancel**
+discards the preview. **Reset to initials** restores the original marks.
+
+This desktop keeps a small copy for each project path and machine. A folder
+with a default directory edits that project. For a folder with several
+projects and no default, right-click a thread in the project you want.
+
 ## Thread folders
 
 Choose **New folder** beside Search or right-click threads and choose **Add to folder**.

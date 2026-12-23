@@ -49,7 +49,8 @@ test("switching away from Nightly Black restores CSS component defaults", () => 
   expect(values.get("--rc-bg")).toBe("#000000");
   expect(values.get("--rc-sidebar")).toBe("#000000");
   expect(values.get("--rc-message")).toBe("#1e1e1e");
-  expect(values.get("--rc-composer-hue")).toBe("#111111");
+  expect(values.get("--rc-composer-hue")).toBe("#070707");
+  expect(values.get("--rc-composer-border")).toBe("#191919");
   applyTheme(resolveTheme(snapshot, "rustcode", "dark"), root);
   expect(values.size).toBe(0);
 });

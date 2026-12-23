@@ -12,7 +12,7 @@ import type { PullRequest } from "../acp/rustcode";
 import { displayPath, type SessionSummary } from "../acp/types";
 import { useHoverTip } from "../lib/hover";
 import { useCheckoutBranch } from "../state/checkoutBranch";
-import { useApp } from "../state/store";
+import { useApp, worktreeOf } from "../state/store";
 import { lastWords, messageTime } from "../state/thread";
 import {
   Bot,
@@ -173,6 +173,7 @@ function CardBody({
   rowBranch?: string;
   words?: string;
 }) {
+  const repo = useApp((s) => worktreeOf(s, session.id)?.repo);
   const worktreeBranch = rowBranch || session.worktree?.branch;
   const checkout = useCheckoutBranch(session, hostState, !worktreeBranch);
   const branch = worktreeBranch || checkout?.branch;
@@ -181,7 +182,10 @@ function CardBody({
       <span className="min-w-0 truncate font-medium text-body text-fg">{session.title || "New thread"}</span>
       <span className="flex min-w-0 flex-col gap-1">
         <Line>
-          <ProjectMark name={project} />
+          <ProjectMark
+            name={project}
+            project={session.workspaceUnknown ? undefined : { path: repo || session.cwd, host: session.host }}
+          />
           <span className="min-w-0 truncate">{project}</span>
         </Line>
         {machine && (

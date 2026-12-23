@@ -2,7 +2,9 @@
 // name so two projects are told apart before you read either (the sidebar's
 // rows and the chat header).
 
+import { lazy, type ReactNode, Suspense } from "react";
 import { cx } from "./primitives";
+import { colors, type IconProject, useProjectIcon } from "./projectIcons";
 
 /**
  * A project's initials: the first letter of its first two words ("Rust Code" is
@@ -36,31 +38,63 @@ export function projectTint(name: string): string {
   return TINTS[hash % TINTS.length] ?? "bg-fill-strong text-fg-muted";
 }
 
+const ProjectSymbol = lazy(() => import("./ProjectSymbol"));
+
 export function ProjectMark({
   name,
+  project,
+  fallback,
   size = 16,
   radius = "rounded-xs",
   className,
 }: {
   name: string;
+  project?: IconProject;
+  fallback?: ReactNode;
   size?: number;
   /** The corner class; a small list mark takes a squarer one than the default. */
   radius?: string;
   className?: string;
 }) {
+  const icon = useProjectIcon(project);
+  if (!icon && fallback !== undefined) return fallback;
+  if (icon && "image" in icon)
+    return (
+      <img
+        alt=""
+        draggable={false}
+        src={icon.image}
+        style={{ width: size + 2, height: size + 2 }}
+        className={cx("shrink-0 object-contain", className)}
+      />
+    );
+  const initials = projectInitials(name);
+  const color = icon ? colors[icon.color] : undefined;
   return (
     <span
       aria-hidden
       title={name}
-      style={{ width: size + 2, height: size + 2, fontSize: Math.max(8, Math.round(size * 0.44)) }}
+      style={{
+        color,
+        backgroundColor: icon ? "color-mix(in srgb, currentColor 15%, transparent)" : undefined,
+        width: size + 2,
+        height: size + 2,
+        fontSize: Math.max(8, Math.round(size * 0.44)),
+      }}
       className={cx(
         "flex shrink-0 items-center justify-center font-semibold uppercase tracking-tight",
         radius,
-        projectTint(name),
+        !icon && projectTint(name),
         className,
       )}
     >
-      {projectInitials(name)}
+      {icon ? (
+        <Suspense fallback={initials}>
+          <ProjectSymbol size={Math.round(size * 0.82)} symbol={icon.symbol} fallback={initials} />
+        </Suspense>
+      ) : (
+        initials
+      )}
     </span>
   );
 }

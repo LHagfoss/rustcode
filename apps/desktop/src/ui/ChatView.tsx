@@ -225,9 +225,10 @@ const Header = memo(function Header({
   const title = pending?.title ?? (thread ? (thread.title ?? listed ?? "New thread") : "New thread");
   const cwd = pending?.cwd ?? thread?.cwd ?? projectCwd;
   const wt = useApp((s) => (thread && !pending ? worktreeOf(s, thread.id) : undefined));
-  const repo = wt?.repo;
+  const repo = pending?.worktree?.repo || wt?.repo;
   const project = projectName(repo || cwd);
   const newThreadHost = useApp((s) => s.newThreadHost);
+  const projectHost = pending?.host ?? (thread ? machineHost : newThreadHost);
   const moveBlocked = useMoveBlockedReason(pending ? undefined : thread);
   // The buttons the user keeps, with the panel's toggle last: the panel is the last thing beside
   // the chat, so its control is the rightmost one whatever order the user saved. Each one decides
@@ -251,7 +252,8 @@ const Header = memo(function Header({
             <ProjectPicker
               thread={pending ? undefined : thread}
               cwd={cwd}
-              host={thread ? machineHost : newThreadHost}
+              host={projectHost}
+              repo={repo}
               side="bottom"
               align="start"
               tooltip={
@@ -265,7 +267,13 @@ const Header = memo(function Header({
                   aria-label={`Project: ${project}`}
                   className="flex h-7 min-w-0 max-w-[min(35%,220px)] items-center gap-2 rounded-full px-2 text-body text-fg-muted hover:bg-fill-subtle hover:text-fg data-[state=open]:bg-fill-subtle data-[state=open]:text-fg"
                 >
-                  <ProjectMark name={project} />
+                  <ProjectMark
+                    name={project}
+                    project={{
+                      path: repo || cwd,
+                      host: projectHost,
+                    }}
+                  />
                   <span className="min-w-0 truncate">{project}</span>
                 </button>
               }

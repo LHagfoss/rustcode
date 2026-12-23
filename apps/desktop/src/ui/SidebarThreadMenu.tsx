@@ -71,6 +71,7 @@ import {
   Wrench,
 } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
+import { ProjectIconItem } from "./ProjectIconMenu";
 import {
   cx,
   MenuQuickActions,
@@ -233,6 +234,9 @@ export function ThreadMenuItems({
         <Item className={menuItem} disabled={!canFiles} onSelect={onRename}>
           <Pencil size={13} /> Rename…
         </Item>
+      )}
+      {!session.workspaceUnknown && (worktree?.repo || session.cwd) && (
+        <ProjectIconItem Item={Item} project={{ path: worktree?.repo || session.cwd, host }} />
       )}
       <ThreadGroupMenu Menu={Menu} ids={[session.id]} />
       <ProjectMoveMenu Menu={Menu} session={session} />

@@ -136,7 +136,12 @@ function CompactProjectRow({ info }: { info: ThreadInfo }) {
   const local = !info.host;
   const body = (
     <>
-      <ProjectMark name={info.project} size={16} radius="rounded-inline" />
+      <ProjectMark
+        name={info.project}
+        project={{ path: info.repo, host: info.host }}
+        size={16}
+        radius="rounded-inline"
+      />
       <span className="truncate font-medium">{info.project}</span>
     </>
   );
@@ -161,6 +166,7 @@ function CompactProjectRow({ info }: { info: ThreadInfo }) {
           thread={thread}
           cwd={thread.cwd}
           host={info.host}
+          repo={info.repo}
           trigger={asTrigger(trigger)}
           side="bottom"
         />

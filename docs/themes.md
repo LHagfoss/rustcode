@@ -135,7 +135,8 @@ key and token filled in from the base theme and a comment on each.
 These optional `[desktop]` entries override the app’s component styles. Omit
 a key to keep the current CSS derivation. For example, `nightly-black` uses
 pure black for both panes, `message = "#1e1e1e"` for sent messages and
-`composer_hue = "#111111"` for the composer. Theme copies retain overrides.
+`composer_hue = "#070707"` with `composer_border = "#191919"` for the composer.
+Theme copies retain overrides.
 
 | Key | Controls |
 | --- | --- |

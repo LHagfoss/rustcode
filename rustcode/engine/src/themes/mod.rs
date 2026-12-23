@@ -711,6 +711,10 @@ fn legacy_builtin(content: &str) -> Option<&str> {
 /// and replace it.
 const PREVIOUS_BUILTINS: &[(&str, &str)] = &[
     (
+        "nightly-black.toml",
+        include_str!("builtin/previous/nightly-black.toml"),
+    ),
+    (
         "rustcode.toml",
         r##"name = "rustcode"
 description = "Neutral graphite dark, the RustCode default"
