@@ -4,7 +4,6 @@
 
 import { useState } from "react";
 import { projectName } from "../acp/types";
-import { DIRECTOR_PROMPT } from "../state/director";
 import {
   activeTemplate,
   LOOP_PRIORITIES,
@@ -101,7 +100,7 @@ export const READY_LOOP_TEMPLATES: readonly ReadyLoopTemplate[] = [
     priority: 2,
     cadence: "Every 30 minutes",
     cron: "*/30 * * * *",
-    prompt: DIRECTOR_PROMPT,
+    prompt: "Check the stopped thread and continue it if there is a clear next step.",
     director: true,
     readOnly: false,
   },
