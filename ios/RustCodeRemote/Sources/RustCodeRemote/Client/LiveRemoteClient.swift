@@ -53,6 +53,8 @@ public actor LiveRemoteClient: RemoteClient {
     }
 
     private(set) var activeRoute: Route?
+    private var lastDirect: (gatewayID: String, address: HostAddress)?
+
     private let fetchChallenge: RelayDial.Fetch
     private let ephemeral: @Sendable () -> Curve25519.KeyAgreement.PrivateKey
 
@@ -158,7 +160,12 @@ public actor LiveRemoteClient: RemoteClient {
             guard credential.hasCompleteAuthentication, let pin = credential.sealedKey,
                   let key = credential.signingKey else { throw RemoteError.unauthorized }
             let host = credential.host
-            return try await withGateway([host.address] + (credential.alternates ?? []),
+            var addresses = [host.address] + (credential.alternates ?? []).prefix(4)
+            if let lastDirect, lastDirect.gatewayID == host.gatewayID,
+               let index = addresses.firstIndex(of: lastDirect.address) {
+                addresses.insert(addresses.remove(at: index), at: 0)
+            }
+            return try await withGateway(addresses,
                                          gatewayID: host.gatewayID, pin: pin,
                                          relay: credential.relay.map { RelayDial(address: $0, key: key) }) { session, _ in
                 var session = session
@@ -372,6 +379,10 @@ public actor LiveRemoteClient: RemoteClient {
 
     // MARK: Plumbing
 
+    static func openBudget(hasFallback: Bool, timeout: Duration) -> Duration {
+        hasFallback ? min(.seconds(3), timeout) : timeout
+    }
+
     private func withGateway<Value: Sendable>(
         _ addresses: [HostAddress], gatewayID: String, pin: String, relay: RelayDial? = nil,
         operation: @Sendable (GatewaySession, Route) async throws -> (Value, (GatewaySession, Bool)?)
@@ -383,7 +394,7 @@ public actor LiveRemoteClient: RemoteClient {
         var seen = Set<HostAddress>()
         var routes = addresses.prefix(5).filter { seen.insert($0).inserted }.map(Route.direct)
         if relay != nil { routes.append(.relay) }
-        for route in routes {
+        for (index, route) in routes.enumerated() {
             try Task.checkCancellation()
             guard ticket == attempt else { throw RemoteError.connectionClosed }
             let socket = makeTransport()
@@ -405,12 +416,15 @@ public actor LiveRemoteClient: RemoteClient {
             }
             try Task.checkCancellation()
             guard ticket == attempt else { throw RemoteError.connectionClosed }
-            let timer = Task { [requestTimeout] in
-                try? await Task.sleep(for: requestTimeout)
-                if !Task.isCancelled { await socket.close() }
-            }
-            defer { timer.cancel() }
+            let deadline = ContinuousClock.now + requestTimeout
             do {
+                let budget = Self.openBudget(hasFallback: index + 1 < routes.count, timeout: requestTimeout)
+                let opening = Task {
+                    try await Task.sleep(for: budget)
+                    try Task.checkCancellation()
+                    await socket.close()
+                }
+                defer { opening.cancel() }
                 try await socket.connect(to: endpoint.url, headers: endpoint.headers)
             } catch {
                 await socket.close()
@@ -420,6 +434,12 @@ public actor LiveRemoteClient: RemoteClient {
                 }
                 continue
             }
+            let timer = Task {
+                try await Task.sleep(until: deadline, clock: .continuous)
+                try Task.checkCancellation()
+                await socket.close()
+            }
+            defer { timer.cancel() }
             do {
                 let session = try await GatewaySession.establish(socket: socket, gatewayID: gatewayID, pin: pin,
                                                                  ephemeral: ephemeral())
@@ -429,6 +449,7 @@ public actor LiveRemoteClient: RemoteClient {
                 try Task.checkCancellation()
                 guard ticket == attempt else { throw RemoteError.connectionClosed }
                 if let (session, names) = active {
+                    if case .direct(let address) = route { lastDirect = (gatewayID, address) }
                     activeRoute = route
                     sealed = session
                     startReceiving(socket, names: names)

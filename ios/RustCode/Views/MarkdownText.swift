@@ -79,12 +79,17 @@ struct CodeBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let language {
-                Text(language)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .padding([.horizontal, .top], 12)
+            HStack {
+                Text(language ?? "Code").font(.caption.monospaced())
+                Spacer()
+                Button("Copy code", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+                    .labelStyle(.iconOnly)
+                    .font(.subheadline)
+                    .frame(width: 44, height: 40)
             }
+            .padding(.leading, 12)
+            .foregroundStyle(.secondary)
+            Divider()
             ScrollView(.horizontal) {
                 Text(verbatim: text)
                     .font(.callout.monospaced())
