@@ -419,14 +419,26 @@ was allowed.
   IPC socket, and `computer_screenshot` captures one window through
   `ext-image-copy-capture-v1`, even when it is covered or on another
   workspace, with no portal dialog. Snapshots and ref actions work as below.
-  With `foreground: true`, clicks, scrolls, keys, typing and drags focus the
-  window (switching to its workspace) and go through
-  `zwlr_virtual_pointer_v1` and `zwp_virtual_keyboard_v1`; the pointer goes
-  back when the action is over. Input is refused while the screen is locked,
-  when another app's window covers the point, when a window moved since its
-  screenshot, and typing when another app takes the focus. This input has
-  not been tried on a real Hyprland desktop yet
-  ([#5047](https://github.com/LHagfoss/rustcode/issues/5047)).
+  RustCode refuses raw pointer and keyboard input on your Hyprland desktop,
+  even with `foreground: true`. Existing windows support accessibility
+  clicks and insertion into editable fields by ref.
+- **For full input on Hyprland**, ask the agent to open a fresh app with
+  `computer_open`. The approval names the temporary profile. Each thread
+  gets its own 1440 × 900 X11 desktop, keyboard, clipboard and pointer.
+  Pick a window marked `"desktop": "agent"` in `computer_windows`. The agent
+  can click, scroll, type, use shortcuts and drag there without switching
+  your workspace. Its orange arrow appears in screenshots. Omit
+  `foreground`. If startup fails, RustCode never retries on your desktop.
+- **Requirements and lifetime.** Install Xvfb (`xorg-server-xvfb` on Arch)
+  and `dbus-run-session`. Use system-installed X11-compatible apps with
+  desktop entries. Launching uses `gio` or the desktop launcher, and URLs
+  need `xdg-open` and a browser configured in the fresh environment.
+  Wayland-only apps cannot run there. The temporary home and session bus
+  keep your usual profile and logins separate. Apps still run with your
+  Unix permissions and can access files on disk. Save work outside the
+  temporary home before ending the thread. The engine allows four private
+  desktops at once and removes them on thread teardown, when desktop
+  control is disabled, or after 30 minutes without a private desktop call.
 - **Apps are named by their executable**, such as `firefox`. GNOME Settings,
   KDE System Settings, Seahorse, KeePassXC, 1Password, Bitwarden and the
   polkit password prompt always ask.
@@ -438,18 +450,18 @@ was allowed.
   included, are read through the role numbers they report. A click on a ref runs the element's
   click, press, activate or toggle action, and typing into a ref inserts the
   text at the end of an editable field, both behind the user's windows.
-- **Everything else needs `foreground: true`.** X11 has no way to send
+- **On a regular X11 session**, X11 has no way to send
   input to a background window that apps accept, so pixel clicks, scrolls,
   keys and typing without a ref answer with a message to pass
   `foreground: true`. That brings the window to the front (`_NET_ACTIVE_WINDOW`)
-  and sends the input through XTEST (Hyprland's way is above); a click or scroll puts the pointer back
+  and sends the input through XTEST. A click or scroll puts the pointer back
   where it was. Characters the keyboard map lacks are typed through a spare
   keycode mapped for the moment. `cmd` in a combo means Ctrl; `super` (or
   `win`) is the Super key.
-- **Screenshots** read the window with `GetImage`, cut to the screen. Under
+- **X11 screenshots** read the window with `GetImage`, cut to the screen. Under
   a compositing window manager a covered window captures whole; without one
   the covered parts show what covers them. Minimized windows are not listed.
-- **No agent cursor**, and the engine starts the worker itself, as on Windows.
+- On a regular X11 desktop there is no separate agent cursor.
 
 ### Action record
 
@@ -577,8 +589,10 @@ machine asks for are not kept on the computer that took them.
    defaults to 160 ms over 12 moves, foreground to 400 ms over 24. `hold_ms`
    adds time at the target. Gesture setup and the `after` capture take extra time.
 
-   Set `foreground: false` to refuse real pointer input. Cross-window drops,
-   `to.pid` for another app, `modifiers`, held drags and drags on Linux
+   On Hyprland, drag only between private desktop windows and omit
+   `foreground`. Elsewhere, set `foreground: false` to refuse real pointer
+   input. Cross-window drops,
+   `to.pid` for another app, `modifiers`, held drags and drags on regular X11
    require foreground approval and visible endpoints. If two refs resolve
    to different windows, request `foreground: true` explicitly. Update both
    machines before relying on background drags over a paired connection.
@@ -602,10 +616,11 @@ machine asks for are not kept on the computer that took them.
    installed `app`, so an agent does not drive the address bar or the Dock.
    Apps go by name or bundle id on macOS, Start menu name on Windows, and
    name, id or executable on Linux (desktop entries your launcher shows). On
-   macOS it opens behind the app you are in. Files, commands and other kinds
+   Hyprland it uses the private desktop described above and returns only
+   its windows. On macOS it opens behind the app you are in. Files, commands and other kinds
    of link are refused. The answer lists the windows on screen afterwards.
 
-Before each action the **agent's cursor**, a rounded arrow in RustCode's
+On macOS, before each action the **agent's cursor**, a rounded arrow in RustCode's
 colour, glides to where it is about to act and stays there afterwards. It is
 drawn by RustCode in a click-through window that screen captures leave out.
 

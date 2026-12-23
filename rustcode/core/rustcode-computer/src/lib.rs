@@ -18,6 +18,15 @@ pub mod hosted;
 pub mod keys;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+pub const AGENT_SESSION_ARG: &str = "--agent-session";
+
+pub fn hyprland_session() -> bool {
+    #[cfg(target_os = "linux")]
+    return linux::hyprland_session();
+    #[cfg(not(target_os = "linux"))]
+    false
+}
 #[cfg(target_os = "macos")]
 mod macos;
 pub mod open;
@@ -439,6 +448,12 @@ pub fn run() -> ! {
 /// Run the worker until stdin closes. Never returns.
 #[cfg(target_os = "linux")]
 pub fn run() -> ! {
+    if std::env::args_os()
+        .nth(2)
+        .is_some_and(|arg| arg == AGENT_SESSION_ARG)
+    {
+        linux::agent::supervise()
+    }
     if hosted::listening() {
         hosted::listen(linux::handle)
     }

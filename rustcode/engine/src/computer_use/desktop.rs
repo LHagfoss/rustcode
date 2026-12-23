@@ -181,7 +181,7 @@ pub fn all_tools() -> Vec<Value> {
     );
     let foreground = property(
         "boolean",
-        "true to bring the app to the front and use real input. Retry once only after verifying the background action failed and repeating it is safe: background input reaches most apps, Chromium and Electron ones included, behind the user's windows. Open and save panels, sheets and other modal panels need it from the start, as background input can hide them. Takes the user's pointer and focus; asks the user first",
+        "On Hyprland omit this. Host input is restricted to accessibility refs and computer_open uses a private cursor. Elsewhere set true to bring the app to the front and use real input. Retry once only after verifying the background action failed and repeating it is safe: background input reaches most apps, Chromium and Electron ones included, behind the user's windows. Open and save panels, sheets and other modal panels need it from the start, as background input can hide them. Takes the user's pointer and focus; asks the user first",
     );
     let target_window = property(
         "integer",
@@ -243,7 +243,7 @@ pub fn all_tools() -> Vec<Value> {
             "computer_windows",
             json!({"machine": machine}),
             json!([]),
-            "List on-screen app windows on this computer (or a paired `machine`): window_id, pid, app, title and bounds. Start here and pick the app's main window rather than small untitled helper overlays or popups.",
+            "List app windows on this computer or a paired machine with window_id, pid, app, title and bounds. On Hyprland, desktop=agent marks this thread's private windows. Other windows allow reads and accessibility clicks or editable field refs only. Start here and pick the app's main window rather than small untitled helper overlays or popups.",
         ),
         (
             "computer_snapshot",
@@ -267,7 +267,7 @@ pub fn all_tools() -> Vec<Value> {
             "computer_click",
             json!({"pid": pid, "ref": reference, "window_id": window, "x": x, "y": y, "button": {"type": "string", "enum": ["left", "right"]}, "count": property("integer", "2 for a double click"), "foreground": foreground, "after": after, "purpose": purpose, "machine": machine}),
             json!(["pid"]),
-            "Click an element by ref (pressed through Accessibility, in the background) or at x, y of the latest screenshot. The agent's own cursor shows where; the user's pointer and focus stay theirs. The answer includes a screenshot of the window after the click (`after`); check it rather than taking another. It works behind the user's windows, Chromium and Electron apps included. If unchanged, use computer_wait for the expected result. Never repeat an uncertain submission.",
+            "Click an element by ref (pressed through Accessibility, in the background) or at x, y of the latest screenshot. On Hyprland use refs for existing windows. Only windows marked desktop=agent accept pixel clicks on a private cursor. The answer includes a screenshot of the window after the click (`after`); check it rather than taking another. It works behind the user's windows, Chromium and Electron apps included. If unchanged, use computer_wait for the expected result. Never repeat an uncertain submission.",
         ),
         (
             "computer_type",
@@ -291,7 +291,7 @@ pub fn all_tools() -> Vec<Value> {
             "computer_drag",
             json!({"pid": pid, "window_id": window, "from": drag_from, "to": drag_to, "foreground": foreground, "release": property("boolean", "false to leave the drag hovering over the target, so `after` shows its drop state; then call computer_drag_end. Default true: drop"), "hold_ms": property("integer", "Hover over the target this long before dropping, such as for a folder that springs open (max 10000)"), "duration_ms": property("integer", "Move time in ms (50–5000). Default 160 in the background, 400 in the foreground"), "steps": property("integer", "Moves (2–200). Default 12 in the background, 24 in the foreground"), "modifiers": {"type": "array", "items": {"type": "string", "enum": ["cmd", "option", "shift", "ctrl"]}, "description": "Keys held during the drag and the drop, such as option to copy"}, "after": after, "purpose": purpose, "machine": machine}),
             json!(["pid", "from", "to"]),
-            "On macOS and Windows, drag within one window in the background by default. On macOS, for an AXSlider use from.ref and to.value. Check the returned value or after screenshot before retrying. Linux, cross-window or cross-app drops (to.pid), modifiers and held drags need the real pointer, visible endpoints and foreground approval. Set foreground: false to refuse those. To inspect a hover, use release: false then computer_drag_end.",
+            "On macOS and Windows, drag within one window in the background by default. On macOS, for an AXSlider use from.ref and to.value. Check the returned value or after screenshot before retrying. On Hyprland drag only inside the private desktop and omit foreground. Elsewhere X11, cross-window or cross-app drops (to.pid), modifiers and held drags need the real pointer, visible endpoints and foreground approval. Set foreground: false to refuse those. To inspect a hover, use release: false then computer_drag_end.",
         ),
         (
             "computer_drag_end",
@@ -309,7 +309,7 @@ pub fn all_tools() -> Vec<Value> {
             open::TOOL,
             json!({"url": property("string", "An http or https page to open in the user's default browser"), "app": property("string", "An installed app: its name or bundle id on macOS (Notes, com.apple.Notes), its Start menu name on Windows (Google Chrome), its name or executable on Linux (firefox)"), "purpose": purpose, "machine": machine}),
             json!([]),
-            "Open a web page (`url`) in the user's own browser, or an installed app (`app`): pass one of them. Use it instead of typing into an address bar, or when the app you need has no window in computer_windows. Not for files or commands. Asks the user every time. The answer lists the windows on screen afterwards, like computer_windows. To test a page yourself, prefer browser_open when you have it.",
+            "Open a web page (`url`) or an installed app (`app`). On Hyprland this opens a fresh profile on the thread's private desktop with its own pointer and keyboard. Use its desktop=agent windows for pixel clicks, scrolling, typing, shortcuts and drags. Do not assume the user's sign-ins are available. Use it instead of typing into an address bar, or when the app you need has no window in computer_windows. Not for files or commands. Asks the user every time. The answer lists the windows on screen afterwards, like computer_windows. To test a page yourself, prefer browser_open when you have it.",
         ),
     ];
     entries
@@ -414,7 +414,7 @@ pub(crate) fn op_for(tool: &str, args: &Value) -> Result<Op, String> {
     Ok(op)
 }
 
-fn pid_of(op: &Op) -> Option<i32> {
+pub(super) fn pid_of(op: &Op) -> Option<i32> {
     match op {
         Op::Snapshot { pid, .. }
         | Op::ScreenshotRegion { pid, .. }
@@ -443,6 +443,8 @@ fn grants() -> std::sync::MutexGuard<'static, Grants> {
 
 /// End one thread's desktop grants and release the apps it held.
 pub fn unregister(session_id: &str) {
+    #[cfg(target_os = "linux")]
+    super::desktop_worker::agent::close(Some(session_id));
     drag::abandon(session_id);
     let mut grants = grants();
     grants.apps.remove(session_id);
@@ -548,7 +550,7 @@ impl App {
     /// and focus, so it is a grant of its own, asked for even when the app is
     /// already allowed in the background.
     fn approval_for(&self, op: &Op) -> App {
-        if !op.foreground() {
+        if !op.foreground() || drag::keys(self).all(|k| k.starts_with(drag::AGENT_PREFIX)) {
             return App {
                 key: self.key.clone(),
                 name: self.name.clone(),
@@ -583,6 +585,14 @@ async fn identify(
         .map(str::to_owned)
         .unwrap_or_else(|| format!("name:{name}"));
     let sensitive = settings.is_sensitive(&key);
+    let (key, name) = if found["desktop"] == "agent" {
+        (
+            format!("{}{key}", drag::AGENT_PREFIX),
+            format!("{name} on the private desktop"),
+        )
+    } else {
+        (key, name)
+    };
     Ok(App {
         key,
         name,
@@ -951,6 +961,12 @@ fn snapshot_matches(snapshot: &Value) -> bool {
 
 /// Execute one `_rustcode/desktop/call` on this computer after checking grants.
 pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Value, String> {
+    super::desktop_worker::SESSION
+        .scope(call.session_id.clone(), bridge_scoped(call, cancel))
+        .await
+}
+
+async fn bridge_scoped(call: BridgeCall, cancel: &CancellationToken) -> Result<Value, String> {
     let settings = DesktopSettings::load();
     if !settings.enabled {
         return Err(off());
@@ -1065,7 +1081,10 @@ pub async fn answer(
     asker: Option<Asker>,
     cancel: &CancellationToken,
 ) -> CallAnswer {
-    match run(request, asker, cancel).await {
+    match super::desktop_worker::SESSION
+        .scope(request.session_id.clone(), run(request, asker, cancel))
+        .await
+    {
         Ok(content) => CallAnswer {
             success: true,
             content,
@@ -1225,6 +1244,8 @@ pub(crate) fn save_settings(value: &Value) -> Result<(), String> {
         computer_worker::permissions(true);
     }
     if !enabled {
+        #[cfg(target_os = "linux")]
+        super::desktop_worker::agent::close(None);
         stopped();
     }
     Ok(())

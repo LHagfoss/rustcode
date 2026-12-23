@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
 pub(super) const KEY_SEPARATOR: &str = "\n";
+pub(super) const AGENT_PREFIX: &str = "agent/";
 const MARGIN: Duration = Duration::from_secs(20);
 
 /// The apps one call acts on, and what the user must have approved for it.
@@ -26,7 +27,11 @@ impl Subject {
     pub fn claim(&self, session_id: &str) -> Result<(), String> {
         self.apps
             .iter()
-            .filter(|app| app.key != "wayland:windows" && !app.key.starts_with(open::KEY_PREFIX))
+            .filter(|app| {
+                app.key != "wayland:windows"
+                    && !app.key.starts_with(open::KEY_PREFIX)
+                    && !app.key.starts_with(AGENT_PREFIX)
+            })
             .try_for_each(|app| claim(session_id, &app.key, &app.name))
     }
 }
@@ -89,6 +94,12 @@ pub(super) async fn subject(
     }
     if crate::computer_worker::read_only_wayland() {
         apps[0].sensitive = true;
+    }
+    if crate::computer_worker::hyprland_session()
+        && op.foreground()
+        && apps.iter().any(|app| !app.key.starts_with(AGENT_PREFIX))
+    {
+        return Err("Hyprland keeps your pointer and keyboard. Use an accessibility ref or use computer_open for a private desktop.".into());
     }
     let approval = Some(joined(&apps).approval_for(op));
     Ok(Some(Subject { apps, approval }))
@@ -172,14 +183,17 @@ pub(super) fn abandon(session_id: &str) {
         return;
     }
     if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        runtime.spawn(async {
-            let _ = crate::computer_use::desktop_worker::call(
-                Op::DragEnd { drop: false },
-                super::ACTION_LIMIT,
-                &CancellationToken::new(),
-            )
-            .await;
-        });
+        runtime.spawn(crate::computer_use::desktop_worker::SESSION.scope(
+            session_id.to_owned(),
+            async {
+                let _ = crate::computer_use::desktop_worker::call(
+                    Op::DragEnd { drop: false },
+                    super::ACTION_LIMIT,
+                    &CancellationToken::new(),
+                )
+                .await;
+            },
+        ));
     }
 }
 

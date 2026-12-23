@@ -5,10 +5,10 @@
 //! action needs `foreground: true`, which is approved separately.
 //!
 //! On a Hyprland (Wayland) session the window list and screenshots come from
-//! Hyprland instead (`hyprland.rs`), pointer and keyboard input go through
-//! its virtual devices (`hyprland_input.rs`), and the accessibility tree and
-//! ref actions stay AT-SPI2.
+//! Hyprland instead (`hyprland.rs`). Host actions are limited to AT-SPI2
+//! refs. The private X server in `agent.rs` owns raw input for new windows.
 
+pub(crate) mod agent;
 mod atspi;
 mod hyprland;
 mod hyprland_input;
@@ -79,10 +79,10 @@ fn backend(
     hyprland: Option<&str>,
     desktop: Option<&str>,
 ) -> Result<Backend, &'static str> {
+    if hyprland::detected(hyprland) {
+        return Ok(Backend::Hyprland);
+    }
     if session_type.is_some_and(|kind| kind.eq_ignore_ascii_case("wayland")) {
-        if hyprland::detected(hyprland) {
-            return Ok(Backend::Hyprland);
-        }
         if desktop.is_some_and(|names| {
             names
                 .split(':')
@@ -109,6 +109,10 @@ fn current_backend() -> Result<Backend, &'static str> {
         std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok().as_deref(),
         std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref(),
     )
+}
+
+pub fn hyprland_session() -> bool {
+    current_backend() == Ok(Backend::Hyprland)
 }
 
 pub fn portal() -> bool {
@@ -152,6 +156,22 @@ pub fn handle(op: Op) -> Result<Value, String> {
     if portal() {
         portal::check(&op)?;
     }
+    if hyprland_session() && (op.foreground() || matches!(op, Op::Open(_))) {
+        return Err(PRIVATE_REQUIRED.into());
+    }
+    let mut result = dispatch(op)?;
+    if agent::private() {
+        result["desktop"] = json!("agent");
+        if result["how"] == "foreground" {
+            result["how"] = json!("agent");
+        }
+    }
+    Ok(result)
+}
+
+const PRIVATE_REQUIRED: &str = "Only accessibility clicks and editable field refs are available on your Hyprland desktop. Use computer_open to launch a fresh app on the thread's private desktop. Your pointer and keyboard will not be used.";
+
+fn dispatch(op: Op) -> Result<Value, String> {
     match op {
         Op::Status | Op::RequestPermissions => Ok(status()),
         Op::Windows => Ok(json!({
@@ -258,7 +278,13 @@ pub fn handle(op: Op) -> Result<Value, String> {
         Op::Drag(request) => drag_between(&request),
         Op::BackgroundDrag(_) => Err("Background drags require macOS or Windows".into()),
         Op::DragEnd { drop } => drag::end(drop),
-        Op::Open(request) => super::open::run(&request),
+        Op::Open(request) => {
+            if agent::private() {
+                x11::display()?;
+                let _ = atspi::available();
+            }
+            super::open::run(&request)
+        }
     }
 }
 
@@ -302,7 +328,13 @@ fn holds(bounds: Rect, (x, y): (i32, i32)) -> bool {
 }
 
 fn foreground_only(foreground: bool) -> Result<(), String> {
-    if foreground {
+    input_policy(hyprland_session(), agent::private(), foreground)
+}
+
+fn input_policy(hyprland: bool, private: bool, foreground: bool) -> Result<(), String> {
+    if hyprland {
+        Err(PRIVATE_REQUIRED.into())
+    } else if foreground || private {
         Ok(())
     } else {
         Err(BACKGROUND_INPUT.into())
@@ -495,7 +527,7 @@ fn target_point(
     let shot = with_state(|state| state.shots.get(&(pid, window_id)).copied())
         .ok_or("Take a computer_screenshot of that window first; x and y are its pixels")?;
     let window = window_of(pid, Some(window_id))?;
-    if backend == Backend::Hyprland && shot.bounds != window.bounds {
+    if (backend == Backend::Hyprland || agent::private()) && shot.bounds != window.bounds {
         return Err(hyprland::MOVED.into());
     }
     Ok((screen_point(shot, x, y)?, window))
@@ -567,6 +599,12 @@ mod tests {
             Ok(Backend::X11)
         );
         assert_eq!(backend(None, Some(":1"), None, None), Ok(Backend::X11));
+        for kind in [None, Some("x11")] {
+            assert_eq!(
+                backend(kind, Some(":1"), Some("abc_123_456"), None),
+                Ok(Backend::Hyprland)
+            );
+        }
         assert_eq!(
             backend(
                 Some("wayland"),
@@ -640,10 +678,21 @@ mod tests {
     }
 
     #[test]
-    fn background_input_points_to_foreground() {
-        assert!(foreground_only(true).is_ok());
+    fn private_input_never_authorizes_the_host_seat() {
+        for foreground in [true, false] {
+            assert_eq!(
+                input_policy(true, false, foreground),
+                Err(PRIVATE_REQUIRED.into())
+            );
+            assert_eq!(
+                input_policy(true, true, foreground),
+                Err(PRIVATE_REQUIRED.into())
+            );
+            assert!(input_policy(false, true, foreground).is_ok());
+        }
+        assert!(input_policy(false, false, true).is_ok());
         assert!(
-            foreground_only(false)
+            input_policy(false, false, false)
                 .unwrap_err()
                 .contains("foreground: true")
         );
