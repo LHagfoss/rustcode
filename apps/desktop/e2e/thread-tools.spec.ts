@@ -185,8 +185,19 @@ test("groups selected threads, inserts at the drop position and moves the group 
   await page.getByRole("menuitem", { name: "Rename folder…" }).click();
   await field.fill("Flight");
   await field.press("Enter");
-  await openActions("Flight");
-  await page.getByRole("menuitem", { name: "Delete folder" }).click();
+  const deleteFolder = async () => {
+    await openActions("Flight");
+    await page.getByRole("menuitem", { name: "Delete folder" }).click();
+  };
+  const confirmation = page.getByRole("alertdialog", { name: "Delete folder “Flight”?" });
+  await deleteFolder();
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
+  const flight = page.locator('[data-project-id^="folder-"]').filter({ hasText: "Flight" });
+  const handle = flight.locator("[data-project-handle]");
+  if ((await handle.getAttribute("aria-expanded")) === "false") await handle.click();
+  await expect(flight.locator("[data-row-id]")).toHaveCount(2);
+  await deleteFolder();
+  await confirmation.getByRole("button", { name: "Delete folder" }).click();
   await expect(page.locator('[data-project-id^="folder-"]')).toHaveCount(0);
   await expect(third).toBeVisible();
 });

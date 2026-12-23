@@ -377,6 +377,7 @@ export function MobileThreadActionsSheet({
   onClose: () => void;
   onArchived?: () => void;
 }) {
+  const archived = useApp((s) => !!session && !!s.archived[session.id]);
   const pinned = useApp((s) => (session ? s.pinned.includes(session.id) : false));
   const status = useApp((s) => (session ? statusOf(s, session.id) : "idle"));
 
@@ -421,14 +422,14 @@ export function MobileThreadActionsSheet({
         <button
           type="button"
           onClick={() => {
-            setArchived(session.id, true);
+            if (!setArchived(session.id, !archived)) return;
             onClose();
-            onArchived?.();
+            if (!archived) onArchived?.();
           }}
           className="rc-m-tap rc-m-row flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-body text-danger"
         >
           <Archive size={16} />
-          <span>Archive thread</span>
+          <span>{archived ? "Restore thread" : "Archive on this device"}</span>
         </button>
       </div>
     </MobileSheet>

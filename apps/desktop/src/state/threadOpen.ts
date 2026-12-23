@@ -78,7 +78,7 @@ import {
   viewingThread,
 } from "./store";
 import { emptyThread, finishLoad, isRunning, localId, rejoinTurn, type ThreadState } from "./thread";
-import { renameThread } from "./threadActions";
+import { confirmDetach, renameThread } from "./threadActions";
 import {
   awaitFolderMatch,
   fileThreads,
@@ -556,7 +556,10 @@ export function receiveSessionFolder(
   return true;
 }
 
-export async function moveThread(id: string, cwd: string): Promise<boolean> {
+export function moveThread(id: string, cwd: string) {
+  return moveToFolder(id, cwd);
+}
+async function moveToFolder(id: string, cwd: string, confirmed?: string): Promise<boolean> {
   const thread = get().threads[id];
   if (isRunning(thread)) {
     toast("Stop the running turn before moving this thread to another folder.");
@@ -574,6 +577,11 @@ export async function moveThread(id: string, cwd: string): Promise<boolean> {
   const row: SessionSummary | undefined =
     get().sessions.find((session) => session.id === id) ?? (thread ? { id, cwd: thread.cwd } : undefined);
   if (!row) return false;
+  const tree = row.worktree ?? thread?.worktree;
+  if (tree && tree.path !== confirmed) {
+    confirmDetach(tree, cwd, () => void moveToFolder(id, cwd, tree.path));
+    return false;
+  }
   let pending = folderWrites.get(id);
   if (!pending) {
     pending = {

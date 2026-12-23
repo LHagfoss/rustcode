@@ -1,5 +1,5 @@
 import { Dialog } from "radix-ui";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { isTauri } from "../acp/transport";
 import { displayPath } from "../acp/types";
 import { pickFolder } from "../lib/native";
@@ -61,6 +61,7 @@ function NewProjectDialog({ request }: { request: NewProjectRequest }) {
   const [host, setHost] = useState(request.host);
   const [name, setName] = useState("");
   const [nameTouched, setNameTouched] = useState(false);
+  const locations = useRef(new Map<string, string>());
   const [location, setLocation] = useState(() => initialParentFor(request.host, request.parent));
   const [home, setHome] = useState<string | null>(null);
   const [loadingHome, setLoadingHome] = useState(false);
@@ -129,9 +130,10 @@ function NewProjectDialog({ request }: { request: NewProjectRequest }) {
   const useNativePicker = host === LOCAL_HOST && isTauri();
 
   const onMachineChange = (nextHost: string) => {
+    locations.current.set(host, location);
     setHost(nextHost);
     resetCreate();
-    setLocation(initialParentFor(nextHost));
+    setLocation(locations.current.get(nextHost) ?? initialParentFor(nextHost));
   };
 
   const onChooseLocation = () => {

@@ -18,7 +18,7 @@ export default function HiddenThreadItems() {
   const [showHidden, setShowHidden] = usePref(PREF.showHidden, false);
   const [hiddenFolders] = usePref<string[]>(PREF.hiddenFolders, NONE);
   const repositories = [...new Set([...hiddenFolders, ...sessions.map(folderKeyOf)])]
-    .filter((key) => key.startsWith("name:") || hiddenFolders.includes(key))
+    .filter((key) => key.startsWith("remote:") || key.startsWith("name:") || hiddenFolders.includes(key))
     .sort();
   const [hiddenMachines] = usePref<string[]>(PREF.hiddenMachines, NONE);
   const machines = useMachines((s) => s.machines);
@@ -46,7 +46,13 @@ export default function HiddenThreadItems() {
           <DropdownMenu.Portal>
             <DropdownMenu.SubContent className={menuSurface} sideOffset={4}>
               {repositories.map((key) => {
-                const label = key === "no-folder:" ? "No folder" : key.slice(5);
+                const [, host, ...name] = key.split(":");
+                const machine = machines.find((m) => m.id === host);
+                const label = key.startsWith("remote:")
+                  ? `${name.join(":")} · ${machine ? machineName(machine) : host}`
+                  : key === "no-folder:"
+                    ? "No folder"
+                    : key.slice(5);
                 const visible = !hiddenFolders.includes(key);
                 return (
                   <DropdownMenu.CheckboxItem

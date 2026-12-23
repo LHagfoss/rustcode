@@ -1,4 +1,6 @@
+import { withRunningTurnNote } from "./runningTurnNote";
 import { isLoaded } from "./thread";
+import { askConfirm } from "./threadActions";
 // Thread status: looking a thread up, its review/done/idle status and the marks that keep it, and
 // settling threads. Split out of state/store.ts; the state these write still lives in the app store.
 
@@ -386,6 +388,24 @@ export function leaveSettledThreads(ids: string[]): void {
   if (!settings && view.kind === "chat" && selectedId && ids.includes(selectedId)) startNewThread();
 }
 
+export function requestSettle(ids: string[], clear?: () => void) {
+  const state = get();
+  const run = () => {
+    void settleThreads(ids);
+    clear?.();
+  };
+  const running = ids.filter(
+    (id) => isRunning(state.threads[id]) || statusOf(state, id) === "running",
+  ).length;
+  if (ids.length < 2 || !running) return run();
+  askConfirm({
+    title: `Settle ${ids.length} threads?`,
+    message: withRunningTurnNote("They move out of the active list.", "settle", running),
+    action: "Settle",
+    run,
+  });
+}
+
 /**
  * Settles threads (marks them Done) because the user asked: one Undo toast puts
  * each back the way it was (review stays review, the rest go back to idle).
@@ -415,26 +435,7 @@ export async function settleThreads(ids: string[]): Promise<void> {
     before.length === 1
       ? sessionById(state, before[0]!.id)?.title || get().threads[before[0]!.id]?.title || "New thread"
       : "";
-  const toastId = toast(
-    `${before.length === 1 ? `Settled "${title}"` : `Settled ${before.length} threads`}${syncNote(
-      before.map((x) => x.id),
-      ".",
-    )}`,
-    "info",
-    {
-      action: {
-        label: "Undo",
-        run: () => {
-          const review = before.filter((x) => x.status === "review").map((x) => x.id);
-          const rest = before.filter((x) => x.status !== "review").map((x) => x.id);
-          if (review.length) void setThreadsStatus(review, "review");
-          if (rest.length) void setThreadsStatus(rest, "idle");
-        },
-      },
-    },
-  );
-  if (await saving) {
-    dismissToast(toastId);
+  const restore = () => {
     const current = get();
     if (
       state.selectedId &&
@@ -454,7 +455,36 @@ export async function settleThreads(ids: string[]): Promise<void> {
         detailsDocked: state.detailsDocked,
         infoOverlay: state.infoOverlay,
       });
+  };
+  let undone = false;
+  const action = {
+    label: "Undo",
+    run: () => {
+      undone = true;
+      const review = before.filter((x) => x.status === "review").map((x) => x.id);
+      const rest = before.filter((x) => x.status !== "review").map((x) => x.id);
+      if (review.length) void setThreadsStatus(review, "review");
+      if (rest.length) void setThreadsStatus(rest, "idle");
+      restore();
+    },
+  };
+  const text = before.length === 1 ? `Settled "${title}"` : `Settled ${before.length} threads`;
+  const pending = toast(text, "info", { persist: true, detail: "Saving…", action });
+  const failed = await saving;
+  if (failed || undone) {
+    dismissToast(pending);
+    if (failed) restore();
+    return;
   }
+  toast(
+    text +
+      syncNote(
+        before.map((x) => x.id),
+        ".",
+      ),
+    "info",
+    { id: pending, action },
+  );
 }
 
 /** Settles one thread, with the same Undo and the same rule about leaving the screen. */

@@ -42,8 +42,10 @@ describe("the threads a computer lists", () => {
   });
 
   test("leave out a hidden folder, but not a thread in it shown by name", () => {
-    expect(listed({ folders: ["name:app"] })).toEqual(["c"]);
-    expect(listed({ folders: ["name:app"], shown: ["a"] })).toEqual(["a", "c"]);
+    expect(listed({ folders: ["name:app"] })).toEqual(["gw-b/b", "c"]);
+    expect(listed({ folders: ["remote:gw-b:app"] })).toEqual(["a", "c"]);
+    expect(listed({ folders: ["name:app", "remote:gw-b:app"] })).toEqual(["c"]);
+    expect(listed({ folders: ["name:app", "remote:gw-b:app"], shown: ["a"] })).toEqual(["a", "c"]);
   });
 
   test("bring a listed thread's delegate from another machine", () => {
