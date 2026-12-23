@@ -451,6 +451,7 @@ export function LoopDialog({
   // Each opening starts from the loop being edited, or a fresh draft in the current project, once:
   // the thread list and the loops page refresh while the dialog is open, and must not wipe what
   // the user is typing.
+  const nameInput = useRef<HTMLInputElement>(null);
   const openedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!open) {
@@ -672,8 +673,8 @@ export function LoopDialog({
             // replace an existing job's name. An edit opens with nothing focused; a new job
             // starts in its empty Name field.
             onOpenAutoFocus={(e) => {
-              if (!isEditing) return;
               e.preventDefault();
+              if (!isEditing) return nameInput.current?.focus();
               (e.currentTarget as HTMLElement).focus({ preventScroll: true });
             }}
             className={cx(
@@ -769,6 +770,7 @@ export function LoopDialog({
                             value={draft.name}
                             onChange={(e) => patch({ name: e.target.value })}
                             placeholder="CI watch"
+                            ref={nameInput}
                             aria-label="Name"
                             {...noTextHelpers}
                             className={inputClass}

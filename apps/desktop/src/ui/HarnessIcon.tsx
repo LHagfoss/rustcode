@@ -200,7 +200,7 @@ export function HarnessIcon({
     <span
       aria-hidden
       className={cx(
-        "inline-flex shrink-0 items-center justify-center rounded-xs bg-fill-strong font-semibold text-fg-muted leading-none",
+        "inline-flex shrink-0 items-center justify-center rounded-xs bg-fill-strong font-semibold text-fg leading-none",
         className,
       )}
       style={{ width: size, height: size, fontSize: Math.round(size * 0.62) }}

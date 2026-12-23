@@ -131,7 +131,9 @@ export function HarnessSetup({ firstRun = false, onClose }: { firstRun?: boolean
             <summary className="cursor-pointer px-4 py-3 text-callout">
               <span className="text-fg-muted">New threads start with </span>
               <strong>{chosen.name}</strong>
-              <span className="float-right text-accent">Change defaults</span>
+              <span className="float-right text-accent">
+                {expanded ? "Hide defaults" : "Change defaults"}
+              </span>
             </summary>
             {expanded && (
               <DefaultsForm snapshot={snapshot} value={value} onChange={setChoice} choices={choices} />
