@@ -11,6 +11,7 @@ import {
   withWorkflowMark,
 } from "../state/thread";
 import { ActivityList, WorkingRow } from "./LiveStep";
+import { compactTurn } from "./liveTurn";
 import { ActivityDetail, TurnEndRow, TurnFoldRow, UserRow } from "./Rows";
 import { estimatedRowHeight, queueRows, type Row, rowGap, turnFoldHasRule } from "./Transcript";
 import { measuredRowHeight } from "./transcriptHeight";
@@ -150,6 +151,41 @@ const tool = (id: string): Row => ({
   key: id,
   item: { kind: "tool", id, title: "bash", status: "completed", diffs: [] },
 });
+test("one compact turn keeps the conversation and the latest progress in place", () => {
+  const update = (id: string): Row => ({ key: id, item: { kind: "assistant", id, text: id } });
+  const rows: Row[] = [
+    tool("previous"),
+    user("start"),
+    update("early"),
+    {
+      key: "commands",
+      group: { key: "commands", count: 2, label: "Ran 2 commands", failed: 1, open: false },
+    },
+    { key: "question", item: { kind: "question", id: "q", text: "How?", answer: "Yes" } },
+    tool("check"),
+    update("latest"),
+    tool("next"),
+  ];
+  const expanded = [...rows];
+  expect(compactTurn(rows, 2, false)).toEqual({ count: 5, failed: 1 });
+  expect(rows.map((row) => row.key)).toEqual(["previous", "start", "question", "latest"]);
+  expect(compactTurn(expanded, 2, true)).toEqual({ count: 5, failed: 1 });
+  expect(expanded.map((row) => row.key)).toEqual([
+    "previous",
+    "start",
+    "early",
+    "commands",
+    "question",
+    "check",
+    "latest",
+    "live-steps",
+  ]);
+  expect(expanded.at(-1)?.activity?.map((item) => item.id)).toEqual(["next"]);
+  const uninterrupted = [user("u"), tool("first"), update("progress"), tool("second")];
+  compactTurn(uninterrupted, 1, false);
+  expect(uninterrupted.map((row) => row.key)).toEqual(["u", "progress"]);
+});
+
 const thought = (id: string, text: string, done: boolean): Row => ({
   key: id,
   item: { kind: "thought", id, text, summary: false, startedAt: 0, done },
@@ -226,20 +262,18 @@ describe("the height a row is reserved at", () => {
 
   test("the turn's own lines are the heights they are drawn at", () => {
     expect(
-      estimatedRowHeight({ key: "working", working: { steps: [], expanded: false, stepKey: "test" } }),
+      estimatedRowHeight({ key: "working", working: { steps: 0, expanded: false, stepKey: "test" } }),
     ).toBe(28);
   });
 
-  test("the live list reserves three lines as more calls arrive", () => {
+  test("the live list reserves each row up to its four-line scroll cap", () => {
     for (const count of [1, 3, 500]) {
       const steps = Array.from({ length: count }, (_, i) => ({
         kind: "assistant" as const,
         id: String(i),
         text: "Progress",
       }));
-      expect(
-        estimatedRowHeight({ key: "working", working: { steps, expanded: true, stepKey: "test" } }),
-      ).toBe(124);
+      expect(estimatedRowHeight({ key: "live-steps", activity: steps })).toBe(Math.min(count, 4) * 32);
     }
   });
 
@@ -253,7 +287,7 @@ describe("the height a row is reserved at", () => {
     const rows: Row[] = [
       tool("c0"),
       user("m1"),
-      { key: "working", working: { steps: [], expanded: false, stepKey: "test" } },
+      { key: "working", working: { steps: 0, expanded: false, stepKey: "test" } },
     ];
     const reserved = rows.map((row, i) => rowGap(rows, i) + estimatedRowHeight(row));
     expect(reserved[1]).toBe(28 + 12 * 2 + 24 + 24);

@@ -1213,7 +1213,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   for input. Hover for individual details, including the machine. Press a launch
   without a target to inspect it. Status checks stay under Worked.
 - **Turn fold:** a shimmering `Working…` label and elapsed time head the
-  running turn. Its list follows new calls and thoughts. Progress replies
+  running turn. Compact starts collapsed, with one toggle for the entire
+  turn, a step count and a failed count when needed. The latest update
+  remains visible. Open the toggle to follow new calls and thoughts. Progress replies
   remain readable as text and thoughts stay separate from tool groups. Select a step to read its details directly beneath it. The list grows
   and pauses automatic scrolling while details are open. Press the header to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
   Earlier steps stay above questions, steering messages, thread launches

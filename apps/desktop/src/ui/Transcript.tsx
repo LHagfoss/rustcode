@@ -1,4 +1,5 @@
 import { ActivityList } from "./LiveStep";
+import { compactTurn } from "./liveTurn";
 import { NoticeShell } from "./NoticeShell";
 import { StatusGroupRow } from "./StatusGroupRow";
 // The virtualized transcript. Rows are measured as they render; the view
@@ -149,7 +150,8 @@ export type Row = {
   repeats?: number;
   /** The running turn's header; on the moment it ends, `done` holds its check. */
   working?: {
-    steps: LiveActivity[];
+    steps: number;
+    failed?: number;
     stepKey: string;
     expanded: boolean;
     done?: boolean;
@@ -157,6 +159,7 @@ export type Row = {
     awaitingApproval?: boolean;
     awaitingAnswer?: boolean;
   };
+  activity?: LiveActivity[];
   /** Two or more subagents in a row, shown as one. */
   agents?: { items: Extract<TranscriptItem, { kind: "tool" }>[]; open: boolean };
   /** Adjacent thread starts and messages. */
@@ -466,25 +469,25 @@ function TranscriptInner({
     // A quiet turn is the app's own (an automatic compaction): it draws no working line, so the
     // transcript the reader is on does not move for it, and the notice it leaves is the record.
     if ((running && !isQuiet(thread)) || settleEnd) {
-      let at = out.length;
-      for (let i = out.length - 1; i >= 0; i--) {
-        const item = out[i]!.item;
-        if (
-          (item?.kind === "user" && !item.steered) ||
-          (item?.kind === "notice" && item.turnStart === "woken")
-        ) {
-          at = i + 1;
-          break;
-        }
-      }
+      const at =
+        out.findLastIndex(
+          ({ item }) =>
+            (item?.kind === "user" && !item.steered) ||
+            (item?.kind === "turnEnd" && item !== settleEnd) ||
+            (item?.kind === "notice" && item.turnStart === "woken"),
+        ) + 1;
       const stepKey = `activity-${out[at - 1]?.key ?? thread.turn?.startedAt}`;
-      const expanded = !shown.has(stepKey);
-      if (running) at = liveActivityStart(out, at);
-      const steps = running && !searching && detail !== "detailed" ? compactLiveSteps(out, at) : [];
-      out.splice(liveHeaderIndex(out, at), 0, {
+      const compact = running && !searching && detail === "compact";
+      const expanded = compact ? shown.has(stepKey) : !shown.has(stepKey);
+      const header = compact ? at : liveHeaderIndex(out, running ? liveActivityStart(out, at) : at);
+      const { count, failed } = compact ? compactTurn(out, at, expanded) : { count: 0, failed: 0 };
+      const steps = running && !searching && detail === "hidden" ? compactLiveSteps(out, header) : [];
+      if (expanded && steps.length) out.splice(header, 0, { key: "live-steps", activity: steps });
+      out.splice(header, 0, {
         key: "working",
         working: {
-          steps,
+          steps: count || steps.length,
+          failed,
           stepKey,
           expanded,
           done: !running,
@@ -1310,28 +1313,26 @@ function TranscriptInner({
                       ) : row.resume ? (
                         <ResumeQueueRow threadId={row.resume.threadId} count={row.resume.count} />
                       ) : row.working ? (
-                        <>
-                          <WorkingRow
-                            startedAt={thread.turn?.startedAt ?? thread.enginePhase?.startedAt}
-                            now={now}
-                            steps={row.working.steps.length}
-                            expanded={row.working.expanded}
-                            onToggle={() => toggleFold(row.working!.stepKey)}
-                            done={row.working.done}
-                            elapsedMs={row.working.elapsedMs}
-                            awaitingApproval={row.working.awaitingApproval}
-                            awaitingAnswer={row.working.awaitingAnswer}
-                          />
-                          {row.working.expanded && (
-                            <ActivityList
-                              cwd={thread.cwd}
-                              Detail={ActivityDetail}
-                              steps={row.working.steps}
-                              open={open}
-                              onToggle={toggleFold}
-                            />
-                          )}
-                        </>
+                        <WorkingRow
+                          startedAt={thread.turn?.startedAt ?? thread.enginePhase?.startedAt}
+                          now={now}
+                          steps={row.working.steps}
+                          failed={row.working.failed}
+                          expanded={row.working.expanded}
+                          onToggle={() => toggleFold(row.working!.stepKey)}
+                          done={row.working.done}
+                          elapsedMs={row.working.elapsedMs}
+                          awaitingApproval={row.working.awaitingApproval}
+                          awaitingAnswer={row.working.awaitingAnswer}
+                        />
+                      ) : row.activity ? (
+                        <ActivityList
+                          cwd={thread.cwd}
+                          Detail={ActivityDetail}
+                          steps={row.activity}
+                          open={open}
+                          onToggle={toggleFold}
+                        />
                       ) : item?.kind === "user" && item.text === RESUME_TEXT ? (
                         <NoticeShell>
                           <RotateCw size={12} className="shrink-0" />

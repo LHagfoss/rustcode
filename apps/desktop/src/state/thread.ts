@@ -14,6 +14,7 @@ import type {
   ToolStatus,
 } from "../acp/types";
 import type { McpApp } from "../lib/mcpApp";
+import { answerOptions } from "../lib/questionAnswer";
 import type { ToolImage } from "../lib/toolImages";
 import type { Attachment, ComposeExtras, SentAttachment } from "./compose";
 import { activeStep, advancePlanClocks, type PlanClocks, type SteerNote } from "./steer";
@@ -146,6 +147,7 @@ export type TranscriptItem =
       /** The question's short header, when it had one. */
       header?: string;
       text: string;
+      options?: string[];
       /** What was answered: the options chosen, or the words written. */
       answer: string;
       /** The names of the files the answer carried. */
@@ -279,6 +281,7 @@ export function questionItem(
     kind: "question",
     id: `question-${request.rpcId}`,
     header: question?.header,
+    options: answerOptions(request).map((option) => option.name),
     text: question?.text || request.title,
     answer,
     ...(files.length ? { files: [...files] } : {}),
