@@ -1,6 +1,6 @@
 [package]
 name = "terminal-tasks"
-version = "1.71.17"
+version = "1.71.18"
 edition = "2024"
 license = "Apache-2.0"
 
