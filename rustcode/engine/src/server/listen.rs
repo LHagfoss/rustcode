@@ -34,6 +34,14 @@ mod unix {
             .into_owned()
     }
 
+    /// Where an engine's per-thread orchestrator hub listens.
+    pub(crate) fn orchestrator_endpoint(run_dir: &Path) -> String {
+        run_dir
+            .join(format!("orchestrator-{}.sock", std::process::id()))
+            .to_string_lossy()
+            .into_owned()
+    }
+
     /// The socket, removed when dropped.
     pub(crate) struct Listener {
         listener: UnixListener,
@@ -132,6 +140,15 @@ mod windows {
     pub(crate) fn engine_endpoint(_run_dir: &Path) -> String {
         format!(
             r"\\.\pipe\rustcode-engine-{}",
+            uuid::Uuid::new_v4().simple()
+        )
+    }
+
+    /// Where an engine's per-thread orchestrator hub listens: local-only and
+    /// owner-restricted like the server's own pipe, with an unguessable name.
+    pub(crate) fn orchestrator_endpoint(_run_dir: &Path) -> String {
+        format!(
+            r"\\.\pipe\rustcode-orchestrator-{}",
             uuid::Uuid::new_v4().simple()
         )
     }

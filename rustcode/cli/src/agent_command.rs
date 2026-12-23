@@ -266,7 +266,9 @@ fn sandbox_hint(content: &str) -> &'static str {
     let refused = [
         "Operation not permitted",
         "Permission denied",
+        "Access is denied",
         "os error 1)",
+        "os error 5)",
         "os error 13)",
     ];
     if refused.iter().any(|text| content.contains(text)) {
@@ -351,6 +353,13 @@ mod tests {
         let tool = json!({"name": "list_threads", "description": "List threads. More detail."});
         assert!(list_line(&tool).starts_with("list_threads"));
         assert!(list_line(&tool).ends_with("List threads"));
+    }
+
+    #[test]
+    fn sandbox_hint_matches_unix_and_windows_access_denials() {
+        assert!(!sandbox_hint("Permission denied (os error 13)").is_empty());
+        assert!(!sandbox_hint("Access is denied. (os error 5)").is_empty());
+        assert!(sandbox_hint("invalid token").is_empty());
     }
 
     #[test]

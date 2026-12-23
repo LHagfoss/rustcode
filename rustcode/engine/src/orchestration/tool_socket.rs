@@ -4,13 +4,16 @@
 //! An external harness thread gets the orchestration tools through an MCP
 //! server the engine injects into it. That server runs as a child of the
 //! harness, so it cannot reach the ACP client itself: it sends each call
-//! here over a unix socket, with the thread's id and a per-thread token.
-//! The hub checks both and forwards the call through the same
-//! `_rustcode/orchestration` client request a built-in tool uses, so the
+//! here over a local endpoint (a Unix domain socket on macOS and Linux, an
+//! owner-restricted local named pipe on Windows), with the thread's id and a
+//! per-thread token. The hub checks both and forwards the call through the
+//! same `_rustcode/orchestration` client request a built-in tool uses, so the
 //! client's rules and approvals apply unchanged.
 //!
-//! The socket is `<config>/run/orchestrator-<pid>.sock`, mode 0600 in a
-//! 0700 directory, and is bound the first time a thread registers.
+//! On Unix the socket is `<config>/run/orchestrator-<pid>.sock`, mode 0600 in
+//! a 0700 directory; on Windows the endpoint is
+//! `\\.\pipe\rustcode-orchestrator-<random>` with a local-only owner DACL.
+//! Either is bound the first time a thread registers.
 //!
 //! Wire format: one connection per call. The caller writes one JSON line
 //! `{"session_id", "token", "tool", "args"}` and reads one JSON line
@@ -681,26 +684,24 @@ impl Hub {
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 mod listen {
     use super::*;
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-    use tokio::net::{UnixListener, UnixStream};
 
     impl Hub {
-        /// Bind the socket at `path` (its directory made 0700, the socket
-        /// 0600) and serve it until the process exits.
-        pub async fn bind(path: PathBuf) -> std::io::Result<Arc<Self>> {
-            use std::os::unix::fs::PermissionsExt;
-            if let Some(dir) = path.parent() {
-                std::fs::create_dir_all(dir)?;
-                std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-                prune_stale(dir);
-            }
-            let _ = std::fs::remove_file(&path);
-            let listener = UnixListener::bind(&path)?;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
-            publish(&path);
+        /// Bind the local orchestrator endpoint for `run_dir` (Unix socket in
+        /// `run_dir` or owner-restricted local named pipe on Windows), publish
+        /// it in `run_dir/orchestrator.json`, and serve it until the process
+        /// exits.
+        pub async fn bind_in(run_dir: &Path) -> std::io::Result<Arc<Self>> {
+            crate::server::lock::ensure_private_dir(run_dir)?;
+            #[cfg(unix)]
+            prune_stale(run_dir);
+            let endpoint = crate::server::listen::orchestrator_endpoint(run_dir);
+            let mut listener = crate::server::listen::Listener::bind(&endpoint)?;
+            let path = PathBuf::from(endpoint);
+            publish(run_dir, &path);
             let hub = Arc::new(Self {
                 path,
                 sessions: StdMutex::new(HashMap::new()),
@@ -709,7 +710,7 @@ mod listen {
             tokio::spawn(async move {
                 loop {
                     match listener.accept().await {
-                        Ok((stream, _)) => {
+                        Ok(stream) => {
                             let hub = Arc::clone(&serving);
                             tokio::spawn(async move { hub.serve(stream).await });
                         }
@@ -723,8 +724,8 @@ mod listen {
             Ok(hub)
         }
 
-        async fn serve(self: Arc<Self>, stream: UnixStream) {
-            let (read, mut write) = stream.into_split();
+        async fn serve(self: Arc<Self>, stream: crate::server::listen::Stream) {
+            let (read, mut write) = tokio::io::split(stream);
             let mut reader = BufReader::new(read);
             let mut line = Vec::new();
             let read_line = tokio::time::timeout(
@@ -756,6 +757,7 @@ mod listen {
                         };
                         let answer = self.answer(request, &cancel).await;
                         watch.abort();
+                        let _ = watch.await;
                         answer
                     }
                     Err(error) => {
@@ -767,6 +769,7 @@ mod listen {
             let mut text = serde_json::to_vec(&answer).unwrap_or_default();
             text.push(b'\n');
             let _ = write.write_all(&text).await;
+            let _ = write.flush().await;
             let _ = write.shutdown().await;
         }
     }
@@ -775,10 +778,7 @@ mod listen {
     /// starts outside any thread and so has no socket path handed to it. The
     /// last engine to bind wins; a stale file only makes the bridge's connect
     /// fail with a message that RustCode is not running.
-    fn publish(socket: &Path) {
-        let Some(dir) = socket.parent() else {
-            return;
-        };
+    fn publish(dir: &Path, socket: &Path) {
         let body = serde_json::json!({
             "pid": std::process::id(),
             "socket": socket.to_string_lossy(),
@@ -790,6 +790,7 @@ mod listen {
     }
 
     /// Remove sockets of engines that are no longer running.
+    #[cfg(unix)]
     fn prune_stale(dir: &Path) {
         let Ok(entries) = std::fs::read_dir(dir) else {
             return;
@@ -829,9 +830,13 @@ mod listen {
                 format!("no answer in {} s", super::CONNECT_TIMEOUT.as_secs()),
             )
         };
-        let mut stream = tokio::time::timeout(super::CONNECT_TIMEOUT, UnixStream::connect(socket))
-            .await
-            .map_err(|_| timed_out())??;
+        let endpoint = socket.to_string_lossy();
+        let mut stream = tokio::time::timeout(
+            super::CONNECT_TIMEOUT,
+            crate::server::listen::connect(&endpoint),
+        )
+        .await
+        .map_err(|_| timed_out())??;
         let mut line = serde_json::to_vec(request).unwrap_or_default();
         line.push(b'\n');
         match tokio::time::timeout(super::CONNECT_TIMEOUT, stream.write_all(&line)).await {
@@ -863,19 +868,18 @@ mod listen {
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub use listen::{call, try_call};
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 static HUB: tokio::sync::OnceCell<Arc<Hub>> = tokio::sync::OnceCell::const_new();
 
 /// The process's hub, bound on first use.
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub async fn shared() -> Result<Arc<Hub>, String> {
     HUB.get_or_try_init(|| async {
         let dir = crate::harness::config::config_dir()?.join("run");
-        let path = dir.join(format!("orchestrator-{}.sock", std::process::id()));
-        Hub::bind(path)
+        Hub::bind_in(&dir)
             .await
             .map_err(|error| format!("orchestrator socket: {error}"))
     })
@@ -898,14 +902,14 @@ pub async fn launch_for(
 /// Let a registered thread ask with `ask_user_question` through `asker`
 /// (#3393). `false` when no server was started for it.
 pub async fn set_questions(session_id: &str, asker: super::ask_user::Asker) -> bool {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     {
         let Ok(hub) = shared().await else {
             return false;
         };
         hub.set_questions(session_id, asker)
     }
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = (session_id, asker);
         false
@@ -928,7 +932,7 @@ async fn launch_with(
     version: u8,
     smart_ui: crate::app::SmartUi,
 ) -> Option<Launch> {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     {
         let hub = match shared().await {
             Ok(hub) => hub,
@@ -948,7 +952,7 @@ async fn launch_with(
                 .with_version(version),
         )
     }
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = (session_id, client, version, smart_ui);
         None
@@ -959,14 +963,14 @@ async fn launch_with(
 /// the token its `mcp-orchestrator` already has. `false` when the thread is
 /// not registered (no server was started for it).
 pub async fn swap_client(session_id: &str, client: Arc<dyn PreviewClient>, version: u8) -> bool {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     {
         let Ok(hub) = shared().await else {
             return false;
         };
         hub.set_client(session_id, client, version)
     }
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = (session_id, client, version);
         false
@@ -975,18 +979,18 @@ pub async fn swap_client(session_id: &str, client: Arc<dyn PreviewClient>, versi
 
 /// Forget a closed thread's registration.
 pub fn release(session_id: &str) {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     {
         // Only a hub that was bound has registrations; never bind here.
         if let Some(hub) = HUB.get() {
             hub.unregister(session_id);
         }
     }
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     let _ = session_id;
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 mod tests {
     use super::*;
     use crate::preview::PreviewFuture;
@@ -1009,10 +1013,9 @@ mod tests {
     async fn a_connection_that_asks_nothing_is_closed() {
         use tokio::io::AsyncReadExt;
         let dir = tempfile::tempdir().unwrap();
-        let hub = Hub::bind(dir.path().join("run").join("orchestrator-quiet.sock"))
-            .await
-            .unwrap();
-        let mut silent = tokio::net::UnixStream::connect(hub.path()).await.unwrap();
+        let hub = Hub::bind_in(&dir.path().join("run")).await.unwrap();
+        let endpoint = hub.path().to_string_lossy();
+        let mut silent = crate::server::listen::connect(&endpoint).await.unwrap();
         let mut rest = Vec::new();
         let closed =
             tokio::time::timeout(super::REQUEST_TIMEOUT * 3, silent.read_to_end(&mut rest)).await;
@@ -1031,7 +1034,7 @@ mod tests {
             args: json!({}),
             outside: true,
         };
-        let gone = dir.path().join("orchestrator-1.sock");
+        let gone = PathBuf::from(crate::server::listen::orchestrator_endpoint(dir.path()));
         assert!(super::try_call(&gone, &request).await.is_err());
         let answer = super::call(&gone, &request).await;
         assert!(!answer.success);
@@ -1040,6 +1043,7 @@ mod tests {
 
     /// The published file can name an engine that has exited; the socket of
     /// one that is still running is the one a bridge should use.
+    #[cfg(unix)]
     #[test]
     fn a_live_engines_socket_is_found_among_stale_ones() {
         let dir = tempfile::tempdir().unwrap();
@@ -1060,9 +1064,7 @@ mod tests {
     #[tokio::test]
     async fn the_hub_forwards_with_the_version_the_thread_registered() {
         let dir = tempfile::tempdir().unwrap();
-        let hub = Hub::bind(dir.path().join("run").join("orchestrator-test.sock"))
-            .await
-            .unwrap();
+        let hub = Hub::bind_in(&dir.path().join("run")).await.unwrap();
         let asked = Arc::new(AtomicUsize::new(0));
         let request = |token: String| CallRequest {
             session_id: "thread-1".to_owned(),
@@ -1093,9 +1095,7 @@ mod tests {
     #[tokio::test]
     async fn the_hub_answers_locally_when_no_client_hosts_the_tools() {
         let dir = tempfile::tempdir().unwrap();
-        let hub = Hub::bind(dir.path().join("run").join("orchestrator-local.sock"))
-            .await
-            .unwrap();
+        let hub = Hub::bind_in(&dir.path().join("run")).await.unwrap();
         let token = hub.register_local("thread-1", super::super::VERSION);
         let call = |tool: &str, args: Value| CallRequest {
             session_id: "thread-1".to_owned(),
@@ -1132,9 +1132,7 @@ mod tests {
     #[tokio::test]
     async fn an_app_attaching_takes_over_without_changing_the_token() {
         let dir = tempfile::tempdir().unwrap();
-        let hub = Hub::bind(dir.path().join("run").join("orchestrator-swap.sock"))
-            .await
-            .unwrap();
+        let hub = Hub::bind_in(&dir.path().join("run")).await.unwrap();
         let token = hub.register_local("thread-1", super::super::VERSION);
         let asked = Arc::new(AtomicUsize::new(0));
         assert!(hub.set_client(
@@ -1166,13 +1164,133 @@ mod tests {
             super::super::VERSION,
         ));
     }
+
+    /// Wrong tokens and credentials belonging to an unregistered thread are
+    /// refused before any call reaches the app client.
+    #[tokio::test]
+    async fn invalid_and_expired_thread_credentials_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = Hub::bind_in(&dir.path().join("run")).await.unwrap();
+        let asked = Arc::new(AtomicUsize::new(0));
+        let token = hub.register(
+            "thread-1",
+            Arc::new(Counted(Arc::clone(&asked))),
+            super::super::VERSION,
+        );
+        let call = |token: String| CallRequest {
+            session_id: "thread-1".to_owned(),
+            token,
+            tool: super::super::LIST_SESSIONS.to_owned(),
+            args: json!({}),
+            outside: false,
+        };
+
+        let invalid = super::call(hub.path(), &call("wrong-token".to_owned())).await;
+        assert!(!invalid.success, "{}", invalid.content);
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+
+        let valid = super::call(hub.path(), &call(token.clone())).await;
+        assert!(valid.success, "{}", valid.content);
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+
+        hub.unregister("thread-1");
+        let expired = super::call(hub.path(), &call(token)).await;
+        assert!(!expired.success, "{}", expired.content);
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+    }
+
+    /// Closing the caller's stream mid-call cancels the in-flight handler.
+    #[tokio::test]
+    async fn dropping_the_client_connection_cancels_the_inflight_call() {
+        use tokio::io::AsyncWriteExt;
+
+        struct DropSignal(Option<tokio::sync::oneshot::Sender<()>>);
+        impl Drop for DropSignal {
+            fn drop(&mut self) {
+                if let Some(tx) = self.0.take() {
+                    let _ = tx.send(());
+                }
+            }
+        }
+
+        struct HangingClient {
+            started: StdMutex<Option<tokio::sync::oneshot::Sender<()>>>,
+            cancelled: StdMutex<Option<tokio::sync::oneshot::Sender<()>>>,
+        }
+
+        impl PreviewClient for HangingClient {
+            fn request(&self, _params: Value) -> PreviewFuture {
+                if let Some(tx) = self.started.lock().unwrap().take() {
+                    let _ = tx.send(());
+                }
+                let signal = DropSignal(self.cancelled.lock().unwrap().take());
+                Box::pin(async move {
+                    let _guard = signal;
+                    std::future::pending().await
+                })
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let hub = Hub::bind_in(&dir.path().join("run")).await.unwrap();
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let (cancelled_tx, cancelled_rx) = tokio::sync::oneshot::channel();
+        let token = hub.register(
+            "thread-1",
+            Arc::new(HangingClient {
+                started: StdMutex::new(Some(started_tx)),
+                cancelled: StdMutex::new(Some(cancelled_tx)),
+            }),
+            super::super::VERSION,
+        );
+        let endpoint = hub.path().to_string_lossy();
+        let mut stream = crate::server::listen::connect(&endpoint).await.unwrap();
+        let mut line = serde_json::to_vec(&CallRequest {
+            session_id: "thread-1".to_owned(),
+            token,
+            tool: super::super::START_SESSION.to_owned(),
+            args: json!({ "prompt": "go", "chosen_by_user": true }),
+            outside: false,
+        })
+        .unwrap();
+        line.push(b'\n');
+        stream.write_all(&line).await.unwrap();
+
+        tokio::time::timeout(std::time::Duration::from_secs(5), started_rx)
+            .await
+            .expect("handler started")
+            .expect("started signal");
+        drop(stream);
+        tokio::time::timeout(std::time::Duration::from_secs(5), cancelled_rx)
+            .await
+            .expect("handler cancelled on disconnect")
+            .expect("cancelled signal");
+    }
+
+    /// `bind_in` publishes the local endpoint in `run/orchestrator.json`.
+    #[tokio::test]
+    async fn bind_in_publishes_the_endpoint_in_orchestrator_json() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = dir.path().join("run");
+        let hub = Hub::bind_in(&run).await.unwrap();
+        let raw = std::fs::read_to_string(run.join(super::PUBLISHED_FILE)).unwrap();
+        let published: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(published["pid"], json!(std::process::id()));
+        assert_eq!(published["socket"], json!(hub.path().to_string_lossy()));
+        #[cfg(windows)]
+        assert!(
+            hub.path()
+                .to_string_lossy()
+                .starts_with(r"\\.\pipe\rustcode-orchestrator-")
+        );
+    }
 }
 
 pub async fn set_secret_workspace(session_id: &str, workspace: PathBuf) {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     if let Ok(hub) = shared().await {
         hub.set_secret_workspace(session_id, workspace);
     }
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     let _ = (session_id, workspace);
 }

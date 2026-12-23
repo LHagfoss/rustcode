@@ -431,3 +431,52 @@ pub(crate) fn offline_config_options(
     }
     options
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::orchestration::cli_bridge::{CREDENTIAL_ENV, SOCKET_ENV, THREAD_ENV};
+    use crate::orchestration::tool_socket::Launch;
+
+    fn resolved(kind: HarnessKind) -> ResolvedHarness {
+        ResolvedHarness {
+            id: "codex".to_owned(),
+            name: "Codex".to_owned(),
+            kind,
+            command: vec!["codex".to_owned()],
+            env: Vec::new(),
+            enabled: true,
+            known: None,
+        }
+    }
+
+    #[test]
+    fn launch_env_exports_windows_pipe_bridge_for_cli_only_and_omits_when_disabled() {
+        let pipe = r"\\.\pipe\rustcode-orchestrator-win";
+        let launch = Launch::new(
+            r"C:\Users\dev\.rustcode\bin\rc.exe".into(),
+            "thread-win",
+            Path::new(pipe),
+            "win-secret",
+        )
+        .with_cli_only(true);
+        let (env, _) = launch_env(
+            &resolved(HarnessKind::Codex),
+            &StartOptions {
+                orchestrator: Some(launch),
+                ..StartOptions::default()
+            },
+        );
+        let get = |name: &str| {
+            env.iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.as_str())
+        };
+        assert_eq!(get(THREAD_ENV), Some("thread-win"));
+        assert_eq!(get(SOCKET_ENV), Some(pipe));
+        assert_eq!(get(CREDENTIAL_ENV), Some("win-secret"));
+
+        let (disabled_env, _) = launch_env(&resolved(HarnessKind::Codex), &StartOptions::default());
+        assert!(!disabled_env.iter().any(|(key, _)| key == SOCKET_ENV));
+    }
+}

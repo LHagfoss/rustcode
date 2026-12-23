@@ -20,7 +20,7 @@ pub(crate) mod attach;
 pub(crate) mod auto_update;
 pub(crate) mod engine_endpoint;
 pub(crate) mod listen;
-mod lock;
+pub(crate) mod lock;
 mod peer;
 pub(crate) mod supervise;
 

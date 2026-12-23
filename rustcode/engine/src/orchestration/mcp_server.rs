@@ -47,17 +47,14 @@ impl Forward for SocketForward {
         request: CallRequest,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = CallAnswer> + Send + '_>> {
         Box::pin(async move {
-            #[cfg(unix)]
+            #[cfg(any(unix, windows))]
             {
                 super::tool_socket::call(&self.socket, &request).await
             }
-            #[cfg(not(unix))]
+            #[cfg(not(any(unix, windows)))]
             {
                 let _ = request;
-                CallAnswer {
-                    success: false,
-                    content: "error: the orchestrator needs a unix socket".to_owned(),
-                }
+                CallAnswer::failure("error: the orchestrator transport is unsupported here")
             }
         })
     }
@@ -80,7 +77,7 @@ impl Forward for PublishedForward {
         request: CallRequest,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = CallAnswer> + Send + '_>> {
         Box::pin(async move {
-            #[cfg(unix)]
+            #[cfg(any(unix, windows))]
             {
                 let Some(socket) = super::tool_socket::published_socket() else {
                     return CallAnswer::failure(format!("error: {NOT_RUNNING}. Nothing was sent."));
@@ -92,10 +89,10 @@ impl Forward for PublishedForward {
                     }
                 }
             }
-            #[cfg(not(unix))]
+            #[cfg(not(any(unix, windows)))]
             {
                 let _ = request;
-                CallAnswer::failure("error: the orchestrator needs a unix socket")
+                CallAnswer::failure("error: the orchestrator transport is unsupported here")
             }
         })
     }
@@ -1390,7 +1387,7 @@ fn response_content(tool: &str, answer: &CallAnswer) -> Value {
     json!([{"type":"text","text":answer.content}])
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 mod tests {
     use super::super::tool_socket::Hub;
     use super::*;
@@ -1408,9 +1405,7 @@ mod tests {
 
     async fn hub() -> (tempfile::TempDir, Arc<Hub>) {
         let dir = tempfile::tempdir().unwrap();
-        let hub = Hub::bind(dir.path().join("run").join("orchestrator-test.sock"))
-            .await
-            .unwrap();
+        let hub = Hub::bind_in(&dir.path().join("run")).await.unwrap();
         (dir, hub)
     }
 
@@ -1742,9 +1737,14 @@ mod tests {
     async fn tools_list_and_call_round_trip_to_the_app() {
         let (_dir, hub) = hub().await;
         let token = hub.register("thread-1", Arc::new(EchoApp), super::super::VERSION);
-        let mode = std::fs::metadata(hub.path()).unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        assert_eq!(mode.permissions().mode() & 0o777, 0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(hub.path()).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        #[cfg(windows)]
+        assert!(hub.path().to_string_lossy().starts_with(r"\\.\pipe\"));
 
         let answers = exchange(
             Identity {

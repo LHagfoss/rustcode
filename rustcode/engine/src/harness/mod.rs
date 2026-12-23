@@ -188,8 +188,8 @@ impl Capabilities {
             smart_ui: false,
             rustcode_extensions: false,
             // Both kinds take a per-thread MCP server (ACP `mcpServers`,
-            // Codex `config.mcp_servers`); it needs a unix socket.
-            orchestration: cfg!(unix),
+            // Codex `config.mcp_servers`) over the local orchestrator endpoint.
+            orchestration: cfg!(any(unix, windows)),
             checkpoints: true,
             worktree: true,
         }
@@ -1483,7 +1483,7 @@ mod tests {
                     "interrupt_restart": true, "queue": true},
                 "images": true, "models": "dynamic", "effort": true,
                 "permission_modes": [], "subagents": false, "slash_commands": false,
-                "smart_ui": false, "rustcode_extensions": false, "orchestration": cfg!(unix),
+                "smart_ui": false, "rustcode_extensions": false, "orchestration": cfg!(any(unix, windows)),
                 "checkpoints": true, "worktree": true
             })
         );

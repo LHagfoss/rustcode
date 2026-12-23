@@ -6,13 +6,18 @@ Part of [docs/orchestrator.md](../orchestrator.md).
 
 Apps that are not threads of RustCode (Claude Desktop, Cursor, Codex) use the tools through their own scoped token: see `docs/mcp-outside-agents.md`.
 
-Built (`rustcode/engine/src/orchestration/{hub,mcp_server}.rs`). When the
+Built (`rustcode/engine/src/orchestration/{tool_socket,mcp_server}.rs`). When the
 client advertises orchestration `>= 2`, an external harness thread gets the
 same tools through an MCP server the engine injects into the harness:
 
 ```
-RUSTCODE_ORCHESTRATOR_TOKEN=<t> rc mcp-orchestrator --session <thread id> --socket <path>
+RUSTCODE_ORCHESTRATOR_TOKEN=<t> rc mcp-orchestrator --session <thread id> --socket <endpoint>
 ```
+
+On macOS and Linux `<endpoint>` is a `0600` Unix domain socket under
+`<config>/run/orchestrator-<pid>.sock`. On Windows it is a local-only,
+owner-restricted named pipe (`\\.\pipe\rustcode-orchestrator-<random>`). Both
+carry the same per-thread token and JSON-line protocol.
 
 The per-thread token travels in the server's environment (ACP `env`, Codex
 `env`), never in its arguments, so other local users cannot read it from the
