@@ -699,32 +699,9 @@ mod listen {
             #[cfg(unix)]
             prune_stale(run_dir);
             let endpoint = crate::server::listen::orchestrator_endpoint(run_dir);
-            let listener = crate::server::listen::Listener::bind(&endpoint)?;
+            let mut listener = crate::server::listen::Listener::bind(&endpoint)?;
             let path = PathBuf::from(endpoint);
             publish(run_dir, &path);
-            Ok(Self::start_listener(path, listener))
-        }
-
-        /// Bind the endpoint at `path` and serve it until the process exits.
-        pub async fn bind(path: PathBuf) -> std::io::Result<Arc<Self>> {
-            #[cfg(unix)]
-            if let Some(dir) = path.parent() {
-                crate::server::lock::ensure_private_dir(dir)?;
-                prune_stale(dir);
-            }
-            let endpoint = path.to_string_lossy();
-            let listener = crate::server::listen::Listener::bind(&endpoint)?;
-            #[cfg(unix)]
-            if let Some(dir) = path.parent() {
-                publish(dir, &path);
-            }
-            Ok(Self::start_listener(path, listener))
-        }
-
-        fn start_listener(
-            path: PathBuf,
-            mut listener: crate::server::listen::Listener,
-        ) -> Arc<Self> {
             let hub = Arc::new(Self {
                 path,
                 sessions: StdMutex::new(HashMap::new()),
@@ -744,7 +721,7 @@ mod listen {
                     }
                 }
             });
-            hub
+            Ok(hub)
         }
 
         async fn serve(self: Arc<Self>, stream: crate::server::listen::Stream) {
