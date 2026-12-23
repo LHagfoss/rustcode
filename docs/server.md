@@ -421,6 +421,12 @@ first, so the service's new one does not find it and exit. It ends running
 turns, so with turns running it asks, or refuses without a terminal unless
 `--yes` is given.
 
+Restarting only the desktop client reconnects to the existing background
+server. After swapping a same-version local build onto disk (or when an engine
+change must take effect immediately without waiting for a version mismatch),
+run `rc server restart` (or `rc server restart --when-idle`) so new and
+resumed threads run on the updated server.
+
 `restart --when-idle` waits instead. It polls the running turn count every two
 seconds and restarts once it has read zero twice in a row (a queued prompt can
 start right after a turn ends). While it waits `status` reports

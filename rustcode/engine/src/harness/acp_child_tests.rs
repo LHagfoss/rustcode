@@ -503,7 +503,9 @@ async fn adapter_named(
     (adapter, seen)
 }
 
-fn requests(seen: &mut mpsc::UnboundedReceiver<(String, Value)>) -> Vec<(String, Value)> {
+pub(super) fn requests(
+    seen: &mut mpsc::UnboundedReceiver<(String, Value)>,
+) -> Vec<(String, Value)> {
     let mut all = Vec::new();
     while let Ok(entry) = seen.try_recv() {
         all.push(entry);

@@ -1943,6 +1943,10 @@ async fn relay(
 pub(crate) mod tests;
 
 #[cfg(test)]
+#[path = "acp_child_orchestration_tests.rs"]
+mod orchestration_tests;
+
+#[cfg(test)]
 mod antigravity_compaction_tests {
     use super::*;
 

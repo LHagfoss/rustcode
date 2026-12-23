@@ -533,7 +533,7 @@ pub fn name_of_caller(caller: &str) -> Option<String> {
 /// Make sure this engine's hub is listening, so `rc mcp-connect` can
 /// find it. Nothing on a platform without the hub's socket.
 pub async fn ensure_hub() {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     if let Err(error) = super::tool_socket::shared().await {
         crate::dbg_log!("outside agents: {error}");
     }

@@ -81,6 +81,28 @@ pub struct Bridge {
 }
 
 impl Bridge {
+    /// Build a bridge directly for an explicit endpoint and thread identity.
+    pub fn for_endpoint(
+        session_id: String,
+        socket: PathBuf,
+        token: String,
+        version: u8,
+        smart_ui: bool,
+        ask_user: bool,
+    ) -> Self {
+        Self {
+            identity: Identity {
+                session_id,
+                token,
+                outside: false,
+            },
+            forward: SocketForward { socket },
+            version: version.min(super::VERSION),
+            smart_ui,
+            ask_user,
+        }
+    }
+
     /// The bridge for the thread whose shell this process runs in, read from
     /// [`shell_env`]'s variables. [`NOT_IN_THREAD`] when they are missing.
     pub fn from_env() -> Result<Self, String> {
@@ -92,20 +114,15 @@ impl Bridge {
         };
         let version = read(ORCHESTRATION_VERSION_ENV)
             .and_then(|value| value.parse::<u8>().ok())
-            .map_or(super::VERSION, |version| version.min(super::VERSION));
-        Ok(Self {
-            identity: Identity {
-                session_id,
-                token,
-                outside: false,
-            },
-            forward: SocketForward {
-                socket: PathBuf::from(socket),
-            },
+            .unwrap_or(super::VERSION);
+        Ok(Self::for_endpoint(
+            session_id,
+            PathBuf::from(socket),
+            token,
             version,
-            smart_ui: read(SMART_UI_ENV).is_some_and(|on| on == "1"),
-            ask_user: read(ASK_USER_ENV).is_some_and(|on| on == "1"),
-        })
+            read(SMART_UI_ENV).is_some_and(|on| on == "1"),
+            read(ASK_USER_ENV).is_some_and(|on| on == "1"),
+        ))
     }
 
     /// The thread this bridge calls for.
@@ -178,5 +195,91 @@ mod tests {
                 .collect();
         assert!(names.iter().any(|name| name == "request_secret"));
         assert!(names.iter().any(|name| name == "worktree_status"));
+    }
+
+    #[test]
+    fn windows_named_pipe_launch_populates_cli_shell_env() {
+        let pipe = r"\\.\pipe\rustcode-orchestrator-win";
+        let launch = Launch::new(
+            r"C:\Users\dev\.rustcode\bin\rc.exe".into(),
+            "thread-win",
+            std::path::Path::new(pipe),
+            "win-secret",
+        )
+        .with_cli_only(true);
+        let env = shell_env(&launch);
+        let get = |name: &str| {
+            env.iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.as_str())
+        };
+        assert_eq!(get(THREAD_ENV), Some("thread-win"));
+        assert_eq!(get(SOCKET_ENV), Some(pipe));
+        assert_eq!(get(CREDENTIAL_ENV), Some("win-secret"));
+    }
+
+    #[cfg(any(unix, windows))]
+    #[tokio::test]
+    async fn bridge_discovers_calls_and_refuses_invalid_or_expired_credentials() {
+        use crate::orchestration::tool_socket::Hub;
+        use crate::preview::{PreviewClient, PreviewFuture};
+        use serde_json::json;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct EchoCounted(Arc<AtomicUsize>);
+
+        impl PreviewClient for EchoCounted {
+            fn request(&self, params: Value) -> PreviewFuture {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async move { Ok(json!({ "seen": params })) })
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let hub = Hub::bind_in(&dir.path().join("run")).await.unwrap();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let token = hub.register(
+            "thread-cli",
+            Arc::new(EchoCounted(Arc::clone(&calls))),
+            super::super::VERSION,
+        );
+
+        let bridge = Bridge::for_endpoint(
+            "thread-cli".to_owned(),
+            hub.path().to_path_buf(),
+            token.clone(),
+            super::super::VERSION,
+            false,
+            false,
+        );
+        assert!(
+            bridge
+                .tools()
+                .iter()
+                .any(|tool| tool["name"] == "list_threads")
+        );
+
+        let ok = bridge.call("list_threads", json!({})).await;
+        assert!(ok.success, "{}", ok.content);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        let invalid = Bridge::for_endpoint(
+            "thread-cli".to_owned(),
+            hub.path().to_path_buf(),
+            "bad-token".to_owned(),
+            super::super::VERSION,
+            false,
+            false,
+        )
+        .call("list_threads", json!({}))
+        .await;
+        assert!(!invalid.success, "{}", invalid.content);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        hub.unregister("thread-cli");
+        let expired = bridge.call("list_threads", json!({})).await;
+        assert!(!expired.success, "{}", expired.content);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 }

@@ -1945,3 +1945,7 @@ mod tests;
 #[cfg(test)]
 #[path = "codex_question_tests.rs"]
 mod question_tests;
+
+#[cfg(test)]
+#[path = "codex_orchestration_tests.rs"]
+mod orchestration_tests;
