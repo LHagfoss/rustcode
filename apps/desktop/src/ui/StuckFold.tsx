@@ -159,5 +159,5 @@ export function useStuckFold({
     </div>
   ) : null;
 
-  return { updateStuck, stuckHeader };
+  return { updateStuck, stuckHeader, stuck: stack.items };
 }

@@ -124,6 +124,7 @@ import { StartedThreadsRow } from "./StartedThreadsRow";
 import { ThreadTargetMark, targetSummary, useThreadTargets } from "./ThreadToolTarget";
 import { ToolImages } from "./ToolImages";
 import { ToolPreview } from "./ToolPreview";
+import { outputExcerpt } from "./transcriptFind";
 
 const WorkflowCard = lazy(() => import("./WorkflowRuns").then((m) => ({ default: m.WorkflowCard })));
 
@@ -750,10 +751,12 @@ export function ActivityDetail({ item }: { item: LiveActivity }) {
 }
 
 export const ToolRow = memo(function ToolRow({
+  query,
   item,
   cwd,
   threadId,
 }: {
+  query?: string;
   item: Item<"tool">;
   cwd: string;
   /** The thread the call is in: where an MCP App reaches its server. */
@@ -787,6 +790,10 @@ export const ToolRow = memo(function ToolRow({
   const formatted = formatToolRow(item, kind, cwd);
   const row =
     targets.length && !formatted.summary ? { ...formatted, summary: targetSummary(targets) } : formatted;
+  const excerpt = useMemo(
+    () => (query && item.output ? outputExcerpt(item.output, query) : undefined),
+    [item.output, query],
+  );
   const starting = orchestrationTool(item.title) === "start_session";
   const startedId = starting ? sessionIdOf(item.output) : undefined;
   const answeredFanOut = orchestrationTool(item.title) === "fan_out" ? fanOutIdOf(item.output) : undefined;
@@ -928,7 +935,9 @@ export const ToolRow = memo(function ToolRow({
           <WorkflowCard threadId={threadId} runId={startedRun} />
         </Suspense>
       )}
-      {detailed && !open && <ToolPreview item={item} kind={kind} onOpen={() => setOpen(true)} />}
+      {(excerpt || (detailed && !open)) && (
+        <ToolPreview excerpt={excerpt} item={item} kind={kind} onOpen={() => setOpen(!open)} />
+      )}
       {item.images && <ToolImages images={item.images} threadId={threadId ?? ""} />}
       <Fold open={open}>
         <div className="mt-1.5 mb-1.5 ml-8">

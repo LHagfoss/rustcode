@@ -9,12 +9,18 @@ export function ToolPreview({
   item,
   kind,
   onOpen,
+  excerpt,
 }: {
   item: Extract<TranscriptItem, { kind: "tool" }>;
   kind: string;
   onOpen: () => void;
+  excerpt?: string;
 }) {
-  const preview = useMemo(() => toolPreview(item, kind), [item, kind]);
+  const preview = useMemo(
+    () =>
+      excerpt ? { lines: [excerpt], more: 0, failed: item.status === "failed" } : toolPreview(item, kind),
+    [item, kind, excerpt],
+  );
   if (!preview) return null;
   return (
     <div className={stepDetail}>
