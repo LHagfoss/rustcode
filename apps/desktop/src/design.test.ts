@@ -369,19 +369,20 @@ describe("design system", () => {
     // WebKit, whose prefixed `backdrop-filter` ignores custom properties (WebKit bug 289800), and
     // the `-webkit-` twin is the one it paints with.
     const FILTER = "saturate(1.15) blur(9px)";
-    const HEADER_FILTER = "saturate(1.15) blur(9px)";
+    const HEADER_FILTER = "saturate(1.15) blur(5px)";
     const filters = [...css.matchAll(/^\s*(?:-webkit-)?backdrop-filter:\s*([^;]+);/gm)].map((match) =>
       match[1]?.trim(),
     );
     expect(new Set(filters)).toEqual(new Set([FILTER, HEADER_FILTER, "none"]));
-    expect(css).toContain("--rc-composer-alpha: max(52%, calc(var(--rc-glass-alpha) * 0.78));");
+    const winPlatform = block(css.indexOf(':root[data-platform="windows"] {'));
+    expect(winPlatform).toContain("--rc-separator: var(--rc-fill);");
+    expect(css).toContain("--rc-composer-alpha: max(52%, var(--rc-glass-alpha) * 0.78);");
     expect(css).toContain(
-      "--rc-glass-alpha-strong: max(84%, calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26));",
+      "--rc-glass-alpha-strong: max(84%, var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26);",
     );
     expect(css).toContain(
-      "--rc-glass-pane: color-mix(in srgb, var(--rc-bg) max(52%, calc(var(--rc-window-tint) * 0.62)), transparent);",
+      "--rc-glass-pane: color-mix(in srgb, var(--rc-bg) max(52%, var(--rc-window-tint) * 0.62), transparent);",
     );
-    expect(css).toContain("--rc-separator: color-mix(in srgb, var(--rc-text) 8%, transparent);");
     // The composer keeps the sidebar's hue and takes the shared alpha and filter in every theme.
     expect(css).not.toContain("--rc-composer-filter");
     for (const alpha of ["--rc-glass-bg", "--rc-glass-bg-strong", "--rc-glass-faint-bg"])

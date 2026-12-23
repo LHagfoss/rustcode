@@ -243,7 +243,7 @@
      per cent of the text colour, so it is a soft step lighter than any surface in the dark theme
      and a soft step darker in the light one, whatever opaque `border` a theme brings (a theme's
      `border` was a solid colour that read as a dark, hard line on a raised popover). */
-  --rc-separator: color-mix(in srgb, var(--rc-text) 8%, transparent);
+  --rc-separator: color-mix(in srgb, var(--rc-text) 5%, transparent);
   --rc-fill-subtle: color-mix(in srgb, var(--rc-text) 4.5%, transparent);
   --rc-fill: color-mix(in srgb, var(--rc-text) 8%, transparent);
   --rc-fill-strong: color-mix(in srgb, var(--rc-text) 13%, transparent);
@@ -1399,17 +1399,18 @@
   --rc-window-transparency: 0%;
   --rc-window-tint: 100%;
   --rc-glass-alpha: 72%;
-  --rc-composer-alpha: max(52%, calc(var(--rc-glass-alpha) * 0.78));
+  --rc-composer-alpha: max(52%, var(--rc-glass-alpha) * 0.78);
   /* The composer's hue: the sidebar's, lifted by a touch of white so the box reads a step lighter
      than the surface it floats on, in every theme. Its glass and solid fills both take it. */
   --rc-composer-hue: color-mix(in srgb, #ffffff 6%, var(--rc-sidebar));
   /* The two steps a denser or a thinner surface takes are read off the same alpha: a step up for
      popovers, menus and floating pills, and a third of it for a new thread's cards. */
-  --rc-glass-alpha-strong: max(84%, calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26));
+  --rc-glass-alpha-strong: max(84%, var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26);
   --rc-glass-alpha-faint: calc(var(--rc-glass-alpha) / 3);
   --rc-glass-bg: color-mix(in srgb, var(--rc-surface-2) var(--rc-glass-alpha), transparent);
   --rc-glass-bg-strong: color-mix(in srgb, var(--rc-surface-2) var(--rc-glass-alpha-strong), transparent);
   --rc-glass-faint-bg: color-mix(in srgb, var(--rc-surface-2) var(--rc-glass-alpha-faint), transparent);
+  --rc-glass-pane: color-mix(in srgb, var(--rc-bg) max(52%, var(--rc-window-tint) * 0.62), transparent);
   --rc-scrim-bg: color-mix(in srgb, var(--rc-bg) 52%, transparent);
   --rc-lightbox-scrim-bg: color-mix(in oklab, #000000 72%, transparent);
 }
@@ -1430,8 +1431,8 @@
   backdrop-filter: saturate(1.15) blur(9px);
 }
 @utility header-glass-filter {
-  -webkit-backdrop-filter: saturate(1.15) blur(9px);
-  backdrop-filter: saturate(1.15) blur(9px);
+  -webkit-backdrop-filter: saturate(1.15) blur(5px);
+  backdrop-filter: saturate(1.15) blur(5px);
 }
 
 .rc-glass {
@@ -1827,9 +1828,6 @@
  * transcript fades above the composer. The glass is the same filter as
  * every floating surface, tinted with the pane's own background.
  */
-:root {
-  --rc-glass-pane: color-mix(in srgb, var(--rc-bg) max(52%, calc(var(--rc-window-tint) * 0.62)), transparent);
-}
 .rc-header-glass::before {
   content: "";
   position: absolute;
@@ -1954,6 +1952,7 @@
 }
 :root[data-platform="windows"] {
   --rc-pane-corner: max(4px, calc(8px - var(--rc-pane-inset)));
+  --rc-separator: var(--rc-fill);
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-rounded: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
