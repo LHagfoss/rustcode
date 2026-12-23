@@ -36,6 +36,19 @@ test("opening a live step shows its detail inside that step only", () => {
   expect(second?.match(/second thought/g)).toHaveLength(1);
 });
 
+test("progress remains readable prose after a tool starts", () => {
+  const html = renderToStaticMarkup(
+    createElement(ActivityList, {
+      steps: [{ kind: "assistant", id: "note", text: "Checking the list" }],
+      open: new Set<string>(),
+      onToggle: () => {},
+      Detail: ActivityDetail,
+    }),
+  );
+  expect(html).toContain("Checking the list");
+  expect(html).not.toContain("<button");
+});
+
 test("the live timer rounds elapsed time like the thread total", () => {
   const header = renderToStaticMarkup(createElement(WorkingRow, { startedAt: 1000, now: 375800 }));
   expect(header).toContain("6m 15s");

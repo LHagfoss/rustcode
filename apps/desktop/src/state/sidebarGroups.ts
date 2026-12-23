@@ -11,7 +11,6 @@ import { LOCAL_HOST } from "./threadKeys";
 export interface ProjectGroup {
   /** The folder name shared across machines. */
   key: string;
-  runKey?: string;
   label: string;
   items: SessionSummary[];
   /** The folder the group's threads run in on this computer: what **New thread** under it starts on. */

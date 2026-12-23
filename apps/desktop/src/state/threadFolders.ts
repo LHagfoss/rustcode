@@ -10,7 +10,6 @@ export type Folder = {
   defaultCwd?: string;
   repositoryName?: string;
   looseIds?: string[];
-  looseBefore?: number;
   ids: string[];
 };
 const storage = "rustcode.sidebar.threadFolders";
@@ -73,35 +72,6 @@ export function changeFolder(action: string, name: string, ids: string[] = [], p
   saveFolders(next);
 }
 
-function inlineFolders(
-  groups: ProjectGroup[],
-  threads: SessionSummary[],
-  folders: Folder[],
-  manual: boolean,
-) {
-  const loose = groups.pop()!;
-  const rank = new Map(threads.map((t, i) => [t.id, i]));
-  const first = (g: ProjectGroup) => (g.items.length ? rank.get(g.items[0]!.id)! : -1);
-  if (!manual) groups.sort((a, b) => first(a) - first(b));
-  const positions = new Map(folders.map((f) => [f.key, f.looseBefore ?? 0]));
-  const rows: ProjectGroup[] = [];
-  let start = 0;
-  function appendLoose(end: number) {
-    if (end > start) rows.push({ ...loose, runKey: `loose-${start}`, items: loose.items.slice(start, end) });
-    start = end;
-  }
-  for (const group of groups) {
-    let end = start;
-    if (manual) end = Math.max(start, Math.min(loose.items.length, positions.get(group.key) ?? 0));
-    else while (end < loose.items.length && rank.get(loose.items[end]!.id)! < first(group)) end++;
-    appendLoose(end);
-    rows.push(group);
-  }
-  appendLoose(loose.items.length);
-  if (!loose.items.length) rows.push(loose);
-  return rows;
-}
-
 export function matchingFolder(folders: Folder[], path: string) {
   if (!path) return;
   const name = projectName(path).toLowerCase();
@@ -149,7 +119,7 @@ export function groupSections(
     manual,
   );
   return {
-    active: inlineFolders(activeRows, threads, folders, manual),
+    active: activeRows,
     pinned: pinnedRows,
     threads,
     pinnedItems,
@@ -171,19 +141,12 @@ export function dropInGroup(folders: Folder[], key: string, id: string, visible:
 
 export function moveGroup(folders: Folder[], visible: readonly string[], key: string, index: number) {
   const byKey = new Map(folders.map((f) => [f.key, f]));
-  const ordered = visible.filter((id) => id !== key);
-  ordered.splice(index, 0, key);
-  const keys = visible.filter((id) => byKey.has(id));
-  const position = ordered.slice(0, index).filter((id) => byKey.has(id)).length;
-  if (keys.length !== visible.length) {
-    let looseBefore = 0;
-    for (const id of ordered) {
-      const folder = byKey.get(id);
-      if (folder) byKey.set(id, { ...folder, looseBefore });
-      else looseBefore++;
-    }
-  }
-  return reorder([...byKey.keys()], keys, key, position).map((k) => byKey.get(k)!);
+  return reorder(
+    [...byKey.keys()],
+    visible.filter((id) => byKey.has(id)),
+    key,
+    index,
+  ).map((k) => byKey.get(k)!);
 }
 
 export const awaitingTitle = new Map<string, string>();

@@ -292,6 +292,51 @@ describe("a machine's threads", () => {
     }
   });
 
+  test("a reconnect confirms a missing running parent before replacing the sidebar list", async () => {
+    const conn = machineConnection(LINUX);
+    if (!conn) throw new Error("Missing machine connection");
+    const parent = { sessionId: "mock-linux-1", cwd: LINUX_CWD, _meta: { rustcode: { status: "running" } } };
+    const child = (sessionId: string) => ({
+      sessionId,
+      cwd: LINUX_CWD,
+      _meta: { rustcode: { parent: { sessionId: parent.sessionId } } },
+    });
+    const first = child("mock-linux-2");
+    const second = child("mock-linux-3");
+    const replies = [[parent, first, second], [first], [parent, first], [], []];
+    const request = conn.request.bind(conn);
+    const spy = spyOn(conn, "request").mockImplementation(<T>(...args: Parameters<typeof request>) =>
+      args[0] === "session/list"
+        ? Promise.resolve({ sessions: replies.shift() ?? [] } as T)
+        : request<T>(...args),
+    );
+    const refresh = () =>
+      new Promise<void>((resolve) => {
+        const off = useMachines.subscribe((state, prev) => {
+          if (state.sessions[LINUX] === prev.sessions[LINUX]) return;
+          off();
+          resolve();
+        });
+        refreshMachineThreads(LINUX);
+      });
+    try {
+      await refresh();
+      watchMachineConnection(LINUX, null);
+      watchMachineConnection(LINUX, conn);
+      await refresh();
+      const remote = useApp.getState().sessions.filter((row) => row.host === LINUX);
+      expect(remote.map((row) => row.id)).toEqual([LINUX_THREAD, threadKey(LINUX, first.sessionId)]);
+      expect(remote[1]?.parent?.id).toBe(LINUX_THREAD);
+      expect(replies).toHaveLength(2);
+      await refresh();
+      expect(useApp.getState().sessions.some((row) => row.host === LINUX)).toBe(false);
+      expect(replies).toHaveLength(0);
+    } finally {
+      spy.mockRestore();
+      await refresh();
+    }
+  });
+
   test("a thread another client starts on a machine is listed here at once", async () => {
     const conn = machineConnection(LINUX);
     expect(conn).not.toBeNull();

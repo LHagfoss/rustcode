@@ -316,6 +316,7 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
     if (value) root.style.setProperty(cssName(role), value);
     else root.style.removeProperty(cssName(role));
   }
+  root.dataset.themeName = theme.name;
   root.dataset.radius = theme.radius;
   appliedThemes.set(root, theme);
   // Not kept in a private window: the next start paints the default first.

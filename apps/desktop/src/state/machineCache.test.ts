@@ -13,6 +13,7 @@ import {
   forgetMachineCache,
   forgetTranscript,
   LIST_KEY_PREFIX,
+  listedMirrorRows,
   loadThreadList,
   loadTranscript,
   MAX_CACHED_THREADS,
@@ -103,6 +104,10 @@ describe("the thread list kept for a machine", () => {
     const back = loadThreadList(STUDIO);
     expect(back).toHaveLength(MAX_CACHED_THREADS);
     expect(back[0]?.id).toBe(`t${MAX_CACHED_THREADS + 29}`);
+    const diskRows = [row("t0", 0), row("deleted", 1)];
+    expect(listedMirrorRows(STUDIO, diskRows).map((r) => r.id)).toEqual(["t0"]);
+    saveThreadList(STUDIO, []);
+    expect(listedMirrorRows(STUDIO, diskRows)).toEqual([]);
     saveThreadList(STUDIO, [row("only", 1)]);
     expect(loadThreadList(STUDIO).map((r) => r.id)).toEqual(["only"]);
   });

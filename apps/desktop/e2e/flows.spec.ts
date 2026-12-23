@@ -75,7 +75,11 @@ test("declines one of two pending approvals", async ({ page }) => {
 
 test("settles a thread from the sidebar", async ({ page }) => {
   const aside = sidebar(page);
-  await expect(aside.getByRole("button", { name: "Settled 9" })).toBeVisible();
+  const shelf = aside.getByRole("button", { name: "Settled", exact: true });
+  await shelf.click();
+  const settled = aside.getByRole("region", { name: "Settled" }).locator("[data-row-id]");
+  await expect(settled).toHaveCount(9);
+  await shelf.click();
   const row = aside.locator("[data-glide-row]").filter({ hasText: "Bump the bun lockfile" });
   await expect(async () => {
     await row.hover();
@@ -83,7 +87,9 @@ test("settles a thread from the sidebar", async ({ page }) => {
   }).toPass();
 
   await expect(aside.getByText("Bump the bun lockfile")).toHaveCount(0);
-  await expect(aside.getByRole("button", { name: "Settled 10" })).toBeVisible();
+  await shelf.click();
+  await expect(settled).toHaveCount(10);
+  await expect(settled.filter({ hasText: "Bump the bun lockfile" })).toBeVisible();
 });
 
 test("keeps the dock button on compact Thread info when the header toggle is hidden", async ({ page }) => {

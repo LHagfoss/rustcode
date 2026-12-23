@@ -49,22 +49,22 @@ test("a folder targets one project including worktrees, never an arbitrary membe
   expect(folderIconProject(main.cwd, [])).toEqual({ path: main.cwd });
 });
 
-test("saved icons reopen for this project alone and reset to initials", () => {
+test("saved icons reopen for this project alone and reset to initials", async () => {
   const storage = testStorage();
   try {
     const project = { path: "/code/site" };
     const key = iconKey(project);
     const image = { image: "data:image/png;base64,abc" };
-    expect(saveProjectIcon(key, image)).toBe(true);
-    openIconEditor({ ...project, host: "remote" });
+    expect(await saveProjectIcon(key, image)).toBe(true);
+    await openIconEditor({ ...project, host: "remote" });
     expect(useIconEditor.getState().edit?.icon).toBeNull();
-    openIconEditor(project);
+    await openIconEditor(project);
     expect(useIconEditor.getState().edit?.icon).toEqual(image);
-    expect(saveProjectIcon(key, { symbol: "Code", color: "Blue" })).toBe(true);
-    openIconEditor(project);
+    expect(await saveProjectIcon(key, { symbol: "Code", color: "Blue" })).toBe(true);
+    await openIconEditor(project);
     expect(useIconEditor.getState().edit?.icon).toEqual({ symbol: "Code", color: "Blue" });
-    expect(saveProjectIcon(key, null)).toBe(true);
-    openIconEditor(project);
+    expect(await saveProjectIcon(key, null)).toBe(true);
+    await openIconEditor(project);
     expect(useIconEditor.getState().edit?.icon).toBeNull();
   } finally {
     useIconEditor.setState({ edit: null });

@@ -427,17 +427,16 @@ export function inferToolKind(item: { toolKind?: string; title: string }): strin
 
 type GroupRow = {
   key: string;
-  item: ToolItem | NoticeItem | Extract<TranscriptItem, { kind: "thought" }>;
+  item: ToolItem | NoticeItem;
   inFold?: string;
 };
 
-/** A finished tool call or thought that can fold into its neighbours; a subagent keeps its own row. */
+/** A finished tool call that can fold into its neighbours; a subagent keeps its own row. */
 function groupable(row: FoldRow, live = false): row is GroupRow {
   if (!("item" in row)) return false;
   const item = row.item;
   if (item.kind === "notice")
     return item.tone === "info" && !item.progress && / · allowed by (Full access|Auto-edit)$/.test(item.text);
-  if (item.kind === "thought") return item.done;
   return (
     item.kind === "tool" &&
     item.title !== "spawn_agent" &&
@@ -525,7 +524,7 @@ export function compactLiveSteps<
 /** The tool kinds a row stands for. */
 function kindsOf(item: GroupRow["item"]): string[] {
   if (item.kind === "notice") return [];
-  return [item.kind === "thought" ? "think" : inferToolKind(item)];
+  return [inferToolKind(item)];
 }
 
 const VERBS: [kinds: string[], one: string, many: (n: number) => string][] = [
@@ -614,13 +613,11 @@ export function groupTools(rows: FoldRow[], open: ReadonlySet<string>, live = fa
     const notices = run.flatMap(({ item }) => (item.kind === "notice" ? [item] : []));
     const mixed = notices.some((item) => item.text !== notices[0]?.text);
     const accessRun = mixed || (notices.length > 0 && calls > 0);
-    // Thoughts alone, or one call with its thoughts, read fine where they are.
-    if (!accessRun && (run.length < GROUP_MIN || calls === 0 || (calls === 1 && run.length < 3))) {
+    if (!accessRun && (run.length < GROUP_MIN || calls === 0)) {
       out.push(...run);
     } else {
       const key = `tools-${run[0]!.key}`;
-      const kinds = run.flatMap((r) => kindsOf(r.item));
-      const toolKinds = kinds.filter((k) => k !== "think");
+      const toolKinds = run.flatMap((r) => kindsOf(r.item));
       const group: ToolGroup = {
         key,
         open: open.has(key),

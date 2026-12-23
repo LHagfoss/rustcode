@@ -208,10 +208,10 @@ Part of [docs/desktop.md](../desktop.md).
   those fixes, with no network, on a server error, a timeout, a conflict or a
   rate limit). A bad request with room left offers neither, since it fails
   the same way again.
-- **Questions and approvals** appear in the transcript. A blocking question
-  keeps the composer draft hidden until answered. An asynchronous question
-  remains available while new work appears below it. Press *Needs you* to
-  jump to an offscreen request, then *Latest* to return to the live turn.
+- **Questions and approvals.** The active thread’s question stays above
+  the composer. A blocking question hides the draft until answered. An
+  asynchronous question leaves the composer available. Approvals remain
+  in the transcript. Press *Needs you* to jump to an offscreen approval.
   The first approval shows the action, its risk, *Deny* and *Allow once*.
   Press the command to inspect its folder, paths and diff. Later requests
   can be inspected before they become actionable. *More* offers available

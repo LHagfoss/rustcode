@@ -36,7 +36,7 @@ export function ShelfHeader({
 }: {
   icon: ComponentType<{ size?: number }>;
   label: string;
-  count: number;
+  count?: number;
   hidden?: HiddenCounts;
   open: boolean;
   onToggle: () => void;
@@ -59,7 +59,7 @@ export function ShelfHeader({
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {!open && <HiddenStatusPills counts={hidden} />}
-      {(open || activeTotal < count) && (
+      {count !== undefined && (open || activeTotal < count) && (
         <span className="shrink-0 rounded-full bg-fill px-1.5 text-center text-caption text-fg-muted tabular">
           {count}
         </span>

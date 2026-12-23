@@ -80,8 +80,13 @@ export default function ProjectIconEditor() {
   const { icon, project, name } = edit;
   const glyph = icon && "symbol" in icon ? icon : null;
   const close = () => useIconEditor.setState({ edit: null });
-  function save(value: ProjectIcon | null) {
-    if (edit && saveProjectIcon(edit.key, value)) close();
+  async function save(value: ProjectIcon | null) {
+    if (!edit || loading) return;
+    setLoading(true);
+    const saved = await saveProjectIcon(edit.key, value);
+    setLoading(false);
+    if (useIconEditor.getState().edit !== edit) return;
+    if (saved) close();
     else setError("Could not save this icon. Check available desktop storage.");
   }
   return (

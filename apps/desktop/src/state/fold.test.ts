@@ -418,14 +418,14 @@ describe("the running turn", () => {
     expect(keys(foldTurns(long, true, new Set()))).toEqual(["u", "t", "a1", "a2", "a3", "r", "b1", "b2"]);
   });
 
-  test("its finished calls (and the thoughts among them) read as one line per run", () => {
+  test("its finished calls group without swallowing the thought before them", () => {
     const rows = groupTools(foldTurns(long, true, new Set()), new Set());
-    expect(rows.map((r) => r.key)).toEqual(["u", "tools-t", "r", "tools-b1"]);
-    const first = rows[1]!;
-    expect("group" in first && first.group).toMatchObject({ count: 4, failed: 1 });
+    expect(rows.map((r) => r.key)).toEqual(["u", "t", "tools-a1", "r", "tools-b1"]);
+    const first = rows[2]!;
+    expect("group" in first && first.group).toMatchObject({ count: 3, failed: 1 });
   });
 
-  test("thoughts inside a tool group are not counted as other actions", () => {
+  test("thoughts separate runs of tool calls", () => {
     const run = [
       user("u"),
       thought("t1"),
@@ -436,8 +436,7 @@ describe("the running turn", () => {
       { ...tool("r2"), toolKind: "read" },
     ] as TranscriptItem[];
     const rows = groupTools(foldTurns(run, true, new Set()), new Set());
-    const group = rows[1]!;
-    expect("group" in group && group.group.label).toBe("Read 2 files and ran 1 command");
+    expect(keys(rows)).toEqual(["u", "t1", "r1", "t2", "e1", "t3", "r2"]);
   });
 });
 

@@ -240,7 +240,11 @@ export function withMirroredRows(
   mirrored: readonly SessionSummary[],
 ): SessionSummary[] {
   const known = new Set(current.map((row) => row.id));
-  const extra = mirrored.filter((row) => !known.has(row.id));
+  const extra = mirrored.filter(({ id }) => {
+    if (known.has(id)) return false;
+    known.add(id);
+    return true;
+  });
   return extra.length ? [...current, ...extra] : [...current];
 }
 
