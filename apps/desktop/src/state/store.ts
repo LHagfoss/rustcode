@@ -240,6 +240,7 @@ import { endTurn, foldingBatch, type ThreadState } from "./thread";
 import { LOCAL_HOST } from "./threadKeys";
 import { resetThreadListGuards } from "./threadListGuards";
 import { autoRepaired, loading, opening, openThread, resetFocusList, selectThread } from "./threadOpen";
+import { resetThreadStatusForTests } from "./threadStatus";
 import { dismissToast, toast, updateToast } from "./toastActions";
 import { isPrimaryWindow, isWindowRoleKnown, primaryRoleChanges, whenPrimaryWindow } from "./windowRole";
 import { subscribeWorkflows } from "./workflows";
@@ -958,6 +959,7 @@ export function resetForTests() {
   resetWaits();
   resetLinkBook();
   resetThreadListGuards();
+  resetThreadStatusForTests();
   flushingOutbox.clear();
   useOutbox.setState({ byHost: {} });
   forgetAutoCompact();
