@@ -50,7 +50,7 @@ export function ShelfHeader({
       data-drag-part
       data-glide-row
       className={cx(
-        "relative flex h-8 w-full items-center gap-2 px-2 text-left font-medium text-callout text-fg-muted hover:text-fg",
+        "relative flex h-8 w-full items-center gap-2 px-2 text-left font-medium text-callout text-fg-muted hover:text-fg active:bg-fill-strong",
         SIDEBAR_ROW_RADIUS,
       )}
     >
@@ -66,7 +66,7 @@ export function ShelfHeader({
       )}
       <ChevronDown
         size={12}
-        className={cx("shrink-0 transition-transform duration-150", !open && "-rotate-90")}
+        className={cx("shrink-0 transition-transform duration-200 ease-snappy", !open && "-rotate-90")}
       />
     </button>
   );
@@ -81,7 +81,7 @@ export function ShelfMore({ left, onMore }: { left: number; onMore: () => void }
       onClick={onMore}
       data-glide-row
       className={cx(
-        "relative flex h-8 w-full items-center gap-2 px-2 text-left font-medium text-callout text-fg-muted hover:text-fg",
+        "relative flex h-8 w-full items-center gap-2 px-2 text-left font-medium text-callout text-fg-muted hover:text-fg active:bg-fill-strong",
         SIDEBAR_ROW_RADIUS,
       )}
     >

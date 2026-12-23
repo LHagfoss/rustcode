@@ -126,7 +126,7 @@ export function AttachmentStrip({
       <button
         type="button"
         aria-label={`Open ${a.name}`}
-        onClick={() => openLightbox(pictures, index)}
+        onClick={(e) => openLightbox(pictures, index, e.currentTarget)}
         className="relative block aspect-square w-full overflow-hidden rounded-lg bg-code-bg ring-1 ring-inset ring-border after:pointer-events-none after:absolute after:inset-0 after:rounded-lg hover:after:bg-bg/30 focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-inset focus-visible:after:ring-accent"
       >
         <img src={pictures[index]?.src} alt={a.name} title={a.name} className="size-full object-cover" />

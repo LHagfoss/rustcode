@@ -1,10 +1,21 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { SessionSummary } from "../acp/types";
 import type { ThreadStatus } from "../acp/v2";
 import { isImeEvent } from "../lib/ime";
 import { listCommandFor } from "../lib/keys";
 import { onFileDrop } from "../lib/native";
+import { PANEL_SETTLE_MS, sidebarMotionFlags } from "../lib/panelMotion";
 import { appPlatform, primaryModifier } from "../lib/platform";
+import { motionAllowed } from "../lib/sendFlight";
 import { readStorage, writeStorage } from "../lib/storage";
 import { useClock } from "../lib/useNow";
 import type { StackAgent } from "../state/agentStack";
@@ -386,6 +397,26 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   }, []);
   const [width, setWidth] = sidebarWidth;
   const [resizing, setResizing] = useState(false);
+  const [settledHidden, setSettledHidden] = useState(hidden);
+  const [animatingSidebar, setAnimatingSidebar] = useState(false);
+  const prevHidden = useRef(hidden);
+  useLayoutEffect(() => {
+    if (prevHidden.current === hidden) return;
+    prevHidden.current = hidden;
+    if (!motionAllowed()) {
+      setSettledHidden(hidden);
+      setAnimatingSidebar(false);
+      return;
+    }
+    if (!hidden) setSettledHidden(false);
+    setAnimatingSidebar(true);
+    const settle = setTimeout(() => {
+      setSettledHidden(hidden);
+      setAnimatingSidebar(false);
+    }, PANEL_SETTLE_MS);
+    return () => clearTimeout(settle);
+  }, [hidden]);
+  const sidebarMotion = sidebarMotionFlags(hidden, settledHidden, animatingSidebar, resizing);
   // Hiding or showing the sidebar glides its slot's width (`.rc-sidebar-slot`), like the right
   // panel docking: the card beside it narrows with it, so the centred chat moves half as far and
   // never re-centres in one frame (docs/design.md › Motion). A drag commits its width unanimated.
@@ -1186,12 +1217,18 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       ref={slot}
       aria-label="Threads"
       data-focus-area="threads"
-      // Not clipped: while it slides out of a slot already 0 wide, the column beside it covers it.
+      data-sidebar-hidden={hidden ? "" : undefined}
+      onTransitionEnd={(e) => {
+        if (e.target !== e.currentTarget || e.propertyName !== "width") return;
+        setSettledHidden(hidden);
+        setAnimatingSidebar(false);
+      }}
       className={cx(
         "relative flex shrink-0 flex-col",
-        !hidden && "z-1",
+        !sidebarMotion.edgePeek && "z-1",
         !resizing && "rc-sidebar-slot",
-        hidden && "rc-edge-peek rc-edge-peek-left",
+        sidebarMotion.clipSlot && "items-end overflow-clip",
+        sidebarMotion.edgePeek && "rc-edge-peek rc-edge-peek-left",
       )}
       style={{
         width: hidden ? 0 : width,
@@ -1203,13 +1240,18 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
         }),
       }}
     >
-      {hidden && <span aria-hidden className="rc-edge-peek-handle" />}
+      {sidebarMotion.edgePeek && <span aria-hidden className="rc-edge-peek-handle" />}
       <div
         ref={panelRef}
         {...{ [FOLDER_DROP_ATTR]: "" }}
         className={cx(
-          "@container relative flex h-full flex-col transition-[translate] duration-200 ease-snappy",
-          hidden ? "rc-edge-peek-surface" : "translate-x-0",
+          "@container relative flex h-full flex-col",
+          sidebarMotion.edgePeek
+            ? "rc-edge-peek-surface"
+            : cx(
+                "translate-x-0 transition-opacity duration-200 ease-snappy",
+                sidebarMotion.surfaceHidden ? "pointer-events-none opacity-0" : "opacity-100",
+              ),
         )}
         style={{ width, minWidth: width }}
       >

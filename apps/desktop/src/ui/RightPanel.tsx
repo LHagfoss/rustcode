@@ -29,8 +29,10 @@ import {
 import { createPortal } from "react-dom";
 import { relationshipOf } from "../acp/types";
 import { isImeEvent } from "../lib/ime";
+import { PANEL_SETTLE_MS, rightPanelTabShift } from "../lib/panelMotion";
 import { appPlatform } from "../lib/platform";
 import { observeSize } from "../lib/resize";
+import { motionAllowed } from "../lib/sendFlight";
 import { readStorage, writeStorage } from "../lib/storage";
 import { setBrowserPreviewWide, useBrowserPreview } from "../state/browserPreview";
 import { floatDetails, isDockedPanel, setPanel, showPanel, useApp } from "../state/store";
@@ -202,8 +204,19 @@ export const RightPanel = memo(function RightPanel() {
   const kind = open ? panel : shown;
 
   useEffect(() => {
-    if (open && panel) setShown(panel);
-  }, [open, panel]);
+    if (open && panel) {
+      setShown(panel);
+      return;
+    }
+    if (!open && shown !== null) {
+      if (!motionAllowed()) {
+        setShown(null);
+        return;
+      }
+      const settle = setTimeout(() => setShown(null), PANEL_SETTLE_MS);
+      return () => clearTimeout(settle);
+    }
+  }, [open, panel, shown]);
 
   useEffect(() => setSlot(document.getElementById(PANEL_SLOT_ID)), []);
 
@@ -383,7 +396,7 @@ export const RightPanel = memo(function RightPanel() {
 
   const tabIndex = tabs.findIndex((t) => t.kind === kind);
   const previousTab = useRef(tabIndex);
-  const tabShift = tabIndex === previousTab.current ? 0 : tabIndex > previousTab.current ? 12 : -12;
+  const tabShift = rightPanelTabShift(previousTab.current, tabIndex);
   useEffect(() => {
     previousTab.current = tabIndex;
   }, [tabIndex]);
@@ -499,8 +512,8 @@ export const RightPanel = memo(function RightPanel() {
         }}
         className={cx(
           CARD_SURFACE,
-          "relative flex shrink-0 flex-col self-stretch overflow-hidden outline-none transition-opacity duration-200",
-          open ? "opacity-100" : "opacity-0",
+          "relative flex shrink-0 flex-col self-stretch overflow-hidden outline-none transition-[opacity,translate] duration-200 ease-snappy",
+          open ? "translate-x-0 opacity-100" : "translate-x-4 opacity-0",
         )}
         style={{
           width: "var(--rc-panel-width)",

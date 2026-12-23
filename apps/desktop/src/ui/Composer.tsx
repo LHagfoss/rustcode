@@ -548,6 +548,8 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     if (thread) update("");
     void triageIssueWithAgent(thread?.id);
   };
+  const [actionPulse, setActionPulse] = useState(0);
+  const pulseAction = () => setActionPulse((n) => n + 1);
   const send = (steer: boolean) => {
     if (!queuedEdit && !extras.command && draft.trim().toLowerCase() === "/report") {
       openIssueReport();
@@ -582,6 +584,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     fadeClearedField(fieldBox.current);
     // The live background answers with a wave from the composer (lib/backdrop/events.ts).
     fieldBeat("send", fieldBox.current);
+    pulseAction();
     const sending = steer ? steerOrSubmit(text, sentExtras) : submit(text, sentExtras);
     void sending.then((sent) => {
       // A thread that could not start keeps the message for another try.
@@ -867,6 +870,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
         e.preventDefault();
         if (escapeStop(stopArmedAt, Date.now()) === "stop") {
           disarmStop();
+          pulseAction();
           void cancel(thread?.id);
         } else {
           armStop();
@@ -1272,9 +1276,11 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
                   stopping={stopping}
                   stopBlocked={starting ? null : cancelReason}
                   confirmingStop={stopArmedAt !== null}
+                  feedbackNonce={actionPulse}
                   onSend={() => send(false)}
                   onStop={() => {
                     disarmStop();
+                    pulseAction();
                     void cancel(thread?.id);
                   }}
                 />

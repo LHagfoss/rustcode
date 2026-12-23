@@ -139,7 +139,7 @@ export function sendFromView(id: string, text: string) {
   if (isRunning(thread)) {
     updateThread(id, (t) => ({
       ...t,
-      queue: [...t.queue, { id: newQueuedPromptId(), text, fromView: true }],
+      queue: [...t.queue, { id: newQueuedPromptId(), text, fromView: true, queuedAt: Date.now() }],
     }));
     toast("Queued: the view's message goes when this turn ends");
     return;

@@ -1,6 +1,8 @@
+import { snappyEasing } from "../lib/chatMotion";
 import { isImeEvent } from "../lib/ime";
 import { DISMISS_OVERLAYS } from "../lib/overlays";
 import { zoomGestureModifier } from "../lib/platform";
+import { motionAllowed } from "../lib/sendFlight";
 
 // A picture opened from the composer or the transcript: over a dimmed, blurred
 // backdrop, fit to the window. Esc or a click outside closes it, ←→ and the
@@ -22,15 +24,88 @@ export interface LightboxImage {
   alt: string;
 }
 
-let state: { images: LightboxImage[]; index: number } | null = null;
+export interface LightboxRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface LightboxFlip {
+  dx: number;
+  dy: number;
+  scale: number;
+}
+
+export const LIGHTBOX_OPEN_MS = 200;
+export const LIGHTBOX_CLOSE_MS = 200;
+export const LIGHTBOX_FALLBACK_MS = 140;
+
+/** Parses a computed CSS opacity value without coercing `0` to the fallback. */
+export function parseOpacity(raw: string | null | undefined, fallback = 1): number {
+  if (!raw) return fallback;
+  const parsed = Number.parseFloat(raw);
+  return Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : fallback;
+}
+
+/** Whether a non-empty rect intersects the given bounds. */
+export function isRectVisible(rect: LightboxRect, bounds: LightboxRect): boolean {
+  if (rect.width <= 0 || rect.height <= 0 || bounds.width <= 0 || bounds.height <= 0) return false;
+  return (
+    rect.left + rect.width > bounds.left &&
+    rect.left < bounds.left + bounds.width &&
+    rect.top + rect.height > bounds.top &&
+    rect.top < bounds.top + bounds.height
+  );
+}
+
+/** Computes the wrapper transform that maps a centred viewer image onto its thumbnail rect. */
+export function computeLightboxFlip(target: LightboxRect, origin: LightboxRect): LightboxFlip | null {
+  if (target.width <= 0 || target.height <= 0 || origin.width <= 0 || origin.height <= 0) return null;
+  const dx = origin.left + origin.width / 2 - (target.left + target.width / 2);
+  const dy = origin.top + origin.height / 2 - (target.top + target.height / 2);
+  const scale = Math.max(
+    0.05,
+    Math.min(1, Math.min(origin.width / target.width, origin.height / target.height)),
+  );
+  return { dx, dy, scale };
+}
+
+interface LightboxState {
+  images: LightboxImage[];
+  index: number;
+  initialIndex: number;
+  origin: Element | null;
+  root: ParentNode | null;
+  closing: boolean;
+  session: number;
+}
+
+let state: LightboxState | null = null;
+let sessionCounter = 0;
 const listeners = new Set<() => void>();
 const emit = () => {
   for (const l of listeners) l();
 };
 
-export function openLightbox(images: LightboxImage[], index = 0) {
+export function openLightbox(
+  images: LightboxImage[],
+  index = 0,
+  origin: Element | null = null,
+  root: ParentNode | null = null,
+) {
   if (!images.length) return;
-  state = { images, index: Math.max(0, Math.min(index, images.length - 1)) };
+  const clamped = Math.max(0, Math.min(index, images.length - 1));
+  sessionCounter += 1;
+  state = {
+    images,
+    index: clamped,
+    initialIndex: clamped,
+    origin,
+    root,
+    closing: false,
+    session: sessionCounter,
+  };
   emit();
 }
 
@@ -76,28 +151,101 @@ export function collectPictures(
 export function openChatLightbox(from: Element, images: LightboxImage[], index = 0) {
   const own = from.closest(`[${PICTURES_ATTR}]`);
   const chat = from.closest('[role="log"]');
-  if (!own || !chat) return openLightbox(images, index);
+  if (!own || !chat) return openLightbox(images, index, from);
   const all = collectPictures(chat, own);
-  if (all.start < 0 || all.images.length <= images.length) return openLightbox(images, index);
-  openLightbox(all.images, all.start + index);
+  if (all.start < 0 || all.images.length <= images.length) return openLightbox(images, index, from, chat);
+  openLightbox(all.images, all.start + index, from, chat);
 }
 
 function goTo(index: number) {
-  if (!state || index === state.index) return;
+  if (!state || state.closing || index === state.index) return;
   state = { ...state, index };
   emit();
 }
 
 function close() {
-  state = null;
+  if (!state || state.closing) return;
+  state = { ...state, closing: true };
   emit();
 }
 
+function finishClose(session: number, dialogEl: HTMLElement | null) {
+  if (!state || state.session !== session) return;
+  const origin = state.origin;
+  state = null;
+  emit();
+  if (origin instanceof HTMLElement && origin.isConnected) {
+    const active = document.activeElement;
+    if (!active || active === document.body || dialogEl?.contains(active)) {
+      origin.focus({ preventScroll: true });
+    }
+  }
+}
+
 function step(by: number) {
-  if (!state) return;
+  if (!state || state.closing) return;
   const n = state.images.length;
   state = { ...state, index: (state.index + by + n) % n };
   emit();
+}
+
+function imageMatches(el: Element | null, target: LightboxImage): boolean {
+  if (!el?.isConnected) return false;
+  const attr = el.getAttribute("src");
+  if (attr === target.src) return true;
+  const prop = (el as Partial<HTMLImageElement>).src;
+  return typeof prop === "string" && prop === target.src;
+}
+
+/** Resolves the connected thumbnail element matching the active image, or null when virtualized/mismatched. */
+export function resolveOriginElement(current: {
+  images: LightboxImage[];
+  index: number;
+  initialIndex: number;
+  origin: Element | null;
+  root: ParentNode | null;
+}): Element | null {
+  const target = current.images[current.index];
+  if (!target) return null;
+  if (current.index === current.initialIndex && current.origin?.isConnected) {
+    const candidate = current.origin.tagName === "IMG" ? current.origin : current.origin.querySelector("img");
+    if (imageMatches(candidate, target)) return candidate;
+  }
+  const root = current.root;
+  if (!root || ("isConnected" in root && !root.isConnected)) return null;
+  const containers = Array.from(root.querySelectorAll(`[${PICTURES_ATTR}]`));
+  const matchingElements: Element[] = [];
+  let totalMounted = 0;
+  let indexedCandidate: Element | null = null;
+  for (const el of containers) {
+    const pics = readPictures(el);
+    const imgs = Array.from(el.querySelectorAll("img"));
+    for (let localIndex = 0; localIndex < pics.length; localIndex += 1) {
+      const pic = pics[localIndex];
+      const candidate = imgs[localIndex] ?? (el.tagName === "IMG" && localIndex === 0 ? el : null);
+      if (pic?.src === target.src && imageMatches(candidate, target) && candidate) {
+        matchingElements.push(candidate);
+        if (totalMounted + localIndex === current.index) indexedCandidate = candidate;
+      }
+    }
+    totalMounted += pics.length;
+  }
+  if (totalMounted === current.images.length) return indexedCandidate;
+  const occurrences = current.images.filter((image) => image.src === target.src).length;
+  if (occurrences === 1 && matchingElements.length === 1) return matchingElements[0] ?? null;
+  return null;
+}
+
+function visibleOriginRect(current: LightboxState): LightboxRect | null {
+  const el = resolveOriginElement(current);
+  if (!el) return null;
+  const rect = el.getBoundingClientRect();
+  const bounds: LightboxRect = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+  if (!isRectVisible(rect, bounds)) return null;
+  if (current.root instanceof Element && current.root.isConnected) {
+    if (!isRectVisible(rect, current.root.getBoundingClientRect())) return null;
+  }
+  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 }
 
 const subscribe = (l: () => void) => {
@@ -166,12 +314,19 @@ const CLICK_SLOP_PX = 4;
 
 export function Lightbox() {
   const current = useSyncExternalStore(subscribe, () => state);
-  const open = current !== null;
+  const open = current !== null && !current.closing;
+  const closing = current?.closing ?? false;
+  const session = current?.session;
   // The view the picture is actually at: gestures write it and repaint in a
   // frame, so a wheel or a drag never waits for a render.
   const view = useRef<View>(FITTED);
   // Only what the toolbar and the cursor need, so React renders stay rare.
   const [zoomLevel, setZoomLevel] = useState(MIN_ZOOM);
+  const dialog = useRef<HTMLDivElement>(null);
+  const scrim = useRef<HTMLDivElement>(null);
+  const chrome = useRef<HTMLDivElement>(null);
+  const motionWrap = useRef<HTMLDivElement>(null);
+  const activeAnims = useRef<Animation[]>([]);
   const stage = useRef<HTMLDivElement>(null);
   const picture = useRef<HTMLImageElement>(null);
   const frame = useRef(0);
@@ -273,6 +428,113 @@ export function Lightbox() {
   );
   const fit = useCallback(() => commit(FITTED, { eased: true }), [commit]);
 
+  const cancelMotion = useCallback(() => {
+    for (const anim of activeAnims.current) anim.cancel();
+    activeAnims.current = [];
+  }, []);
+
+  const restingImageRect = useCallback((): LightboxRect | null => {
+    const content = stageContentRect();
+    const el = picture.current;
+    if (!content || !el || el.offsetWidth <= 0 || el.offsetHeight <= 0) return null;
+    return {
+      left: content.left + (content.width - el.offsetWidth) / 2,
+      top: content.top + (content.height - el.offsetHeight) / 2,
+      width: el.offsetWidth,
+      height: el.offsetHeight,
+    };
+  }, [stageContentRect]);
+
+  useLayoutEffect(() => {
+    if (!session || closing) return;
+    const snap = state;
+    const wrap = motionWrap.current;
+    const scrimEl = scrim.current;
+    const chromeEl = chrome.current;
+    if (!snap || !wrap || typeof wrap.animate !== "function") return;
+    cancelMotion();
+    const ease = snappyEasing(wrap);
+    const allowed = motionAllowed();
+    const originRect = allowed ? visibleOriginRect(snap) : null;
+    const targetRect = originRect ? restingImageRect() : null;
+    const flip = originRect && targetRect ? computeLightboxFlip(targetRect, originRect) : null;
+    const duration = flip ? LIGHTBOX_OPEN_MS : LIGHTBOX_FALLBACK_MS;
+    const fromTransform = flip ? `translate(${flip.dx}px, ${flip.dy}px) scale(${flip.scale})` : "none";
+    const anims: Animation[] = [
+      wrap.animate(
+        [
+          { transform: fromTransform, opacity: flip ? 0.72 : 0 },
+          { transform: "none", opacity: 1 },
+        ],
+        { duration, easing: ease },
+      ),
+    ];
+    if (scrimEl && typeof scrimEl.animate === "function") {
+      anims.push(scrimEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing: ease }));
+    }
+    if (chromeEl && typeof chromeEl.animate === "function") {
+      anims.push(
+        chromeEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: LIGHTBOX_FALLBACK_MS, easing: ease }),
+      );
+    }
+    activeAnims.current = anims;
+  }, [session, closing, cancelMotion, restingImageRect]);
+
+  useLayoutEffect(() => {
+    if (!session || !closing) return;
+    const snap = state;
+    const wrap = motionWrap.current;
+    const scrimEl = scrim.current;
+    const chromeEl = chrome.current;
+    if (!snap || !wrap || typeof wrap.animate !== "function") {
+      finishClose(session, dialog.current);
+      return;
+    }
+    const wrapStyle = getComputedStyle(wrap);
+    const startTransform = wrapStyle.transform === "none" ? "none" : wrapStyle.transform;
+    const startOpacity = parseOpacity(wrapStyle.opacity, 1);
+    const startScrimOpacity = scrimEl ? parseOpacity(getComputedStyle(scrimEl).opacity, 1) : 1;
+    const startChromeOpacity = chromeEl ? parseOpacity(getComputedStyle(chromeEl).opacity, 1) : 1;
+    cancelMotion();
+    if (view.current.zoom > MIN_ZOOM) fit();
+    const ease = snappyEasing(wrap);
+    const allowed = motionAllowed();
+    const originRect = allowed ? visibleOriginRect(snap) : null;
+    const targetRect = originRect ? restingImageRect() : null;
+    const flip = originRect && targetRect ? computeLightboxFlip(targetRect, originRect) : null;
+    const duration = !allowed ? 100 : flip ? LIGHTBOX_CLOSE_MS : LIGHTBOX_FALLBACK_MS;
+    const toTransform =
+      !allowed || !flip ? "none" : `translate(${flip.dx}px, ${flip.dy}px) scale(${flip.scale})`;
+    const mainAnim = wrap.animate(
+      [
+        { transform: startTransform, opacity: startOpacity },
+        { transform: toTransform, opacity: 0 },
+      ],
+      { duration, easing: ease, fill: "forwards" },
+    );
+    const anims: Animation[] = [mainAnim];
+    if (scrimEl && typeof scrimEl.animate === "function") {
+      anims.push(
+        scrimEl.animate([{ opacity: startScrimOpacity }, { opacity: 0 }], {
+          duration,
+          easing: ease,
+          fill: "forwards",
+        }),
+      );
+    }
+    if (chromeEl && typeof chromeEl.animate === "function") {
+      anims.push(
+        chromeEl.animate([{ opacity: startChromeOpacity }, { opacity: 0 }], {
+          duration: Math.min(120, duration),
+          easing: ease,
+          fill: "forwards",
+        }),
+      );
+    }
+    activeAnims.current = anims;
+    mainAnim.onfinish = () => finishClose(session, dialog.current);
+  }, [session, closing, cancelMotion, fit, restingImageRect]);
+
   // A new picture starts fitted.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `index` is the trigger
   useEffect(() => {
@@ -298,10 +560,18 @@ export function Lightbox() {
     el.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
   }, []);
 
+  const mounted = current !== null;
   useEffect(() => {
-    if (!open) return;
+    if (!mounted) return;
     const onKey = (e: KeyboardEvent) => {
       if (isImeEvent(e)) return;
+      if (state?.closing) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        return;
+      }
       if (e.key === "Escape") close();
       else if (e.key === "ArrowLeft") step(-1);
       else if (e.key === "ArrowRight") step(1);
@@ -318,7 +588,7 @@ export function Lightbox() {
       window.removeEventListener("keydown", onKey, true);
       document.removeEventListener(DISMISS_OVERLAYS, close);
     };
-  }, [open, zoomBy, fit]);
+  }, [mounted, zoomBy, fit]);
 
   // Not a React listener: wheel must be non-passive to keep the page from zooming.
   // Registered once per opening, not on every render.
@@ -374,134 +644,148 @@ export function Lightbox() {
   const nav = cx(round, "top-1/2 -translate-y-1/2");
   return (
     <div
+      ref={dialog}
       role="dialog"
-      aria-modal="true"
+      aria-modal={!closing}
       aria-label={image.alt || "Picture"}
-      className="rc-overlay rc-lightbox-scrim fixed inset-0 z-[60]"
-      data-state="open"
+      className={cx("fixed inset-0 z-[60]", closing && "pointer-events-none")}
+      data-state={closing ? "closed" : "open"}
     >
+      <div ref={scrim} aria-hidden className="rc-lightbox-scrim absolute inset-0" />
       <div
         ref={stage}
         className={cx(
           "absolute inset-0 flex items-center justify-center overflow-hidden p-12",
           many && "pb-32",
         )}
-        onMouseDown={(e) => e.target === e.currentTarget && close()}
+        onMouseDown={(e) => !closing && e.target === e.currentTarget && close()}
       >
-        <img
-          ref={attachPicture}
-          src={image.src}
-          alt={image.alt}
-          draggable={false}
-          decoding="async"
-          onPointerDown={(e) => {
-            pressTravel.current = 0;
-            if (view.current.zoom <= MIN_ZOOM || e.button !== 0) return;
-            e.currentTarget.setPointerCapture(e.pointerId);
-            dragging.current = { x: e.clientX, y: e.clientY };
-          }}
-          onPointerMove={(e) => {
-            const d = dragging.current;
-            if (!d) return;
-            const v = view.current;
-            pressTravel.current += Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y);
-            commit({ zoom: v.zoom, x: v.x + e.clientX - d.x, y: v.y + e.clientY - d.y }, { live: true });
-            d.x = e.clientX;
-            d.y = e.clientY;
-          }}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
-          onLostPointerCapture={endDrag}
-          onClick={(e) => {
-            if (pressTravel.current > CLICK_SLOP_PX) return;
-            const { cx: ccx, cy: ccy } = centre();
-            const v = view.current;
-            commit(v.zoom > MIN_ZOOM ? FITTED : zoomAt(v, 2, e.clientX - ccx, e.clientY - ccy), {
-              eased: true,
-            });
-          }}
-          className={cx(
-            "max-h-full max-w-full rounded-lg object-contain will-change-transform",
-            zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in",
-          )}
-        />
+        <div
+          ref={motionWrap}
+          className="pointer-events-none flex size-full items-center justify-center will-change-transform"
+        >
+          <img
+            ref={attachPicture}
+            src={image.src}
+            alt={image.alt}
+            draggable={false}
+            decoding="async"
+            onPointerDown={(e) => {
+              pressTravel.current = 0;
+              if (closing || view.current.zoom <= MIN_ZOOM || e.button !== 0) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              dragging.current = { x: e.clientX, y: e.clientY };
+            }}
+            onPointerMove={(e) => {
+              const d = dragging.current;
+              if (!d) return;
+              const v = view.current;
+              pressTravel.current += Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y);
+              commit({ zoom: v.zoom, x: v.x + e.clientX - d.x, y: v.y + e.clientY - d.y }, { live: true });
+              d.x = e.clientX;
+              d.y = e.clientY;
+            }}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onLostPointerCapture={endDrag}
+            onClick={(e) => {
+              if (closing || pressTravel.current > CLICK_SLOP_PX) return;
+              const { cx: ccx, cy: ccy } = centre();
+              const v = view.current;
+              commit(v.zoom > MIN_ZOOM ? FITTED : zoomAt(v, 2, e.clientX - ccx, e.clientY - ccy), {
+                eased: true,
+              });
+            }}
+            className={cx(
+              "pointer-events-auto max-h-full max-w-full rounded-lg object-contain will-change-transform",
+              zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in",
+            )}
+          />
+        </div>
       </div>
-      <button type="button" aria-label="Close" onClick={close} className={cx(round, "top-6 right-6")}>
-        <X size={16} />
-      </button>
-      <div className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full bg-surface-2 p-1 text-callout text-fg-muted shadow-1">
+      <div ref={chrome} className="pointer-events-none absolute inset-0">
         <button
           type="button"
-          aria-label="Zoom out"
-          disabled={!zoomed}
-          onClick={() => zoomBy(1 / 1.5)}
-          className="flex size-7 items-center justify-center rounded-full hover:bg-fill disabled:opacity-40"
+          aria-label="Close"
+          onClick={close}
+          className={cx(round, "pointer-events-auto top-6 right-6")}
         >
-          <Minus size={14} />
+          <X size={16} />
         </button>
-        <Pill quiet aria-label="Fit to window" className="min-w-[52px] tabular" onClick={fit}>
-          {Math.round(zoomLevel * 100)}%
-        </Pill>
-        <button
-          type="button"
-          aria-label="Zoom in"
-          disabled={zoomLevel >= MAX_ZOOM}
-          onClick={() => zoomBy(1.5)}
-          className="flex size-7 items-center justify-center rounded-full hover:bg-fill disabled:opacity-40"
-        >
-          <Plus size={14} />
-        </button>
+        <div className="pointer-events-auto absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full bg-surface-2 p-1 text-callout text-fg-muted shadow-1">
+          <button
+            type="button"
+            aria-label="Zoom out"
+            disabled={!zoomed}
+            onClick={() => zoomBy(1 / 1.5)}
+            className="flex size-7 items-center justify-center rounded-full hover:bg-fill disabled:opacity-40"
+          >
+            <Minus size={14} />
+          </button>
+          <Pill quiet aria-label="Fit to window" className="min-w-[52px] tabular" onClick={fit}>
+            {Math.round(zoomLevel * 100)}%
+          </Pill>
+          <button
+            type="button"
+            aria-label="Zoom in"
+            disabled={zoomLevel >= MAX_ZOOM}
+            onClick={() => zoomBy(1.5)}
+            className="flex size-7 items-center justify-center rounded-full hover:bg-fill disabled:opacity-40"
+          >
+            <Plus size={14} />
+          </button>
+          {many && (
+            <span className="border-border border-l px-2 tabular">
+              {current.index + 1} / {current.images.length}
+            </span>
+          )}
+        </div>
         {many && (
-          <span className="border-border border-l px-2 tabular">
-            {current.index + 1} / {current.images.length}
-          </span>
+          <>
+            <div
+              ref={strip}
+              role="tablist"
+              aria-label="Pictures"
+              className="pointer-events-auto absolute bottom-[68px] left-1/2 flex max-w-[min(720px,80%)] -translate-x-1/2 gap-1.5 overflow-x-auto rounded-xl bg-surface-2 p-1.5 shadow-1 [scrollbar-width:none]"
+            >
+              {current.images.map((picture, i) => (
+                <button
+                  key={`${i}:${picture.src.slice(0, 64)}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={i === current.index}
+                  aria-label={picture.alt || `Picture ${i + 1}`}
+                  onClick={() => goTo(i)}
+                  className={cx(
+                    "size-11 shrink-0 overflow-hidden rounded-md outline-offset-1 transition-opacity",
+                    i === current.index
+                      ? "opacity-100 outline-2 outline-accent"
+                      : "opacity-55 hover:opacity-100",
+                  )}
+                >
+                  <img src={picture.src} alt="" draggable={false} className="size-full object-cover" />
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              aria-label="Previous picture"
+              onClick={() => step(-1)}
+              className={cx(nav, "pointer-events-auto left-5")}
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <button
+              type="button"
+              aria-label="Next picture"
+              onClick={() => step(1)}
+              className={cx(nav, "pointer-events-auto right-5")}
+            >
+              <ChevronRight size={18} />
+            </button>
+          </>
         )}
       </div>
-      {many && (
-        <>
-          <div
-            ref={strip}
-            role="tablist"
-            aria-label="Pictures"
-            className="absolute bottom-[68px] left-1/2 flex max-w-[min(720px,80%)] -translate-x-1/2 gap-1.5 overflow-x-auto rounded-xl bg-surface-2 p-1.5 shadow-1 [scrollbar-width:none]"
-          >
-            {current.images.map((picture, i) => (
-              <button
-                key={`${i}:${picture.src.slice(0, 64)}`}
-                type="button"
-                role="tab"
-                aria-selected={i === current.index}
-                aria-label={picture.alt || `Picture ${i + 1}`}
-                onClick={() => goTo(i)}
-                className={cx(
-                  "size-11 shrink-0 overflow-hidden rounded-md outline-offset-1 transition-opacity",
-                  i === current.index
-                    ? "opacity-100 outline-2 outline-accent"
-                    : "opacity-55 hover:opacity-100",
-                )}
-              >
-                <img src={picture.src} alt="" draggable={false} className="size-full object-cover" />
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            aria-label="Previous picture"
-            onClick={() => step(-1)}
-            className={cx(nav, "left-5")}
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <button
-            type="button"
-            aria-label="Next picture"
-            onClick={() => step(1)}
-            className={cx(nav, "right-5")}
-          >
-            <ChevronRight size={18} />
-          </button>
-        </>
-      )}
     </div>
   );
 }
