@@ -147,9 +147,10 @@ test("groups selected threads, inserts at the drop position and moves the group 
   const rows = group.locator("[data-row-id]");
   await expect(rows).toHaveCount(2);
   await third.hover();
+  const insertBefore = (await rows.nth(1).boundingBox())!;
   await page.mouse.down();
   await first.hover({ force: true });
-  await rows.nth(1).hover({ force: true, position: { x: 50, y: 5 } });
+  await page.mouse.move(insertBefore.x + 50, insertBefore.y + 5);
   const preview = page.locator("[data-drop-preview]");
   await expect(preview).toBeVisible();
   await page.mouse.up();

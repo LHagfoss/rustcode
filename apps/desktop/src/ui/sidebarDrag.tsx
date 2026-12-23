@@ -103,7 +103,6 @@ export function useThreadDrag({
   const ghostRef = useRef<HTMLDivElement>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const press = useRef<Press | null>(null);
-  const swallowTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const opts = useRef({ list, homeOf, drop, rowAttribute, handleSelector, dropInto });
   opts.current = { list, homeOf, drop, rowAttribute, handleSelector, dropInto };
 
@@ -116,14 +115,11 @@ export function useThreadDrag({
   if (!controllerRef.current) {
     /** One click only: the one a drag would leave behind, never the next press. */
     const unswallow = () => {
-      if (swallowTimer.current !== undefined) {
-        clearTimeout(swallowTimer.current);
-        swallowTimer.current = undefined;
-      }
       document.removeEventListener("click", swallow, true);
       document.removeEventListener("pointerdown", unswallow, true);
     };
-    const swallow = (e: Event) => {
+    const swallow = (e: MouseEvent) => {
+      if (!e.detail) return;
       e.stopPropagation();
       e.preventDefault();
       unswallow();
@@ -132,7 +128,6 @@ export function useThreadDrag({
       unswallow();
       document.addEventListener("click", swallow, true);
       document.addEventListener("pointerdown", unswallow, true);
-      swallowTimer.current = setTimeout(unswallow, 0);
     };
 
     const clearProjection = (p: Press, animate: boolean) => {
@@ -335,13 +330,7 @@ export function useThreadDrag({
       window.getSelection()?.removeAllRanges();
     };
 
-    /**
-     * Puts the row back the way it was drawn, whatever else the press did. `landed` is a drop: it
-     * leaves one click behind that must not open the row. A cancelled press (Escape, a capture the
-     * window took back) leaves none, and a press that never moved is the click itself — in both the
-     * swallow goes, so it cannot eat the next press.
-     */
-    const release = (p: Press, landed: boolean) => {
+    const release = (p: Press, suppressClick: boolean) => {
       press.current = null;
       p.observer?.disconnect();
       document.removeEventListener("scroll", onScroll, true);
@@ -365,7 +354,7 @@ export function useThreadDrag({
       style.transition = "";
       document.body.style.userSelect = "";
       setDraggedId(null);
-      if (landed) armSwallow();
+      if (suppressClick) armSwallow();
       else unswallow();
     };
 
@@ -407,7 +396,8 @@ export function useThreadDrag({
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") abort();
+      const p = press.current;
+      if (p && e.key === "Escape") release(p, swallowsClick(p.drag));
     };
 
     /** A press on a row: a drag if the pointer moves, a click if it does not. */

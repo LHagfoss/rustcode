@@ -28,8 +28,13 @@ test("carries the open group past a neighbor by its leading edge", async ({ page
     await expect(handle).toHaveAttribute("aria-expanded", "true");
     expect((await row.boundingBox())!.y).toBeGreaterThan(box.y + box.height * 2);
     await expect(page.locator("[data-drop-preview]")).toBeVisible();
-    if (cancel) await page.keyboard.press("Escape");
+    if (cancel) {
+      await page.keyboard.press("Escape");
+      await expect(page.locator("[data-drop-preview]")).toBeHidden();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    }
     await page.mouse.up();
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
     await expect(row).toBeVisible();
     await expect(first).toHaveAttribute("data-project-id", cancel ? "folder-a" : "folder-b");
     await expect(page.locator("[data-drop-preview]")).toBeHidden();
@@ -117,6 +122,7 @@ test("opening a loose thread closes folders and keeps manual expansion available
   const heading = page.locator("[data-project-handle]").first();
   const loose = page.locator('[data-row-id="mock-thread-claude"]');
   await expect(heading).toBeVisible();
+  await expect(loose).toBeVisible();
   expect((await heading.boundingBox())!.y).toBeLessThan((await loose.boundingBox())!.y);
   await expect(heading).toHaveAttribute("aria-expanded", "true");
   await loose.click();
