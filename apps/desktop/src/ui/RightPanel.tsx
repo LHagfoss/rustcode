@@ -42,7 +42,7 @@ import { type PanelKind, type PanelTab, PanelTabs } from "./PanelTabs";
 import { PanelToggle, useCardOverHeader } from "./PanelToggle";
 import { cx, Tooltip } from "./primitives";
 import { ThreadPeek } from "./ThreadPeek";
-import { windowControlsInset } from "./WindowControls";
+import { windowControlsCardInset, windowControlsInset } from "./WindowControls";
 
 const ChangesPanel = lazy(() => import("./ChangesPanel").then((m) => ({ default: m.ChangesPanel })));
 const ThreadDetails = lazy(() => import("./ThreadDetails").then((m) => ({ default: m.ThreadDetails })));
@@ -241,7 +241,11 @@ export const RightPanel = memo(function RightPanel() {
   const widest = panelMax(viewport, row);
   const overHeader = useCardOverHeader();
   const top = overHeader ? CARD_GAP : HEADER_HEIGHT + CARD_GAP;
-  const controlsInset = overHeader ? Math.max(0, windowControlsInset(appPlatform()) - CARD_GAP) : 0;
+  const controlsInset = sheet
+    ? windowControlsInset(appPlatform())
+    : overHeader
+      ? windowControlsCardInset(appPlatform())
+      : 0;
 
   // Width animates only for an open or a close: any other change (a tab, a
   // window resize, the end of a drag) turns the transition off in the same

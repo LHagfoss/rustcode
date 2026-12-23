@@ -86,6 +86,7 @@ export function PanelTabs({
     const sync = () => {
       const tab = host.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
       if (!tab) return setMark(null);
+      tab.scrollIntoView({ block: "nearest", inline: "nearest" });
       setMark((prev) => ({ x: tab.offsetLeft, w: tab.offsetWidth, ready: prev !== null }));
     };
     sync();
@@ -103,10 +104,13 @@ export function PanelTabs({
       data-tauri-drag-region
       role="tablist"
       aria-label="Side panel views"
-      className="flex shrink-0 items-center border-separator border-b px-2"
+      className="flex shrink-0 items-center gap-1 overflow-hidden border-separator border-b px-2"
       style={{ height, ...(endInset ? { paddingRight: endInset } : null) } as CSSProperties}
     >
-      <div ref={list} className="relative flex min-w-0 items-center gap-0.5">
+      <div
+        ref={list}
+        className="relative flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         {mark && (
           <span
             aria-hidden
@@ -127,7 +131,7 @@ export function PanelTabs({
         ))}
       </div>
       <span className="flex-1 self-stretch" data-tauri-drag-region />
-      {end}
+      <div className="shrink-0">{end}</div>
     </div>
   );
 }

@@ -32,6 +32,11 @@ export function windowControlsInset(platform: Platform): number {
   return drawsWindowControls(platform) ? WINDOW_CONTROLS_WIDTH : 0;
 }
 
+/** The room a top row inside an inset pane card leaves for the controls. */
+export function windowControlsCardInset(platform: Platform): number {
+  return drawsWindowControls(platform) ? Math.max(0, WINDOW_CONTROLS_WIDTH - MAIN_PANEL_MARGIN) : 0;
+}
+
 export type WindowAction = "minimize" | "toggle-maximize" | "close";
 
 /**

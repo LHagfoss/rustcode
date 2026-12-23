@@ -264,10 +264,10 @@ hand-made `backdrop-filter`. The glass is macOS's alone: Windows and Linux take
 the solid tokens and no filter at all (Platforms, below), as does Reduce
 transparency (the media query, or the system setting the shell reads) on any
 platform.
-Headers use a lighter blur (`saturate(1.15) blur(5px)`, `header-glass-filter`)
+Headers use the shared blur (`saturate(1.15) blur(9px)`, `header-glass-filter`)
 tinted with the pane instead of a surface
-(`--rc-glass-pane`, `bg` at 62%; 42% with `.rc-frost` over a new thread's
-banner), through `.rc-header-glass`. Settings › Appearance › Effects & layout › Window transparency adjusts the
+(`--rc-glass-pane`, `bg` at 62% with a 52% legibility floor; 42% with `.rc-frost` over a new thread's
+banner), through `.rc-header-glass`. Floating composer and strong glass surfaces likewise keep legibility floors (`52%` and `84%`) so text behind them stays masked even at maximum Window transparency. Settings › Appearance › Effects & layout › Window transparency adjusts the
 sidebar, main pane, side panel, cards and floating surfaces together. It
 appears when the desktop shell supplies native material: macOS vibrancy
 or Windows 11 Mica. The pane tint keeps 8% of its theme color at the maximum.

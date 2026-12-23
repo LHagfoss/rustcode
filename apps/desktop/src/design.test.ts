@@ -369,11 +369,19 @@ describe("design system", () => {
     // WebKit, whose prefixed `backdrop-filter` ignores custom properties (WebKit bug 289800), and
     // the `-webkit-` twin is the one it paints with.
     const FILTER = "saturate(1.15) blur(9px)";
-    const HEADER_FILTER = "saturate(1.15) blur(5px)";
+    const HEADER_FILTER = "saturate(1.15) blur(9px)";
     const filters = [...css.matchAll(/^\s*(?:-webkit-)?backdrop-filter:\s*([^;]+);/gm)].map((match) =>
       match[1]?.trim(),
     );
     expect(new Set(filters)).toEqual(new Set([FILTER, HEADER_FILTER, "none"]));
+    expect(css).toContain("--rc-composer-alpha: max(52%, calc(var(--rc-glass-alpha) * 0.78));");
+    expect(css).toContain(
+      "--rc-glass-alpha-strong: max(84%, calc(var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26));",
+    );
+    expect(css).toContain(
+      "--rc-glass-pane: color-mix(in srgb, var(--rc-bg) max(52%, calc(var(--rc-window-tint) * 0.62)), transparent);",
+    );
+    expect(css).toContain("--rc-separator: color-mix(in srgb, var(--rc-text) 8%, transparent);");
     // The composer keeps the sidebar's hue and takes the shared alpha and filter in every theme.
     expect(css).not.toContain("--rc-composer-filter");
     for (const alpha of ["--rc-glass-bg", "--rc-glass-bg-strong", "--rc-glass-faint-bg"])
@@ -593,7 +601,7 @@ describe("design system", () => {
     }
   });
 
-  test("the composer bottom fade keeps a static height independent of composer height and sits inside the scroller", () => {
+  test("the composer bottom fade keeps a static height independent of composer height and spans full pane width", () => {
     const css = readFileSync(join(SRC, "index.css"), "utf8");
     const start = css.indexOf(".rc-composer-fade {");
     expect(start).toBeGreaterThanOrEqual(0);
@@ -606,11 +614,25 @@ describe("design system", () => {
     const transcript = readFileSync(join(SRC, "ui/Transcript.tsx"), "utf8");
     expect(transcript).toContain('overscrollBehavior: "contain none"');
     expect(transcript).toContain(
-      '<div aria-hidden className="rc-chat-top-fade pointer-events-none sticky top-0 z-10 w-full" />',
+      'className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0 z-10"',
     );
     expect(transcript).toContain(
-      '<div aria-hidden className="rc-composer-fade pointer-events-none sticky bottom-0 z-10 w-full" />',
+      'className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0 z-10"',
     );
+  });
+
+  test("Windows header controls keep dedicated clearance across chat, side panel, and Settings", () => {
+    const mainHeader = readFileSync(join(SRC, "ui/MainHeader.tsx"), "utf8");
+    expect(mainHeader).toContain("isDockedPanel(s.panel, s.detailsDocked");
+    expect(mainHeader).toContain("windowControlsCardInset(appPlatform())");
+    const rightPanel = readFileSync(join(SRC, "ui/RightPanel.tsx"), "utf8");
+    expect(rightPanel).toContain("windowControlsCardInset(appPlatform())");
+    const panelTabs = readFileSync(join(SRC, "ui/PanelTabs.tsx"), "utf8");
+    expect(panelTabs).toContain("overflow-x-auto");
+    expect(panelTabs).toContain("overflow-hidden");
+    const settings = readFileSync(join(SRC, "ui/Settings.tsx"), "utf8");
+    expect(settings).toContain("windowControlsCardInset(platform)");
+    expect(settings).toContain("px-2 py-0.5");
   });
 
   test("plain Enter in the rich composer never inserts a newline on repeat or fallback", () => {

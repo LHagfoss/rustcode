@@ -1171,9 +1171,6 @@ function TranscriptInner({
         aria-live="off"
         aria-busy={running}
       >
-        {fades && (
-          <div aria-hidden className="rc-chat-top-fade pointer-events-none sticky top-0 z-10 w-full" />
-        )}
         <div className="rc-lane-pad flow-root min-h-full">
           <div ref={innerRef} className="relative w-full" style={{ height: totalSize }}>
             {/* The rendered rows sit in normal flow under one offset: a row that grows pushes the
@@ -1421,10 +1418,16 @@ function TranscriptInner({
             />
           ) : null}
         </div>
-        {fades && (
-          <div aria-hidden className="rc-composer-fade pointer-events-none sticky bottom-0 z-10 w-full" />
-        )}
       </div>
+      {fades && (
+        <>
+          <div aria-hidden className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0 z-10" />
+          <div
+            aria-hidden
+            className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0 z-10"
+          />
+        </>
+      )}
       {active && stuckHeader}
       {active && !peek && <QuoteSelection container={scrollRef} />}
       <TimelineRail
