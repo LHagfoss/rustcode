@@ -13,7 +13,7 @@ import { findSetting, focusSetting, LANDING_FRAMES, SettingsSubpages } from "./S
 import { TextGeneration } from "./TextGeneration";
 import { TITLEBAR_HEIGHT, TitlebarRow } from "./Titlebar";
 import { VoiceGroup } from "./VoiceGroup";
-import { onTitleRowDoubleClick, windowControlsInset } from "./WindowControls";
+import { onTitleRowDoubleClick, windowControlsCardInset } from "./WindowControls";
 
 // Settings fills the window. The shell stays mounted behind it,
 // inert, so closing Settings shows the thread exactly where it was.
@@ -1067,9 +1067,9 @@ function SettingsContent() {
                 onDoubleClick={platform === "windows" ? onTitleRowDoubleClick : undefined}
                 style={{
                   minHeight: TITLEBAR_HEIGHT,
-                  paddingRight: windowControlsInset(platform) || undefined,
+                  paddingRight: windowControlsCardInset(platform) || undefined,
                 }}
-                className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-2 p-2"
+                className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-2 px-2 py-0.5"
               >
                 <div className="flex min-w-0 flex-1 basis-40 items-center gap-1.5 text-callout text-fg-muted">
                   {pageMeta?.back ? (

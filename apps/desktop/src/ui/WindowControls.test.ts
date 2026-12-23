@@ -6,6 +6,7 @@ import {
   drawsWindowControls,
   WINDOW_CONTROLS_WIDTH,
   windowAction,
+  windowControlsCardInset,
   windowControlsInset,
 } from "./WindowControls";
 
@@ -20,6 +21,9 @@ describe("the window's own controls", () => {
     expect(windowControlsInset("windows")).toBe(WINDOW_CONTROLS_WIDTH);
     expect(windowControlsInset("mac")).toBe(0);
     expect(windowControlsInset("linux")).toBe(0);
+    expect(windowControlsCardInset("windows")).toBe(WINDOW_CONTROLS_WIDTH - 8);
+    expect(windowControlsCardInset("mac")).toBe(0);
+    expect(windowControlsCardInset("linux")).toBe(0);
   });
 
   test("three 36 px buttons, their 12 px from the edge and an 8 px gap are the room they are given", () => {

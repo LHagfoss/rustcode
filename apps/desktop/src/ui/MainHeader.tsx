@@ -12,11 +12,12 @@ import type { ReactNode } from "react";
 import { appPlatform } from "../lib/platform";
 import { useSettingsAttention } from "../state/settingsAttention";
 import { openSettings, type SettingsSection, toggleSidebar, useApp, useShortcutHint } from "../state/store";
+import { infoCollapsed, isDockedPanel } from "../state/viewActions";
 import { Settings as Gear, PanelLeft, X } from "./icons";
 import { useCardOverHeader } from "./PanelToggle";
 import { ClusterButton, cx } from "./primitives";
 import { TITLEBAR_HEIGHT, useLightsInset } from "./Titlebar";
-import { onTitleRowDoubleClick, windowControlsInset } from "./WindowControls";
+import { onTitleRowDoubleClick, windowControlsCardInset } from "./WindowControls";
 
 /**
  * The Settings control's state, for the sidebar's foot and the cluster that stands in for a hidden
@@ -91,7 +92,7 @@ export function SidebarCluster() {
 export function ViewHeader({ title, children }: { title?: ReactNode; children?: ReactNode }) {
   const sidebarHidden = useApp((s) => s.sidebarHidden);
   const lightsInset = useLightsInset();
-  const controlsInset = windowControlsInset(appPlatform());
+  const controlsInset = windowControlsCardInset(appPlatform());
   const maximizes = appPlatform() === "windows";
   return (
     <header
@@ -131,9 +132,11 @@ export function MainHeader({
 }) {
   const sidebarHidden = useApp((s) => s.sidebarHidden);
   const lightsInset = useLightsInset();
-  const panelOpen = useApp((s) => !!s.panel);
   const cardOverHeader = useCardOverHeader();
-  const controlsInset = panelOpen && cardOverHeader ? 0 : windowControlsInset(appPlatform());
+  const dockedPanelOpen = useApp(
+    (s) => !infoCollapsed(s, !cardOverHeader) && isDockedPanel(s.panel, s.detailsDocked, !cardOverHeader),
+  );
+  const controlsInset = dockedPanelOpen && cardOverHeader ? 0 : windowControlsCardInset(appPlatform());
   const underLights = lights || sidebarHidden;
   // A double-click on the title row maximizes on Windows, which has no native title bar to do
   // it; macOS gets it from the window's own title bar, and Linux has native decorations.
