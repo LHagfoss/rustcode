@@ -17,7 +17,7 @@ import { formatBinding } from "../lib/keys";
 
 import { useEffect } from "react";
 import { projectName } from "../acp/types";
-import { suggestBranch, validBranch } from "../acp/v2";
+import { suggestBranch, validBranch, worktreeWorkflow } from "../acp/v2";
 import { pickFolder } from "../lib/native";
 import { modeLabel, PERMISSION_MODES, type PermissionMode } from "../state/permissions";
 import {
@@ -97,6 +97,8 @@ export function LimitWaitRow({ threadId }: { threadId: string }) {
 export function WorktreeToggle({ draft }: { draft: string }) {
   const wt = useApp((s) => s.newWorktree);
   const missing = useApp((s) => (s.features.worktrees ? null : featureMissing("worktrees")));
+  const project = useApp((s) => s.projectCwd);
+  const workflow = !missing && project && project !== HOME_FOLDER ? worktreeWorkflow(draft) : undefined;
   const suggested = suggestBranch(draft || "new thread");
   // biome-ignore lint/correctness/useExhaustiveDependencies: follow the draft until edited
   useEffect(() => {
@@ -110,24 +112,39 @@ export function WorktreeToggle({ draft }: { draft: string }) {
       <Tooltip
         side="bottom"
         label={
-          missing ?? (wt.on ? "Runs on its own branch and folder" : "Run on a new branch, in its own folder")
+          missing ??
+          (workflow
+            ? workflow === "full-stop"
+              ? "Full Stop keeps this worktree after merge. Click to edit the branch name."
+              : "Full Send cleans up after a verified merge. Click to edit the branch name."
+            : wt.on
+              ? "Runs on its own branch and folder"
+              : "Run on a new branch, in its own folder")
         }
       >
         <button
           type="button"
           aria-pressed={wt.on}
-          aria-label="Run in a new worktree"
+          aria-label={workflow ? "Edit worktree branch" : "Run in a new worktree"}
           disabled={!!missing}
           onClick={() => setNewWorktree({ on: !wt.on, branch: suggested, edited: false })}
           className={cx(
             "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 text-callout disabled:opacity-40",
-            wt.on
+            wt.on || workflow
               ? "bg-fill-strong text-fg"
               : "text-fg-muted enabled:hover:bg-fill enabled:hover:text-fg enabled:active:bg-fill-strong",
           )}
         >
           <GitBranch size={14} className="shrink-0" />
-          {!wt.on && <span className="@max-md/composer:hidden">Worktree</span>}
+          {!wt.on && (
+            <span className="@max-md/composer:hidden">
+              {workflow === "full-stop"
+                ? "Keep worktree"
+                : workflow === "full-send"
+                  ? "Clean after merge"
+                  : "Worktree"}
+            </span>
+          )}
         </button>
       </Tooltip>
       {wt.on && (

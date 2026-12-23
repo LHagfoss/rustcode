@@ -71,9 +71,47 @@ Built (`rustcode/engine/src/worktrees.rs`). Details:
   branch nor in `base`; `ahead`/`behind` are against the upstream when set,
   else `base`.
 
+### Parallel work and cleanup
+
+In a new desktop thread in a Git project, start the message with
+`Full send`, `Full stop`, `$full-send`, `$full-stop`, `/full-send` or
+`/full-stop`. The composer shows **Clean after merge** or **Keep worktree**.
+Click the branch control to name the branch. The engine uses the local
+`origin/HEAD` ref when available and otherwise the main checkout's HEAD.
+Check for upstream changes before integrating. A follow-up reuses the recorded
+choice. Mentioning a skill in the middle of a message does not switch modes.
+
+- Full Stop keeps the branch, worktree and thread after a merge. RustCode
+  refuses automated merge requests from or targeting that thread and refuses
+  worktree cleanup. Use manual worktree removal and Settle when ready.
+- Full Send waits for the watched merged commit and safe cleanup before
+  automatically settling. This preference grants no merge permission.
+- Ordinary worktree threads keep the existing merge and settlement behavior.
+  An idle thread that still shares the checkout can delay cleanup until it
+  settles. A thread waiting for input also holds its checkout.
+
+Open **Thread info → Project worktrees** to review branches, reasons to keep
+them and files changed in multiple managed worktrees on that machine. Close
+and reopen to refresh. `rc worktree list --json` includes the shared paths.
+The comparison covers changes since each recorded base, plus untracked files.
+The list samples at most 500 entries per Git query and 20 matches per worktree
+within a three-second scan budget. Missing results are inconclusive.
+
+A managed worktree turn can receive a brief Git summary for up to six other
+unsettled worktrees in that repository. This uses local branch and file names,
+without reading peer conversations or sending another model request. The
+summary is advisory. Shared checkout turns can still edit the same files.
+
+ACP turns take shared locks on their checkout. Git actions in the app,
+checkpoint restores, handoffs and removal need exclusive access. An operation
+that cannot get the lock reports a busy checkout. Locks coordinate processes
+using the same RustCode configuration on one machine. External editors, shell
+commands and independently opened terminals do not participate. Stop any
+external processes yourself before removing their working directory.
+
 ### Starting a thread in a worktree
 
-`session/new` `_meta.rustcode.worktree = { "repo": "/abs/repo", "branch"?: "…", "title"?: "…" }`
+`session/new` `_meta.rustcode.worktree = { "repo": "/abs/repo", "branch"?: "…", "title"?: "…", "workflow"?: "full-send" | "full-stop" }`
 creates the worktree first and uses its path as the session cwd. The response
 `_meta.rustcode.worktree` carries the `Worktree`. `session/list` entries carry
 `_meta.rustcode.worktree` (path, branch, repo) and `_meta.rustcode.status`.

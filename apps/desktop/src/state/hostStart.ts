@@ -4,7 +4,7 @@
 
 import type { JsonObject } from "../acp/jsonrpc";
 import { type Harness, Method } from "../acp/types";
-import type { ThreadStatus } from "../acp/v2";
+import { type ThreadStatus, worktreeWorkflow } from "../acp/v2";
 import { hasShell, shellCall } from "../lib/shell";
 import { childTitle, titleFrom } from "../lib/title";
 import { selectOption, unavailableReason, usableHarnesses } from "./harness";
@@ -302,6 +302,7 @@ async function createThreadFor(
     effort?: string;
     account?: string | null;
     title: string;
+    task: string;
     worktree?: boolean;
     parent?: string;
   },
@@ -316,7 +317,9 @@ async function createThreadFor(
       effort: options.effort,
       title: options.title,
       parent: options.parent,
-      worktree: wantWorktree ? { repo: project, title: options.title } : undefined,
+      worktree: wantWorktree
+        ? { repo: project, title: options.title, workflow: worktreeWorkflow(options.task) }
+        : undefined,
     });
   } catch (error) {
     // The default (a worktree) does not apply outside a git repository: start in the folder.

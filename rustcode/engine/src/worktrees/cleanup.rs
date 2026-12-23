@@ -319,6 +319,16 @@ pub(crate) async fn cleanup_resolving_rename(
     head_sha: Option<String>,
     merged: bool,
 ) -> Result<Result<Value, WorktreeError>, tokio::task::JoinError> {
+    resolve_and_clean(path, branch, head_sha, merged, None).await
+}
+
+async fn resolve_and_clean(
+    path: PathBuf,
+    branch: Option<String>,
+    head_sha: Option<String>,
+    merged: bool,
+    automatic: Option<(String, super::Worktree)>,
+) -> Result<Result<Value, WorktreeError>, tokio::task::JoinError> {
     let probe = path.clone();
     let renamed =
         match tokio::task::spawn_blocking(move || crate::pull::requests::current_branch(&probe))
@@ -344,6 +354,25 @@ pub(crate) async fn cleanup_resolving_rename(
             _ => None,
         };
     tokio::task::spawn_blocking(move || {
+        if let Some((id, tree)) = automatic {
+            let _lease = super::lease::exclusive(&path)?;
+            if !super::coordination::sole_owner(&tree, &id)
+                || scripts::in_use(&path)
+                || git_line(&path, &["rev-parse", "HEAD"]).ok().as_deref() != head_sha.as_deref()
+            {
+                return Err(WorktreeError {
+                    reason: "active",
+                    message: "Worktree changed or is still in use".into(),
+                });
+            }
+            return cleanup_present(
+                &path,
+                branch.as_deref(),
+                head_sha.as_deref(),
+                merged,
+                renamed.as_ref(),
+            );
+        }
         cleanup(
             &path,
             branch.as_deref(),
@@ -396,6 +425,11 @@ pub(crate) async fn clean_merged(
         if is_active(&watch.session_id) {
             continue;
         }
+        if worktree.workflow == Some(super::Workflow::FullStop)
+            || !super::coordination::sole_owner(&worktree, &watch.session_id)
+        {
+            continue;
+        }
         let probe = worktree.path.clone();
         let head = tokio::task::spawn_blocking(move || git_line(&probe, &["rev-parse", "HEAD"]))
             .await
@@ -409,11 +443,12 @@ pub(crate) async fn clean_merged(
         if is_active(&watch.session_id) || checkout_active(&worktree.path) {
             continue;
         }
-        let cleaned = cleanup_resolving_rename(
+        let cleaned = resolve_and_clean(
             worktree.path.clone(),
             Some(worktree.branch.clone()),
             Some(snapshot.head.clone()),
             true,
+            Some((watch.session_id.clone(), worktree.clone())),
         )
         .await;
         if matches!(&cleaned, Ok(Err(error)) if error.reason == "active") {
@@ -421,6 +456,16 @@ pub(crate) async fn clean_merged(
         }
         tried.insert(key);
         let outcome = match &cleaned {
+            Ok(Ok(answer)) if worktree.workflow == Some(super::Workflow::FullSend) => {
+                if answer["branch_removed"] != true || of_session(&watch.session_id).is_some() {
+                    let _ = crate::threads::status::set(&watch.session_id, "review");
+                    "incomplete"
+                } else if crate::threads::status::set(&watch.session_id, "done").is_err() {
+                    "settlement_failed"
+                } else {
+                    "removed"
+                }
+            }
             Ok(Ok(_)) => "removed",
             Ok(Err(refusal)) => refusal.reason,
             Err(_) => "failed",
@@ -437,12 +482,11 @@ pub(crate) async fn clean_merged(
     }
 }
 
-fn checkout_active(path: &Path) -> bool {
+pub(super) fn checkout_active(path: &Path) -> bool {
     load_record(path).is_some_and(|record| {
-        record
-            .session_ids
-            .iter()
-            .any(|id| crate::threads::status::is_active(id))
+        record.session_ids.iter().any(|id| {
+            crate::threads::status::is_active(id) || crate::tools::has_background_tasks(id)
+        })
     })
 }
 
@@ -601,7 +645,31 @@ pub(super) fn cleanup(
     if !managed(&path) {
         return Err(not_managed());
     }
+    let _lease = super::lease::exclusive(&path)?;
+    cleanup_present(&path, expected_branch, pr_head, pr_merged, renamed)
+}
+
+fn cleanup_present(
+    path: &Path,
+    expected_branch: Option<&str>,
+    pr_head: Option<&str>,
+    pr_merged: bool,
+    renamed: Option<&RenamedPull>,
+) -> Result<Value, WorktreeError> {
+    let path = std::fs::canonicalize(path).map_err(|e| WorktreeError::failed(e.to_string()))?;
+    if !managed(&path) {
+        return Err(not_managed());
+    }
     let record = load_record(&path);
+    if record.as_ref().is_some_and(|r| {
+        r.worktree.workflow == Some(super::Workflow::FullStop)
+            || r.session_ids.iter().any(|id| super::protected(id))
+    }) {
+        return Err(WorktreeError {
+            reason: "protected",
+            message: "Full Stop keeps this worktree. Remove it manually when ready.".into(),
+        });
+    }
     let repo = main_checkout(&path).ok_or_else(|| WorktreeError {
         reason: "not_git",
         message: format!("{} is not a git worktree", path.display()),

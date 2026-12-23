@@ -32,6 +32,7 @@ import { type SubScreen, type SubScreenRow, shownScreen, subScreenRows } from ".
 import { TodosSection } from "./TodosSection";
 import type { ThreadInfo } from "./useThreadInfo";
 import { useThreadRates } from "./useThreadRates";
+import { WorktreeReview } from "./WorktreeReview";
 
 /**
  * A cell of the panel's stat grids: what it says, the number under it, what that number is, and its
@@ -123,6 +124,11 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
         <Property label="Access">
           <PermissionMenu threadId={info.id} className="-mx-2" />
         </Property>
+        {info.workflow && (
+          <Property label="After merge">
+            {info.workflow === "full-stop" ? "Keep worktree" : "Clean up when safe"}
+          </Property>
+        )}
         {info.branch && (
           <Property label="Branch" tip={info.branch}>
             <GitBranch size={14} className="shrink-0 text-fg-muted" />
@@ -130,6 +136,7 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
           </Property>
         )}
       </div>
+      {info.isWorktree && <WorktreeReview key={info.id} host={info.host} repo={info.repo} cwd={info.cwd} />}
       {info.plan.length > 0 && <TodosSection info={info} folded={isFolded("todos")} onToggle={toggle} />}
       <SubScreenLinks rows={rows} info={info} pull={pulls.rows[0]} onOpen={setOpen} />
       <ActivitySection key={info.id} info={info} folded={isFolded("activity")} onToggle={toggle} />

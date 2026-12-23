@@ -10,9 +10,11 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 
 mod cleanup;
+mod coordination;
 mod git;
 mod handoff;
 pub(crate) mod include;
+pub(crate) mod lease;
 mod lifecycle;
 pub(crate) mod scripts;
 #[cfg(test)]
@@ -20,6 +22,7 @@ pub(crate) mod tests;
 mod threads;
 
 pub(crate) use cleanup::{clean_merged, cleanup_resolving_rename};
+pub(crate) use coordination::{context, protected};
 pub(crate) use git::{git, git_timed, git_with, main_checkout, repo_of, toplevel};
 pub(crate) use handoff::{Handoff, handoff};
 pub(crate) use lifecycle::{
@@ -30,6 +33,13 @@ pub(crate) use threads::{
     detach, finish_load, finish_new, list_meta, merge_rustcode_meta, of_session, prepare_new,
     recorded_repo, recover_missing_worktree,
 };
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Workflow {
+    FullSend,
+    FullStop,
+}
 
 /// The file in a thread's directory naming the worktree it runs in.
 const THREAD_FILE: &str = "worktree.json";
@@ -47,6 +57,8 @@ pub(crate) struct Worktree {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_ref: Option<String>,
     pub created_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<Workflow>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

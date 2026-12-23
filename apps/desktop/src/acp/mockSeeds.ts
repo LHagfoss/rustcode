@@ -25,6 +25,7 @@ export interface MockThread {
 }
 
 export interface MockWorktree {
+  workflow?: string;
   path: string;
   branch: string;
   repo: string;

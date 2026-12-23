@@ -389,6 +389,11 @@ pub fn worktree(command: &WorktreeCommands) -> Result<(), String> {
                     vec![
                         shown(&row["branch"]),
                         state,
+                        shown(&row["retention"]),
+                        row["overlap"]
+                            .as_array()
+                            .map(|paths| paths.len().to_string())
+                            .unwrap_or_else(|| "-".into()),
                         shown(&row["path"]),
                         threads.join(", "),
                     ]
@@ -397,7 +402,10 @@ pub fn worktree(command: &WorktreeCommands) -> Result<(), String> {
             if rows.is_empty() {
                 println!("No RustCode worktrees for {}.", repo.display());
             } else {
-                crate::run::print_rows(&["BRANCH", "STATE", "PATH", "THREADS"], &rows);
+                crate::run::print_rows(
+                    &["BRANCH", "STATE", "RETENTION", "OVERLAP", "PATH", "THREADS"],
+                    &rows,
+                );
             }
             Ok(())
         }
