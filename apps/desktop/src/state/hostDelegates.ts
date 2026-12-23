@@ -199,6 +199,8 @@ async function mergeTracked(
 ): Promise<JsonObject> {
   const target = call.number ? caller : manageTarget(caller, call.target);
   if (isFailure(target)) return failureJson(target);
+  if (caller.worktree?.workflow === "full-stop" || target.worktree?.workflow === "full-stop")
+    return failureJson(failure("not_allowed", "Full Stop leaves merging to the user."));
   let state = await delegatePull(target);
   if (tracked?.dropped) return failureJson(droppedFailure());
   if (call.number && !state.note && state.pull?.number !== call.number) {

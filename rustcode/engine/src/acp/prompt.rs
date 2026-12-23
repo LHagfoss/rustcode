@@ -624,6 +624,9 @@ pub(crate) async fn run_prompt(
     let _status = crate::threads::status::turn(&session_id);
     // A client that loads the session mid-turn is sent the history from
     // before this prompt, the prompt, and what the turn sent since.
+    let _lease = crate::worktrees::lease::editing(&cwd).map_err(|message| {
+        agent_client_protocol::Error::internal_error().data(serde_json::json!({"message":message}))
+    })?;
     let _live = clients.begin_turn(state.lock().await.history.len(), Some(text.clone()));
     let user_index = crate::checkpoints::next_user_index(&state.lock().await.history);
     crate::checkpoints::before_turn(&session_id, &cwd, &text, Some(user_index)).await;
@@ -837,6 +840,10 @@ pub(crate) async fn run_prompt(
         let mut turn_tasks = BackgroundTurnTasks::new(task_manager, &session_id, &known_task_ids);
         let (events, mut receiver) = crate::network::AgentUiEventSender::channel();
         let mut event_stream = AcpEventStream::new().with_cwd(cwd.clone());
+        let text = match crate::worktrees::context(&session_id, &cwd).await {
+            Some(note) => format!("{note}\n\n{text}"),
+            None => text,
+        };
         let mut context = run_prompt_turn(
             &client,
             &state,
@@ -875,6 +882,7 @@ pub(crate) async fn run_prompt(
                 send_activity(&clients, &session_id, "waiting", turn_tasks.pending.len());
                 tokio::spawn(resume_after_background(BackgroundWakeup {
                     state: Arc::clone(&state),
+                    lease: _lease,
                     cwd: cwd.clone(),
                     turns: turns.clone(),
                     session_id: session_id.clone(),
@@ -954,6 +962,7 @@ fn send_activity(clients: &SessionClients, session_id: &str, state: &str, backgr
 
 /// A turn parked on background commands, resumed once they finish.
 struct BackgroundWakeup {
+    lease: Option<std::fs::File>,
     state: Arc<Mutex<crate::app::AppState>>,
     cwd: PathBuf,
     /// Gone once the session closes, which ends the wait.
@@ -1073,6 +1082,7 @@ async fn resume_after_background_inner(mut wakeup: BackgroundWakeup) {
                 );
                 tokio::spawn(resume_after_background(BackgroundWakeup {
                     state: Arc::clone(&state),
+                    lease: wakeup.lease,
                     cwd: wakeup.cwd.clone(),
                     turns: wakeup.turns.clone(),
                     session_id: session_id.clone(),

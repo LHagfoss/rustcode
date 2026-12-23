@@ -1,6 +1,8 @@
 // The machines an orchestration call can act on: resolving one, listing its projects, harnesses and threads, and starting threads or fan-outs on it. The store and host.ts import this module; nothing here touches either at load time.
+
 import { type Json, type JsonObject, obj, str } from "../acp/jsonrpc";
 import { type Harness, type HarnessSnapshot, Method, plainPath, projectName } from "../acp/types";
+import { worktreeWorkflow } from "../acp/v2";
 import { currentPlatform } from "../lib/platform";
 import { titleFrom } from "../lib/title";
 import { capacityRow, useFleet } from "./fleet";
@@ -1188,6 +1190,7 @@ async function threadOnMachine(
     effort?: string;
     account?: string | null;
     title: string;
+    task: string;
     worktree?: boolean;
     parent?: string;
   },
@@ -1203,7 +1206,9 @@ async function threadOnMachine(
       effort: options.effort,
       title: options.title,
       parent: options.parent,
-      worktree: worktree ? { repo: project, title: options.title } : undefined,
+      worktree: worktree
+        ? { repo: project, title: options.title, workflow: worktreeWorkflow(options.task) }
+        : undefined,
     });
   try {
     return await ask(wantWorktree);
@@ -1271,6 +1276,7 @@ export async function startOnMachine(
       effort: call.effort,
       account,
       title,
+      task: call.prompt,
       worktree: call.worktree,
       parent: standalone ? undefined : caller.id,
     });
@@ -1399,6 +1405,7 @@ export async function fanOutOnMachine(
         effort: h.effort,
         account: h.account,
         title: threadTitle,
+        task: call.prompt,
         parent: standalone ? undefined : caller.id,
       });
       (standalone || call.access ? setPermissionMode : handOutAccess)(id, access);

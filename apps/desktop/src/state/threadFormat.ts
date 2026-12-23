@@ -126,8 +126,12 @@ export function sidebarIdle(
   selectedId: string | null,
   restored?: Readonly<Record<string, number>>,
 ) {
-  return ({ id, updatedAt }: Pick<SessionSummary, "id" | "updatedAt">, now: number, afterMs: number) => {
-    if (id === selectedId) return false;
+  return (
+    { id, updatedAt, worktree }: Pick<SessionSummary, "id" | "updatedAt" | "worktree">,
+    now: number,
+    afterMs: number,
+  ) => {
+    if (id === selectedId || worktree?.workflow) return false;
     const viewed = Math.max(seen[id] ?? 0, restored?.[id] ?? 0);
     return idleSettled(viewed ? Math.max(viewed, updatedAt ?? 0) : updatedAt, now, afterMs);
   };

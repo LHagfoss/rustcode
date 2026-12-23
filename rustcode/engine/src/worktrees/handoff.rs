@@ -98,6 +98,16 @@ fn to_checkout(session_id: &str) -> Result<Value, WorktreeError> {
         reason: "not_git",
         message: format!("{} is not a git worktree", worktree.path.display()),
     })?;
+    let _source = super::lease::exclusive(&worktree.path)?;
+    let _destination = super::lease::exclusive(&repo)?;
+    if !super::coordination::sole_owner(&worktree, session_id)
+        || worktree.workflow == Some(super::Workflow::FullStop)
+    {
+        return Err(WorktreeError {
+            reason: "protected",
+            message: "This worktree is shared or kept by Full Stop.".into(),
+        });
+    }
     let branch = worktree_branch(&worktree.path)?;
     let changed = changed_files(&worktree.path).map_err(unknown)?;
     if changed > 0 {
@@ -222,6 +232,7 @@ fn to_worktree(
             ),
         });
     }
+    let _source = super::lease::exclusive(&repo)?;
     let (checkout_branch, dirty) = checkout_state(&repo)?;
     if dirty > 0 {
         return Err(WorktreeError {

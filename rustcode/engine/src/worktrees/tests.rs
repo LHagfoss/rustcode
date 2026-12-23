@@ -76,14 +76,14 @@ fn merged_cleanup_waits_for_settled_turns_and_checks_each_linked_head() {
         .build()
         .unwrap();
     let (dir, repo) = repo();
-    let tree = create(&CreateRequest {
+    let mut tree = create(&CreateRequest {
         repo,
         branch: Some("feat/final-turn".into()),
         ..Default::default()
     })
     .unwrap();
-    let id = crate::sessions::create_detached_session();
-    seed_thread(&id);
+    tree.workflow = Some(Workflow::FullSend);
+    let id = thread_in(&tree.path);
     attach(&id, &tree);
     let store = crate::pull::watch::WatchStore::new(dir.path());
     let merged = |number, head: &str| {
@@ -105,7 +105,8 @@ fn merged_cleanup_waits_for_settled_turns_and_checks_each_linked_head() {
     assert!(tree.path.exists());
     assert!(tried.is_empty());
     drop(turn);
-    let other = crate::sessions::create_detached_session();
+    crate::threads::status::set(&id, "idle").unwrap();
+    let other = thread_in(&tree.path);
     attach(&other, &tree);
     let waiting = crate::threads::status::waiting(&other);
     let watches = [merged(1, "other"), own];
@@ -113,7 +114,11 @@ fn merged_cleanup_waits_for_settled_turns_and_checks_each_linked_head() {
     assert!(tree.path.exists());
     drop(waiting);
     runtime.block_on(clean_merged(&watches, &mut tried));
+    assert!(tree.path.exists());
+    crate::threads::status::set(&other, "done").unwrap();
+    runtime.block_on(clean_merged(&watches, &mut tried));
     assert!(!tree.path.exists());
+    assert!(crate::threads::status::is_settled(&id));
 }
 
 fn rand_suffix() -> u64 {
@@ -1476,4 +1481,64 @@ fn prune_worktrees_drops_orphan_records_and_keeps_live_ones() {
 
     let _ = std::fs::remove_file(&unrelated);
     let _ = remove(&keep.path, true);
+}
+
+#[test]
+fn full_stop_survives_reload_and_protects_a_merged_worktree() {
+    use agent_client_protocol::schema::v1::NewSessionRequest;
+    let (dir, repo) = repo();
+    let request = NewSessionRequest::new(repo.clone()).meta(serde_json::Map::from_iter([(
+        "rustcode".to_owned(),
+        json!({"worktree":{"repo":repo,"workflow":"full-stop","title":"Fix keyboard navigation"}}),
+    )]));
+    let (_, tree) = prepare_new(request).unwrap();
+    let tree = tree.unwrap();
+    let id = thread_in(&tree.path);
+    attach(&id, &tree);
+    assert!(protected(&id));
+    assert_eq!(list_meta(&id).unwrap()["workflow"], "full-stop");
+    assert_eq!(list(&repo).unwrap()[0]["retention"], "Full Stop");
+    let store = crate::pull::watch::WatchStore::new(dir.path());
+    let mut watch = store
+        .start(&id, &tree.path, 1, Default::default(), 100)
+        .unwrap();
+    watch.snapshot = Some(crate::pull::watch::Snapshot {
+        state: "merged".into(),
+        head: tree.base.clone(),
+        ..Default::default()
+    });
+    crate::threads::status::on_pull_watch(&watch);
+    assert!(!crate::threads::status::is_settled(&id));
+    assert_eq!(
+        cleanup(&tree.path, Some(&tree.branch), Some(&tree.base), true, None)
+            .unwrap_err()
+            .reason,
+        "protected"
+    );
+    assert!(tree.path.exists());
+    assert!(branch_exists(&repo, &tree.branch));
+}
+
+#[test]
+fn worktrees_show_overlap_across_commits_edits_and_untracked_files() {
+    let (_dir, repo) = repo();
+    let (_, a) = worktree_thread(&repo, "fix/keyboard");
+    let (_, b) = worktree_thread(&repo, "fix/composer");
+    for tree in [&a, &b] {
+        std::fs::write(tree.path.join("README.md"), "updated").unwrap();
+        std::fs::write(tree.path.join("new file"), "added").unwrap();
+        std::fs::write(tree.path.join("ignored.txt"), "secret").unwrap();
+    }
+    git(&a.path, &["add", "-A"]).unwrap();
+    git(&a.path, &["commit", "-qm", "changes"]).unwrap();
+    std::fs::write(b.path.join("only here"), "private").unwrap();
+    let rows = list(&repo).unwrap();
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        assert_eq!(row["overlap"], json!(["README.md", "new file"]));
+    }
+    let lease = lease::editing(&a.path).unwrap().unwrap();
+    assert_eq!(remove(&a.path, true).unwrap_err().reason, "active");
+    assert!(lease::exclusive(&b.path).is_ok());
+    drop(lease);
 }

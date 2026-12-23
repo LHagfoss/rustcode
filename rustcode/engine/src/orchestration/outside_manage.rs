@@ -423,6 +423,9 @@ async fn merge_when_green(caller: &str, cancel: &CancellationToken, args: &Value
         Ok(target) => target,
         Err(refusal) => return refusal,
     };
+    if crate::worktrees::protected(&target) || crate::worktrees::protected(caller) {
+        return error("not_allowed", "Full Stop leaves merging to the user");
+    }
     let (path, branch) = match worktree_of(&target) {
         Ok(found) => found,
         Err(refusal) => return refusal,

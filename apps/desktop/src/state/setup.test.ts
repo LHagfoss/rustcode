@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { parseWorktree, worktreeWorkflow } from "../acp/v2";
 import {
   beginSetup,
   dismissSetup,
@@ -10,6 +11,7 @@ import {
   setupInProgress,
   setupSucceeded,
 } from "./setup";
+import { sidebarIdle } from "./threadFormat";
 
 const NEXT: NewSetup = {
   id: "pending-1",
@@ -134,4 +136,27 @@ describe("the screen that keeps the message while its thread arrives", () => {
   test("the reader picking another thread ends the hold at once", () => {
     expect(heldSetup({ ...handed, selectedId: "thread-2" })).toBeNull();
   });
+});
+
+test("only leading workflow invocations select a worktree policy", () => {
+  for (const [message, expected] of [
+    ["Full stop: Fix keyboard navigation", "full-stop"],
+    ["/full-stop fix the sidebar", "full-stop"],
+    ["$full-send fix it", "full-send"],
+    ["full send on 1 big PR", "full-send"],
+    ["How does Full Stop work?", undefined],
+    ["Full Send and Full Stop skills", undefined],
+    ["full stop skill docs", undefined],
+    ["full sender", undefined],
+  ] as const)
+    expect(worktreeWorkflow(message)).toBe(expected);
+  const tree = parseWorktree({
+    path: "/task",
+    workflow: "full-stop",
+    overlap: ["src/main.rs"],
+    retention: "Full Stop",
+  });
+  expect(tree?.overlap).toEqual(["src/main.rs"]);
+  expect(sidebarIdle({}, null)({ id: "a", updatedAt: 1, worktree: tree }, 100, 1)).toBe(false);
+  expect(sidebarIdle({}, null)({ id: "b", updatedAt: 1 }, 100, 1)).toBe(true);
 });

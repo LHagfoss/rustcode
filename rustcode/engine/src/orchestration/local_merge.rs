@@ -118,6 +118,9 @@ pub(super) async fn answer(
         .get("session_id")
         .and_then(Value::as_str)
         .unwrap_or(caller);
+    if crate::worktrees::protected(caller) || crate::worktrees::protected(target) {
+        return error("not_allowed", "Full Stop leaves merging to the user");
+    }
     let Some(meta) = crate::sessions::session_meta_by_id(target) else {
         return error("not_found", "no thread has that id");
     };

@@ -639,6 +639,7 @@ fn start_run_process(
             "No run command is configured in .rustcode/worktrees.toml",
         ));
     }
+    let _lease = super::lease::editing(worktree).map_err(|e| ScriptError::new("active", e))?;
     let exec_dir = resolve_exec_dir(worktree, config.cwd.as_deref())?;
     stop_run_process(worktree);
     let command_text = config.run.join(" && ");
@@ -697,6 +698,10 @@ pub(crate) fn stop_run_process(worktree: &Path) {
     }
 }
 
+pub(super) fn in_use(worktree: &Path) -> bool {
+    run_snapshot(worktree)["status"] == "running"
+}
+
 fn run_snapshot(worktree: &Path) -> Value {
     let key = std::fs::canonicalize(worktree).unwrap_or_else(|_| worktree.to_path_buf());
     let mut runs = RUN_PROCESSES
@@ -712,6 +717,20 @@ fn run_snapshot(worktree: &Path) -> Value {
 }
 
 fn spawn_setup_background(repo: PathBuf, worktree: PathBuf, config: WorktreeScriptsConfig) {
+    let lease = match super::lease::editing(&worktree) {
+        Ok(lease) => lease,
+        Err(message) => {
+            save_setup_record(
+                &worktree,
+                SetupRecord {
+                    status: "failed".into(),
+                    output: message,
+                    ..SetupRecord::idle()
+                },
+            );
+            return;
+        }
+    };
     let started = SetupRecord {
         status: "running".to_owned(),
         output: String::new(),
@@ -721,6 +740,7 @@ fn spawn_setup_background(repo: PathBuf, worktree: PathBuf, config: WorktreeScri
     };
     save_setup_record(&worktree, started);
     std::thread::spawn(move || {
+        let _lease = lease;
         let exec_dir = match resolve_exec_dir(&worktree, config.cwd.as_deref()) {
             Ok(dir) => dir,
             Err(error) => {

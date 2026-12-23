@@ -125,6 +125,7 @@ impl ExternalSession {
         let _mark = self.idle.begin_turn();
         // Bounds the turn for a client that opens the thread mid-turn,
         // however this function returns.
+        let _lease = crate::worktrees::lease::editing(&self.cwd)?;
         let recorded = recorded_prompt_text(&prompt);
         let _ = self.out.send(Output::TurnStarted(recorded.clone()));
         struct TurnBound(OutputSender);
@@ -265,6 +266,11 @@ impl ExternalSession {
             .push_user(recorded);
         self.save_history();
         let mut prompt = prompt;
+        if !compact_noop::is_compact_command(&prompt)
+            && let Some(context) = crate::worktrees::context(&self.id, &self.cwd).await
+        {
+            prepend_text(&mut prompt, context);
+        }
         let handed = handoff.is_some();
         if let Some(context) = handoff {
             prepend_text(&mut prompt, context);

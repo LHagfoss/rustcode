@@ -648,7 +648,7 @@ pub(crate) fn merged_means_done(
     watch: &crate::pull::watch::Watch,
     worktree: Option<&crate::worktrees::Worktree>,
 ) -> bool {
-    worktree.is_some()
+    worktree.is_some_and(|tree| tree.workflow.is_none())
         && watch
             .snapshot
             .as_ref()
@@ -886,6 +886,7 @@ mod tests {
             base: "abc".into(),
             base_ref: None,
             created_at: String::new(),
+            workflow: None,
         };
         assert!(!merged_means_done(&watch, Some(&worktree)));
         watch.snapshot = Some(crate::pull::watch::Snapshot {

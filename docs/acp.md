@@ -240,7 +240,13 @@ The contract is in [orchestrator.md](orchestrator.md); the requests are:
   a git worktree under `<config>/worktrees/<repo-name>/<slug>`, answered as
   the `Worktree`.
 - `_rustcode/worktrees/list` (`{"repo"}`): `{"worktrees": [...]}` with
-  `dirty`, `ahead`, `behind` and `session_ids`.
+  `dirty`, `ahead`, `behind` and `session_ids`. Optional `retention` summarizes
+  the current cleanup check. Optional `overlap` lists a sample of file paths
+  changed in more than one managed checkout.
+- `session/new` accepts `_meta.rustcode.worktree.workflow` (`full-send` or
+  `full-stop`). The worktree in the reply and on load/list carries the
+  same value. Omit for ordinary worktrees. Older engines may ignore the field.
+  See [parallel work and cleanup](orchestrator/threads-and-worktrees.md#parallel-work-and-cleanup).
 - `_rustcode/worktrees/remove` (`{"path", "force"?}`): refuses a dirty or
   unpushed worktree (`error.data.reason`) unless `force`.
 - `_rustcode/session/status` (`{"session_id", "status": "review" | "done" |

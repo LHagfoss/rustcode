@@ -475,6 +475,9 @@ pub(crate) async fn run(request: RunRequest) -> Result<Value, GitError> {
             format!("{} does not exist", path.display()),
         ));
     }
+    let top = crate::worktrees::toplevel(&path).unwrap_or_else(|| path.clone());
+    let _lease =
+        crate::worktrees::lease::exclusive(&top).map_err(|e| GitError::new(e.reason, e.message))?;
     let action = request.action.trim().to_owned();
     let mut url = None;
     let output = match action.as_str() {

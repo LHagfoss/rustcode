@@ -16,7 +16,7 @@ import {
   type SessionSummary,
   type ThreadRelationship,
 } from "../acp/types";
-import { parseWorktree, type Worktree } from "../acp/v2";
+import { parseWorktree, type Worktree, worktreeWorkflow } from "../acp/v2";
 import { afterPaint } from "../lib/frame";
 import { dismissOverlays } from "../lib/overlays";
 import { shellCall } from "../lib/shell";
@@ -880,7 +880,7 @@ export interface NewSession {
   effort?: string | null;
   fast?: boolean;
   /** Create a worktree first and run the thread in it (docs/orchestrator.md). */
-  worktree?: { repo: string; branch?: string; title?: string };
+  worktree?: PendingSetup["worktree"];
   /** The thread an agent starts this one from (`state/host.ts` `newThread`), or the user opens it beside. */
   parent?: string;
   /** Why it has that parent; a delegate when omitted, which is what an agent's thread is. */
@@ -950,6 +950,7 @@ async function makeSession(options: NewSession, made: (id: string) => void): Pro
   }
   if (options.worktree) {
     const w: JsonObject = { repo: options.worktree.repo };
+    if (options.worktree.workflow) w.workflow = options.worktree.workflow;
     if (options.worktree.branch) w.branch = options.worktree.branch;
     if (options.worktree.title) w.title = options.worktree.title;
     meta.worktree = w;
@@ -980,6 +981,12 @@ async function makeSession(options: NewSession, made: (id: string) => void): Pro
   const worktree: Worktree | undefined = parseWorktree(
     ((result._meta as JsonObject | undefined)?.rustcode as JsonObject | undefined)?.worktree,
   );
+  if (options.worktree?.workflow && worktree?.workflow !== options.worktree.workflow) {
+    toast(
+      "This machine did not confirm the worktree policy. Update RustCode before relying on automatic cleanup or retention.",
+      "error",
+    );
+  }
   const repo = str(((result._meta as JsonObject | undefined)?.rustcode as JsonObject | undefined)?.repo);
   const cwd = worktree?.path ?? options.cwd;
   const thread: ThreadState = {
@@ -1249,8 +1256,14 @@ function newWorktreeFor(
   const wt = s.newWorktree;
   // A worktree is cut on the machine the thread runs on, by that machine's own `session/new`
   // (`makeSession`), so the toggle applies to a thread on another computer too.
-  if (!wt.on || !s.features.worktrees || cwd === HOME_FOLDER) return undefined;
-  return { repo: cwd, branch: wt.branch.trim() || undefined, title: titleFrom(firstMessage, 80) };
+  const workflow = worktreeWorkflow(firstMessage);
+  if ((!wt.on && !workflow) || !s.features.worktrees || cwd === HOME_FOLDER) return undefined;
+  return {
+    repo: cwd,
+    workflow,
+    branch: wt.on && (wt.edited || !workflow) ? wt.branch.trim() || undefined : undefined,
+    title: titleFrom(firstMessage, 80),
+  };
 }
 
 function setupChoice(s: AppState, host: string, cwd: string): NewThreadChoice | null {

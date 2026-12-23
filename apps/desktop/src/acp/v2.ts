@@ -64,7 +64,19 @@ export function statusInUpdate(params: JsonObject): ThreadStatus | undefined {
 
 // ---------------------------------------------------------------- worktrees
 
+export type WorktreeWorkflow = "full-send" | "full-stop";
+
+export function worktreeWorkflow(text: string): WorktreeWorkflow | undefined {
+  const match = /^(?:[$/]full-|full )(send|stop)(?=$|[:.,!\s])/i.exec(text.trimStart());
+  if (!match || /^\s+(?:skill|means|mode|and|or|vs)\b/i.test(text.trimStart().slice(match[0].length)))
+    return undefined;
+  return match[1]?.toLowerCase() === "stop" ? "full-stop" : "full-send";
+}
+
 export interface Worktree {
+  workflow?: WorktreeWorkflow;
+  retention?: string;
+  overlap?: string[];
   path: string;
   branch: string;
   repo: string;
@@ -90,6 +102,11 @@ export function parseWorktree(value: Json | undefined): Worktree | undefined {
     repo: str(o.repo) ?? "",
     base: str(o.base),
     baseRef: str(o.base_ref),
+    workflow: o.workflow === "full-send" || o.workflow === "full-stop" ? o.workflow : undefined,
+    retention: str(o.retention),
+    overlap: Array.isArray(o.overlap)
+      ? o.overlap.filter((item): item is string => typeof item === "string")
+      : undefined,
     createdAt: created ? Date.parse(created) || undefined : undefined,
     dirty: bool(o.dirty),
     ahead: num(o.ahead),
