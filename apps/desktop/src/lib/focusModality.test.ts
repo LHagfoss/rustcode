@@ -43,6 +43,15 @@ describe("installFocusModality", () => {
     expect(root.attrs.has(KEYBOARD_NAV)).toBe(false);
   });
 
+  test("F6 starts keyboard navigation", () => {
+    const target = new EventTarget();
+    const root = fakeRoot();
+    const stop = installFocusModality(root, target, () => false);
+    key(target, "F6");
+    expect(root.attrs.has(KEYBOARD_NAV)).toBe(true);
+    stop();
+  });
+
   test("Shift+Tab turns keyboard navigation on too", () => {
     const root = fakeRoot();
     const target = new EventTarget();

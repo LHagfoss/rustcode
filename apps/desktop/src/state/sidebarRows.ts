@@ -83,7 +83,7 @@ export function contextRow(
  * The row ↑ or ↓ goes to: clamped, so the ends of the list stop rather than jump across it.
  * A highlight that is no longer drawn starts again from the top (↑ from the bottom).
  */
-export function nextRow(rows: readonly string[], current: string | null, delta: -1 | 1): string | null {
+export function nextRow<T>(rows: readonly T[], current: T | null, delta: -1 | 1): T | null {
   if (!rows.length) return null;
   const at = current === null ? -1 : rows.indexOf(current);
   if (at < 0) return delta > 0 ? rows[0]! : rows[rows.length - 1]!;
@@ -115,7 +115,10 @@ export function keepListed(selected: ReadonlySet<string>, rows: readonly string[
   return next.size === selected.size ? selected : next;
 }
 
-export type RowKeyAction = { kind: "move"; delta: -1 | 1 } | { kind: "open" } | { kind: "clear" };
+export type RowKeyAction =
+  | { kind: "move"; delta: -1 | 1 | "Home" | "End" }
+  | { kind: "open" }
+  | { kind: "clear" };
 
 /**
  * What a key does to the list, or null. A field inside it (the rename box) keeps its own keys,
@@ -130,6 +133,7 @@ export function rowKeyAction(e: {
   editable?: boolean;
 }): RowKeyAction | null {
   if (e.editable || e.metaKey || e.ctrlKey || e.altKey) return null;
+  if (e.key === "Home" || e.key === "End") return { kind: "move", delta: e.key };
   if (e.key === "ArrowDown") return { kind: "move", delta: 1 };
   if (e.key === "ArrowUp") return { kind: "move", delta: -1 };
   if (e.key === "Enter") return { kind: "open" };
