@@ -49,18 +49,21 @@ export function isSettingsBackKey(event: Pick<KeyboardEvent, "key" | "metaKey" |
   );
 }
 
+export function handleSettingsBack(event: KeyboardEvent, onBack: () => void) {
+  if (event.defaultPrevented || isImeEvent(event)) return;
+  const target = event.target as HTMLElement | null;
+  if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+  if (!isSettingsBackKey(event)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  onBack();
+}
+
 /** Shared back-shortcut handler for Settings detail pages (⌘[, Alt+←). */
 export function useSettingsBackShortcut(active: boolean, onBack: () => void) {
   useEffect(() => {
     if (!active) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || isImeEvent(event)) return;
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-      if (!isSettingsBackKey(event)) return;
-      event.preventDefault();
-      onBack();
-    };
+    const onKey = (event: KeyboardEvent) => handleSettingsBack(event, onBack);
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [active, onBack]);

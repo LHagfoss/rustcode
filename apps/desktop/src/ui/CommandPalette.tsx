@@ -21,6 +21,7 @@ import { modelName, projectName } from "../acp/types";
 import { dismissAllTips } from "../lib/hover";
 import { openNewWindow } from "../lib/native";
 import { toggleFrameRateOverlay } from "../lib/perfOverlay";
+import { createSkillWithAgent } from "../state/createSkill";
 import { copyPromptLink, copyThreadLink } from "../state/deepLinks";
 import { PREF, usePref, useSidebarSort } from "../state/sidebarPrefs";
 import {
@@ -47,7 +48,7 @@ import {
 } from "../state/store";
 import { isRunning, relativeAge } from "../state/thread";
 import { canNavigateThreadHistory, navigateThreadHistory } from "../state/threadHistory";
-import { createSkillWithAgent, startNewThreadFromContext, triageIssueWithAgent } from "../state/threadOpen";
+import { startNewThreadFromContext, triageIssueWithAgent } from "../state/threadOpen";
 import { GlideHighlight } from "./GlideHighlight";
 import {
   Check,

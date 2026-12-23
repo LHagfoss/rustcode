@@ -1,5 +1,15 @@
 import { expect, test } from "bun:test";
-import { EMPTY_HISTORY, MAX_THREAD_HISTORY, pushThreadHistory, stepThreadHistory } from "./threadHistory";
+import { resetForTests, startNewThread, useApp } from "./store";
+import { emptyThread } from "./thread";
+import {
+  canNavigateThreadHistory,
+  EMPTY_HISTORY,
+  installThreadHistory,
+  MAX_THREAD_HISTORY,
+  navigateThreadHistory,
+  pushThreadHistory,
+  stepThreadHistory,
+} from "./threadHistory";
 
 const allValid = () => true;
 
@@ -45,4 +55,41 @@ test("caps history length at MAX_THREAD_HISTORY", () => {
   expect(h.entries.length).toBe(MAX_THREAD_HISTORY);
   expect(h.entries[0]).toBe("t-10");
   expect(h.index).toBe(MAX_THREAD_HISTORY - 1);
+});
+
+test("Back from New thread includes the last visit without inserting a visit or losing Forward", () => {
+  resetForTests();
+  const threads = { a: emptyThread("a", "/"), b: emptyThread("b", "/"), c: emptyThread("c", "/") };
+  useApp.setState({ threads, selectedId: "a" });
+  const stop = installThreadHistory();
+  const step = (direction: -1 | 1, id: string | null) => {
+    expect(canNavigateThreadHistory(direction)).toBe(id !== null);
+    expect(navigateThreadHistory(direction)).toBe(id !== null);
+    if (id) expect(useApp.getState().selectedId).toBe(id);
+  };
+  try {
+    startNewThread();
+    step(-1, "a");
+    step(-1, null);
+    useApp.setState({ selectedId: "b" });
+    startNewThread();
+    step(-1, "b");
+    step(-1, "a");
+    startNewThread();
+    step(-1, "a");
+    step(1, "b");
+    startNewThread();
+    useApp.setState({ threads: { a: threads.a, c: threads.c } });
+    step(-1, "a");
+    step(1, null);
+    useApp.setState({ threads, selectedId: "b" });
+    step(-1, "a");
+    startNewThread();
+    useApp.setState({ selectedId: "c" });
+    step(1, null);
+    step(-1, "a");
+  } finally {
+    stop();
+    resetForTests();
+  }
 });

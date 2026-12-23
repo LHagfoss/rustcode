@@ -13,6 +13,7 @@ import { Method } from "../acp/types";
 import { createSkill, openPath, revealPath } from "../lib/native";
 import { opError, opRunning, useOp } from "../lib/op";
 import { hasShell } from "../lib/shell";
+import { createSkillWithAgent } from "../state/createSkill";
 import {
   buildMcpSecretChange,
   isHeaderMcp,
@@ -24,7 +25,6 @@ import {
 import { failureSummary, mcpCopy, runOnMachines, secretTargetReason } from "../state/settingsRegistry";
 import { machineRequest, useLoadScopeSettings, useScope } from "../state/settingsScope";
 import { askConfirm, errorText, toast, useApp } from "../state/store";
-import { createSkillWithAgent } from "../state/threadOpen";
 import {
   type Capabilities,
   type McpServer,
