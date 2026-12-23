@@ -101,7 +101,13 @@ import type { Op } from "../lib/op";
 import { hasMachines, hasShell, isHubTransport, shellCall, shellCallWithin } from "../lib/shell";
 import { withTimeout } from "../lib/withTimeout";
 import { startHubLinkRetry } from "./hubLinkRetry";
-import { forgetMachineCache, forgetTranscript, loadThreadList, saveThreadList } from "./machineCache";
+import {
+  forgetMachineCache,
+  forgetTranscript,
+  listedMirrorRows,
+  loadThreadList,
+  saveThreadList,
+} from "./machineCache";
 import { type LinkState, LinkTable, linkConnection, linkMachineState } from "./machineLink";
 import { loadMirroredList, mirrorThreadList, withMirroredRows } from "./machineMirror";
 import { forgetMachineOutbox, forgetThreadOutbox } from "./machineOutbox";
@@ -249,7 +255,7 @@ useMachines.subscribe((state, prev) => {
   if (state.sessions === prev.sessions) return;
   for (const [host, rows] of Object.entries(state.sessions)) {
     if (rows === prev.sessions[host]) continue;
-    saveThreadList(host, rows);
+    if (hasCompleteThreadList(host)) saveThreadList(host, rows);
     // Only a machine that answers is mirrored: the rows of one that is away are this computer's
     // own copy, not something the machine said (`state/machineMirror.ts`).
     if (state.machines.find((machine) => machine.id === host)?.state === "connected") {
@@ -509,7 +515,7 @@ async function drawMirrored(host: string): Promise<void> {
     const machine = state.machines.find((machine) => machine.id === host);
     if (!machine || machine.state === "connected" || mirrorReadAt.get(host) !== now) return {};
     const current = state.sessions[host] ?? [];
-    const merged = withMirroredRows(current, mirrored);
+    const merged = withMirroredRows(current, listedMirrorRows(host, mirrored));
     return merged.length === current.length ? {} : { sessions: { ...state.sessions, [host]: merged } };
   });
 }

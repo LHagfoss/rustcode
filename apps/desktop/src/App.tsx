@@ -58,10 +58,15 @@ function preload(module: Promise<unknown>) {
   void module.catch((error) => console.warn("Background preload failed", error));
 }
 
-const loadSettings = () => import("./ui/Settings");
+let loadedSettings: typeof import("./ui/Settings").SettingsPage | undefined;
+const loadSettings = async () => {
+  const { SettingsPage } = await import("./ui/Settings");
+  loadedSettings = SettingsPage;
+  return { default: SettingsPage };
+};
 const loadCommandPalette = () => import("./ui/CommandPalette");
 
-const SettingsPage = lazy(() => loadSettings().then((m) => ({ default: m.SettingsPage })));
+const LazySettingsPage = lazy(loadSettings);
 const CommandPalette = lazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPalette })));
 const Onboarding = lazy(() => import("./ui/Onboarding").then((m) => ({ default: m.Onboarding })));
 const Dashboard = lazy(() => import("./ui/Dashboard").then((m) => ({ default: m.Dashboard })));
@@ -315,11 +320,11 @@ export function App() {
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
       preload(loadCommandPalette());
+      preload(loadSettings());
     });
     const warm = () => {
       preload(import("./ui/IconMotion.css"));
       preload(import("./ui/Transcript"));
-      preload(loadSettings());
     };
     if (typeof requestIdleCallback === "function") {
       const id = requestIdleCallback(warm, { timeout: 1500 });
@@ -336,6 +341,7 @@ export function App() {
   }, []);
   const sidebarWidth = useSidebarWidth();
   const settings = useApp((s) => s.settings !== null);
+  const SettingsPage = loadedSettings ?? LazySettingsPage;
   const switcherOpen = useApp((s) => s.switcherOpen);
   const onboarding = useApp((s) => s.onboardingOpen);
   const editingIcon = useIconEditor((s) => !!s.edit);

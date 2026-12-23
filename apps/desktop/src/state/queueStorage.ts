@@ -4,14 +4,14 @@ const STORE = "contents";
 let opening: Promise<IDBDatabase | undefined> | undefined;
 
 export function queueStorage(): Promise<IDBDatabase | undefined> {
-  opening ??= openQueueStorage();
+  opening ??= openKeyStorage(QUEUE_DATABASE);
   return opening;
 }
 
-function openQueueStorage(): Promise<IDBDatabase | undefined> {
+export function openKeyStorage(name: string): Promise<IDBDatabase | undefined> {
   if (typeof indexedDB === "undefined") return Promise.resolve(undefined);
   return new Promise<IDBDatabase | undefined>((resolve) => {
-    const request = indexedDB.open(QUEUE_DATABASE, 1);
+    const request = indexedDB.open(name, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE);
     request.onerror = () => resolve(undefined);
     request.onblocked = () => resolve(undefined);

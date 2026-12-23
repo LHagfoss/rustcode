@@ -221,3 +221,39 @@ test("thread actions share the top row without moving the list or Settings", asy
     }
   }
 });
+
+test("an uploaded project icon survives full preference storage, reload and reset", async ({ page }) => {
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith("rustcode.sidebar.projectIcon."))
+        throw new DOMException("Full", "QuotaExceededError");
+      write.call(this, key, value);
+    };
+  });
+  await page.reload();
+  const row = page.locator('[data-row-id="mock-thread-1"]');
+  const dialog = page.locator("[data-project-icon-editor]");
+  const open = async () => {
+    await row.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Set project icon…" }).click();
+  };
+  await open();
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "mark.svg",
+    mimeType: "image/svg+xml",
+    buffer: Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32"/></svg>',
+    ),
+  });
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const mark = row.locator('img[src^="data:image/png;base64,"]');
+  await expect(mark).toBeVisible();
+  await page.reload();
+  await expect(mark).toBeVisible();
+  await open();
+  await dialog.getByRole("button", { name: "Reset to initials" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(mark).toHaveCount(0);
+});

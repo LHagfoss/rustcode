@@ -18,7 +18,7 @@ import { Check, CircleCheck, CircleX, Sparkles } from "./icons";
 import { SquareStop } from "./iconsExtra";
 import { cx } from "./primitives";
 import { targetSummary, useThreadTargets } from "./ThreadToolTarget";
-import { activityButton, compactRow, RowChevron, RowMark } from "./TranscriptParts";
+import { compactRow, RowChevron } from "./TranscriptParts";
 
 function ToolLabel({ item, cwd }: { cwd?: string; item: Extract<LiveActivity, { kind: "tool" }> }) {
   const targets = useThreadTargets(item.title, item.input);
@@ -73,6 +73,13 @@ const ActivityStepRow = memo(function ActivityStepRow({
     }
   }, [status]);
 
+  if (item.kind === "assistant") {
+    return (
+      <li ref={attachRow} className="selectable py-1 text-fg-muted">
+        <Detail item={item} />
+      </li>
+    );
+  }
   const label =
     item.kind === "thought" ? (
       thoughtPreview(item.text) || "Thinking…"
@@ -98,7 +105,9 @@ const ActivityStepRow = memo(function ActivityStepRow({
         )}
       >
         <span ref={iconRef} aria-hidden className="flex w-6 shrink-0 justify-center">
-          {failed ? (
+          {item.kind === "thought" ? (
+            <Sparkles size={13} className="text-fg-faint" />
+          ) : failed ? (
             <CircleX size={13} className="text-danger" />
           ) : active ? (
             <span className="size-1.5 rounded-full bg-accent ring-4 ring-accent/15 motion-safe:animate-pulse" />
@@ -166,7 +175,7 @@ export const ActivityList = memo(function ActivityList({
     <ol
       ref={ref}
       aria-label="Activity history"
-      className={cx("overflow-y-auto [overflow-anchor:none]", inspecting ? "min-h-24 max-h-96" : "h-24")}
+      className={cx("overflow-y-auto [overflow-anchor:none]", inspecting ? "max-h-96" : "max-h-32")}
       onWheel={(e) => {
         follow.current = e.deltaY > 0 && e.currentTarget.scrollHeight - e.currentTarget.scrollTop <= 132;
       }}
@@ -256,13 +265,14 @@ export function WorkingRow({
   const Icon = stopped ? SquareStop : done ? CircleCheck : Sparkles;
   const content = (
     <>
-      <RowMark
-        tone={
-          stopped ? "neutral" : done ? "success" : awaitingApproval || awaitingAnswer ? "warning" : "accent"
-        }
-      >
-        <Icon size={16} />
-      </RowMark>
+      <Icon
+        aria-hidden
+        size={16}
+        className={cx(
+          "shrink-0",
+          !stopped && !done && (awaitingApproval || awaitingAnswer ? "text-warning" : "text-accent"),
+        )}
+      />
       <span
         ref={labelRef}
         role={done ? undefined : "status"}
@@ -283,32 +293,26 @@ export function WorkingRow({
         )}
       </span>
       {time && done && <span className="sr-only">{stopped ? " after " : " for "}</span>}
-      {time && (
-        <span className="shrink-0 rounded-full bg-fill-subtle px-2 py-0.5 font-normal text-caption text-fg-muted tabular">
-          {time}
-        </span>
-      )}
+      {time && <span className="shrink-0 font-normal text-fg-faint text-sub tabular">{time}</span>}
       {summary && <span className="min-w-0 truncate text-callout font-normal">{summary}</span>}
       {timestamp && <span className="shrink-0 text-sub font-normal tabular">· {timestamp}</span>}
       {!!steps && <RowChevron end open={!!expanded} />}
     </>
   );
-  const style = "h-7 font-medium text-callout text-fg";
+  const style =
+    "flex h-7 w-fit min-w-0 max-w-full items-center gap-1.5 font-medium text-callout text-fg-muted";
   return steps ? (
     <button
       ref={rowRef as React.RefObject<HTMLButtonElement | null>}
       type="button"
-      className={cx(activityButton, style)}
+      className={cx(style, "group rounded-sm text-left hover:text-fg", expanded && "text-fg")}
       aria-expanded={expanded}
       onClick={onToggle}
     >
       {content}
     </button>
   ) : (
-    <div
-      ref={rowRef as React.RefObject<HTMLDivElement | null>}
-      className={cx(style, "flex min-w-0 items-center gap-2")}
-    >
+    <div ref={rowRef as React.RefObject<HTMLDivElement | null>} className={style}>
       {content}
     </div>
   );

@@ -460,7 +460,7 @@ function TranscriptInner({
       const rowsFor = branches.map((branch): Row => ({ key: `branch-${branch.id}`, branch }));
       out.splice(lastEnd < 0 ? out.length : lastEnd + 1, 0, ...rowsFor);
     }
-    insertRequests(out, thread);
+    insertRequests(out, thread, interactive);
     if (showResolved) out.push({ key: "resolved", resolved: true });
     if (report && !peek) out.push({ key: "report", report });
     // A quiet turn is the app's own (an automatic compaction): it draws no working line, so the
@@ -530,6 +530,7 @@ function TranscriptInner({
     wait,
     childRequests,
     showResolved,
+    interactive,
     report,
     peek,
     ownRequest,

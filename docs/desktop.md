@@ -50,7 +50,8 @@ and opening message can place a new thread when exactly one folder name
 matches as whole words. Other threads stay under **Threads**.
 
 Drag threads between folders or choose **Remove from folder** to keep them
-loose. In Manual order, drag a folder by its heading to move it with its
+loose. Folders stay above **Threads** in every sort order. Opening a loose
+thread collapses the folders. Drag a folder by its heading to move it with its
 visible threads. The line shows where it will land. Press Escape to cancel.
 
 Drop a thread into Pinned, Threads or Settled to change its status. Dropping
@@ -180,7 +181,8 @@ computer's disk, through its own engine (`state/machineMirror.ts`, `docs/data-st
 from each, filled in for every thread while the machine is connected, not only
 the ones opened here (`state/mirrorBackfill.ts`), without the web view's caps, so a wiped web view, a reinstall or a
 machine that is wiped or removed does not take its threads with it. If the app starts while a machine
-is away, the mirror fills gaps in the 200 cached rows. Once that machine has
+is away, the mirror fills gaps beyond the 200 cached rows using the IDs from
+the last complete list when available. Once that machine has
 sent a complete list, disconnects keep the latest list on screen without adding
 older threads from the mirror. A thread whose transcript the web view no longer
 holds still opens from the mirror. It is read-only, never deleted

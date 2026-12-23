@@ -109,10 +109,9 @@ export function FolderControls({ group }: { group?: ProjectGroup }) {
   );
 }
 
-export function FolderHeading({ previous, actions }: { previous?: string; actions?: React.ReactNode }) {
-  if (previous && previous !== "unassigned") return null;
+export function FolderHeading({ actions }: { actions: React.ReactNode }) {
   return (
-    <div data-drag-part className={previous ? "mt-2 border-border border-t pt-1" : undefined}>
+    <div data-drag-part>
       <div className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub">
         Folders
         {actions}
@@ -144,7 +143,7 @@ export function LooseThreads({
   children: React.ReactNode;
   mixed: boolean;
 }) {
-  const { key: id, runKey } = group;
+  const { key: id } = group;
   const active = id === "unassigned";
   return (
     <div
@@ -154,7 +153,7 @@ export function LooseThreads({
     >
       {(active || (mixed && group.items.length > 0)) && (
         <div className={mixed ? "mt-2 border-border border-t pt-1" : undefined}>
-          <ThreadsHeading create={active && (!runKey || runKey === "loose-0")} />
+          <ThreadsHeading create={active} />
         </div>
       )}
       {children}

@@ -1,3 +1,4 @@
+import "./StuckFold.css";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { observeSize } from "../lib/resize";

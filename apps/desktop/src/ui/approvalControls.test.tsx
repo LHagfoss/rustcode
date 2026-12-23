@@ -82,6 +82,10 @@ describe("inline chat events", () => {
     insertRequests(rows, { permissions: [], followUpQuestion: request });
     expect(rows.map((row) => row.key)).toEqual(["early", "request-1", "late"]);
     expect(rows[1]?.approval).toBe(request);
+    const active: Row[] = [];
+    insertRequests(active, { permissions: [], followUpQuestion: request }, true);
+    insertRequests(active, { permissions: [request] }, true);
+    expect(active).toEqual([]);
   });
   test("a batch has one actionable request and shortcuts only when it is on screen", () => {
     const rows: Row[] = [

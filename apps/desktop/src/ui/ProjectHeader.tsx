@@ -160,9 +160,9 @@ export function ProjectHeader({
           >
             {hasHiddenStatus(hidden) ? (
               <HiddenStatusPills counts={hidden} />
-            ) : (
+            ) : count > 0 ? (
               <RollingNumber value={count} className="font-normal text-fg-muted text-sub tabular-nums" />
-            )}
+            ) : null}
           </span>
         )}
         <ChevronDown

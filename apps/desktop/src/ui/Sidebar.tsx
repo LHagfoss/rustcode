@@ -141,9 +141,9 @@ import { SidebarTitlebar, ThreadsHeading } from "./SidebarTitlebar";
 import { ProjectFilterChip, ProjectScope } from "./SidebarToolbar";
 import { SidebarVirtualList, useListViewportHub } from "./SidebarVirtualList";
 import type { DragHome } from "./sidebarDrag";
-import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
+import { SIDEBAR_ROW_LIFTED, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 import { LIGHTS_INSET } from "./Titlebar";
-import { dragGroups, useFolderDrag } from "./useFolderDrag";
+import { useFolderDrag } from "./useFolderDrag";
 import { useProjectFolds } from "./useProjectFolds";
 
 // The title row starts past the traffic lights and ends in the sidebar's toggle, so the sidebar
@@ -772,7 +772,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   };
   const toggleProject = useProjectFolds(
     folders,
-    sections.find((g) => g.id === "threads")?.projects,
+    sections.flatMap((g) => g.projects ?? []),
     openRoot ?? selectedId ?? pending?.id,
     folded,
     setFolded,
@@ -816,7 +816,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       const fixed = section.id === "threads" && sort !== "manual";
       const items = drawnRows(section);
       if (section.projects) {
-        for (const p of dragGroups(section.projects)) add(sectionOrderKey(section.id, p.key), p.items, fixed);
+        for (const p of section.projects) add(sectionOrderKey(section.id, p.key), p.items, fixed);
       } else add(section.id, items, fixed);
     }
     return homes;
@@ -1301,10 +1301,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                 <div className="relative flex flex-1 flex-col">
                   {sections.map((section) => {
                     const open = isOpen(section.id);
-                    const firstFolder =
-                      section.id === "threads"
-                        ? section.projects?.find((p) => p.key !== "unassigned")
-                        : undefined;
                     const folderActions =
                       section.id === "threads" && (toolbarOn || custom) ? (
                         <FolderActions toolbar={toolbarOn} filtering={onlyProject && !!projectCwd} />
@@ -1328,13 +1324,13 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                             <ShelfHeader
                               icon={SHELF_ICONS[section.id as ShelfId]}
                               label={section.label}
-                              count={section.items.length}
+                              count={section.id === "settled" ? undefined : section.items.length}
                               hidden={section.hidden}
                               open={open}
                               onToggle={() => toggle(section.id)}
                             />
                           )}
-                          {folderActions && !firstFolder && <FolderHeading actions={folderActions} />}
+                          {folderActions && <FolderHeading actions={folderActions} />}
                           {section.id === "threads" && !section.projects && <ThreadsHeading />}
                           {section.id === "threads" && !listing && !filtered.length && (
                             <div className="px-2 py-3 text-body text-fg-muted">
@@ -1347,10 +1343,10 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                           )}
                           <div className={cx(shelf && open && "pt-1 pb-2")}>
                             {section.projects
-                              ? section.projects.map((p, index, list) => {
+                              ? section.projects.map((p, index) => {
                                   if (p.key === "unassigned" || p.key === "loose-pinned") {
                                     return (
-                                      <LooseThreads mixed={index > 0} group={p} key={p.runKey ?? p.key}>
+                                      <LooseThreads mixed={index > 0} group={p} key={p.key}>
                                         {rows(p.items)}
                                       </LooseThreads>
                                     );
@@ -1358,48 +1354,41 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                   const dragging = projectDrag.draggedId === p.key;
                                   const projectOpen = isOpen(`project:${p.key}`);
                                   return (
-                                    <Fragment key={p.key}>
-                                      {section.id === "threads" && (
-                                        <FolderHeading
-                                          previous={list[index - 1]?.key}
-                                          actions={p === firstFolder ? folderActions : null}
-                                        />
+                                    <div
+                                      key={p.key}
+                                      data-project-id={p.key}
+                                      data-drop-label={p.label}
+                                      className={cx(
+                                        dragging && SIDEBAR_ROW_LIFTED,
+                                        "relative mb-1 rounded-lg last:mb-0 data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40",
                                       )}
-                                      <div
-                                        data-project-id={p.key}
-                                        data-drop-label={p.label}
-                                        className={cx(
-                                          dragging && "bg-surface shadow-knob ring-1 ring-border",
-                                          "relative mb-1 rounded-lg last:mb-0 data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40",
+                                    >
+                                      <ProjectHeader
+                                        label={p.label}
+                                        group={p}
+                                        menu={<FolderControls group={p} />}
+                                        count={p.items.length}
+                                        pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
+                                        hidden={p.hidden}
+                                        open={projectOpen}
+                                        containsCurrent={
+                                          !pageOpen &&
+                                          p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
+                                        }
+                                        onToggle={(event) => toggle(`project:${p.key}`, event.shiftKey)}
+                                        onNew={() => startNewThreadFromContext(p.key)}
+                                        dragging={dragging}
+                                      />
+                                      <Fold open={projectOpen} className="pt-1">
+                                        {p.items.length ? (
+                                          rows(p.items)
+                                        ) : (
+                                          <div className="px-2 py-1 text-fg-muted text-sub">
+                                            No threads yet
+                                          </div>
                                         )}
-                                      >
-                                        <ProjectHeader
-                                          label={p.label}
-                                          group={p}
-                                          menu={<FolderControls group={p} />}
-                                          count={p.items.length}
-                                          pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
-                                          hidden={p.hidden}
-                                          open={projectOpen}
-                                          containsCurrent={
-                                            !pageOpen &&
-                                            p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
-                                          }
-                                          onToggle={(event) => toggle(`project:${p.key}`, event.shiftKey)}
-                                          onNew={() => startNewThreadFromContext(p.key)}
-                                          dragging={dragging}
-                                        />
-                                        <Fold open={projectOpen} className="pt-1">
-                                          {p.items.length ? (
-                                            rows(p.items)
-                                          ) : (
-                                            <div className="px-2 py-1 text-fg-muted text-sub">
-                                              No threads yet
-                                            </div>
-                                          )}
-                                        </Fold>
-                                      </div>
-                                    </Fragment>
+                                      </Fold>
+                                    </div>
                                   );
                                 })
                               : rows(drawnRows(section), { section: section.id })}

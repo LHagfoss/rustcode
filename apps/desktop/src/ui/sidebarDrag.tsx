@@ -45,7 +45,6 @@ interface Press {
   top: number;
   contentHeight: number;
   origin: number;
-  inset: number;
   indices: Map<string, number>;
   observer?: MutationObserver;
   measured?: {
@@ -150,10 +149,17 @@ export function useThreadDrag({
       const start = down ? p.top + p.room : edge;
       const end = down ? edge : p.top;
       const moving: HTMLElement[] = [];
-      const selector = folder ? "[data-project-id], [data-row-id]" : "[data-drag-part]";
+      const selector = folder ? "[data-project-id]" : "[data-drag-part]";
       for (const el of listEl.querySelectorAll<HTMLElement>(selector)) {
-        if (el === p.el || p.el.contains(el)) continue;
-        if (folder && !p.indices.has(el.dataset.projectId ?? `row:${el.dataset.rowId}`)) continue;
+        if (
+          el === p.el ||
+          p.el.contains(el) ||
+          (!folder &&
+            !p.zone &&
+            !p.indices.has(el.querySelector<HTMLElement>("[data-row-id]")?.dataset.rowId ?? ""))
+        )
+          continue;
+        if (folder && !p.indices.has(el.dataset.projectId ?? "")) continue;
         const top = layoutTop(el, listEl);
         if (top >= start && top < end) moving.push(el);
       }
@@ -179,16 +185,12 @@ export function useThreadDrag({
         ghost.hidden = !outside;
         p.el.style.visibility = outside ? "hidden" : "visible";
       }
-      let y = p.lastY - bounds.top + listEl.scrollTop;
+      const y = p.lastY - bounds.top + listEl.scrollTop;
       let zone: HTMLElement | undefined;
       let key: string | undefined;
       let canReorder = !outside && !p.home.fixed;
       if (!folder) {
         const under = document.elementsFromPoint(p.lastX, p.lastY).find((el) => !p.el.contains(el));
-        const part = under?.closest<HTMLElement>("[data-drag-part]");
-        if (part && p.shifted.has(part)) {
-          y += bounds.top - listEl.scrollTop + layoutTop(part, listEl) - part.getBoundingClientRect().top;
-        }
         zone = under?.closest<HTMLElement>("[data-project-id], [data-drop-section]") ?? undefined;
         const section = zone?.dataset.dropSection;
         if (zone && section) {
@@ -210,8 +212,6 @@ export function useThreadDrag({
         if (zone?.dataset.projectId?.startsWith("drop-") && !p.reduced)
           zone?.animate([{ scale: "0.95" }, { scale: "1" }], { duration: 130, easing: "ease-out" });
       }
-      const inFolder = (key ?? p.homeZone)?.startsWith("folder-") ?? false;
-      p.inset = !folder && inFolder ? 10 : 0;
       const action = key?.startsWith("drop-");
       const fixed = zone?.closest("[data-fixed]");
       let slot: DropSlot | undefined;
@@ -219,9 +219,9 @@ export function useThreadDrag({
         const container = zone ?? listEl;
         if (p.measured?.container !== container || p.measured.scroll !== listEl.scrollTop) {
           const rows = [];
-          const selector = folder ? "[data-project-id], [data-row-id]" : "[data-row-id]";
+          const selector = `[${rowAttribute}]`;
           for (const el of container.querySelectorAll<HTMLElement>(selector)) {
-            const id = folder ? (el.dataset.projectId ?? `row:${el.dataset.rowId}`) : el.dataset.rowId!;
+            const id = el.getAttribute(rowAttribute)!;
             let index = p.indices.get(id);
             if (zone) {
               const target = homeOf(id);
@@ -234,7 +234,11 @@ export function useThreadDrag({
           p.measured = { container, scroll: listEl.scrollTop, rows };
         }
         const { rows } = p.measured;
-        const probe = folder ? groupEdge(p.top, p.room, y - p.origin) : y;
+        const probe = folder
+          ? groupEdge(p.top, p.room, y - p.origin)
+          : zone
+            ? y
+            : p.top + p.room / 2 + y - p.origin;
         const fallback = zone ? layoutTop(zone, listEl) + zone.offsetHeight : p.top;
         slot = dropSlot(rows, probe, fallback, folder && probe > p.top);
         if (!zone && (slot.index === p.from || !rows.length)) slot = undefined;
@@ -266,10 +270,13 @@ export function useThreadDrag({
       const list = opts.current.list.current;
       if (!list) return;
       const delta = p.lastY - p.drag.y + list.scrollTop - p.scroll0;
-      const dy = Math.max(-p.top, Math.min(delta, Math.max(0, p.contentHeight - p.top - p.room)));
+      const peers = opts.current.rowAttribute === "data-project-id" ? p.measured?.rows : undefined;
+      const last = peers?.at(-1);
+      const minTop = Math.min(peers?.[0]?.top ?? 0, p.top);
+      const bottom = last ? last.top + last.height : p.contentHeight;
+      const dy = Math.max(minTop - p.top, Math.min(delta, Math.max(0, bottom - p.top - p.room)));
       const offset = p.top - layoutTop(p.el, list);
-      p.el.style.transform = `translate3d(${p.inset}px, ${dy + offset}px, 0)`;
-      p.el.style.width = p.inset ? `calc(100% - ${p.inset}px)` : "";
+      p.el.style.transform = `translate3d(0, ${dy + offset}px, 0)`;
     };
 
     const onScroll = (event: Event) => {
@@ -352,7 +359,6 @@ export function useThreadDrag({
       if (p.capture.hasPointerCapture(p.pointerId)) p.capture.releasePointerCapture(p.pointerId);
       const { style } = p.el;
       style.visibility = "";
-      style.width = "";
       style.transform = "";
       style.zIndex = "";
       style.willChange = "";
@@ -445,7 +451,6 @@ export function useThreadDrag({
         top: layoutTop(el, list),
         contentHeight: list.scrollHeight,
         origin: e.clientY - list.getBoundingClientRect().top + list.scrollTop,
-        inset: 0,
         indices: new Map(),
         shifted: new Set(),
         el,

@@ -97,6 +97,11 @@ test("folded shelves show status pills and drop duplicate total counts when ever
   );
   expect(partialSettled).toContain("1 thread finished");
   expect(partialSettled).toContain(">12<");
+  const noTotal = renderToStaticMarkup(
+    <ShelfHeader icon={CircleCheck} label="Settled" open={true} onToggle={() => {}} />,
+  );
+  expect(noTotal).toContain("Settled");
+  expect(noTotal).not.toContain("tabular");
 });
 
 test("quote only handles an unused shortcut once", () => {
