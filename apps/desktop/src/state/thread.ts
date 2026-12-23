@@ -680,6 +680,7 @@ export function applyUpdate(state: ThreadState, update: SessionUpdate, now = Dat
   const last = state.items[state.items.length - 1];
   switch (update.kind) {
     case "user": {
+      if (update.steered) return appendSteer(state, update.text, update.at ?? now);
       const closed = closePendingTurn(state, now);
       const items = finishThoughts(closed.items, now);
       return {

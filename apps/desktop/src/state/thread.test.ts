@@ -257,6 +257,25 @@ describe("thread reducer", () => {
     expect(s.queue.map((q) => q.text)).toEqual(["also this", "later"]);
   });
 
+  test("a steer from another window stays in the running turn, even when repeated", () => {
+    const running = beginTurn(emptyThread("s", "/p"), "go", 0);
+    const steer = parseSessionUpdate({
+      update: {
+        sessionUpdate: "user_message_chunk",
+        content: { type: "text", text: "focus on Linux" },
+        _meta: { rustcode: { steered: true } },
+      },
+    });
+    const first = applyUpdate(running, steer, 10);
+    const second = applyUpdate(first, steer, 20);
+    expect(second.turn).toBe(running.turn);
+    expect(second.items.slice(1)).toMatchObject([
+      { kind: "user", steered: true, text: "focus on Linux", at: 10 },
+      { kind: "user", steered: true, text: "focus on Linux", at: 20 },
+    ]);
+    expect(second.steers.map((note) => note.at)).toEqual([10, 20]);
+  });
+
   test("a steer says which plan step was active when the turn read it", () => {
     let s = beginTurn(emptyThread("s", "/p"), "go", 0);
     s = applyUpdate(

@@ -8,7 +8,7 @@ import { basename, shortenHome } from "../lib/paths";
 import { type ToolImage, toolMedia } from "../lib/toolImages";
 import { stripOutputFence } from "../lib/toolOutput";
 import { type HandoffFields, handoffFields } from "./handoff";
-import { arr, bool, type Json, type JsonObject, num, obj, rustcodeMeta, str } from "./jsonrpc";
+import { arr, bool, type Json, type JsonObject, num, obj, parseDate, rustcodeMeta, str } from "./jsonrpc";
 import { questionShape } from "./questionShape";
 import { type UsageCounters, usageCounters } from "./usageCounters";
 import { parseShownOn, parseStatus, parseWorktree, type ThreadStatus, type Worktree } from "./v2";
@@ -681,7 +681,7 @@ export type CompactionPhase = "started" | "completed" | "failed" | "skipped";
 
 /** One `session/update`, reduced to what the transcript renders. */
 export type SessionUpdate =
-  | { kind: "user"; text: string; at?: number }
+  | { kind: "user"; text: string; at?: number; steered?: boolean }
   | { kind: "agent"; text: string; turn?: TurnTiming; at?: number }
   | { kind: "thought"; text: string; summary: boolean; durationMs?: number }
   | { kind: "notice"; text: string; resumable: boolean }
@@ -808,13 +808,6 @@ function parseTurn(value: Json | undefined): TurnTiming | undefined {
   };
 }
 
-function parseDate(value: Json | undefined): number | undefined {
-  const s = str(value);
-  if (!s) return undefined;
-  const t = Date.parse(s);
-  return Number.isNaN(t) ? undefined : t;
-}
-
 /** Claude Code's adapter metadata on an update (`_meta.claudeCode`). */
 function claudeMeta(update: JsonObject): JsonObject | undefined {
   return obj(obj(update._meta)?.claudeCode);
@@ -826,7 +819,12 @@ export function parseSessionUpdate(params: JsonObject): SessionUpdate {
   const meta = rustcodeMeta(update);
   switch (type) {
     case "user_message_chunk":
-      return { kind: "user", text: renameDisplay(contentText(update.content)), at: parseDate(meta?.at) };
+      return {
+        kind: "user",
+        text: renameDisplay(contentText(update.content)),
+        at: parseDate(meta?.at),
+        steered: bool(meta?.steered),
+      };
     case "agent_message_chunk":
       if (str(meta?.kind) === "compaction") {
         const phase = str(meta?.phase);

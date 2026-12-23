@@ -369,6 +369,11 @@ prompt shown to the session's other clients is logged too, but not sent to the
 connection that sent it, so that connection's cursors skip it; if it drops
 before the next update it gets its own prompt again on resume.
 
+When an external harness accepts `_rustcode/steer`, the other attached clients
+receive a `user_message_chunk` with `_meta.rustcode.steered: true`. It appears
+inside the current turn and in its live replay. The sending connection already
+shows the message. A rejected steer stays with the sender for queuing.
+
 ## Queued prompt delivery
 
 `_rustcode/session/queuedPromptReceipt` takes
