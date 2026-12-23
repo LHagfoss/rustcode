@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::data_store::{self, Receipt, ReceiptRow};
+use crate::harness::follow_up::ClaimError;
 
 const ACTION: &str = "queued_prompt";
 
@@ -87,7 +88,7 @@ impl Delivery {
         on_unconfirmed: impl FnOnce(agent_client_protocol::schema::v1::SessionUpdate),
     ) -> Result<Option<agent_client_protocol::schema::v1::SessionUpdate>, Error> {
         let claimed = crate::harness::follow_up::claim_delivery(&self.session_id, self.id())
-            .map_err(|error| Error::invalid_params().data(error.to_string()))?;
+            .map_err(|error| claim_error(error, self.id()))?;
         self.claim_registered(claimed, on_unconfirmed)
     }
 
@@ -153,6 +154,16 @@ impl Delivery {
         } else {
             None
         }
+    }
+}
+
+fn claim_error(error: ClaimError, delivery_id: &str) -> Error {
+    match error {
+        ClaimError::AlreadyClaimed => Error::invalid_params().data(json!({
+            "code": "follow_up_already_claimed",
+            "deliveryId": delivery_id,
+        })),
+        ClaimError::Storage(error) => Error::invalid_params().data(error.to_string()),
     }
 }
 
@@ -246,6 +257,37 @@ mod tests {
         assert!(open().claim(|_| {}).is_err());
         let other_thread = Delivery::new(path, "thread-b", id);
         assert_eq!(other_thread.status().unwrap(), Status::Missing);
+    }
+
+    #[test]
+    fn concurrent_and_finished_follow_ups_report_the_same_delivery() {
+        use crate::harness::follow_up::{Question, Store};
+        let dir = tempfile::tempdir().unwrap();
+        let open = || Store::in_directory(dir.path());
+        let question = Question {
+            item_id: "message".into(),
+            id: "database".into(),
+            request: json!({"toolCall": {"toolCallId": "question:message:database"}}),
+            answer: None,
+        };
+        open()
+            .register("turn", "delivery", vec![question.clone()])
+            .unwrap();
+        open().complete("turn", &[question], true).unwrap();
+        open()
+            .answer("delivery", "question:message:database", "SQLite")
+            .unwrap();
+        let (_, owner) = open().claim_delivery("delivery").unwrap().unwrap();
+        let check = || {
+            let error = open().claim_delivery("delivery").err().unwrap();
+            assert_eq!(
+                claim_error(error, "delivery").data,
+                Some(json!({"code": "follow_up_already_claimed", "deliveryId": "delivery"}))
+            );
+        };
+        check();
+        assert!(owner.finish().unwrap().is_some());
+        check();
     }
 
     #[test]

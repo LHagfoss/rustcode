@@ -83,13 +83,16 @@ import {
   beginQuietTurn,
   beginTurn,
   disconnectTurn,
+  endTurn,
   finishTurn,
+  indexTools,
   isContinueMessage,
   isLoaded,
   isRunning,
   isWakeMessage,
   newQueuedPromptId,
   type QueuedPrompt,
+  rejoinTurn,
   requeueSteers,
   settleCompaction,
   settleEveryWait,
@@ -469,6 +472,19 @@ export async function runPrompt(
       ? meta.unusedSteers.filter((x): x is string => typeof x === "string")
       : [];
   } catch (error) {
+    const conflict = error instanceof RpcError ? obj(error.data) : undefined;
+    if (
+      dispatch?.followUpDelivery &&
+      conflict?.code === "follow_up_already_claimed" &&
+      conflict.deliveryId === dispatch.id
+    ) {
+      updateThread(id, (t) => {
+        if (t.queueDispatch?.id !== dispatch.id) return t;
+        const items = t.items.filter((item) => item.id !== optimisticId);
+        return rejoinTurn(endTurn({ ...t, items, toolIndex: indexTools(items), queueDispatch: undefined }));
+      });
+      return "skipped";
+    }
     if (dispatch) {
       const status = conn.isClosed
         ? undefined

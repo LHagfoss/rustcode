@@ -54,6 +54,7 @@ class RecordingTransport extends MockTransport {
   readonly batchId = `question-test-${++batchCounter}`;
   receiptMode: "ready" | "claimed" | "manual" = "ready";
   onReceipt?: () => void;
+  promptError?: JsonObject;
   onResponse?: (message: JsonObject) => void;
   private readonly onPrompt?: (id: string) => void;
   private emit?: (event: TransportEvent) => void;
@@ -326,7 +327,11 @@ class RecordingTransport extends MockTransport {
       queueMicrotask(() =>
         this.emit?.({
           type: "line",
-          line: JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { stopReason: "end_turn" } }),
+          line: JSON.stringify({
+            jsonrpc: "2.0",
+            id: message.id,
+            ...(this.promptError ? { error: this.promptError } : { result: { stopReason: "end_turn" } }),
+          }),
         }),
       );
       return;
@@ -627,6 +632,34 @@ test("a batch already answered on another client is delivered once after complet
   const blocks = (prompts[1]!.params as JsonObject).prompt as { text?: string }[];
   expect(blocks[0]?.text).toBe("Database? [database]: SQLite\nTests? [tests]: Yes");
   expect(useApp.getState().threads[id]?.followUpQuestion).toBeUndefined();
+});
+
+test("a competing follow-up claim keeps the other window's turn and one answer", async () => {
+  const transport = new RecordingTransport((sessionId) => {
+    transport.resolveBatch(sessionId, 2, "claimed");
+    updateThread(sessionId, (t) => ({
+      ...t,
+      enginePhase: { startedAt: 42 },
+      items: [...t.items, { id: "peer", kind: "user", text: "SQLite" }],
+    }));
+  });
+  const id = await readyThread(transport);
+  transport.promptError = {
+    code: -32602,
+    message: "Invalid params",
+    data: { code: "follow_up_already_claimed", deliveryId: transport.batchId },
+  };
+  const dispatch = { id: transport.batchId, text: "SQLite", followUpDelivery: true, dispatchPending: true };
+  const outcome = await runPrompt(id, dispatch.text, undefined, { queueDelivery: dispatch, queued: true });
+  const thread = useApp.getState().threads[id]!;
+  expect(outcome).toBe("skipped");
+  expect(thread.turn).toMatchObject({ kind: "rejoined", startedAt: 42 });
+  expect(thread.items.filter((item) => item.kind === "user" && item.text === "SQLite")).toEqual([
+    { id: "peer", kind: "user", text: "SQLite" },
+  ]);
+  expect(thread.queueDispatch).toBeUndefined();
+  expect(thread.queue).toEqual([]);
+  expect(thread.error).toBeUndefined();
 });
 
 test("another client's claimed follow-up clears its duplicate and releases the queue", async () => {

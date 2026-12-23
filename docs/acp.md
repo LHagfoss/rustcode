@@ -117,6 +117,9 @@ ID, so clients track them separately when several batches remain open.
 The engine retains these questions and answers in the thread's storage and
 replays their current state on load. A completed batch uses its delivery ID as
 a queued-prompt receipt so clients cannot each start a separate follow-up.
+If two clients race to send a saved answer, the losing prompt receives
+`error.data` with `code: "follow_up_already_claimed"` and the matching
+`deliveryId`. It removes its own pending copy and follows the winning turn.
 If the engine exits while a question is active, reopening the thread recovers
 the unanswered portion as a follow-up; an ownership lock prevents a load from
 recovering a question whose original turn is still alive. If a steer or queued
