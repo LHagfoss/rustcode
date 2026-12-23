@@ -6,7 +6,7 @@ import { isRemoteThread } from "../state/threadKeys";
 import { ExternalLink } from "./icons";
 import { KeyRound } from "./iconsExtra";
 import { Pill, Tooltip } from "./primitives";
-import { RowMark, requestCard } from "./TranscriptParts";
+import { RequestHeading, RowMark, requestCard } from "./TranscriptParts";
 
 /** The host a secret's link opens, as the card names it. */
 export function linkHost(url: string): string {
@@ -27,7 +27,7 @@ export function cleanSecret(value: string): string {
  * value comes from and leaves the field focused, so returning to the app and pasting is enough.
  * Local field state is discarded as soon as the response leaves this card.
  */
-export function SecretCard({ request, from }: { request: PermissionRequest; from?: string }) {
+export function SecretCard({ request, child }: { request: PermissionRequest; child?: boolean }) {
   const [value, setValue] = useState("");
   const [show, setShow] = useState(false);
   const field = useRef<HTMLInputElement>(null);
@@ -47,40 +47,28 @@ export function SecretCard({ request, from }: { request: PermissionRequest; from
         if (clean) send(clean);
       }}
     >
-      <div className="flex items-center gap-2 text-caption text-fg-muted">
-        <RowMark tone="accent">
-          <KeyRound size={16} />
-        </RowMark>
-        <span className="min-w-0 truncate">
-          {from || thread?.title || "Thread"} · {thread?.harness?.id || "Agent"}
+      <RequestHeading
+        icon={
+          <RowMark tone="accent">
+            <KeyRound size={16} />
+          </RowMark>
+        }
+        title={<span className="font-mono">{secret.name}</span>}
+      >
+        <span className="max-w-[50%] truncate text-caption text-fg-muted">
+          {!child && `${thread?.title || "Thread"} · `}
+          {thread?.harness?.id || "Agent"}
         </span>
-      </div>
-      <div className="space-y-1">
-        <div className="font-medium font-mono text-callout text-fg">{secret.name}</div>
-        <p className="text-callout text-fg-muted">{secret.reason}</p>
-      </div>
-      {secret.url && (
-        <Tooltip label={secret.url}>
-          <Pill
-            className="self-start"
-            onClick={() => {
-              openExternal(secret.url!);
-              field.current?.focus();
-            }}
-          >
-            <ExternalLink size={13} />
-            Get it at {linkHost(secret.url)}
-          </Pill>
-        </Tooltip>
-      )}
-      <label className="block">
-        <span className="sr-only">{secret.name}</span>
+      </RequestHeading>
+      <p className="break-words text-body">{secret.reason}</p>
+      <div className="flex min-h-10 items-center gap-2 rounded-full bg-fill-subtle pl-3 pr-1 focus-within:bg-fill hover:bg-fill">
         <input
           ref={field}
-          className="h-8 w-full rounded-lg bg-fill px-3 font-mono text-callout text-fg outline-none placeholder:font-sans placeholder:text-fg-faint hover:bg-fill-strong focus:bg-fill-strong keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-focus/40"
+          aria-label={secret.name}
+          className="h-9 min-w-0 flex-1 font-mono text-body text-fg outline-none placeholder:font-sans placeholder:text-fg-muted keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-focus/40"
           type={show ? "text" : "password"}
           value={value}
-          placeholder={`Paste ${secret.name}`}
+          placeholder="Paste secret…"
           onChange={(e) => setValue(e.target.value)}
           onPaste={(e) => {
             const pasted = e.clipboardData.getData("text");
@@ -94,10 +82,16 @@ export function SecretCard({ request, from }: { request: PermissionRequest; from
           data-1p-ignore
           data-lpignore="true"
         />
-      </label>
-      <div className="space-y-0.5 text-caption text-fg-muted">
+        {clean && !show && (
+          <span className="shrink-0 text-caption text-fg-muted tabular">{clean.length} characters</span>
+        )}
+        <Pill quiet className="min-h-9" aria-pressed={show} onClick={() => setShow(!show)}>
+          {show ? "Hide" : "Show"}
+        </Pill>
+      </div>
+      <div className="space-y-1 text-callout text-fg-muted">
         {secretTargets(secret).map((target) => (
-          <p key={target} className="break-all first-letter:uppercase">
+          <p key={target} className="break-words first-letter:uppercase">
             {target}
           </p>
         ))}
@@ -105,18 +99,25 @@ export function SecretCard({ request, from }: { request: PermissionRequest; from
           <p className="text-warning">The value will be sent to the machine running this thread.</p>
         )}
       </div>
-      <div className="flex items-center gap-2">
-        <Pill quiet aria-pressed={show} onClick={() => setShow(!show)}>
-          {show ? "Hide" : "Show"}
-        </Pill>
-        {clean && !show && (
-          <span className="text-caption text-fg-faint tabular">{clean.length} characters</span>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {secret.url && (
+          <Tooltip label={secret.url}>
+            <Pill
+              className="mr-auto min-h-9 max-w-full"
+              onClick={() => {
+                openExternal(secret.url!);
+                field.current?.focus();
+              }}
+            >
+              <ExternalLink size={14} className="shrink-0" />
+              <span className="min-w-0 truncate">Get it at {linkHost(secret.url)}</span>
+            </Pill>
+          </Tooltip>
         )}
-        <span className="flex-1" />
-        <Pill quiet onClick={() => send(null)}>
+        <Pill className="min-h-9" size="lg" onClick={() => send(null)}>
           Decline
         </Pill>
-        <Pill prominent type="submit" disabled={!clean}>
+        <Pill prominent className="min-h-9" size="lg" type="submit" disabled={!clean}>
           Save
         </Pill>
       </div>

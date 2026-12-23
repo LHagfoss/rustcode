@@ -32,12 +32,22 @@ test("a secret request stays masked and out of chat", async ({ page }) => {
   await send(page, "secret card");
   const dock = page.getByRole("region", { name: "Pending requests" });
   const form = dock.getByRole("form", { name: "Secret API_KEY" });
-  await expect(form.locator("input")).toHaveAttribute("type", "password");
+  const input = form.getByLabel("API_KEY", { exact: true });
+  await expect(input).toHaveAttribute("type", "password");
+  const save = form.getByRole("button", { name: "Save" });
+  await expect(save).toBeDisabled();
+  await input.fill("example-only");
+  await expect(save).toBeEnabled();
+  await form.getByRole("button", { name: "Show" }).click();
+  await expect(input).toHaveAttribute("type", "text");
+  await form.getByRole("button", { name: "Hide" }).click();
+  await expect(input).toHaveAttribute("type", "password");
   const log = page.getByRole("log");
   await expect(log.getByRole("form")).toHaveCount(0);
   await form.getByRole("button", { name: "Decline" }).click();
   await expect(form).toHaveCount(0);
   await expect(log.getByText("Authenticate the deployment")).toHaveCount(0);
+  await expect(log).not.toContainText("example-only");
 });
 
 test("opens a thread from the sidebar", async ({ page }) => {

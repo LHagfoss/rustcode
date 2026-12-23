@@ -106,10 +106,22 @@ describe("pending decisions and chat history", () => {
     };
     const proposal = dock([plan]);
     expect(proposal).toContain("Review keyboard navigation.");
+    expect(count(proposal, "Login form")).toBe(1);
+    expect(count(proposal, "data-approval-actions")).toBe(1);
+    expect(proposal).toContain('aria-label="Copy plan"');
+    const delegate = render(<ChildRequestCard request={plan} from="Design review" />);
+    expect(count(delegate, "Login form")).toBe(1);
+    expect(delegate).toContain('aria-label="Open Design review"');
+    expect(delegate).toContain("Keep planning");
+    expect(delegate).not.toContain("⏎");
     expect(proposal).toContain("Keep planning");
     expect(proposal).toContain(">Build ");
     const secret = { ...install, secret: { name: "TOKEN", reason: "Deploy", env: true } };
     expect(dock([secret])).toContain('type="password"');
+    const childSecret = render(<ChildRequestCard request={secret} from="Deploy preview" />);
+    expect(childSecret).toContain('aria-label="Open Deploy preview"');
+    expect(childSecret).toContain('type="password"');
+    expect(childSecret).toContain("in memory only");
     expect(redirectFor(secret)).toBeUndefined();
   });
 
@@ -216,7 +228,7 @@ describe("the approval rows of a batch", () => {
     }
   });
 
-  test("say what waits in one line and leave the rest to the bar", () => {
+  test("say what waits in one line and leave the rest to the details", () => {
     const command = render(<ApprovalRow request={install} pending={2} number={1} />);
     expect(command).toContain("Run rm -rf node_modules &amp;&amp; bun install");
     expect(count(command, "rm -rf")).toBe(1);
@@ -234,15 +246,15 @@ describe("the approval rows of a batch", () => {
     expect(html).toContain("Run python3 -c &#x27; import json print(1)&#x27;");
   });
 
-  test("open on the whole request where no bar shows it", () => {
+  test("open on the whole request when initially expanded", () => {
     const command = render(<ApprovalRow request={install} detailed />);
     expect(command).toContain("deletes a tree");
     expect(count(command, "rm -rf")).toBe(2);
     expect(render(<ApprovalRow request={edit} detailed />)).toContain("disabled");
   });
 
-  test("inline review exposes the command and distinguishes one-time from standing access", () => {
-    const html = render(<ApprovalNotice embedded request={install} pending={2} />);
+  test("review exposes the command and distinguishes one-time from standing access", () => {
+    const html = render(<ApprovalNotice request={install} pending={2} />);
     expect(html).toContain("Permission required");
     expect(html).toContain("Run rm -rf node_modules &amp;&amp; bun install");
     expect(html).toContain("deletes a tree");
@@ -250,46 +262,50 @@ describe("the approval rows of a batch", () => {
     expect(html).toContain(">Deny ");
     expect(html).not.toContain("Always allow");
     const standing = render(
-      <ApprovalNotice
-        embedded
-        request={{ ...push, options: push.options.filter((o) => o.kind !== "allow_once") }}
-      />,
+      <ApprovalNotice request={{ ...push, options: push.options.filter((o) => o.kind !== "allow_once") }} />,
     );
     expect(standing).toContain(">Always allow ");
     expect(standing).not.toContain(">Allow once ");
   });
 
-  test("the bar answers the first request with concise wording, Allow, Deny, and full destructive detail", () => {
+  test("the active request shows its one-time scope, queue position and destructive consequence", () => {
     const html = render(<ApprovalNotice request={install} pending={2} number={1} />);
-    expect(count(html, ">Allow ")).toBe(1);
+    expect(count(html, ">Allow once ")).toBe(1);
     expect(count(html, ">Deny ")).toBe(1);
     expect(html).toContain("Run rm -rf node_modules &amp;&amp; bun install");
     expect(html).toContain("deletes a tree");
+    expect(html).toContain("1 of 2");
+    expect(html).toContain("Destructive");
     expect(html).not.toContain("Allow rm -rf");
     expect(html).not.toContain("LoginForm.tsx");
   });
 
-  test("offers the Always menu when standing grants are available and keeps non-destructive collapsed", () => {
+  test("offers the grant menu when standing grants are available and keeps non-destructive collapsed", () => {
     const html = render(<ApprovalNotice request={push} pending={1} number={1} />);
     expect(html).toContain("Run git push origin fix/desktop-concise-status");
     expect(html).toContain('aria-label="Allow for longer"');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain(">Allow ");
+    expect(html).toContain(">Allow once ");
     expect(html).toContain(">Deny ");
   });
 
-  test("reserves heading width so approval actions wrap onto a second row on narrow viewports", () => {
-    const html = render(<ApprovalNotice request={install} pending={2} number={1} />);
-    expect(html).toContain("flex-wrap");
-    expect(html).toContain("min-w-[min(100%,18rem)]");
+  test("keeps a multiline command intact above a separate wrapping action row", () => {
+    const script = { ...install, input: { command: "echo first\necho second" } };
+    const html = render(<ApprovalNotice request={script} pending={2} />);
+    expect(html).toContain("Run echo first\necho second");
+    expect(html).toMatch(/echo second[\s\S]*<\/button>[\s\S]*data-approval-actions[^>]*flex-wrap/);
   });
 
-  test("delegate approval renders in a single row with delegate name and buttons", () => {
+  test("delegate approval names its origin and offers the same choices as the parent", () => {
     const html = render(<ChildRequestCard request={push} from="Audit sidebar" keys={false} />);
     expect(html).toContain('aria-label="Approval from Audit sidebar"');
     expect(html).toContain('aria-label="Open Audit sidebar"');
     expect(html).toContain("Audit sidebar");
     expect(html).toContain("Run git push origin fix/desktop-concise-status");
     expect(html).not.toContain("From Audit sidebar");
+    expect(html).toContain("Permission required");
+    expect(html).toContain(">Allow once ");
+    expect(html).toContain('aria-label="Allow for longer"');
+    expect(html).not.toContain("⏎");
   });
 });

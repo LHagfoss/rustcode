@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures";
 test.use({ viewport: { width: 393, height: 800 } });
 
 test("the phone shows one decision and advances to the next approval in place", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/");
   await page.getByRole("button", { name: /^Add the login form/ }).click();
   const log = page.getByRole("log");
@@ -11,6 +12,14 @@ test("the phone shows one decision and advances to the next approval in place", 
   const deny = page.getByRole("button", { name: /^Deny/ });
   await expect(approval).toContainText("Destructive");
   await expect(deny).toHaveCount(1);
+  await expect(deny).toBeInViewport({ ratio: 1 });
+  await expect(approval.getByText("deletes a tree")).toBeInViewport({ ratio: 1 });
+  expect(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await approval.getByRole("button", { name: "More options" }).click();
+  await expect(page.getByRole("menuitem", { name: "Allow all 2 waiting" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Always allow" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(log.getByLabel("Approval needed")).toHaveCount(0);
   await expect(dock).toBeInViewport({ ratio: 1 });
   await expect(dock).toContainText("2 of 2");

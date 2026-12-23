@@ -14,11 +14,11 @@ export function DeclineNotice({ waiting }: { waiting: number }) {
   return (
     <div
       role="status"
-      className="flex h-7 min-w-0 items-center gap-1.5 px-4 pt-1 text-caption text-warning rc-in"
+      className="flex min-h-8 min-w-0 items-center gap-2 px-4 pt-2 text-callout text-warning rc-in"
     >
-      <ShieldAlert size={12} className="shrink-0" />
-      <span className="min-w-0 truncate font-medium">
-        Sending denies request{waiting > 1 ? ` · +${waiting - 1}` : ""}
+      <ShieldAlert size={14} className="shrink-0" />
+      <span className="min-w-0 break-words font-medium">
+        Sending denies {waiting > 1 ? `request 1 of ${waiting}` : "this request"} and redirects the agent
       </span>
     </div>
   );

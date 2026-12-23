@@ -1454,9 +1454,13 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   by requests from child threads in arrival order. Scrolling the transcript
   leaves the controls in place. Tool calls stay in history. Cached chats,
   previews and offline threads have no active cards.
-  Show the first approval’s action, risk and response buttons. Expand the
-  action for the command, folder, paths or diff. A proposed plan includes
-  its Markdown. Later approvals stay readable and expandable while they
+  Each request uses the question layout. The dock’s 2px inset and the
+  request’s 12px padding place content 14px from the edge. Leave 12px
+  between the heading, task and actions. Put the source thread above
+  the heading, metadata at the right and controls on their own row.
+  Show the first approval’s risk and consequence. Expand the command or
+  file for its folder, paths or diff. A proposed plan shows its title
+  once in its Markdown. Later approvals stay readable and expandable while they
   wait. Only the visible head of the queue can take shortcuts.
   Destructive actions show the reason even when collapsed and allow only
   a one-time decision. Sending a different instruction from the composer
