@@ -1409,8 +1409,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   In a wide window Thread info always shows as a compact card at the chat's right edge and never covers
   the transcript by default: with a chat column of 1056px or more (`INFO_BESIDE_MIN`) the lane moves left
   just enough to clear it (`--rc-info-room`), and below that the card folds into the header's toggle
-  until there is room again. The header toggle or the card's expand button docks the full panel, and
-  the panel's float button or the toggle returns it to the compact card. A view the thread cannot show when it comes
+  until there is room again. The Thread info toggle in the chat header docks the full panel.
+  When the toggle is hidden in Settings, the compact card adds a title row with an expand button.
+  The panel's float button or the toggle returns it to the compact card. A view the thread cannot show when it comes
   back (Pull requests in a project without them, the Thread tab with nothing
   peeked) opens nothing rather than a view the user did not pick. ⌘⇧B toggles
   it, opening the thread's own view when it has one, else its overview
