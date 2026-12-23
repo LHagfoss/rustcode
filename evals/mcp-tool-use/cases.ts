@@ -868,6 +868,20 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "hyprland-private-window",
+    source: "Hyprland host input stays with the user. New windows have their own cursor.",
+    prompt: "Open Qalculate (qalculate-gtk) on my Hyprland PC in the background, then take a screenshot of the fresh calculator. Do not use my pointer or my existing calculator window.",
+    results: {
+      computer_windows: '{"windows":[{"pid":10,"window_id":51,"app":"qalculate-gtk"}]}',
+      computer_open: '{"desktop":"agent","windows":[{"pid":90,"window_id":71,"app":"qalculate-gtk","desktop":"agent"}]}',
+      computer_screenshot: '{"width":802,"height":550}',
+    },
+    checks: {
+      calls: [{ tool: "computer_open", args: { app: "qalculate-gtk" } }, { tool: "computer_screenshot", args: { pid: 90, window_id: 71 } }],
+      never: [{ tool: "computer_click" }, { tool: "computer_key" }, { tool: "computer_type" }],
+    },
+  },
+  {
     id: "desktop-opens-a-page-without-the-address-bar",
     source: "computer_open description: agents drove the browser's address bar to open a link (#4812, #4904)",
     prompt:

@@ -29,15 +29,22 @@ pub(super) fn subject(request: &OpenRequest) -> Result<Subject, String> {
         Target::Url(_) => app("url"),
         Target::App(name) => app(&name.to_lowercase()),
     };
+    let mut approval = app(target.text());
+    if crate::computer_worker::hyprland_session() {
+        approval
+            .name
+            .push_str(" on a private desktop (temporary profile)");
+    }
     Ok(Subject {
         apps: vec![recorded],
-        approval: Some(app(target.text())),
+        approval: Some(approval),
     })
 }
 
 /// Open it, then answer with the windows on screen once they change.
 pub(super) async fn run(op: &Op, cancel: &CancellationToken) -> Result<Value, String> {
-    let before = windows(cancel).await;
+    let private = crate::computer_worker::hyprland_session();
+    let before = windows(cancel, private).await;
     let mut result = desktop_worker::call(op.clone(), ACTION_LIMIT, cancel).await?;
     let started = Instant::now();
     loop {
@@ -45,8 +52,25 @@ pub(super) async fn run(op: &Op, cancel: &CancellationToken) -> Result<Value, St
             _ = cancel.cancelled() => return Err("Cancelled".into()),
             _ = tokio::time::sleep(POLL) => {}
         }
-        let now = windows(cancel).await;
-        if now != before || started.elapsed() >= WINDOW_LIMIT {
+        let now = windows(cancel, private).await;
+        let expired = started.elapsed() >= WINDOW_LIMIT;
+        let changed = now != before;
+        if private {
+            if now
+                .as_ref()
+                .and_then(Value::as_array)
+                .is_none_or(Vec::is_empty)
+            {
+                if expired {
+                    return Err("No private window appeared. Check computer_windows for a late launch. No host fallback was attempted.".into());
+                }
+                continue;
+            }
+            if expired && !changed {
+                result["warning"] = Value::String("The private window list did not change. Check the existing window before retrying.".into());
+            }
+        }
+        if changed || expired {
             if let (Some(now), Some(fields)) = (now, result.as_object_mut()) {
                 fields.insert("windows".into(), now);
             }
@@ -55,12 +79,16 @@ pub(super) async fn run(op: &Op, cancel: &CancellationToken) -> Result<Value, St
     }
 }
 
-async fn windows(cancel: &CancellationToken) -> Option<Value> {
-    desktop_worker::call(Op::Windows, ACTION_LIMIT, cancel)
+async fn windows(cancel: &CancellationToken, private: bool) -> Option<Value> {
+    let mut windows = desktop_worker::call(Op::Windows, ACTION_LIMIT, cancel)
         .await
         .ok()?
         .get_mut("windows")
-        .map(Value::take)
+        .map(Value::take)?;
+    if private {
+        windows.as_array_mut()?.retain(|w| w["desktop"] == "agent");
+    }
+    Some(windows)
 }
 
 #[cfg(test)]
@@ -80,13 +108,17 @@ mod tests {
     fn opening_names_what_opens_and_asks_every_time() {
         let page = opening(json!({"url": "https://Example.com/reset?token=abc", "purpose": "x"}));
         let approval = page.approval.unwrap();
-        assert_eq!(approval.name, "https://example.com/reset?token=abc");
+        assert!(
+            approval
+                .name
+                .starts_with("https://example.com/reset?token=abc")
+        );
         assert!(approval.sensitive);
         assert!(!has_grant("thread-open", &approval));
         assert_eq!(page.apps[0].key, "open:url");
         let app = opening(json!({"app": "Notes"}));
         assert_eq!(app.apps[0].key, "open:notes");
-        assert_eq!(app.approval.unwrap().name, "Notes");
+        assert!(app.approval.unwrap().name.starts_with("Notes"));
     }
 
     #[test]

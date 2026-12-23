@@ -5,6 +5,13 @@
 //! (`computer_worker::hosted`), it uses that one, so macOS checks RustCode's
 //! own grants.
 
+#[cfg(target_os = "linux")]
+pub(super) mod agent;
+
+tokio::task_local! {
+    pub(super) static SESSION: String;
+}
+
 use crate::computer_worker::{Op, Reply, Request, WORKER_ARG};
 use serde_json::Value;
 use std::process::Stdio;
@@ -69,12 +76,19 @@ fn spawn() -> Result<Worker, String> {
         .map(|dir| dir.join("computer-use"))
         .and_then(|dir| std::fs::create_dir_all(&dir).ok().map(|()| dir))
         .and_then(|dir| std::fs::File::create(dir.join("desktop-worker.log")).ok());
-    let mut child = Command::new(executable)
-        .arg(WORKER_ARG)
+    piped(
+        Command::new(executable)
+            .arg(WORKER_ARG)
+            .stderr(log.map_or_else(Stdio::null, Stdio::from)),
+        true,
+    )
+}
+
+fn piped(command: &mut Command, kill_on_drop: bool) -> Result<Worker, String> {
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(log.map_or_else(Stdio::null, Stdio::from))
-        .kill_on_drop(true)
+        .kill_on_drop(kill_on_drop)
         .spawn()
         .map_err(|e| format!("Could not start the desktop worker: {e}"))?;
     let stdin = child
@@ -94,6 +108,8 @@ fn watch() {
         tokio::spawn(async {
             loop {
                 tokio::time::sleep(WATCH_EVERY).await;
+                #[cfg(target_os = "linux")]
+                agent::expire();
                 let Ok(mut slot) = WORKER.try_lock() else {
                     continue;
                 };
@@ -117,6 +133,37 @@ pub(super) async fn call(
     limit: Duration,
     cancel: &CancellationToken,
 ) -> Result<Value, String> {
+    #[cfg(target_os = "linux")]
+    if crate::computer_worker::hyprland_session()
+        && let Ok(id) = SESSION.try_with(Clone::clone)
+    {
+        if let Some(mut result) = agent::route(&id, &op, limit, cancel).await? {
+            if matches!(op, Op::Windows) {
+                if let Some(fields) = result.as_object_mut() {
+                    fields.remove("desktop");
+                }
+                match host(Op::Windows, limit, cancel).await {
+                    Ok(host) => {
+                        if let (Some(list), Some(windows)) =
+                            (result["windows"].as_array_mut(), host["windows"].as_array())
+                        {
+                            list.extend(windows.iter().cloned());
+                        }
+                    }
+                    Err(error) if cancel.is_cancelled() => return Err(error),
+                    Err(error) => result["host_warning"] = Value::String(error),
+                }
+            }
+            return Ok(result);
+        }
+        if op.foreground() || matches!(op, Op::Open(_)) {
+            return Err("Hyprland keeps your pointer and keyboard. Use an accessibility ref or open a fresh window with computer_open.".into());
+        }
+    }
+    host(op, limit, cancel).await
+}
+
+async fn host(op: Op, limit: Duration, cancel: &CancellationToken) -> Result<Value, String> {
     let mut slot = WORKER.lock().await;
     if slot.as_mut().is_some_and(Worker::exited) {
         *slot = None;
@@ -130,6 +177,15 @@ pub(super) async fn call(
         });
         watch();
     }
+    exchange(&mut slot, op, limit, cancel).await
+}
+
+async fn exchange(
+    slot: &mut Option<Worker>,
+    op: Op,
+    limit: Duration,
+    cancel: &CancellationToken,
+) -> Result<Value, String> {
     let worker = slot.as_mut().ok_or("The desktop worker did not start")?;
     let id = worker.next;
     worker.next += 1;
