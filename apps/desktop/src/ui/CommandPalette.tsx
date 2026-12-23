@@ -19,8 +19,10 @@ import { Dialog } from "radix-ui";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { modelName, projectName } from "../acp/types";
 import { dismissAllTips } from "../lib/hover";
-import { openNewWindow } from "../lib/native";
+import { canOpenTerminal, openFolderInEditor, openNewWindow, openPath, openTerminalAt } from "../lib/native";
 import { toggleFrameRateOverlay } from "../lib/perfOverlay";
+import { fileManagerName } from "../lib/platform";
+import { hasShell } from "../lib/shell";
 import { createSkillWithAgent } from "../state/createSkill";
 import { copyPromptLink, copyThreadLink } from "../state/deepLinks";
 import { PREF, usePref, useSidebarSort } from "../state/sidebarPrefs";
@@ -43,11 +45,13 @@ import {
   showPanel,
   startNewThread,
   statusOf,
+  toast,
   toggleSidebar,
   useApp,
 } from "../state/store";
 import { isRunning, relativeAge } from "../state/thread";
 import { canNavigateThreadHistory, navigateThreadHistory } from "../state/threadHistory";
+import { splitThreadKey } from "../state/threadKeys";
 import { startNewThreadFromContext, triageIssueWithAgent } from "../state/threadOpen";
 import { GlideHighlight } from "./GlideHighlight";
 import {
@@ -55,9 +59,11 @@ import {
   ChevronRight,
   CircleCheck,
   CircleDashed,
+  Code,
   ExternalLink,
   Eye,
   FileDiff,
+  FolderOpen,
   Gauge,
   Settings as Gear,
   GitBranch,
@@ -72,6 +78,7 @@ import {
   Server,
   Sparkles,
   SquarePen,
+  SquareTerminal,
   SunMoon,
   Zap,
 } from "./icons";
@@ -132,6 +139,8 @@ const LEADING_ACTIONS = 3;
 
 export function baseActions(): PaletteAction[] {
   const s = useApp.getState();
+  const cwd = s.selectedId && !splitThreadKey(s.selectedId).host ? s.threads[s.selectedId]?.cwd : undefined;
+  const report = (error: unknown) => toast(String(error), "error");
   const models = modelSublistItems();
   const harnesses = (s.harnesses?.harnesses ?? []).filter((h) => h.enabled);
   return [
@@ -204,6 +213,43 @@ export function baseActions(): PaletteAction[] {
     },
     ...(s.selectedId
       ? [
+          {
+            id: "open-changes",
+            label: "Open Changes",
+            icon: FileDiff,
+            words: "diff git working tree",
+            run: () => {
+              if (s.view.kind !== "chat") setView({ kind: "chat" });
+              showPanel("changes");
+            },
+          },
+          ...(cwd && hasShell()
+            ? [
+                {
+                  id: "open-folder",
+                  label: `Reveal in ${fileManagerName()}`,
+                  words: "finder files explorer",
+                  icon: FolderOpen,
+                  run: () => openPath(cwd),
+                },
+                {
+                  id: "open-editor",
+                  label: "Open in Editor",
+                  icon: Code,
+                  run: () => void openFolderInEditor(cwd).catch(report),
+                },
+              ]
+            : []),
+          ...(cwd && canOpenTerminal()
+            ? [
+                {
+                  id: "open-terminal",
+                  label: "Open in Terminal",
+                  icon: SquareTerminal,
+                  run: () => void openTerminalAt(cwd).catch(report),
+                },
+              ]
+            : []),
           {
             id: "review",
             label: "Review changes of this thread",

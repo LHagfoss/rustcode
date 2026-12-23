@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import type { FileDiff } from "../acp/types";
 import { useHighlightedLines } from "../lib/useHighlightedLines";
 import { markedPieces, type Piece, runWordMarks, type WordRange } from "../lib/wordDiff";
-import { type PatchLine, splitRows } from "../state/diff";
+import type { PatchLine } from "../state/diff";
 import { diffCounts, diffLines } from "../state/thread";
 import { FileText } from "./icons";
 import { FilePlus } from "./iconsExtra";
@@ -116,7 +116,7 @@ export function DiffView({ diff, header = true }: { diff: FileDiff; header?: boo
           {lines.slice(0, shown).map((line, i) => (
             <div key={i} className={cx("flex py-0.5 pr-3", line.kind !== "context" && LINE_TINT[line.kind])}>
               <span
-                className="shrink-0 select-none pr-2 pl-2 text-right text-fg-faint/75 tabular"
+                className="shrink-0 select-none pr-2 pl-2 text-right text-fg-muted tabular"
                 style={{ width: `${width + 2}ch` }}
               >
                 {(line.kind === "removed" ? line.oldNumber : line.newNumber) ?? ""}
@@ -164,23 +164,10 @@ const patchTint = (kind: PatchLine["kind"]) =>
 const wordTintOf = (kind: PatchLine["kind"]) =>
   kind === "add" ? ("add" as const) : kind === "del" ? ("del" as const) : undefined;
 
-/**
- * A patch (`@@` hunks and their lines) as one file's body, unified or side by
- * side. Review draws its own to place comments; this is the plain one.
- */
-export function Patch({
-  lines,
-  path,
-  mode = "unified",
-}: {
-  lines: PatchLine[];
-  path: string;
-  mode?: "unified" | "split";
-}) {
+export function Patch({ lines, path }: { lines: PatchLine[]; path: string }) {
   const texts = useMemo(() => lines.map((line) => line.text), [lines]);
   const marks = useMemo(() => runWordMarks(lines), [lines]);
   const { pieces, html, starts } = useMarkedFragments(texts, marks, path);
-  const index = useMemo(() => new Map(lines.map((line, i) => [line, i])), [lines]);
   const width = String(Math.max(...lines.map((line) => line.new ?? line.old ?? 0), 1)).length;
   const hunkRow = (key: string, text: string) => (
     <div key={key} className="select-none px-2 py-0.5 text-fg-muted">
@@ -194,83 +181,36 @@ export function Patch({
       className="selectable overflow-x-auto rounded-lg border border-border bg-code-bg py-1.5 font-mono text-caption leading-[19px]"
     >
       <div className="min-w-fit">
-        {mode === "unified"
-          ? lines.map((line, i) =>
-              line.kind === "hunk" ? (
-                hunkRow(`u${i}`, line.text)
-              ) : (
-                <div key={i} className={cx("flex pl-2 pr-3", patchTint(line.kind))}>
-                  <span
-                    className="shrink-0 select-none pr-1.5 text-right text-fg-muted/60 tabular"
-                    style={{ width: `${width + 1}ch` }}
-                  >
-                    {line.old ?? ""}
-                  </span>
-                  <span
-                    className="shrink-0 select-none pr-1.5 text-right text-fg-muted/60 tabular"
-                    style={{ width: `${width + 1}ch` }}
-                  >
-                    {line.new ?? ""}
-                  </span>
-                  <span
-                    className={cx(
-                      "w-3 shrink-0 select-none",
-                      line.kind === "add" && "text-success",
-                      line.kind === "del" && "text-danger",
-                    )}
-                  >
-                    {signOf(line.kind)}
-                  </span>
-                  <Fragments
-                    pieces={pieces[i]!}
-                    html={html}
-                    start={starts[i]!}
-                    tint={wordTintOf(line.kind)}
-                  />
-                </div>
-              ),
-            )
-          : splitRows(lines).map((row, i) => {
-              if (row.hunk !== undefined) return hunkRow(`s${i}`, row.hunk);
-              return (
-                <div key={i} className="grid grid-cols-2">
-                  {(["left", "right"] as const).map((side) => {
-                    const line = side === "left" ? row.left : row.right;
-                    const at = line ? index.get(line) : undefined;
-                    return (
-                      <div
-                        key={side}
-                        className={cx("flex min-w-0", side === "right" && "border-border border-l")}
-                      >
-                        {line && at !== undefined ? (
-                          <>
-                            <span
-                              className="shrink-0 select-none pr-1.5 text-right text-fg-muted/60 tabular"
-                              style={{ width: `${width + 1}ch` }}
-                            >
-                              {(side === "left" ? line.old : line.new) ?? ""}
-                            </span>
-                            <span className={cx("flex-1", patchTint(line.kind))}>
-                              <Fragments
-                                pieces={pieces[at]!}
-                                html={html}
-                                start={starts[at]!}
-                                tint={wordTintOf(line.kind)}
-                              />
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <span className="shrink-0" style={{ width: `${width + 1}ch` }} />
-                            <span className="h-[18px] flex-1 bg-fill-subtle/50" />
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
+        {lines.map((line, i) =>
+          line.kind === "hunk" ? (
+            hunkRow(`u${i}`, line.text)
+          ) : (
+            <div key={i} className={cx("flex pl-2 pr-3", patchTint(line.kind))}>
+              <span
+                className="shrink-0 select-none pr-1.5 text-right text-fg-muted tabular"
+                style={{ width: `${width + 1}ch` }}
+              >
+                {line.old ?? ""}
+              </span>
+              <span
+                className="shrink-0 select-none pr-1.5 text-right text-fg-muted tabular"
+                style={{ width: `${width + 1}ch` }}
+              >
+                {line.new ?? ""}
+              </span>
+              <span
+                className={cx(
+                  "w-3 shrink-0 select-none",
+                  line.kind === "add" && "text-success",
+                  line.kind === "del" && "text-danger",
+                )}
+              >
+                {signOf(line.kind)}
+              </span>
+              <Fragments pieces={pieces[i]!} html={html} start={starts[i]!} tint={wordTintOf(line.kind)} />
+            </div>
+          ),
+        )}
       </div>
     </div>
   );

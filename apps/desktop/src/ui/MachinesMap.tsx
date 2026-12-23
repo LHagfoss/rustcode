@@ -99,6 +99,7 @@ export function MachinesMap({
           <label className="flex h-7 min-w-0 max-w-64 flex-1 items-center gap-1.5 rounded-lg bg-fill-subtle px-2 text-fg-muted keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40">
             <Search size={13} />
             <input
+              data-no-ring
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}

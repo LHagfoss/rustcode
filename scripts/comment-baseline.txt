@@ -100,7 +100,7 @@
 12 apps/desktop/src/lib/diagnostics.ts
 3 apps/desktop/src/lib/dictation.test.ts
 12 apps/desktop/src/lib/dictation.ts
-5 apps/desktop/src/lib/diffMode.ts
+1 apps/desktop/src/lib/diffMode.ts
 3 apps/desktop/src/lib/fade.test.ts
 3 apps/desktop/src/lib/fade.ts
 1 apps/desktop/src/lib/fieldHeight.test.ts

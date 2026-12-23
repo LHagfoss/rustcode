@@ -204,7 +204,7 @@ export function CommentField({
         placeholder={`${placeholder} (${formatBinding("mod+enter")} to send)`}
         aria-label={label}
         {...noTextHelpers}
-        className="w-full resize-y rounded-md bg-fill-subtle px-2 py-1.5 text-callout outline-none hover:bg-fill focus:bg-fill"
+        className="w-full resize-y rounded-md bg-fill-subtle px-2 py-1.5 text-callout hover:bg-fill focus:bg-fill"
       />
       {items.length > 0 && (
         <div

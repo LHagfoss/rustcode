@@ -796,6 +796,7 @@ function SettingsNav() {
         <div className="flex h-8 items-center gap-2 rounded-md border border-border bg-fill-subtle px-2 text-callout focus-within:border-border-strong focus-within:bg-fill keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40 keyboard:focus-within:ring-inset">
           <Search size={16} className="shrink-0 text-fg-muted" />
           <input
+            data-no-ring
             ref={field}
             value={query}
             onChange={(e) => {

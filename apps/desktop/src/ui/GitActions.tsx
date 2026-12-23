@@ -393,7 +393,7 @@ function CommitSheet({
               aria-label="Commit message"
               placeholder="What this commit does"
               {...noTextHelpers}
-              className="w-full resize-y rounded-md bg-fill-subtle p-2 text-body outline-none"
+              className="w-full resize-y rounded-md bg-fill-subtle p-2 text-body"
             />
             {generationNote && (
               <p role="status" className="text-caption text-fg-muted">

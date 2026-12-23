@@ -581,11 +581,11 @@ export const RightPanel = memo(function RightPanel() {
             onLostPointerCapture={onResizeEnd}
             onDoubleClick={() => commit(null)}
             onKeyDown={onResizeKey}
-            className="group absolute inset-y-0 left-0 z-10 w-2 cursor-col-resize touch-none select-none outline-none keyboard:focus-visible:bg-focus/20"
+            className="group absolute inset-y-0 left-0 z-10 w-2 cursor-col-resize touch-none select-none outline-none keyboard:focus-visible:bg-focus"
           >
             <span
               aria-hidden
-              className="pointer-events-none absolute inset-y-0 left-0 w-px bg-transparent group-hover:bg-fill-strong keyboard:group-focus-visible:bg-focus"
+              className="pointer-events-none absolute inset-y-0 left-0 w-px bg-transparent group-hover:bg-fill-strong"
             />
           </div>
         )}

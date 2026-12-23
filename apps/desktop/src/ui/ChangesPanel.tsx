@@ -1,14 +1,15 @@
 // The Changes panel, after ChangesPanel.swift: the thread's working tree
 // against HEAD, from git in the Tauri shell. Each file keeps its header in
 // place while its diff scrolls under it, and can be folded away; the panel
-// draws the diff unified, or side by side when the window is wide enough.
+// draws a unified diff. Review offers side by side.
 // Reloads when a turn ends.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Json } from "../acp/jsonrpc";
-import { setDiffMode, useDiffLayout, useDiffWidth } from "../lib/diffMode";
+import { resolveRef } from "../lib/fileRefs";
 import { latest } from "../lib/latest";
-import type { GitChanges } from "../lib/native";
+import { type GitChanges, openInEditor } from "../lib/native";
+import { hasShell } from "../lib/shell";
 import { parsePatch } from "../state/diff";
 import {
   GitMethod,
@@ -19,15 +20,15 @@ import {
   stageKindOf,
 } from "../state/gitActions";
 import { changesOn } from "../state/machineChanges";
-import { errorText, request, toast, useApp } from "../state/store";
+import { errorText, request, setView, toast, useApp } from "../state/store";
 import { isRunning } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { CopyButton } from "./CopyButton";
 import { Patch } from "./DiffView";
 import { GitActionsButton, useGitState } from "./GitActions";
-import { ChevronRight, CircleCheck, Minus, Plus, RefreshCw } from "./icons";
+import { ChevronRight, CircleCheck, Code, Minus, Plus, RefreshCw } from "./icons";
 import { Maximize2, Minimize2 } from "./iconsExtra";
-import { ClusterButton, cx, Segments, Spinner, Tooltip } from "./primitives";
+import { ClusterButton, cx, Spinner, Tooltip } from "./primitives";
 import { QuoteSelection } from "./QuoteSelection";
 import { DiffCount } from "./Rows";
 
@@ -94,7 +95,7 @@ export function bodyWithoutChanges(o: { loading: boolean; running: boolean }): "
 function FileSection({
   file,
   chunk,
-  mode,
+  editorRoot,
   collapsed,
   onToggle,
   stageKind,
@@ -104,7 +105,7 @@ function FileSection({
 }: {
   file: GitChanges["files"][number];
   chunk: string[] | undefined;
-  mode: "unified" | "split";
+  editorRoot?: string;
   collapsed: boolean;
   onToggle: () => void;
   stageKind?: StageKind;
@@ -118,14 +119,14 @@ function FileSection({
   const canUnstage = !!onUnstage && (stageKind === "staged" || stageKind === "partial");
   return (
     <section className="mb-1.5">
-      <div className="group/file sticky top-0 z-10 flex min-h-9 items-center gap-2 rounded-md bg-bg px-2 py-1.5 hover:bg-fill-subtle">
+      <div className="group/file sticky top-0 z-10 flex min-h-9 items-center gap-2 rounded-md bg-main px-2">
         <Tooltip label={file.path}>
           <button
             type="button"
             aria-expanded={!collapsed}
             onClick={onToggle}
             aria-label={file.path}
-            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+            className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 text-left hover:bg-fill-subtle"
           >
             <ChevronRight
               size={12}
@@ -156,7 +157,20 @@ function FileSection({
             )}
           </button>
         </Tooltip>
-        <div className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 group-focus-within/file:opacity-100 group-hover/file:opacity-100">
+        <div className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 group-focus-within/file:opacity-100 group-hover/file:opacity-100 pointer-coarse:opacity-100">
+          {editorRoot && file.status !== "D" && (
+            <ClusterButton
+              label="Open in editor"
+              tooltip="Open in editor"
+              onClick={() =>
+                void openInEditor(resolveRef({ path: file.path }, editorRoot)).catch((e) =>
+                  toast(String(e), "error"),
+                )
+              }
+            >
+              <Code size={14} />
+            </ClusterButton>
+          )}
           <CopyButton text={file.path} label="Copy file path" iconOnly />
         </div>
         {(canStage || canUnstage) && (
@@ -193,7 +207,7 @@ function FileSection({
       {!collapsed &&
         (lines.length ? (
           <div className="mt-1 mb-3">
-            <Patch lines={lines} path={file.path} mode={mode} />
+            <Patch lines={lines} path={file.path} />
           </div>
         ) : (
           <p className="mb-2 px-2 py-1 text-caption text-fg-faint">
@@ -232,8 +246,7 @@ export function ChangesPanel() {
   const body = bodyWithoutChanges({ loading, running });
   // Split is measured on this pane's own column, not the window: a wide window
   // with a narrow panel still has no room for two columns.
-  const [bodyRef, bodyWidth] = useDiffWidth<HTMLDivElement>();
-  const { mode, wide } = useDiffLayout(bodyWidth);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     if (!cwd || !place) return;
@@ -338,10 +351,10 @@ export function ChangesPanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* One bar: what changed, the layout when there is room for two columns, git's actions
+      {/* One bar: what changed, Review, git's actions
           (commit, push, open a pull request) and a reload. The panel's tab already says "Changes",
           and the branch is on the Details card. */}
-      <div className="flex min-h-12 shrink-0 items-center gap-2 px-4 text-callout tabular">
+      <div className="flex min-h-12 flex-wrap shrink-0 items-center gap-2 px-4 text-callout tabular">
         {data && !error ? (
           <>
             <span className="font-semibold">
@@ -357,16 +370,14 @@ export function ChangesPanel() {
           </>
         ) : null}
         <span className="flex-1" />
-        {wide && (
-          <Segments
-            label="Layout"
-            value={mode}
-            onChange={(v) => setDiffMode(v)}
-            options={[
-              { value: "unified", label: "Unified" },
-              { value: "split", label: "Split" },
-            ]}
-          />
+        {thread && (
+          <button
+            type="button"
+            className="min-h-7 rounded-full px-2 hover:bg-fill"
+            onClick={() => setView({ kind: "review", threadId: thread.id })}
+          >
+            Review
+          </button>
         )}
         {local && thread && (
           <GitActionsButton
@@ -419,7 +430,7 @@ export function ChangesPanel() {
                         type="button"
                         disabled={stagingBusy}
                         onClick={() => void runStage("stage", [])}
-                        className="rounded-full px-2 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg disabled:opacity-40"
+                        className="min-h-6 rounded-full px-2 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg disabled:opacity-40"
                       >
                         Stage all
                       </button>
@@ -428,7 +439,7 @@ export function ChangesPanel() {
                       type="button"
                       disabled={stagingBusy}
                       onClick={() => void runStage("unstage", [])}
-                      className="rounded-full px-2 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg disabled:opacity-40"
+                      className="min-h-6 rounded-full px-2 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg disabled:opacity-40"
                     >
                       Unstage all
                     </button>
@@ -441,7 +452,7 @@ export function ChangesPanel() {
                       key={`${place}:${key}`}
                       file={file}
                       chunk={chunks[file.path]}
-                      mode={mode}
+                      editorRoot={local && hasShell() ? cwd : undefined}
                       collapsed={!expanded.has(key)}
                       onToggle={() => toggleFile(key)}
                       stageKind={stageKindOf(gitFilesByPath.get(file.path))}
@@ -465,7 +476,7 @@ export function ChangesPanel() {
                       type="button"
                       disabled={stagingBusy}
                       onClick={() => void runStage("stage", [])}
-                      className="rounded-full px-2 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg disabled:opacity-40"
+                      className="min-h-6 rounded-full px-2 py-0.5 text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg disabled:opacity-40"
                     >
                       Stage all
                     </button>
@@ -478,7 +489,7 @@ export function ChangesPanel() {
                       key={`${place}:${key}`}
                       file={file}
                       chunk={chunks[file.path]}
-                      mode={mode}
+                      editorRoot={local && hasShell() ? cwd : undefined}
                       collapsed={!expanded.has(key)}
                       onToggle={() => toggleFile(key)}
                       stageKind={canStage ? "unstaged" : undefined}
