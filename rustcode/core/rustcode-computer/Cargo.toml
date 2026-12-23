@@ -6,6 +6,7 @@ license = "Apache-2.0"
 
 [dependencies]
 base64 = "0.22.1"
+icu_normalizer = { version = "2.3.0", default-features = false, features = ["compiled_data"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 rustcode-command = { path = "../rustcode-command" }
 serde = { version = "1.0.228", features = ["derive"] }

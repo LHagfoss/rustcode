@@ -3799,6 +3799,7 @@ dependencies = [
  "base64 0.22.1",
  "block2",
  "dispatch2",
+ "icu_normalizer",
  "image",
  "libc",
  "objc2",
