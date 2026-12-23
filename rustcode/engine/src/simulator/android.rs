@@ -227,7 +227,7 @@ pub(super) async fn boot(id: &str) -> Result<Device, String> {
 }
 
 fn spawn_emulator(emulator: &Path, avd: &str) -> Result<(), String> {
-    let mut command = std::process::Command::new(emulator);
+    let mut command = crate::platform::command(emulator);
     command
         .args(["-avd", avd, "-no-window", "-no-boot-anim", "-no-audio"])
         .env("PATH", crate::platform::augmented_path())

@@ -69,7 +69,7 @@ pub fn remove_worktree(path: &Path, force: bool) -> Result<Value, String> {
 /// worktree folders are gone. Existing worktrees and unrelated files are never
 /// touched.
 pub fn prune_worktrees(repo: &Path) -> Result<String, String> {
-    let output = std::process::Command::new("git")
+    let output = crate::platform::command("git")
         .arg("-C")
         .arg(repo)
         .args(["worktree", "prune", "--verbose"])

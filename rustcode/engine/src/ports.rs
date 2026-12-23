@@ -652,8 +652,11 @@ fn terminate_pid(pid: u32) -> Result<(), PortError> {
 
 #[cfg(windows)]
 fn terminate_pid(pid: u32) -> Result<(), PortError> {
-    let status = std::process::Command::new("taskkill")
+    let status = crate::platform::command("taskkill")
         .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
         .status()
         .map_err(|error| {
             PortError::new("failed", format!("Could not stop process {pid}: {error}"))

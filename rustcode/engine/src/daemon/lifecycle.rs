@@ -287,12 +287,11 @@ impl Drop for StartingChild {
     }
 }
 
-#[cfg(windows)]
+#[cfg_attr(not(windows), allow(dead_code))]
 fn windows_detach_flags() -> u32 {
-    use windows_sys::Win32::System::Threading::{
-        CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, DETACHED_PROCESS,
-    };
-    CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
 }
 
 #[cfg(test)]
@@ -315,6 +314,17 @@ mod path_tests {
             lifecycle.registration_path(),
             root.join("daemon/registration.json")
         );
+    }
+
+    #[test]
+    fn windows_detach_flags_hide_console_without_detached_process() {
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        let flags = windows_detach_flags();
+        assert_eq!(flags, CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+        assert_eq!(flags & DETACHED_PROCESS, 0);
     }
 }
 

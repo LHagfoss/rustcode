@@ -941,14 +941,14 @@ pub fn spawn_detached_restart_from(program: &Path, when_idle: bool) -> Result<()
         .context("could not start the restart in the background")
 }
 
-/// Windows creation flags of the helper: no console, its own process group,
-/// and out of the job a harness may have put the caller in.
-#[cfg(windows)]
+/// Windows creation flags of the helper: no console window, its own process
+/// group, and out of the job a harness may have put the caller in.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn windows_helper_flags(breakaway: bool) -> u32 {
-    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
     const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
-    let flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
+    let flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
     if breakaway {
         flags | CREATE_BREAKAWAY_FROM_JOB
     } else {
@@ -2238,5 +2238,24 @@ mod tests {
             let _ = write.write_all(format!("{reply}\n").as_bytes()).await;
         });
         assert!(ask_status(client).await.is_err());
+    }
+
+    #[test]
+    fn windows_restart_helper_uses_create_no_window_without_detached_process() {
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        assert_eq!(
+            windows_helper_flags(false),
+            CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+        );
+        assert_eq!(
+            windows_helper_flags(true),
+            CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB
+        );
+        assert_eq!(windows_helper_flags(false) & DETACHED_PROCESS, 0);
+        assert_eq!(windows_helper_flags(true) & DETACHED_PROCESS, 0);
     }
 }

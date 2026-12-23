@@ -285,7 +285,7 @@ pub(crate) fn home_dir() -> Result<PathBuf> {
 
 /// Run a service manager's command line tool.
 pub(crate) fn run_tool(program: &str, args: &[&str]) -> Result<std::process::Output> {
-    std::process::Command::new(program)
+    crate::platform::command(program)
         .args(args)
         .stdin(std::process::Stdio::null())
         .output()
