@@ -66,6 +66,7 @@ test("the phone can stop a running turn while a question replaces the composer",
   await expect(composer).toBeHidden();
   await expect(dock.getByRole("button", { name: "Cancel" })).toBeVisible();
   const stop = page.getByRole("button", { name: "Stop turn" });
+  await expect(dock.getByRole("button", { name: "Stop turn" })).toHaveCount(1);
   await expect(stop).toBeInViewport({ ratio: 1 });
   await stop.click();
   await expect(dock).toHaveCount(0);
