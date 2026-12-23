@@ -1848,7 +1848,7 @@ fn browser_navigate_schema() -> Value {
 }
 pub const BROWSER_NAVIGATE: Tool = Tool {
     name: "browser_navigate",
-    description: "Navigate history, reload or manage isolated browser tabs. Requires approval. Read again for fresh refs.",
+    description: "Headless browser history and tabs. Resize with width, height and optional preset. Hover, scroll (deltaY) or drag (toX, toY) at viewport x,y. Requires approval. Read fresh refs.",
     arguments: "{}",
     handler: browser_unavailable,
     requires_confirmation: true,

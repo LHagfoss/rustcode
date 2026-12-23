@@ -62,6 +62,10 @@ pub(crate) struct NavigateRequest {
     pub action: String,
     #[serde(default)]
     pub url: Option<String>,
+    pub tab: Option<u64>,
+    pub query: Option<String>,
+    pub backwards: Option<bool>,
+    pub appearance: Option<String>,
 }
 
 /// Switch emulated responsive viewport dimensions (`desktop`, `tablet`, `mobile`).
@@ -364,7 +368,7 @@ pub(super) fn dispatch(
                 let outcome = crate::computer_use::run_panel_action(
                     &request.session_id,
                     "panel_navigate",
-                    json!({ "action": request.action, "url": request.url }),
+                    json!({ "action": request.action, "url": request.url, "tab":request.tab, "query":request.query, "backwards":request.backwards, "appearance":request.appearance }),
                 )
                 .await;
                 responder.respond(format_response(outcome))?;
@@ -464,6 +468,10 @@ mod tests {
             serde_json::from_str(r#"{"sessionId":"t1","url":"http://localhost:5173"}"#).unwrap();
         assert_eq!(open.session_id, "t1");
         assert_eq!(open.url, "http://localhost:5173");
+
+        let switch: NavigateRequest =
+            serde_json::from_value(json!({"sessionId":"t1","action":"switch","tab":2})).unwrap();
+        assert_eq!(switch.tab, Some(2));
 
         let pick: PickRequest =
             serde_json::from_str(r#"{"sessionId":"t1","x":120.5,"y":88.0}"#).unwrap();

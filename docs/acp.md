@@ -133,6 +133,22 @@ A harness without a question tool of its own gets `ask_user_question` from the
 questions to the client as this same `session/request_permission` request, one
 at a time, so a client that renders `ask_question` renders these too.
 
+## Thread browser
+
+The desktop uses `_rustcode/browser/state` to discover a running browser
+without starting one and `_rustcode/browser/stream` to subscribe by session
+and client. Panel results include `tabs` (thread-local numeric IDs), `active`
+(0 when idle) and `revision`. A changed revision on a `_rustcode/browser/frame`
+notification signals the client to refresh navigation and viewport state.
+Clients tolerate older responses without these fields.
+
+Alongside goto, reload, back and forward, `_rustcode/browser/navigate`
+accepts new, switch and close (the latter two take `tab`), hardReload,
+clearCache, clearCookies,
+appearance (system, light or dark in `appearance`) and find (`query` and
+optional boolean `backwards`, returning `found`). All requests use the thread's
+`sessionId` on its engine. See [Computer use](computer-use.md).
+
 ## Localhost preview
 
 No current client advertises this capability (the SwiftUI app that did was

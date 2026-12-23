@@ -1,21 +1,26 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { MockTransport } from "../acp/mock";
 import {
+  addRegion,
   attachAnnotations,
   attachPickedElementToComposer,
   editAnnotation,
   formatPickedElementChipLabel,
   formatPickedElementMarkdown,
+  navigateBrowserPreview,
   normalizePreviewUrl,
   onBrowserFrameNotification,
   openBrowserPreview,
   type PickedElement,
   pickBrowserElement,
   pickedElementAttachments,
+  refreshBrowserPreviewState,
+  removeRecent,
   resetBrowserPreviewForTests,
   scalePointerCoords,
   setAnnotating,
   setBrowserAgentPaused,
+  setBrowserStreamActive,
   setBrowserViewport,
   useBrowserPreview,
 } from "./browserPreview";
@@ -130,10 +135,17 @@ describe("browserPreview ACP flow", () => {
     attachAnnotations(id);
     const files = useApp.getState().extras[id]?.attachments.slice(2);
     expect(files).toHaveLength(4);
-    expect(files?.[0]).toMatchObject({
-      text: '1. CheckoutButton <button> "Submit order"\nIncrease contrast',
-    });
-    expect(files?.[2]).toMatchObject({ text: '2. CheckoutButton <button> "Submit order"' });
+    for (const [index, file] of [files?.[0], files?.[2]].entries()) {
+      if (file?.kind !== "file") throw new Error("Missing browser context");
+      const note = index === 0 ? "Increase contrast\n" : "";
+      expect(file.text).toStartWith(
+        `${index + 1}. CheckoutButton <button> "Submit order"\n${note}Picked element`,
+      );
+      expect(file.text).toContain('button[data-testid="checkout-submit"]');
+      expect(file.text).toContain("CheckoutButton < OrderSummary");
+      expect(file.text).toContain("http://localhost:5173/");
+      expect(file.text).not.toContain("token=secret");
+    }
     expect(items()).toBeUndefined();
     setAnnotating(id, true);
     const cancelled = pickBrowserElement(id, 5, 5);
@@ -141,6 +153,47 @@ describe("browserPreview ACP flow", () => {
     setAnnotating(id, true);
     await cancelled;
     expect(items()).toEqual([]);
+  });
+
+  test("switches real tab IDs, restores history and resumes the shared viewport", async () => {
+    await connect(new MockTransport());
+    const id = "tabs";
+    const state = () => useBrowserPreview.getState().byThread[id];
+    await openBrowserPreview(id, "localhost:3000/cart");
+    await navigateBrowserPreview(id, "goto", "localhost:3000/pay");
+    await navigateBrowserPreview(id, "new");
+    expect(state()).toMatchObject({ active: 2, tabs: [1, 2], url: "about:blank", canGoBack: false });
+    await navigateBrowserPreview(id, "goto", "localhost:4173/app");
+    await navigateBrowserPreview(id, "switch", undefined, { tab: 1 });
+    await navigateBrowserPreview(id, "back");
+    expect(state()?.url).toBe("http://localhost:3000/cart");
+    await navigateBrowserPreview(id, "close", undefined, { tab: 1 });
+    expect(state()).toMatchObject({ active: 2, tabs: [2], url: "http://localhost:4173/app" });
+    await setBrowserViewport(id, "mobile", { width: 844, height: 390 });
+    await setBrowserStreamActive(id, false);
+    await refreshBrowserPreviewState(id);
+    expect(state()?.screencastActive).toBe(false);
+    await setBrowserStreamActive(id, true);
+    expect(state()).toMatchObject({ width: 844, height: 390, screencastActive: true });
+  });
+
+  test("captures region geometry and a cleaned URL before the next navigation", async () => {
+    await connect(new MockTransport());
+    const id = "region";
+    await openBrowserPreview(id, "localhost:3000/cart?token=secret#section");
+    expect(useBrowserPreview.getState().byThread[id]?.recent).toEqual(["http://localhost:3000/cart"]);
+    removeRecent(id, "http://localhost:3000/cart");
+    expect(useBrowserPreview.getState().byThread[id]?.recent).toEqual([]);
+    setAnnotating(id, true);
+    addRegion(id, { x: 10, y: 15, width: 120, height: 60 }, "png");
+    await navigateBrowserPreview(id, "goto", "localhost:3000/pay");
+    attachAnnotations(id);
+    const files = useApp.getState().extras[id]?.attachments;
+    expect(files?.[0]).toMatchObject({
+      name: "1. Region 120×60",
+      text: "1. Region 120×60\nPage http://localhost:3000/cart · Viewport 1280×800 · Top left (10, 15)",
+    });
+    expect(files?.[1]).toMatchObject({ kind: "image", data: "png" });
   });
 
   test("opens preview, switches viewport, and picks an element into the composer", async () => {

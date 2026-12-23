@@ -21,15 +21,26 @@ impl Tabs {
         self.pages.get(&self.active).map(|p| p.session.as_str())
     }
 
+    pub(super) fn ids(&self) -> Vec<u64> {
+        self.pages.keys().copied().collect()
+    }
+
+    pub(super) fn active(&self) -> u64 {
+        self.active
+    }
+
     fn result(&self) -> Value {
-        json!({"ok":true,"active":self.active,"tabs":self.pages.keys().collect::<Vec<_>>()})
+        json!({"ok":true,"active":self.active,"tabs":self.ids()})
     }
 }
 
 pub(super) fn validate(args: &Value) -> Result<(), String> {
+    super::interaction::validate(args)?;
     let valid = match args["action"].as_str() {
         Some("switch" | "close") => args["tab"].as_u64().is_some_and(|id| id > 0),
-        Some("list" | "new" | "back" | "forward" | "reload") => args.get("tab").is_none(),
+        Some(
+            "list" | "new" | "back" | "forward" | "reload" | "resize" | "hover" | "scroll" | "drag",
+        ) => args.get("tab").is_none(),
         _ => false,
     };
     valid.then_some(()).ok_or_else(|| {

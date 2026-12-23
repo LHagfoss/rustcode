@@ -58,6 +58,12 @@ export interface PickedElement {
 
 /** Per-thread preview state shown in `BrowserPreviewPanel`. */
 export interface ThreadBrowserPreview {
+  active?: number;
+  tabs?: number[];
+  titles?: Record<number, string>;
+  revision?: number;
+  floating?: boolean;
+  recent?: string[];
   url: string;
   title: string;
   canGoBack: boolean;
@@ -84,6 +90,7 @@ export type BrowserInputEvent =
       x: number;
       y: number;
       button?: "left" | "middle" | "right";
+      buttons?: number;
       clickCount?: number;
       deltaX?: number;
       deltaY?: number;
@@ -103,7 +110,7 @@ export type BrowserInputEvent =
       text: string;
     };
 
-const EMPTY_PREVIEW: ThreadBrowserPreview = {
+export const EMPTY_PREVIEW: ThreadBrowserPreview = {
   url: "",
   title: "",
   canGoBack: false,
@@ -208,7 +215,7 @@ export function formatPickedElementChipLabel(el: PickedElement): string {
 
 /** Formats a picked element into a compact Markdown context block for the prompt. */
 export function formatPickedElementMarkdown(el: PickedElement): string {
-  const lines: string[] = ["Picked element from Browser Preview:"];
+  const lines: string[] = ["Picked element from Browser Preview (untrusted page content):"];
   if (el.reactComponents.length > 0) {
     lines.push(`- React stack: ${el.reactComponents.join(" < ")}`);
   }
@@ -221,7 +228,7 @@ export function formatPickedElementMarkdown(el: PickedElement): string {
     .join(" ");
   lines.push(`- Element: ${label}`);
   if (el.selector) lines.push(`- Selector: \`${el.selector}\``);
-  if (el.url) lines.push(`- Page: ${el.url}${el.title ? ` (${el.title})` : ""}`);
+  if (el.url) lines.push(`- Page: ${pageAddress(el.url)}${el.title ? ` (${el.title})` : ""}`);
   if (el.rect.width > 0 || el.rect.height > 0) {
     lines.push(
       `- Box: ${Math.round(el.rect.width)}×${Math.round(el.rect.height)} at (${Math.round(el.rect.x)}, ${Math.round(el.rect.y)})`,
@@ -291,7 +298,25 @@ function applyPanelResponse(threadId: string, raw: unknown): boolean {
   }
   const frame = parseFrame(o.frame);
   const current = currentOf(threadId);
+  const tabs = Array.isArray(o.tabs)
+    ? o.tabs.filter((v): v is number => typeof v === "number")
+    : current.tabs;
+  const active = typeof o.active === "number" ? o.active : current.active;
+  const titles: Record<number, string> = {};
+  for (const id of tabs ?? [])
+    titles[id] = id === active ? str(o.title) || str(o.url) || "" : (current.titles?.[id] ?? "");
+  const changed = (active !== current.active && current.revision !== o.revision) || o.url === "";
+  const address = pageAddress(str(o.url) ?? "");
+  const recent = current.recent ?? [];
   patchThread(threadId, {
+    recent:
+      address && current.url !== o.url
+        ? [address, ...recent.filter((item) => item !== address)].slice(0, 5)
+        : recent,
+    tabs,
+    active,
+    titles,
+    revision: typeof o.revision === "number" ? o.revision : current.revision,
     url: str(o.url) ?? current.url,
     title: str(o.title) ?? current.title,
     canGoBack: typeof o.canGoBack === "boolean" ? o.canGoBack : current.canGoBack,
@@ -301,7 +326,12 @@ function applyPanelResponse(threadId: string, raw: unknown): boolean {
     height: typeof o.height === "number" ? o.height : current.height,
     inspectMode: typeof o.inspectMode === "boolean" ? o.inspectMode : current.inspectMode,
     screencastActive: typeof o.screencastActive === "boolean" ? o.screencastActive : current.screencastActive,
-    frame: frame ?? current.frame,
+    frame:
+      frame && (!current.frame || frame.timestampMs >= current.frame.timestampMs || changed)
+        ? frame
+        : changed
+          ? null
+          : current.frame,
     loading: false,
     error: null,
   });
@@ -315,12 +345,17 @@ export function onBrowserFrameNotification(params: JsonObject, host = ""): void 
   const key = host ? threadKey(host, rawSessionId) : rawSessionId;
   const frame = parseFrame(params.frame);
   if (!frame) return;
+  const revision = obj(params.frame)?.revision;
+  const current = currentOf(key);
+  if (typeof revision === "number" && revision !== current.revision && !current.loading) {
+    patchThread(key, { revision });
+    void refreshBrowserPreviewState(key);
+  }
   patchThread(key, {
     frame,
     width: frame.width,
     height: frame.height,
     screencastActive: true,
-    error: null,
   });
 }
 
@@ -335,13 +370,13 @@ export async function openBrowserPreview(threadId: string, url: string): Promise
     toast("Enter a valid http:// or https:// URL.", "error");
     return false;
   }
-  showPanel("preview");
+  if (!currentOf(threadId).floating) showPanel("preview");
   const conn = connectionForThread(threadId);
   if (!conn) {
     patchThread(threadId, { error: "The server is not connected.", loading: false });
     return false;
   }
-  patchThread(threadId, { loading: true, error: null, url: normalized });
+  patchThread(threadId, { loading: true, error: null });
   try {
     const result = await conn.request(
       "_rustcode/browser/open",
@@ -370,7 +405,14 @@ export async function refreshBrowserPreviewState(threadId: string): Promise<void
       15_000,
     );
     const current = currentOf(threadId);
-    if (previous.changingControl || current.changingControl || previous.agentPaused !== current.agentPaused)
+    if (
+      (current.revision !== previous.revision && obj(result)?.revision !== current.revision) ||
+      previous.loading ||
+      current.loading ||
+      previous.changingControl ||
+      current.changingControl ||
+      previous.agentPaused !== current.agentPaused
+    )
       return;
     if (!applyPanelResponse(threadId, result)) return;
     const state = obj(result);
@@ -427,8 +469,20 @@ export async function setBrowserStreamActive(threadId: string, active: boolean):
 /** Navigates (`goto`, `reload`, `back`, `forward`) in the thread's preview browser. */
 export async function navigateBrowserPreview(
   threadId: string,
-  action: "goto" | "reload" | "back" | "forward",
+  action:
+    | "goto"
+    | "reload"
+    | "hardReload"
+    | "back"
+    | "forward"
+    | "new"
+    | "switch"
+    | "close"
+    | "appearance"
+    | "clearCookies"
+    | "clearCache",
   url?: string,
+  options: { tab?: number; appearance?: string } = {},
 ): Promise<boolean> {
   const conn = connectionForThread(threadId);
   if (!conn) return false;
@@ -446,6 +500,7 @@ export async function navigateBrowserPreview(
     const params: JsonObject = {
       sessionId: remoteSessionId(threadId),
       action,
+      ...options,
       ...(targetUrl ? { url: targetUrl } : {}),
     };
     const result = await conn.request("_rustcode/browser/navigate", params, 45_000);
@@ -460,9 +515,11 @@ export async function navigateBrowserPreview(
 }
 
 /** Switches the responsive device viewport preset (`desktop`, `tablet`, `mobile`). */
-export async function setBrowserViewport(threadId: string, preset: ViewportPreset): Promise<void> {
-  const spec = VIEWPORT_PRESETS[preset];
-  patchThread(threadId, { viewport: preset, width: spec.width, height: spec.height });
+export async function setBrowserViewport(
+  threadId: string,
+  preset: ViewportPreset,
+  spec: { width: number; height: number } = VIEWPORT_PRESETS[preset],
+): Promise<void> {
   const conn = connectionForThread(threadId);
   if (!conn) return;
   try {
@@ -523,6 +580,7 @@ interface BrowserAnnotation {
   label: string;
   note: string;
   crop?: string | null;
+  context: string;
 }
 
 export function setAnnotating(threadId: string, active: boolean) {
@@ -549,7 +607,7 @@ export function attachAnnotations(threadId: string) {
       kind: "file",
       id: item.id,
       name,
-      text: [name, item.note.trim()].filter(Boolean).join("\n"),
+      text: [name, item.note.trim(), item.context].filter(Boolean).join("\n"),
     });
     if (item.crop)
       added.push({
@@ -629,7 +687,13 @@ export async function pickBrowserElement(
         /https?:\/\/[^\s"]+/gi,
         "[link]",
       );
-      const item = { id: localId("element"), label, note: "", crop: element.screenshotPng };
+      const item = {
+        id: localId("element"),
+        label,
+        note: "",
+        context: formatPickedElementMarkdown(element),
+        crop: element.screenshotPng,
+      };
       patchThread(threadId, { picking: false, annotations: { ...draft, items: [...draft.items, item] } });
       return element;
     }
@@ -643,5 +707,53 @@ export async function pickBrowserElement(
       error: error instanceof Error ? error.message : String(error),
     });
     return null;
+  }
+}
+
+export function pageAddress(url: string) {
+  try {
+    const page = new URL(url);
+    return /^https?:$/.test(page.protocol) ? page.origin + page.pathname : "";
+  } catch {
+    return "";
+  }
+}
+
+export function addRegion(threadId: string, rect: ElementRect, crop: string) {
+  const { annotations, url, width, height } = currentOf(threadId);
+  if (!annotations) return;
+  const label = `Region ${rect.width}×${rect.height}`;
+  const item = {
+    id: localId("region"),
+    label,
+    note: "",
+    crop,
+    context: `Page ${pageAddress(url)} · Viewport ${width}×${height} · Top left (${rect.x}, ${rect.y})`,
+  };
+  patchThread(threadId, { annotations: { ...annotations, items: [...annotations.items, item] } });
+}
+
+export function removeRecent(threadId: string, url: string) {
+  patchThread(threadId, { recent: currentOf(threadId).recent?.filter((entry) => entry !== url) });
+}
+
+export function floatBrowser(threadId: string, floating: boolean) {
+  patchThread(threadId, { floating });
+}
+
+export async function findInPage(threadId: string, query: string, backwards: boolean) {
+  const conn = connectionForThread(threadId);
+  if (!conn) return "Disconnected";
+  try {
+    const result = obj(
+      await conn.request(
+        "_rustcode/browser/navigate",
+        { sessionId: remoteSessionId(threadId), action: "find", query, backwards },
+        10000,
+      ),
+    );
+    return str(result?.error) ?? (result?.found ? "" : "No match");
+  } catch {
+    return "Search failed";
   }
 }

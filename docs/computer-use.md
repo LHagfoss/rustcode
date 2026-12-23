@@ -74,6 +74,51 @@ page state and history. Preview follows the active tab. Switching exits
 inspection mode. Take control pauses agent access to all tabs. Closing the
 thread browser ends every tab.
 
+### Use Preview beside chat
+
+Open **Preview** in the thread panel or choose a listening server. The
+agent runs muted Chrome on the thread’s machine even with Preview closed.
+Opening Preview attaches to the active tab. Closing it ends the stream to
+this window. Agent work never opens a floating window or moves the desktop
+pointer. Approval cards and activity history still apply.
+
+- Use **+** for another tab. The address field accepts allowed HTTP(S)
+  addresses and sends searches to Google only if the browser can visit it.
+  The menu offers find, hard reload, system browser, appearance and zoom.
+  New tabs list up to five recent addresses from this thread without query
+  strings or fragments. Remove one with its ×. The menu can clear cookies
+  or cache for all tabs in this isolated browser after confirmation.
+  With focus inside Preview, use Ctrl or Command with L, F, R, T, W (with
+  multiple tabs), plus, minus or 0.
+- Click the dimensions for Fill, Desktop, Tablet, Mobile, rotation or a
+  custom size. The viewport applies across tabs. Zoom scales the stream.
+- **Float preview over chat** lets you drag and resize it. Dock it again
+  or close it. **Take control** pauses the agent until **Resume agent**.
+- **Pick element** attaches one element. In **Annotate**, click elements
+  or drag rectangles, add notes and choose **Add to composer**. Element
+  context includes the sanitized selector, component stack, styles and
+  available crop. A region includes its crop, coordinates and viewport.
+  Review the chips and images before sending. Images can show private data.
+- The image button adds the viewport to the composer. Shift-click records
+  the tab for up to a minute in windows supporting MediaRecorder. Click
+  again to download the silent video. Leaving the tab ends recording.
+
+### Control the headless viewport
+
+Use these `browser_navigate` actions with approval. Coordinates are CSS
+pixels from the top left. Read the page again for fresh refs and dimensions.
+
+| Action | Example arguments |
+| --- | --- |
+| Resize, including before opening a page | `{"action":"resize","width":390,"height":844,"preset":"mobile"}` |
+| Hover | `{"action":"hover","x":100,"y":150}` |
+| Scroll down, or up with a negative delta | `{"action":"scroll","x":100,"y":150,"deltaY":400}` |
+| Drag with the left button | `{"action":"drag","x":45,"y":90,"toX":210,"toY":90}` |
+
+Each dimension must be 320–2560. The optional preset selects desktop
+(default), tablet or mobile emulation. Scroll deltas range from −10000 to
+10000. These actions run inside the thread browser on every harness.
+
 ### Follow computer activity
 
 In the desktop thread header, click **Activity** to see recent browser and

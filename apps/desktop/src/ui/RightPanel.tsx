@@ -246,6 +246,8 @@ export const RightPanel = memo(function RightPanel() {
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
+  const selected = useApp((s) => s.selectedId);
+  const floating = useBrowserPreview((s) => selected && s.byThread[selected]?.floating);
   const previewWide = useBrowserPreview((s) => s.wide);
   const wide = kind === "preview" && previewWide && !sheet;
   const card = wide
@@ -438,13 +440,22 @@ export const RightPanel = memo(function RightPanel() {
           {kind === "changes" && <ChangesPanel />}
           {kind === "pulls" && <PullsPanel />}
           {kind === "issues" && <IssuesPanel />}
-          {kind === "preview" && <BrowserPreviewPanel />}
+          {kind === "preview" && <BrowserPreviewPanel key={selected} />}
           {kind === "simulator" && <SimulatorPanel />}
           {kind === "peek" && <ThreadPeek />}
         </Suspense>
       </div>
     </>
   );
+
+  if (floating && !open) {
+    return createPortal(
+      <Suspense fallback={null}>
+        <BrowserPreviewPanel key={selected} floating />
+      </Suspense>,
+      document.body,
+    );
+  }
 
   if (sheet) {
     return (

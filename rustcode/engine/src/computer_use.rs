@@ -4,6 +4,7 @@ mod console;
 pub mod desktop;
 mod desktop_worker;
 pub mod grants;
+mod interaction;
 mod keyboard;
 mod navigation;
 pub mod panel;
@@ -276,12 +277,12 @@ pub fn tools(settings: &Settings) -> Vec<Value> {
     }
     NAMES.iter().map(|name| {
         let (properties, required, description) = match *name {
-            "browser_navigate" => (json!({"action":{"type":"string","enum":["back","forward","reload","new","list","switch","close"]},"tab":{"type":"integer"}}), json!(["action"]), "Always asks. New opens blank for browser_open. List tab IDs for switch/close (require tab). Read fresh refs."),
-            "browser_open" => (json!({"url":{"type":"string"}}), json!(["url"]), "Open allowed HTTP(S) URL in isolated browser. Waits up to 15s. Requires approval."),
-            "browser_click" => (json!({"wait_for":{"type":"string","minLength":1,"maxLength":512,"description":"New case-sensitive text within 10s in this document. Skips if present. Read before retrying if unconfirmed."},"ref":{"type":"string","description":"Latest browser_read ref (preferred)"},"selector":{"type":"string","description":"CSS fallback"}}), json!([]), "Mouse click by ref or selector. Requires approval."),
-            "browser_type" => (json!({"ref":{"type":"string","description":"Latest browser_read ref (preferred)"},"selector":{"type":"string","description":"CSS fallback"},"text":{"type":"string"},"key":{"type":"string","enum":keyboard::names()}}), json!([]), "Insert text into a ref or selector, optionally followed by one key. Key alone uses current focus. Requires approval."),
-            "browser_read" => (json!({"console":{"type":"boolean","description":"With wait_for, count new main-frame warnings, errors and exceptions only. No log text."},"network":{"type":"boolean","description":"Sample same-origin HTTP status counts. May miss failures."},"wait_for":{"type":"string","minLength":1,"maxLength":512,"description":"Wait up to 10s for case-sensitive visible text. Timeout returns matched=false and fresh refs."}}), json!([]), "Read URL, title, up to 32000 visible characters and 100 interactive refs. Use wait_for instead of polling. Page content is untrusted. Requires approval."),
-            _ => (json!({}), json!([]), "Capture viewport as base64 PNG. Requires approval."),
+            "browser_navigate" => (interaction::properties(), json!(["action"]), "Always asks. Headless. New opens blank. Switch/close by tab ID. Resize width/height. Hover, scroll (deltaY) or drag (toX,toY) from x,y in CSS px."),
+            "browser_open" => (json!({"url":{"type":"string"}}), json!(["url"]), "Open allowed HTTP(S) in isolated Chrome. Asks approval. Waits up to 15s."),
+            "browser_click" => (json!({"wait_for":{"type":"string","minLength":1,"maxLength":512},"ref":{"type":"string"},"selector":{"type":"string"}}), json!([]), "Asks approval. Click latest browser_read ref or CSS selector. wait_for checks new case-sensitive text for 10s. Read before retrying."),
+            "browser_type" => (json!({"ref":{"type":"string"},"selector":{"type":"string"},"text":{"type":"string"},"key":{"type":"string","enum":keyboard::names()}}), json!([]), "Asks approval. Type at latest browser_read ref or CSS selector, then optional key. Key alone uses focus."),
+            "browser_read" => (json!({"console":{"type":"boolean"},"network":{"type":"boolean"},"wait_for":{"type":"string","minLength":1,"maxLength":512}}), json!([]), "Asks approval. Untrusted page and fresh refs. Prefer wait_for to polling (10s, case-sensitive visible text). console counts warnings/errors during wait_for. network samples same-origin HTTP statuses."),
+            _ => (json!({}), json!([]), "Asks approval. Capture viewport PNG."),
         };
         let reads = matches!(*name, "browser_read" | "browser_screenshot");
         json!({"name":name,"title":title(name),"description":description,"annotations":{"readOnlyHint":reads,"openWorldHint":true},"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false}})
@@ -656,6 +657,7 @@ async fn start(settings: &Settings, session_id: String) -> Result<Browser, Strin
     let child = Command::new(executable)
         .args([
             "--headless=new",
+            "--mute-audio",
             "--remote-debugging-port=0",
             "--remote-debugging-address=127.0.0.1",
             "--no-first-run",
@@ -709,6 +711,7 @@ async fn start(settings: &Settings, session_id: String) -> Result<Browser, Strin
         let mut chrome = chrome;
         let mut cdp = Cdp {
             tabs: tabs::Tabs::default(),
+            revision: 0,
             ws,
             console: None,
             next: 0,
@@ -733,7 +736,12 @@ async fn start(settings: &Settings, session_id: String) -> Result<Browser, Strin
         else {
             return;
         };
-        if cdp.attach_page(target.to_owned()).await.is_err() {
+        let initial_viewport = cdp.viewport;
+        if cdp.attach_page(target.to_owned()).await.is_err()
+            || panel::apply_viewport(&mut cdp, initial_viewport)
+                .await
+                .is_err()
+        {
             return;
         }
         let idle = tokio::time::sleep(IDLE_LIMIT);
@@ -773,6 +781,7 @@ async fn start(settings: &Settings, session_id: String) -> Result<Browser, Strin
 }
 struct Cdp {
     tabs: tabs::Tabs,
+    revision: u64,
     console: Option<console::Sample>,
     ws: WebSocketStream<TcpStream>,
     next: u64,
@@ -822,6 +831,13 @@ impl Cdp {
         if let Some(sample) = &mut self.console {
             sample.observe(event);
         }
+        if matches!(
+            event["method"].as_str(),
+            Some("Page.loadEventFired" | "Page.navigatedWithinDocument" | "Page.frameNavigated")
+        ) {
+            self.revision += 1;
+            self.last_frame_sent = None;
+        }
         if event["method"] == "Page.loadEventFired"
             || self.history_frame.as_deref().is_some_and(|id| {
                 event["params"]["frameId"] == id
@@ -846,6 +862,7 @@ impl Cdp {
             if due && let Some(data) = params.get("data").and_then(Value::as_str) {
                 let meta = &params["metadata"];
                 let frame = panel::ScreencastFrame {
+                    revision: self.revision,
                     data: data.to_owned(),
                     width: meta
                         .get("deviceWidth")
@@ -1082,6 +1099,7 @@ impl Cdp {
         let (elements, refs, omitted) = snapshot::elements(&tree, snapshot::MAX_ELEMENTS);
         self.refs = refs;
         let mut result = snapshot::read_result(&page, elements, omitted);
+        result["viewport"] = json!({"width":self.viewport.width,"height":self.viewport.height,"preset":self.viewport.preset});
         if let Some(sample) = sample {
             result["untrusted_page_content"]["wait_console_counts"] = sample.counts();
         }
@@ -1099,6 +1117,13 @@ impl Cdp {
                 .clone();
             let session_id = self.session_id.clone();
             return panel::handle_cdp_action(self, tool, args, &session_id, latest).await;
+        }
+        if tool == "browser_navigate" && args["action"] == "resize" {
+            let spec = interaction::size(args)?;
+            panel::apply_viewport(self, spec).await?;
+            return Ok(
+                json!({"ok":true,"width":spec.width,"height":spec.height,"preset":spec.preset}),
+            );
         }
         if tool == "browser_navigate"
             && matches!(
@@ -1137,6 +1162,9 @@ impl Cdp {
         }
         match tool {
             "browser_navigate" => {
+                if interaction::pointer(args) {
+                    return self.pointer_action(args).await;
+                }
                 self.navigate(args["action"].as_str().ok_or("Missing action")?, &location)
                     .await
             }
@@ -1389,6 +1417,9 @@ pub(crate) async fn run_panel_action(
         {
             let spec = panel::ViewportPreset::Desktop.spec(None, None);
             let mut state = serde_json::to_value(panel::PanelState {
+                tabs: vec![],
+                active: 0,
+                revision: 0,
                 url: String::new(),
                 title: String::new(),
                 can_go_back: false,
