@@ -57,6 +57,7 @@ function matchesSearch(
 export function partitionMobileSessions(input: {
   sessions: readonly SessionSummary[];
   pinnedIds: readonly string[];
+  archivedOnly?: boolean;
   archived: Readonly<Record<string, number>>;
   machineFilter: string;
   query: string;
@@ -66,7 +67,7 @@ export function partitionMobileSessions(input: {
   const pinnedSet = new Set(input.pinnedIds);
   const query = input.query.trim();
   const filtered = input.sessions.filter((session) => {
-    if (input.archived[session.id]) return false;
+    if (!!input.archived[session.id] !== !!input.archivedOnly) return false;
     if (input.machineFilter !== ALL_MACHINES && hostOf(session) !== input.machineFilter) return false;
     return matchesSearch(session, query, input.machineNames);
   });

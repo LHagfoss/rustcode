@@ -82,7 +82,6 @@ import { sidebarScope } from "../state/sidebarScope";
 import {
   selectThread,
   setPinned,
-  settleThreads,
   statusOf,
   threadSeenAt,
   toast,
@@ -103,6 +102,7 @@ import {
 import { splitThreadKey } from "../state/threadKeys";
 import { projectMovingFolders, useMovingMachineFolders } from "../state/threadMoveMachine";
 import { startNewThreadFromContext } from "../state/threadOpen";
+import { requestSettle } from "../state/threadStatus";
 import { useVisibility } from "../state/threadVisibility";
 import {
   listedSinceOf,
@@ -996,7 +996,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       const state = useApp.getState();
       // D settles; on threads already settled it puts them back, like the row's own button.
       if (ids.every((id) => statusOf(state, id) === "done")) unsettleThreads(ids);
-      else settleThreads(ids);
+      else requestSettle(ids);
     } else return;
     // A mark can move the row to another section, where it is drawn anew: keep the keyboard on it.
     // D also takes a row out of the list itself, folding it into the shut Settled shelf, and the
@@ -1448,8 +1448,10 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                     size="sm"
                     quiet
                     onClick={() => {
-                      settleThreads(pickedSessions.map((s) => s.id));
-                      clearSelection();
+                      requestSettle(
+                        pickedSessions.map((s) => s.id),
+                        clearSelection,
+                      );
                     }}
                   >
                     Settle

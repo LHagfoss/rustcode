@@ -32,7 +32,6 @@ import {
   selectThread,
   setPinned,
   setThreadStatus,
-  settleThreads,
   setView,
   snoozeThread,
   statusOf,
@@ -45,6 +44,7 @@ import {
 } from "../state/store";
 import { isRunning } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
+import { requestSettle } from "../state/threadStatus";
 import { canTakeOver, moveOrTakeOver } from "../state/threadTakeover";
 import {
   ChevronRight,
@@ -112,9 +112,6 @@ export function ThreadMenuItems({
   const snoozed = useApp((s) => session.id in s.snoozed);
   const allPinned = useApp((s) => (bulk ?? []).every((x) => s.pinned.includes(x.id)));
   const bulkSettled = useApp((s) => (bulk ?? []).some((x) => statusOf(s, x.id) === "done"));
-  const bulkRunning = useApp(
-    (s) => (bulk ?? []).filter((x) => isRunning(s.threads[x.id]) || statusOf(s, x.id) === "running").length,
-  );
   const bulkAllSettled = useApp((s) => !!bulk?.length && bulk.every((x) => statusOf(s, x.id) === "done"));
   const canFiles = hasShell();
   const machines = useMachines((s) => s.machines);
@@ -180,21 +177,7 @@ export function ThreadMenuItems({
                     description: `Settle ${n} Threads`,
                     icon: <CircleCheck />,
                     onSelect: () => {
-                      const settle = () => {
-                        settleThreads(ids);
-                        onClear?.();
-                      };
-                      if (!bulkRunning) return settle();
-                      askConfirm({
-                        title: `Settle ${n} threads?`,
-                        message: withRunningTurnNote(
-                          "They move out of the active list.",
-                          "settle",
-                          bulkRunning,
-                        ),
-                        action: "Settle",
-                        run: settle,
-                      });
+                      requestSettle(ids, onClear);
                     },
                   },
                 ]
@@ -345,7 +328,7 @@ export function ThreadMenuItems({
         <>
           <Separator className={menuSeparator} />
           <div className="flex items-center gap-1.5 px-2 pt-0.5 pb-1 text-caption text-fg-muted">
-            <GitBranch size={12} /> <span className="truncate font-mono">{worktree.branch}</span>
+            <GitBranch size={12} /> <span className="break-all font-mono">{worktree.branch}</span>
           </div>
           {!remote && (
             <>

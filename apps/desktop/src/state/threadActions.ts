@@ -54,6 +54,15 @@ import { clearStatusMark, statusOf } from "./threadStatus";
 const get = () => useApp.getState();
 const set = (patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) => useApp.setState(patch);
 
+export function confirmDetach(tree: import("../acp/v2").Worktree, destination: string, run: () => void) {
+  askConfirm({
+    title: "Leave this worktree?",
+    message: `Moving the thread to ${destination} disconnects it from ${tree.branch} at ${tree.path}. Files and any uncommitted changes or unpushed commits stay there. Check the worktree before moving.`,
+    action: "Move thread",
+    run,
+  });
+}
+
 export function askConfirm(confirm: NonNullable<AppState["confirm"]>) {
   set({ confirm });
 }
@@ -388,6 +397,16 @@ export function setArchived(id: string, on: boolean) {
   if (on) releaseLimitWaitsFrom(id);
 
   if (on && get().selectedId === id) startNewThread();
+  if (on)
+    toast("Archived on this device", "info", {
+      action: {
+        label: "Undo",
+        run: () => {
+          setArchived(id, false);
+        },
+      },
+    });
+  return true;
 }
 
 /**

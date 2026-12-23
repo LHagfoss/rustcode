@@ -158,6 +158,9 @@ export function MobileThreadList({
   const inboxItems = useInboxItems();
   const waitingThreads = inboxThreadCount(inboxItems);
   const now = useClock(30_000);
+  const [showArchive, setShowArchive] = useState(false);
+  const hasArchive = sessions.some((s) => archived[s.id]);
+  const archivedOnly = showArchive && hasArchive;
   const [query, setQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -180,12 +183,13 @@ export function MobileThreadList({
         sessions,
         pinnedIds,
         archived,
+        archivedOnly,
         machineFilter,
         query,
         machineNames,
         statusFor: (id) => statusMap.get(id) ?? "idle",
       }),
-    [sessions, pinnedIds, archived, machineFilter, query, machineNames, statusMap],
+    [sessions, pinnedIds, archived, archivedOnly, machineFilter, query, machineNames, statusMap],
   );
 
   const onRefresh = async () => {
@@ -266,6 +270,16 @@ export function MobileThreadList({
             aria-label="Search threads"
             className="min-w-0 flex-1 bg-transparent text-body text-fg outline-none placeholder:text-fg-faint"
           />
+          {hasArchive && (
+            <button
+              type="button"
+              aria-pressed={archivedOnly}
+              className="rc-m-tap shrink-0 text-sub text-accent"
+              onClick={() => setShowArchive(!archivedOnly)}
+            >
+              {archivedOnly ? "All threads" : "Archived"}
+            </button>
+          )}
           {query && (
             <button
               type="button"

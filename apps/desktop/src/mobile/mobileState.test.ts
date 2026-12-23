@@ -46,6 +46,17 @@ describe("mobileState", () => {
     expect(result.projects.map((p) => p.label)).toEqual(["alpha"]);
     expect(result.projects[0]?.items.map((s) => s.id)).toEqual(["t2", "t3"]);
     expect(result.totalVisible).toBe(4);
+    const archive = partitionMobileSessions({
+      sessions,
+      pinnedIds: [],
+      archived: { t5: 1234 },
+      archivedOnly: true,
+      machineFilter: ALL_MACHINES,
+      query: "",
+      machineNames: {},
+      statusFor: () => "idle",
+    });
+    expect(archive.projects.flatMap((p) => p.items.map((s) => s.id))).toEqual(["t5"]);
   });
 
   test("filters sessions by machine and search query", () => {

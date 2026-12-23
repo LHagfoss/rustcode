@@ -13,9 +13,10 @@ import { shownHere, useVisibility } from "./threadVisibility";
 import { toast } from "./toastActions";
 
 /** The sidebar group key a thread's folder has (`state/sidebarGroups.ts`). */
-export function folderKeyOf(session: Pick<SessionSummary, "cwd" | "worktree">): string {
+export function folderKeyOf(session: Pick<SessionSummary, "cwd" | "worktree" | "host">): string {
   const project = session.worktree?.repo || session.cwd || "";
-  return project ? `name:${projectName(project)}` : "no-folder:";
+  if (!project) return "no-folder:";
+  return session.host ? `remote:${session.host}:${projectName(project)}` : `name:${projectName(project)}`;
 }
 
 /** The threads of a list this computer shows. */

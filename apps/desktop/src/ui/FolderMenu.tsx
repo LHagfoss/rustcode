@@ -1,7 +1,7 @@
 import { DropdownMenu } from "radix-ui";
 import { pickFolder } from "../lib/native";
 import type { ProjectGroup } from "../state/sidebarGroups";
-import { setPinned, useApp } from "../state/store";
+import { askConfirm, setPinned, useApp } from "../state/store";
 import { changeFolder, readFolders, saveFolders, useFolders } from "../state/threadFolders";
 import { openGroupEditor } from "./FolderControls";
 import { CornerUpLeft, Ellipsis, FolderOpen, Pencil, Pin, PinOff, Trash2 } from "./icons";
@@ -68,7 +68,19 @@ export default function FolderMenu({ group }: { group: ProjectGroup }) {
           <Pencil size={14} />
           Rename folder…
         </DropdownMenu.Item>
-        <DropdownMenu.Item className={menuItem} onSelect={() => changeFolder("delete", group.label)}>
+        <DropdownMenu.Item
+          className={menuItem}
+          onSelect={() =>
+            askConfirm({
+              title: `Delete folder “${group.label}”?`,
+              message: "Threads stay available outside the folder. Files on disk are unaffected.",
+              action: "Delete folder",
+              run: () => {
+                changeFolder("delete", group.label);
+              },
+            })
+          }
+        >
           <Trash2 size={14} /> Delete folder
         </DropdownMenu.Item>
       </MenuContent>
