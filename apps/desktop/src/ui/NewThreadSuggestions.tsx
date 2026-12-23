@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { composerField } from "../lib/composerField";
 import { setShowNewThreadPrompts } from "../state/settingsActions";
-import { setDraft, toast } from "../state/store";
+import { toast } from "../state/store";
+import { prefillNewThread } from "../state/threadOpen";
 import {
   ArrowUpRight,
   ChartColumn,
@@ -37,7 +38,7 @@ const PROMPT_ICONS: Record<StarterPromptIcon, LucideIcon> = {
 };
 
 function applyStarterPrompt(prompt: string) {
-  setDraft("new", prompt);
+  if (!prefillNewThread(prompt)) return;
   requestAnimationFrame(() => {
     const field = composerField();
     if (!field) return;

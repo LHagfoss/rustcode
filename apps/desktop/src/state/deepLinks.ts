@@ -11,12 +11,11 @@ import {
   newThreadChoice,
   openSettings,
   selectThread,
-  setDraft,
   setNewThreadChoice,
-  startNewThread,
   toast,
   useApp,
 } from "./store";
+import { prefillNewThread } from "./threadOpen";
 import { isPrimaryWindow } from "./windowRole";
 
 export function openDeepLink(raw: string): void {
@@ -42,7 +41,7 @@ export function openDeepLink(raw: string): void {
     // A link must not reset a permission override, branch or worktree choice.
     const permissions = s.newThreadPermissionMode;
     const worktree = s.newWorktree;
-    startNewThread(project?.path, host);
+    if (!prefillNewThread(link.prompt, { cwd: project?.path, host })) return;
     useApp.setState({ newThreadPermissionMode: permissions, newWorktree: worktree });
     const snapshot = harnessesOn(s, host);
     const choice = newThreadChoice(useApp.getState());
@@ -57,7 +56,6 @@ export function openDeepLink(raw: string): void {
         effort: harness.id === choice?.harness ? choice.effort : null,
       });
     }
-    setDraft("new", link.prompt);
   }
 }
 

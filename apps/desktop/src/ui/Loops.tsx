@@ -40,9 +40,9 @@ import {
   useLoopThreads,
 } from "../state/loops";
 import { machineName, selfName, useLocalIdentity, useMachines } from "../state/machines";
-import { askConfirm, errorText, loadMachineHarnesses, setDraft, toast, useApp } from "../state/store";
+import { askConfirm, errorText, loadMachineHarnesses, toast, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
-import { startNewThread } from "../state/threadOpen";
+import { prefillNewThread } from "../state/threadOpen";
 import { setThreadStatus, statusOf } from "../state/threadStatus";
 import { Clock, Folder, LayoutGrid, Plus, Search } from "./icons";
 import { CheckCheck, Pause, Webhook } from "./iconsExtra";
@@ -244,8 +244,7 @@ export function Loops() {
 
   const openChatWithPrompt = useCallback(
     (prompt: string, workspace?: string) => {
-      startNewThread(workspace || projectCwd || undefined, LOCAL_HOST);
-      setDraft("new", prompt);
+      prefillNewThread(prompt, { cwd: workspace || projectCwd || undefined });
     },
     [projectCwd],
   );
