@@ -15,16 +15,39 @@ test("sends a message, approves the edit and finishes the turn", async ({ page }
   await send(page, "Hello from e2e");
 
   const main = page.locator("main");
-  await expect(main.getByRole("log").getByRole("region", { name: "Approval needed" })).toContainText(
-    "edit src/app.ts",
-  );
+  const dock = main.getByRole("region", { name: "Pending requests" });
+  await expect(dock.getByRole("region", { name: "Approval needed" })).toContainText("edit src/app.ts");
+  await expect(main.getByRole("log").getByLabel("Approval needed")).toHaveCount(0);
   await expect(
     page.getByRole("complementary", { name: "Threads" }).getByText("Hello from e2e"),
   ).toBeVisible();
 
   await main.getByRole("button", { name: /^Allow once(?:\s+⏎)?$/ }).click();
-  await expect(main.getByText("Done. I updated the greeting in src/app.ts")).toBeVisible();
+  await expect(main.getByRole("log").getByText("Done. I updated the greeting in src/app.ts")).toBeVisible();
+  await expect(dock).toHaveCount(0);
   await expect(main.getByRole("region", { name: "Approval needed" })).toHaveCount(0);
+});
+
+test("a secret request stays masked and out of chat", async ({ page }) => {
+  await send(page, "secret card");
+  const dock = page.getByRole("region", { name: "Pending requests" });
+  const form = dock.getByRole("form", { name: "Secret API_KEY" });
+  const input = form.getByLabel("API_KEY", { exact: true });
+  await expect(input).toHaveAttribute("type", "password");
+  const save = form.getByRole("button", { name: "Save" });
+  await expect(save).toBeDisabled();
+  await input.fill("example-only");
+  await expect(save).toBeEnabled();
+  await form.getByRole("button", { name: "Show" }).click();
+  await expect(input).toHaveAttribute("type", "text");
+  await form.getByRole("button", { name: "Hide" }).click();
+  await expect(input).toHaveAttribute("type", "password");
+  const log = page.getByRole("log");
+  await expect(log.getByRole("form")).toHaveCount(0);
+  await form.getByRole("button", { name: "Decline" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(log.getByText("Authenticate the deployment")).toHaveCount(0);
+  await expect(log).not.toContainText("example-only");
 });
 
 test("opens a thread from the sidebar", async ({ page }) => {

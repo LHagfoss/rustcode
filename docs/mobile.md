@@ -19,6 +19,14 @@ client: sign in once, pick a machine, and its threads open like local ones.
   list, the thread view, the composer and its sheets). A narrow viewport, `/m`
   or `?view=mobile` selects it; Settings › Appearance switches and the choice is
   kept per browser (`apps/desktop/src/lib/pwa.ts`).
+- Permissions, plans, secret requests and questions stay above the composer
+  as you scroll. Review a command or diff by tapping it. Answer the first
+  request to advance the queue, or send a different instruction to deny
+  the current approval and redirect the agent. Tap a child thread’s name
+  to open it. A blocking question takes the composer’s place and keeps
+  your draft. While the turn is running, **Stop turn** moves to the
+  thread header. An asynchronous question leaves the composer available.
+  Answers and tool results appear in chat. Secret values stay out of chat.
 - `GET /app/machines` lists the fleet, `POST /app/ticket` mints a single-use
   socket ticket from the `__Host-` session cookie, and `WS /app/acp?ticket=…&machine=…`
   relays ACP to that member through the hub link

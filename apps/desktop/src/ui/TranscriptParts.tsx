@@ -4,8 +4,7 @@ import { cx } from "./primitives";
 
 export const messageBubble = "rounded-block px-4 py-3 text-reading";
 export const sentBubble = `${messageBubble} bg-message shadow-1`;
-export const requestCard =
-  "flex w-full min-w-0 max-w-xl flex-col gap-3 rounded-block border border-border bg-surface p-3 rc-in";
+export const requestCard = "flex w-full min-w-0 flex-col gap-3 p-3 rc-in";
 export const agentCard = "w-full max-w-md rounded-row bg-surface ring-1 ring-inset ring-border";
 export const compactRow = "w-fit max-w-[min(100%,36rem)]";
 export const activityButton =
@@ -34,6 +33,28 @@ export function RowMark({
     >
       {children}
     </span>
+  );
+}
+
+export function RequestHeading({
+  icon,
+  title,
+  id,
+  children,
+}: {
+  icon: ReactNode;
+  title: ReactNode;
+  id?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      {icon}
+      <h2 id={id} className="m-0 min-w-0 flex-1 font-medium text-body text-fg [overflow-wrap:anywhere]">
+        {title}
+      </h2>
+      {children}
+    </div>
   );
 }
 

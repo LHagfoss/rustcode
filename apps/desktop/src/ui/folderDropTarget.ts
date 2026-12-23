@@ -15,8 +15,12 @@ export function overFolderDrop(position: { x: number; y: number } | undefined): 
 /** Marks a question's form, which takes dropped files for its answer instead of the composer. */
 export const QUESTION_DROP_ATTR = "data-question-drop";
 
-/** Whether a drag at this CSS-pixel position is over a question's form. */
-export function overQuestionDrop(position: { x: number; y: number } | undefined): boolean {
+/** The composer excludes any question at this CSS position. A question accepts only its own form. */
+export function overQuestionDrop(
+  position: { x: number; y: number } | undefined,
+  card?: Element | null,
+): boolean {
   if (!position || typeof document === "undefined") return false;
-  return !!document.elementFromPoint(position.x, position.y)?.closest(`[${QUESTION_DROP_ATTR}]`);
+  const target = document.elementFromPoint(position.x, position.y)?.closest(`[${QUESTION_DROP_ATTR}]`);
+  return !!target && (card === undefined || card === target);
 }

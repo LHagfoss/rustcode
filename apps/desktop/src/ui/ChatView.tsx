@@ -97,7 +97,7 @@ const loadTranscript = () => import("./Transcript");
 import { TranscriptPool } from "./TranscriptPool";
 
 const loadRows = () => import("./Rows");
-const AttentionCard = lazy(() => import("./AttentionCards").then((m) => ({ default: m.AttentionCard })));
+const RequestDock = lazy(() => import("./RequestDock"));
 const ComputerActivity = lazy(() =>
   import("./ComputerActivity").then((m) => ({ default: m.ComputerActivity })),
 );
@@ -767,7 +767,8 @@ export function ChatView() {
     thread ? offlineSinceLabel(s.offlineSince[splitThreadKey(thread.id).host]) : undefined,
   );
   const ownRequest = thread?.permissions[0] ?? thread?.followUpQuestion;
-  const blockingQuestion = !!ownRequest?.question && !ownRequest.asyncFollowUp && !offline;
+  const showsRequests = thread && !showsPending && !offline;
+  const blockingQuestion = !!showsRequests && !!ownRequest?.question && !ownRequest.asyncFollowUp;
   const failure = openError(thread) ?? thread?.error;
   const error = failure && failure !== dismissed ? failure : undefined;
   // The lane's gutter sits outside the cap: `rc-lane-pad` on the transcript's scroller (its rows
@@ -869,7 +870,10 @@ export function ChatView() {
               isNew ? "max-w-[1100px]" : "max-w-[var(--rc-chat-content-max-width)]",
             )}
           >
-            <div className="mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-1.5">
+            <div
+              className="mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-1.5"
+              style={showsRequests ? { maxHeight: height - HEADER_HEIGHT - 48 } : undefined}
+            >
               {isNew && <NewThreadHeading project={projectCwd} banner={showsBanner} />}
               {stalled && thread && !offline && <StalledFirstMessage thread={thread} />}
               {thread && offline && (
@@ -923,14 +927,10 @@ export function ChatView() {
                   />
                 </LaneItem>
               )}
-              {ownRequest?.question && !offline && (
-                <LaneItem over>
-                  <div className="flex justify-center" data-composer-question>
-                    <Suspense fallback={null}>
-                      <AttentionCard key={thread?.id} request={ownRequest} keys={!ownRequest.asyncFollowUp} />
-                    </Suspense>
-                  </div>
-                </LaneItem>
+              {showsRequests && (
+                <Suspense fallback={null}>
+                  <RequestDock key={thread.id} thread={thread} />
+                </Suspense>
               )}
               <LaneItem over hidden={blockingQuestion}>
                 {/* Over a new thread's picture the field is a step more opaque than its usual

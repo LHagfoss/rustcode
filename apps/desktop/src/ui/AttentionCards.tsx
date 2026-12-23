@@ -12,7 +12,6 @@ import {
   grantAllowed,
   optionScope,
   type PreviewRow,
-  planTitle,
   proposedPlan,
   type RiskAssessment,
   showsRawInput,
@@ -67,7 +66,7 @@ import {
 } from "./primitives";
 import { DiffView } from "./Rows";
 import { SecretCard } from "./SecretCard";
-import { RowMark, requestCard } from "./TranscriptParts";
+import { RequestHeading, RowChevron, RowMark, requestCard } from "./TranscriptParts";
 
 export function orderedOptions(options: PermissionOption[]): PermissionOption[] {
   const rank = (o: PermissionOption) =>
@@ -83,10 +82,12 @@ function field(input: Json | undefined, key: string): string | undefined {
 
 function useDigitKeys(count: number, pick: (index: number) => void) {
   useEffect(() => {
+    if (!count) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.defaultPrevented) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (isImeEvent(e)) return;
+      if (isImeEvent(e) || document.querySelector('[role="menu"], [role="dialog"], [role="listbox"]')) return;
       const n = Number.parseInt(e.key, 10);
       if (n >= 1 && n <= count) {
         e.preventDefault();
@@ -101,7 +102,9 @@ function useDigitKeys(count: number, pick: (index: number) => void) {
 /** ⏎ approves and Esc declines, unless something else has the keyboard: a field, a menu or a dialog. */
 function useApprovalKeys(decline?: () => void, approve?: () => void) {
   useEffect(() => {
+    if (!decline && !approve) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.defaultPrevented) return;
       if (e.key !== "Escape" && e.key !== "Enter") return;
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing) return;
       const target = e.target as HTMLElement | null;
@@ -120,8 +123,7 @@ function useApprovalKeys(decline?: () => void, approve?: () => void) {
 /**
  * The answers to one approval, ordered for the digit keys: the three that get a button of their
  * own (reject, approve once, and the grant menu for an hour or always), and whatever else the
- * engine offered (always-reject, "Allow all"). Shared by the timeline row and the bar over the
- * composer, so both offer the same answers in the same order.
+ * engine offered (always-reject, "Allow all"). The active thread and its children share this order.
  *
  * A destructive call offers no grant at all, whatever the engine listed: the answers are Approve
  * once and Decline, and a digit key cannot pick the hidden ones either.
@@ -152,7 +154,7 @@ function useApproval(request: PermissionRequest, risk: RiskAssessment) {
 }
 
 /**
- * The buttons either of them offers, at the timeline's 24px pill: Decline, Approve (once), and a
+ * The buttons for the current approval: Decline, Approve (once), and a
  * Grant menu that says how long an approval lasts — For 1 hour, Always — with the engine's other
  * answers and Allow all when the turn waits on a batch.
  */
@@ -160,22 +162,18 @@ function ApprovalActions({
   request,
   pending = 1,
   answers,
-  embedded = false,
   keys = true,
 }: {
   request: PermissionRequest;
   pending?: number;
-  embedded?: boolean;
   answers: ReturnType<typeof useApproval>;
   /** Whether these buttons answer the keys: a later approval's buttons are answered by click only. */
   keys?: boolean;
 }) {
   const { options, pick, decline, allow, hour, always, other, plan } = answers;
-  const buttonSize = embedded ? "lg" : "sm";
-  const buttonClass = embedded ? undefined : "h-6 px-2 text-caption";
-  const menuAlways = embedded && always === allow ? undefined : always;
-  const grants = [hour, menuAlways].filter((o): o is PermissionOption => !!o);
-  const menu = grants.length > 0 || other.length > 0 || pending > 1;
+  const menuAlways = always === allow ? undefined : always;
+  const grants = !!hour || !!menuAlways;
+  const menu = grants || other.length > 0 || pending > 1;
   const digit = (o: PermissionOption) => options.indexOf(o) + 1;
   return (
     <>
@@ -183,15 +181,15 @@ function ApprovalActions({
         <DropdownMenu.Root modal={false}>
           <DropdownMenu.Trigger asChild>
             <Pill
-              size="sm"
+              className="min-h-9"
               quiet
-              aria-label={plan ? "More ways to build" : grants.length ? "Allow for longer" : "More options"}
+              aria-label={plan ? "More ways to build" : grants ? "Allow for longer" : "More options"}
             >
-              {!embedded && grants.length > 0 ? "Always" : "More"} <ChevronDown size={12} />
+              More <ChevronDown size={12} />
             </Pill>
           </DropdownMenu.Trigger>
-          <MenuContent side="top" align="end" className="max-w-[360px] min-w-[220px]">
-            {grants.length > 0 && <DropdownMenu.Label className={menuLabel}>Allow for</DropdownMenu.Label>}
+          <MenuContent side="top" align="start" className="min-w-[220px]">
+            {grants && <DropdownMenu.Label className={menuLabel}>Allow for</DropdownMenu.Label>}
             {hour && (
               <DropdownMenu.Item onSelect={() => pick(options.indexOf(hour))} className={menuItem}>
                 <Clock size={13} className="shrink-0 text-fg-muted" />
@@ -206,12 +204,12 @@ function ApprovalActions({
                 {keys && <MenuShortcut>{digit(menuAlways)}</MenuShortcut>}
               </DropdownMenu.Item>
             )}
-            {grants.length > 0 && (other.length > 0 || pending > 1) && (
+            {grants && (other.length > 0 || pending > 1) && (
               <DropdownMenu.Separator className={menuSeparator} />
             )}
             {other.map((o) => (
               <DropdownMenu.Item key={o.id} onSelect={() => pick(options.indexOf(o))} className={menuItem}>
-                <span className="min-w-0 flex-1 break-words">{o.name}</span>
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{o.name}</span>
                 {keys && <MenuShortcut>{digit(o)}</MenuShortcut>}
               </DropdownMenu.Item>
             ))}
@@ -225,20 +223,15 @@ function ApprovalActions({
       )}
       {decline && (
         <Tooltip label={keys ? `${decline.name} (${digit(decline)})` : decline.name}>
-          <Pill size={buttonSize} className={buttonClass} onClick={() => pick(options.indexOf(decline))}>
+          <Pill size="lg" className="min-h-9" onClick={() => pick(options.indexOf(decline))}>
             {plan ? "Keep planning" : "Deny"} {keys && <Kbd>Esc</Kbd>}
           </Pill>
         </Tooltip>
       )}
       {allow && (
         <Tooltip label={keys ? `${allow.name} (${digit(allow)})` : allow.name}>
-          <Pill
-            size={buttonSize}
-            prominent
-            className={buttonClass}
-            onClick={() => pick(options.indexOf(allow))}
-          >
-            {plan ? "Build" : !embedded ? "Allow" : allow === always ? "Always allow" : "Allow once"}{" "}
+          <Pill size="lg" prominent className="min-h-9" onClick={() => pick(options.indexOf(allow))}>
+            {plan ? "Build" : allow === always ? "Always allow" : "Allow once"}{" "}
             {keys && <Kbd inverted>⏎</Kbd>}
           </Pill>
         </Tooltip>
@@ -268,10 +261,10 @@ export function RiskBadge({ risk }: { risk: RiskAssessment }) {
 /** The key–value facts of a request: command, folder, paths and an edit's size. */
 function Preview({ rows }: { rows: PreviewRow[] }) {
   return (
-    <div className="flex flex-col gap-1 rounded-row bg-code-bg px-3 py-2">
+    <div className="flex flex-col gap-1.5">
       {rows.map((row) => (
         <div key={`${row.label}:${row.value}`} className="flex gap-2">
-          <span className="w-[58px] shrink-0 pt-px text-caption text-fg-muted">{row.label}</span>
+          <span className="w-[72px] shrink-0 text-callout text-fg-muted">{row.label}</span>
           <span
             className={cx(
               "selectable min-w-0 flex-1 text-callout",
@@ -294,66 +287,93 @@ const PLAN_SHOWN = 360;
  * Plan mode's proposal, as the plan it is: its Markdown rendered, Copy, and the whole of it a click
  * away when it runs past the fold. It replaces the raw `{"plan": …}` an unknown tool would show.
  */
-function PlanProposal({ plan }: { plan: string }) {
+function PlanProposal({ plan, position }: { plan: string; position?: string }) {
   const [open, setOpen] = useState(false);
   const long = plan.split("\n").length > 18 || plan.length > 1400;
+  const id = useId();
   return (
-    <div className="flex flex-col gap-1.5 rounded-md bg-fill-subtle p-3" data-testid="proposed-plan">
-      <div
-        className={cx("selectable min-w-0", !open && long && "overflow-hidden")}
-        style={open || !long ? undefined : { maxHeight: PLAN_SHOWN }}
+    <div
+      className="flex min-w-0 flex-col gap-3"
+      role="group"
+      aria-label="Plan ready"
+      data-testid="proposed-plan"
+    >
+      <RequestHeading
+        icon={
+          <RowMark tone="accent">
+            <ListChecks size={16} />
+          </RowMark>
+        }
+        title="Plan ready"
       >
-        <Markdown text={plan} />
-      </div>
-      <div className="flex items-center justify-end gap-1">
+        {position && <span className="text-caption text-fg-muted tabular">{position}</span>}
         {long && (
-          <Pill size="sm" quiet onClick={() => setOpen(!open)}>
+          <Pill className="min-h-8" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
             {open ? "Collapse" : "Show the whole plan"}
           </Pill>
         )}
-        <CopyButton text={plan} iconOnly label="Copy plan" />
+        <CopyButton text={plan} iconOnly size="md" label="Copy plan" />
+      </RequestHeading>
+      <div
+        id={id}
+        className={cx("selectable min-w-0 [overflow-wrap:anywhere]", !open && long && "overflow-hidden")}
+        style={open || !long ? undefined : { maxHeight: PLAN_SHOWN }}
+      >
+        <Markdown text={plan} />
       </div>
     </div>
   );
 }
 
-/**
- * Everything an approval would do: its command, folder and paths, the raw input of an unknown tool,
- * the complete change, and the warning, which stays in view while a long body scrolls.
- */
-function ApprovalDetail({ request, risk }: { request: PermissionRequest; risk: RiskAssessment }) {
+function ApprovalDetail({ request, activeProject }: { request: PermissionRequest; activeProject?: string }) {
   const preview = approvalPreview(request);
   const showRaw = preview.length === 0 && showsRawInput(request);
-  const named = [displayCommand(request.title), ...approvalPaths(request)];
-  const rows: PreviewRow[] =
-    preview.length > 0 || showRaw || request.diffs.length > 0
-      ? preview
-      : [{ label: "Request", value: named.join("\n"), mono: true, wrap: true }];
+  let rows = preview;
+  if (activeProject !== undefined && preview.length) {
+    rows = preview.slice(1);
+    if (!rows.length) {
+      rows = activeProject ? [{ label: "Project", value: activeProject, mono: true, wrap: true }] : preview;
+    }
+  } else if (!preview.length && !showRaw && !request.diffs.length) {
+    const paths = approvalPaths(request);
+    rows = [
+      {
+        label: paths.length ? "Path" : "Request",
+        value: paths.length ? paths.join("\n") : displayCommand(request.title),
+        mono: true,
+        wrap: true,
+      },
+    ];
+  }
   const note = field(request.input, "reason");
   return (
-    <>
-      <div className="flex max-h-[min(320px,40vh)] flex-col gap-1.5 overflow-y-auto">
-        {rows.length > 0 && <Preview rows={rows} />}
-        {showRaw && (
-          <pre className="selectable m-0 rounded-row bg-code-bg px-3 py-2 font-mono text-caption">
-            {JSON.stringify(request.input, null, 2)}
-          </pre>
-        )}
-        {request.diffs.map((diff, i) => (
-          <DiffView key={i} diff={diff} />
-        ))}
-      </div>
-      {[risk.why, note].map(
-        (text, i) =>
-          text && (
-            <div key={i} className={cx("flex gap-1.5 text-caption", RISK_TONE[risk.level].icon)}>
-              <ShieldAlert size={12} className="mt-0.5 shrink-0" />
-              <span className="min-w-0 break-words">{text}</span>
-            </div>
-          ),
+    <div className="flex min-w-0 flex-col gap-2">
+      {note && <span className="break-words text-callout text-fg-muted">{note}</span>}
+      {rows.length > 0 && <Preview rows={rows} />}
+      {showRaw && (
+        <pre className="selectable m-0 overflow-x-auto rounded-row bg-code-bg px-3 py-2 font-mono text-callout">
+          {JSON.stringify(request.input, null, 2)}
+        </pre>
       )}
-    </>
+      {request.diffs.map((diff, i) => (
+        <DiffView key={i} diff={diff} />
+      ))}
+    </div>
   );
+}
+
+function Consequence({ risk }: { risk: RiskAssessment }) {
+  return risk.why ? (
+    <span
+      className={cx(
+        "break-words text-callout",
+        risk.level === "destructive" && "first-letter:uppercase",
+        risk.level === "destructive" ? "text-danger" : "text-fg-muted",
+      )}
+    >
+      {risk.why}
+    </span>
+  ) : null;
 }
 
 export function ApprovalRow({
@@ -367,7 +387,7 @@ export function ApprovalRow({
   pending?: number;
   /** Which of the waiting approvals this is, from 1. */
   number?: number;
-  /** Starts open, where no bar shows the request: a thread beside this one, or one that is away. */
+  /** Show the full request on first render. */
   detailed?: boolean;
   /** The thread's folder: a path outside it is called out as destructive. */
   project?: string;
@@ -377,106 +397,71 @@ export function ApprovalRow({
   const risk = assessApproval(request, project);
   const tone = RISK_TONE[risk.level];
   const plan = proposedPlan(request);
+  const position = pending > 1 ? `${number} of ${pending}` : undefined;
   if (plan !== undefined) {
     return (
-      <div className="flex flex-col gap-1.5" role="group" aria-label="Plan ready">
-        <div className="flex items-center gap-2">
-          <span className="flex w-[18px] shrink-0 justify-center">
-            <ListChecks size={14} className="text-accent" />
-          </span>
-          <span className="shrink-0 font-medium text-accent text-callout">Plan ready</span>
-          <span className="min-w-0 truncate text-callout text-fg-muted">{planTitle(plan)}</span>
-          {pending > 1 && (
-            <span className="shrink-0 text-caption text-fg-muted tabular">
-              {number} of {pending}
-            </span>
-          )}
-        </div>
-        <div className="ml-[26px]">
-          <PlanProposal plan={plan} />
-        </div>
+      <div className={requestCard}>
+        <PlanProposal plan={plan} position={position} />
       </div>
     );
   }
   if (request.secret) {
     return (
-      <div className="flex min-w-0 items-center gap-2" role="group" aria-label="Secret requested">
-        <span className="flex w-[18px] shrink-0 justify-center">
-          <KeyRound size={14} className="text-warning" />
-        </span>
-        <span className="shrink-0 font-medium text-callout text-warning">Waiting for a secret</span>
-        <span className="shrink-0 font-mono text-callout text-fg">{request.secret.name}</span>
-        <span className="min-w-0 truncate text-callout text-fg-muted" title={request.secret.reason}>
-          {request.secret.reason}
-        </span>
+      <div className={requestCard} role="group" aria-label="Secret requested">
+        <RequestHeading
+          icon={
+            <RowMark tone="accent">
+              <KeyRound size={16} />
+            </RowMark>
+          }
+          title="Waiting for a secret"
+        >
+          <span className="text-caption text-fg-muted tabular">{position}</span>
+        </RequestHeading>
+        <span className="break-words font-mono text-callout">{request.secret.name}</span>
+        <span className="break-words text-callout text-fg-muted">{request.secret.reason}</span>
       </div>
     );
   }
   const open = chosen ?? detailed;
   return (
-    <div className="flex flex-col gap-1.5 rc-in" role="group" aria-label="Approval needed">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={open ? detailId : undefined}
-        onClick={() => setChosen(!open)}
-        className="flex min-h-7 w-fit min-w-0 max-w-full items-center gap-2 rounded-chip text-left text-callout hover:bg-fill-subtle"
-      >
-        <span className="flex w-[18px] shrink-0 justify-center">
-          <Hand size={14} className={tone.icon} fill="currentColor" fillOpacity={0.2} aria-hidden />
-        </span>
-        <span className="shrink-0 font-medium text-fg-muted">Waiting for approval</span>
-        <span aria-hidden className="shrink-0 text-fg-faint">
-          ·
-        </span>
-        <span className="min-w-0 truncate text-fg-muted">{approvalPrompt(request)}</span>
-        {pending > 1 && (
-          <span className="ml-auto shrink-0 pr-2 text-caption text-fg-muted tabular">
-            {number} of {pending}
+    <div className="flex min-w-0 flex-col gap-2 px-3 py-2 rc-in" role="group" aria-label="Approval needed">
+      <Tooltip label={approvalFullText(request)}>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? detailId : undefined}
+          onClick={() => setChosen(!open)}
+          className="group flex min-h-9 w-full items-center gap-2 rounded-chip text-left text-callout text-fg-muted hover:text-fg"
+        >
+          <RowMark>
+            <Hand size={14} className={tone.icon} />
+          </RowMark>
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="shrink-0">Waiting for approval</span>
+            <span className="min-w-0 truncate font-medium text-fg">{approvalPrompt(request)}</span>
           </span>
-        )}
-      </button>
+          {position && <span className="shrink-0 text-caption tabular">{position}</span>}
+          <RowChevron open={open} />
+        </button>
+      </Tooltip>
       {open && (
-        <div id={detailId} className="ml-[26px] flex flex-col gap-1.5">
-          <ApprovalDetail request={request} risk={risk} />
+        <div id={detailId} className="flex min-w-0 flex-col gap-2 pb-1">
+          <ApprovalDetail request={request} />
+          <Consequence risk={risk} />
         </div>
       )}
     </div>
   );
 }
 
-export function ApprovalNotice({
-  embedded = false,
-  request,
-  pending = 1,
-  number = 1,
-  from,
-  onOpenFrom,
-  keys = true,
-  project = "",
-}: {
-  embedded?: boolean;
-  request: PermissionRequest;
-  pending?: number;
-  /** Which of `pending` approvals this is, from 1. */
-  number?: number;
-  /** The thread asking, when it is a thread this one started and not this one. */
-  from?: string;
-  /** Opens the delegate thread that raised this request. */
-  onOpenFrom?: () => void;
-  /** Whether 1–9, ⏎ and esc answer it: only the first card on screen takes them. */
-  keys?: boolean;
-  /** The thread's folder: a path outside it is called out as destructive. */
-  project?: string;
-}) {
+export function ApprovalNotice({ request, pending = 1, number = 1, keys = true, project = "" }: CardProps) {
   const risk = assessApproval(request, project);
   const answers = useApproval(request, risk);
   const { options, pick, decline, allow } = answers;
-  const tone = RISK_TONE[risk.level];
   const plan = proposedPlan(request);
-  const prompt = approvalPrompt(request);
-  const fullText = approvalFullText(request);
-  const hasDetail = plan === undefined;
+  const command = commandOf(request);
+  const position = pending > 1 ? `${number} of ${pending}` : undefined;
   const [expanded, setExpanded] = useState(false);
   const detailId = useId();
   useDigitKeys(keys ? options.length : 0, pick);
@@ -484,150 +469,73 @@ export function ApprovalNotice({
     keys && decline ? () => pick(options.indexOf(decline)) : undefined,
     keys && allow ? () => pick(options.indexOf(allow)) : undefined,
   );
-  const badges = (
-    <>
-      {plan === undefined && risk.level !== "safe" && <RiskBadge risk={risk} />}
-      {pending > 1 && (
-        <span className="shrink-0 text-caption text-fg-muted tabular">
-          {number}/{pending}
-        </span>
-      )}
-    </>
-  );
-  if (embedded) {
-    const command = commandOf(request);
-    return (
-      <section aria-label="Approval needed" data-permission-review="" className={requestCard}>
-        <div className="flex flex-wrap items-center gap-2">
-          <RowMark>
-            <ShieldAlert size={16} className={tone.icon} />
-          </RowMark>
-          <span className="font-medium text-body">Permission required</span>
-          {badges}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={expanded ? detailId : undefined}
-            onClick={() => setExpanded((v) => !v)}
-            className="group flex min-w-[min(100%,16rem)] flex-1 items-center gap-2 rounded-lg py-1 text-left text-body hover:text-accent"
-          >
-            <span
-              className={cx(
-                "selectable max-h-[16dvh] min-w-0 overflow-y-auto whitespace-pre-wrap break-words",
-                command && "font-mono text-callout",
-              )}
-            >
-              {command ? `Run ${command}` : prompt}
-            </span>
-            <ChevronDown
-              size={14}
-              aria-hidden
-              className={cx("shrink-0 text-fg-muted transition-transform", expanded && "rotate-180")}
-            />
-          </button>
-          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
-            <ApprovalActions embedded request={request} pending={pending} answers={answers} keys={keys} />
-          </div>
-        </div>
-        {expanded ? (
-          <div id={detailId} className="flex max-h-[30dvh] flex-col gap-2 overflow-y-auto">
-            <ApprovalDetail request={request} risk={risk} />
-          </div>
-        ) : (
-          risk.why && <span className="break-words text-caption text-fg-muted">{risk.why}</span>
-        )}
-      </section>
-    );
-  }
   return (
-    <section
-      aria-label="Approval needed"
-      className={cx(
-        "elevated mx-auto flex w-full flex-col rc-in",
-        expanded || from
-          ? "max-w-[calc(100%-24px)] gap-1.5 rounded-xl px-3 py-1"
-          : "min-h-8 max-w-[min(36rem,calc(100%-24px))] justify-center rounded-xl px-2 py-0.5",
-      )}
-    >
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
-        <span className="flex min-w-[min(100%,18rem)] flex-1 items-center gap-1.5">
-          {plan !== undefined ? (
-            <ListChecks size={13} className="ml-1 shrink-0 text-accent" aria-hidden />
-          ) : (
-            <Tooltip label={`${risk.label}${risk.why ? `: ${risk.why}` : ""}`}>
-              <Hand
-                size={13}
-                className={cx("ml-1 shrink-0", tone.icon)}
-                fill="currentColor"
-                fillOpacity={0.2}
-              />
-            </Tooltip>
-          )}
-          <span className="flex min-w-0 flex-1 flex-col">
-            {from && (
-              <span className="flex min-w-0 items-center gap-1.5">
-                {onOpenFrom ? (
-                  <Tooltip label={`Open ${from}`}>
-                    <button
-                      type="button"
-                      onClick={onOpenFrom}
-                      aria-label={`Open ${from}`}
-                      className="min-w-0 truncate rounded-full px-1 text-caption text-fg-muted hover:text-fg hover:underline"
-                    >
-                      {from}
-                    </button>
-                  </Tooltip>
-                ) : (
-                  <span className="min-w-0 truncate px-1 text-caption text-fg-muted">{from}</span>
+    <section aria-label="Approval needed" data-permission-review="" className={requestCard}>
+      {plan !== undefined ? (
+        <PlanProposal plan={plan} position={position} />
+      ) : (
+        <>
+          <RequestHeading
+            icon={
+              <RowMark>
+                <ShieldAlert size={16} className={RISK_TONE[risk.level].icon} />
+              </RowMark>
+            }
+            title="Permission required"
+          >
+            <RiskBadge risk={risk} />
+            {position && <span className="shrink-0 text-caption text-fg-muted tabular">{position}</span>}
+          </RequestHeading>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={expanded ? detailId : undefined}
+              onClick={() => setExpanded(!expanded)}
+              className="flex min-w-0 items-center gap-2 rounded-chip text-left text-body hover:text-accent"
+            >
+              <span
+                className={cx(
+                  "selectable min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]",
+                  command && "font-mono",
                 )}
-                {badges}
+              >
+                {command
+                  ? `Run ${command}`
+                  : showsRawInput(request)
+                    ? displayCommand(request.title)
+                    : approvalPrompt(request)}
               </span>
-            )}
-            {hasDetail ? (
-              <Tooltip label={fullText}>
-                <button
-                  type="button"
-                  aria-expanded={expanded}
-                  aria-controls={expanded ? detailId : undefined}
-                  onClick={() => setExpanded((v) => !v)}
-                  className="flex max-w-full min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-left font-medium text-caption text-fg hover:bg-fill-subtle"
-                >
-                  <span className="min-w-0 truncate">{prompt}</span>
-                  <ChevronDown
-                    size={12}
-                    aria-hidden
-                    className={cx(
-                      "shrink-0 text-fg-muted transition-transform duration-150",
-                      expanded && "rotate-180",
-                    )}
-                  />
-                </button>
-              </Tooltip>
-            ) : (
-              <Tooltip label={fullText}>
-                <span className="min-w-0 truncate px-1 font-medium text-caption text-fg">{prompt}</span>
-              </Tooltip>
-            )}
-          </span>
-          {!from && badges}
-        </span>
-        <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
-          <ApprovalActions request={request} pending={pending} answers={answers} keys={keys} />
-        </span>
-      </div>
-      {expanded && hasDetail && (
-        <div id={detailId} className="flex flex-col gap-1.5 px-1 pb-0.5">
-          <ApprovalDetail request={request} risk={risk} />
-        </div>
+              <ChevronDown
+                size={16}
+                aria-hidden
+                className={cx("shrink-0 text-fg-muted transition-transform", expanded && "rotate-180")}
+              />
+            </button>
+            <Consequence risk={risk} />
+          </div>
+          {expanded && (
+            <div id={detailId} className="min-w-0">
+              <ApprovalDetail request={request} activeProject={project} />
+            </div>
+          )}
+        </>
       )}
+      <div
+        data-approval-actions
+        className={cx(
+          "flex flex-wrap items-center justify-end gap-2",
+          plan !== undefined && "sticky bottom-0 -my-3 bg-surface py-3",
+        )}
+      >
+        <ApprovalActions request={request} pending={pending} answers={answers} keys={keys} />
+      </div>
     </section>
   );
 }
 
 /**
- * What an answered approval leaves where its card was: one line, tinted by
+ * What an answered approval leaves in chat: one line, tinted by
  * whether it was allowed or declined, held for a moment (state/store.ts
  * `RESOLVED_APPROVAL_MS`) so the answer has a visible result, then faded out
  * over `RESOLVED_EXIT_MS` before it goes.
@@ -677,26 +585,11 @@ function focusComposerField() {
  * alone, beside the answer picked, or beside the words written; each question keeps its own
  * (`state/questionDrafts.ts`), and a send that fails keeps them.
  */
-export function QuestionCard({
-  request,
-  from,
-  keys = true,
-  embedded = false,
-}: {
-  request: PermissionRequest;
-  from?: string;
-  /** Whether 1–9 and esc answer it: only the first card on screen takes them. */
-  keys?: boolean;
-  /** Rendered inside an existing surface card (e.g. Inbox) rather than floating above the composer. */
-  embedded?: boolean;
-}) {
+function QuestionCard({ request, keys }: { request: PermissionRequest; keys: boolean }) {
   const q = request.question!;
   const answers = answerOptions(request);
   const quick =
-    !embedded &&
-    !q.multiple &&
-    answers.length <= 4 &&
-    answers.every((o, i) => o.name.length <= 32 && !q.descriptions[i]);
+    !q.multiple && answers.length <= 4 && answers.every((o, i) => o.name.length <= 32 && !q.descriptions[i]);
   const reject = request.options.find((o) => o.kind === "reject_once" || o.kind === "reject_always");
   const [draft, setDraft] = useState<QuestionDraft>(() => questionDraft(request));
   const { ticked, text, attachments } = draft;
@@ -759,7 +652,7 @@ export function QuestionCard({
     let stop: (() => void) | undefined;
     let live = true;
     void onFileDrop((event) => {
-      const over = !!event.position && overQuestionDrop(event.position);
+      const over = overQuestionDrop(event.position, card.current);
       setDropping(event.type === "over" && over);
       if (event.type === "drop" && over && event.paths.length) dropped.current(event.paths);
     }).then((unlisten) => {
@@ -819,9 +712,8 @@ export function QuestionCard({
       aria-describedby={textId}
       {...(files ? { [QUESTION_DROP_ATTR]: "" } : {})}
       className={cx(
-        embedded
-          ? "flex flex-col gap-3 pt-2 pb-1 outline-none rc-in"
-          : cx(requestCard, "max-h-[55dvh] overflow-y-auto outline-none"),
+        requestCard,
+        "outline-none",
         dropping && "outline-2 outline-accent/60 outline-dashed -outline-offset-4",
       )}
       onDragOver={(e) => {
@@ -838,19 +730,18 @@ export function QuestionCard({
         fromFiles([...e.dataTransfer.files]);
       }}
     >
-      <div className="flex min-w-0 items-center gap-2">
-        <RowMark tone="accent">
-          <MessageCircleQuestion size={16} />
-        </RowMark>
-        <h2 id={headId} className="m-0 min-w-0 flex-1 truncate font-medium text-fg text-body">
-          {from ? `From ${from}: ` : ""}
-          {q.header || "RustCode has a question"}
-        </h2>
-        {!embedded && request.asyncFollowUp && (
-          <span className="shrink-0 text-caption text-fg-muted">Answer anytime</span>
-        )}
+      <RequestHeading
+        id={headId}
+        icon={
+          <RowMark tone="accent">
+            <MessageCircleQuestion size={16} />
+          </RowMark>
+        }
+        title={q.header || "RustCode has a question"}
+      >
+        {request.asyncFollowUp && <span className="shrink-0 text-caption text-fg-muted">Answer anytime</span>}
         {progress && <span className="shrink-0 text-caption text-fg-muted tabular">{progress}</span>}
-      </div>
+      </RequestHeading>
       <div
         id={textId}
         className="selectable shrink-0 overflow-y-auto whitespace-pre-wrap break-words text-body font-medium"
@@ -868,12 +759,15 @@ export function QuestionCard({
             q.multiple ? (
               <label
                 key={o.id}
-                className="flex items-start gap-2 rounded-lg px-1 py-0.5 has-[:focus-visible]:bg-fill-subtle"
+                className={cx(
+                  "flex cursor-pointer items-start gap-2 rounded-lg px-3 py-2 hover:bg-fill",
+                  ticked.includes(o.id) ? "bg-accent/10" : "bg-fill-subtle",
+                )}
               >
                 <input
                   type="checkbox"
                   data-question-answer=""
-                  className="mt-0.5 accent-[var(--rc-accent)]"
+                  className="mt-0.5 size-4 shrink-0 accent-[var(--rc-accent)]"
                   checked={ticked.includes(o.id)}
                   onChange={(e) =>
                     update((d) => ({
@@ -929,10 +823,11 @@ export function QuestionCard({
         <div className="flex justify-end">
           <Pill
             prominent
+            className="min-h-9"
             disabled={!ticked.length}
             onClick={() => send(answers.filter((o) => ticked.includes(o.id)))}
           >
-            Submit
+            Submit choices
           </Pill>
         </div>
       )}
@@ -974,20 +869,20 @@ export function QuestionCard({
               // Esc leaves the field rather than dismissing the question from inside it.
               if (e.key === "Escape") e.currentTarget.blur();
             }}
-            placeholder={files ? "Or write your own answer, or attach files…" : "Or write your own answer…"}
+            placeholder={answers.length ? "Your own answer…" : "Write your answer…"}
             aria-label="Your own answer"
             data-rc-answer=""
             {...noTextHelpers}
-            className="h-[30px] min-w-[160px] flex-1 rounded-full bg-fill-subtle px-3 text-body outline-none placeholder:text-fg-faint hover:bg-fill focus:bg-fill"
+            className="h-9 min-w-[160px] flex-1 rounded-full bg-fill-subtle px-3 text-body outline-none placeholder:text-fg-muted hover:bg-fill focus:bg-fill"
           />
-          <span className="flex shrink-0 items-center gap-2">
+          <span className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
             {files ? (
               <Tooltip label="Attach files or images">
                 <button
                   type="button"
                   aria-label="Attach files"
                   onClick={chooseFiles}
-                  className="inline-flex size-[30px] rc-icon-button"
+                  className="inline-flex size-9 rc-icon-button"
                 >
                   <Paperclip size={14} />
                 </button>
@@ -1000,19 +895,21 @@ export function QuestionCard({
                   <span
                     role="img"
                     aria-label="Attaching files needs a newer RustCode there"
-                    className="inline-flex size-[30px] items-center justify-center text-fg-faint"
+                    className="inline-flex size-9 items-center justify-center text-fg-faint"
                   >
                     <Paperclip size={14} />
                   </span>
                 </Tooltip>
               )
             )}
-            <Pill prominent type="submit" disabled={!text.trim() && !attachments.length}>
+            <Pill prominent className="min-h-9" type="submit" disabled={!text.trim() && !attachments.length}>
               Send
             </Pill>
             {reject && (
               <Tooltip label={keys ? "Decline the question (esc)" : "Decline the question"}>
-                <Pill onClick={() => answerPermission(request, reject)}>{reject.name}</Pill>
+                <Pill className="min-h-9" onClick={() => answerPermission(request, reject)}>
+                  {reject.name}
+                </Pill>
               </Tooltip>
             )}
           </span>
@@ -1033,7 +930,9 @@ export function QuestionCard({
       ) : (
         reject && (
           <div className="flex justify-end">
-            <Pill onClick={() => answerPermission(request, reject)}>{reject.name}</Pill>
+            <Pill className="min-h-9" onClick={() => answerPermission(request, reject)}>
+              {reject.name}
+            </Pill>
           </div>
         )
       )}
@@ -1041,98 +940,41 @@ export function QuestionCard({
   );
 }
 
-export function AttentionCard({
-  request,
-  pending = 1,
-  number = 1,
-  from,
-  keys = true,
-  project = "",
-}: {
+interface CardProps {
   request: PermissionRequest;
   pending?: number;
   number?: number;
-  from?: string;
   keys?: boolean;
-  /** The thread's folder, so a path outside it is called out. */
   project?: string;
-}) {
-  return request.secret ? (
-    <SecretCard key={`${request.rpcId}`} request={request} from={from} />
-  ) : request.question ? (
-    <QuestionCard key={`${request.rpcId}`} request={request} from={from} keys={keys} />
-  ) : (
-    <ApprovalNotice
-      key={`${request.rpcId}`}
-      request={request}
-      pending={pending}
-      number={number}
-      from={from}
-      keys={keys}
-      project={project}
-    />
-  );
 }
 
-/**
- * A request from a thread this one started, at the transcript's foot: a small
- * header naming the thread (a click opens it), then the same card that thread's
- * own chat shows. Its answer goes through that card's own function, so the two
- * places cannot answer differently.
- */
-export function ChildRequestCard({
-  request,
-  from,
-  pending = 1,
-  number = 1,
-  keys = false,
-  project = "",
-}: {
-  request: PermissionRequest;
-  from: string;
-  pending?: number;
-  number?: number;
-  /** Only the first card on screen takes the digit and ⏎/esc keys. */
-  keys?: boolean;
-  /** The thread's folder, so a path outside it is called out. */
-  project?: string;
-}) {
-  if (!request.question && !request.secret) {
-    return (
-      <div role="group" aria-label={`Approval from ${from}`}>
-        <ApprovalNotice
-          key={`${request.rpcId}`}
-          request={request}
-          pending={pending}
-          number={number}
-          from={from}
-          onOpenFrom={() => selectThread(request.sessionId)}
-          keys={keys}
-          project={project}
-        />
-      </div>
-    );
-  }
+export function AttentionCard({ child, ...props }: CardProps & { child?: boolean }) {
+  const { request, keys = true } = props;
+  if (request.secret) return <SecretCard request={request} child={child} />;
+  if (request.question) return <QuestionCard request={request} keys={keys} />;
+  return <ApprovalNotice {...props} />;
+}
+
+export function ChildRequestCard({ from, keys = false, ...props }: CardProps & { from: string }) {
+  const { request } = props;
   return (
-    <div
-      className="flex max-w-xl flex-col gap-1"
-      role="group"
-      aria-label={`${request.question ? "Question" : "Approval"} from ${from}`}
-    >
-      <button
-        type="button"
-        onClick={() => selectThread(request.sessionId)}
-        aria-label={`Open ${from}`}
-        className="group flex w-full min-w-0 items-center gap-1.5 rounded-sm px-0.5 py-0.5 text-left text-caption text-fg-muted hover:bg-fill-subtle hover:text-fg"
-      >
-        <CornerDownRight size={12} className="shrink-0 text-fg-faint" />
-        <span className="min-w-0 truncate font-medium text-fg">{from}</span>
-        <ArrowUpRight
-          size={12}
-          className="shrink-0 text-fg-faint opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-        />
-      </button>
-      <AttentionCard request={request} pending={pending} number={number} keys={keys} project={project} />
+    <div role="group" aria-label={`${request.question ? "Question" : "Approval"} from ${from}`}>
+      <div className="px-3 pt-2">
+        <button
+          type="button"
+          onClick={() => selectThread(request.sessionId)}
+          aria-label={`Open ${from}`}
+          className="group flex min-h-6 max-w-full min-w-0 items-center gap-2 rounded-sm text-left text-callout text-fg-muted hover:text-fg"
+        >
+          <CornerDownRight size={14} className="shrink-0" />
+          <span className="min-w-0 truncate font-medium">{from}</span>
+          <ArrowUpRight
+            size={12}
+            className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+          />
+        </button>
+      </div>
+      <AttentionCard {...props} child keys={keys} />
     </div>
   );
 }

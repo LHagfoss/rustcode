@@ -101,7 +101,3 @@
 .rc-mobile-attention kbd {
   display: none;
 }
-
-.rc-mobile-attention > div > div {
-  flex-wrap: wrap;
-}

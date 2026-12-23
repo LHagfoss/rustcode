@@ -9,7 +9,7 @@ import { useCallback } from "react";
 import { modelName, relationshipOf } from "../acp/types";
 import { currentChoice } from "../state/harness";
 import { useStops } from "../state/stopTrace";
-import { cancel, runPrompt, selectThread, setDraft, useApp } from "../state/store";
+import { cancel, runPrompt, selectThread, setDraft, useApp, useThreadOffline } from "../state/store";
 import { isRunning } from "../state/thread";
 import { PermissionMenu } from "./Composer";
 import { HarnessIcon } from "./HarnessIcon";
@@ -73,6 +73,7 @@ export function ThreadPeek() {
   const id = useApp((s) => s.peekId);
   const thread = useApp((s) => (s.peekId ? s.threads[s.peekId] : undefined));
   const session = useApp((s) => s.sessions.find((x) => x.id === s.peekId));
+  const offline = useThreadOffline(id);
   const choice = currentChoice(thread, session);
   const sideChat = session?.parent ? relationshipOf(session.parent) === "side_chat" : false;
   if (!id) {
@@ -99,7 +100,7 @@ export function ThreadPeek() {
           </span>
         )}
         <Pill quiet onClick={() => selectThread(id)}>
-          Open
+          {!offline && (thread?.permissions.length || thread?.followUpQuestion) ? "Open to answer" : "Open"}
           <ExternalLink size={12} />
         </Pill>
       </div>

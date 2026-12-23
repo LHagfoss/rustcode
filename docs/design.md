@@ -288,7 +288,7 @@ fades and rises.
 
 The jump control floats above the composer with the `.rc-glass-overlay`
 surface. It uses a fill layer over the glass on hover. Thread launches, agent
-status, reports and requests move with the transcript.
+status and reports move with the transcript. Pending requests stay above the composer.
 
 The composer floats over the transcript as one card: the field, and under it one control row with
 every control the send needs. Its `/` and `@` menus are a solid drawer attached to the box's top
@@ -1185,16 +1185,14 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   several), never a bubble; a message another thread sent says `From “…”` and is
   not the user's to edit.
 - **Jump to latest.** Scrolling up pauses following the live turn. Press
-  Latest to follow it again. When a pending request is offscreen, Needs you
-  takes the reader to the first actionable request. The request keeps its
-  draft and the jump leaves room for the header.
+  Latest to follow it again. Reading earlier messages keeps pending
+  decisions and drafts within reach.
 - **Transcript rows.** Use the shared parts in `ui/TranscriptParts.tsx`.
   Thinking, tools and questions have a 24px icon slot followed by an
   8px gap. Align previews and expanded details with the label. Fold controls
   point right when closed and down when open. The icon can carry accent,
-  waiting or success color while the label still names the state. Questions,
-  approvals and secrets share a bordered request card. Answers keep the
-  question in place with a sent bubble below it. Forks, side chats, switches,
+  waiting or success color while the label still names the state. An
+  answered question appears with a sent bubble below it. Forks, side chats, switches,
   handoffs and notices use the same centered divider (`ui/NoticeShell.tsx`).
 - **Tool group.** In Compact, consecutive finished calls can share a row
   such as `Read 4 files and ran 2 commands`. Its icon represents the most
@@ -1226,7 +1224,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   return message.
   Command previews omit shell wrappers and redundant changes to the current
   folder. Open a step to see the command and output.
-  Pending approvals and the latest reply stay visible. A completed answer keeps a `Worked`
+  A tool awaiting approval and the latest reply stay visible. A completed answer keeps a `Worked`
   header with the time above it. Open it to review the turn. A stopped turn
   shows “Stopped by you” and its duration once, in the header when present.
   Failed turns retain their divider and outcome. A turn that wrote no answer keeps its time in
@@ -1450,18 +1448,26 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   history on harness threads, so it survives a reload. A handoff is the same
   quiet divider: harness → harness, then model → model and effort → effort
   when both sides are known and changed (`ui/HandoffRow.tsx`).
-- **Inline approvals.** The first request shows the action, risk and
-  response buttons beside the call in the transcript. A missing or hidden
-  call puts the request at the end. Expand the action for the command,
-  folder, paths or diff. A proposed plan includes the full Markdown.
-  Other requests stay readable and expandable while they wait their turn.
-  Only the first request can take shortcuts while it is visible in the
-  active thread. A preview or offline thread has read-only details.
+- **Pending requests.** Keep one scrollable area immediately above the
+  composer (`ui/RequestDock.tsx`), at most 45% of the viewport height.
+  It holds permissions, plan reviews, secret forms and questions, followed
+  by requests from child threads in arrival order. Scrolling the transcript
+  leaves the controls in place. Tool calls stay in history. Cached chats,
+  previews and offline threads have no active cards.
+  Each request uses the question layout. The dock’s 2px inset and the
+  request’s 12px padding place content 14px from the edge. Leave 12px
+  between the heading, task and actions. Put the source thread above
+  the heading, metadata at the right and controls on their own row.
+  Show the first approval’s risk and consequence. Expand the command or
+  file for its folder, paths or diff. A proposed plan shows its title
+  once in its Markdown. Later approvals stay readable and expandable while they
+  wait. Only the visible head of the queue can take shortcuts.
   Destructive actions show the reason even when collapsed and allow only
   a one-time decision. Sending a different instruction from the composer
   declines the current approval.
-- **Answered approval:** the bar folds into one settled line where the card
-  was (`ResolvedApprovalBar`, `rc-resolve`, 180 ms): a `CircleCheck` in
+- **Answered approval.** After a decision, the transcript briefly
+  shows one settled line (`ResolvedApprovalBar`, `rc-resolve`, 180 ms).
+  It uses a `CircleCheck` in
   `success` for an allow or the `Hand` in `text-fg-muted` for a decline, then
   `Allowed edit src/app.ts · once`, `Allowed cargo test --lib · 1 hour` or
   `Declined git push --force`. It stays `RESOLVED_APPROVAL_MS` (1.8 s) and

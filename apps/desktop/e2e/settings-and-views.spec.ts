@@ -62,10 +62,11 @@ test("renders a lazy-loaded Smart UI table view in a sandboxed frame and switche
 
 test("adds Smart UI form answers to the existing draft for editing", async ({ page }) => {
   await sendAndApprove(page, "catalog form");
-  await expect(page.locator("main").getByText(/^Worked for /)).toBeVisible();
+  const log = page.getByRole("log", { name: "catalog form" });
+  await expect(log.getByRole("button", { name: /^Worked for / })).toBeVisible();
 
   const composer = page.getByRole("textbox", { name: "Message", exact: true });
-  const view = page.frameLocator("main iframe");
+  const view = log.frameLocator("iframe");
   await composer.fill("Please keep this note.");
   const europe = view.getByRole("checkbox", { name: "Europe", exact: true });
   const other = view.getByRole("textbox", { name: "Regions — Other" });
@@ -79,6 +80,7 @@ test("adds Smart UI form answers to the existing draft for editing", async ({ pa
     /^Please keep this note\.\n\nGo with these answers\n\n[\s\S]*who: delegate waves[\s\S]*region: Europe\nregion: North America\nregion: Africa\n/;
   await expect(async () => {
     if ((await draftOf(composer)) === "Please keep this note.") {
+      await log.evaluate((el) => el.scrollTo(0, el.scrollHeight));
       await view.getByRole("button", { name: "Add to draft" }).click();
     }
     await expect.poll(() => draftOf(composer), { timeout: 1_000 }).toMatch(draft);

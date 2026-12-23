@@ -67,10 +67,67 @@ test("reviews an autopilot suggestion and restores a previous runbook as a draft
 test("declines one of two pending approvals", async ({ page }) => {
   await openThread(page, "Add the login form");
   const main = page.locator("main");
-  await expect(main.getByLabel("Approval needed", { exact: true })).toHaveCount(2);
+  const dock = main.getByRole("region", { name: "Pending requests" });
+  const approvals = dock.getByLabel("Approval needed", { exact: true });
+  await expect(approvals).toHaveCount(2);
+  await expect(dock.getByRole("button", { name: /^Deny/ })).toHaveCount(1);
 
-  await main.getByRole("button", { name: /^Deny/ }).first().click();
-  await expect(main.getByLabel("Approval needed", { exact: true })).toHaveCount(1);
+  await openThread(page, "Bump the bun lockfile");
+  await expect(dock).toHaveCount(0);
+  await openThread(page, "Add the login form");
+  await expect(approvals).toHaveCount(2);
+  await expect(page.locator("[data-toast]")).toHaveCount(0);
+  await main.getByRole("log", { name: "Add the login form" }).press("Escape");
+  await expect(approvals).toHaveCount(1);
+  await expect(dock).toContainText("LoginForm.tsx");
+});
+
+test("approval shortcuts wait for the current actions to become visible", async ({ page }) => {
+  await page.evaluate(() => {
+    let index = 0;
+    window.IntersectionObserver = class extends IntersectionObserver {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        super(callback, options);
+        if (
+          !(options?.root instanceof Element) ||
+          options.root.getAttribute("aria-label") !== "Pending requests"
+        )
+          return;
+        this.observe = (target) => {
+          window.addEventListener(`visibility-${++index}`, (event) => {
+            const intersectionRatio = (event as CustomEvent<number>).detail;
+            callback([{ target, intersectionRatio } as IntersectionObserverEntry], this);
+          });
+        };
+      }
+    };
+  });
+  const report = (index: number, ratio: number) =>
+    page.evaluate(
+      ([i, detail]) => window.dispatchEvent(new CustomEvent(`visibility-${i}`, { detail })),
+      [index, ratio],
+    );
+  await openThread(page, "Add the login form");
+  const log = page.getByRole("log", { name: "Add the login form" });
+  const dock = page.getByRole("region", { name: "Pending requests" });
+  const deny = dock.getByRole("button", { name: /^Deny/ });
+  await expect(dock).toContainText("Destructive");
+  await expect(page.locator("[data-toast]")).toHaveCount(0);
+  await log.press("Enter");
+  await expect(dock).toContainText("Destructive");
+  await report(1, 1);
+  await expect(deny).toContainText("Esc");
+  await log.press("Escape");
+  await expect(dock).not.toContainText("Destructive");
+  await expect(deny).not.toContainText("Esc");
+  await report(1, 1);
+  await log.press("1");
+  await expect(dock).toContainText("LoginForm.tsx");
+  await report(2, 1);
+  await expect(deny).toContainText("Esc");
+  await report(1, 0);
+  await log.press("Escape");
+  await expect(dock).toHaveCount(0);
 });
 
 test("settles a thread from the sidebar", async ({ page }) => {
@@ -93,6 +150,7 @@ test("settles a thread from the sidebar", async ({ page }) => {
 });
 
 test("keeps the dock button on compact Thread info when the header toggle is hidden", async ({ page }) => {
+  await expect(page.locator('.rc-dither[data-ready="true"]').first()).toBeAttached();
   await page.evaluate(() => {
     localStorage.setItem(
       "rustcode.headerButtons",

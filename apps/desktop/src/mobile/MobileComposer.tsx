@@ -1,12 +1,14 @@
 import { type ChangeEvent, type KeyboardEvent, useLayoutEffect, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { effortLabel, modelName } from "../acp/types";
+import { useOnline } from "../lib/connectivity";
 import { emptyExtras, hasExtras } from "../state/compose";
 import { selectOption } from "../state/harness";
 import { setupInProgress } from "../state/setup";
 import { composerKey } from "../state/setupDrafts";
 import {
   acceptsImages,
+  answerPermission,
   cancel,
   harnessesOn,
   newThreadChoice,
@@ -21,12 +23,26 @@ import {
 import { isRunning, type ThreadState } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { AttachmentStrip, attachmentsFromFiles } from "../ui/Attachments";
+import { DeclineNotice, redirectFor } from "../ui/DeclineNotice";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { ArrowUp, ChevronUp, Paperclip, Square } from "../ui/icons";
 import { cx, noTextHelpers } from "../ui/primitives";
 import { shownModelName } from "./MobileModelSheet";
 
 const MAX_TEXTAREA_PX = 160;
+
+export function StopTurnButton({ threadId }: { threadId?: string }) {
+  return (
+    <button
+      type="button"
+      aria-label="Stop turn"
+      onClick={() => void cancel(threadId)}
+      className="rc-m-tap flex size-9 items-center justify-center rounded-full bg-danger text-accent-fg active:opacity-80"
+    >
+      <Square size={14} fill="currentColor" />
+    </button>
+  );
+}
 
 /** Touch-first composer with auto-growing 16px field, attachments, model/effort sheet trigger, steer/send, and stop. */
 export function MobileComposer({
@@ -50,7 +66,11 @@ export function MobileComposer({
 
   const starting = useApp((s) => !thread && setupInProgress(s.pendingSetup));
   const running = Boolean((thread && isRunning(thread)) || starting);
-  const canSend = Boolean((draft.trim().length > 0 || hasExtras(extras)) && engineReady && !offline);
+  const online = useOnline();
+  const redirect = redirectFor(thread?.permissions[0]);
+  const canSend = Boolean(
+    online && (draft.trim().length > 0 || hasExtras(extras)) && engineReady && !offline,
+  );
 
   const harness = threadHarness(thread);
   const harnessId = harness?.id ?? thread?.harness?.id ?? newChoice?.harness ?? "rustcode";
@@ -77,6 +97,7 @@ export function MobileComposer({
 
   const send = () => {
     if (!canSend) return;
+    if (redirect) answerPermission(redirect.request, redirect.decline);
     const text = draft;
     const currentExtras = extras;
     setDraft(key, "");
@@ -113,6 +134,9 @@ export function MobileComposer({
   return (
     <div className="rc-m-safe-bottom shrink-0 bg-bg px-3 pt-2">
       <div className="flex flex-col rounded-2xl bg-surface shadow-1">
+        {redirect && canSend && (
+          <DeclineNotice waiting={thread?.permissions.filter((p) => !p.question).length ?? 0} />
+        )}
         {extras.attachments.length > 0 && (
           <AttachmentStrip
             attachments={extras.attachments}
@@ -133,7 +157,13 @@ export function MobileComposer({
           onChange={(event) => setDraft(key, event.target.value)}
           onKeyDown={onKeyDown}
           placeholder={
-            offline ? "Machine is offline" : running ? "Send a follow-up or steer…" : "Ask anything…"
+            offline || !online
+              ? "Machine is offline"
+              : redirect
+                ? "Send to deny and redirect…"
+                : running
+                  ? "Send a follow-up or steer…"
+                  : "Ask anything…"
           }
           aria-label="Message"
           {...noTextHelpers}
@@ -189,14 +219,7 @@ export function MobileComposer({
               </button>
             )}
             {running ? (
-              <button
-                type="button"
-                aria-label="Stop turn"
-                onClick={() => void cancel(thread?.id)}
-                className="rc-m-tap flex size-9 items-center justify-center rounded-full bg-danger text-accent-fg active:opacity-80"
-              >
-                <Square size={14} fill="currentColor" />
-              </button>
+              <StopTurnButton threadId={thread?.id} />
             ) : (
               <button
                 type="button"

@@ -36,6 +36,9 @@ test("edits a sent message and sends it again", async ({ page }) => {
 
   await expect(log.getByText("Search what each setting does as well")).toBeVisible();
   await expect(log.getByRole("status").filter({ hasText: "Waiting for approval" })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Pending requests" }).getByLabel("Approval needed"),
+  ).toBeVisible();
 });
 
 test("cancels editing a message and keeps it as it was", async ({ page }) => {
@@ -52,6 +55,9 @@ test("retries a message and the turn runs again", async ({ page }) => {
   await pressOn(log.getByText(LAST), log.getByRole("button", { name: "Retry message" }).last());
 
   await expect(log.getByRole("status").filter({ hasText: "Waiting for approval" })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Pending requests" }).getByLabel("Approval needed"),
+  ).toBeVisible();
   await expect(log.getByRole("button", { name: "Retry message" }).last()).toBeDisabled();
 });
 

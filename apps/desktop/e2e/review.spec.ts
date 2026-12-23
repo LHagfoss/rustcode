@@ -56,18 +56,34 @@ test("shows compact Thread info beside the chat and docks from the header toggle
   await expect(floatingInfo(page)).toBeVisible();
 });
 
-test("reviews a pending request in full from the approval row alone", async ({ page }) => {
+test("reviews the command and queued diff above the composer while reading earlier messages", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1080, height: 560 });
   const log = chat(page).getByRole("log");
-  await expect(log.getByText("Run rm -rf node_modules && bun install")).toBeVisible();
-  await expect(log.getByText("deletes a tree")).toBeVisible();
-
-  const bar = chat(page).getByRole("region", { name: "Approval needed" });
+  const dock = chat(page).getByRole("region", { name: "Pending requests" });
+  const bar = dock.getByRole("region", { name: "Approval needed" });
+  await expect(bar.getByText("Run rm -rf node_modules && bun install")).toBeVisible();
+  await expect(bar.getByText("deletes a tree")).toBeVisible();
+  await expect(log.getByLabel("Approval needed")).toHaveCount(0);
+  await log.evaluate((el) => el.scrollTo(0, 0));
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  const field = chat(page).getByRole("textbox", { name: "Message" });
+  await expect(field).toBeInViewport();
+  expect(await dock.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(
+    await field.evaluate((el) => el.getBoundingClientRect().top),
+  );
   await bar.getByRole("button", { name: /Run rm -rf node_modules/ }).click();
   await expect(bar.getByText("deletes a tree")).toBeVisible();
   await expect(bar.getByText(/worktrees\/rustcode\/feat-login-form$/)).toBeVisible();
 
-  await log.getByRole("button", { name: /LoginForm.tsx 2 of 2$/ }).click();
-  await expect(log.getByText("disabled={!email}")).toBeVisible();
+  await dock.getByRole("button", { name: /LoginForm.tsx 2 of 2$/ }).click();
+  await expect(dock.getByText("disabled={!email}")).toBeVisible();
+  await expect(dock).toBeInViewport({ ratio: 1 });
+  await field.fill("Keep the existing installation.\n".repeat(16));
+  await expect(dock).toBeInViewport({ ratio: 1 });
+  await expect(field).toBeInViewport();
+  await field.fill("");
 
   await bar.getByRole("button", { name: /^Deny/ }).click();
   await bar.getByRole("button", { name: /LoginForm.tsx/ }).click();
