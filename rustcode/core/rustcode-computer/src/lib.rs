@@ -77,8 +77,71 @@ pub(crate) fn wait_until(
     }
 }
 
+#[cfg_attr(
+    not(any(target_os = "macos", windows, target_os = "linux")),
+    allow(dead_code)
+)]
+fn push_folded_char(out: &mut String, ch: char) {
+    let cp = ch as u32;
+    match cp {
+        0x00AD | 0x0300..=0x036F | 0x200B..=0x200F | 0x2060 | 0xFE0E..=0xFE0F | 0xFEFF => {}
+        0x00A0 | 0x3000 => out.push(' '),
+        0x1D400..=0x1D6A3 => out.push(char::from(b'a' + ((cp - 0x1D400) % 26) as u8)),
+        0x1D7CE..=0x1D7FF => out.push(char::from(b'0' + ((cp - 0x1D7CE) % 10) as u8)),
+        0xFF01..=0xFF5E => out.push(char::from((cp - 0xFEE0) as u8).to_ascii_lowercase()),
+        0x24B6..=0x24CF => out.push(char::from(b'a' + (cp - 0x24B6) as u8)),
+        0x24D0..=0x24E9 => out.push(char::from(b'a' + (cp - 0x24D0) as u8)),
+        0x1F130..=0x1F149 => out.push(char::from(b'a' + (cp - 0x1F130) as u8)),
+        0x1F150..=0x1F169 => out.push(char::from(b'a' + (cp - 0x1F150) as u8)),
+        0x1F170..=0x1F189 => out.push(char::from(b'a' + (cp - 0x1F170) as u8)),
+        0x1D00 => out.push('a'),
+        0x0299 | 0x212C => out.push('b'),
+        0x1D04 | 0x2102 | 0x212D => out.push('c'),
+        0x1D05 | 0x2145 | 0x2146 => out.push('d'),
+        0x1D07 | 0x212F | 0x2130 | 0x2147 => out.push('e'),
+        0x2131 | 0xA730 => out.push('f'),
+        0x0262 | 0x210A => out.push('g'),
+        0x029C | 0x210B..=0x210E => out.push('h'),
+        0x026A | 0x2110 | 0x2111 | 0x2139 | 0x2148 => out.push('i'),
+        0x1D0A | 0x2149 => out.push('j'),
+        0x1D0B | 0x212A => out.push('k'),
+        0x029F | 0x2112 | 0x2113 => out.push('l'),
+        0x1D0D | 0x2133 => out.push('m'),
+        0x0274 | 0x2115 => out.push('n'),
+        0x1D0F | 0x2134 => out.push('o'),
+        0x1D18 | 0x2119 => out.push('p'),
+        0x211A | 0xA7AF => out.push('q'),
+        0x0280 | 0x211B..=0x211D => out.push('r'),
+        0xA731 => out.push('s'),
+        0x1D1B => out.push('t'),
+        0x1D1C => out.push('u'),
+        0x1D20 => out.push('v'),
+        0x1D21 => out.push('w'),
+        0x028F => out.push('y'),
+        0x1D22 | 0x2124 | 0x2128 => out.push('z'),
+        _ => {
+            for lower in ch.to_lowercase() {
+                out.push(lower);
+            }
+        }
+    }
+}
+
+#[cfg_attr(
+    not(any(target_os = "macos", windows, target_os = "linux")),
+    allow(dead_code)
+)]
+fn fold_query_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        push_folded_char(&mut out, ch);
+    }
+    out
+}
+
 /// Whether an accessibility node matches an optional case-insensitive
-/// substring `query` against its role, label or value.
+/// substring `query` against its role, label or value, folding styled Unicode
+/// letters and digits to their plain equivalents without altering display text.
 #[cfg_attr(
     not(any(target_os = "macos", windows, target_os = "linux")),
     allow(dead_code)
@@ -92,10 +155,142 @@ pub(crate) fn matches_query(
     let Some(needle) = query.map(str::trim).filter(|q| !q.is_empty()) else {
         return true;
     };
-    let needle = needle.to_lowercase();
-    role.to_lowercase().contains(&needle)
-        || label.is_some_and(|text| text.to_lowercase().contains(&needle))
-        || value.is_some_and(|text| text.to_lowercase().contains(&needle))
+    let needle = fold_query_text(needle);
+    let needle = needle.trim();
+    if needle.is_empty() {
+        return true;
+    }
+    fold_query_text(role).contains(needle)
+        || label.is_some_and(|text| fold_query_text(text).contains(needle))
+        || value.is_some_and(|text| fold_query_text(text).contains(needle))
+}
+
+/// One visited accessibility node passed to [`SnapshotCollector`].
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) struct SnapshotNode<'a> {
+    pub depth: usize,
+    pub role: &'a str,
+    pub label: Option<&'a str>,
+    pub value: Option<&'a str>,
+    pub secure: bool,
+    pub enabled: bool,
+    pub focused: bool,
+    pub quiet: bool,
+}
+
+/// Collects matching snapshot lines and refs while distinguishing an empty or
+/// unavailable accessibility tree from a populated tree with no query matches.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) struct SnapshotCollector<T> {
+    max_elements: usize,
+    max_visited: usize,
+    query: Option<String>,
+    lines: Vec<String>,
+    refs: Vec<T>,
+    visited: usize,
+    tree_elements: usize,
+    descendant_elements: usize,
+    truncated: bool,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+impl<T> SnapshotCollector<T> {
+    pub(crate) fn new(max_elements: usize, max_visited: usize, query: Option<&str>) -> Self {
+        let query = query
+            .map(str::trim)
+            .filter(|q| !q.is_empty())
+            .map(str::to_owned);
+        Self {
+            max_elements,
+            max_visited,
+            query,
+            lines: Vec::new(),
+            refs: Vec::new(),
+            visited: 0,
+            tree_elements: 0,
+            descendant_elements: 0,
+            truncated: false,
+        }
+    }
+
+    pub(crate) fn begin_visit(&mut self) -> bool {
+        self.visited += 1;
+        if self.visited > self.max_visited || self.refs.len() >= self.max_elements {
+            self.truncated = true;
+            return false;
+        }
+        true
+    }
+
+    pub(crate) fn visit(&mut self, node: SnapshotNode<'_>, element: T) {
+        if node.quiet {
+            return;
+        }
+        self.tree_elements += 1;
+        if node.depth > 0 {
+            self.descendant_elements += 1;
+        }
+        let value = if node.secure { None } else { node.value };
+        if !matches_query(self.query.as_deref(), node.role, node.label, value) {
+            return;
+        }
+        let mut line = format!(
+            "{}[e{}] {}",
+            "  ".repeat(node.depth),
+            self.refs.len() + 1,
+            node.role
+        );
+        if let Some(label) = node.label {
+            line.push_str(&format!(" \"{label}\""));
+        }
+        if let Some(value) = value
+            && Some(value) != node.label
+        {
+            line.push_str(&format!(" value=\"{value}\""));
+        }
+        if node.secure {
+            line.push_str(" (password)");
+        }
+        if !node.enabled {
+            line.push_str(" (disabled)");
+        }
+        if node.focused {
+            line.push_str(" (focused)");
+        }
+        self.lines.push(line);
+        self.refs.push(element);
+    }
+
+    pub(crate) fn finish(self, pid: i32, window_id: u32) -> (Value, Vec<T>) {
+        let tree_empty = !self.truncated && self.descendant_elements == 0;
+        let tree_state = if tree_empty { "empty" } else { "populated" };
+        let suggestion = if tree_empty {
+            Some(
+                "Accessibility tree is empty or unavailable (no child controls exposed). Wait and retry computer_snapshot without a query, or take a cropped computer_screenshot with region (for example, the sidebar)."
+                    .to_owned(),
+            )
+        } else if self.refs.is_empty() && self.query.is_some() {
+            Some(format!(
+                "Accessibility tree is populated ({} elements) but none matched the query. Retry computer_snapshot with a broader query or without a query, or take a cropped computer_screenshot with region (for example, the sidebar).",
+                self.tree_elements
+            ))
+        } else {
+            None
+        };
+        let mut answer = json!({
+            "pid": pid,
+            "window_id": window_id,
+            "elements": self.lines.join("\n"),
+            "count": self.refs.len(),
+            "truncated": self.truncated,
+            "tree_state": tree_state,
+            "available_elements": self.tree_elements,
+        });
+        if let Some(suggestion) = suggestion {
+            answer["suggestion"] = json!(suggestion);
+        }
+        (answer, self.refs)
+    }
 }
 
 /// What the engine asks the worker to do. Coordinates are pixels of the
@@ -571,6 +766,197 @@ mod tests {
             Some("Accept"),
             None
         ));
+    }
+
+    #[test]
+    fn snapshot_query_matches_styled_unicode_names() {
+        for styled in [
+            "𝑻𝒆𝒔𝒕",
+            "𝐓𝐞𝐬𝐭",
+            "𝑇𝑒𝑠𝑡",
+            "𝒯𝑒𝓈𝓉",
+            "𝕋𝕖𝕤𝕥",
+            "Ｔｅｓｔ",
+            "ᴛᴇsᴛ",
+            "Ⓣⓔⓢⓣ",
+            "🅣🅔🅢🅣",
+            "T\u{200B}e\u{0336}s\u{200C}t",
+        ] {
+            assert!(
+                matches_query(Some("Test"), "ListItem", Some(styled), None),
+                "plain query should match {styled}"
+            );
+            assert!(
+                matches_query(Some(styled), "ListItem", Some("Test"), None),
+                "styled query {styled} should match plain label"
+            );
+        }
+        assert!(matches_query(
+            Some("hello 42"),
+            "ListItem",
+            Some("ℎ𝑒𝑙𝑙𝑜\u{3000}𝟒𝟐"),
+            None
+        ));
+        assert!(matches_query(Some("chirz"), "Text", Some("ℭℌℑℜℨ"), None));
+        assert!(!matches_query(
+            Some("other"),
+            "ListItem",
+            Some("𝑻𝒆𝒔𝒕"),
+            None
+        ));
+    }
+
+    #[test]
+    fn snapshot_collector_preserves_styled_labels_and_distinct_refs() {
+        let mut collector = SnapshotCollector::new(12, 100, Some("Test"));
+        let nodes = [
+            (0, "Window", Some("ChatApp"), None, false, false, "root"),
+            (1, "ListItem", Some("𝑻𝒆𝒔𝒕"), None, false, false, "styled-dm"),
+            (1, "ListItem", Some("Test"), None, false, false, "plain-dm"),
+            (1, "ListItem", Some("Other"), None, false, false, "other-dm"),
+        ];
+        for (depth, role, label, value, secure, quiet, id) in nodes {
+            assert!(collector.begin_visit());
+            collector.visit(
+                SnapshotNode {
+                    depth,
+                    role,
+                    label,
+                    value,
+                    secure,
+                    enabled: true,
+                    focused: false,
+                    quiet,
+                },
+                id,
+            );
+        }
+        let (answer, refs) = collector.finish(42, 7);
+        assert_eq!(answer["count"], 2);
+        assert_eq!(answer["truncated"], false);
+        assert_eq!(answer["tree_state"], "populated");
+        assert_eq!(answer["available_elements"], 4);
+        assert!(answer.get("suggestion").is_none());
+        assert_eq!(
+            answer["elements"],
+            "  [e1] ListItem \"𝑻𝒆𝒔𝒕\"\n  [e2] ListItem \"Test\""
+        );
+        assert_eq!(refs, vec!["styled-dm", "plain-dm"]);
+    }
+
+    #[test]
+    fn snapshot_collector_distinguishes_empty_tree_from_unmatched_query() {
+        let mut empty = SnapshotCollector::new(12, 100, Some("Test"));
+        assert!(empty.begin_visit());
+        empty.visit(
+            SnapshotNode {
+                depth: 0,
+                role: "Window",
+                label: Some("ChatApp"),
+                value: None,
+                secure: false,
+                enabled: true,
+                focused: false,
+                quiet: false,
+            },
+            "root",
+        );
+        assert!(empty.begin_visit());
+        empty.visit(
+            SnapshotNode {
+                depth: 1,
+                role: "Pane",
+                label: None,
+                value: None,
+                secure: false,
+                enabled: true,
+                focused: false,
+                quiet: true,
+            },
+            "pane",
+        );
+        let (empty_answer, empty_refs) = empty.finish(42, 7);
+        assert_eq!(empty_answer["count"], 0);
+        assert_eq!(empty_answer["tree_state"], "empty");
+        assert_eq!(empty_answer["available_elements"], 1);
+        assert!(empty_refs.is_empty());
+        let empty_suggestion = empty_answer["suggestion"].as_str().unwrap();
+        assert!(empty_suggestion.contains("empty or unavailable"));
+        assert!(empty_suggestion.contains("region"));
+
+        let mut populated = SnapshotCollector::new(12, 100, Some("Missing"));
+        for (depth, role, label, id) in [
+            (0, "Window", Some("ChatApp"), "root"),
+            (1, "ListItem", Some("Alpha"), "alpha"),
+            (1, "ListItem", Some("Beta"), "beta"),
+        ] {
+            assert!(populated.begin_visit());
+            populated.visit(
+                SnapshotNode {
+                    depth,
+                    role,
+                    label,
+                    value: None,
+                    secure: false,
+                    enabled: true,
+                    focused: false,
+                    quiet: false,
+                },
+                id,
+            );
+        }
+        let (pop_answer, pop_refs) = populated.finish(42, 7);
+        assert_eq!(pop_answer["count"], 0);
+        assert_eq!(pop_answer["tree_state"], "populated");
+        assert_eq!(pop_answer["available_elements"], 3);
+        assert!(pop_refs.is_empty());
+        let pop_suggestion = pop_answer["suggestion"].as_str().unwrap();
+        assert!(pop_suggestion.contains("populated (3 elements)"));
+        assert!(pop_suggestion.contains("region"));
+    }
+
+    #[test]
+    fn snapshot_collector_keeps_secure_control_values_private() {
+        let mut by_secret = SnapshotCollector::new(12, 100, Some("hunter2"));
+        assert!(by_secret.begin_visit());
+        by_secret.visit(
+            SnapshotNode {
+                depth: 1,
+                role: "Edit",
+                label: Some("Password"),
+                value: Some("hunter2"),
+                secure: true,
+                enabled: true,
+                focused: true,
+                quiet: false,
+            },
+            "pw",
+        );
+        let (secret_answer, secret_refs) = by_secret.finish(42, 7);
+        assert_eq!(secret_answer["count"], 0);
+        assert!(secret_refs.is_empty());
+
+        let mut by_label = SnapshotCollector::new(12, 100, Some("Password"));
+        assert!(by_label.begin_visit());
+        by_label.visit(
+            SnapshotNode {
+                depth: 1,
+                role: "Edit",
+                label: Some("Password"),
+                value: Some("hunter2"),
+                secure: true,
+                enabled: true,
+                focused: true,
+                quiet: false,
+            },
+            "pw",
+        );
+        let (label_answer, label_refs) = by_label.finish(42, 7);
+        assert_eq!(label_answer["count"], 1);
+        assert_eq!(label_refs, vec!["pw"]);
+        let text = label_answer["elements"].as_str().unwrap();
+        assert_eq!(text, "  [e1] Edit \"Password\" (password) (focused)");
+        assert!(!text.contains("hunter2"));
     }
 
     #[test]

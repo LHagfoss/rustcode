@@ -1,7 +1,7 @@
 //! UI Automation: read one window's tree in a single cached request, and act
 //! on its elements through their patterns, behind the user's windows.
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::cell::OnceCell;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::System::Com::{
@@ -72,15 +72,10 @@ pub fn snapshot(
             .and_then(|element| element.BuildUpdatedCache(&cache))
             .map_err(|e| format!("Could not read that window: {e}"))?
     };
-    let mut lines = Vec::new();
-    let mut refs = Vec::new();
-    let mut visited = 0usize;
-    let mut truncated = false;
+    let mut collector = crate::SnapshotCollector::new(max_elements, MAX_VISITED, query);
     let mut stack = vec![(root, 0usize)];
     while let Some((element, depth)) = stack.pop() {
-        visited += 1;
-        if visited > MAX_VISITED || refs.len() >= max_elements {
-            truncated = true;
+        if !collector.begin_visit() {
             break;
         }
         // SAFETY: cached reads of an element built with the cache above.
@@ -113,42 +108,26 @@ pub fn snapshot(
             };
             (role, label, secure, value, enabled, focused, children)
         };
-        let quiet = QUIET.contains(&role) && label.is_none() && value.is_none();
+        let quiet = QUIET.contains(&role) && label.is_none() && value.is_none() && !secure;
         let child_depth = if quiet { depth } else { depth + 1 };
-        if !quiet && crate::matches_query(query, role, label.as_deref(), value.as_deref()) {
-            let mut line = format!("{}[e{}] {}", "  ".repeat(depth), refs.len() + 1, role);
-            if let Some(label) = &label {
-                line.push_str(&format!(" \"{label}\""));
-            }
-            if let Some(value) = &value
-                && Some(value) != label.as_ref()
-            {
-                line.push_str(&format!(" value=\"{value}\""));
-            }
-            if secure {
-                line.push_str(" (password)");
-            }
-            if !enabled {
-                line.push_str(" (disabled)");
-            }
-            if focused {
-                line.push_str(" (focused)");
-            }
-            lines.push(line);
-            refs.push(Element(element));
-        }
+        collector.visit(
+            crate::SnapshotNode {
+                depth,
+                role,
+                label: label.as_deref(),
+                value: value.as_deref(),
+                secure,
+                enabled,
+                focused,
+                quiet,
+            },
+            Element(element),
+        );
         for child in children.into_iter().rev() {
             stack.push((child, child_depth));
         }
     }
-    let answer = json!({
-        "pid": pid,
-        "window_id": window_id,
-        "elements": lines.join("\n"),
-        "count": refs.len(),
-        "truncated": truncated,
-    });
-    Ok((answer, refs))
+    Ok(collector.finish(pid, window_id))
 }
 
 /// # Safety
@@ -409,5 +388,62 @@ mod tests {
         assert_eq!(role_name(UIA_EditControlTypeId.0), "Edit");
         assert_eq!(role_name(UIA_AppBarControlTypeId.0), "AppBar");
         assert_eq!(role_name(1), "Unknown");
+    }
+
+    #[test]
+    fn uia_quiet_containers_do_not_hide_styled_items_or_mask_empty_trees() {
+        let pane = role_name(UIA_PaneControlTypeId.0);
+        let item = role_name(UIA_ListItemControlTypeId.0);
+        assert!(QUIET.contains(&pane));
+        assert!(!QUIET.contains(&item));
+
+        let mut collector = crate::SnapshotCollector::new(12, MAX_VISITED, Some("Test"));
+        assert!(collector.begin_visit());
+        collector.visit(
+            crate::SnapshotNode {
+                depth: 0,
+                role: role_name(UIA_WindowControlTypeId.0),
+                label: Some("Fixture"),
+                value: None,
+                secure: false,
+                enabled: true,
+                focused: false,
+                quiet: false,
+            },
+            "win",
+        );
+        assert!(collector.begin_visit());
+        collector.visit(
+            crate::SnapshotNode {
+                depth: 1,
+                role: pane,
+                label: None,
+                value: None,
+                secure: false,
+                enabled: true,
+                focused: false,
+                quiet: QUIET.contains(&pane),
+            },
+            "pane",
+        );
+        assert!(collector.begin_visit());
+        collector.visit(
+            crate::SnapshotNode {
+                depth: 1,
+                role: item,
+                label: Some("𝑻𝒆𝒔𝒕"),
+                value: None,
+                secure: false,
+                enabled: true,
+                focused: false,
+                quiet: false,
+            },
+            "styled",
+        );
+        let (answer, refs) = collector.finish(7, 9);
+        assert_eq!(answer["count"], 1);
+        assert_eq!(answer["tree_state"], "populated");
+        assert_eq!(answer["elements"], "  [e1] ListItem \"𝑻𝒆𝒔𝒕\"");
+        assert_eq!(refs, vec!["styled"]);
     }
 }
