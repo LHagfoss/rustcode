@@ -118,6 +118,7 @@ function finishedSetup(s: AppState, id: string | undefined) {
 export const loading = new Set<string>();
 /** The shared `session/load` for each thread; callers must not prompt before its replay finishes. */
 export const opening = new Map<string, Promise<string | null>>();
+const openingMeta = new WeakMap<Promise<string | null>, AcpConnection>();
 /** Pending setups the user stopped before `session/new` finished. */
 const cancelledSetups = new Set<string>();
 
@@ -647,13 +648,13 @@ export async function moveThread(id: string, cwd: string): Promise<boolean> {
  */
 export function openThread(id: string): Promise<string | null> {
   touchThread(id);
-  const inFlight = opening.get(id);
-  if (inFlight) return inFlight;
   // Another computer's thread loads over that machine's connection (`state/threadKeys.ts`); an
   // offline one is not opened at all, and the chat says so instead of a conversation.
   const conn = connectionForThread(id);
   const { id: sessionId } = splitThreadKey(id);
   const existing = get().threads[id];
+  const inFlight = opening.get(id);
+  if (inFlight && openingMeta.get(inFlight) === conn && isLoading(existing)) return inFlight;
   // A thread on a machine that is away is still a thread: its row stays and it opens read-only,
   // with the chat and the composer saying so (docs/desktop.md › Several machines). Without this it
   // would draw as a new thread, with this computer's folder and controls.
@@ -693,22 +694,26 @@ export function openThread(id: string): Promise<string | null> {
   }
   // A copy whose open failed is no copy: opening it again tries again, so a thread that could not
   // be opened once (the engine was restarting, its harness was down) is not refused for good.
-  if (!conn || isLoaded(existing) || isLoading(existing) || loading.has(id)) return Promise.resolve(null);
+  if (!conn || isLoaded(existing)) return Promise.resolve(null);
   const summary = get().sessions.find((x) => x.id === id);
   const cwd = existing?.cwd ?? summary?.cwd ?? get().projectCwd;
   let pending: Promise<string | null>;
+  const isCurrent = () => opening.get(id) === pending && connectionForThread(id) === conn;
   pending = Promise.resolve().then(async () => {
     try {
       let result: Json;
       try {
         result = await conn.request(Method.sessionLoad, { sessionId, cwd, mcpServers: [] }, 60_000);
       } catch (first) {
+        if (!isCurrent()) return null;
         // A record naming another folder is put right once, quietly; only a repair that finds
         // problems, or a second failure, reaches the banner.
         const fixedCwd = await repairBeforeRetry(id, conn, first);
+        if (!isCurrent()) return null;
         if (fixedCwd === null) throw first;
         result = await conn.request(Method.sessionLoad, { sessionId, cwd: fixedCwd, mcpServers: [] }, 60_000);
       }
+      if (!isCurrent()) return null;
       const wokenByHeldActivity = str(obj(activityDuringLoad.get(id))?.state) === "running";
       const rejoins = threadIsRemote(id) && !wokenByHeldActivity;
       updateThread(id, (t) => ({
@@ -729,6 +734,7 @@ export function openThread(id: string): Promise<string | null> {
       scheduleAutoCompact(id);
       return null;
     } catch (error) {
+      if (!isCurrent()) return null;
       const message = `Could not open this thread: ${errorText(error)}`;
       updateThread(id, (t) => ({
         ...finishLoad(shownWhileLoading(t) ?? t),
@@ -736,16 +742,20 @@ export function openThread(id: string): Promise<string | null> {
       }));
       return message;
     } finally {
-      loading.delete(id);
-      if (opening.get(id) === pending) opening.delete(id);
-      // What the thread does now, sent with the load: applied once its replay is in, or dropped.
-      const activity = activityDuringLoad.get(id);
-      activityDuringLoad.delete(id);
-      if (activity !== undefined && isLoaded(get().threads[id])) onSessionActivity(activity);
+      if (opening.get(id) === pending) {
+        opening.delete(id);
+        loading.delete(id);
+        // What the thread does now, sent with the load: applied once its replay is in, or dropped.
+        const activity = activityDuringLoad.get(id);
+        activityDuringLoad.delete(id);
+        if (activity !== undefined && isLoaded(get().threads[id])) onSessionActivity(activity);
+      }
     }
   });
+  openingMeta.set(pending, conn);
   opening.set(id, pending);
   loading.add(id);
+  activityDuringLoad.delete(id);
   const shown = existing?.items.length ? existing : undefined;
   set((s) => ({
     threads: {
