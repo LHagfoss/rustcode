@@ -1,28 +1,43 @@
 import type { PermissionRequest } from "../acp/types";
+import { proposedPlan } from "../lib/approval";
 import { ShieldAlert } from "./icons";
 
-export function redirectFor(request?: PermissionRequest) {
+export function redirectFor(request?: PermissionRequest, queue = false) {
   if (!request || request.question || request.secret) return;
   const decline =
     request.options.find((o) => o.kind === "reject_once") ??
     request.options.find((o) => o.kind === "reject_always");
-  return decline && { request, decline };
+  if (!decline) return;
+  const plan = !!proposedPlan(request);
+  const action = queue ? "queue" : "send";
+  return {
+    request,
+    decline,
+    plan,
+    placeholder: plan ? "Keep planning with feedback…" : "Send to deny and redirect…",
+    tip: plan ? `Keep planning and ${action} feedback` : `Deny and ${action}`,
+  };
 }
 
-/** What ⏎ does to the approval that waits: the message declines it and says what to do instead. */
-export function DeclineNotice({ waiting }: { waiting: number }) {
+export function DeclineNotice({
+  redirect,
+  waiting,
+}: {
+  redirect: NonNullable<ReturnType<typeof redirectFor>>;
+  waiting: number;
+}) {
+  const position = waiting > 1 ? `request 1 of ${waiting}` : "this request";
   return (
     <div
       role="status"
-      className="flex min-h-8 min-w-0 items-center gap-2 px-4 pt-2 text-callout text-warning rc-in"
+      className={`flex min-h-8 min-w-0 items-center gap-2 px-4 pt-2 text-callout rc-in ${redirect.plan ? "text-fg-muted" : "text-warning"}`}
     >
-      <ShieldAlert size={14} className="shrink-0" />
+      {!redirect.plan && <ShieldAlert size={14} className="shrink-0" />}
       <span className="min-w-0 break-words font-medium">
-        Sending denies {waiting > 1 ? `request 1 of ${waiting}` : "this request"} and redirects the agent
+        {redirect.plan
+          ? `Send feedback${waiting > 1 ? ` on ${position}` : ""} to keep planning without building`
+          : `Sending denies ${position} and redirects the agent`}
       </span>
     </div>
   );
 }
-
-/** The Send button's tip: it names the decline while an approval waits on a written message. */
-export const sendTip = (declines: boolean) => (declines ? "Deny and send (⏎)" : "Send (⏎)");

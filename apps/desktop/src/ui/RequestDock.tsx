@@ -42,6 +42,9 @@ export default function RequestDock({
   return (
     <section
       aria-label="Pending requests"
+      style={
+        own.length + children.length > 1 ? { scrollbarColor: "var(--rc-scrollbar) transparent" } : undefined
+      }
       className="relative z-30 max-h-[45dvh] w-full divide-y divide-border overflow-y-auto overscroll-contain rounded-block bg-surface p-0.5 shadow-1"
     >
       {numberedRequests(own).map(({ request, pending, number }, i) => {
@@ -66,7 +69,12 @@ export default function RequestDock({
         const props = { request, pending, number, project };
         return (
           <div key={`${id}:${request.rpcId}`} ref={first ? observeHead : undefined}>
-            <ChildRequestCard {...props} from={title} keys={keys && first && !request.asyncFollowUp} />
+            <ChildRequestCard
+              {...props}
+              from={title}
+              continuation={number > 1 && children[i - 1]?.thread === id}
+              keys={keys && first && !request.asyncFollowUp}
+            />
           </div>
         );
       })}

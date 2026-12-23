@@ -111,6 +111,17 @@ describe("mobile inbox approvals", () => {
     expect(html).toMatch(/data-prominent[^>]*>Allow</);
   });
 
+  test("secrets can only be opened or dismissed alongside a real approval", () => {
+    const item = approval("Deploy", {});
+    item.request!.secret = { name: "TOKEN", reason: "Deploy", env: true };
+    expect(inboxActions(item).map((a) => a.label)).toEqual(["Open", "Dismiss"]);
+    const html = card(item);
+    expect(html).toContain(">Open<");
+    expect(html).toContain(">Dismiss<");
+    expect(html).not.toMatch(/>(Allow|Always|1 hour|Decline)</);
+    expect(card(approval("bash", { command: "git status" }))).toContain(">Allow<");
+  });
+
   test("safe reads keep quick approval without a badge", () => {
     const html = card(approval("bash", { command: "git status --short" }));
     expect(html).not.toContain(">Read-only<");

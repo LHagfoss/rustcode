@@ -15,7 +15,7 @@ import {
   useThreadOffline,
   worktreeOf,
 } from "../state/store";
-import { isLoading, isRunning, openError, type ThreadState } from "../state/thread";
+import { isLoading, openError, type ThreadState } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { ChevronLeft, FileDiff, ListChecks } from "../ui/icons";
 import { MoreHorizontal } from "../ui/iconsExtra";
@@ -23,7 +23,7 @@ import { ProjectMark } from "../ui/ProjectMark";
 import { Callout, cx, Pill, Skeleton } from "../ui/primitives";
 import RequestDock from "../ui/RequestDock";
 import { Transcript } from "../ui/Transcript";
-import { MobileComposer, StopTurnButton } from "./MobileComposer";
+import { MobileComposer } from "./MobileComposer";
 import { mobileStatusLabel } from "./mobileState";
 
 /** Touch-first conversation screen reusing desktop's streaming Transcript and RequestDock. */
@@ -102,7 +102,6 @@ export function MobileThreadView({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {blockingQuestion && isRunning(thread) && <StopTurnButton threadId={thread.id} />}
           {planTotal > 0 && (
             <Pill quiet size="sm" onClick={onOpenPlan} className="h-8 px-2 tabular">
               <ListChecks size={13} />

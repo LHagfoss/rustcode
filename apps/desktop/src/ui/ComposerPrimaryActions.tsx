@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { animateActionFeedback } from "../lib/chatMotion";
-import { Check, ListEnd } from "./icons";
+import { ArrowUp, Check, ListEnd, Square } from "./icons";
 import { cx, Spinner, Tooltip } from "./primitives";
 import { StopConfirmHint } from "./StopConfirmHint";
 
@@ -49,7 +49,7 @@ export function ComposerPrimaryActions({
   onStop,
 }: {
   action: PrimaryAction;
-  sendLabel: string;
+  sendLabel?: string;
   sendDisabled: boolean;
   saveLabel: string;
   saveDisabled: boolean;
@@ -89,68 +89,33 @@ export function ComposerPrimaryActions({
             onClick={onStop}
             className={cx(round, "bg-danger text-accent-fg enabled:hover:bg-danger/90 disabled:opacity-60")}
           >
-            {stopping ? (
-              <Spinner size={12} />
-            ) : (
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-                <rect x="2" y="2" width="8" height="8" rx="1.5" />
-              </svg>
-            )}
+            {stopping ? <Spinner size={12} /> : <Square size={10} fill="currentColor" strokeWidth={0} />}
           </button>
         </Tooltip>
       </>
     );
   }
-  if (action === "queue") {
-    return (
-      <Tooltip {...tooltipBelowCard} label="Queue for when this turn ends (⏎)">
-        <button
-          ref={buttonRef}
-          type="button"
-          aria-label="Queue message"
-          onClick={onSend}
-          className={sendCircle}
-        >
-          <ListEnd size={16} />
-        </button>
-      </Tooltip>
-    );
-  }
-  if (action === "save") {
-    return (
-      <Tooltip {...tooltipBelowCard} label={`${saveLabel} (⏎)`}>
-        <button
-          ref={buttonRef}
-          type="button"
-          aria-label={saveLabel}
-          disabled={saveDisabled}
-          onClick={onSend}
-          className={sendCircle}
-        >
-          {savesAsNew ? <ListEnd size={16} /> : <Check size={16} />}
-        </button>
-      </Tooltip>
-    );
-  }
+  const save = action === "save";
+  const queue = action === "queue";
+  const label = save ? saveLabel : queue ? "Queue message" : "Send";
+  const tip = save ? saveLabel : (sendLabel ?? (queue ? "Queue for when this turn ends" : "Send"));
   return (
-    <Tooltip {...tooltipBelowCard} label={sendLabel}>
+    <Tooltip {...tooltipBelowCard} label={`${tip} (⏎)`}>
       <button
         ref={buttonRef}
         type="button"
-        aria-label="Send"
-        disabled={sendDisabled}
+        aria-label={label}
+        disabled={save ? saveDisabled : !queue && sendDisabled}
         onClick={onSend}
         className={sendCircle}
       >
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-          <path
-            d="M7 11.5V2.5M7 2.5L3 6.5M7 2.5L11 6.5"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        {queue || (save && savesAsNew) ? (
+          <ListEnd size={16} />
+        ) : save ? (
+          <Check size={16} />
+        ) : (
+          <ArrowUp size={14} strokeWidth={3} />
+        )}
       </button>
     </Tooltip>
   );

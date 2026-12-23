@@ -1460,11 +1460,13 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   the heading, metadata at the right and controls on their own row.
   Show the first approval’s risk and consequence. Expand the command or
   file for its folder, paths or diff. A proposed plan shows its title
-  once in its Markdown. Later approvals stay readable and expandable while they
-  wait. Only the visible head of the queue can take shortcuts.
+  once in its Markdown. Each child thread has one actionable approval.
+  Later approvals stay readable and expandable while they wait. Only the
+  visible head of the dock can take shortcuts.
   Destructive actions show the reason even when collapsed and allow only
   a one-time decision. Sending a different instruction from the composer
-  declines the current approval.
+  declines the current approval. For a proposed plan, sending gives the
+  agent feedback and keeps it planning without building.
 - **Answered approval.** After a decision, the transcript briefly
   shows one settled line (`ResolvedApprovalBar`, `rc-resolve`, 180 ms).
   It uses a `CircleCheck` in
@@ -1476,7 +1478,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   result instead of a card vanishing under the pointer.
 - **Questions.** Pending questions stay above the composer
   (`ui/AttentionCards.tsx` `QuestionCard`). A blocking question hides the
-  composer and preserves its draft. An asynchronous question leaves the
+  composer and preserves its draft. While the turn runs, Stop turn moves
+  to the question heading. An asynchronous question leaves the
   composer available for steering while the agent continues.
   The header (`h2`, accent) names the question and, for a set asked one after
   another, `2 of 3` (`step`/`steps` in the request's `_meta.rustcode`); the

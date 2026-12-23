@@ -66,6 +66,7 @@ import {
 } from "./primitives";
 import { DiffView } from "./Rows";
 import { SecretCard } from "./SecretCard";
+import { StopTurnButton } from "./StopTurnButton";
 import { RequestHeading, RowChevron, RowMark, requestCard } from "./TranscriptParts";
 
 export function orderedOptions(options: PermissionOption[]): PermissionOption[] {
@@ -398,13 +399,6 @@ export function ApprovalRow({
   const tone = RISK_TONE[risk.level];
   const plan = proposedPlan(request);
   const position = pending > 1 ? `${number} of ${pending}` : undefined;
-  if (plan !== undefined) {
-    return (
-      <div className={requestCard}>
-        <PlanProposal plan={plan} position={position} />
-      </div>
-    );
-  }
   if (request.secret) {
     return (
       <div className={requestCard} role="group" aria-label="Secret requested">
@@ -439,7 +433,9 @@ export function ApprovalRow({
           </RowMark>
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="shrink-0">Waiting for approval</span>
-            <span className="min-w-0 truncate font-medium text-fg">{approvalPrompt(request)}</span>
+            {!(open && plan) && (
+              <span className="min-w-0 truncate font-medium text-fg">{approvalPrompt(request)}</span>
+            )}
           </span>
           {position && <span className="shrink-0 text-caption tabular">{position}</span>}
           <RowChevron open={open} />
@@ -447,8 +443,14 @@ export function ApprovalRow({
       </Tooltip>
       {open && (
         <div id={detailId} className="flex min-w-0 flex-col gap-2 pb-1">
-          <ApprovalDetail request={request} />
-          <Consequence risk={risk} />
+          {plan ? (
+            <PlanProposal plan={plan} />
+          ) : (
+            <>
+              <ApprovalDetail request={request} />
+              <Consequence risk={risk} />
+            </>
+          )}
         </div>
       )}
     </div>
@@ -525,7 +527,7 @@ export function ApprovalNotice({ request, pending = 1, number = 1, keys = true, 
         data-approval-actions
         className={cx(
           "flex flex-wrap items-center justify-end gap-2",
-          plan !== undefined && "sticky bottom-0 -my-3 bg-surface py-3",
+          plan !== undefined && "sticky -bottom-0.5 -my-3 bg-surface py-3",
         )}
       >
         <ApprovalActions request={request} pending={pending} answers={answers} keys={keys} />
@@ -585,7 +587,15 @@ function focusComposerField() {
  * alone, beside the answer picked, or beside the words written; each question keeps its own
  * (`state/questionDrafts.ts`), and a send that fails keeps them.
  */
-function QuestionCard({ request, keys }: { request: PermissionRequest; keys: boolean }) {
+function QuestionCard({
+  request,
+  keys,
+  child,
+}: {
+  request: PermissionRequest;
+  keys: boolean;
+  child?: boolean;
+}) {
   const q = request.question!;
   const answers = answerOptions(request);
   const quick =
@@ -741,6 +751,7 @@ function QuestionCard({ request, keys }: { request: PermissionRequest; keys: boo
       >
         {request.asyncFollowUp && <span className="shrink-0 text-caption text-fg-muted">Answer anytime</span>}
         {progress && <span className="shrink-0 text-caption text-fg-muted tabular">{progress}</span>}
+        {!child && !request.asyncFollowUp && <StopTurnButton threadId={request.sessionId} />}
       </RequestHeading>
       <div
         id={textId}
@@ -951,30 +962,37 @@ interface CardProps {
 export function AttentionCard({ child, ...props }: CardProps & { child?: boolean }) {
   const { request, keys = true } = props;
   if (request.secret) return <SecretCard request={request} child={child} />;
-  if (request.question) return <QuestionCard request={request} keys={keys} />;
+  if (request.question) return <QuestionCard request={request} keys={keys} child={child} />;
   return <ApprovalNotice {...props} />;
 }
 
-export function ChildRequestCard({ from, keys = false, ...props }: CardProps & { from: string }) {
+export function ChildRequestCard({
+  from,
+  continuation,
+  keys = false,
+  ...props
+}: CardProps & { from: string; continuation?: boolean }) {
   const { request } = props;
   return (
     <div role="group" aria-label={`${request.question ? "Question" : "Approval"} from ${from}`}>
-      <div className="px-3 pt-2">
-        <button
-          type="button"
-          onClick={() => selectThread(request.sessionId)}
-          aria-label={`Open ${from}`}
-          className="group flex min-h-6 max-w-full min-w-0 items-center gap-2 rounded-sm text-left text-callout text-fg-muted hover:text-fg"
-        >
-          <CornerDownRight size={14} className="shrink-0" />
-          <span className="min-w-0 truncate font-medium">{from}</span>
-          <ArrowUpRight
-            size={12}
-            className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-          />
-        </button>
-      </div>
-      <AttentionCard {...props} child keys={keys} />
+      {!continuation && (
+        <div className="px-3 pt-2">
+          <button
+            type="button"
+            onClick={() => selectThread(request.sessionId)}
+            aria-label={`Open ${from}`}
+            className="group flex min-h-6 max-w-full min-w-0 items-center gap-2 rounded-sm text-left text-callout text-fg-muted hover:text-fg"
+          >
+            <CornerDownRight size={14} className="shrink-0" />
+            <span className="min-w-0 truncate font-medium">{from}</span>
+            <ArrowUpRight
+              size={12}
+              className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+            />
+          </button>
+        </div>
+      )}
+      {(props.number ?? 1) > 1 ? <ApprovalRow {...props} /> : <AttentionCard {...props} child keys={keys} />}
     </div>
   );
 }

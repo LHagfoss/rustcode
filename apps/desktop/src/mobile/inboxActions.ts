@@ -67,7 +67,7 @@ function rowAnswers(item: InboxItem): RowAction[] {
     ];
   }
   const request: PermissionRequest | undefined = item.request;
-  if (!request) return [];
+  if (!request || request.secret) return [];
   if (request.question) {
     if (request.question.multiple) return [];
     const answers = request.options.filter((option) => isAllow(option.kind) || !option.kind);
