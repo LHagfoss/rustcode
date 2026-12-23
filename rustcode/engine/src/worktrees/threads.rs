@@ -33,6 +33,7 @@ pub(super) fn attach(session_id: &str, worktree: &Worktree) {
         session_ids: Vec::new(),
     });
     if !record.session_ids.iter().any(|id| id == session_id) {
+        record.worktree.workflow = worktree.workflow.or(record.worktree.workflow);
         record.session_ids.push(session_id.to_owned());
         save_record(&record);
     }
@@ -104,6 +105,7 @@ pub(crate) fn list_meta(session_id: &str) -> Option<Value> {
         json!({
             "path": rustcode_session::strip_verbatim(&worktree.path),
             "branch": worktree.branch,
+            "workflow": worktree.workflow,
             "repo": rustcode_session::strip_verbatim(&worktree.repo),
         })
     })
@@ -150,10 +152,32 @@ pub(crate) fn prepare_new(
     ),
     agent_client_protocol::Error,
 > {
-    let Some(asked) = requested(request.meta.as_ref()) else {
+    let Some(mut asked) = requested(request.meta.as_ref()) else {
         return Ok((request, None));
     };
-    let worktree = create(&asked).map_err(WorktreeError::into_acp)?;
+    let workflow = request
+        .meta
+        .as_ref()
+        .and_then(|meta| meta.get("rustcode"))
+        .and_then(|meta| meta.get("worktree"))
+        .and_then(|w| w.get("workflow"))
+        .map(|w| serde_json::from_value(w.clone()))
+        .transpose()
+        .map_err(|_| WorktreeError::failed("unknown worktree workflow").into_acp())?;
+    if workflow.is_some() && asked.base.is_none() {
+        asked.base = super::git::git_line(
+            &asked.repo,
+            &[
+                "symbolic-ref",
+                "--quiet",
+                "--short",
+                "refs/remotes/origin/HEAD",
+            ],
+        )
+        .ok();
+    }
+    let mut worktree = create(&asked).map_err(WorktreeError::into_acp)?;
+    worktree.workflow = workflow;
     request.cwd = worktree.path.clone();
     Ok((request, Some(worktree)))
 }

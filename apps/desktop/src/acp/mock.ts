@@ -699,6 +699,7 @@ export class MockEngine {
         if (wanted) {
           const repo = str(wanted.repo) ?? str(params.cwd) ?? "/";
           worktree = this.worktrees.make(this.threads, repo, str(wanted.branch), str(wanted.title));
+          worktree.workflow = str(wanted.workflow);
         }
         // The thread an agent starts this one from: like the engine, keep it so
         // pruning the link book cannot make the child a top-level thread.

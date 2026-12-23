@@ -671,6 +671,7 @@ fn inside(top: &Path, relative: &str) -> Option<PathBuf> {
 /// it brought in).
 pub(crate) fn restore(cwd: &Path, session_id: &str, turn: u64) -> Result<(), String> {
     let (repo, _) = find(cwd, session_id, turn)?;
+    let _lease = crate::worktrees::lease::exclusive(&repo.top).map_err(|e| e.message)?;
     let deadline = Instant::now() + REQUEST_BUDGET;
     let checkpoint = ref_name(session_id, turn);
     let now = work_tree(&repo, deadline)?;

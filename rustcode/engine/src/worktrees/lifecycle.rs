@@ -215,6 +215,7 @@ pub(crate) fn create(request: &CreateRequest) -> Result<Worktree, WorktreeError>
         repo,
         base,
         base_ref: named_base,
+        workflow: None,
         created_at: chrono::Utc::now().to_rfc3339(),
     };
     save_record(&Record {
@@ -570,6 +571,7 @@ pub(crate) fn list(repo: &Path) -> Result<Vec<Value>, WorktreeError> {
                 repo: repo.clone(),
                 base: String::new(),
                 base_ref: None,
+                workflow: None,
                 created_at: String::new(),
             });
         // A worktree whose git state cannot be read (a prunable folder, a
@@ -600,6 +602,12 @@ pub(crate) fn list(repo: &Path) -> Result<Vec<Value>, WorktreeError> {
         })
         .unwrap_or_default();
         if let Some(object) = row.as_object_mut() {
+            if let Some(record) = &record {
+                object.insert(
+                    "retention".into(),
+                    json!(super::coordination::retention(record, dirty.as_bool())),
+                );
+            }
             object.insert("dirty".into(), dirty);
             object.insert("ahead".into(), ahead);
             object.insert("behind".into(), behind);
@@ -609,6 +617,9 @@ pub(crate) fn list(repo: &Path) -> Result<Vec<Value>, WorktreeError> {
             );
         }
         rows.push(row);
+    }
+    if rows.len() > 1 {
+        super::coordination::overlaps(&mut rows);
     }
     Ok(rows)
 }
@@ -626,6 +637,13 @@ pub(crate) fn remove(path: &Path, force: bool) -> Result<Value, WorktreeError> {
         return Err(WorktreeError {
             reason: "not_managed",
             message: "only worktrees RustCode created can be removed".to_owned(),
+        });
+    }
+    let _lease = super::lease::exclusive(&path)?;
+    if super::cleanup::checkout_active(&path) {
+        return Err(WorktreeError {
+            reason: "active",
+            message: "A thread is still using this checkout.".into(),
         });
     }
     let record = load_record(&path);
@@ -659,7 +677,7 @@ pub(crate) fn remove(path: &Path, force: bool) -> Result<Value, WorktreeError> {
         let unpushed = git_line(&path, &args)
             .ok()
             .and_then(|count| count.parse::<u64>().ok())
-            .unwrap_or(0);
+            .ok_or_else(|| WorktreeError::failed("cannot verify unpushed commits"))?;
         if unpushed > 0 {
             return Err(WorktreeError {
                 reason: "unpushed",

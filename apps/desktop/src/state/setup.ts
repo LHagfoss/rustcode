@@ -9,6 +9,7 @@ import type { ComposeExtras } from "./compose";
 
 /** The worktree `session/new` was asked to make. */
 export interface SetupWorktree {
+  workflow?: import("../acp/v2").WorktreeWorkflow;
   repo: string;
   branch?: string;
   title?: string;

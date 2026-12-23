@@ -401,10 +401,11 @@ async fn start_one(
         }
         Some(false) => {}
         _ if in_git => {
-            meta.insert(
-                "worktree".to_owned(),
-                json!({ "repo": project, "title": title }),
-            );
+            let mut worktree = json!({ "repo": project, "title": title });
+            if let Some(workflow) = crate::worktrees::Workflow::invocation(ask.prompt) {
+                worktree["workflow"] = json!(workflow);
+            }
+            meta.insert("worktree".to_owned(), worktree);
         }
         _ => {}
     }
