@@ -1387,7 +1387,7 @@ export function TurnEndRow({
   ].filter(Boolean);
   return (
     <div>
-      <div className="group/foot flex h-6 items-center gap-2 text-sub text-fg-muted">
+      <div className="group/foot flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-sub text-fg-muted">
         {item.outcome === "cancelled" && !folded && <SquareStop size={12} />}
         {completion && (
           <CompletionChip
@@ -1424,7 +1424,7 @@ export function TurnEndRow({
         {parts.length > 0 && (
           <span
             className={cx(
-              "tabular",
+              "shrink-0 whitespace-nowrap tabular",
               !latest && item.outcome !== "cancelled" && item.outcome !== "failed" && FADE_UNTIL_HOVER,
             )}
           >

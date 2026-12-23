@@ -28,6 +28,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { relationshipOf } from "../acp/types";
+import { canFocus, TABBABLE } from "../lib/focusAreas";
 import { isImeEvent } from "../lib/ime";
 import { PANEL_SETTLE_MS, rightPanelTabShift } from "../lib/panelMotion";
 import { appPlatform } from "../lib/platform";
@@ -169,6 +170,19 @@ function inField(target: EventTarget | null): boolean {
   return !!el?.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]');
 }
 
+function wrapTab(area: HTMLElement, backwards: boolean): boolean {
+  const stops = [...area.querySelectorAll<HTMLElement>(TABBABLE)].filter(
+    (el) => el.tabIndex >= 0 && canFocus(el, area),
+  );
+  const first = stops[0];
+  const last = stops.at(-1);
+  if (!first || !last) return true;
+  const active = document.activeElement;
+  if (active !== area && active !== (backwards ? first : last)) return false;
+  (backwards ? last : first).focus();
+  return true;
+}
+
 /** The header's button that opens the panel: where a close hands focus when nothing else had it. */
 function headerToggle(): HTMLElement | null {
   return document.querySelector<HTMLElement>("[data-panel-toggle]");
@@ -294,14 +308,23 @@ export const RightPanel = memo(function RightPanel() {
     const lost = !active || active === document.body;
     if (open) {
       if (!restoreTo.current) restoreTo.current = lost ? null : active;
-      if (lost) el?.focus();
+      if (lost || (sheet && !el?.contains(active))) el?.focus();
+      if (sheet) {
+        const root = document.getElementById("root");
+        if (root && !root.inert) {
+          root.inert = true;
+          return () => {
+            root.inert = false;
+          };
+        }
+      }
       return;
     }
     const inside = !!el && !!active && el.contains(active);
     const back = restoreTo.current?.isConnected ? restoreTo.current : headerToggle();
     if (inside || lost) back?.focus();
     restoreTo.current = null;
-  }, [open, kind]);
+  }, [open, kind, sheet]);
 
   function publish(width: number) {
     dock.current?.style.setProperty("--rc-panel-width", `${width}px`);
@@ -359,7 +382,12 @@ export const RightPanel = memo(function RightPanel() {
   // belongs to that field). It stops there: the app's own window handler reads
   // Escape as "back to the chat" off the chat views, and a consumed one must not
   // also leave the board or the review.
-  const onSurfaceKey = (e: React.KeyboardEvent) => {
+  const onSurfaceKey = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (sheet && e.key === "Tab" && !e.defaultPrevented && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      if (e.currentTarget.contains(e.target as Node) && wrapTab(e.currentTarget, e.shiftKey))
+        e.preventDefault();
+      return;
+    }
     if (e.key !== "Escape" || e.defaultPrevented || inField(e.target)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -458,7 +486,7 @@ export const RightPanel = memo(function RightPanel() {
   }
 
   if (sheet) {
-    return (
+    return createPortal(
       <div
         className={cx("fixed inset-0 z-40", !open && "pointer-events-none")}
         aria-hidden={!open}
@@ -493,7 +521,8 @@ export const RightPanel = memo(function RightPanel() {
         >
           {contents}
         </aside>
-      </div>
+      </div>,
+      document.body,
     );
   }
 
