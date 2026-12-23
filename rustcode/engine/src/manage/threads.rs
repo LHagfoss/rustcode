@@ -93,3 +93,15 @@ pub fn prune_worktrees(repo: &Path) -> Result<String, String> {
     }
     Ok(lines.join("\n"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prune_worktrees_surfaces_git_errors_from_non_repo() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let error = prune_worktrees(dir.path()).unwrap_err();
+        assert!(!error.is_empty());
+    }
+}

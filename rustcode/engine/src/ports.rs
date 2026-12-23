@@ -652,22 +652,32 @@ fn terminate_pid(pid: u32) -> Result<(), PortError> {
 
 #[cfg(windows)]
 fn terminate_pid(pid: u32) -> Result<(), PortError> {
-    let status = crate::platform::command("taskkill")
+    let output = crate::platform::command("taskkill")
         .args(["/PID", &pid.to_string(), "/T", "/F"])
         .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
+        .output()
         .map_err(|error| {
             PortError::new("failed", format!("Could not stop process {pid}: {error}"))
         })?;
-    if !status.success() {
+    if !output.status.success() {
         return Err(PortError::new(
             "failed",
-            format!("taskkill exited with status {status}"),
+            taskkill_failure_message(&output.status.to_string(), &output.stdout, &output.stderr),
         ));
     }
     Ok(())
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn taskkill_failure_message(status: &str, stdout: &[u8], stderr: &[u8]) -> String {
+    let stderr = String::from_utf8_lossy(stderr).trim().to_owned();
+    let stdout = String::from_utf8_lossy(stdout).trim().to_owned();
+    let detail = if !stderr.is_empty() { stderr } else { stdout };
+    if detail.is_empty() {
+        format!("taskkill exited with status {status}")
+    } else {
+        format!("taskkill exited with status {status}: {detail}")
+    }
 }
 
 #[cfg(not(any(unix, windows)))]
@@ -883,5 +893,25 @@ bun     12346 lucas  18u  IPv6 0x5678      0t0  TCP [::1]:5173 (LISTEN)
         assert_eq!(finalized[0].label.as_deref(), Some("Web"));
         assert_eq!(finalized[0].url, "http://localhost:3000");
         assert_eq!(finalized[1].url, "http://192.168.1.5:5173");
+    }
+
+    #[test]
+    fn taskkill_failure_message_preserves_diagnostics() {
+        assert_eq!(
+            taskkill_failure_message(
+                "exit code: 128",
+                b"ignored",
+                b"ERROR: Access is denied.\r\n"
+            ),
+            "taskkill exited with status exit code: 128: ERROR: Access is denied."
+        );
+        assert_eq!(
+            taskkill_failure_message("exit code: 1", b"stdout detail\n", b"  \n"),
+            "taskkill exited with status exit code: 1: stdout detail"
+        );
+        assert_eq!(
+            taskkill_failure_message("exit code: 1", b"", b""),
+            "taskkill exited with status exit code: 1"
+        );
     }
 }
