@@ -5,9 +5,11 @@ import {
   animateArrival,
   animateStateChange,
   createOnceLog,
+  diffArrivals,
   FEEDBACK_MS,
   isFreshTimestamp,
   MOTION_EASE,
+  shouldAnimateQueuedRow,
 } from "./chatMotion";
 
 const originalMatchMedia = globalThis.matchMedia;
@@ -59,6 +61,40 @@ describe("isFreshTimestamp", () => {
     expect(isFreshTimestamp(now - 2_000, now)).toBe(true);
     expect(isFreshTimestamp(now - 2_001, now)).toBe(false);
     expect(isFreshTimestamp(now - 60_000, now)).toBe(false);
+  });
+});
+
+describe("diffArrivals", () => {
+  test("seeds initial mount without arrivals and only returns live additions on commit", () => {
+    const mount = diffArrivals(null, ["s1", "s2"]);
+    expect(mount.arrived).toEqual([]);
+    expect(Array.from(mount.nextSeen)).toEqual(["s1", "s2"]);
+
+    const strictSecondCommit = diffArrivals(mount.nextSeen, ["s1", "s2"]);
+    expect(strictSecondCommit.arrived).toEqual([]);
+
+    const live = diffArrivals(mount.nextSeen, ["s1", "s2", "s3"]);
+    expect(live.arrived).toEqual(["s3"]);
+    expect(live.nextSeen.has("s3")).toBe(true);
+    expect(mount.nextSeen.has("s3")).toBe(false);
+
+    const remount = diffArrivals(null, ["s1", "s2", "s3"]);
+    expect(remount.arrived).toEqual([]);
+  });
+});
+
+describe("shouldAnimateQueuedRow", () => {
+  test("animates fresh live queued rows once and skips restored, held, checking, or remounted rows", () => {
+    const log = createOnceLog(10);
+    const now = 50_000;
+    expect(shouldAnimateQueuedRow({ id: "restored", queuedAt: now - 10_000 }, false, false, log, now)).toBe(
+      false,
+    );
+    expect(shouldAnimateQueuedRow({ id: "missing-ts" }, false, false, log, now)).toBe(false);
+    expect(shouldAnimateQueuedRow({ id: "held", queuedAt: now }, true, false, log, now)).toBe(false);
+    expect(shouldAnimateQueuedRow({ id: "checking", queuedAt: now }, false, true, log, now)).toBe(false);
+    expect(shouldAnimateQueuedRow({ id: "live-1", queuedAt: now - 100 }, false, false, log, now)).toBe(true);
+    expect(shouldAnimateQueuedRow({ id: "live-1", queuedAt: now - 50 }, false, false, log, now)).toBe(false);
   });
 });
 

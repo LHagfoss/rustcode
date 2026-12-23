@@ -59,8 +59,25 @@ export function createOnceLog(limit = 500): OnceLog {
 /** Shared arrival log for live chat rows (tool calls, thoughts, queued items, working headers). */
 export const chatArrivals = createOnceLog(1_000);
 
-/** Shared arrival log for live activity steps inside `ActivityList`. */
-export const activityArrivals = createOnceLog(1_000);
+/** Computes newly arrived ids for a list in a committed layout effect without mutating during render. */
+export function diffArrivals(
+  seen: ReadonlySet<string> | null,
+  ids: readonly string[],
+): { nextSeen: Set<string>; arrived: string[] } {
+  const nextSeen = seen ? new Set(seen) : new Set<string>();
+  if (seen === null) {
+    for (const id of ids) nextSeen.add(id);
+    return { nextSeen, arrived: [] };
+  }
+  const arrived: string[] = [];
+  for (const id of ids) {
+    if (!nextSeen.has(id)) {
+      nextSeen.add(id);
+      arrived.push(id);
+    }
+  }
+  return { nextSeen, arrived };
+}
 
 /** Whether `at` is recent enough to be a live arrival rather than replayed history. */
 export function isFreshTimestamp(
@@ -71,6 +88,19 @@ export function isFreshTimestamp(
   if (at === undefined) return false;
   const age = now - at;
   return age >= -1_000 && age <= windowMs;
+}
+
+/** Whether a queued message row is a fresh live arrival that has not animated yet. */
+export function shouldAnimateQueuedRow(
+  item: { id: string; queuedAt?: number },
+  held: boolean,
+  checking: boolean,
+  log: OnceLog = chatArrivals,
+  now = Date.now(),
+): boolean {
+  if (held || checking) return false;
+  if (!isFreshTimestamp(item.queuedAt, now)) return false;
+  return log.claim(`queued:${item.id}`);
 }
 
 /** Immediate 120ms feedback pulse for send, queue, steer, and cancel actions. */

@@ -4,7 +4,9 @@ import {
   collectPictures,
   computeLightboxFlip,
   isRectVisible,
+  parseOpacity,
   picturesAttr,
+  resolveOriginElement,
   zoomAt,
 } from "./Lightbox";
 import { galleryLayout } from "./MessageGallery";
@@ -112,5 +114,85 @@ describe("lightbox transition geometry", () => {
     expect(isRectVisible({ left: 100, top: -120, width: 120, height: 120 }, viewport)).toBe(false);
     expect(isRectVisible({ left: 100, top: 800, width: 120, height: 120 }, viewport)).toBe(false);
     expect(isRectVisible({ left: 100, top: 100, width: 0, height: 120 }, viewport)).toBe(false);
+  });
+
+  test("preserves 0 opacity on mid-open close without coercing to 1", () => {
+    expect(parseOpacity("0")).toBe(0);
+    expect(parseOpacity("0.35")).toBe(0.35);
+    expect(parseOpacity("")).toBe(1);
+    expect(parseOpacity(undefined, 0.8)).toBe(0.8);
+    expect(parseOpacity("not-a-number")).toBe(1);
+  });
+
+  test("verifies image identity and falls back to null when virtualized DOM drops the source", () => {
+    const makeImg = (src: string, connected = true) =>
+      ({
+        tagName: "IMG",
+        isConnected: connected,
+        src,
+        getAttribute: (name: string) => (name === "src" ? src : null),
+      }) as unknown as Element;
+    const makeContainer = (images: { src: string; alt: string }[], imgs: Element[]) => {
+      const attrs = picturesAttr(images);
+      return {
+        tagName: "DIV",
+        isConnected: true,
+        getAttribute: (name: string) => attrs[name] ?? null,
+        querySelectorAll: () => imgs,
+      } as unknown as Element;
+    };
+
+    const imgA = makeImg("a.png");
+    const imgB = makeImg("b.png");
+    const imgC = makeImg("c.png");
+    const allImages = [
+      { src: "a.png", alt: "A" },
+      { src: "b.png", alt: "B" },
+      { src: "c.png", alt: "C" },
+    ];
+
+    const virtualizedRoot = {
+      querySelectorAll: () => [makeContainer([{ src: "c.png", alt: "C" }], [imgC])],
+    } as unknown as ParentNode;
+
+    expect(
+      resolveOriginElement({
+        images: allImages,
+        index: 0,
+        initialIndex: 1,
+        origin: imgB,
+        root: virtualizedRoot,
+      }),
+    ).toBeNull();
+
+    expect(
+      resolveOriginElement({
+        images: allImages,
+        index: 2,
+        initialIndex: 1,
+        origin: imgB,
+        root: virtualizedRoot,
+      }),
+    ).toBe(imgC);
+
+    expect(
+      resolveOriginElement({
+        images: allImages,
+        index: 0,
+        initialIndex: 0,
+        origin: imgB,
+        root: virtualizedRoot,
+      }),
+    ).toBeNull();
+
+    expect(
+      resolveOriginElement({
+        images: allImages,
+        index: 0,
+        initialIndex: 0,
+        origin: imgA,
+        root: virtualizedRoot,
+      }),
+    ).toBe(imgA);
   });
 });

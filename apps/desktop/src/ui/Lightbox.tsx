@@ -41,6 +41,13 @@ export const LIGHTBOX_OPEN_MS = 200;
 export const LIGHTBOX_CLOSE_MS = 200;
 export const LIGHTBOX_FALLBACK_MS = 140;
 
+/** Parses a computed CSS opacity value without coercing `0` to the fallback. */
+export function parseOpacity(raw: string | null | undefined, fallback = 1): number {
+  if (!raw) return fallback;
+  const parsed = Number.parseFloat(raw);
+  return Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : fallback;
+}
+
 /** Whether a non-empty rect intersects the given bounds. */
 export function isRectVisible(rect: LightboxRect, bounds: LightboxRect): boolean {
   if (rect.width <= 0 || rect.height <= 0 || bounds.width <= 0 || bounds.height <= 0) return false;
@@ -182,23 +189,50 @@ function step(by: number) {
   emit();
 }
 
-function resolveOriginElement(current: LightboxState): Element | null {
+function imageMatches(el: Element | null, target: LightboxImage): boolean {
+  if (!el?.isConnected) return false;
+  const attr = el.getAttribute("src");
+  if (attr === target.src) return true;
+  const prop = (el as Partial<HTMLImageElement>).src;
+  return typeof prop === "string" && prop === target.src;
+}
+
+/** Resolves the connected thumbnail element matching the active image, or null when virtualized/mismatched. */
+export function resolveOriginElement(current: {
+  images: LightboxImage[];
+  index: number;
+  initialIndex: number;
+  origin: Element | null;
+  root: ParentNode | null;
+}): Element | null {
+  const target = current.images[current.index];
+  if (!target) return null;
   if (current.index === current.initialIndex && current.origin?.isConnected) {
-    return current.origin.querySelector("img") ?? current.origin;
+    const candidate = current.origin.tagName === "IMG" ? current.origin : current.origin.querySelector("img");
+    if (imageMatches(candidate, target)) return candidate;
   }
   const root = current.root;
-  if (!root || (root instanceof Node && !root.isConnected)) return null;
-  let offset = 0;
-  for (const el of root.querySelectorAll(`[${PICTURES_ATTR}]`)) {
-    const count = readPictures(el).length;
-    if (current.index >= offset && current.index < offset + count) {
-      const localIndex = current.index - offset;
-      const imgs = el.querySelectorAll("img");
+  if (!root || ("isConnected" in root && !root.isConnected)) return null;
+  const containers = Array.from(root.querySelectorAll(`[${PICTURES_ATTR}]`));
+  const matchingElements: Element[] = [];
+  let totalMounted = 0;
+  let indexedCandidate: Element | null = null;
+  for (const el of containers) {
+    const pics = readPictures(el);
+    const imgs = Array.from(el.querySelectorAll("img"));
+    for (let localIndex = 0; localIndex < pics.length; localIndex += 1) {
+      const pic = pics[localIndex];
       const candidate = imgs[localIndex] ?? (el.tagName === "IMG" && localIndex === 0 ? el : null);
-      return candidate?.isConnected ? candidate : null;
+      if (pic?.src === target.src && imageMatches(candidate, target) && candidate) {
+        matchingElements.push(candidate);
+        if (totalMounted + localIndex === current.index) indexedCandidate = candidate;
+      }
     }
-    offset += count;
+    totalMounted += pics.length;
   }
+  if (totalMounted === current.images.length) return indexedCandidate;
+  const occurrences = current.images.filter((image) => image.src === target.src).length;
+  if (occurrences === 1 && matchingElements.length === 1) return matchingElements[0] ?? null;
   return null;
 }
 
@@ -462,9 +496,9 @@ export function Lightbox() {
     }
     const wrapStyle = getComputedStyle(wrap);
     const startTransform = wrapStyle.transform === "none" ? "none" : wrapStyle.transform;
-    const startOpacity = Number.parseFloat(wrapStyle.opacity) || 1;
-    const startScrimOpacity = scrimEl ? Number.parseFloat(getComputedStyle(scrimEl).opacity) || 1 : 1;
-    const startChromeOpacity = chromeEl ? Number.parseFloat(getComputedStyle(chromeEl).opacity) || 1 : 1;
+    const startOpacity = parseOpacity(wrapStyle.opacity, 1);
+    const startScrimOpacity = scrimEl ? parseOpacity(getComputedStyle(scrimEl).opacity, 1) : 1;
+    const startChromeOpacity = chromeEl ? parseOpacity(getComputedStyle(chromeEl).opacity, 1) : 1;
     cancelMotion();
     if (view.current.zoom > MIN_ZOOM) fit();
     const ease = snappyEasing(wrap);
@@ -533,10 +567,18 @@ export function Lightbox() {
     el.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
   }, []);
 
+  const mounted = current !== null;
   useEffect(() => {
-    if (!open) return;
+    if (!mounted) return;
     const onKey = (e: KeyboardEvent) => {
       if (isImeEvent(e)) return;
+      if (state?.closing) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        return;
+      }
       if (e.key === "Escape") close();
       else if (e.key === "ArrowLeft") step(-1);
       else if (e.key === "ArrowRight") step(1);
@@ -553,7 +595,7 @@ export function Lightbox() {
       window.removeEventListener("keydown", onKey, true);
       document.removeEventListener(DISMISS_OVERLAYS, close);
     };
-  }, [open, zoomBy, fit]);
+  }, [mounted, zoomBy, fit]);
 
   // Not a React listener: wheel must be non-passive to keep the page from zooming.
   // Registered once per opening, not on every render.
@@ -668,11 +710,16 @@ export function Lightbox() {
           />
         </div>
       </div>
-      <div ref={chrome} className="pointer-events-none absolute inset-0 [&>*]:pointer-events-auto">
-        <button type="button" aria-label="Close" onClick={close} className={cx(round, "top-6 right-6")}>
+      <div ref={chrome} className="pointer-events-none absolute inset-0">
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={close}
+          className={cx(round, "pointer-events-auto top-6 right-6")}
+        >
           <X size={16} />
         </button>
-        <div className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full bg-surface-2 p-1 text-callout text-fg-muted shadow-1">
+        <div className="pointer-events-auto absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full bg-surface-2 p-1 text-callout text-fg-muted shadow-1">
           <button
             type="button"
             aria-label="Zoom out"
@@ -706,7 +753,7 @@ export function Lightbox() {
               ref={strip}
               role="tablist"
               aria-label="Pictures"
-              className="absolute bottom-[68px] left-1/2 flex max-w-[min(720px,80%)] -translate-x-1/2 gap-1.5 overflow-x-auto rounded-xl bg-surface-2 p-1.5 shadow-1 [scrollbar-width:none]"
+              className="pointer-events-auto absolute bottom-[68px] left-1/2 flex max-w-[min(720px,80%)] -translate-x-1/2 gap-1.5 overflow-x-auto rounded-xl bg-surface-2 p-1.5 shadow-1 [scrollbar-width:none]"
             >
               {current.images.map((picture, i) => (
                 <button
@@ -731,7 +778,7 @@ export function Lightbox() {
               type="button"
               aria-label="Previous picture"
               onClick={() => step(-1)}
-              className={cx(nav, "left-5")}
+              className={cx(nav, "pointer-events-auto left-5")}
             >
               <ChevronLeft size={18} />
             </button>
@@ -739,7 +786,7 @@ export function Lightbox() {
               type="button"
               aria-label="Next picture"
               onClick={() => step(1)}
-              className={cx(nav, "right-5")}
+              className={cx(nav, "pointer-events-auto right-5")}
             >
               <ChevronRight size={18} />
             </button>

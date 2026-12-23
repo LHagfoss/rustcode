@@ -1,9 +1,9 @@
-import { type ComponentType, memo, useLayoutEffect, useRef } from "react";
+import { type ComponentType, memo, useCallback, useLayoutEffect, useRef } from "react";
 import {
-  activityArrivals,
   animateArrival,
   animateStateChange,
   chatArrivals,
+  diffArrivals,
   isFreshTimestamp,
 } from "../lib/chatMotion";
 import { displayCommand, stripLeadingCd } from "../lib/command";
@@ -44,7 +44,7 @@ const ActivityStepRow = memo(function ActivityStepRow({
   item,
   index,
   expanded,
-  animateMount,
+  registerRow,
   onToggle,
 }: {
   Detail: ComponentType<{ item: LiveActivity }>;
@@ -52,20 +52,19 @@ const ActivityStepRow = memo(function ActivityStepRow({
   item: LiveActivity;
   index: number;
   expanded: boolean;
-  animateMount: boolean;
+  registerRow: (id: string, el: HTMLLIElement | null) => void;
   onToggle: (key: string) => void;
 }) {
-  const rowRef = useRef<HTMLLIElement>(null);
   const iconRef = useRef<HTMLSpanElement>(null);
+  const attachRow = useCallback(
+    (el: HTMLLIElement | null) => registerRow(item.id, el),
+    [item.id, registerRow],
+  );
   const failed = item.kind === "tool" && item.status === "failed";
   const active =
     item.kind === "thought" ? !item.done : item.kind === "tool" && item.status !== "completed" && !failed;
   const status: StepStatus = failed ? "failed" : active ? "active" : "done";
   const prevStatus = useRef<StepStatus>(status);
-
-  useLayoutEffect(() => {
-    if (animateMount) animateArrival(rowRef.current);
-  }, [animateMount]);
 
   useLayoutEffect(() => {
     if (prevStatus.current !== status) {
@@ -86,7 +85,7 @@ const ActivityStepRow = memo(function ActivityStepRow({
     );
   const key = `detail-${item.id}`;
   return (
-    <li ref={rowRef} className="relative">
+    <li ref={attachRow} className="relative">
       {index > 0 && <span aria-hidden className="absolute -top-2 left-3 h-4 w-px bg-border" />}
       <button
         type="button"
@@ -136,15 +135,24 @@ export const ActivityList = memo(function ActivityList({
 }) {
   const ref = useRef<HTMLOListElement>(null);
   const follow = useRef(true);
-  const mounted = useRef(false);
+  const seenIds = useRef<Set<string> | null>(null);
+  const rowNodes = useRef<Map<string, HTMLLIElement>>(new Map());
+  const registerRow = useCallback((id: string, el: HTMLLIElement | null) => {
+    if (el) rowNodes.current.set(id, el);
+    else rowNodes.current.delete(id);
+  }, []);
   const inspecting = steps.some((item) => open.has(`detail-${item.id}`));
   const last = steps.at(-1)?.id;
-  if (!mounted.current) {
-    activityArrivals.seed(steps.map((s) => s.id));
-  }
   useLayoutEffect(() => {
-    mounted.current = true;
-  }, []);
+    const { nextSeen, arrived } = diffArrivals(
+      seenIds.current,
+      steps.map((step) => step.id),
+    );
+    seenIds.current = nextSeen;
+    for (const id of arrived) {
+      animateArrival(rowNodes.current.get(id) ?? null);
+    }
+  }, [steps]);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !follow.current || inspecting || !last) return;
@@ -178,7 +186,7 @@ export const ActivityList = memo(function ActivityList({
           item={item}
           index={i}
           expanded={open.has(`detail-${item.id}`)}
-          animateMount={mounted.current && activityArrivals.claim(item.id)}
+          registerRow={registerRow}
           onToggle={onToggle}
         />
       ))}

@@ -339,6 +339,11 @@ export function App() {
   const newProjectOpen = useNewProjectDialog((s) => s.request !== null);
   const release = useUpdates((s) => (s.whatsNew?.requested ? s.whatsNew : null));
   const view = useApp((s) => s.view);
+  const [animateView, setAnimateView] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setAnimateView(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const notices = <Toaster contained={!settings} />;
   return (
     // Every tip times itself and shares one open/close behaviour (lib/hover.ts); the provider is
@@ -365,7 +370,10 @@ export function App() {
               so it is never beside the board, the review or the compare view.
             */}
             <div className="flex min-w-0 flex-1 flex-col">
-              <div key={view.kind} className="rc-in flex min-h-0 min-w-0 flex-1 flex-col">
+              <div
+                key={view.kind}
+                className={cx(animateView && "rc-in", "flex min-h-0 min-w-0 flex-1 flex-col")}
+              >
                 {view.kind === "chat" ? (
                   <ChatView />
                 ) : (

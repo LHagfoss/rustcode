@@ -100,7 +100,7 @@ export function ProjectHeader({
         aria-expanded={open}
         aria-description={!open && containsCurrent ? "Contains the open thread" : undefined}
         className={cx(
-          "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-semibold text-body text-fg",
+          "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left font-semibold text-body text-fg active:bg-fill-strong",
           SIDEBAR_ROW_RADIUS,
         )}
       >

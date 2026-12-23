@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { motionAllowed } from "../lib/sendFlight";
 import { cx } from "./primitives";
 
 /**
@@ -23,11 +24,30 @@ export function Fold({
   const [mounted, setMounted] = useState(open);
   const [shown, setShown] = useState(open);
   const [still, setStill] = useState(open);
+  const mountedRef = useRef(mounted);
+  mountedRef.current = mounted;
   useEffect(() => {
+    if (!motionAllowed()) {
+      setMounted(open);
+      setShown(open);
+      setStill(open);
+      return;
+    }
     if (open) {
+      const wasMounted = mountedRef.current;
       setMounted(true);
-      const frame = requestAnimationFrame(() => setShown(true));
-      return () => cancelAnimationFrame(frame);
+      let frame2 = 0;
+      const frame1 = requestAnimationFrame(() => {
+        if (wasMounted) {
+          setShown(true);
+          return;
+        }
+        frame2 = requestAnimationFrame(() => setShown(true));
+      });
+      return () => {
+        cancelAnimationFrame(frame1);
+        if (frame2) cancelAnimationFrame(frame2);
+      };
     }
     setStill(false);
     setShown(false);

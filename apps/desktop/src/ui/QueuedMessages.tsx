@@ -7,7 +7,7 @@ import { messageBubble } from "./TranscriptParts";
 // ↑), so a row never opens a field of its own.
 
 import { memo, useLayoutEffect, useRef } from "react";
-import { animateActionFeedback, animateArrival, chatArrivals } from "../lib/chatMotion";
+import { animateActionFeedback, animateArrival, shouldAnimateQueuedRow } from "../lib/chatMotion";
 import { type Attachment, splicePastes } from "../state/compose";
 import {
   isOwnQueued,
@@ -211,10 +211,10 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
   const prevSteering = useRef(steeringRow);
 
   useLayoutEffect(() => {
-    if (!held && !checking && chatArrivals.claim(`queued:${item.id}`)) {
+    if (shouldAnimateQueuedRow(item, held, checking)) {
       animateArrival(rowRef.current, 6);
     }
-  }, [held, checking, item.id]);
+  }, [held, checking, item]);
 
   useLayoutEffect(() => {
     if (!prevSteering.current && steeringRow) {

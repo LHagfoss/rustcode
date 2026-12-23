@@ -247,7 +247,12 @@ export async function submit(text: string, extras: ComposeExtras = emptyExtras):
         ...t.queue,
         // The text as it was written: a paste's offset is an offset in it, and the row composes the
         // two when it draws and when the turn runs (`composedText`).
-        { id: newQueuedPromptId(), text, extras: carriesExtras(extras) ? extras : undefined },
+        {
+          id: newQueuedPromptId(),
+          text,
+          extras: carriesExtras(extras) ? extras : undefined,
+          queuedAt: Date.now(),
+        },
       ],
     }));
     return true;
@@ -263,7 +268,12 @@ export async function submit(text: string, extras: ComposeExtras = emptyExtras):
       ...t,
       queue: [
         ...t.queue,
-        { id: newQueuedPromptId(), text, extras: carriesExtras(extras) ? extras : undefined },
+        {
+          id: newQueuedPromptId(),
+          text,
+          extras: carriesExtras(extras) ? extras : undefined,
+          queuedAt: Date.now(),
+        },
       ],
     }));
     void resumeQueue(id);
@@ -492,7 +502,7 @@ async function queueMessage(
   }
   updateThread(id, (t) => ({
     ...t,
-    queue: [...t.queue, { id: newQueuedPromptId(), text }],
+    queue: [...t.queue, { id: newQueuedPromptId(), text, queuedAt: Date.now() }],
   }));
   toast(QUEUE_REASON[reason]);
   return true;
@@ -513,6 +523,7 @@ async function restartWith(id: string, text: string, extras: ComposeExtras): Pro
         text,
         extras: carriesExtras(extras) ? extras : undefined,
         restart: true,
+        queuedAt: Date.now(),
       },
       ...t.queue,
     ],

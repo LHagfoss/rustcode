@@ -327,25 +327,25 @@
     0 0 0 100vmax var(--rc-sidebar-bg);
 }
 
-.rc-edge-peek-left + .rc-main-panel {
+[data-sidebar-hidden] + .rc-main-panel {
   margin-left: var(--rc-pane-inset);
 }
 
 /* Hiding or showing the sidebar: its slot, the card beside it and the header's left edge move
    together over the surface's own slide, so the chat glides instead of jumping a column. */
 .rc-sidebar-slot {
-  transition: width 220ms var(--ease-snappy);
+  transition: width 200ms var(--ease-snappy);
 }
 
 .rc-sidebar-slot + .rc-main-panel,
 .rc-header-inset {
   transition:
-    margin-left 220ms var(--ease-snappy),
-    padding-left 220ms var(--ease-snappy);
+    margin-left 200ms var(--ease-snappy),
+    padding-left 200ms var(--ease-snappy);
 }
 
 .rc-cluster-in {
-  animation: rc-cluster-in 220ms var(--ease-snappy);
+  animation: rc-cluster-in 200ms var(--ease-snappy);
 }
 
 @keyframes rc-cluster-in {
@@ -2178,7 +2178,7 @@
 }
 
 .rc-tab-in {
-  animation: rc-tab-in 220ms var(--ease-snappy);
+  animation: rc-tab-in 200ms var(--ease-snappy);
 }
 
 .rc-edge-peek {
@@ -2194,9 +2194,9 @@
   translate: var(--rc-peek-offset) 0;
   opacity: 0;
   transition:
-    translate 220ms var(--ease-snappy),
-    opacity 220ms var(--ease-snappy),
-    visibility 220ms;
+    translate 200ms var(--ease-snappy),
+    opacity 200ms var(--ease-snappy),
+    visibility 200ms;
 }
 
 .rc-edge-peek-left > .rc-edge-peek-surface {
