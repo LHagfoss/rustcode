@@ -76,8 +76,8 @@ test("declines one of two pending approvals", async ({ page }) => {
   await expect(dock).toHaveCount(0);
   await openThread(page, "Add the login form");
   await expect(approvals).toHaveCount(2);
-  await main.click({ position: { x: 5, y: 5 } });
-  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-toast]")).toHaveCount(0);
+  await main.getByRole("log", { name: "Add the login form" }).press("Escape");
   await expect(approvals).toHaveCount(1);
   await expect(dock).toContainText("LoginForm.tsx");
 });
@@ -102,6 +102,7 @@ test("settles a thread from the sidebar", async ({ page }) => {
 });
 
 test("keeps the dock button on compact Thread info when the header toggle is hidden", async ({ page }) => {
+  await expect(page.locator('.rc-dither[data-ready="true"]').first()).toBeAttached();
   await page.evaluate(() => {
     localStorage.setItem(
       "rustcode.headerButtons",
