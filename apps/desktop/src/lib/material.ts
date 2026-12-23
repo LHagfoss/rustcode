@@ -25,11 +25,26 @@ export function hasMaterial(): boolean {
 }
 
 let windowMode: "light" | "dark" | null = null;
+const sentTheme = new WeakMap<HTMLElement, { material: string; mode: "light" | "dark" | null }>();
+
+function sendWindowTheme(mode: "light" | "dark" | null) {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  const active = root.dataset.material;
+  if (!active) return;
+  const previous = sentTheme.get(root);
+  if (previous?.material === active && previous.mode === mode) return;
+  const entry = { material: active, mode };
+  sentTheme.set(root, entry);
+  void shellCall("window_theme", { mode }).catch(() => {
+    if (sentTheme.get(root) === entry) sentTheme.delete(root);
+  });
+}
 
 function setMaterial(material: Material) {
   if (material === "none") return;
   document.documentElement.dataset.material = material;
-  void shellCall("window_theme", { mode: windowMode }).catch(() => undefined);
+  sendWindowTheme(windowMode);
 }
 
 /** Sets `data-material` on <html>: before the first render on macOS, once the shell answers on Windows. */
@@ -51,5 +66,5 @@ export function applyMaterial(platform: Platform): Material {
 export function matchWindowTheme(mode: "light" | "dark" | null) {
   windowMode = mode;
   if (!hasMaterial()) return;
-  void shellCall("window_theme", { mode }).catch(() => undefined);
+  sendWindowTheme(mode);
 }

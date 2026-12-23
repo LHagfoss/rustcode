@@ -287,6 +287,12 @@ export function resolveTheme(
 }
 
 const CACHE = "rustcode.themeTokens";
+const appliedThemes = new WeakMap<HTMLElement, Theme>();
+
+/** Returns the theme last applied to `root` by `applyTheme`. */
+export function appliedTheme(root: HTMLElement = document.documentElement): Theme | undefined {
+  return appliedThemes.get(root);
+}
 
 /**
  * Paints `theme` on :root: tokens as inline variables (they win over
@@ -311,6 +317,7 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
     else root.style.removeProperty(cssName(role));
   }
   root.dataset.radius = theme.radius;
+  appliedThemes.set(root, theme);
   // Not kept in a private window: the next start paints the default first.
   if (persist) writeStorage(CACHE, JSON.stringify(theme));
 }

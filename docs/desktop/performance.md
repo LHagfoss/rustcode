@@ -322,3 +322,52 @@ Still not 120: opening the ⌘K switcher (a 57 ms frame) and Settings
 reflow when the right panel or (at narrow widths) the sidebar opens or
 closes, about 56 ms of re-measuring the visible transcript rows, is a
 visible hitch.
+
+### Windows 11 transparency investigation (issue #5598)
+
+Headless Linux Chromium runs on a software rasterizer without Windows 11 DWM,
+DirectComposition, or Mica, so Linux timings cannot be equated with native
+WebView2 compositing. On unmodified `main` (`c83d9bb6e`) in isolated headless
+Chromium (`bun run perf prod --seconds 12 --rate 100` plus a Windows-styled
+`data-platform="windows"` + `data-material="mica"` dark-mode probe):
+
+- **Steady-state baseline (`0%`, `100%`, `Reduce transparency`):** Idle typing,
+  `perf-long` scrolling, streaming typing, and Settings open/close showed no
+  systematic regression at `100%` transparency vs `0%` or `Reduce transparency`
+  in software Chromium.
+- **Isolated stall while adjusting Window transparency:** Dragging the
+  `Window transparency` slider across 100 steps (`0% → 100% → 0%`) called
+  `paintAppearance()` on every tick, which re-applied all 46 theme CSS tokens,
+  serialized `rustcode.themeTokens` to `localStorage` (`204` writes), forced a
+  synchronous `getComputedStyle` layout-tree flush via `syncThemeColor()`
+  (`122` calls), and sent redundant `window_theme` Tauri IPC calls (triggering
+  Win32 `window.set_theme` on every tick). `paintAppearance()` now skips theme
+  re-application and `syncThemeColor()` when the resolved theme and mode are
+  unchanged, and `matchWindowTheme()` deduplicates unchanged modes per active
+  material.
+- **Follow-up outside `lib/`:** While Settings is open, the mounted background
+  workspace is hidden with `visibility: hidden` (`invisible` in `App.tsx`), so
+  updating `--rc-window-transparency` on `:root` still recalculates styles for
+  ~2,896 elements (~69 ms/frame in headless Chromium). Switching that hidden
+  container to `content-visibility: hidden` reduced `UpdateLayoutTree` in the
+  probe from 1,439 ms (2,896 elements) to 284 ms (845 elements) over 20 steps;
+  it is deferred to a dedicated `App.tsx` change to avoid overlapping UI edits.
+
+#### Native Windows 11 WebView2 repro and diagnostics
+
+To isolate any remaining WebView2/DWM Mica compositing lag natively on Windows
+11:
+
+1. Launch the bundled Windows desktop app in dark mode at a fixed window size
+   with a loaded long thread (idle) and then with an active streaming reply.
+2. Open the built-in frame-rate overlay (`Ctrl+Alt+F` in dev, or Command Palette
+   › `Toggle frame rate overlay` in any build) and open WebView2 DevTools
+   (`Ctrl+Shift+I` → Performance tab, with Screenshots and Paint profiling on).
+3. Repeat the four interactions—typing in the composer, scrolling the
+   transcript, opening/closing Settings, and dragging the `Window transparency`
+   slider—under three settings: default (`0%`), `100%`, and `Reduce transparency`
+   enabled.
+4. Compare WebView2 Performance traces (`UpdateLayerTree`, `CompositeLayers`,
+   `Event Timing` / input-to-paint delay) and Windows Task Manager GPU/DWM
+   usage across the three settings. Record whether a key press shows a delayed
+   `keydown` → paint frame versus a shortcut never firing `keydown` / `runShortcut`.
