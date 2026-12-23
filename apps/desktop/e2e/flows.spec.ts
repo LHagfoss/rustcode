@@ -195,3 +195,20 @@ test("switches a thread's model", async ({ page }) => {
   await page.getByRole("option", { name: "GPT 6 Luna" }).first().click();
   await expect(model).toContainText("GPT 6 Luna");
 });
+
+test("keeps keyboard focus in the narrow side sheet until Escape", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 820 });
+  await page.evaluate(() => localStorage.setItem("rustcode.tabMovesFocus", "1"));
+  await openThread(page, "Add the login form");
+  const toggle = page.locator("main [data-panel-toggle]");
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Side panel" });
+  await expect(sheet).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(sheet.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Tab");
+  await expect(sheet.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(toggle).toBeFocused();
+});

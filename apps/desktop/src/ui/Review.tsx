@@ -755,6 +755,19 @@ export function Review({ threadId }: { threadId: string }) {
   return (
     <main className="flex min-w-0 flex-1 flex-col" aria-label="Review" data-focus-area="main">
       <ViewHeader title={`Review · ${title}`}>
+        <Tooltip label="Reload">
+          <button
+            type="button"
+            aria-label="Reload"
+            onClick={() => void load(true)}
+            className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill"
+          >
+            {loading ? <Spinner size={12} /> : <RefreshCw size={13} />}
+          </button>
+        </Tooltip>
+        <Pill onClick={() => selectThread(threadId)}>Open thread</Pill>
+      </ViewHeader>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-border border-b px-4 pb-2">
         <Segments
           label="Changes"
           value={source.kind === "turn" ? "turn" : source.kind === "commit" ? "commit" : sourceKey(source)}
@@ -830,7 +843,7 @@ export function Review({ threadId }: { threadId: string }) {
                 type="button"
                 aria-label="Previous comment"
                 onClick={() => jumpComment(-1)}
-                className="flex size-5 items-center justify-center rounded-full hover:bg-fill hover:text-fg"
+                className="flex size-7 items-center justify-center rounded-full hover:bg-fill hover:text-fg"
               >
                 <ChevronUp size={12} />
               </button>
@@ -840,7 +853,7 @@ export function Review({ threadId }: { threadId: string }) {
                 type="button"
                 aria-label="Next comment"
                 onClick={() => jumpComment(1)}
-                className="flex size-5 items-center justify-center rounded-full hover:bg-fill hover:text-fg"
+                className="flex size-7 items-center justify-center rounded-full hover:bg-fill hover:text-fg"
               >
                 <ChevronDown size={12} />
               </button>
@@ -860,18 +873,7 @@ export function Review({ threadId }: { threadId: string }) {
             />
           </span>
         </Tooltip>
-        <Tooltip label="Reload">
-          <button
-            type="button"
-            aria-label="Reload"
-            onClick={() => void load(true)}
-            className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill"
-          >
-            {loading ? <Spinner size={12} /> : <RefreshCw size={13} />}
-          </button>
-        </Tooltip>
-        <Pill onClick={() => selectThread(threadId)}>Open thread</Pill>
-      </ViewHeader>
+      </div>
       <div className="flex min-h-0 flex-1">
         <nav
           aria-label="Files"
