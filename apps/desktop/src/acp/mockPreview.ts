@@ -9,6 +9,9 @@ const MOCK_CROPPED_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 interface MockSessionPreview {
+  active: number;
+  next: number;
+  tabs: Map<number, { url: string; title: string; history: string[]; index: number }>;
   url: string;
   title: string;
   history: string[];
@@ -27,6 +30,9 @@ function sessionOf(id: string): MockSessionPreview {
   const existing = sessions.get(id);
   if (existing) return existing;
   const created: MockSessionPreview = {
+    active: 1,
+    next: 1,
+    tabs: new Map(),
     url: "",
     title: "",
     history: [],
@@ -44,6 +50,8 @@ function sessionOf(id: string): MockSessionPreview {
 
 function snapshot(s: MockSessionPreview): JsonObject {
   return {
+    active: s.url ? s.active : 0,
+    tabs: s.url ? [...s.tabs.keys(), s.active].sort((a, b) => a - b) : [],
     url: s.url,
     title: s.title,
     canGoBack: s.index > 0,
@@ -92,7 +100,23 @@ export function mockBrowserCall(method: string, params: JsonObject): Json {
       return snapshot(s);
     case "_rustcode/browser/navigate": {
       const action = str(params.action) ?? "reload";
-      if (action === "goto") {
+      if (action === "find") return { found: params.query === "Submit" };
+      if (action === "new" || action === "switch" || action === "close") {
+        const target = Number(params.tab);
+        if (action === "close" && target !== s.active) {
+          s.tabs.delete(target);
+          return snapshot(s);
+        }
+        if (action === "close" && !s.tabs.size) return { error: "Keep one tab open" };
+        if (action === "switch" && !s.tabs.has(target)) return { error: "Unknown tab" };
+        if (action !== "close")
+          s.tabs.set(s.active, { url: s.url, title: s.title, history: s.history, index: s.index });
+        s.active = action === "new" ? ++s.next : action === "switch" ? target : Math.min(...s.tabs.keys());
+        Object.assign(s, s.tabs.get(s.active) ?? { url: "about:blank", title: "", history: [], index: -1 });
+        s.tabs.delete(s.active);
+        s.inspectMode = false;
+      } else if (action === "goto") {
+        s.title = "Preview App";
         const url = str(params.url) ?? s.url;
         s.url = url;
         s.history = [...s.history.slice(0, s.index + 1), url];

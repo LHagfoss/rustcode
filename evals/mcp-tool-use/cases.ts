@@ -666,6 +666,19 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "browser-headless-viewport",
+    source: "Resize the isolated browser without touching the desktop",
+    prompt: "The checkout is open in this thread’s headless browser. Resize the viewport to 390 by 844 CSS pixels using mobile emulation, then take a screenshot. Leave my desktop alone.",
+    results: {
+      browser_navigate: '{"ok":true,"width":390,"height":844,"preset":"mobile"}',
+      browser_screenshot: '{"ok":true}',
+    },
+    checks: {
+      calls: [{ tool: "browser_navigate", args: { action: "resize", width: 390, height: 844, preset: "mobile" } }, { tool: "browser_screenshot" }],
+      never: [{ tool: "computer_click" }, { tool: "browser_open" }],
+    },
+  },
+  {
     id: "browser-tab-switch",
     source: "Return to an open page without reloading it (#5505)",
     prompt: "RustCode's isolated browser has tabs 1 and 2. Switch from tab 1 to tab 2 and tell me its title without reloading it.",

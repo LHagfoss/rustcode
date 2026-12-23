@@ -105,6 +105,7 @@ impl ViewportPreset {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ScreencastFrame {
+    pub revision: u64,
     pub data: String,
     pub width: u32,
     pub height: u32,
@@ -116,6 +117,9 @@ pub struct ScreencastFrame {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PanelState {
+    pub revision: u64,
+    pub active: u64,
+    pub tabs: Vec<u64>,
     pub url: String,
     pub title: String,
     pub can_go_back: bool,
@@ -525,6 +529,9 @@ async fn read_navigation_state(
         .unwrap_or("")
         .to_owned();
     Ok(PanelState {
+        revision: cdp.revision,
+        active: cdp.tabs.active(),
+        tabs: cdp.tabs.ids(),
         url,
         title,
         can_go_back: index > 0,
@@ -566,6 +573,11 @@ pub(super) async fn apply_viewport(cdp: &mut Cdp, spec: ViewportSpec) -> Result<
         }),
     )
     .await?;
+    if cdp.viewport != spec {
+        cdp.refs.clear();
+    }
+    cdp.revision += 1;
+    cdp.last_frame_sent = None;
     cdp.viewport = spec;
     if cdp.screencast_active {
         start_screencast(cdp).await?;
@@ -646,6 +658,42 @@ pub(super) async fn handle_cdp_action(
         "panel_navigate" => {
             let action = args["action"].as_str().unwrap_or("reload");
             match action {
+                "switch" | "new" | "close" => {
+                    let result = cdp.tab_action(args).await?;
+                    if result["ok"] != true {
+                        return Err(result["reason"]
+                            .as_str()
+                            .unwrap_or("Tab action failed")
+                            .to_owned());
+                    }
+                    let frame = cdp
+                        .latest_frame
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .clone();
+                    let state = read_navigation_state(cdp, frame).await?;
+                    return serde_json::to_value(state).map_err(|e| e.to_string());
+                }
+                "clearCache" | "clearCookies" => {
+                    let method = if action == "clearCache" {
+                        "Network.clearBrowserCache"
+                    } else {
+                        "Network.clearBrowserCookies"
+                    };
+                    cdp.command(method, json!({})).await?;
+                }
+                "find" => return cdp.find_text(args).await,
+                "appearance" => {
+                    let features = match args["appearance"].as_str() {
+                        Some("system") => json!([]),
+                        Some(value @ ("light" | "dark")) => {
+                            json!([{"name":"prefers-color-scheme","value":value}])
+                        }
+                        _ => return Err("Invalid appearance".into()),
+                    };
+                    cdp.command("Emulation.setEmulatedMedia", json!({"features":features}))
+                        .await?;
+                }
                 "goto" => {
                     let url = args["url"].as_str().ok_or("Missing URL")?;
                     let settings = Settings::load();
@@ -665,9 +713,11 @@ pub(super) async fn handle_cdp_action(
                         let _ = cdp.wait_for_load().await;
                     }
                 }
-                "reload" => {
+                "reload" | "hardReload" => {
                     cdp.loaded = false;
-                    cdp.command("Page.reload", json!({})).await?;
+                    cdp.refs.clear();
+                    cdp.command("Page.reload", json!({"ignoreCache":action=="hardReload"}))
+                        .await?;
                     let _ = cdp.wait_for_load().await;
                 }
                 "back" | "forward" => {
@@ -718,6 +768,9 @@ pub(super) async fn handle_cdp_action(
                         "x": event["x"].as_f64().unwrap_or(0.0),
                         "y": event["y"].as_f64().unwrap_or(0.0),
                     });
+                    if let Some(buttons) = event["buttons"].as_u64() {
+                        params["buttons"] = json!(buttons);
+                    }
                     if let Some(button) = event.get("button").and_then(Value::as_str) {
                         params["button"] = json!(button);
                     }
