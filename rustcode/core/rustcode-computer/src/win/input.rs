@@ -128,12 +128,7 @@ pub fn click(target: Target, point: POINT, right: bool, count: u8) -> Result<(),
     match target {
         Target::Background(top) => {
             let window = child_at(top, point);
-            let mut local = point;
-            // SAFETY: `local` is a live POINT.
-            unsafe {
-                let _ = ScreenToClient(window, &mut local);
-            }
-            let at = pack(local.x, local.y);
+            let at = client_lparam(window, point)?;
             let (down, up, double, held) = if right {
                 (WM_RBUTTONDOWN, WM_RBUTTONUP, WM_RBUTTONDBLCLK, HELD_RIGHT)
             } else {
@@ -350,22 +345,121 @@ fn send(events: &[INPUT]) -> Result<(), String> {
     }
 }
 
+fn drag_move_wparam(pressed: bool) -> usize {
+    if pressed { HELD_LEFT } else { 0 }
+}
+
+fn client_lparam(window: HWND, point: POINT) -> Result<isize, String> {
+    let mut local = point;
+    // SAFETY: `local` is a live POINT.
+    let converted = unsafe { ScreenToClient(window, &mut local).as_bool() };
+    if !converted {
+        return Err("That window is gone; list windows again".into());
+    }
+    Ok(pack(local.x, local.y))
+}
+
+fn hwnd_from_raw(raw: isize) -> HWND {
+    HWND(raw as *mut std::ffi::c_void)
+}
+
+/// A background drag routed via posted mouse messages to one window without
+/// moving the user's physical pointer or taking keyboard focus.
+pub struct BackgroundDragMouse {
+    top: isize,
+    window: isize,
+    button: drag::HeldButton,
+    last: POINT,
+}
+
+impl BackgroundDragMouse {
+    pub fn new(top: HWND, start: POINT) -> Self {
+        super::cursor::set_acting(true);
+        Self {
+            top: top.0 as isize,
+            window: child_at(top, start).0 as isize,
+            button: drag::HeldButton::default(),
+            last: start,
+        }
+    }
+
+    fn screen_point(at: drag::Point) -> POINT {
+        POINT {
+            x: at.0.round() as i32,
+            y: at.1.round() as i32,
+        }
+    }
+}
+
+impl Drop for BackgroundDragMouse {
+    fn drop(&mut self) {
+        let window = hwnd_from_raw(self.window);
+        let last = self.last;
+        self.button.release_on_drop(|| {
+            if let Ok(at) = client_lparam(window, last) {
+                let _ = post(window, WM_LBUTTONUP, 0, at);
+            }
+        });
+        super::cursor::set_acting(false);
+    }
+}
+
+impl drag::Mouse for BackgroundDragMouse {
+    fn move_to(&mut self, at: drag::Point, pressed: bool) -> Result<(), String> {
+        let point = Self::screen_point(at);
+        self.last = point;
+        let window = hwnd_from_raw(self.window);
+        let lparam = client_lparam(window, point)?;
+        post(window, WM_MOUSEMOVE, drag_move_wparam(pressed), lparam)?;
+        super::cursor::track_drag(point);
+        Ok(())
+    }
+
+    fn button(&mut self, at: drag::Point, down: bool) -> Result<(), String> {
+        let point = Self::screen_point(at);
+        self.last = point;
+        let window = hwnd_from_raw(self.window);
+        let lparam = client_lparam(window, point)?;
+        self.button.set(down, || {
+            if down {
+                post(window, WM_LBUTTONDOWN, HELD_LEFT, lparam)
+            } else {
+                post(window, WM_LBUTTONUP, 0, lparam)
+            }
+        })?;
+        super::cursor::track_drag(point);
+        Ok(())
+    }
+
+    fn modifiers(&mut self, _down: bool) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn escape(&mut self) -> Result<(), String> {
+        let combo = keys::parse("escape", |_| None)?;
+        key(Target::Background(hwnd_from_raw(self.top)), &combo)
+    }
+}
+
 /// The real pointer during a drag.
 pub struct DragMouse {
     cancel: Combo,
     held: bool,
+    button: drag::HeldButton,
     before: Option<POINT>,
 }
 
 impl DragMouse {
     /// `cancel` is the drag's modifiers with the key that cancels it.
     pub fn new(cancel: Combo) -> Self {
+        super::cursor::set_acting(true);
         let mut before = POINT::default();
         // SAFETY: `before` is a live POINT.
         let known = unsafe { GetCursorPos(&mut before) }.is_ok();
         Self {
             cancel,
             held: false,
+            button: drag::HeldButton::default(),
             before: known.then_some(before),
         }
     }
@@ -373,9 +467,23 @@ impl DragMouse {
 
 impl Drop for DragMouse {
     fn drop(&mut self) {
+        self.button.release_on_drop(|| {
+            let _ = send(&[mouse(MOUSEEVENTF_LEFTUP, 0)]);
+        });
+        if self.held {
+            let events: Vec<INPUT> = self
+                .cancel
+                .modifiers
+                .iter()
+                .map(|&key| keyboard(key, scan(key), KEYEVENTF_KEYUP))
+                .collect();
+            let _ = send(&events);
+            self.held = false;
+        }
         if let Some(point) = self.before {
             let _ = move_pointer(point);
         }
+        super::cursor::set_acting(false);
     }
 }
 
@@ -395,14 +503,13 @@ impl drag::Mouse for DragMouse {
         } else {
             MOUSEEVENTF_LEFTUP
         };
-        send(&[mouse(event, 0)])
+        self.button.set(down, || send(&[mouse(event, 0)]))
     }
 
     fn modifiers(&mut self, down: bool) -> Result<(), String> {
         if self.held == down {
             return Ok(());
         }
-        self.held = down;
         let flags = if down {
             KEYBD_EVENT_FLAGS(0)
         } else {
@@ -414,7 +521,9 @@ impl drag::Mouse for DragMouse {
             .iter()
             .map(|&key| keyboard(key, scan(key), flags))
             .collect();
-        send(&events)
+        send(&events)?;
+        self.held = down;
+        Ok(())
     }
 
     fn escape(&mut self) -> Result<(), String> {
@@ -434,7 +543,10 @@ mod tests {
     fn coordinates_and_wheel_deltas_pack_as_windows_reads_them() {
         assert_eq!(pack(10, 20), 0x0014_000A);
         assert_eq!(pack(-1, 0), 0x0000_FFFF);
+        assert_eq!(pack(-20, -10), (0xFFF6_FFECu32) as i32 as isize);
         assert_eq!(wheel(-120), 0xFF88_0000);
         assert_eq!(wheel(120), 0x0078_0000);
+        assert_eq!(drag_move_wparam(false), 0);
+        assert_eq!(drag_move_wparam(true), HELD_LEFT);
     }
 }

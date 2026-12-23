@@ -34,6 +34,14 @@ const SHADOW_DROP_POINTS: f64 = 1.0;
 const SHADOW_ALPHA: f64 = 0.28;
 const SAMPLES: usize = 4;
 
+/// A drawn cursor as raw RGBA pixels, its size in pixels, and where its tip is.
+pub struct CursorBitmap {
+    pub rgba: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+    pub tip: (f64, f64),
+}
+
 /// A drawn cursor: PNG bytes, its size in pixels, and where its tip is.
 pub struct CursorImage {
     pub png: Vec<u8>,
@@ -42,8 +50,8 @@ pub struct CursorImage {
     pub tip: (f64, f64),
 }
 
-/// Draw the cursor `points` tall at `scale` pixels per point.
-pub fn draw(points: f64, scale: f64) -> CursorImage {
+/// Draw the cursor `points` tall at `scale` pixels per point as RGBA pixels.
+pub fn draw_bitmap(points: f64, scale: f64) -> CursorBitmap {
     let unit = points * scale / OUTLINE_HEIGHT;
     let rim = RIM_POINTS * scale;
     let blur = SHADOW_BLUR_POINTS * scale;
@@ -84,15 +92,41 @@ pub fn draw(points: f64, scale: f64) -> CursorImage {
             }
         }
     }
+    CursorBitmap {
+        rgba: pixels,
+        width,
+        height,
+        tip: (-min_x * unit + margin, -min_y * unit + margin),
+    }
+}
+
+/// Convert straight RGBA pixels into premultiplied BGRA pixels for layered
+/// Windows surfaces (`UpdateLayeredWindow` with `AC_SRC_ALPHA`).
+pub fn premultiplied_bgra(rgba: &[u8]) -> Vec<u8> {
+    let mut bgra = Vec::with_capacity(rgba.len());
+    for pixel in rgba.chunks_exact(4) {
+        let a = u16::from(pixel[3]);
+        let premul = |channel: u8| ((u16::from(channel) * a + 127) / 255) as u8;
+        bgra.push(premul(pixel[2]));
+        bgra.push(premul(pixel[1]));
+        bgra.push(premul(pixel[0]));
+        bgra.push(pixel[3]);
+    }
+    bgra
+}
+
+/// Draw the cursor `points` tall at `scale` pixels per point.
+pub fn draw(points: f64, scale: f64) -> CursorImage {
+    let bitmap = draw_bitmap(points, scale);
     let mut png = Vec::new();
-    if let Some(image) = image::RgbaImage::from_raw(width, height, pixels) {
+    if let Some(image) = image::RgbaImage::from_raw(bitmap.width, bitmap.height, bitmap.rgba) {
         let _ = image.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png);
     }
     CursorImage {
         png,
-        width,
-        height,
-        tip: (-min_x * unit + margin, -min_y * unit + margin),
+        width: bitmap.width,
+        height: bitmap.height,
+        tip: bitmap.tip,
     }
 }
 
@@ -276,5 +310,14 @@ mod tests {
         let (_, min_y, _, max_y) = bounds(&outline);
         assert!(min_y > -3.0 && min_y <= 0.0);
         assert!(max_y > OUTLINE_HEIGHT - 1.0 && max_y < OUTLINE_HEIGHT + 4.0);
+    }
+
+    #[test]
+    fn premultiplied_bgra_swaps_channels_and_premultiplies_alpha() {
+        let rgba = [232, 116, 59, 255, 200, 100, 50, 128, 255, 255, 255, 0];
+        assert_eq!(
+            premultiplied_bgra(&rgba),
+            vec![59, 116, 232, 255, 25, 50, 100, 128, 0, 0, 0, 0]
+        );
     }
 }

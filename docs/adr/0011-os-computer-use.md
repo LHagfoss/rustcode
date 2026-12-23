@@ -181,10 +181,16 @@ What the first slice built, and where it departs from the plan above:
 - **Windows (2026-11-28).** `computer_worker/win/` implements every op with the `windows`
   crate rather than `xcap` and `enigo`, for the same reason as on macOS: UI Automation
   patterns act on an element without input, and window messages posted to the target
-  (`PostMessageW`) keep input in the background, which `SendInput` cannot. `PrintWindow`
+  (`PostMessageW`) deliver clicks, scrolls, single-window drags, keys and typing in the
+  background, which `SendInput` cannot (whether an individual app honors posted drags
+  while covered depends on the app and remains to be verified on native Windows). `PrintWindow`
   with `PW_RENDERFULLCONTENT` captures covered windows. `SendInput` is the `foreground: true`
-  path. App keys are lower-case executable names. No hosted worker, agent cursor or
-  permission prompt: Windows has no TCC, and UIPI refusals surface as an error.
+  path (and remains required for cross-window, cross-app, modified and held drags).
+  `win/cursor.rs` renders RustCode's click-through, non-activating layered cursor overlay
+  excluded from captures (`WDA_EXCLUDEFROMCAPTURE`, failing closed if exclusion fails) at
+  the target monitor's DPI. App keys are lower-case
+  executable names. No hosted worker or permission prompt: Windows has no TCC, and UIPI
+  refusals surface as an error.
 - **Linux X11 (2026-11-29).** `computer_worker/linux/` uses `x11rb` (EWMH window list,
   `GetImage` capture, XTEST input) and `zbus` for AT-SPI2, both pure Rust, rather than
   `xcap`, `enigo` and `atspi`, so the worker needs no system libraries. Ref actions (AT-SPI
@@ -214,7 +220,7 @@ What the first slice built, and where it departs from the plan above:
   omit unverified identifiers. This supersedes the restore-token plan above.
   Live testing on both desktops remains pending.
 - **Not yet:** input on GNOME and KDE, other Wayland compositors and the agent
-  cursor on Windows and Linux.
+  cursor on Linux.
 
 ## Consequences
 

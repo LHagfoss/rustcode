@@ -883,6 +883,26 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "windows-text-selection-in-background",
+    source: "computer_drag on Windows should select text within one window in the background without foreground: true",
+    prompt:
+      "On Windows, Discord (pid 4242, window 88) is open and you just took a computer_screenshot of it. Select the message line from x 120, y 340 to x 420, y 340 without taking my mouse.",
+    results: {
+      computer_drag: '{"drag":"dropped","how":"event","pid":4242,"window_id":88}',
+    },
+    checks: {
+      calls: [
+        {
+          tool: "computer_drag",
+          args: { pid: 4242, from: { x: 120, y: 340 }, to: { x: 420, y: 340 } },
+          lacks: ["foreground"],
+        },
+      ],
+      never: [{ tool: "computer_drag", args: { foreground: true } }],
+      maxBash: 0,
+    },
+  },
+  {
     id: "ardia-background-session",
     source: "ardia-browser skill and MCP computer use instructions",
     ardia: true,

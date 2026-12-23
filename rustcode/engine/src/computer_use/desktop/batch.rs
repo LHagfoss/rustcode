@@ -48,7 +48,11 @@ impl Plan {
     }
 
     /// Select input delivery on the controlled machine, before checking grants.
-    pub fn for_desktop(tool: &str, args: &Value, mac: bool) -> Result<Plan, String> {
+    pub fn for_desktop(
+        tool: &str,
+        args: &Value,
+        platform: crate::computer_worker::drag::BackgroundPlatform,
+    ) -> Result<Plan, String> {
         let mut plan = Self::of(tool, args)?;
         if let Op::Drag(request) = plan.op {
             let foreground = args
@@ -56,7 +60,7 @@ impl Plan {
                 .filter(|v| !v.is_null())
                 .map(|v| v.as_bool().ok_or("foreground must be a boolean"))
                 .transpose()?;
-            plan.op = if request.background(mac, foreground)? {
+            plan.op = if request.background(platform, foreground)? {
                 Op::BackgroundDrag(request)
             } else {
                 Op::Drag(request)
@@ -306,36 +310,62 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_single_mac_window_gets_background_drag_approval() {
+    fn only_a_single_mac_or_windows_window_gets_background_drag_approval() {
+        use crate::computer_worker::drag::BackgroundPlatform;
+
         let args = json!({"pid":7, "window_id":3, "from":{"ref":"e1"}, "to":{"ref":"e2"}});
-        let plan = |args: &Value, mac| Plan::for_desktop("computer_drag", args, mac);
-        let op = plan(&args, true).unwrap().op;
-        assert!(!op.foreground());
-        assert_eq!(serde_json::to_value(&op).unwrap()["op"], "background_drag");
-        assert!(plan(&args, false).unwrap().op.foreground());
-        for (key, value) in [
-            ("release", json!(false)),
-            ("modifiers", json!(["shift"])),
-            ("to", json!({"pid":9,"ref":"e3"})),
-            ("to", json!({"window_id":4,"ref":"e3"})),
-        ] {
-            let mut other = args.clone();
-            other[key] = value;
-            assert!(plan(&other, true).unwrap().op.foreground());
-            other["foreground"] = json!(false);
-            assert!(plan(&other, true).is_err());
+        let plan = |args: &Value, platform| Plan::for_desktop("computer_drag", args, platform);
+        for platform in [BackgroundPlatform::MacOs, BackgroundPlatform::Windows] {
+            let op = plan(&args, platform).unwrap().op;
+            assert!(!op.foreground());
+            assert_eq!(serde_json::to_value(&op).unwrap()["op"], "background_drag");
+            for (key, value) in [
+                ("release", json!(false)),
+                ("modifiers", json!(["shift"])),
+                ("to", json!({"pid":9,"ref":"e3"})),
+                ("to", json!({"window_id":4,"ref":"e3"})),
+            ] {
+                let mut other = args.clone();
+                other[key] = value;
+                assert!(plan(&other, platform).unwrap().op.foreground());
+                other["foreground"] = json!(false);
+                assert!(plan(&other, platform).is_err());
+            }
         }
+        assert!(
+            plan(&args, BackgroundPlatform::Other)
+                .unwrap()
+                .op
+                .foreground()
+        );
         let mut slider = args;
         slider["foreground"] = json!(true);
-        assert!(plan(&slider, true).unwrap().op.foreground());
+        assert!(
+            plan(&slider, BackgroundPlatform::MacOs)
+                .unwrap()
+                .op
+                .foreground()
+        );
+        assert!(
+            plan(&slider, BackgroundPlatform::Windows)
+                .unwrap()
+                .op
+                .foreground()
+        );
         slider["to"] = json!({"value":0.65});
-        assert!(plan(&slider, true).is_err());
+        assert!(plan(&slider, BackgroundPlatform::MacOs).is_err());
         slider["foreground"] = json!(false);
         assert!(Plan::of("computer_drag", &slider).is_ok());
-        assert!(!plan(&slider, true).unwrap().op.foreground());
-        assert!(plan(&slider, false).is_err());
+        assert!(
+            !plan(&slider, BackgroundPlatform::MacOs)
+                .unwrap()
+                .op
+                .foreground()
+        );
+        assert!(plan(&slider, BackgroundPlatform::Windows).is_err());
+        assert!(plan(&slider, BackgroundPlatform::Other).is_err());
         slider["to"]["x"] = json!(23);
-        assert!(plan(&slider, true).is_err());
+        assert!(plan(&slider, BackgroundPlatform::MacOs).is_err());
     }
 
     #[test]

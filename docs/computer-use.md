@@ -324,17 +324,31 @@ was allowed.
   Automation. A click on a ref uses the element's Invoke, Toggle,
   SelectionItem or ExpandCollapse pattern; typing into a ref appends to its
   Value pattern; scrolling a ref uses its Scroll pattern. Otherwise clicks,
-  scrolls, keys and typing are posted to the window's child under the point
-  (or its focused control) as window messages, so the user's pointer and
-  focus stay theirs. Key combos with modifiers are best effort this way:
-  apps that read the live keyboard state ignore them. `foreground: true`
-  brings the window to the front and sends the input through `SendInput`.
-  `cmd` in a combo means Ctrl; `win` is the Windows key.
+  scrolls, single-window drags (with `release: true` and no modifiers), keys
+  and typing are posted to the window's child under the point (or its focused
+  control) as window messages (`how: "event"`), so RustCode does not move the
+  user's physical pointer or change foreground focus. Message delivery is
+  separate from app support: whether a given app (including covered Electron
+  or Chromium windows) honors posted drag messages or key combos with
+  modifiers depends on the app and remains to be verified on native Windows;
+  check the `after` screenshot before assuming a gesture took effect.
+  Cross-window or cross-app drags (`to.pid`), drags with `modifiers`, held
+  drags (`release: false`), and apps that ignore posted window messages
+  require `foreground: true` (and separate foreground approval), which brings
+  the window to the front and sends the input through `SendInput`
+  (`how: "foreground"`); `foreground: false` refuses ineligible gestures
+  without moving the pointer. `cmd` in a combo means Ctrl; `win` is the
+  Windows key.
 - **Screenshots** use `PrintWindow`, which draws a covered window too;
   minimized windows are not listed. Pixels are physical (the worker is
   per-monitor DPI aware), longest side 1600 px.
-- **No agent cursor yet**, and the app does not host the worker: the engine
-  starts `rc computer-worker` itself on the first desktop call (log:
+- **Agent cursor.** Pointer actions (clicks, scrolls and drags) show
+  RustCode's own click-through, non-activating layered cursor overlay at the
+  target monitor's DPI, excluded from captures (`WDA_EXCLUDEFROMCAPTURE`; if
+  capture exclusion fails, the overlay fails closed and stays hidden without
+  blocking input), without moving the user's physical pointer or taking focus.
+  The app does not host the worker: the engine starts `rc computer-worker`
+  itself on the first desktop call (log:
   `<config>/computer-use/desktop-worker.log`) and stops it after two idle
   minutes.
 
@@ -506,9 +520,12 @@ machine asks for are not kept on the computer that took them.
    instead of a screenshot after every guess. It is approved like a
    snapshot.
 7. `computer_drag` takes `from` and `to`, each a ref or screenshot coordinates.
-   On macOS, ordinary drags within one window run in the background. RustCode
-   moves its own cursor and sends the gesture to that window even if covered.
-   For an `AXSlider` with a range in the snapshot, use
+   On macOS and Windows, ordinary drags within one window are delivered in the
+   background (`how: "event"`). RustCode moves its own cursor and posts the
+   gesture to that window without moving the real pointer (app support for
+   posted background drags varies by app, especially for covered Windows
+   Electron/Chromium windows; check the `after` screenshot before retrying).
+   On macOS, for an `AXSlider` with a range in the snapshot, use
    `{"pid":700,"from":{"ref":"e4"},"to":{"value":65}}` to set an exact value
    without dragging. Check `value` for the readback (null if unavailable).
    Use `duration_ms` (50–5000) and `steps` (2–200) to adjust the move. Background
@@ -516,8 +533,8 @@ machine asks for are not kept on the computer that took them.
    adds time at the target. Gesture setup and the `after` capture take extra time.
 
    Set `foreground: false` to refuse real pointer input. Cross-window drops,
-   `to.pid` for another app, `modifiers`, held drags and drags on Windows or
-   Linux require foreground approval and visible endpoints. If two refs resolve
+   `to.pid` for another app, `modifiers`, held drags and drags on Linux
+   require foreground approval and visible endpoints. If two refs resolve
    to different windows, request `foreground: true` explicitly. Update both
    machines before relying on background drags over a paired connection.
    Check the result before retrying an ignored background gesture.

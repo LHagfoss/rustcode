@@ -173,7 +173,7 @@ fn dispatch(op: Op) -> Result<Value, String> {
 }
 
 fn background_drag(request: &drag::DragRequest) -> Result<Value, String> {
-    request.background(true, Some(false))?;
+    request.background(drag::BackgroundPlatform::MacOs, Some(false))?;
     let pid = request.pid;
     let target = input::Target::Background(pid);
     let _session = background::Session::begin(target, pid);

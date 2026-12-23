@@ -5,6 +5,7 @@
 //! that runs as administrator.
 
 mod capture;
+mod cursor;
 mod input;
 mod keys;
 mod listing;
@@ -159,19 +160,71 @@ pub fn handle(op: Op) -> Result<Value, String> {
         } => {
             if let Some(element) = &element
                 && !foreground
-                && with_ref(pid, element, |found| found.scroll(dx, dy))?
+                && with_ref(pid, element, |found| {
+                    if let Some(rect) = found.rect() {
+                        cursor::glide(center(rect));
+                        found.check()?;
+                    }
+                    found.scroll(dx, dy)
+                })?
             {
                 return Ok(json!({"scrolled": {"dx": dx, "dy": dy}, "how": "accessibility"}));
             }
             let (point, window) = target_point(pid, element.as_deref(), window_id, x, y)?;
+            cursor::glide(point);
+            ensure_live(window, pid)?;
             input::scroll(target(window, foreground)?, point, dx, dy)?;
             Ok(json!({"scrolled": {"dx": dx, "dy": dy}, "how": how(foreground)}))
         }
         Op::Drag(request) => drag_between(&request),
-        Op::BackgroundDrag(_) => Err("Background drags require macOS".into()),
+        Op::BackgroundDrag(request) => background_drag(&request),
         Op::DragEnd { drop } => drag::end(drop),
         Op::Open(request) => super::open::run(&request),
     }
+}
+
+fn background_drag(request: &drag::DragRequest) -> Result<Value, String> {
+    request.background(drag::BackgroundPlatform::Windows, Some(false))?;
+    let locate = |place: &drag::Place, window| {
+        target_point(
+            request.pid,
+            place.element.as_deref(),
+            window,
+            place.x,
+            place.y,
+        )
+    };
+    let (from, from_window) = locate(&request.from, request.from_window())?;
+    let (to, to_window) = locate(&request.to, request.to_window())?;
+    if from_window != to_window {
+        return Err("Dragging across windows requires foreground: true".into());
+    }
+    let check_bounds = || -> Result<(), String> {
+        ensure_live(from_window, request.pid)?;
+        let bounds = listing::frame(from_window)
+            .or_else(|| listing::outer(from_window))
+            .ok_or("That window is gone; list windows again")?;
+        if !holds(bounds, from) || !holds(bounds, to) {
+            return Err(
+                "Both points must be inside the same app window. Take a fresh screenshot".into(),
+            );
+        }
+        Ok(())
+    };
+    check_bounds()?;
+    let screen = |point: POINT| (f64::from(point.x), f64::from(point.y));
+    let plan = request.plan_for(
+        screen(from),
+        screen(to),
+        Some(listing::window_id(from_window)),
+        true,
+    );
+    cursor::start_drag(from);
+    check_bounds()?;
+    drag::run(
+        Box::new(input::BackgroundDragMouse::new(from_window, from)),
+        plan,
+    )
 }
 
 fn drag_between(request: &drag::DragRequest) -> Result<Value, String> {
@@ -194,6 +247,9 @@ fn drag_between(request: &drag::DragRequest) -> Result<Value, String> {
         }
     }
     let screen = |point: POINT| (f64::from(point.x), f64::from(point.y));
+    cursor::glide(from);
+    ensure_live(from_window, request.pid)?;
+    ensure_live(to_window, target_pid)?;
     drag::run(
         Box::new(input::DragMouse::new(combo)),
         request.plan(
@@ -397,6 +453,14 @@ fn live(window: HWND, pid: i32) -> bool {
     owner as i32 == pid
 }
 
+fn ensure_live(window: HWND, pid: i32) -> Result<(), String> {
+    if live(window, pid) {
+        Ok(())
+    } else {
+        Err("That window is gone; list windows again".into())
+    }
+}
+
 fn click(
     pid: i32,
     element: Option<String>,
@@ -406,15 +470,29 @@ fn click(
     count: u8,
     foreground: bool,
 ) -> Result<Value, String> {
+    let mut cursor_pressed = false;
     if let Some(element) = &element
         && !foreground
         && !right
         && count == 1
-        && with_ref(pid, element, uia::Element::press)?
+        && with_ref(pid, element, |found| {
+            if let Some(rect) = found.rect() {
+                cursor::glide(center(rect));
+                cursor::press();
+                cursor_pressed = true;
+                found.check()?;
+            }
+            found.press()
+        })?
     {
         return Ok(json!({"clicked": element, "how": "accessibility"}));
     }
     let (point, window) = target_point(pid, element.as_deref(), window_id, x, y)?;
+    if !cursor_pressed {
+        cursor::glide(point);
+        cursor::press();
+    }
+    ensure_live(window, pid)?;
     input::click(target(window, foreground)?, point, right, count)?;
     Ok(json!({
         "clicked": element.unwrap_or_else(|| format!("{},{}", point.x, point.y)),

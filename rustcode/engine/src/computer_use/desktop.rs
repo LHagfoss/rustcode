@@ -291,7 +291,7 @@ pub fn all_tools() -> Vec<Value> {
             "computer_drag",
             json!({"pid": pid, "window_id": window, "from": drag_from, "to": drag_to, "foreground": foreground, "release": property("boolean", "false to leave the drag hovering over the target, so `after` shows its drop state; then call computer_drag_end. Default true: drop"), "hold_ms": property("integer", "Hover over the target this long before dropping, such as for a folder that springs open (max 10000)"), "duration_ms": property("integer", "Move time in ms (50–5000). Default 160 in the background, 400 in the foreground"), "steps": property("integer", "Moves (2–200). Default 12 in the background, 24 in the foreground"), "modifiers": {"type": "array", "items": {"type": "string", "enum": ["cmd", "option", "shift", "ctrl"]}, "description": "Keys held during the drag and the drop, such as option to copy"}, "after": after, "purpose": purpose, "machine": machine}),
             json!(["pid", "from", "to"]),
-            "On macOS, drag within one window in the background by default. For an AXSlider use from.ref and to.value. Check the returned value or after screenshot before retrying. Other systems, cross-window or cross-app drops (to.pid), modifiers and held drags need the real pointer, visible endpoints and foreground approval. Set foreground: false to refuse those. To inspect a hover, use release: false then computer_drag_end.",
+            "On macOS and Windows, drag within one window in the background by default. On macOS, for an AXSlider use from.ref and to.value. Check the returned value or after screenshot before retrying. Linux, cross-window or cross-app drops (to.pid), modifiers and held drags need the real pointer, visible endpoints and foreground approval. Set foreground: false to refuse those. To inspect a hover, use release: false then computer_drag_end.",
         ),
         (
             "computer_drag_end",
@@ -958,7 +958,11 @@ pub async fn bridge(call: BridgeCall, cancel: &CancellationToken) -> Result<Valu
     if let Some(reason) = computer_worker::unsupported_reason() {
         return Err(reason.into());
     }
-    let plan = batch::Plan::for_desktop(&call.tool, &call.args, cfg!(target_os = "macos"))?;
+    let plan = batch::Plan::for_desktop(
+        &call.tool,
+        &call.args,
+        computer_worker::drag::BackgroundPlatform::current(),
+    )?;
     let op = plan.op.clone();
     let Some(subject) = drag::subject(&op, &call.session_id, &settings, cancel).await? else {
         let listed = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await?;
@@ -1082,7 +1086,11 @@ async fn run(
     if let Some(reason) = computer_worker::unsupported_reason() {
         return Err(reason.into());
     }
-    let plan = batch::Plan::for_desktop(&request.tool, &request.args, cfg!(target_os = "macos"))?;
+    let plan = batch::Plan::for_desktop(
+        &request.tool,
+        &request.args,
+        computer_worker::drag::BackgroundPlatform::current(),
+    )?;
     let op = plan.op.clone();
     let Some(subject) = drag::subject(&op, &request.session_id, &settings, cancel).await? else {
         let mut listed = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await?;
