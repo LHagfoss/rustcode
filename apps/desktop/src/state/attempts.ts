@@ -41,7 +41,7 @@ export function splitAtTurn(
   for (let i = end - 1; i >= 0; i--) {
     const item = items[i]!;
     if (item.kind === "turnEnd") break;
-    if (item.kind === "user") start = i;
+    if (item.kind === "user" && !item.steered) start = i;
   }
   // A turn with no message of its own (one the engine resumed) starts the transcript as far as
   // this reader knows; abandoning from 0 would take turns that are not this one.
@@ -62,14 +62,25 @@ export interface TranscriptTurn {
   at?: number;
 }
 
+type Prompt = Extract<TranscriptItem, { kind: "user" }>;
+
+function visitTurns(
+  items: readonly TranscriptItem[],
+  visit: (end: Extract<TranscriptItem, { kind: "turnEnd" }>, start?: Prompt) => void,
+) {
+  let start: Prompt | undefined;
+  for (const item of items) {
+    if (item.kind === "user" && !item.steered) start ??= item;
+    if (item.kind !== "turnEnd") continue;
+    visit(item, start);
+    start = undefined;
+  }
+}
+
 /** The finished turns of a transcript and the message that started each, in order. */
 export function transcriptTurns(items: readonly TranscriptItem[]): TranscriptTurn[] {
   const turns: TranscriptTurn[] = [];
-  let prompt = "";
-  for (const item of items) {
-    if (item.kind === "user") prompt = item.text;
-    else if (item.kind === "turnEnd") turns.push({ id: item.id, prompt, at: item.at });
-  }
+  visitTurns(items, ({ id, at }, start) => turns.push({ id, at, prompt: start?.text ?? "" }));
   return turns;
 }
 
@@ -83,17 +94,10 @@ export function checkpointsByMessage(
   byEnd: Record<string, Checkpoint>,
 ): Record<string, Checkpoint> {
   const out: Record<string, Checkpoint> = {};
-  let startedBy: string | undefined;
-  for (const item of items) {
-    if (item.kind === "user") {
-      startedBy = item.id;
-      continue;
-    }
-    if (item.kind !== "turnEnd") continue;
-    const checkpoint = byEnd[item.id];
+  visitTurns(items, ({ id }, start) => {
+    const checkpoint = byEnd[id];
     // A turn the app resumed has no message of its own, so no row to hang its node on.
-    if (checkpoint && startedBy) out[startedBy] = checkpoint;
-    startedBy = undefined;
-  }
+    if (checkpoint && start) out[start.id] = checkpoint;
+  });
   return out;
 }

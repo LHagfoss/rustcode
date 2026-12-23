@@ -17,6 +17,8 @@
 import { type MouseEvent, memo, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Checkpoint } from "../acp/v2";
 import { clip } from "../lib/clip";
+import type { TranscriptItem } from "../state/thread";
+import { cachedTurnTitle } from "../state/transcriptModel";
 import { ChevronDown, ChevronUp } from "./icons";
 import { History } from "./iconsExtra";
 import { cx, Pill, Tooltip } from "./primitives";
@@ -28,6 +30,23 @@ export interface Turn {
   /** That message's id, which its checkpoint is paired with. */
   id: string;
   title: string;
+}
+
+export function timelineTurns(rows: { item?: TranscriptItem }[], previous: Turn[]): Turn[] {
+  let index = 0;
+  let next: Turn[] | undefined;
+  for (let row = 0; row < rows.length; row++) {
+    const item = rows[row]!.item;
+    if (item?.kind !== "user") continue;
+    const title = cachedTurnTitle(item, turnTitle);
+    const old = previous[index];
+    if (next || old?.row !== row || old.id !== item.id || old.title !== title) {
+      next ??= previous.slice(0, index);
+      next.push({ row, id: item.id, title });
+    }
+    index++;
+  }
+  return next ?? (index === previous.length ? previous : previous.slice(0, index));
 }
 
 /** A turn with a checkpoint, by its index in `turns`: the card names it and offers the rewind. */

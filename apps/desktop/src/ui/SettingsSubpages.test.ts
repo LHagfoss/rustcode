@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isSettingsBackKey } from "./SettingsSubpages";
+import { handleSettingsBack, isSettingsBackKey } from "./SettingsSubpages";
 
 const key = (key: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey", boolean>> = {}) => ({
   key,
@@ -18,4 +18,20 @@ test("⌘[ and Alt+← step back out of a Settings subpage", () => {
   expect(isSettingsBackKey(key("ArrowLeft", { altKey: true }))).toBe(true);
   expect(isSettingsBackKey(key("ArrowLeft"))).toBe(false);
   expect(isSettingsBackKey(key("[", { metaKey: true, ctrlKey: true }))).toBe(false);
+});
+
+test("Machines handles Back before it bubbles to window thread navigation", () => {
+  let backs = 0;
+  const press = (editing: boolean) => {
+    const event = Object.assign(
+      new Event("keydown", { bubbles: true, cancelable: true }),
+      key("[", { metaKey: true }),
+    );
+    Object.defineProperty(event, "target", { value: { closest: () => editing } });
+    handleSettingsBack(event as unknown as KeyboardEvent, () => backs++);
+    return [event.defaultPrevented, event.cancelBubble];
+  };
+  expect(press(true)).toEqual([false, false]);
+  expect(press(false)).toEqual([true, true]);
+  expect(backs).toBe(1);
 });
