@@ -64,6 +64,34 @@ fn released() -> bool {
     true
 }
 
+/// Platform capabilities for background drag delivery.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackgroundPlatform {
+    MacOs,
+    Windows,
+    Other,
+}
+
+impl BackgroundPlatform {
+    pub fn current() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else if cfg!(windows) {
+            Self::Windows
+        } else {
+            Self::Other
+        }
+    }
+
+    pub fn supports_background_drag(self) -> bool {
+        matches!(self, Self::MacOs | Self::Windows)
+    }
+
+    pub fn supports_slider_value(self) -> bool {
+        matches!(self, Self::MacOs)
+    }
+}
+
 impl DragRequest {
     /// The app the drag ends in.
     pub fn target_pid(&self) -> i32 {
@@ -80,17 +108,22 @@ impl DragRequest {
             .or(self.window_id.filter(|_| self.target_pid() == self.pid))
     }
 
-    pub fn background(&self, mac: bool, foreground: Option<bool>) -> Result<bool, String> {
-        let eligible = mac
-            && self.pid == self.target_pid()
+    pub fn background(
+        &self,
+        platform: BackgroundPlatform,
+        foreground: Option<bool>,
+    ) -> Result<bool, String> {
+        let same_window = self.pid == self.target_pid()
             && self.release
             && self.modifiers.is_empty()
             && !matches!((self.from_window(), self.to_window()), (Some(a), Some(b)) if a != b);
+        let eligible = platform.supports_background_drag() && same_window;
         if self.from.value.is_some() || self.from.pid.is_some_and(|pid| pid != self.pid) {
             return Err("Use pid and from.ref or from.x and from.y for the source".into());
         }
         if self.to.value.is_some()
-            && (!eligible
+            && (!platform.supports_slider_value()
+                || !same_window
                 || foreground == Some(true)
                 || self.from.element.is_none()
                 || self.to.element.is_some()
@@ -102,7 +135,8 @@ impl DragRequest {
         }
         if foreground == Some(false) && !eligible {
             return Err(
-                "Background dragging needs one Mac window, release: true and no modifiers".into(),
+                "Background dragging needs one macOS or Windows window, release: true and no modifiers"
+                    .into(),
             );
         }
         Ok(eligible && foreground != Some(true))
@@ -447,5 +481,90 @@ mod tests {
             request(json!({"modifiers": ["option"]})).cancel_combo(),
             "option+escape"
         );
+    }
+
+    #[test]
+    fn windows_supports_same_window_background_drags_and_honors_foreground_policy() {
+        let same = request(json!({}));
+        assert_eq!(same.background(BackgroundPlatform::Windows, None), Ok(true));
+        assert_eq!(
+            same.background(BackgroundPlatform::Windows, Some(false)),
+            Ok(true)
+        );
+        assert_eq!(
+            same.background(BackgroundPlatform::Windows, Some(true)),
+            Ok(false)
+        );
+        assert_eq!(same.background(BackgroundPlatform::Other, None), Ok(false));
+        assert!(
+            same.background(BackgroundPlatform::Other, Some(false))
+                .is_err()
+        );
+        for fields in [
+            json!({"release": false}),
+            json!({"modifiers": ["shift"]}),
+            json!({"to": {"pid": 2, "x": 10, "y": 20}}),
+            json!({"to": {"window_id": 11, "x": 10, "y": 20}}),
+        ] {
+            let ineligible = request(fields);
+            assert_eq!(
+                ineligible.background(BackgroundPlatform::Windows, None),
+                Ok(false)
+            );
+            assert!(
+                ineligible
+                    .background(BackgroundPlatform::Windows, Some(false))
+                    .is_err()
+            );
+        }
+        let slider = request(json!({"from": {"ref": "e1"}, "to": {"value": 50.0}}));
+        assert_eq!(slider.background(BackgroundPlatform::MacOs, None), Ok(true));
+        assert!(
+            slider
+                .background(BackgroundPlatform::Windows, None)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_failed_drag_releases_its_held_button_on_cancel() {
+        struct FailMidDrag {
+            log: Log,
+            moves: usize,
+        }
+
+        impl Mouse for FailMidDrag {
+            fn move_to(&mut self, at: Point, pressed: bool) -> Result<(), String> {
+                self.log.move_to(at, pressed)?;
+                if pressed {
+                    self.moves += 1;
+                    if self.moves == 1 {
+                        return Err("window closed".into());
+                    }
+                }
+                Ok(())
+            }
+            fn button(&mut self, at: Point, down: bool) -> Result<(), String> {
+                self.log.button(at, down)
+            }
+            fn modifiers(&mut self, down: bool) -> Result<(), String> {
+                self.log.modifiers(down)
+            }
+            fn escape(&mut self) -> Result<(), String> {
+                self.log.escape()
+            }
+        }
+
+        let log = Log::default();
+        let err = run(
+            Box::new(FailMidDrag {
+                log: log.clone(),
+                moves: 0,
+            }),
+            request(json!({})).plan_for((0.0, 0.0), (10.0, 20.0), Some(10), true),
+        )
+        .unwrap_err();
+        assert_eq!(err, "window closed");
+        assert_eq!(log.entries().last().map(String::as_str), Some("up 0,0"));
     }
 }

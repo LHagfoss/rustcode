@@ -256,7 +256,7 @@ pub fn handle(op: Op) -> Result<Value, String> {
             Ok(json!({"scrolled": {"dx": dx, "dy": dy}, "how": "foreground"}))
         }
         Op::Drag(request) => drag_between(&request),
-        Op::BackgroundDrag(_) => Err("Background drags require macOS".into()),
+        Op::BackgroundDrag(_) => Err("Background drags require macOS or Windows".into()),
         Op::DragEnd { drop } => drag::end(drop),
         Op::Open(request) => super::open::run(&request),
     }

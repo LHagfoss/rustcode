@@ -217,6 +217,16 @@ pub fn place_cursor(
     }
 }
 
+/// Compute the top-left physical pixel origin of an overlay window whose cursor
+/// tip sits at `tip_offset` inside the rendered sprite, pinning the tip to
+/// `tip_screen` on both primary and negative-origin secondary monitors.
+pub fn place_top_left(tip_screen: Point, tip_offset: (f64, f64)) -> (i32, i32) {
+    (
+        (tip_screen.x - tip_offset.0).round() as i32,
+        (tip_screen.y - tip_offset.1).round() as i32,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,5 +365,23 @@ mod tests {
             pressed.window_origin.y + pressed.image_origin.y + tip_from_bottom * PRESSED_SCALE;
         assert!((pressed_tip_x - base.x).abs() < 1e-9);
         assert!((pressed_tip_y - (display_height - base.y)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn top_left_placement_pins_tip_on_scaled_and_secondary_monitors() {
+        assert_eq!(
+            place_top_left(Point { x: 100.0, y: 200.0 }, (12.5, 8.2)),
+            (88, 192)
+        );
+        assert_eq!(
+            place_top_left(
+                Point {
+                    x: -1280.0,
+                    y: -40.0
+                },
+                (18.0, 14.0)
+            ),
+            (-1298, -54)
+        );
     }
 }
