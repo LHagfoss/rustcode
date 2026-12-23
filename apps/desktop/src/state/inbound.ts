@@ -74,6 +74,7 @@ import {
   leaveSettledThreads,
   noteUnorderedStatus,
   receiveStatus,
+  sessionById,
   statusOf,
   statusWritePending,
 } from "./threadStatus";
@@ -368,9 +369,12 @@ function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: s
   }
   const status = statusInUpdate(params);
   const statusVersion = num(metadata?.statusVersion);
+  const currentVersion = sessionById(get(), sessionId)?.statusVersion;
+  const staleStatusVersion =
+    statusVersion !== undefined && currentVersion !== undefined && statusVersion < currentVersion;
   const statusOrder = status ? sidebarEventOrder(conn, sessionId, "status", metadata?.statusRevision) : null;
   if (statusOrder === "new") forgetUnorderedStatus(sessionId);
-  if (status && statusOrder === "unversioned" && conn) {
+  if (status && !staleStatusVersion && statusOrder === "unversioned" && conn) {
     const leaveWhenConfirmed =
       status === "done" &&
       metadata?.selfSettled === true &&
@@ -383,11 +387,12 @@ function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: s
         void openThread(sessionId);
       if (confirmed === "done") clearSettledNotifications([sessionId]);
       const { [sessionId]: mark, ...marks } = get().statusMarks;
+      const keepDoneMark = mark === "done" && engineBusy(confirmed);
       set((s) => ({
         engineRunning: engineBusy(confirmed) ? s.engineRunning : clearAdoptedRun(sessionId, s.engineRunning),
-        ...(mark === undefined ? {} : { statusMarks: marks }),
+        ...(mark === undefined || keepDoneMark ? {} : { statusMarks: marks }),
       }));
-      if (mark !== undefined) store(STORAGE.statusMarks, JSON.stringify(marks));
+      if (mark !== undefined && !keepDoneMark) store(STORAGE.statusMarks, JSON.stringify(marks));
       if (leaveWhenConfirmed && confirmed === "done" && get().selectedId === sessionId)
         leaveSettledThreads([sessionId]);
       lostTurnStatus(sessionId, confirmed);
@@ -399,6 +404,7 @@ function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: s
   }
   if (
     status &&
+    !staleStatusVersion &&
     statusOrder !== "stale" &&
     (statusOrder !== "unversioned" || !conn) &&
     receiveStatus(sessionId, status, statusVersion)
@@ -407,13 +413,14 @@ function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: s
       void openThread(sessionId);
     if (status === "done") clearSettledNotifications([sessionId]);
     const { [sessionId]: mark, ...marks } = get().statusMarks;
-    const patch = { status, statusVersion };
+    const keepDoneMark = mark === "done" && engineBusy(status);
+    const patch = statusVersion === undefined ? { status } : { status, statusVersion };
     set((s) => ({
       sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, ...patch } : x)),
       engineRunning: engineBusy(status) ? s.engineRunning : clearAdoptedRun(sessionId, s.engineRunning),
-      ...(mark === undefined ? {} : { statusMarks: marks }),
+      ...(mark === undefined || keepDoneMark ? {} : { statusMarks: marks }),
     }));
-    if (mark !== undefined) store(STORAGE.statusMarks, JSON.stringify(marks));
+    if (mark !== undefined && !keepDoneMark) store(STORAGE.statusMarks, JSON.stringify(marks));
     if (host) patchMachineSession(host, splitThreadKey(sessionId).id, patch);
     if (status === "done" && metadata?.selfSettled === true) leaveSettledThreads([sessionId]);
     // A lost turn on this thread is settled now if the machine says it stopped running there.

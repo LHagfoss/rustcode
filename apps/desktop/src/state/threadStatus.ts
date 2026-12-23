@@ -85,12 +85,18 @@ type LocalStatusWrite = {
   confirmedMark: ThreadStatus | undefined;
   status: "review" | "done" | "idle";
   sent?: ThreadStatus;
+  ownerVersion?: number;
   refresh?: boolean;
   tail: Promise<void>;
   version: number;
 };
 const localStatusWrites = new Map<string, LocalStatusWrite>();
 const statusVersions = new Map<string, number>();
+
+export function resetThreadStatusForTests(): void {
+  localStatusWrites.clear();
+  statusVersions.clear();
+}
 
 export function statusWritePending(id: string): boolean {
   return localStatusWrites.has(id) || remoteStatusPending.has(id) || !!pendingStatus(id);
@@ -103,10 +109,12 @@ export function noteUnorderedStatus(id: string): void {
 }
 
 export function receiveStatus(id: string, status: ThreadStatus, version?: number): boolean {
+  const local = localStatusWrites.get(id);
+  if (local && local.sent === status && version !== undefined) local.ownerVersion = version;
   const remote = remoteStatusPending.get(id);
   if (remote && remote.sent === status && version !== undefined) remote.ownerVersion = version;
   statusVersions.set(id, (statusVersions.get(id) ?? 0) + 1);
-  const pending = localStatusWrites.get(id) ?? remoteStatusPending.get(id);
+  const pending = local ?? remote;
   if (!pending) return true;
   if (status !== pending.status && status !== pending.sent) pending.refresh = true;
   return false;
@@ -119,20 +127,26 @@ export function guardListedStatus() {
   const pending = new Set([...localStatusWrites.keys(), ...remoteStatusPending.keys()]);
   return (row: SessionSummary, id = row.id): SessionSummary => {
     const state = get();
-    const current = state.statusMarks[id] ?? sessionById(state, id)?.status;
+    const currentRow = sessionById(state, id);
+    const current = state.statusMarks[id] ?? currentRow?.status;
     const previous = before.statusMarks[id] ?? sessionById(before, id)?.status;
     const changed = previous !== current && (previous === "done" || current === "done");
     const ended =
       engineBusy(previous) && current !== undefined && !engineBusy(current) && engineBusy(row.status);
+    const staleVersion =
+      currentRow?.statusVersion !== undefined &&
+      row.statusVersion !== undefined &&
+      row.statusVersion < currentRow.statusVersion;
     if (
       ended ||
       changed ||
+      staleVersion ||
       versions.get(id) !== statusVersions.get(id) ||
       pending.has(id) ||
       localStatusWrites.has(id) ||
       remoteStatusPending.has(id)
     )
-      return { ...row, status: current, statusVersion: sessionById(state, id)?.statusVersion };
+      return { ...row, status: current, statusVersion: currentRow?.statusVersion };
     return row;
   };
 }
@@ -154,6 +168,7 @@ export function reconcileStatusMarks(listed: SessionSummary[]) {
   for (const x of listed) {
     const mark = next[x.id];
     if (!x.status || mark === undefined || mark === x.status) continue;
+    if (mark === "done" && engineBusy(x.status)) continue;
     delete next[x.id];
     dropped = true;
   }
@@ -304,6 +319,7 @@ export async function setThreadsStatus(ids: string[], status: "review" | "done" 
     writes.map(async ({ id, entry, version }) => {
       const request = entry.tail.then(async () => {
         entry.sent = status;
+        entry.ownerVersion = undefined;
         const conn = get().features.status ? connectionForThread(id) : null;
         let succeeded = true;
         try {
@@ -330,7 +346,17 @@ export async function setThreadsStatus(ids: string[], status: "review" | "done" 
               statusMarks: restored,
             }));
             store(STORAGE.statusMarks, JSON.stringify(restored));
-          } else if (status === "done") clearSettledNotifications([id]);
+          } else {
+            if (entry.ownerVersion !== undefined) {
+              const ownerVersion = entry.ownerVersion;
+              set((s) => ({
+                sessions: s.sessions.map((x) =>
+                  x.id === id ? { ...x, statusVersion: Math.max(x.statusVersion ?? 0, ownerVersion) } : x,
+                ),
+              }));
+            }
+            if (status === "done") clearSettledNotifications([id]);
+          }
           if (entry.refresh) requestSidebarRefresh("");
         }
       });

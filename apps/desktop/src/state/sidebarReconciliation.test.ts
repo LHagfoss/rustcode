@@ -365,4 +365,196 @@ describe("sidebar reconciliation", () => {
     expect(useApp.getState().failed[session.id]).toBeUndefined();
     expect(useApp.getState().engineRunning[session.id]).toBeUndefined();
   });
+
+  test("a local settle keeps its statusVersion and ignores stale list and update regressions", async () => {
+    const statusFrames: number[] = [];
+    const listFrames: number[] = [];
+    let deliver: ((line: string) => void) | undefined;
+    class HeldTransport extends MockTransport {
+      hold = false;
+      override async start(onEvent: Parameters<MockTransport["start"]>[0]): Promise<void> {
+        deliver = (line) => onEvent({ type: "line", line });
+        await super.start(onEvent);
+      }
+      override send(line: string): void {
+        const frame = JSON.parse(line) as { id: number; method?: string };
+        if (this.hold && frame.method === V2Method.sessionStatus) {
+          statusFrames.push(frame.id);
+          return;
+        }
+        if (this.hold && frame.method === Method.sessionList) {
+          listFrames.push(frame.id);
+          return;
+        }
+        super.send(line);
+      }
+    }
+    const transport = new HeldTransport({ delayMs: 0 });
+    await connect(transport);
+    await whenStatusReady();
+    const session = useApp.getState().sessions[0]!;
+    transport.hold = true;
+
+    const settling = settleThread(session.id);
+    await Promise.resolve();
+    expect(statusFrames).toHaveLength(1);
+    await handleInbound({
+      type: "notification",
+      method: Method.sessionUpdate,
+      params: {
+        sessionId: session.id,
+        update: {
+          sessionUpdate: "session_info_update",
+          _meta: { rustcode: { status: "done", statusRevision: 1, statusVersion: 5 } },
+        },
+      },
+    });
+    deliver!(JSON.stringify({ jsonrpc: "2.0", id: statusFrames[0], result: {} }));
+    await settling;
+    expect(useApp.getState().sessions.find((row) => row.id === session.id)?.statusVersion).toBe(5);
+    expect(statusOf(useApp.getState(), session.id)).toBe("done");
+
+    const staleList = refreshSessions({ quiet: true });
+    expect(listFrames).toHaveLength(1);
+    deliver!(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: listFrames[0],
+        result: {
+          sessions: [
+            {
+              sessionId: session.id,
+              cwd: session.cwd,
+              _meta: { rustcode: { status: "idle", statusVersion: 4 } },
+            },
+          ],
+        },
+      }),
+    );
+    await staleList;
+    expect(statusOf(useApp.getState(), session.id)).toBe("done");
+    expect(useApp.getState().sessions.find((row) => row.id === session.id)?.statusVersion).toBe(5);
+
+    await handleInbound({
+      type: "notification",
+      method: Method.sessionUpdate,
+      params: {
+        sessionId: session.id,
+        update: {
+          sessionUpdate: "session_info_update",
+          _meta: { rustcode: { status: "idle", statusRevision: 2, statusVersion: 4 } },
+        },
+      },
+    });
+    expect(statusOf(useApp.getState(), session.id)).toBe("done");
+    expect(useApp.getState().sessions.find((row) => row.id === session.id)?.statusVersion).toBe(5);
+
+    const reopenList = refreshSessions({ quiet: true });
+    expect(listFrames).toHaveLength(2);
+    deliver!(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: listFrames[1],
+        result: {
+          sessions: [
+            {
+              sessionId: session.id,
+              cwd: session.cwd,
+              _meta: { rustcode: { status: "idle", statusVersion: 6 } },
+            },
+          ],
+        },
+      }),
+    );
+    await reopenList;
+    expect(statusOf(useApp.getState(), session.id)).toBe("idle");
+    expect(useApp.getState().sessions.find((row) => row.id === session.id)?.statusVersion).toBe(6);
+  });
+
+  test("settling a running thread keeps its done mark across running list refreshes and updates", async () => {
+    const listFrames: number[] = [];
+    let deliver: ((line: string) => void) | undefined;
+    class HeldLists extends MockTransport {
+      hold = false;
+      override async start(onEvent: Parameters<MockTransport["start"]>[0]): Promise<void> {
+        deliver = (line) => onEvent({ type: "line", line });
+        await super.start(onEvent);
+      }
+      override send(line: string): void {
+        const frame = JSON.parse(line) as { id: number; method?: string };
+        if (this.hold && frame.method === Method.sessionList) {
+          listFrames.push(frame.id);
+          return;
+        }
+        super.send(line);
+      }
+    }
+    const transport = new HeldLists({ delayMs: 0 });
+    await connect(transport);
+    await whenStatusReady();
+    const session = useApp.getState().sessions[0]!;
+    useApp.setState((s) => ({
+      sessions: s.sessions.map((row) =>
+        row.id === session.id ? { ...row, status: "running", statusVersion: 2 } : row,
+      ),
+    }));
+
+    await settleThread(session.id);
+    expect(useApp.getState().statusMarks[session.id]).toBe("done");
+
+    transport.hold = true;
+    const runningRefresh = refreshSessions({ quiet: true });
+    expect(listFrames).toHaveLength(1);
+    deliver!(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: listFrames[0],
+        result: {
+          sessions: [
+            {
+              sessionId: session.id,
+              cwd: session.cwd,
+              _meta: { rustcode: { status: "running", statusVersion: 3 } },
+            },
+          ],
+        },
+      }),
+    );
+    await runningRefresh;
+    expect(useApp.getState().statusMarks[session.id]).toBe("done");
+
+    await handleInbound({
+      type: "notification",
+      method: Method.sessionUpdate,
+      params: {
+        sessionId: session.id,
+        update: {
+          sessionUpdate: "session_info_update",
+          _meta: { rustcode: { status: "running", statusRevision: 1, statusVersion: 3 } },
+        },
+      },
+    });
+    expect(useApp.getState().statusMarks[session.id]).toBe("done");
+
+    const reopenedRefresh = refreshSessions({ quiet: true });
+    expect(listFrames).toHaveLength(2);
+    deliver!(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: listFrames[1],
+        result: {
+          sessions: [
+            {
+              sessionId: session.id,
+              cwd: session.cwd,
+              _meta: { rustcode: { status: "idle", statusVersion: 4 } },
+            },
+          ],
+        },
+      }),
+    );
+    await reopenedRefresh;
+    expect(useApp.getState().statusMarks[session.id]).toBeUndefined();
+    expect(statusOf(useApp.getState(), session.id)).toBe("idle");
+  });
 });
