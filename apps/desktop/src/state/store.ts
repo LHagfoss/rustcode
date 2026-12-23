@@ -293,7 +293,14 @@ export {
   turnState,
   updateQueued,
 } from "./sendActions";
-export { noteThreadList, refreshSessions, searchThreads, threadCreated, threadIsGone } from "./sessionSync";
+export {
+  hasCompleteThreadList,
+  noteThreadList,
+  refreshSessions,
+  searchThreads,
+  threadCreated,
+  threadIsGone,
+} from "./sessionSync";
 export {
   beginCreatingSession,
   deferAnnouncement,

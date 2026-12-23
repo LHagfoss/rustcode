@@ -12,12 +12,13 @@ import { readVisibility } from "./threadVisibility";
 // machines module's links, the store's machine map), so `afterAll` resets all
 // of it: another test file's engine must never see these machines.
 
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { AcpConnection, type JsonObject, obj, str } from "../acp/jsonrpc";
 import { MockMachine } from "../acp/mock";
 import type { Transport } from "../acp/transport";
 import type { PermissionRequest } from "../acp/types";
 import { setShellTransport } from "../lib/shell";
+import * as machineMirror from "./machineMirror";
 import {
   forgetMachineThread,
   type Machine,
@@ -268,6 +269,27 @@ describe("a machine's threads", () => {
     expect(useApp.getState().sessions.some((s) => s.host === STUDIO)).toBe(true);
     // Put the machine's list back for the tests after this one.
     useMachines.setState((state) => ({ sessions: { ...state.sessions, [LINUX]: before } }));
+  });
+
+  test("a disconnect keeps the complete live list without reviving mirror-only rows", async () => {
+    if (!shell) throw new Error("Missing machine shell");
+    const connected = shell.machines;
+    const listed = useMachines.getState().sessions[LINUX];
+    expect(listed).toHaveLength(3);
+    const mirror = spyOn(machineMirror, "loadMirroredList").mockResolvedValue([
+      { id: "old", title: "Old release", cwd: LINUX_CWD },
+    ]);
+    try {
+      shell.machines = connected.map((m) => (m.id === LINUX ? { ...m, state: "offline" } : m));
+      await refreshMachines();
+      expect(useMachines.getState().sessions[LINUX]).toEqual(listed);
+      expect(mirror).not.toHaveBeenCalled();
+      expect(useApp.getState().sessions.some((s) => s.id === LINUX_THREAD)).toBe(true);
+    } finally {
+      mirror.mockRestore();
+      shell.machines = connected;
+      await refreshMachines();
+    }
   });
 
   test("a thread another client starts on a machine is listed here at once", async () => {

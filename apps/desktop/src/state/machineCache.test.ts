@@ -3,7 +3,7 @@ import { isLoaded, isLoading, openError } from "./thread";
 // bounds that keep it small, and what the sidebar and the chat do with it while the machine is
 // away (state/machineCache.ts, state/machines.ts, state/store.ts).
 
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { AcpConnection, type JsonObject } from "../acp/jsonrpc";
 import type { Transport } from "../acp/transport";
 import type { SessionSummary } from "../acp/types";
@@ -25,6 +25,7 @@ import {
   threadFromTranscript,
   useCacheStorage,
 } from "./machineCache";
+import * as machineMirror from "./machineMirror";
 import {
   type Machine,
   refreshMachines,
@@ -33,6 +34,7 @@ import {
   useMachines,
 } from "./machines";
 import {
+  noteThreadList,
   openThread,
   resetForTests,
   startMachineRouting,
@@ -366,6 +368,25 @@ describe("a machine still connecting as the app starts", () => {
   test("draws the copy once it is clear the machine is not answering", async () => {
     await Bun.sleep(40);
     expect(useMachines.getState().sessions[STUDIO]?.map((s) => s.id)).toEqual(["mock-studio-old"]);
+  });
+
+  test("an offline mirror read cannot repopulate a newer empty live list", async () => {
+    const diskRead = Promise.withResolvers<SessionSummary[]>();
+    const mirror = spyOn(machineMirror, "loadMirroredList").mockReturnValue(diskRead.promise);
+    try {
+      setShellTransport(new AwayShell());
+      await refreshMachines();
+      expect(mirror).toHaveBeenCalledWith(STUDIO);
+      expect(useMachines.getState().sessions[STUDIO]?.map((s) => s.id)).toEqual(["mock-studio-old"]);
+
+      noteThreadList(STUDIO, true);
+      useMachines.setState({ sessions: { [STUDIO]: [] } });
+      diskRead.resolve([row("old-release", 50)]);
+      await diskRead.promise;
+      expect(useMachines.getState().sessions[STUDIO]).toEqual([]);
+    } finally {
+      mirror.mockRestore();
+    }
   });
 
   test("does not flash the copy when the shell still reports stopped before first attach", async () => {

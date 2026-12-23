@@ -128,6 +128,7 @@ import {
   deferAnnouncement,
   errorText,
   flushMachineOutbox,
+  hasCompleteThreadList,
   isTombstoned,
   keptUnlisted,
   machineInitializeParams,
@@ -381,6 +382,7 @@ async function readMachines(id: number): Promise<void> {
     const previous = new Map(state.machines.map((machine) => [machine.id, machine]));
     const machines = listed.map((machine) => {
       const before = previous.get(machine.id);
+      if (!before) noteThreadList(machine.id, false);
       return before && JSON.stringify(before) === JSON.stringify(machine) ? before : machine;
     });
     const machineIds = new Set(machines.map((machine) => machine.id));
@@ -435,8 +437,8 @@ async function readMachines(id: number): Promise<void> {
         ...(Object.keys(cached).length ? { sessions: { ...state.sessions, ...cached } } : {}),
       });
     }
-    // A machine that is away also draws what this computer's disk mirrored from it, past the 200
-    // newest the web view keeps (`state/machineMirror.ts`).
+    // Before the first complete list, the disk mirror fills gaps in the 200 cached rows.
+    // After that it can only add historical threads the machine no longer lists.
     for (const machine of machines) {
       if (machine.state === "connected") mirrorReadAt.delete(machine.id);
       else if (!pendingConnect(machine)) void drawMirrored(machine.id);
@@ -495,12 +497,13 @@ const MIRROR_REFRESH_MS = 60_000;
 
 /** Adds the mirrored rows a machine that is away lacks; a live read still replaces them all. */
 async function drawMirrored(host: string): Promise<void> {
+  if (hasCompleteThreadList(host)) return;
   const now = Date.now();
   const lastRead = mirrorReadAt.get(host);
   if (lastRead !== undefined && now - lastRead < MIRROR_REFRESH_MS) return;
   mirrorReadAt.set(host, now);
   const mirrored = await loadMirroredList(host);
-  if (!mirrored.length) return;
+  if (!mirrored.length || hasCompleteThreadList(host)) return;
   useMachines.setState((state) => {
     // The machine came back while the disk was read: its own list is the truth now.
     const machine = state.machines.find((machine) => machine.id === host);

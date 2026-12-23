@@ -204,6 +204,10 @@ export function noteThreadList(host: string, whole: boolean): void {
   else wholeLists.delete(host);
 }
 
+export function hasCompleteThreadList(host: string): boolean {
+  return wholeLists.has(host);
+}
+
 /**
  * Whether a thread no longer exists: its computer listed every thread it has and this one was not
  * among them. A list that stopped at its page cap, a machine that has not answered yet, or a read
@@ -214,7 +218,7 @@ export function threadIsGone(id: string): boolean {
   if (s.sessions.some((x) => x.id === id)) return false;
   const host = isRemoteThread(id) ? splitThreadKey(id).host : LOCAL_HOST;
   if (host === LOCAL_HOST && (!sessionsListed(s.engine) || s.sessionsCapped)) return false;
-  return wholeLists.has(host);
+  return hasCompleteThreadList(host);
 }
 
 export async function refreshSessions(options: { quiet?: boolean } = {}): Promise<void> {
