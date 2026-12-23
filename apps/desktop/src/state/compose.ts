@@ -616,10 +616,7 @@ export interface SentAttachment {
   name: string;
   /** A data URL, for an image sent from here. */
   preview?: string;
-  /**
-   * The pasted text, on a message sent before pastes were composed into the text: history keeps its
-   * chip (`ui/PasteChip.tsx`), and Retry or Edit carries the text again.
-   */
+  /** The exact inline file body, or a legacy paste from before pastes went into the message. */
   text?: string;
 }
 
@@ -632,7 +629,7 @@ export function sentAttachments(extras: ComposeExtras): SentAttachment[] {
     if (a.kind === "image")
       return [{ kind: "image", name: a.name, preview: `data:${a.mimeType};base64,${a.data}` }];
     if (a.kind === "text") return [];
-    return [{ kind: "file", name: a.name }];
+    return [{ kind: "file", name: a.name, text: a.path ? undefined : a.text }];
   });
 }
 

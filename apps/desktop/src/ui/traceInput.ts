@@ -27,7 +27,7 @@ export function traceCall(item: ToolItem): TraceCall {
     id: item.id,
     label: agent?.name ?? shown.title,
     detail: agent?.task ?? shown.summary ?? usefulSummary(item.summary) ?? item.detail,
-    status: item.status === "failed" ? "failed" : item.status === "completed" ? "completed" : "running",
+    status: item.status === "pending" || item.status === "in_progress" ? "running" : item.status,
     startedAt: item.startedAt ?? 0,
     endedAt: item.endedAt,
     delegate: isDelegate(item),

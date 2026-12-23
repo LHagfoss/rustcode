@@ -129,6 +129,13 @@ describe("the HTTP status a failure names", () => {
 });
 
 describe("turnErrorAdvice", () => {
+  test("a full thread without compact still offers retry and a new thread", () => {
+    const raw = "Gemini CLI: HTTP 400";
+    expect(turnErrorAdvice(raw, 95, false).fixes).toEqual(["retry"]);
+    expect(readableTurnError(raw, 95, false)).toBe(
+      "Gemini CLI: HTTP 400. The conversation is 95% full — start a new thread.",
+    );
+  });
   test("a refused login offers Sign in, then Try again", () => {
     expect(turnErrorAdvice("Codex: OpenAI token request failed (HTTP 400)")).toEqual({
       signedOut: true,

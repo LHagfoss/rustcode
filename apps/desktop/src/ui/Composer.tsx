@@ -149,7 +149,7 @@ const IssueReportDialog = lazy(() =>
  */
 function overlayOpen(): boolean {
   return !!document.querySelector(
-    '[data-radix-popper-content-wrapper]:not(:has([role="tooltip"])), [role="dialog"], [role="alertdialog"]',
+    '[data-radix-popper-content-wrapper]:not(:has([role="tooltip"])), [role="dialog"]:not([inert] *), [role="alertdialog"]:not([inert] *)',
   );
 }
 

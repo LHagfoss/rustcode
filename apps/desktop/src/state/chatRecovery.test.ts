@@ -1,0 +1,165 @@
+import { afterEach, expect, test } from "bun:test";
+import type { JsonObject } from "../acp/jsonrpc";
+import { MockTransport } from "../acp/mock";
+import { Method, parseSessionUpdate } from "../acp/types";
+import {
+  answerPermission,
+  connect,
+  resetForTests,
+  retryMessage,
+  retryThread,
+  setProjectCwd,
+  submit,
+  updateThread,
+  useApp,
+} from "./store";
+import { selected, until } from "./store.testkit";
+import { applyUpdate, beginTurn, emptyThread, finishTurn, turnCompletion } from "./thread";
+import { canRewind } from "./threadActions";
+
+afterEach(() => resetForTests());
+
+class Capture extends MockTransport {
+  prompts: unknown[] = [];
+  rewinds = 0;
+  override send(line: string) {
+    const { method, params } = JSON.parse(line);
+    if (method === Method.sessionPrompt) this.prompts.push(params.prompt);
+    if (method === Method.rewind) this.rewinds++;
+    super.send(line);
+  }
+}
+
+async function start(rewind: boolean) {
+  resetForTests();
+  const transport = new Capture({ delayMs: 0 });
+  await connect(transport);
+  await until(() => useApp.getState().engine.phase === "ready");
+  setProjectCwd("/tmp/project");
+  useApp.setState((s) => ({ agent: { ...s.agent!, rewind } }));
+  return transport;
+}
+
+const image = { kind: "image" as const, id: "i", name: "a.png", mimeType: "image/png", data: "YQ==" };
+
+for (const rewind of [true, false]) {
+  test(`retry preserves the original blocks once with rewind=${rewind}`, async () => {
+    const transport = await start(rewind);
+    await submit("fail this turn", {
+      links: [],
+      attachments: [
+        image,
+        { kind: "file", id: "f", name: "a.txt", text: "total 46" },
+        { kind: "text", id: "p", text: "pasted ", at: 0 },
+      ],
+    });
+    await until(() => !!selected()?.error);
+    const thread = selected()!;
+    expect(canRewind(thread)).toBe(rewind);
+    expect(transport.prompts[0]).toEqual([
+      { type: "text", text: expect.stringContaining("total 46") },
+      { type: "image", mimeType: image.mimeType, data: image.data },
+    ]);
+    await retryThread(thread.id);
+    await until(() => transport.prompts.length === 2 && !!selected()?.error);
+    expect(transport.rewinds).toBe(Number(rewind));
+    expect(transport.prompts[1]).toEqual(transport.prompts[0]);
+  });
+
+  test(`image-only row retry with rewind=${rewind}`, async () => {
+    const transport = await start(rewind);
+    await submit("", { links: [], attachments: [image] });
+    const finish = async () => {
+      await until(() => !!selected()?.permissions.length);
+      const request = selected()!.permissions[0]!;
+      answerPermission(request, request.options[0]!);
+      await until(() => selected()?.items.at(-1)?.kind === "turnEnd");
+    };
+    await finish();
+    const thread = selected()!;
+    retryMessage(thread.id, thread.items.find((i) => i.kind === "user")!.id);
+    await finish();
+    expect(transport.prompts).toEqual(
+      Array(2).fill([{ type: "image", mimeType: image.mimeType, data: image.data }]),
+    );
+    expect(transport.rewinds).toBe(Number(rewind));
+  });
+
+  test(`unavailable attachments stop retry before rewind=${rewind}`, async () => {
+    const transport = await start(rewind);
+    await submit("fail this turn", {
+      links: [],
+      attachments: [image, { kind: "file", id: "f", name: "private", path: "/tmp/private", text: "stale" }],
+    });
+    await until(() => !!selected()?.error);
+    const id = selected()!.id;
+    await retryThread(id);
+    updateThread(id, (t) => ({
+      ...t,
+      items: [{ kind: "user", id: "old", text: "look\n![image](file:///tmp/stale)" }],
+    }));
+    retryMessage(id, "old");
+    expect(transport.rewinds).toBe(0);
+    expect(transport.prompts).toHaveLength(1);
+    expect(selected()?.items[0]?.id).toBe("old");
+  });
+}
+
+test("Pi streams output once and a final snapshot takes precedence", async () => {
+  const lines = await Bun.file(
+    new URL("../../../../rustcode/engine/src/fixtures/harness/pi.jsonl", import.meta.url),
+  ).text();
+  let t = emptyThread("id", "/");
+  for (const line of lines.trim().split("\n")) {
+    const frame = JSON.parse(line);
+    if (frame.method === "session/update") t = applyUpdate(t, parseSessionUpdate(frame.params));
+  }
+  expect(t.items[0]).toMatchObject({
+    title: "npm test",
+    output: "1 passing\n1 failing\n",
+    exitCode: 1,
+    status: "failed",
+  });
+  t = applyUpdate(
+    t,
+    parseSessionUpdate({
+      update: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-1",
+        rawOutput: { content: "final", exitCode: 0 },
+        _meta: { terminal_output: { data: "duplicate" }, terminal_exit: { exit_code: 1 } },
+      },
+    }),
+  );
+  expect(t.items[0]).toMatchObject({ output: "final", exitCode: 0 });
+});
+
+for (const mode of ["stop", "live", "replay"]) {
+  test(`${mode} keeps partial output and the earlier genuine failure`, () => {
+    let t = beginTurn(emptyThread("id", "/"), "check");
+    const call = { sessionUpdate: "tool_call", title: "bash", rawInput: { command: "bun test" } };
+    const marker = "Interrupted before the harness reported completion.";
+    const fold = (update: JsonObject) => {
+      t = applyUpdate(t, parseSessionUpdate({ update }));
+    };
+    fold({ ...call, toolCallId: "a", status: "failed", rawOutput: { exitCode: 1 } });
+    fold({
+      ...call,
+      toolCallId: "b",
+      status: mode === "replay" ? "failed" : "in_progress",
+      rawOutput: { content: mode === "replay" ? `partial\n${marker}` : "partial" },
+    });
+    if (mode === "live")
+      fold({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "b",
+        status: "failed",
+        _meta: { rustcode: { outputDelta: `\n${marker}` } },
+      });
+    t = finishTurn(t, "cancelled");
+    expect(t.items[2]).toMatchObject({ status: "interrupted", output: expect.stringContaining("partial") });
+    expect(turnCompletion(t.items, t.items.length - 1)?.checks).toEqual([
+      { command: "bun test", outcome: "failed" },
+    ]);
+  });
+}

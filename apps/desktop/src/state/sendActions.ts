@@ -235,6 +235,19 @@ export async function submit(text: string, extras: ComposeExtras = emptyExtras):
     } else void go();
     return true;
   }
+  return sendToThread(id, text, extras, madeHere, setupStartedAt);
+}
+
+export function sendToThread(
+  id: string,
+  text: string,
+  extras: ComposeExtras,
+  madeHere = false,
+  setupStartedAt?: number,
+) {
+  const thread = get().threads[id];
+  if (!thread) return false;
+  const trimmed = text.trim();
   if (trimmed !== "/fork" || hasExtras(extras)) {
     unsettleThreads([id], { quiet: true });
     // Its message may wait behind the running turn: the thread comes back all the same.

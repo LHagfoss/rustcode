@@ -74,6 +74,7 @@ import { Fold } from "./Fold";
 
 export { HandoffRow } from "./HandoffRow";
 
+import { mayHaveApp } from "../lib/mcpApp";
 import { HarnessIcon } from "./HarnessIcon";
 import {
   ChevronDown,
@@ -112,7 +113,6 @@ import {
 } from "./iconsExtra";
 import { WorkingRow } from "./LiveStep";
 import { COMMAND_MARK, CopyButton, Markdown } from "./Markdown";
-import { McpAppSlot } from "./McpAppView";
 import { McpServerMark, McpServerName } from "./McpServerMark";
 import { ImageUnavailable, MessageGallery, useStoredImages } from "./MessageGallery";
 import { NoticeShell } from "./NoticeShell";
@@ -126,6 +126,7 @@ import { ToolImages } from "./ToolImages";
 import { ToolPreview } from "./ToolPreview";
 import { outputExcerpt } from "./transcriptFind";
 
+const McpAppSlot = lazy(() => import("./McpAppView").then((m) => ({ default: m.McpAppSlot })));
 const WorkflowCard = lazy(() => import("./WorkflowRuns").then((m) => ({ default: m.WorkflowCard })));
 
 import { WaveWord } from "./WorkingIndicator";
@@ -890,6 +891,7 @@ export const ToolRow = memo(function ToolRow({
           {item.background === "command" && (
             <span className="shrink-0 text-caption text-fg-muted">Started in background</span>
           )}
+          {item.status === "interrupted" && <span className="text-caption text-fg-muted">Interrupted</span>}
           {failed && exitCode === undefined && (
             <span
               className="min-w-0 max-w-[48ch] shrink truncate text-callout leading-chat-sub text-danger"
@@ -929,7 +931,11 @@ export const ToolRow = memo(function ToolRow({
         )}
       </div>
       {failed && item.denial && <HarnessDenialLine denial={item.denial} />}
-      <McpAppSlot item={item} threadId={threadId} />
+      {(item.app || (threadId && mayHaveApp(item.title))) && (
+        <Suspense fallback={null}>
+          <McpAppSlot item={item} threadId={threadId} />
+        </Suspense>
+      )}
       {startedRun && threadId && (
         <Suspense fallback={null}>
           <WorkflowCard threadId={threadId} runId={startedRun} />

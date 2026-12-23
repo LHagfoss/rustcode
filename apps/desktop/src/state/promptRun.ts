@@ -18,6 +18,7 @@ import {
   autoCompactOffFor,
   autoCompactTurnEnded,
   beginAutoCompactIdle,
+  canCompact,
   cancelRequestedCompaction,
   compactBeforeQueued,
   requestedCompactionEnded,
@@ -512,8 +513,10 @@ export async function runPrompt(
   // A provider's raw answer (`Codex: {"detail":"Bad Request"}`) is said in words, with what to do
   // when the conversation is full; the raw text stays on the thread, behind the error's Details.
   const rawFailure = failure;
-  if (failure !== undefined)
-    failure = readableTurnError(failure, contextPercent(useApp.getState().threads[id]?.usage));
+  if (failure !== undefined) {
+    const state = useApp.getState();
+    failure = readableTurnError(failure, contextPercent(state.threads[id]?.usage), canCompact(state, id));
+  }
   // A Stop in flight ends with the turn it stopped, and says how it ended.
   settleStop(id, "ended", outcome);
   const endingThread = useApp.getState().threads[id];

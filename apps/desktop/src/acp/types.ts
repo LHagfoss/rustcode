@@ -591,7 +591,7 @@ export function parseUsage(update: JsonObject): SessionUsage | undefined {
 
 // ---------------------------------------------------------------- tool calls
 
-export type ToolStatus = "pending" | "in_progress" | "completed" | "failed";
+export type ToolStatus = "interrupted" | "pending" | "in_progress" | "completed" | "failed";
 
 export function parseToolStatus(value: unknown): ToolStatus | undefined {
   return value === "pending" || value === "in_progress" || value === "completed" || value === "failed"
@@ -910,10 +910,11 @@ export function parseSessionUpdate(params: JsonObject): SessionUpdate {
           : {}),
         status: parseToolStatus(update.status),
         output: toolOutput(update),
-        outputDelta: str(meta?.outputDelta),
+        outputDelta: str(meta?.outputDelta) ?? str(obj(obj(update._meta)?.terminal_output)?.data),
         ...toolMedia(update),
         diffs: parseDiffs(update.content),
-        exitCode: num(obj(update.rawOutput)?.exitCode),
+        exitCode:
+          num(obj(update.rawOutput)?.exitCode) ?? num(obj(obj(update._meta)?.terminal_exit)?.exit_code),
         fullOutput: str(meta?.fullOutputArtifact),
         parent: str(claudeMeta(update)?.parentToolUseId),
         backgrounded:
