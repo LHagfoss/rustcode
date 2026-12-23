@@ -1076,6 +1076,7 @@ fn echo_prompt(
     sender: clients::ClientId,
     prompt: &[ContentBlock],
     origin: Option<serde_json::Value>,
+    steered: bool,
 ) {
     // An image goes as its marker: the other clients read the stored file back
     // (`_rustcode/attachments/read`) instead of taking its bytes in the update.
@@ -1092,18 +1093,25 @@ fn echo_prompt(
         return;
     }
     // The other clients did not write it: they are told who did.
-    clients.update_others(
-        sender,
-        SessionUpdate::UserMessageChunk(crate::message_origin::user_chunk(
-            text,
-            origin.map(|origin| {
-                serde_json::Map::from_iter([(
-                    "rustcode".to_owned(),
-                    serde_json::json!({"origin": origin}),
-                )])
-            }),
-        )),
-    );
+    let mut meta = serde_json::Map::new();
+    if let Some(origin) = origin {
+        meta.insert("origin".into(), origin);
+    }
+    if steered {
+        meta.insert("steered".into(), true.into());
+    }
+    let update = SessionUpdate::UserMessageChunk(crate::message_origin::user_chunk(
+        text,
+        Some(serde_json::Map::from_iter([(
+            "rustcode".into(),
+            meta.into(),
+        )])),
+    ));
+    if steered {
+        let _ = clients.update_except(update, Some(sender));
+    } else {
+        clients.update_others(sender, update);
+    }
 }
 
 fn apply_prompt_metadata(server: &AcpServer, request: &PromptRequest, session_id: &str) {
@@ -1649,6 +1657,7 @@ async fn dispatch_request(
                     client_id,
                     &request.prompt,
                     origin.clone(),
+                    false,
                 );
                 // The turn belongs to the engine, not this connection:
                 // it runs on if the client goes, and only its answer
@@ -1743,6 +1752,7 @@ async fn dispatch_request(
                 client_id,
                 &request.prompt,
                 origin.clone(),
+                false,
             );
 
             // A report only reads the session, so it answers now, beside

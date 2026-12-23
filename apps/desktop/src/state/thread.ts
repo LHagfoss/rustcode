@@ -680,6 +680,7 @@ export function applyUpdate(state: ThreadState, update: SessionUpdate, now = Dat
   const last = state.items[state.items.length - 1];
   switch (update.kind) {
     case "user": {
+      if (update.steered) return appendSteer(state, update.text, update.at ?? now);
       const closed = closePendingTurn(state, now);
       const items = finishThoughts(closed.items, now);
       return {
@@ -1361,15 +1362,20 @@ export function requeueSteers(state: ThreadState, unused: string[]): ThreadState
   };
 }
 
+export function indexTools(items: TranscriptItem[]): Record<string, number> {
+  const toolIndex: Record<string, number> = {};
+  items.forEach((item, i) => {
+    if (item.kind === "tool") toolIndex[item.id] = i;
+  });
+  return toolIndex;
+}
+
 /** The thread as it was just before item `itemId` (a rewind): later items go, tool indexes are rebuilt. */
 export function truncateBefore(state: ThreadState, itemId: string): ThreadState {
   const at = state.items.findIndex((i) => i.id === itemId);
   if (at < 0) return state;
   const items = state.items.slice(0, at);
-  const toolIndex: Record<string, number> = {};
-  items.forEach((item, i) => {
-    if (item.kind === "tool") toolIndex[item.id] = i;
-  });
+  const toolIndex = indexTools(items);
   const kept = new Set(items.map((item) => item.id));
   return {
     ...state,

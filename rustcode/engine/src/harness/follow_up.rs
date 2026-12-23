@@ -232,10 +232,22 @@ impl ClaimedDelivery {
     }
 }
 
+#[derive(Debug)]
+pub(crate) enum ClaimError {
+    AlreadyClaimed,
+    Storage(io::Error),
+}
+
+impl From<io::Error> for ClaimError {
+    fn from(error: io::Error) -> Self {
+        Self::Storage(error)
+    }
+}
+
 pub(crate) fn claim_delivery(
     id: &str,
     delivery_id: &str,
-) -> io::Result<Option<(SessionUpdate, ClaimedDelivery)>> {
+) -> Result<Option<(SessionUpdate, ClaimedDelivery)>, ClaimError> {
     let Ok(store) = Store::for_session(id) else {
         return Ok(None);
     };
@@ -246,15 +258,23 @@ impl Store {
     pub(crate) fn claim_delivery(
         self,
         delivery_id: &str,
-    ) -> io::Result<Option<(SessionUpdate, ClaimedDelivery)>> {
+    ) -> Result<Option<(SessionUpdate, ClaimedDelivery)>, ClaimError> {
         let Some(record) = self.delivery(delivery_id)? else {
             return Ok(None);
         };
         if record.delivery_id != delivery_id {
-            return Err(invalid("question delivery was replaced"));
+            return Err(invalid("question delivery was replaced").into());
         }
-        let owner = self.claim_delivery_owner(delivery_id)?;
-        let record = self.mark_claimed(delivery_id)?;
+        let owner = self.claim_delivery_owner(delivery_id).map_err(|error| {
+            if error.raw_os_error() == fs2::lock_contended_error().raw_os_error() {
+                ClaimError::AlreadyClaimed
+            } else {
+                ClaimError::Storage(error)
+            }
+        })?;
+        let record = self
+            .mark_claimed(delivery_id)?
+            .ok_or(ClaimError::AlreadyClaimed)?;
         let update = record
             .update()
             .ok_or_else(|| invalid("question delivery has no update"))?;
@@ -718,9 +738,14 @@ impl Store {
         })
     }
 
-    pub(crate) fn mark_claimed(&self, delivery_id: &str) -> io::Result<Record> {
+    pub(crate) fn mark_claimed(&self, delivery_id: &str) -> io::Result<Option<Record>> {
         self.edit(RecordKey::Delivery(delivery_id), |current| {
             let mut record = current.ok_or_else(|| invalid("question batch was not registered"))?;
+            if record.delivery_id == delivery_id
+                && matches!(record.phase, Phase::Claimed | Phase::Finished)
+            {
+                return Ok((Some(record), None));
+            }
             if record.delivery_id != delivery_id
                 || record.phase != Phase::FollowUp
                 || record.questions.is_empty()
@@ -733,7 +758,7 @@ impl Store {
             }
             record.phase = Phase::Claimed;
             bump(&mut record)?;
-            Ok((Some(record.clone()), record))
+            Ok((Some(record.clone()), Some(record)))
         })
     }
 
@@ -973,7 +998,7 @@ mod tests {
             .answer("delivery", "question:message:database", "SQLite")
             .unwrap();
         let owner = store.claim_delivery_owner("delivery").unwrap();
-        store.mark_claimed("delivery").unwrap();
+        store.mark_claimed("delivery").unwrap().unwrap();
         assert_eq!(store.recover().unwrap().unwrap().phase, Phase::Claimed);
         drop(owner);
         let interrupted = store.recover().unwrap().unwrap();
@@ -995,7 +1020,7 @@ mod tests {
             AnswerResult::Replayed
         );
         let owner = store.claim_delivery_owner(&retried.delivery_id).unwrap();
-        store.mark_claimed(&retried.delivery_id).unwrap();
+        store.mark_claimed(&retried.delivery_id).unwrap().unwrap();
         drop(owner);
         assert_eq!(store.recover().unwrap().unwrap().phase, Phase::Unconfirmed);
         assert_eq!(

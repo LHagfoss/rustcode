@@ -189,3 +189,10 @@ export function arr(value: unknown): Json[] {
 export function rustcodeMeta(value: unknown): JsonObject | undefined {
   return obj(obj(obj(value)?._meta)?.rustcode);
 }
+
+export function parseDate(value: Json | undefined): number | undefined {
+  const s = str(value);
+  if (!s) return undefined;
+  const t = Date.parse(s);
+  return Number.isNaN(t) ? undefined : t;
+}

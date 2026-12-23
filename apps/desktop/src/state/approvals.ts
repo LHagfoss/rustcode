@@ -112,21 +112,15 @@ function reply(
   return true;
 }
 
-function isFollowUpQuestion(request: PermissionRequest): boolean {
+function pendingQuestion(request: PermissionRequest): "live" | "followUp" | undefined {
   const thread = get().threads[request.sessionId];
-  return (
-    !!thread &&
-    thread.followUpQuestion?.rpcId === request.rpcId &&
-    !thread.permissions.some((p) => p.rpcId === request.rpcId)
-  );
-}
-
-function alreadyCompletedQuestion(request: PermissionRequest): boolean {
-  const thread = get().threads[request.sessionId];
-  return (
-    !!thread?.completedQuestionCalls?.includes(request.toolCallId) &&
-    !thread.permissions.some((pending) => pending.rpcId === request.rpcId)
-  );
+  if (!thread) return;
+  const matches = (pending: PermissionRequest) =>
+    pending.rpcId === request.rpcId &&
+    pending.toolCallId === request.toolCallId &&
+    pending.followUpDeliveryId === request.followUpDeliveryId;
+  if (thread.permissions.some(matches)) return "live";
+  if (thread.followUpQuestion && matches(thread.followUpQuestion)) return "followUp";
 }
 
 function clearFollowUpQuestion(request: PermissionRequest) {
@@ -453,8 +447,7 @@ function answerStoredQuestion(
         toast("That question was already answered on another client.", "info");
         return;
       }
-      const pending = get().threads[request.sessionId]?.permissions.some((p) => p.rpcId === request.rpcId);
-      if (pending) reply(request, result, answer, files, answerValue);
+      if (pendingQuestion(request) === "live") reply(request, result, answer, files, answerValue);
       const said = [answer, files.length ? plural(files.length, "file") : ""].filter(Boolean).join(" · ");
       settleLine(
         request,
@@ -469,6 +462,8 @@ function answerStoredQuestion(
 
 export function answerPermission(request: PermissionRequest, option: PermissionOption | null) {
   if (request.secret) return;
+  const pending = request.question ? pendingQuestion(request) : undefined;
+  if (request.question && !pending) return;
   if (request.question && request.followUpDeliveryId) {
     const dismissed = !option || (!isAllow(option.kind) && !!option.kind);
     answerStoredQuestion(
@@ -480,7 +475,7 @@ export function answerPermission(request: PermissionRequest, option: PermissionO
     );
     return;
   }
-  if (isFollowUpQuestion(request)) {
+  if (pending === "followUp") {
     if (option && (isAllow(option.kind) || !option.kind)) {
       if (refuseAway(request.sessionId)) return;
       if (!answerFollowUp(request, { text: option.name, attachments: [] })) {
@@ -500,7 +495,6 @@ export function answerPermission(request: PermissionRequest, option: PermissionO
     }
     return;
   }
-  if (request.question && alreadyCompletedQuestion(request)) return;
   const answered = reply(
     request,
     option ? permissionSelected(option.id) : permissionCancelled,
@@ -817,6 +811,8 @@ export function answerSecret(request: PermissionRequest, value: string | null): 
  */
 export function answerQuestion(request: PermissionRequest, choice: QuestionChoice): boolean {
   if (request.secret) return false;
+  const pending = pendingQuestion(request);
+  if (!pending) return false;
   const shaped = shapeQuestionAnswer(request, choice);
   if (!shaped) return false;
   if (request.followUpDeliveryId) {
@@ -825,7 +821,7 @@ export function answerQuestion(request: PermissionRequest, choice: QuestionChoic
       attachments: [...choice.attachments],
     });
   }
-  if (isFollowUpQuestion(request)) {
+  if (pending === "followUp") {
     if (refuseAway(request.sessionId)) return false;
     const answer = { text: shaped.answer, attachments: [...choice.attachments] };
     if (!answerFollowUp(request, answer)) {
@@ -839,7 +835,6 @@ export function answerQuestion(request: PermissionRequest, choice: QuestionChoic
     settleLine(request, `Answered: ${said}`, true);
     return true;
   }
-  if (alreadyCompletedQuestion(request)) return false;
   if (
     !reply(request, shaped.result, shaped.answer, shaped.files, {
       text: shaped.answer,

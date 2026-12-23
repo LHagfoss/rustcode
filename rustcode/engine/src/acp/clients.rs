@@ -1148,6 +1148,14 @@ impl SessionClients {
     /// A `session/update` of this session. A running turn keeps it for a
     /// client that loads the session later in the turn.
     pub(crate) fn update(&self, update: SessionUpdate) -> Result<(), agent_client_protocol::Error> {
+        self.update_except(update, None)
+    }
+
+    pub(super) fn update_except(
+        &self,
+        update: SessionUpdate,
+        except: Option<ClientId>,
+    ) -> Result<(), agent_client_protocol::Error> {
         // A title is kept in every client's thread list, like a status: it is sent to the
         // clients that do not have the session below, outside the logged stream.
         let for_list =
@@ -1180,7 +1188,7 @@ impl SessionClients {
             registry.deliver(
                 &self.session_id,
                 cursor,
-                None,
+                except,
                 notification(&self.session_id, update, cursor),
             )
         };
@@ -1698,6 +1706,38 @@ mod tests {
         .await
         .expect("updates arrive");
         got
+    }
+
+    #[tokio::test]
+    async fn a_steer_reaches_only_peers_and_stays_in_the_live_turn() {
+        use agent_client_protocol::schema::v1::{ContentBlock, TextContent};
+        let clients = Clients::default();
+        let (sender, mut sent, _close) = connected(&clients).await;
+        let (peer, mut received, _peer_close) = connected(&clients).await;
+        let session = sender.attach("shared");
+        peer.attach("shared");
+        let _turn = session.begin_turn(0, Some("go".into()));
+        super::super::echo_prompt(
+            &session,
+            sender.id(),
+            &[ContentBlock::Text(TextContent::new("focus on Linux"))],
+            None,
+            true,
+        );
+        let cursor = clients.head("shared");
+        session.update(text("after")).unwrap();
+        let last = clients.head("shared");
+        assert_eq!(cursors_until(&mut sent, last).await, [last]);
+        let steer = received.recv().await.unwrap();
+        assert_eq!(cursor_of(&steer), cursor);
+        let update = serde_json::to_value(steer.update).unwrap();
+        assert_eq!(update["content"]["text"], "focus on Linux");
+        assert_eq!(update["_meta"]["rustcode"]["steered"], true);
+        assert_eq!(cursors_until(&mut received, last).await, [last]);
+        let registry = clients.registry();
+        let replay = &registry.turns["shared"].updates;
+        assert_eq!(replay.len(), 3);
+        assert_eq!(serde_json::to_value(&replay[1]).unwrap(), update);
     }
 
     /// Two clients resume from different places of one session and each gets

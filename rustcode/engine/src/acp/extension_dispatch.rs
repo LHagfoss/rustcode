@@ -846,16 +846,20 @@ pub(super) async fn dispatch_request(
                     }
                     let accepted = external.steer(&blocks).await;
                     if accepted {
-                        remote.note_prompt(
-                            &request.session_id,
-                            &request.text,
-                            request
-                                .meta
-                                .as_ref()
-                                .and_then(|v| v.get("rustcode"))
-                                .and_then(|v| v.get("origin"))
-                                .cloned()
-                                .filter(|v| crate::message_origin::from_meta(v).is_some()),
+                        let origin = request
+                            .meta
+                            .as_ref()
+                            .and_then(|v| v.get("rustcode"))
+                            .and_then(|v| v.get("origin"))
+                            .cloned()
+                            .filter(|v| crate::message_origin::from_meta(v).is_some());
+                        remote.note_prompt(&request.session_id, &request.text, origin.clone());
+                        echo_prompt(
+                            &server.clients.session(&request.session_id),
+                            client_id,
+                            &blocks,
+                            origin,
+                            true,
                         );
                     }
                     responder.respond(serde_json::json!({ "accepted": accepted }))?;
