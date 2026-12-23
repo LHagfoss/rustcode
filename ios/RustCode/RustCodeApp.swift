@@ -26,50 +26,57 @@ private struct Inbox: View {
     @Environment(\.scenePhase) private var phase
     @State private var fleet: RemoteFleet?
     @State private var failure: String?
-    @State private var query = ""
-    @State private var filter: String?
+    @State private var selection: FleetThread.ID?
+    @State private var open = true
     @State private var managing = false
+    @State private var filter: String?
 
     var body: some View {
-        NavigationStack {
+        Group {
             if let fleet {
-                inbox(fleet)
-                    .navigationTitle("Threads")
-                    .navigationDestination(for: FleetThread.ID.self) { id in
-                        ThreadView(fleet: fleet, id: id, draft: Binding(
-                            get: { drafts[id] ?? "" },
-                            set: { drafts[id] = $0.isEmpty ? nil : $0 }
-                        ))
-                            .id(id)
+                ThreadDrawer(open: $open) {
+                    ThreadSidebar(fleet: fleet, selection: selection, filter: $filter, managing: $managing) { id in
+                        selection = id
+                        open = false
                     }
-                    .searchable(text: $query, prompt: "Threads, projects or machines")
-                    .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button { managing = true } label: {
-                                Label("Machines", systemImage: "desktopcomputer")
-                            }
-                        }
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Menu {
-                                Picker("Machine", selection: $filter) {
-                                    Text("All Machines").tag(String?.none)
-                                    ForEach(fleet.gatewayIDs, id: \.self) { name in
-                                        Text(fleet.displayName(name)).tag(Optional(name))
-                                    }
+                } detail: {
+                    NavigationStack {
+                        Group {
+                            if let id = selection {
+                                ThreadView(fleet: fleet, id: id, draft: Binding(
+                                    get: { drafts[id] ?? "" },
+                                    set: { drafts[id] = $0.isEmpty ? nil : $0 }
+                                ))
+                                .id(id)
+                            } else {
+                                ContentUnavailableView {
+                                    Label("RustCode", systemImage: "bubble.left.and.text.bubble.right")
+                                } actions: {
+                                    Button("Show Threads") { open = true }
                                 }
-                            } label: {
-                                Label(filter.map { fleet.displayName($0) } ?? "All Machines", systemImage: "line.3.horizontal.decrease.circle")
-                                    .labelStyle(.titleAndIcon)
+                            }
+                        }
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button("Show Threads", systemImage: "sidebar.left") { open = true }
+                            }
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Machines", systemImage: "desktopcomputer") { managing = true }
                             }
                         }
                     }
-                    .sheet(isPresented: $managing) {
-                        Machines(fleet: fleet, demo: demo)
+                }
+                .sheet(isPresented: $managing) {
+                    Machines(fleet: fleet, demo: demo)
+                }
+                .onChange(of: fleet.gatewayIDs) {
+                    drafts = drafts.filter { fleet.gatewayIDs.contains($0.key.gatewayID) }
+                    if let filter, !fleet.gatewayIDs.contains(filter) { self.filter = nil }
+                    if let selection, !fleet.gatewayIDs.contains(selection.gatewayID) {
+                        self.selection = nil
+                        open = true
                     }
-                    .onChange(of: fleet.gatewayIDs) {
-                        drafts = drafts.filter { fleet.gatewayIDs.contains($0.key.gatewayID) }
-                        if let filter, !fleet.gatewayIDs.contains(filter) { self.filter = nil }
-                    }
+                }
             } else if let failure {
                 ContentUnavailableView("Machines Unavailable", systemImage: "exclamationmark.triangle",
                                        description: Text(failure))
@@ -140,69 +147,9 @@ private struct Inbox: View {
         }
         return fleet
     }
-
-    private func inbox(_ fleet: RemoteFleet) -> some View {
-        let visible = fleet.threads.filter { thread in
-            (filter == nil || filter == thread.id.gatewayID) &&
-            (query.isEmpty || [thread.summary.displayTitle, thread.summary.workspace, thread.host.name]
-                .contains { $0.localizedStandardContains(query) })
-        }
-        let pending = Set(fleet.needsYou.map(\.id))
-        return List {
-            Button { managing = true } label: {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(demo ? "Demo machines" : "Machines").font(.caption).foregroundStyle(.secondary)
-                    ForEach(fleet.gatewayIDs, id: \.self) { name in
-                        MachineStatus(name: fleet.displayName(name), state: fleet.store(for: name)?.connection ?? .unpaired)
-                    }
-                    if fleet.gatewayIDs.isEmpty {
-                        Label("Add Machine", systemImage: "plus.circle.fill").foregroundStyle(.tint)
-                        Text("Connect a machine to see shared threads here.")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .accessibilityIdentifier("manage-machines")
-            .buttonStyle(.plain)
-            rows("Needs You", visible.filter { pending.contains($0.id) }, urgent: true)
-            rows("Recent", visible.filter { !pending.contains($0.id) }, urgent: false)
-            if visible.isEmpty && !fleet.gatewayIDs.isEmpty {
-                ContentUnavailableView("No Threads", systemImage: "tray",
-                    description: Text("Check your machines or change your search and filter."))
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func rows(_ title: String, _ threads: [FleetThread], urgent: Bool) -> some View {
-        if !threads.isEmpty {
-            Section(title) {
-                ForEach(threads) { thread in
-                    NavigationLink(value: thread.id) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(thread.summary.displayTitle).font(.headline).lineLimit(2)
-                            HStack {
-                                Text(thread.host.name)
-                                if urgent {
-                                    Text(thread.summary.attention.pendingApprovals > 0 ? "Approval" : "Question")
-                                        .foregroundStyle(.orange)
-                                }
-                            }
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 3)
-                    }
-                    .accessibilityIdentifier("\(thread.id.gatewayID)-\(thread.summary.id)")
-                }
-            }
-        }
-    }
 }
 
-private struct MachineStatus: View {
+struct MachineStatus: View {
     let name: String
     let state: ConnectionState
 
@@ -314,6 +261,7 @@ private struct Machines: View {
             defer { pairing = false }
             do {
                 try await fleet.add(.scanned(text), deviceName: demo ? "Demo iPhone" : UIDevice.current.model)
+                if !demo { dismiss() }
             } catch RemoteFleet.Failure.duplicateGateway {
                 failure = "This machine is already paired."
             } catch RemoteError.timeout {

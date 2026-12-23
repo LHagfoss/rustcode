@@ -123,6 +123,29 @@ import Testing
         }
     }
 
+    @Test func reconnectPrefersLastAuthenticatedDirectAddress() async throws {
+        #expect(LiveRemoteClient.openBudget(hasFallback: true, timeout: .seconds(20)) == .seconds(3))
+        #expect(LiveRemoteClient.openBudget(hasFallback: true, timeout: .seconds(1)) == .seconds(1))
+        #expect(LiveRemoteClient.openBudget(hasFallback: false, timeout: .seconds(20)) == .seconds(20))
+        let first = try await script(#"{"type":"paired","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone","key_registered":true}"#)
+        var pairing = try await session(first, key: pin)
+        let qr = WirePairingPayload(protocolVersion: 1, address: "other:1234", gatewayID: "gw",
+                                    credential: "one-use", alternates: ["localhost:1234"], sealedKey: pin)
+        let saved = try await pairing.register(qr: qr, address: HostAddress.parse(qr.address), name: "phone", installID: nil)
+        let reply = #"{"type":"authenticated","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone"}"#
+        let fallback = try await script(reply)
+        let next = try await script(reply)
+        let sockets = TransportQueue([ScriptedTransport(connectError: URLError(.timedOut)), fallback, next])
+        let client = LiveRemoteClient(protected: true, codec: WireCodec(), transport: { sockets.next() },
+                                      ephemeral: { try! .init(rawRepresentation: Data(repeating: 2, count: 32)) })
+        try await client.connect(using: saved)
+        #expect(await fallback.connectedURL?.host == "localhost")
+        await client.disconnect()
+        try await client.connect(using: saved)
+        #expect(await next.connectedURL?.host == "localhost")
+        await client.disconnect()
+    }
+
     @Test func relayRequiresReachabilityFailureAndValidChallenge() async throws {
         let first = try await script(#"{"type":"paired","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone","key_registered":true}"#)
         var pairing = try await session(first, key: pin)

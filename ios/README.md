@@ -15,6 +15,19 @@ Machines to retry or confirm Forget. Forget clears the local pairing and
 drafts for that machine. Drafts stay in memory across reconnection, keyed by
 gateway and thread registration. They do not survive app termination.
 
+## Threads and chat
+
+Drag from the left edge of a conversation or tap the sidebar button to show
+Threads. Tap the exposed chat or swipe left to return without leaving the
+thread. Needs You stays above the collapsible projects. The filter menu
+switches between Projects and Recent and limits the list to a machine.
+Use Machines at the bottom to check individual connections and pair devices.
+
+The chat header shows the thread and machine. Expand tools to see their
+details and use the copy button in a code block to copy the whole snippet.
+A temporary disconnect keeps the current conversation visible with a
+connection status in place of the composer until the machine reconnects.
+
 ## Direct connections
 
 The foreground app monitors path changes. Wi-Fi and wired Ethernet prefer
