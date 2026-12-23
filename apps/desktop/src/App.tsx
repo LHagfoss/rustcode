@@ -1,5 +1,6 @@
 import { Dialog, Tooltip } from "radix-ui";
 import { lazy, Suspense, useEffect, useState } from "react";
+import { blocksSettingsEscape } from "./lib/appEscape";
 import { paintAppearance } from "./lib/appearance";
 import { focusedDraftField } from "./lib/composerField";
 import {
@@ -139,9 +140,20 @@ function useShortcuts() {
         !(e.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable=true]")
       ) {
         setView({ kind: "chat" });
-      } else if (e.key === "Escape" && s.settings && !s.onboardingOpen) {
-        const target = e.target as HTMLElement | null;
-        if (!target?.closest("input, textarea, [contenteditable=true]")) openSettings(null);
+      } else if (
+        e.key === "Escape" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        s.settings &&
+        !s.onboardingOpen &&
+        !s.switcherOpen &&
+        !s.grant &&
+        !s.confirm &&
+        !blocksSettingsEscape(e.target)
+      ) {
+        e.preventDefault();
+        openSettings(null);
       }
     };
     const onMouse = (e: MouseEvent) => {
