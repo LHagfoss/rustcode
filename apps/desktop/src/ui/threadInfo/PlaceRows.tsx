@@ -92,7 +92,7 @@ export function ProjectProperty({ info }: { info: ThreadInfo }) {
   const local = !info.host;
   const body = (
     <>
-      <ProjectMark name={info.project} />
+      <ProjectMark name={info.project} project={{ path: info.repo, host: info.host }} />
       <span className="truncate">{info.project}</span>
     </>
   );
@@ -115,6 +115,7 @@ export function ProjectProperty({ info }: { info: ThreadInfo }) {
           thread={thread}
           cwd={thread.cwd}
           host={info.host}
+          repo={info.repo}
           trigger={asTrigger(trigger)}
           side="bottom"
         />

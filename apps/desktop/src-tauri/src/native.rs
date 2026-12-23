@@ -677,6 +677,9 @@ fn image_temp_roots() -> Vec<PathBuf> {
 
 fn image_signature(mime: &str, bytes: &[u8]) -> bool {
     match mime {
+        "image/x-icon" => {
+            bytes.starts_with(&[0, 0, 1, 0]) && bytes.get(4..6).is_some_and(|count| count != [0, 0])
+        }
         "image/png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
         "image/jpeg" => bytes.starts_with(&[0xff, 0xd8, 0xff]),
         "image/gif" => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
@@ -749,7 +752,13 @@ pub fn thread_image(
 fn checked_picture(real: &Path) -> Result<ImageFile, String> {
     use base64::Engine as _;
     use std::io::Read as _;
-    let mime = display_mime(real).ok_or("Not a picture.")?;
+    let mime = display_mime(real)
+        .or_else(|| {
+            real.extension()?
+                .eq_ignore_ascii_case("ico")
+                .then_some("image/x-icon")
+        })
+        .ok_or("Not a picture.")?;
     if !std::fs::metadata(real)
         .map_err(|e| e.to_string())?
         .is_file()
@@ -1435,6 +1444,8 @@ mod tests {
                 assert!(checked_picture(&real).is_err());
             }
         }
+        assert!(image_signature("image/x-icon", &[0, 0, 1, 0, 1, 0]));
+        assert!(!image_signature("image/x-icon", &[0, 0, 1, 0, 0, 0]));
         assert!(image_signature("image/jpeg", &[0xff, 0xd8, 0xff]));
         assert!(image_signature("image/gif", b"GIF89a"));
         assert!(image_signature("image/webp", b"RIFFxxxxWEBP"));

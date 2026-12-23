@@ -39,6 +39,7 @@ import { startUpdateChecks, useUpdates } from "./state/updates";
 import { whenPrimaryWindow } from "./state/windowRole";
 import { useChatRecapWatch } from "./ui/ChatRecap";
 import { ChatView } from "./ui/ChatView";
+import { useIconEditor } from "./ui/projectIcons";
 
 const ConnectRequests = lazy(() =>
   import("./ui/ConnectRequests").then((m) => ({ default: m.ConnectRequests })),
@@ -68,6 +69,7 @@ const Loops = lazy(() => import("./ui/Loops").then((m) => ({ default: m.Loops })
 const MachinesView = lazy(() => import("./ui/MachinesView").then((m) => ({ default: m.MachinesView })));
 const Review = lazy(() => import("./ui/Review").then((m) => ({ default: m.Review })));
 const Compare = lazy(() => import("./ui/Compare").then((m) => ({ default: m.Compare })));
+const ProjectIconEditor = lazy(() => import("./ui/ProjectIconEditor"));
 const NewProjectDialogHost = lazy(() =>
   import("./ui/NewProjectDialog").then((m) => ({ default: m.NewProjectDialogHost })),
 );
@@ -336,6 +338,7 @@ export function App() {
   const settings = useApp((s) => s.settings !== null);
   const switcherOpen = useApp((s) => s.switcherOpen);
   const onboarding = useApp((s) => s.onboardingOpen);
+  const editingIcon = useIconEditor((s) => !!s.edit);
   const newProjectOpen = useNewProjectDialog((s) => s.request !== null);
   const release = useUpdates((s) => (s.whatsNew?.requested ? s.whatsNew : null));
   const view = useApp((s) => s.view);
@@ -406,6 +409,11 @@ export function App() {
       {switcherOpen && <PaletteLoader />}
       <Suspense fallback={null}>{onboarding && <Onboarding onClose={() => setOnboarding(false)} />}</Suspense>
       <ConfirmDialog />
+      {editingIcon && (
+        <Suspense fallback={null}>
+          <ProjectIconEditor />
+        </Suspense>
+      )}
       <GrantDialog />
       {newProjectOpen && (
         <Suspense fallback={null}>

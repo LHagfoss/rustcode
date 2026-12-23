@@ -30,6 +30,7 @@ import {
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { ProjectMark } from "./ProjectMark";
 import { cx, Skeleton, Tooltip } from "./primitives";
+import type { IconProject } from "./projectIcons";
 import { nestInset, ROW_BUTTON, ROW_PAD, railX, SIDEBAR_RAIL, SIDEBAR_TEXT_X } from "./sidebarRowStyle";
 
 const TITLE_OFFSET = 24;
@@ -222,6 +223,7 @@ export function RowLayout({
   parent,
   compact,
   project,
+  iconProject,
   dim,
   model,
   marks,
@@ -241,6 +243,7 @@ export function RowLayout({
   /** One line, whatever the variant. */
   compact?: boolean;
   project: string;
+  iconProject?: IconProject;
   /** A row of a shelf: its project's mark is grey until hovered. */
   dim?: boolean;
   model?: ReactNode;
@@ -283,7 +286,7 @@ export function RowLayout({
                 dim && "opacity-50 grayscale group-hover:opacity-100 group-hover:grayscale-0",
               )}
             >
-              <ProjectMark name={project} size={16} radius="rounded-inline" />
+              <ProjectMark name={project} project={iconProject} size={16} radius="rounded-inline" />
             </span>
           )}
           {variant === "card" ? (

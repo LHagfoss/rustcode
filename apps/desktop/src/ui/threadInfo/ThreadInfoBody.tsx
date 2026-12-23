@@ -241,7 +241,11 @@ function Header({ info }: { info: ThreadInfo }) {
   return (
     <div className="flex items-start gap-3 px-4 pt-4">
       <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-fill-subtle">
-        {info.harnessId ? <HarnessIcon id={info.harnessId} size={18} /> : <ProjectMark name={info.project} />}
+        {info.harnessId ? (
+          <HarnessIcon id={info.harnessId} size={18} />
+        ) : (
+          <ProjectMark name={info.project} project={{ path: info.repo, host: info.host }} />
+        )}
       </span>
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="line-clamp-2 font-medium text-body text-fg">{info.title}</span>

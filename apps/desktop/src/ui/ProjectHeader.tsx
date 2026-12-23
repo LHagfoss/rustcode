@@ -1,5 +1,8 @@
 // Shared controls for project folders and sidebar row actions.
+
+import type { ProjectGroup } from "../state/sidebarGroups";
 import { type HiddenCounts, hasHiddenStatus } from "../state/sidebarRows";
+import { useFolders } from "../state/threadFolders";
 import {
   Check,
   ChevronDown,
@@ -10,7 +13,10 @@ import {
   Plus,
   ShieldQuestion,
 } from "./icons";
+import { ProjectIconMenu } from "./ProjectIconMenu";
+import { ProjectMark } from "./ProjectMark";
 import { cx } from "./primitives";
+import { folderIconProject } from "./projectIcons";
 import { RollingNumber } from "./RollingNumber";
 import { RowButton } from "./SidebarRowLayout";
 import { SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
@@ -64,6 +70,7 @@ export function HiddenStatusPills({ counts }: { counts?: HiddenCounts }) {
  */
 export function ProjectHeader({
   label,
+  group,
   count,
   pullCount = 0,
   open,
@@ -75,6 +82,7 @@ export function ProjectHeader({
   dragging = false,
 }: {
   label: string;
+  group?: ProjectGroup;
   count: number;
   pullCount?: number;
   open: boolean;
@@ -86,7 +94,9 @@ export function ProjectHeader({
   /** Being dragged to another place: the shared hover fill lets it go. */
   dragging?: boolean;
 }) {
-  return (
+  const cwd = useFolders().find((f) => f.key === group?.key)?.defaultCwd;
+  const project = group && folderIconProject(cwd, group.items);
+  const header = (
     <div
       className={cx("group relative flex h-8 items-center", SIDEBAR_ROW_RADIUS)}
       data-drag-part
@@ -105,11 +115,17 @@ export function ProjectHeader({
         )}
       >
         <span className={SIDEBAR_MARK_COLUMN}>
-          {open ? (
-            <FolderOpen size={18} className="text-accent" />
-          ) : (
-            <Folder size={18} className="text-fg-muted" />
-          )}
+          <ProjectMark
+            name={label}
+            project={project}
+            fallback={
+              open ? (
+                <FolderOpen size={18} className="text-accent" />
+              ) : (
+                <Folder size={18} className="text-fg-muted" />
+              )
+            }
+          />
         </span>
         <span
           className={cx(
@@ -173,4 +189,5 @@ export function ProjectHeader({
       )}
     </div>
   );
+  return <ProjectIconMenu project={project}>{header}</ProjectIconMenu>;
 }

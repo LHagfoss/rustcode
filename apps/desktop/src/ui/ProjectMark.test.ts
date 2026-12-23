@@ -1,7 +1,16 @@
 // A project's mark: the initials it shows, and the tint its name picks.
 
 import { describe, expect, test } from "bun:test";
+import { testStorage } from "../state/store.testkit";
 import { projectInitials, projectTint } from "./ProjectMark";
+import {
+  folderIconProject,
+  iconKey,
+  openIconEditor,
+  saveProjectIcon,
+  useIconEditor,
+  validIcon,
+} from "./projectIcons";
 
 describe("a project's mark", () => {
   test("two words give their first letters", () => {
@@ -28,4 +37,41 @@ describe("a project's mark", () => {
     expect(projectTint("rustcode")).toBe(projectTint("rustcode"));
     expect(projectTint("rustcode")).not.toBe(projectTint("website"));
   });
+});
+
+test("a folder targets one project including worktrees, never an arbitrary member", () => {
+  const main = { cwd: "/code/site" };
+  const worktree = { cwd: "/work/branch", worktree: { repo: "/code/site/" } };
+  expect(folderIconProject(undefined, [main, worktree])).toBeDefined();
+  expect(iconKey(folderIconProject(undefined, [worktree])!)).toBe(iconKey({ path: main.cwd }));
+  expect(folderIconProject(undefined, [main, { ...main, host: "remote" }])).toBeUndefined();
+  expect(folderIconProject(undefined, [main, { cwd: "/other/site" }])).toBeUndefined();
+  expect(folderIconProject(main.cwd, [])).toEqual({ path: main.cwd });
+});
+
+test("saved icons reopen for this project alone and reset to initials", () => {
+  const storage = testStorage();
+  try {
+    const project = { path: "/code/site" };
+    const key = iconKey(project);
+    const image = { image: "data:image/png;base64,abc" };
+    expect(saveProjectIcon(key, image)).toBe(true);
+    openIconEditor({ ...project, host: "remote" });
+    expect(useIconEditor.getState().edit?.icon).toBeNull();
+    openIconEditor(project);
+    expect(useIconEditor.getState().edit?.icon).toEqual(image);
+    expect(saveProjectIcon(key, { symbol: "Code", color: "Blue" })).toBe(true);
+    openIconEditor(project);
+    expect(useIconEditor.getState().edit?.icon).toEqual({ symbol: "Code", color: "Blue" });
+    expect(saveProjectIcon(key, null)).toBe(true);
+    openIconEditor(project);
+    expect(useIconEditor.getState().edit?.icon).toBeNull();
+  } finally {
+    useIconEditor.setState({ edit: null });
+    storage.done();
+  }
+});
+
+test("stored marks never load external images", () => {
+  expect(validIcon({ image: "https://example.org/icon.png" })).toBeNull();
 });

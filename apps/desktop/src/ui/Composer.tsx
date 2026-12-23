@@ -497,7 +497,10 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     void onFileDrop((event) => {
       // A drag over the sidebar is a folder becoming a project there, and one over a question's
       // form goes with its answer: neither is the composer's attachment.
-      const elsewhere = overFolderDrop(event.position) || overQuestionDrop(event.position);
+      const elsewhere =
+        document.querySelector("[data-project-icon-editor]") ||
+        overFolderDrop(event.position) ||
+        overQuestionDrop(event.position);
       setDropping(event.type === "over" && !elsewhere);
       if (event.type === "drop" && event.paths.length && !elsewhere) dropped.current(event.paths);
     }).then((unlisten) => {
