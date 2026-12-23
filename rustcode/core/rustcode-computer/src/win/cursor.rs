@@ -22,10 +22,10 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetCursorPos, GetMessageW, HTTRANSPARENT,
-    HWND_TOPMOST, KillTimer, MA_NOACTIVATE, MSG, PostMessageW, RegisterClassExW, SW_HIDE,
-    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetTimer,
-    SetWindowDisplayAffinity, SetWindowPos, ShowWindow, TranslateMessage, ULW_ALPHA,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW,
+    HTTRANSPARENT, HWND_TOPMOST, KillTimer, MA_NOACTIVATE, MSG, PostMessageW, RegisterClassExW,
+    SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
+    SetTimer, SetWindowDisplayAffinity, SetWindowPos, ShowWindow, TranslateMessage, ULW_ALPHA,
     UpdateLayeredWindow, WDA_EXCLUDEFROMCAPTURE, WM_APP, WM_ERASEBKGND, WM_MOUSEACTIVATE,
     WM_NCHITTEST, WM_TIMER, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
@@ -157,7 +157,11 @@ fn run_window_loop(receiver: Receiver<Command>, ready: Sender<Option<isize>>) {
             None,
         ) {
             Ok(hwnd) => {
-                let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+                if SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE).is_err() {
+                    let _ = DestroyWindow(hwnd);
+                    let _ = ready.send(None);
+                    return;
+                }
                 hwnd
             }
             Err(_) => {
@@ -438,6 +442,9 @@ fn appear(point: Point) {
 /// Glide RustCode's cursor to `point` (physical screen pixels) along an eased
 /// arc without moving the user's physical pointer or taking focus.
 pub fn glide(point: POINT) {
+    if handle().is_none() {
+        return;
+    }
     MOVING.store(true, Ordering::SeqCst);
     let target = Point {
         x: f64::from(point.x),
@@ -475,6 +482,9 @@ pub fn glide(point: POINT) {
 
 /// Show a brief eased press animation at the cursor's tip before a click.
 pub fn press() {
+    if handle().is_none() {
+        return;
+    }
     let Some(at) = *lock(&POSITION) else { return };
     let target = Point {
         x: f64::from(at.x),
@@ -505,6 +515,9 @@ pub fn press() {
 
 /// Show RustCode's cursor at the start of a drag gesture.
 pub fn start_drag(point: POINT) {
+    if handle().is_none() {
+        return;
+    }
     MOVING.store(true, Ordering::SeqCst);
     let target = Point {
         x: f64::from(point.x),
@@ -516,6 +529,9 @@ pub fn start_drag(point: POINT) {
 
 /// Move RustCode's cursor to follow one step of a drag gesture.
 pub fn track_drag(point: POINT) {
+    if handle().is_none() {
+        return;
+    }
     place(
         Point {
             x: f64::from(point.x),

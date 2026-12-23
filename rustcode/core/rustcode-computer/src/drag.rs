@@ -239,6 +239,32 @@ impl Plan {
     }
 }
 
+/// Tracks whether a pointer button is currently held so `Drop` only skips
+/// cleanup after an explicit release actually succeeded.
+#[derive(Debug, Default)]
+pub struct HeldButton {
+    down: bool,
+}
+
+impl HeldButton {
+    pub fn is_down(&self) -> bool {
+        self.down
+    }
+
+    pub fn set<E>(&mut self, down: bool, act: impl FnOnce() -> Result<(), E>) -> Result<(), E> {
+        act()?;
+        self.down = down;
+        Ok(())
+    }
+
+    pub fn release_on_drop(&mut self, act: impl FnOnce()) {
+        if self.down {
+            act();
+            self.down = false;
+        }
+    }
+}
+
 /// The pointer and the keys held with it. A real pointer is restored on drop.
 pub trait Mouse: Send {
     fn move_to(&mut self, at: Point, pressed: bool) -> Result<(), String>;
@@ -566,5 +592,73 @@ mod tests {
         .unwrap_err();
         assert_eq!(err, "window closed");
         assert_eq!(log.entries().last().map(String::as_str), Some("up 0,0"));
+    }
+
+    #[test]
+    fn failed_button_release_keeps_button_held_so_drop_retries_cleanup() {
+        let mut button = HeldButton::default();
+        assert!(!button.is_down());
+        button.set(true, || Ok::<(), &str>(())).unwrap();
+        assert!(button.is_down());
+        assert_eq!(
+            button.set(false, || Err("release failed")),
+            Err("release failed")
+        );
+        assert!(button.is_down());
+
+        let mut drop_released = 0;
+        button.release_on_drop(|| drop_released += 1);
+        assert_eq!(drop_released, 1);
+        assert!(!button.is_down());
+        button.release_on_drop(|| drop_released += 1);
+        assert_eq!(drop_released, 1);
+
+        struct FailFirstRelease {
+            log: Log,
+            button: HeldButton,
+            failed_once: bool,
+        }
+
+        impl Drop for FailFirstRelease {
+            fn drop(&mut self) {
+                self.button.release_on_drop(|| {
+                    let _ = self.log.add("drop-up".into());
+                });
+            }
+        }
+
+        impl Mouse for FailFirstRelease {
+            fn move_to(&mut self, at: Point, pressed: bool) -> Result<(), String> {
+                self.log.move_to(at, pressed)
+            }
+            fn button(&mut self, at: Point, down: bool) -> Result<(), String> {
+                self.button.set(down, || {
+                    if !down && !self.failed_once {
+                        self.failed_once = true;
+                        return Err("transient release failure".into());
+                    }
+                    self.log.button(at, down)
+                })
+            }
+            fn modifiers(&mut self, down: bool) -> Result<(), String> {
+                self.log.modifiers(down)
+            }
+            fn escape(&mut self) -> Result<(), String> {
+                self.log.escape()
+            }
+        }
+
+        let log = Log::default();
+        let err = run(
+            Box::new(FailFirstRelease {
+                log: log.clone(),
+                button: HeldButton::default(),
+                failed_once: false,
+            }),
+            request(json!({})).plan_for((0.0, 0.0), (10.0, 20.0), Some(10), true),
+        )
+        .unwrap_err();
+        assert_eq!(err, "transient release failure");
+        assert_eq!(log.entries().last().map(String::as_str), Some("drop-up"));
     }
 }

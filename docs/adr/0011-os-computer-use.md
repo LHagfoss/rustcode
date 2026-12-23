@@ -181,12 +181,14 @@ What the first slice built, and where it departs from the plan above:
 - **Windows (2026-11-28).** `computer_worker/win/` implements every op with the `windows`
   crate rather than `xcap` and `enigo`, for the same reason as on macOS: UI Automation
   patterns act on an element without input, and window messages posted to the target
-  (`PostMessageW`) keep clicks, scrolls, single-window drags, keys and typing in the
-  background, which `SendInput` cannot. `PrintWindow` with `PW_RENDERFULLCONTENT` captures
-  covered windows. `SendInput` is the `foreground: true` path (and remains required for
-  cross-window, cross-app, modified and held drags). `win/cursor.rs` renders RustCode's
-  click-through, non-activating layered cursor overlay excluded from captures
-  (`WDA_EXCLUDEFROMCAPTURE`) at the target monitor's DPI. App keys are lower-case
+  (`PostMessageW`) deliver clicks, scrolls, single-window drags, keys and typing in the
+  background, which `SendInput` cannot (whether an individual app honors posted drags
+  while covered depends on the app and remains to be verified on native Windows). `PrintWindow`
+  with `PW_RENDERFULLCONTENT` captures covered windows. `SendInput` is the `foreground: true`
+  path (and remains required for cross-window, cross-app, modified and held drags).
+  `win/cursor.rs` renders RustCode's click-through, non-activating layered cursor overlay
+  excluded from captures (`WDA_EXCLUDEFROMCAPTURE`, failing closed if exclusion fails) at
+  the target monitor's DPI. App keys are lower-case
   executable names. No hosted worker or permission prompt: Windows has no TCC, and UIPI
   refusals surface as an error.
 - **Linux X11 (2026-11-29).** `computer_worker/linux/` uses `x11rb` (EWMH window list,

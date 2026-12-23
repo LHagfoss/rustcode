@@ -128,12 +128,7 @@ pub fn click(target: Target, point: POINT, right: bool, count: u8) -> Result<(),
     match target {
         Target::Background(top) => {
             let window = child_at(top, point);
-            let mut local = point;
-            // SAFETY: `local` is a live POINT.
-            unsafe {
-                let _ = ScreenToClient(window, &mut local);
-            }
-            let at = pack(local.x, local.y);
+            let at = client_lparam(window, point)?;
             let (down, up, double, held) = if right {
                 (WM_RBUTTONDOWN, WM_RBUTTONUP, WM_RBUTTONDBLCLK, HELD_RIGHT)
             } else {
@@ -354,13 +349,14 @@ fn drag_move_wparam(pressed: bool) -> usize {
     if pressed { HELD_LEFT } else { 0 }
 }
 
-fn client_lparam(window: HWND, point: POINT) -> isize {
+fn client_lparam(window: HWND, point: POINT) -> Result<isize, String> {
     let mut local = point;
     // SAFETY: `local` is a live POINT.
-    unsafe {
-        let _ = ScreenToClient(window, &mut local);
+    let converted = unsafe { ScreenToClient(window, &mut local).as_bool() };
+    if !converted {
+        return Err("That window is gone; list windows again".into());
     }
-    pack(local.x, local.y)
+    Ok(pack(local.x, local.y))
 }
 
 fn hwnd_from_raw(raw: isize) -> HWND {
@@ -372,7 +368,7 @@ fn hwnd_from_raw(raw: isize) -> HWND {
 pub struct BackgroundDragMouse {
     top: isize,
     window: isize,
-    button_down: bool,
+    button: drag::HeldButton,
     last: POINT,
 }
 
@@ -382,7 +378,7 @@ impl BackgroundDragMouse {
         Self {
             top: top.0 as isize,
             window: child_at(top, start).0 as isize,
-            button_down: false,
+            button: drag::HeldButton::default(),
             last: start,
         }
     }
@@ -397,12 +393,13 @@ impl BackgroundDragMouse {
 
 impl Drop for BackgroundDragMouse {
     fn drop(&mut self) {
-        if self.button_down {
-            let window = hwnd_from_raw(self.window);
-            let at = client_lparam(window, self.last);
-            let _ = post(window, WM_LBUTTONUP, 0, at);
-            self.button_down = false;
-        }
+        let window = hwnd_from_raw(self.window);
+        let last = self.last;
+        self.button.release_on_drop(|| {
+            if let Ok(at) = client_lparam(window, last) {
+                let _ = post(window, WM_LBUTTONUP, 0, at);
+            }
+        });
         super::cursor::set_acting(false);
     }
 }
@@ -412,7 +409,7 @@ impl drag::Mouse for BackgroundDragMouse {
         let point = Self::screen_point(at);
         self.last = point;
         let window = hwnd_from_raw(self.window);
-        let lparam = client_lparam(window, point);
+        let lparam = client_lparam(window, point)?;
         post(window, WM_MOUSEMOVE, drag_move_wparam(pressed), lparam)?;
         super::cursor::track_drag(point);
         Ok(())
@@ -422,14 +419,14 @@ impl drag::Mouse for BackgroundDragMouse {
         let point = Self::screen_point(at);
         self.last = point;
         let window = hwnd_from_raw(self.window);
-        let lparam = client_lparam(window, point);
-        if down {
-            post(window, WM_LBUTTONDOWN, HELD_LEFT, lparam)?;
-            self.button_down = true;
-        } else {
-            self.button_down = false;
-            post(window, WM_LBUTTONUP, 0, lparam)?;
-        }
+        let lparam = client_lparam(window, point)?;
+        self.button.set(down, || {
+            if down {
+                post(window, WM_LBUTTONDOWN, HELD_LEFT, lparam)
+            } else {
+                post(window, WM_LBUTTONUP, 0, lparam)
+            }
+        })?;
         super::cursor::track_drag(point);
         Ok(())
     }
@@ -448,7 +445,7 @@ impl drag::Mouse for BackgroundDragMouse {
 pub struct DragMouse {
     cancel: Combo,
     held: bool,
-    button_down: bool,
+    button: drag::HeldButton,
     before: Option<POINT>,
 }
 
@@ -462,7 +459,7 @@ impl DragMouse {
         Self {
             cancel,
             held: false,
-            button_down: false,
+            button: drag::HeldButton::default(),
             before: known.then_some(before),
         }
     }
@@ -470,10 +467,9 @@ impl DragMouse {
 
 impl Drop for DragMouse {
     fn drop(&mut self) {
-        if self.button_down {
+        self.button.release_on_drop(|| {
             let _ = send(&[mouse(MOUSEEVENTF_LEFTUP, 0)]);
-            self.button_down = false;
-        }
+        });
         if self.held {
             let events: Vec<INPUT> = self
                 .cancel
@@ -507,21 +503,13 @@ impl drag::Mouse for DragMouse {
         } else {
             MOUSEEVENTF_LEFTUP
         };
-        if !down {
-            self.button_down = false;
-        }
-        send(&[mouse(event, 0)])?;
-        if down {
-            self.button_down = true;
-        }
-        Ok(())
+        self.button.set(down, || send(&[mouse(event, 0)]))
     }
 
     fn modifiers(&mut self, down: bool) -> Result<(), String> {
         if self.held == down {
             return Ok(());
         }
-        self.held = down;
         let flags = if down {
             KEYBD_EVENT_FLAGS(0)
         } else {
@@ -533,7 +521,9 @@ impl drag::Mouse for DragMouse {
             .iter()
             .map(|&key| keyboard(key, scan(key), flags))
             .collect();
-        send(&events)
+        send(&events)?;
+        self.held = down;
+        Ok(())
     }
 
     fn escape(&mut self) -> Result<(), String> {
