@@ -120,12 +120,13 @@ with another version all show as text. A malformed, oversized, empty or
 unfinished block shows its source with the reason, except that an unfinished
 block whose reply is still streaming in front of the reader is drawn as it
 arrives (see Streaming below). Full documents and fragments share overridable
-defaults for disclosures and single-select dropdowns. The browser handles keyboard
+defaults for disclosures, dropdowns, buttons, links and form fields. The browser handles keyboard
 input and option selection. After focusing a disclosure or form control, use
 Tab or Shift+Tab to move between controls. Expanding a section keeps the
 heading in place. Choose **Latest** to follow the end of the chat again.
 
-Above a finished view, **More view actions** offers
+View actions sit beside a short heading when there is room, or above the
+view. **More view actions** offers
 **Copy source**, **Save as HTML**, **Show source** and **Stop** or **Run**.
 While the view is running, **Enlarge** opens a second page of
 the same block in a dialog up to 1,176 px wide (Esc or a click outside closes it),

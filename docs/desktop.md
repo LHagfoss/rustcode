@@ -55,7 +55,8 @@ matches as whole words. Other threads stay under **Threads**.
 Drag threads between folders or choose **Remove from folder** to keep them
 loose. A closed folder highlights its name and shows a compact preview near
 the pointer. Open folders and **Threads** show a gap where the thread will land.
-Press Escape to cancel. Folders stay above **Threads** in every sort order. Opening a loose
+Inside a folder the gap lines up with its indented threads. Press Escape to cancel.
+Folders stay above **Threads** in every sort order. Opening a loose
 thread collapses the folders. Drag a folder by its heading to move it with its
 visible threads. The line shows where it will land.
 

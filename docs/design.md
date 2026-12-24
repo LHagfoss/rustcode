@@ -980,7 +980,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   The breadcrumb contains the page heading. In narrow panes the actions wrap
   and the Settings prefix drops away. A side panel that turns into a sheet
   during a resize waits until Settings closes before taking focus.
-  Center the content in an 808px column (960px for Usage).
+  Keep the same left edge within a centered 960px region. Content uses up to
+  808px, or the full 960px for Usage. Section shortcuts scroll horizontally.
 - **Settings subpages** expand inline. Search opens the matching section and
   highlights the setting with `rc-setting-hit`. Esc closes Settings.
 - **Settings section and row:** a section is its name in `text-base
@@ -1184,9 +1185,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   (`rc-steer-away`, 240ms, `transform` and `opacity` only), and the message it
   became lands where the turn read it. A held queue ends with Resume, which
   starts its first message. A delegate update sits on the left with its outcome and elapsed time.
-  Consecutive successful updates share one disclosure. Open it for individual
-  titles, harnesses and times. The title opens the child thread when it is
-  available. Failures and requests for input stay visible.
+  A single result opens the child directly when available. Consecutive results
+  share one disclosure with individual titles, harnesses and times. A group
+  with failures opens by default and keeps the failed count when collapsed.
+  Requests for input stay visible.
   A message another thread sent says `From “…”` and cannot be edited here.
 - **Jump to latest.** Scrolling up pauses following the live turn. Press
   Latest to follow it again. Reading earlier messages keeps pending
