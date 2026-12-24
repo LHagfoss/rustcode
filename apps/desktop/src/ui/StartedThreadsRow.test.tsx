@@ -5,6 +5,7 @@ import type { Link } from "../state/orchestration";
 import { useApp } from "../state/store";
 import { emptyThread, type ToolItem } from "../state/thread";
 import { type ThreadAction, threadActions } from "../state/transcriptDelegates";
+import { DelegatePreview, DelegateTree } from "./DelegateTree";
 import { StartedThreadsRow } from "./StartedThreadsRow";
 
 const machine = "0123456789abcdef0123456789abcdef";
@@ -99,6 +100,29 @@ test("only known online children can open or show beside the parent", () => {
     }
   } finally {
     Object.assign(state, { sessions, threads, connectedHosts });
+  }
+});
+
+test("delegate preview and tree only open known online threads", () => {
+  const state = useApp.getInitialState();
+  const { sessions, links, connectedHosts } = state;
+  try {
+    state.sessions = ["child", "remote/child"].map((id) => ({ id, title: "Review", cwd: "/p" }));
+    state.connectedHosts = [];
+    for (const target of ["missing", "remote/child", "child"]) {
+      state.links = { ...links, links: [{ ...link, target, answer: "Reviewed" }] };
+      const preview = renderToStaticMarkup(<DelegatePreview threadId="parent" />);
+      const tree = renderToStaticMarkup(<DelegateTree threadId="parent" />);
+      for (const html of [preview, tree]) {
+        expect(html).toContain(">Review<");
+        expect(html).toContain("Needs you");
+      }
+      expect(preview.includes("<button")).toBe(target === "child");
+      expect(tree.includes('aria-label="Open Review"')).toBe(target === "child");
+      expect(tree).toContain("Show Review");
+    }
+  } finally {
+    Object.assign(state, { sessions, links, connectedHosts });
   }
 });
 
