@@ -23,22 +23,6 @@ export function iconKey({ path, host }: IconProject) {
   return `rustcode.sidebar.projectIcon.${JSON.stringify([host || "", cleanProjectPath(path)])}`;
 }
 
-export function folderIconProject(
-  defaultCwd: string | undefined,
-  items: readonly { cwd: string; host?: string; worktree?: { repo?: string }; workspaceUnknown?: boolean }[],
-): IconProject | undefined {
-  if (defaultCwd) return { path: defaultCwd };
-  let project: IconProject | undefined;
-  for (const item of items) {
-    const path = item.worktree?.repo || item.cwd;
-    if (!path || item.workspaceUnknown) return;
-    const next = { path, host: item.host };
-    if (project && iconKey(project) !== iconKey(next)) return;
-    project = next;
-  }
-  return project;
-}
-
 export function validIcon(value: ProjectIcon | null): ProjectIcon | null {
   if (!value || typeof value !== "object") return null;
   if ("image" in value)

@@ -3,14 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { testStorage } from "../state/store.testkit";
 import { projectInitials, projectTint } from "./ProjectMark";
-import {
-  folderIconProject,
-  iconKey,
-  openIconEditor,
-  saveProjectIcon,
-  useIconEditor,
-  validIcon,
-} from "./projectIcons";
+import { iconKey, openIconEditor, saveProjectIcon, useIconEditor, validIcon } from "./projectIcons";
 
 describe("a project's mark", () => {
   test("two words give their first letters", () => {
@@ -39,14 +32,11 @@ describe("a project's mark", () => {
   });
 });
 
-test("a folder targets one project including worktrees, never an arbitrary member", () => {
-  const main = { cwd: "/code/site" };
-  const worktree = { cwd: "/work/branch", worktree: { repo: "/code/site/" } };
-  expect(folderIconProject(undefined, [main, worktree])).toBeDefined();
-  expect(iconKey(folderIconProject(undefined, [worktree])!)).toBe(iconKey({ path: main.cwd }));
-  expect(folderIconProject(undefined, [main, { ...main, host: "remote" }])).toBeUndefined();
-  expect(folderIconProject(undefined, [main, { cwd: "/other/site" }])).toBeUndefined();
-  expect(folderIconProject(main.cwd, [])).toEqual({ path: main.cwd });
+test("project icons share normalized paths but stay separate across machines and repositories", () => {
+  const key = iconKey({ path: "/code/site" });
+  expect(iconKey({ path: "/code/site/" })).toBe(key);
+  expect(iconKey({ path: "/code/site", host: "remote" })).not.toBe(key);
+  expect(iconKey({ path: "/other/site" })).not.toBe(key);
 });
 
 test("saved icons reopen for this project alone and reset to initials", async () => {

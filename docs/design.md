@@ -858,10 +858,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   It comes back when its snooze ends — or when the user writes in it — with the
   state it reached then, and one notification at most, for a request that waits
   or a turn that ended unseen.
-  Section and project headers are one 32px line of `text-body` (`14px`) in
-  `fg-muted`, a project's with its mark and in `fg`: the label,
-  a dot for what a folded group hides, a count only while it is folded, then
-  the chevron.
+  Section and folder headers are one 32px line of `text-body` (`14px`).
+  Section labels use `fg-muted`. Folder labels use `fg` with an open or closed
+  folder icon, status pills or a count when folded, then the chevron.
+  The folder's three-dot button and right-click menu share the same actions.
 - **Sidebar rows:** T3 Code's (MIT), in this app's colours (`ui/SidebarRowLayout.tsx`
   `RowLayout`, `state/sidebarRows.ts` `rowVariant`). Where a row is drawn picks its layout:
   - A **card** in the flat list, folders, project groups, Snoozed and Settled shows the project mark and name opposite the status.

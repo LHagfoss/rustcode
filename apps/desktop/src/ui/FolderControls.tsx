@@ -25,28 +25,6 @@ export function GroupDialog() {
   );
 }
 
-const FolderMenu = lazy(() => import("./FolderMenu"));
-export function FolderControls({ group }: { group?: ProjectGroup }) {
-  if (!group)
-    return (
-      <Tooltip label="New folder">
-        <button
-          type="button"
-          aria-label="New folder"
-          className={TOOL_BUTTON}
-          onClick={() => openGroupEditor([])}
-        >
-          <FolderPlus size={16} />
-        </button>
-      </Tooltip>
-    );
-  return (
-    <Suspense fallback={null}>
-      <FolderMenu group={group} />
-    </Suspense>
-  );
-}
-
 export function FolderHeading({ actions }: { actions: React.ReactNode }) {
   return (
     <div data-drag-part>
@@ -61,7 +39,16 @@ export function FolderHeading({ actions }: { actions: React.ReactNode }) {
 export function FolderActions({ toolbar, filtering }: { toolbar: boolean; filtering: boolean }) {
   return (
     <div className="flex items-center gap-1">
-      <FolderControls />
+      <Tooltip label="New folder">
+        <button
+          type="button"
+          aria-label="New folder"
+          className={TOOL_BUTTON}
+          onClick={() => openGroupEditor([])}
+        >
+          <FolderPlus size={16} />
+        </button>
+      </Tooltip>
       {toolbar && (
         <>
           <SortMenu />

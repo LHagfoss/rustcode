@@ -1,25 +1,26 @@
 // Shared controls for project folders and sidebar row actions.
 
+import { ContextMenu, DropdownMenu } from "radix-ui";
+import { lazy, Suspense } from "react";
 import type { ProjectGroup } from "../state/sidebarGroups";
 import { type HiddenCounts, hasHiddenStatus } from "../state/sidebarRows";
-import { useFolders } from "../state/threadFolders";
 import {
   Check,
   ChevronDown,
   CircleDashed,
+  Ellipsis,
   Folder,
   FolderOpen,
   GitPullRequest,
   Plus,
   ShieldQuestion,
 } from "./icons";
-import { ProjectIconMenu } from "./ProjectIconMenu";
-import { ProjectMark } from "./ProjectMark";
-import { cx } from "./primitives";
-import { folderIconProject } from "./projectIcons";
+import { ContextMenuSurface, cx, MenuContent } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
 import { RowButton } from "./SidebarRowLayout";
-import { SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
+import { ROW_BUTTON, SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
+
+const FolderMenuItems = lazy(() => import("./FolderMenu"));
 
 const STATUS_PILL =
   "inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full px-1.5 font-semibold text-caption leading-none tabular-nums";
@@ -63,11 +64,6 @@ export function HiddenStatusPills({ counts }: { counts?: HiddenCounts }) {
   );
 }
 
-/**
- * A project's folder: its mark and its name, status pills (or its total count when idle) only while
- * folded, the chevron at the end, and a new-thread button on hover just before the chevron, never
- * over it, so the chevron always folds. Its threads' titles start under its name.
- */
 export function ProjectHeader({
   label,
   group,
@@ -78,7 +74,6 @@ export function ProjectHeader({
   hidden,
   onToggle,
   onNew,
-  menu,
   dragging = false,
 }: {
   label: string;
@@ -90,12 +85,9 @@ export function ProjectHeader({
   hidden?: HiddenCounts;
   onToggle: (event: React.MouseEvent) => void;
   onNew?: () => void;
-  menu?: React.ReactNode;
   /** Being dragged to another place: the shared hover fill lets it go. */
   dragging?: boolean;
 }) {
-  const cwd = useFolders().find((f) => f.key === group?.key)?.defaultCwd;
-  const project = group && folderIconProject(cwd, group.items);
   const header = (
     <div
       className={cx("group relative flex h-8 items-center", SIDEBAR_ROW_RADIUS)}
@@ -115,17 +107,11 @@ export function ProjectHeader({
         )}
       >
         <span className={SIDEBAR_MARK_COLUMN}>
-          <ProjectMark
-            name={label}
-            project={project}
-            fallback={
-              open ? (
-                <FolderOpen size={18} className="text-accent" />
-              ) : (
-                <Folder size={18} className="text-fg-muted" />
-              )
-            }
-          />
+          {open ? (
+            <FolderOpen size={18} className="text-accent" />
+          ) : (
+            <Folder size={18} className="text-fg-muted" />
+          )}
         </span>
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
           <span dir="auto" className="min-w-0 truncate">
@@ -149,7 +135,7 @@ export function ProjectHeader({
               open ? "hidden group-hover:flex group-focus-within:flex" : "flex",
               onNew && "group-hover:opacity-0 group-focus-within:opacity-0",
               onNew &&
-                (menu
+                (group
                   ? "group-hover:min-w-12 group-focus-within:min-w-12"
                   : "group-hover:min-w-6 group-focus-within:min-w-6"),
             )}
@@ -180,10 +166,33 @@ export function ProjectHeader({
           <RowButton label={`New thread in folder ${label}`} onClick={onNew}>
             <Plus size={14} />
           </RowButton>
-          {menu}
+          {group && (
+            <DropdownMenu.Root modal={false}>
+              <DropdownMenu.Trigger asChild>
+                <button type="button" aria-label={`Folder actions for ${label}`} className={ROW_BUTTON}>
+                  <Ellipsis size={16} />
+                </button>
+              </DropdownMenu.Trigger>
+              <MenuContent align="end">
+                <Suspense fallback={null}>
+                  <FolderMenuItems group={group} Item={DropdownMenu.Item} />
+                </Suspense>
+              </MenuContent>
+            </DropdownMenu.Root>
+          )}
         </span>
       )}
     </div>
   );
-  return <ProjectIconMenu project={project}>{header}</ProjectIconMenu>;
+  if (!group) return header;
+  return (
+    <ContextMenu.Root modal={false}>
+      <ContextMenu.Trigger asChild>{header}</ContextMenu.Trigger>
+      <ContextMenuSurface>
+        <Suspense fallback={null}>
+          <FolderMenuItems group={group} Item={ContextMenu.Item} />
+        </Suspense>
+      </ContextMenuSurface>
+    </ContextMenu.Root>
+  );
 }
