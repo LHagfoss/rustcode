@@ -137,7 +137,9 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
           </Property>
         )}
       </div>
-      {info.isWorktree && <WorktreeReview key={info.id} host={info.host} repo={info.repo} cwd={info.cwd} />}
+      {info.isWorktree && (
+        <WorktreeReview key={`worktree:${info.id}`} host={info.host} repo={info.repo} cwd={info.cwd} />
+      )}
       {info.plan.length > 0 && <TodosSection info={info} folded={isFolded("todos")} onToggle={toggle} />}
       <SubScreenLinks
         rows={rows}

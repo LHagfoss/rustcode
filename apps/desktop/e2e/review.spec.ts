@@ -46,10 +46,16 @@ test("shows compact Thread info beside the chat and docks from the header toggle
     })
     .toBe(true);
 
+  const duplicateKeys: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("two children with the same key")) duplicateKeys.push(message.text());
+  });
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(panel(page)).toBeVisible();
   await expect(floatingInfo(page)).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: "Project worktrees" })).toHaveCount(1);
+  expect(duplicateKeys).toEqual([]);
 
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
