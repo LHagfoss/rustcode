@@ -154,7 +154,10 @@ test("Tab from More view actions shows a ring on the first report control", asyn
   await page.evaluate(() => localStorage.setItem("rustcode.tabMovesFocus", "1"));
   await expect(page.locator("aside").getByText("Bump the bun lockfile")).toBeVisible();
   await send(page, "show reconnect");
-  await page.locator("main").getByRole("button", { name: /^Allow once(?:\s+⏎)?$/ }).click();
+  await page
+    .locator("main")
+    .getByRole("button", { name: /^Allow once(?:\s+⏎)?$/ })
+    .click();
   const report = page.getByRole("group", { name: "Reconnect timing" });
   const summary = report.frameLocator("iframe").locator("summary");
   await expect(page.getByRole("log", { name: "show reconnect" })).toHaveAttribute("aria-busy", "false");
