@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { buildPage, pageTheme } from "../src/smartui/page";
-import { expect, test } from "./fixtures";
+import { expect, send, test } from "./fixtures";
 
 async function openReport(page: Page, html: string) {
   await page.route("/smart-ui-host", (route) =>
@@ -147,4 +147,21 @@ test("plain report controls follow the theme and actions share only an unobstruc
     h.textContent = "Review all changes to the deployment plan and summarize each release";
   });
   await expect(page.locator("html")).toHaveAttribute("data-heading", "false");
+});
+
+test("Tab from More view actions shows a ring on the first report control", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("rustcode.tabMovesFocus", "1"));
+  await expect(page.locator("aside").getByText("Bump the bun lockfile")).toBeVisible();
+  await send(page, "show reconnect");
+  await page.locator("main").getByRole("button", { name: /^Allow once(?:\s+⏎)?$/ }).click();
+  const report = page.getByRole("group", { name: "Reconnect timing" });
+  const summary = report.frameLocator("iframe").locator("summary");
+  await expect(page.getByRole("log", { name: "show reconnect" })).toHaveAttribute("aria-busy", "false");
+  await expect(summary).toBeVisible();
+  await report.getByRole("button", { name: "More view actions" }).press("Tab");
+  await expect(summary).toBeFocused();
+  await expect(summary).toHaveCSS("outline-style", "solid");
+  await summary.click();
+  await expect(summary).toHaveCSS("outline-style", "none");
 });

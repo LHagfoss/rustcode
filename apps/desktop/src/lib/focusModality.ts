@@ -62,17 +62,27 @@ export function installFocusModality(
     } else if (key === "Tab" || key === "F6") root.setAttribute(KEYBOARD_NAV, "");
   };
   const pointer = () => root.removeAttribute(KEYBOARD_NAV);
+  const blur = () => {
+    if (
+      typeof document !== "undefined" &&
+      document.activeElement instanceof HTMLIFrameElement &&
+      document.hasFocus()
+    ) {
+      return;
+    }
+    pointer();
+  };
   // Capture, so a handler that stops propagation still leaves the mode right.
   target.addEventListener("keydown", keyboard, true);
   target.addEventListener("pointerdown", pointer, true);
   target.addEventListener("mousedown", pointer, true);
   // Listen on the window itself. Capturing blur also sees ordinary focus moves between elements
   // (including into and out of an iframe), which would turn keyboard mode off during Tab navigation.
-  target.addEventListener("blur", pointer);
+  target.addEventListener("blur", blur);
   return () => {
     target.removeEventListener("keydown", keyboard, true);
     target.removeEventListener("pointerdown", pointer, true);
     target.removeEventListener("mousedown", pointer, true);
-    target.removeEventListener("blur", pointer);
+    target.removeEventListener("blur", blur);
   };
 }
