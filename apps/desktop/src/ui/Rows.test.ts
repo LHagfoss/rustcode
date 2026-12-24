@@ -6,6 +6,8 @@ import { Tooltip } from "radix-ui";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseSessionUpdate } from "../acp/types";
+import type { Link } from "../state/orchestration";
+import { useApp } from "../state/store";
 import { applyUpdate, beginTurn, emptyThread, finishTurn, type TranscriptItem } from "../state/thread";
 import { ToolDetail, ToolRow, WakeRow } from "./Rows";
 
@@ -181,8 +183,77 @@ test("wake rows disclose adjacent results without a divider or a hidden failure"
   expect(group).toContain("2 delegates finished · 1 failed");
   expect(group).toContain("A, B");
   expect(group).toContain("2m");
+  expect(group).toContain("Offline");
   expect(group).not.toContain("bg-border");
   const single = render(createElement(WakeRow, { text: failed }));
-  expect(single).toContain("Offline");
+  expect(single).toMatch(
+    /<span class="col-span-3 col-start-2 [^"]*overflow-wrap:anywhere[^"]*">Offline<\/span>/,
+  );
+  expect(single).not.toContain("· ");
   expect(single).toContain("Codex");
+});
+
+test("expanded wakes open known sessions or unique links and keep unavailable outcomes as text", () => {
+  const state = useApp.getInitialState();
+  const { sessions, links, connectedHosts } = state;
+  const link: Link = {
+    id: "p/1",
+    target: "child",
+    orchestrator: "p",
+    orchestratorTitle: "Parent",
+    targetTitle: "Review",
+    state: "done",
+    message: "Review the code",
+    createdAt: 1,
+  };
+  const detail = (id: string, session?: string) =>
+    render(
+      createElement(WakeRow, {
+        text: `Delegate finished: Review\n- link_id ${id} · done · “Review · Pi” · Pi · worked 1m${session ? ` · session ${session}` : ""}`,
+        expanded: true,
+      }),
+    );
+  try {
+    state.sessions = ["child", "other", "remote/child"].map((id) => ({ id, title: "Review", cwd: "/p" }));
+    state.connectedHosts = [];
+    state.links = { ...links, links: [link, { ...link, id: "p/2", legacyId: "old" }] };
+    for (const html of [detail("pruned", "child"), detail("p/1"), detail("old")]) {
+      expect(html).toContain("Open thread");
+      expect(html).toContain("/harnesses/pi.svg");
+      expect(html.match(/\bPi\b/g)).toHaveLength(1);
+      expect(html).toContain("1m");
+      expect(html).toContain("Done");
+    }
+    state.links = {
+      ...state.links,
+      links: [...state.links.links, { ...link, id: "p/3", legacyId: "old", target: "other" }],
+    };
+    for (const html of [
+      detail("old"),
+      detail("unknown"),
+      detail("p/1", "missing"),
+      detail("p/1", "constructor"),
+      detail("remote", "remote/child"),
+    ]) {
+      expect(html.match(/<button/g)).toHaveLength(1);
+      expect(html).toContain("Review · Pi");
+    }
+  } finally {
+    Object.assign(state, { sessions, links, connectedHosts });
+  }
+});
+
+test("cancelled and interrupted delegates are stopped, and stalled delegates keep their own label", () => {
+  for (const state of ["cancelled", "interrupted"]) {
+    const text = `Delegate finished: Review\n- link_id p/1 · ${state} · “Review”`;
+    const single = render(createElement(WakeRow, { text }));
+    expect(single).toContain("Stopped");
+    expect(single).not.toContain("finished");
+    expect(render(createElement(WakeRow, { text, expanded: true }))).toContain("Delegate stopped");
+  }
+  const stalled = render(createElement(WakeRow, { text: "Delegate stalled: Check build" }));
+  expect(stalled).toContain("Delegate stalled: Check build");
+  expect(stalled).not.toContain("<button");
+  const asking = render(createElement(WakeRow, { text: "Delegate asks: Review" }));
+  expect(asking).toContain("Needs you");
 });

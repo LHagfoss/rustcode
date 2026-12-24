@@ -67,7 +67,7 @@ import {
 import { databaseCommandLabel, formatToolRow } from "../state/toolRowFormat";
 import { showPanel } from "../state/viewActions";
 import { type Waiting, waitingLabel, waitingNext, waitingTitle } from "../state/waiting";
-import { harnessId, wakeNotice } from "../state/wakeNotice";
+import { wakeNotice } from "../state/wakeNotice";
 import { CompletionCard, CompletionChip, CompletionFiles } from "./CompletionCard";
 import { DiffView } from "./DiffView";
 import { Fold } from "./Fold";
@@ -75,7 +75,6 @@ import { Fold } from "./Fold";
 export { HandoffRow } from "./HandoffRow";
 
 import { mayHaveApp } from "../lib/mcpApp";
-import { HarnessIcon } from "./HarnessIcon";
 import {
   ChevronDown,
   ChevronUp,
@@ -125,6 +124,7 @@ import { ThreadTargetMark, targetSummary, useThreadTargets } from "./ThreadToolT
 import { ToolImages } from "./ToolImages";
 import { ToolPreview } from "./ToolPreview";
 import { outputExcerpt } from "./transcriptFind";
+import { WakeOutcomes } from "./WakeOutcomes";
 
 const McpAppSlot = lazy(() => import("./McpAppView").then((m) => ({ default: m.McpAppSlot })));
 const WorkflowCard = lazy(() => import("./WorkflowRuns").then((m) => ({ default: m.WorkflowCard })));
@@ -1045,77 +1045,7 @@ export function WakeRow({
       />
     );
   }
-  const entries = [...notice.finished, ...notice.asking];
-  const summary = (
-    <>
-      <RowMark>
-        {notice.failed ? (
-          <CircleX size={16} className="text-danger" />
-        ) : notice.asking.length || notice.stalled ? (
-          <MessageCircleQuestion size={16} className="text-warning" />
-        ) : notice.harness ? (
-          <HarnessIcon id={harnessId(notice.harness)} name={notice.harness} size={16} />
-        ) : (
-          <Layers size={16} />
-        )}
-      </RowMark>
-      <span className={cx("min-w-0 [overflow-wrap:anywhere]", notice.failed && "text-danger")}>
-        {notice.label}
-      </span>
-      {!open && (notice.titles || notice.reason) && (
-        <span className={entries.length > 1 && !notice.reason ? "sr-only" : "flex min-w-0 flex-1 gap-1"}>
-          {notice.titles && <span className="min-w-0 truncate">· {notice.titles}</span>}
-          {notice.reason && <span className="min-w-0 truncate">· {notice.reason}</span>}
-        </span>
-      )}
-      {!open && notice.harness && <span className="sr-only">{notice.harness}</span>}
-      {!open && notice.worked && <span className="shrink-0 text-caption tabular">{notice.worked}</span>}
-    </>
-  );
-  if (!entries.length)
-    return <div className="flex items-center gap-2 text-callout text-fg-muted">{summary}</div>;
-  return (
-    <div className="min-w-0 max-w-xl">
-      <button
-        type="button"
-        className={cx(activityButton, "text-fg-muted hover:text-fg")}
-        aria-expanded={open}
-        onClick={onToggle ?? (() => setOpen(!open))}
-      >
-        {summary}
-        <RowChevron open={open} />
-      </button>
-      {open && (
-        <div className={cx(stepDetail, "max-w-md text-caption text-fg-muted")}>
-          {entries.map((d, i) => (
-            <div key={`${i}-${d.linkId}`} className="flex min-w-0 items-baseline gap-2 py-1">
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                <span className="text-callout">{d.title || d.linkId}</span>
-                {d.harness && !d.title?.split(" · ").includes(d.harness) && <span> · {d.harness}</span>}
-                {d.reason && <span className="block">{d.reason}</span>}
-              </span>
-              {d.worked && <span className="shrink-0 tabular">{d.worked}</span>}
-              <span
-                className={cx(
-                  "shrink-0",
-                  d.state === "failed" && "text-danger",
-                  d.state === "needs_user" && "text-warning",
-                )}
-              >
-                {d.state === "needs_user"
-                  ? "Needs you"
-                  : d.state === "failed"
-                    ? "Failed"
-                    : d.state === "done"
-                      ? "Done"
-                      : "Stopped"}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+  return <WakeOutcomes notice={notice} open={open} onToggle={onToggle ?? (() => setOpen(!open))} />;
 }
 
 export function NoticeRow({
