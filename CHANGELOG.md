@@ -1,3 +1,18 @@
+## [v1.71.19](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.19) - 2026-12-24
+
+### Features
+- Manage headless browser tabs beside chat and annotate page regions. Agents can resize, hover, scroll and drag without using your desktop. (#5635)
+- On Hyprland, agents can control apps on a private desktop with their own cursor and keyboard. (#5638)
+- Run Full Send and Full Stop tasks in separate worktrees, see files changed by parallel threads and keep Full Stop worktrees after merge. (#5630)
+- On iPhone, swipe from the left edge to switch threads by project. Chat stays visible during reconnects. (#5642)
+- Compact chat folds live work into one row. Questions appear once, and pending approvals stay above the composer on desktop and phone web. (#5633, #5634, #5636)
+- Stop a turn from a question, review delegate approvals in order and give plan feedback without starting a build. (#5643)
+- Paired computers keep running threads visible, show follow-up instructions from other computers and avoid sending the same answer twice. (#5632, #5637)
+- Keep drafts when opening prompts and attachments when retrying. Find in thread reveals matches in long tool output, and rewind returns to the original prompt. (#5640, #5641, #5647)
+- Navigate and resize the sidebar by keyboard, undo settling a thread and restore archived threads on phone web. Folders stay above threads. (#5631, #5646, #5648, #5652)
+- Open Review from Changes and keep unsaved comments when switching layouts. Pairing instructions, side panels and recovery actions fit narrow windows. (#5644, #5650, #5651, #5653, #5654)
+- The model picker explains unavailable models. Autopilots asks before repeating a task in the same project and shows keyboard focus in Runbook and Webhook URL. (#5645, #5649, #5655)
+- The standalone terminal opens faster when cursor reports are unavailable and keeps your place as you scroll and resize during a reply. (#5639)
 ## [v1.71.18](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.18) - 2026-12-23
 
 ### Features
