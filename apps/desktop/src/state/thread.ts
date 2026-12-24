@@ -479,8 +479,8 @@ export interface ThreadState {
   error?: string;
   /** The failure as the harness or engine sent it, when {@link error} says it in other words. */
   errorDetail?: string;
-  /** Turn timing seen on replayed replies, closed into a `turnEnd` row at the next user message. */
-  pendingTurn?: { id?: string; elapsedMs?: number; at?: number; outcome?: string };
+  /** Timing held until the next turn or the prompt response closes the reply. */
+  pendingTurn?: { id?: string; elapsedMs?: number; at?: number; outcome?: string; phaseEnded?: boolean };
 }
 
 export interface FollowUpAnswer {
@@ -576,6 +576,30 @@ function closePendingTurn(state: ThreadState, now = Date.now()): ThreadState {
         outcome,
       },
     ],
+  };
+}
+
+export function endEnginePhase(state: ThreadState, now = Date.now()): ThreadState {
+  const started = state.enginePhase?.startedAt;
+  const ended = { ...state, enginePhase: undefined };
+  if (
+    started === undefined ||
+    state.pendingTurn ||
+    isQuiet(state) ||
+    state.items.at(-1)?.kind !== "assistant"
+  )
+    return ended;
+  return { ...ended, pendingTurn: { phaseEnded: true, elapsedMs: Math.max(0, now - started), at: now } };
+}
+
+export function beginEnginePhase(state: ThreadState, startedAt: number): ThreadState {
+  const enginePhase = { startedAt };
+  if (!state.pendingTurn?.phaseEnded) return { ...state, enginePhase };
+  const closed = closePendingTurn(state, state.pendingTurn.at);
+  return {
+    ...closed,
+    enginePhase,
+    turn: closed.turn && { ...closed.turn, startedAt, usage: usageBaseline(closed) },
   };
 }
 
@@ -705,6 +729,8 @@ export function applyUpdate(state: ThreadState, update: SessionUpdate, now = Dat
       };
     }
     case "agent": {
+      const previous = state.pendingTurn?.id;
+      if (previous && update.turn?.id && previous !== update.turn.id) state = closePendingTurn(state, now);
       const pendingTurn = update.turn
         ? {
             id: update.turn.id,
