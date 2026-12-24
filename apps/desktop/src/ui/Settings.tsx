@@ -796,7 +796,10 @@ function SettingsNav() {
       e.preventDefault();
       e.stopPropagation();
       if (query) clearSearch();
-      else openSettings(null);
+      else {
+        openSettings(null);
+        document.documentElement.setAttribute(KEYBOARD_NAV, "");
+      }
     }
   };
 

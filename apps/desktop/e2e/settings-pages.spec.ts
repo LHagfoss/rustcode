@@ -144,6 +144,10 @@ test("search reopens a folded section and focuses the requested setting", async 
   await search.press("Enter");
   await expect(threshold).toBeFocused();
   await expect(threshold).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Escape");
+  const opener = page.getByRole("button", { name: "Settings", exact: true });
+  await expect(opener).toBeFocused();
+  await expect(opener).toHaveCSS("outline-style", "solid");
 });
 
 test("expands advanced settings inline and closes Settings with one Esc", async ({ page }) => {

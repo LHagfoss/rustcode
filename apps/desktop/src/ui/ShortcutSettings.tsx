@@ -107,7 +107,7 @@ export function ShortcutsPage() {
           : []
       }
     >
-      <div className="rc-shortcut-filter rc-header-glass sticky z-1 -mt-4 mb-2 flex items-center gap-2 bg-bg pt-6 pb-2">
+      <div className="rc-shortcut-filter rc-header-glass sticky z-1 -mt-4 mb-6 flex items-center gap-2 bg-bg pt-6 pb-2">
         <label className={cx(fieldClass, "flex flex-1 items-center gap-2 focus-within:bg-fill-strong")}>
           <Search size={14} className="shrink-0 text-fg-faint" />
           <input
