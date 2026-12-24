@@ -503,7 +503,9 @@ export const ThreadRow = memo(function ThreadRow({
         // D keep working; one the pointer opened returns focus where the pointer went.
         if (open || !menuFromKeys.current || renameOnClose.current) return;
         menuFromKeys.current = false;
-        setTimeout(() => rowElement(session.id)?.focus(), 0);
+        setTimeout(() => {
+          if (!useApp.getState().confirm) rowElement(session.id)?.focus();
+        }, 0);
       }}
     >
       <ContextMenu.Trigger asChild>

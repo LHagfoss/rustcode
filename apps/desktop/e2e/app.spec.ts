@@ -138,15 +138,19 @@ test("Settings takes focus from a narrow thread sheet", async ({ page }) => {
   await expect(page.locator("#root")).toHaveJSProperty("inert", false);
 });
 
-test("a worktree move keeps focus after its menu closes", async ({ page }) => {
-  await page.locator('[data-row-id="mock-thread-4"]').click({ button: "right" });
-  await page.getByText("Move to project", { exact: true }).hover();
-  await page.keyboard.press("ArrowRight");
-  await page.getByRole("menu").nth(1).getByRole("menuitem").first().click();
-  const move = page.getByRole("button", { name: "Move thread", exact: true });
-  await expect(move).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(move).toBeHidden();
-});
+for (const via of ["keyboard", "mouse"]) {
+  test(`a worktree move keeps focus after its ${via} menu closes`, async ({ page }) => {
+    const row = page.locator('[data-row-id="mock-thread-4"]');
+    if (via === "keyboard") await row.press("Shift+F10");
+    else await row.click({ button: "right" });
+    await page.getByText("Move to project", { exact: true }).hover();
+    await page.keyboard.press("ArrowRight");
+    await page.getByRole("menu").nth(1).getByRole("menuitem").first().click();
+    const move = page.getByRole("button", { name: "Move thread", exact: true });
+    await expect(move).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(move).toBeHidden();
+  });
+}
