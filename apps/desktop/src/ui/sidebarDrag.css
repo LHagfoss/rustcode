@@ -1,0 +1,27 @@
+[data-drop-into][data-project-id]:has([data-project-handle]) {
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-drop-into][data-project-id]:has([data-project-handle])::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: var(--drop-start, 0) 0 var(--drop-end, 0);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--rc-accent) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rc-accent) 65%, transparent);
+}
+
+[data-drop-preview][data-gap] {
+  inset-inline: 0.75rem;
+  z-index: 30;
+  translate: none;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--rc-accent) 8%, transparent);
+  box-shadow: inset 0 0 0 1px var(--rc-accent);
+}
+
+[data-drop-preview][data-gap] > span {
+  display: none;
+}

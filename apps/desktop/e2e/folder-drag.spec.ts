@@ -71,7 +71,13 @@ test("previews a settled thread inside a folder, cancels cleanly, then restores 
     await page.mouse.move(before.x + 50, before.y + 5);
     await expect(folder).toHaveAttribute("data-drop-into", "");
     await expect(row).toBeVisible();
-    await expect(page.locator("[data-drop-preview]")).toBeVisible();
+    const gap = page.locator("[data-drop-preview][data-gap]");
+    await expect(gap).toBeVisible();
+    const slot = (await gap.boundingBox())!;
+    const carried = (await row.boundingBox())!;
+    expect(Math.abs(slot.y - before.y)).toBeLessThan(2);
+    expect(Math.abs(carried.y - slot.y)).toBeLessThan(2);
+    expect(carried.height).toBeCloseTo(slot.height, 0);
     await expect.poll(async () => (await peer.boundingBox())!.y).toBeGreaterThan(before.y + 10);
     if (cancel) await page.keyboard.press("Escape");
     await page.mouse.up();
@@ -130,4 +136,37 @@ test("opening a loose thread closes folders and keeps manual expansion available
   await heading.click();
   await expect(heading).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator('[data-row-id="mock-thread-1"]')).toBeVisible();
+});
+
+test("a collapsed folder stays visible through cancellation and filing", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "rustcode.sidebar.threadFolders",
+      JSON.stringify([{ key: "folder-b", label: "Website", ids: ["mock-thread-claude"] }]),
+    );
+    localStorage.setItem("rustcode.sidebar.folded", JSON.stringify(["project:folder-b"]));
+  });
+  await page.goto("/");
+  const folder = page.locator('[data-project-id="folder-b"]');
+  const handle = folder.locator("[data-project-handle]");
+  const row = page.locator('[data-row-id="mock-thread-1"]');
+  for (const cancel of [true, false]) {
+    await row.hover();
+    const box = (await handle.boundingBox())!;
+    await page.mouse.down();
+    await page.mouse.move(box.x + 50, box.y + box.height / 2);
+    await expect(folder).toHaveAttribute("data-drop-into", "");
+    await expect(row).toBeHidden();
+    await expect(page.locator("[data-drop-preview]")).toBeHidden();
+    expect((await handle.boundingBox())!.y).toBeCloseTo(box.y, 0);
+    if (cancel) await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await expect(folder).not.toHaveAttribute("data-drop-into", "");
+    if (cancel) await expect(row).toBeVisible();
+  }
+  await expect(handle).toHaveAttribute("aria-expanded", "true");
+  await handle.click();
+  await expect(row).toHaveCount(0);
+  await handle.click();
+  await expect(folder.locator('[data-row-id="mock-thread-1"]')).toBeVisible();
 });
