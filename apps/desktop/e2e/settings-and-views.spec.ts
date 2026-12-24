@@ -67,7 +67,9 @@ test("opening a report disclosure keeps its heading in place until Latest is pre
   const owners = group.frameLocator("iframe").locator("summary").filter({ hasText: "Owners" });
   const latest = page.getByRole("button", { name: "Latest", exact: true });
   await expect(group.getByRole("button", { name: "Enlarge" })).toBeVisible();
-  await expect(page.getByRole("log", { name: "show kit" })).toHaveAttribute("aria-busy", "false");
+  const log = page.getByRole("log", { name: "show kit" });
+  await expect(log).toHaveAttribute("aria-busy", "false");
+  await expect(log.getByLabel("Answer sent")).toHaveCount(0);
   await owners.evaluate(async (el) => {
     await el.ownerDocument.fonts.ready;
   });
