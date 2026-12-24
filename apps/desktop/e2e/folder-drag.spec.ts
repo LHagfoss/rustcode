@@ -120,6 +120,8 @@ test("moving a thread out of a folder opens a gap between loose threads and keep
   await expect(gap).toBeVisible();
   const slot = (await gap.boundingBox())!;
   const carried = (await row.boundingBox())!;
+  expect(carried.x).toBeCloseTo(peer.x, 0);
+  expect(slot.x).toBeCloseTo(peer.x + 2, 0);
   expect(carried.y).toBeCloseTo(slot.y, 0);
   expect(carried.height).toBeCloseTo(slot.height, 0);
   expect(slot.y + slot.height).toBeLessThanOrEqual(peer.y);
@@ -198,6 +200,7 @@ test("a collapsed folder stays visible through cancellation and filing", async (
   const folder = page.locator('[data-project-id="folder-b"]');
   const handle = folder.locator("[data-project-handle]");
   const row = page.locator('[data-row-id="mock-thread-1"]');
+  const controls = page.locator('[data-project-id="unassigned"] [aria-label="New thread"]').locator("..");
   for (const cancel of [true, false]) {
     await row.hover();
     const box = (await handle.boundingBox())!;
@@ -210,6 +213,7 @@ test("a collapsed folder stays visible through cancellation and filing", async (
     expect((await handle.boundingBox())!.y).toBeCloseTo(box.y, 0);
     const ghost = page.locator("[data-folder-ghost]");
     await expect(ghost).toBeVisible();
+    await expect(controls).toHaveCSS("opacity", "0");
     const label = (await ghost.boundingBox())!;
     expect(Math.abs(label.x - (box.x + 50))).toBeLessThanOrEqual(10);
     expect(label.y).toBeGreaterThan(box.y + box.height);
@@ -218,6 +222,7 @@ test("a collapsed folder stays visible through cancellation and filing", async (
     if (cancel) await page.keyboard.press("Escape");
     await page.mouse.up();
     await expect(ghost).toHaveCount(0);
+    await expect(controls).toHaveCSS("opacity", "1");
     await expect(folder).not.toHaveAttribute("data-drop-into", "");
     if (cancel) await expect(row).toBeVisible();
   }
@@ -260,6 +265,9 @@ for (const density of ["compact", "detailed"]) {
         const gap = page.locator("[data-drop-preview][data-gap]");
         await expect(gap).toBeVisible();
         const slot = (await gap.boundingBox())!;
+        expect(box.x - source.x).toBe(14);
+        expect(slot.x).toBeCloseTo(box.x + 2, 0);
+        expect((await row.boundingBox())!.x).toBeCloseTo(box.x, 0);
         expect(slot.y).toBeCloseTo(box.y, 0);
         expect(slot.height).toBeCloseTo(source.height, 0);
       }

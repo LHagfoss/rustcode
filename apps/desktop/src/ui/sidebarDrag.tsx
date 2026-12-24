@@ -257,7 +257,10 @@ export function useThreadDrag({
         gapZone.style.setProperty("--drop-end", gap ? `${gap.end}px` : "");
       }
       p.drop = key ? { key, index: slot?.index ?? 0 } : slot && { index: slot.index };
+      const indent = gap && zone?.hasAttribute("data-indented") ? "var(--folder-indent)" : "";
+      p.el.style.marginInlineStart = gap ? `calc(${indent || "0px"} - var(--home-indent, 0px))` : "";
       if (preview) {
+        preview.style.marginInlineStart = indent;
         preview.hidden = !slot || (!zone && !folder);
         preview.toggleAttribute("data-gap", !!gap);
         preview.style.height = gap ? `${p.room}px` : "";
@@ -385,6 +388,7 @@ export function useThreadDrag({
       const preview = opts.current.list.current?.querySelector<HTMLElement>("[data-drop-preview]");
       if (preview) {
         preview.hidden = true;
+        preview.style.marginInlineStart = "";
         preview.removeAttribute("data-gap");
         preview.style.removeProperty("height");
       }
@@ -392,6 +396,7 @@ export function useThreadDrag({
       if (p.capture.hasPointerCapture(p.pointerId)) p.capture.releasePointerCapture(p.pointerId);
       const { style } = p.el;
       style.visibility = "";
+      style.marginInlineStart = "";
       style.transform = "";
       style.zIndex = "";
       style.willChange = "";

@@ -1,3 +1,21 @@
+[data-drop-section],
+[data-drop-preview] {
+  --folder-indent: 14px;
+}
+
+[data-indented] > [data-fold] {
+  --home-indent: var(--folder-indent);
+  margin-inline-start: var(--home-indent);
+}
+
+[data-project-id="unassigned"] > :first-child > [data-drag-part] > div {
+  transition: opacity 100ms;
+
+  nav:has([data-drop-into] [data-project-handle][aria-expanded="false"]) & {
+    opacity: 0;
+  }
+}
+
 [data-drop-into][data-project-id]:is([data-gap], :has([data-project-handle])) {
   position: relative;
   background: transparent;

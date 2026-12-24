@@ -1359,6 +1359,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                     <div
                                       key={p.key}
                                       data-project-id={p.key}
+                                      data-indented={section.id === "threads" ? "" : undefined}
                                       data-drop-label={p.label}
                                       className={cx(
                                         dragging && SIDEBAR_ROW_LIFTED,
