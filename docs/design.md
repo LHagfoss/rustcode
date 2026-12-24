@@ -977,8 +977,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
 - **Settings** fills the window with an independent search and navigation
   rail. The rail, pane and cards follow Window transparency. The breadcrumb,
   scope and actions stay pinned over the same fading glass as the thread header.
-  The breadcrumb contains the page heading. In narrow panes the actions wrap
-  and the Settings prefix drops away. A side panel that turns into a sheet
+  The breadcrumb contains the page heading. The titlebar uses the strong glass
+  opacity floor to keep scrolled content from obscuring the title. In narrow panes
+  the actions wrap and the Settings prefix drops away. A side panel that turns into a sheet
   during a resize waits until Settings closes before taking focus.
   Keep the same left edge within a centered 960px region. Content uses up to
   808px, or the full 960px for Usage. Scroll section shortcuts horizontally

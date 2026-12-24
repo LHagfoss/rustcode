@@ -142,6 +142,13 @@
     padding: 0;
   }
 }
+.rc-settings-titlebar {
+  background: color-mix(
+    in srgb,
+    var(--rc-bg) max(var(--rc-glass-alpha-strong), var(--rc-window-tint)),
+    transparent
+  );
+}
 .rc-settings-page {
   margin-inline-start: max(0px, (100% - 960px) / 2);
 }
