@@ -925,7 +925,7 @@ function SettingsTitlebar({ children }: { children: ReactNode }) {
         minHeight: TITLEBAR_HEIGHT,
         paddingRight: windowControlsCardInset(platform) || undefined,
       }}
-      className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1 bg-bg py-0.5 pr-2 pl-4 @max-[38rem]:gap-x-1 @max-[38rem]:pl-6"
+      className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1 bg-main py-0.5 pr-2 pl-4 @max-[38rem]:gap-x-1 @max-[38rem]:pl-6"
     >
       {children}
     </header>
