@@ -120,7 +120,17 @@ const OutsideAgentsPage = lazy(() =>
 const PermissionsPage = lazy(() => import("./PermissionsPage").then((m) => ({ default: m.PermissionsPage })));
 
 import { HarnessSetup } from "./Onboarding";
-import { cx, Kbd, MenuSearchField, noTextHelpers, Pill, Segments, Spinner, Switch } from "./primitives";
+import {
+  cx,
+  Kbd,
+  MenuSearchField,
+  noTextHelpers,
+  Pill,
+  Segments,
+  Spinner,
+  Switch,
+  Tooltip,
+} from "./primitives";
 import { RemoteAccessPage } from "./RemoteAccessPage";
 import { ScopedHarnessList } from "./ScopedHarnesses";
 import { MixedChip, SettingsScopePill, SourceChip } from "./SettingsScope";
@@ -990,6 +1000,7 @@ function SettingsContent() {
   const [metaSlot, setMetaSlot] = useState<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const displayTitle = pageMeta?.title ?? fallbackLabel;
+  const description = pageMeta?.description ?? current.description;
 
   const pageAriaLabel = typeof displayTitle === "string" ? displayTitle : fallbackLabel;
   // The row to land on, set when a result is picked (in the nav or in ⌘K) and cleared once it is lit.
@@ -1023,7 +1034,7 @@ function SettingsContent() {
       }
       settingLanded();
       const target = row ?? main?.querySelector<HTMLElement>("h1");
-      if (!target) return;
+      if (!main || !target) return;
       for (
         let details = target.closest("details");
         details;
@@ -1031,7 +1042,8 @@ function SettingsContent() {
       ) {
         details.open = true;
       }
-      target.scrollIntoView({ block: "center" });
+      if (target.matches("h1")) main.scrollTop = 0;
+      else target.scrollIntoView({ block: "center" });
       focusSetting(target);
       if (!row) return;
       row.classList.add("rc-setting-hit");
@@ -1072,7 +1084,7 @@ function SettingsContent() {
                 <div
                   data-tauri-drag-region
                   style={{ minHeight: TITLEBAR_HEIGHT - 4 }}
-                  className="flex min-w-0 flex-1 basis-40 items-center gap-1.5 @max-[38rem]:basis-38 @max-[38rem]:gap-1 text-body text-fg-muted"
+                  className="flex min-w-0 flex-auto items-center gap-1.5 @max-[38rem]:gap-1 text-body text-fg-muted"
                 >
                   {pageMeta?.back ? (
                     <ParentCrumb back={pageMeta.back} />
@@ -1082,18 +1094,27 @@ function SettingsContent() {
                       className="flex h-7 shrink-0 items-center gap-2 px-2 @max-[38rem]:pr-0"
                     >
                       <current.icon size={16} className="pointer-events-none" />
-                      Settings
+                      <span className="pointer-events-none @max-[32rem]:hidden">Settings</span>
                     </span>
                   )}
-                  <span aria-hidden data-tauri-drag-region className="shrink-0 text-fg-faint">
+                  <span
+                    aria-hidden
+                    data-tauri-drag-region
+                    className={cx("shrink-0 text-fg-faint", !pageMeta?.back && "@max-[32rem]:hidden")}
+                  >
                     /
                   </span>
-                  <span
-                    data-tauri-drag-region
-                    className="min-w-0 truncate px-2 @max-[38rem]:px-0 font-medium text-fg"
-                  >
-                    {displayTitle}
-                  </span>
+                  <Tooltip label={pageMeta?.title} side="bottom">
+                    <h1
+                      tabIndex={-1}
+                      data-setting={pageAriaLabel}
+                      data-tauri-drag-region
+                      className="min-w-0 truncate px-2 font-semibold text-fg outline-none @max-[38rem]:px-0"
+                    >
+                      {displayTitle}
+                    </h1>
+                  </Tooltip>
+                  {pageMeta?.badge}
                 </div>
                 <div ref={setMetaSlot} className="flex min-w-0 max-w-full items-center gap-2 empty:hidden" />
                 <PageActions slotRef={setHeaderSlot} />
@@ -1101,27 +1122,11 @@ function SettingsContent() {
               <div
                 key={pageKey}
                 className={cx(
-                  "@container mx-auto w-full px-6 pt-8 pb-24",
+                  "@container mx-auto w-full px-6 pt-6 pb-24",
                   section === "usage" ? "max-w-[960px]" : "max-w-[808px]",
                 )}
               >
-                <div className="mb-6">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h1
-                      tabIndex={-1}
-                      data-setting={pageAriaLabel}
-                      className="min-w-0 font-semibold text-title2 text-fg outline-none"
-                    >
-                      {displayTitle}
-                    </h1>
-                    {pageMeta?.badge}
-                  </div>
-                  {(pageMeta?.description ?? current.description) && (
-                    <p className="mt-1 text-callout text-fg-muted">
-                      {pageMeta?.description ?? current.description}
-                    </p>
-                  )}
-                </div>
+                {description && <p className="mb-5 text-body text-fg-muted">{description}</p>}
                 <ConfigIssueNotice />
                 <Suspense fallback={<Loading error={null} />}>
                   {section === "general" && <GeneralPage />}
@@ -1183,7 +1188,7 @@ type ParentLink = { label: string; onClick: () => void };
 
 function ParentCrumb({ back }: { back: ParentLink }) {
   return (
-    <div className="flex min-w-0">
+    <div className="flex shrink-0">
       <Pill onClick={back.onClick} className="min-w-0 max-w-full pl-2">
         <ChevronLeft size={16} className="shrink-0" />
         <span className="min-w-0 max-w-40 truncate">{back.label}</span>
