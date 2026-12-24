@@ -198,19 +198,24 @@ export function useThreadDrag({
       let canReorder = !outside && !p.home.fixed;
       const hits = folder ? [] : document.elementsFromPoint(p.lastX, p.lastY);
       const room = p.room + SIDEBAR_ROW_GAP;
-      let displaced = false;
+      let displacement = 0;
       if (!folder) {
         zone = hits.find((el): el is HTMLElement => el.matches("[data-project-id], [data-drop-section]"));
         const owner = p.gapOwner;
-        const next = owner?.nextElementSibling;
-        if (!outside && owner && next instanceof HTMLElement && next.hasAttribute("data-indented")) {
+        const fromLoose = owner?.dataset.projectId === "unassigned";
+        const neighbor = fromLoose ? owner.previousElementSibling : owner?.nextElementSibling;
+        if (!outside && owner && neighbor instanceof HTMLElement && neighbor.hasAttribute("data-indented")) {
           const box = owner.getBoundingClientRect();
-          const top = layoutTop(next, listEl);
-          if (p.lastX >= box.left && p.lastX <= box.right && top < p.top && p.lastY >= box.bottom) {
-            if (y < top + room) zone = owner;
-            else if (y < top + room + next.offsetHeight) {
-              zone = next;
-              displaced = true;
+          const top = layoutTop(neighbor, listEl);
+          const between = fromLoose ? top > p.top && p.lastY < box.top : top < p.top && p.lastY >= box.bottom;
+          if (between && p.lastX >= box.left && p.lastX <= box.right) {
+            const shift = fromLoose ? -room : room;
+            const start = top + shift;
+            const end = start + neighbor.offsetHeight;
+            if (fromLoose ? y >= end : y < start) zone = owner;
+            else if (y >= start && y < end) {
+              zone = neighbor;
+              displacement = shift;
             }
           }
         }
@@ -259,7 +264,7 @@ export function useThreadDrag({
           p.measured = { container, scroll: listEl.scrollTop, rows };
         }
         const { rows } = p.measured;
-        const probe = folder ? groupEdge(p.top, p.room, y - p.origin) : displaced ? y - room : y;
+        const probe = folder ? groupEdge(p.top, p.room, y - p.origin) : y - displacement;
         const fallback = zone ? layoutTop(zone, listEl) + zone.offsetHeight : p.top;
         slot = dropSlot(rows, probe, fallback, folder && probe > p.top);
         const last = rows.at(-1);
@@ -267,12 +272,12 @@ export function useThreadDrag({
           gap = folderGap(slot, last, p.top, p.room, SIDEBAR_ROW_GAP);
         } else if (handle || (!zone && (slot.index === p.from || !last))) slot = undefined;
       }
-      const hold = displaced && handle && !slot;
-      if (!hold) p.gapOwner = gap && gap.end < 0 && handle ? zone : undefined;
+      const hold = handle && !slot ? displacement : 0;
+      if (!hold) p.gapOwner = gap && (gap.end < 0 ? handle : key === "unassigned") ? zone : undefined;
       if (gapZone) {
         gapZone.toggleAttribute("data-gap", !!gap);
-        gapZone.style.setProperty("--drop-start", gap ? `${gap.start}px` : hold ? `${room}px` : "");
-        gapZone.style.setProperty("--drop-end", gap ? `${gap.end}px` : hold ? `${-room}px` : "");
+        gapZone.style.setProperty("--drop-start", gap ? `${gap.start}px` : hold ? `${hold}px` : "");
+        gapZone.style.setProperty("--drop-end", gap ? `${gap.end}px` : hold ? `${-hold}px` : "");
       }
       p.drop = key ? { key, index: slot?.index ?? 0 } : slot && { index: slot.index };
       const indent = gap && zone?.hasAttribute("data-indented") ? "var(--folder-indent)" : "";
@@ -289,7 +294,8 @@ export function useThreadDrag({
           preview.style.top = `${gap?.top ?? edge}px`;
         }
       }
-      const projected = hold && zone ? layoutTop(zone, listEl) : slot?.edge;
+      const projected =
+        hold && zone ? layoutTop(zone, listEl) + (hold < 0 ? zone.offsetHeight : 0) : slot?.edge;
       if (projected !== p.edge) {
         if (projected === undefined) clearProjection(p, !handle);
         else project(p, listEl, projected, folder);

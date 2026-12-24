@@ -8,6 +8,10 @@
   margin-inline-start: var(--home-indent);
 }
 
+[data-drop-into][data-indented] > [data-fold]:not(:has([data-row-id])) {
+  visibility: hidden;
+}
+
 [data-project-id="unassigned"] > [data-drag-part] > div > div {
   transition: opacity 100ms;
 

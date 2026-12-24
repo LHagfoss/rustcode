@@ -373,3 +373,47 @@ test("the shifted next folder stays under the pointer through a return and drop"
   await page.mouse.up();
   await expect(website.locator('[data-row-id="mock-thread-1"]')).toBeVisible();
 });
+
+test("returning from loose threads keeps the shifted empty folder under the pointer", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "rustcode.sidebar.threadFolders",
+      JSON.stringify([
+        { key: "folder-a", label: "Launch", ids: ["mock-thread-1"] },
+        { key: "folder-b", label: "Website", ids: [] },
+      ]),
+    );
+    localStorage.setItem("rustcode.sidebar.rows", JSON.stringify("compact"));
+  });
+  await page.goto("/");
+  const folder = page.locator('[data-project-id="folder-a"]');
+  const row = folder.locator('[data-row-id="mock-thread-1"]');
+  const loose = page.locator('[data-project-id="unassigned"] [data-row-id]');
+  const website = page.locator('[data-project-id="folder-b"]');
+  const header = website.locator("[data-project-handle]");
+  const empty = website.getByText("No threads yet");
+  await expect(row).toBeVisible();
+  await header.click({ modifiers: ["Shift"] });
+  await expect(website.locator("[data-fold]")).toHaveCSS("overflow", "visible");
+  await expect(empty).toBeVisible();
+  await row.hover();
+  const original = (await header.boundingBox())!;
+  const source = (await row.boundingBox())!;
+  const peer = (await loose.nth(1).boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(peer.x + 50, peer.y + 5, { steps: 10 });
+  await expect(page.locator('[data-project-id="unassigned"]')).toHaveAttribute("data-gap", "");
+  await expect
+    .poll(async () => (await header.boundingBox())!.y)
+    .toBeCloseTo(original.y - source.height - 2, 0);
+  const shifted = (await header.boundingBox())!;
+  const y = shifted.y + shifted.height / 2;
+  await page.mouse.move(shifted.x + 50, y, { steps: 14 });
+  await expect(website).toHaveAttribute("data-drop-into", "");
+  await expect(page.locator("[data-folder-ghost]")).toBeVisible();
+  await expect(empty).toBeHidden();
+  await page.mouse.move(shifted.x + 51, y + 1);
+  expect((await header.boundingBox())!.y).toBeCloseTo(shifted.y, 0);
+  await page.mouse.up();
+  await expect(website.locator('[data-row-id="mock-thread-1"]')).toBeVisible();
+});
