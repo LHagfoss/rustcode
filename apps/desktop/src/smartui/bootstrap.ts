@@ -7,7 +7,7 @@ export const HTML_BASE_CSS =
   "html{box-sizing:border-box;overflow:hidden;padding-block:8px;background:transparent;color:var(--foreground);font-family:var(--font-sans);font-size:var(--rc-text-size-body,14px);line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;scrollbar-width:none}" +
   "html::-webkit-scrollbar{display:none}body{margin:0;background:transparent}code,kbd,pre,samp{font-family:var(--font-mono)}" +
   "@layer rc-report {" +
-  "pre{max-width:100%;overflow-x:auto}" +
+  "pre,table{max-width:100%;overflow-x:auto}table{display:block;width:fit-content}" +
   "body > :where(h1,h2,h3){font-weight:600;line-height:1.3;margin-block:1em .375em}" +
   "body > h1{font-size:var(--rc-text-size-heading)}body > h2{font-size:var(--rc-text-size-title)}body > h3{font-size:inherit}" +
   "body > :where(h1,h2,h3):first-child,body > :where(h1,h2,h3) + p{margin-block-start:0}" +

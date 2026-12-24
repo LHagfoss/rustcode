@@ -228,3 +228,28 @@ test("Tab from More view actions shows a ring on the first report control", asyn
   await summary.click();
   await expect(summary).toHaveCSS("outline-style", "none");
 });
+
+test("wide standalone report tables keep the last column reachable", async ({ page }) => {
+  const html = buildPage(
+    `<!doctype html><html><body>
+      <table><tr><th>Report</th><th>Status</th></tr>
+        <tr><td>${"x".repeat(90)}</td><td>Done</td></tr></table>
+      <table style="display:table"><tr><td>Custom</td></tr></table>
+    </body></html>`,
+    "preview",
+    pageTheme("dark", () => ""),
+  );
+  const view = await openReport(page, html);
+  const table = view.getByRole("table").first();
+  await expect(table).toHaveCSS("overflow-x", "auto");
+  const end = await table.evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+    return {
+      moved: el.scrollLeft > 0,
+      visible: el.querySelector("th:last-child")!.getBoundingClientRect().right <= el.clientWidth + 1,
+      fits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    };
+  });
+  expect(end).toEqual({ moved: true, visible: true, fits: true });
+  await expect(view.locator("table").last()).toHaveCSS("display", "table");
+});
