@@ -981,7 +981,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   and the Settings prefix drops away. A side panel that turns into a sheet
   during a resize waits until Settings closes before taking focus.
   Keep the same left edge within a centered 960px region. Content uses up to
-  808px, or the full 960px for Usage. Section shortcuts scroll horizontally.
+  808px, or the full 960px for Usage. Scroll section shortcuts horizontally
+  with the wheel. At either end the wheel returns to scrolling the page.
 - **Settings subpages** expand inline. Search opens the matching section and
   highlights the setting with `rc-setting-hit`. Esc closes Settings.
 - **Settings section and row:** a section is its name in `text-base
@@ -1210,7 +1211,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Open its row to see its steps and answer. Consecutive subagents share
   one card, with a stack of avatars and the group’s status.
 - **Thread activity.** Consecutive starts and messages show the number of
-  distinct threads and a count for each outcome. Open the group to see each
+  distinct threads. A delegate launch reads `Started 2 delegates` when both
+  succeeded. Groups with mixed outcomes show a count for each. Open the group to see each
   title, harness and status, open a thread or stop running work. A launch
   without a target opens its details. Status checks stay under Worked.
 - **Turn fold:** a shimmering `Working…` label and elapsed time head the
