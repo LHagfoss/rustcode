@@ -5,6 +5,7 @@ import { infoCollapsed, isDockedPanel, isFloatingDetails } from "../../state/vie
 import {
   branchTip,
   CompactGitRows,
+  CompactRow,
   compactLimitLabel,
   compactThreadStats,
   compactTodos,
@@ -104,6 +105,20 @@ describe("compact Git rows", () => {
     expect(branchTip(branch, { clientWidth: 141, scrollWidth: 141 })).toBeUndefined();
   });
 
+  test("only clipped static values enter the tab order and only actions get chevrons", () => {
+    const row = (tip?: string) =>
+      renderToStaticMarkup(createElement(CompactRow, { label: "Branch", tip }, "main"));
+    expect(row()).not.toContain("tabindex");
+    const clipped = row("main");
+    expect(clipped).toContain('tabindex="0"');
+    expect(clipped).not.toContain("Chevron");
+    expect(clipped).not.toContain("<button");
+    const picker = renderToStaticMarkup(
+      createElement(CompactRow, { label: "Project", wrap: (trigger) => trigger }, "repo"),
+    );
+    expect(picker).toContain('data-icon="ChevronDown"');
+  });
+
   test("Branch stays static and Changes has one action, even without line counts or a branch", () => {
     const rows = (files: number, branch?: string) =>
       renderToStaticMarkup(createElement(CompactGitRows, { branch, files, added: 0, removed: 0 }));
@@ -111,6 +126,7 @@ describe("compact Git rows", () => {
     expect(rows(0)).toBe("");
     const both = rows(1, "main");
     expect(both).toMatch(/Branch.*main.*<button.*Changes.*1 file</);
+    expect(both).toContain('data-icon="ChevronRight"');
     expect(both.match(/<button/g)).toHaveLength(1);
     const detached = rows(2);
     expect(detached).not.toContain("Branch");

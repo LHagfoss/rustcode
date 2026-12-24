@@ -1,4 +1,11 @@
-import { type ReactElement, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { leftPercent, resetLabel, windowTitle } from "../../acp/rustcode";
 import { openPath } from "../../lib/native";
 import { paceLabel, planPace } from "../../lib/planPace";
@@ -10,7 +17,7 @@ import { dockDetails, showPanel, useApp } from "../../state/store";
 import { PermissionMenu } from "../ComposerFooter";
 import type { CardTriggerProps } from "../cardPopover";
 import { threadMachine } from "../composerFooterLayout";
-import { Bot, ChevronRight, GitBranch, GitPullRequest, Laptop, ListChecks } from "../icons";
+import { Bot, ChevronDown, ChevronRight, GitBranch, GitPullRequest, Laptop, ListChecks } from "../icons";
 import { Maximize2 } from "../iconsExtra";
 import { DeviceGlyphIcon } from "../MachineGlyph";
 import { MachineSelector } from "../MachineSelector";
@@ -89,7 +96,15 @@ const METER_GRID_STYLE = { gridTemplateColumns: "auto minmax(2rem, 1fr) auto" } 
 
 const ROW_BASE = "flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-caption text-fg";
 
-function CompactRow({
+function CompactAction({ tip, ...props }: ComponentProps<"button"> & { tip?: string }) {
+  return (
+    <Tooltip label={tip} side="left">
+      <button type="button" {...props} />
+    </Tooltip>
+  );
+}
+
+export function CompactRow({
   label,
   children,
   onClick,
@@ -97,7 +112,7 @@ function CompactRow({
   wrap,
 }: {
   label: string;
-  children: ReactNode;
+  children?: ReactNode;
   onClick?: () => void;
   tip?: string;
   wrap?: (body: ReactElement) => ReactNode;
@@ -108,25 +123,27 @@ function CompactRow({
       {children}
     </>
   );
-  const body =
-    onClick || wrap ? (
-      <button
-        type="button"
-        onClick={onClick}
-        className={cx(ROW_BASE, "hover:bg-fill data-[state=open]:bg-fill")}
-      >
-        {content}
-      </button>
-    ) : (
-      <div className={ROW_BASE}>{content}</div>
+  if (!onClick && !wrap) {
+    return (
+      <Tooltip label={tip} side="left">
+        <div className={ROW_BASE} tabIndex={tip ? 0 : undefined}>
+          {content}
+        </div>
+      </Tooltip>
     );
-  return wrap ? (
-    wrap(body)
-  ) : (
-    <Tooltip label={tip} side="left">
-      {body}
-    </Tooltip>
+  }
+  const Hint = wrap ? ChevronDown : ChevronRight;
+  const body = (
+    <CompactAction
+      tip={tip}
+      onClick={onClick}
+      className={cx(ROW_BASE, "hover:bg-fill data-[state=open]:bg-fill")}
+    >
+      {content}
+      <Hint size={wrap ? 11 : 12} className="shrink-0 text-fg-muted" />
+    </CompactAction>
   );
+  return wrap ? wrap(body) : body;
 }
 
 export function branchTip(branch: string, value: Pick<HTMLElement, "scrollWidth" | "clientWidth">) {
@@ -207,6 +224,7 @@ function CompactProjectRow({ info }: { info: ThreadInfo }) {
   return (
     <CompactRow
       label="Project"
+      tip={thread.cwd || "Choose a folder"}
       wrap={(trigger) => (
         <ProjectPicker
           thread={thread}
@@ -214,6 +232,7 @@ function CompactProjectRow({ info }: { info: ThreadInfo }) {
           host={info.host}
           repo={info.repo}
           trigger={asTrigger(trigger)}
+          tooltip={false}
           side="bottom"
         />
       )}
@@ -275,13 +294,14 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
     const pace = planPace(w);
     const left = leftPercent(w);
     const title = compactLimitLabel(w.label, windowTitle(w));
+    const detail = [resetLabel(w), pace && paceLabel(pace)].filter(Boolean).join(" · ");
     const runsOut = pace?.kind === "runsOut";
     const tone: "default" | "warn" | "danger" =
       left < 5 ? "danger" : left < 20 || runsOut ? "warn" : "default";
     return {
       title,
       left,
-      tip: [w.label !== title && w.label, resetLabel(w), pace && paceLabel(pace)].filter(Boolean).join(" · "),
+      tip: `${w.label || title} · ${detail || "Open full usage and limits"}`,
       runsOut,
       tone,
       tick: pace ? pace.evenLeft / 100 : undefined,
@@ -327,7 +347,11 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
           <CompactProjectRow info={info} />
           <div className="relative flex items-center">
             <span className="pointer-events-none absolute left-1.5 text-caption text-fg-muted">Access</span>
-            <PermissionMenu threadId={info.id} dense className="w-full justify-end rounded-md!" />
+            <PermissionMenu
+              threadId={info.id}
+              dense
+              className="w-full justify-end gap-1.5! rounded-md! [&:not(.text-warning)>span]:text-fg"
+            />
           </div>
           <CompactGitRows
             branch={info.branch}
@@ -388,23 +412,25 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
               </button>
             )}
             {pull && pill && (
-              <button
-                type="button"
-                onClick={() => showPanel("pulls")}
-                className="flex min-h-6 w-full items-center gap-1.5 rounded-md px-1.5 text-left text-caption text-fg hover:bg-fill"
-              >
-                <GitPullRequest size={12} className="shrink-0 text-fg-muted" />
-                <span className="shrink-0 font-medium">#{pull.number}</span>
-                <span
-                  className={cx(
-                    "ml-auto truncate",
-                    pill.tone === "warning" ? "text-warning" : "text-fg-muted",
-                  )}
+              <Tooltip label={pull.title} side="left">
+                <button
+                  type="button"
+                  onClick={() => showPanel("pulls")}
+                  className="flex min-h-6 w-full items-center gap-1.5 rounded-md px-1.5 text-left text-caption text-fg hover:bg-fill"
                 >
-                  {pill.label}
-                </span>
-                <ChevronRight size={12} className="shrink-0 text-fg-muted" />
-              </button>
+                  <GitPullRequest size={12} className="shrink-0 text-fg-muted" />
+                  <span className="shrink-0 font-medium">#{pull.number}</span>
+                  <span
+                    className={cx(
+                      "ml-auto truncate",
+                      pill.tone === "warning" ? "text-warning" : "text-fg-muted",
+                    )}
+                  >
+                    {pill.label}
+                  </span>
+                  <ChevronRight size={12} className="shrink-0 text-fg-muted" />
+                </button>
+              </Tooltip>
             )}
           </nav>
         )}
@@ -457,7 +483,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
             {limits.length > 0 && (
               <span style={METER_GRID_STYLE} className="grid w-full gap-x-2.5 border-border border-t pt-1">
                 {limits.map(({ title, label, left, tip, tone, runsOut, tick }, i) => (
-                  <Tooltip key={label ?? title + i} label={tip || "Open full usage and limits"} side="left">
+                  <Tooltip key={label ?? title + i} label={tip} side="left">
                     <span className="col-span-full grid min-h-5 grid-cols-subgrid items-center rounded-md px-1.5 hover:bg-fill">
                       <span className="max-w-14 truncate text-fg-muted">{title}</span>
                       <Meter fraction={left / 100} remaining thin tick={tick} tone={tone} />
