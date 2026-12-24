@@ -60,6 +60,34 @@ test("renders a lazy-loaded Smart UI table view in a sandboxed frame and switche
   }).toPass();
 });
 
+test("a stopped report must be run again before it can be enlarged", async ({ page }) => {
+  await sendAndApprove(page, "show table");
+  const group = page.getByRole("group", { name: "Open gaps" });
+  const enlarge = group.getByRole("button", { name: "Enlarge" });
+  await expect(enlarge).toBeVisible();
+  await group.getByRole("button", { name: "More view actions" }).click();
+  await page.getByRole("menuitem", { name: "Stop" }).click();
+  await expect(group.locator("iframe")).toHaveCount(0);
+  await expect(enlarge).toHaveCount(0);
+  await group.getByRole("button", { name: "Run interactive view" }).click();
+  await enlarge.click();
+  const dialog = page.getByRole("dialog", { name: "Open gaps" });
+  const zoom = dialog.getByRole("button", { name: "Zoom in" });
+  const actions = dialog.getByRole("button", { name: "More view actions" });
+  await zoom.click();
+  await expect(actions).toBeVisible();
+  expect((await actions.boundingBox())!.y).toBeCloseTo((await zoom.boundingBox())!.y, 0);
+  await actions.click();
+  const stop = page.getByRole("menuitem", { name: "Stop" });
+  await expect(stop).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(stop).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(group.locator("iframe")).toBeVisible();
+});
+
 test("adds Smart UI form answers to the existing draft for editing", async ({ page }) => {
   await sendAndApprove(page, "catalog form");
   const log = page.getByRole("log", { name: "catalog form" });

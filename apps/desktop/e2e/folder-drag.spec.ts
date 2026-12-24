@@ -81,6 +81,8 @@ test("previews a settled thread inside a folder, cancels cleanly, then restores 
     await expect.poll(async () => (await peer.boundingBox())!.y).toBeGreaterThan(before.y + 10);
     if (cancel) await page.keyboard.press("Escape");
     await page.mouse.up();
+    await expect(gap).toHaveCount(0);
+    await expect(page.locator("[data-drop-preview]")).not.toHaveAttribute("style", /height:/);
     if (cancel) {
       await expect(settled.locator('[data-row-id="mock-quiet-1"]')).toBeVisible();
       await expect(folder).not.toHaveAttribute("data-drop-into", "");

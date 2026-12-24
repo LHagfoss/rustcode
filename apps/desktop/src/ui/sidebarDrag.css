@@ -14,7 +14,7 @@
 }
 
 [data-drop-preview][data-gap] {
-  inset-inline: 0.75rem;
+  inset-inline: calc(0.75rem + 2px);
   z-index: 30;
   translate: none;
   border-radius: var(--radius-md);

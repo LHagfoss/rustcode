@@ -367,7 +367,11 @@ export function useThreadDrag({
       if (p.frame !== undefined) cancelAnimationFrame(p.frame);
       clearZone(p.zone);
       const preview = opts.current.list.current?.querySelector<HTMLElement>("[data-drop-preview]");
-      if (preview) preview.hidden = true;
+      if (preview) {
+        preview.hidden = true;
+        preview.removeAttribute("data-gap");
+        preview.style.removeProperty("height");
+      }
       clearProjection(p, false);
       if (p.capture.hasPointerCapture(p.pointerId)) p.capture.releasePointerCapture(p.pointerId);
       const { style } = p.el;

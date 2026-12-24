@@ -123,8 +123,8 @@ arrives (see Streaming below). Full documents and fragments share overridable
 defaults for disclosures and single-select dropdowns. The browser handles keyboard
 input and option selection. Above a finished view, **More view actions** offers
 **Copy source**, **Save as HTML**, **Show source** and **Stop** or **Run**.
-Beside it, **Enlarge** opens a second page of
-the same block in a dialog up to 1,100 px wide (Esc or a click outside closes it),
+While the view is running, **Enlarge** opens a second page of
+the same block in a dialog up to 1,176 px wide (Esc or a click outside closes it),
 so a dashboard written for the reply's column gets room. That page keeps its own
 height and stop state, so the view in the reply is left as it was.
 

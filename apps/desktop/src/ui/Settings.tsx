@@ -1058,7 +1058,7 @@ function SettingsContent() {
               ref={mainRef}
               aria-label={pageAriaLabel}
               data-focus-area="section"
-              className="rc-settings-content scroll-stable min-h-0 flex-1"
+              className="rc-settings-content @container scroll-stable min-h-0 flex-1"
             >
               <header
                 data-tauri-drag-region
@@ -1067,17 +1067,20 @@ function SettingsContent() {
                   minHeight: TITLEBAR_HEIGHT,
                   paddingRight: windowControlsCardInset(platform) || undefined,
                 }}
-                className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-0.5"
+                className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-0.5 @max-[38rem]:gap-x-1"
               >
                 <div
                   data-tauri-drag-region
                   style={{ minHeight: TITLEBAR_HEIGHT - 4 }}
-                  className="flex min-w-0 flex-1 basis-52 items-center gap-1.5 text-body text-fg-muted"
+                  className="flex min-w-0 flex-1 basis-40 items-center gap-1.5 @max-[38rem]:basis-38 @max-[38rem]:gap-1 text-body text-fg-muted"
                 >
                   {pageMeta?.back ? (
                     <ParentCrumb back={pageMeta.back} />
                   ) : (
-                    <span data-tauri-drag-region className="flex h-7 shrink-0 items-center gap-2 px-2">
+                    <span
+                      data-tauri-drag-region
+                      className="flex h-7 shrink-0 items-center gap-2 px-2 @max-[38rem]:pr-0"
+                    >
                       <current.icon size={16} className="pointer-events-none" />
                       Settings
                     </span>
@@ -1085,7 +1088,10 @@ function SettingsContent() {
                   <span aria-hidden data-tauri-drag-region className="shrink-0 text-fg-faint">
                     /
                   </span>
-                  <span data-tauri-drag-region className="min-w-0 truncate px-2 font-medium text-fg">
+                  <span
+                    data-tauri-drag-region
+                    className="min-w-0 truncate px-2 @max-[38rem]:px-0 font-medium text-fg"
+                  >
                     {displayTitle}
                   </span>
                 </div>

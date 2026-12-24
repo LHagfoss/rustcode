@@ -8,6 +8,7 @@ import {
   dismissLink,
   linkStarted,
   linkSteered,
+  markHeard,
   queuedLinkDropped,
   reconcileLinks,
   requeueUnreadSteers,
@@ -172,6 +173,14 @@ describe("a delegate steered mid-turn", () => {
     turnEnds("completed");
     expect(state("steer-2")?.state).toBe("done");
   });
+});
+
+test("hearing one result leaves the sibling with a reused link id unread", () => {
+  const heard = link("own", { state: "done", notifiedAt: undefined });
+  const other = { ...heard, target: "other" };
+  useApp.setState({ links: { ...emptyBook(), links: [other, heard] } });
+  markHeard(heard, "done", 4000);
+  expect(useApp.getState().links.links.map((l) => l.notifiedAt)).toEqual([undefined, 4000]);
 });
 
 test("a queue entry still addresses its child after a collision was repaired", async () => {

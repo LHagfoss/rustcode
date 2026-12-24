@@ -180,7 +180,7 @@ export function loadBook(): LinkBook {
     const raw = readStorage(BOOK_KEY);
     if (!raw) return emptyBook();
     const parsed = JSON.parse(raw) as Partial<LinkBook>;
-    return interruptActive({ ...emptyBook(), ...parsed });
+    return interruptActive(mergeBooks({ ...emptyBook(), ...parsed }, emptyBook()));
   } catch {
     return emptyBook();
   }
@@ -1189,7 +1189,7 @@ export function wakeTick(): void {
   // unread result in the book.
   const orphaned = useApp.getState().sessions.length ? orphanedLinks(filled, ctx) : [];
   if (orphaned.length) {
-    setBook((b) => orphaned.reduce((acc, l) => updateLink(acc, l.id, { notifiedAt: now }), b));
+    setBook((b) => orphaned.reduce((acc, l) => updateLink(acc, l.id, { notifiedAt: now }, now, l.target), b));
   }
   // A settled link a newer one to the same thread replaced is not reported: that answer is out of date
   // (wakesDue's own rule). It is deliberately NOT marked heard. The successor may still be stopped or
@@ -1249,7 +1249,8 @@ function sendWake(wake: Wake, ctx: WakeContext, now: number): void {
   if (wake.stalled?.length) {
     setBook((b) =>
       wake.stalled!.reduce(
-        (acc, notice) => updateLink(acc, notice.link.id, { stallNotifiedFor: notice.at }),
+        (acc, notice) =>
+          updateLink(acc, notice.link.id, { stallNotifiedFor: notice.at }, now, notice.link.target),
         b,
       ),
     );
@@ -1339,7 +1340,7 @@ export function markHeard(link: Link, state: LinkState, now: number): HeardMark 
   const asked = request === undefined ? undefined : String(request);
   const change =
     state === "needs_user" && asked !== undefined ? { askedRequest: asked } : { notifiedAt: now };
-  setBook((b) => updateLink(b, link.id, change));
+  setBook((b) => updateLink(b, link.id, change, now, link.target));
   return { id: link.id, ...change };
 }
 

@@ -5,6 +5,7 @@
 
 import { Dialog, DropdownMenu } from "radix-ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { JsonObject } from "../acp/jsonrpc";
 import { isTauri } from "../acp/transport";
 import { KEYBOARD_NAV, TAB_FOCUS_EVENT, tabMovesFocus } from "../lib/focusModality";
@@ -146,7 +147,7 @@ export function SmartUIView({
   complete,
   streaming,
   threadId,
-  enlarged = false,
+  dialogActions,
   onUnhandledEscape,
 }: {
   source: string;
@@ -155,12 +156,13 @@ export function SmartUIView({
   streaming: boolean;
   threadId?: string;
   /** Drawn in the wide dialog: its own height and stop state, and no Enlarge button. */
-  enlarged?: boolean;
+  dialogActions?: HTMLDivElement | null;
   /** Called when the user presses Escape inside the frame and the page does not consume it. */
   onUnhandledEscape?: () => void;
 }) {
   const enabled = useApp((s) => s.smartUi);
   // The dialog lays the view out wider, so it keeps a height of its own.
+  const enlarged = dialogActions !== undefined;
   const heightKey = enlarged ? `\u0000wide\n${source}` : source;
   const [height, setHeight] = useState(() => rememberedHeight(heightKey) ?? MIN_HEIGHT);
   const [large, setLarge] = useState(false);
@@ -635,53 +637,56 @@ export function SmartUIView({
     );
   }
 
+  const actions = (
+    <div className="flex items-center justify-end gap-1">
+      {!enlarged && page && (
+        <Tooltip label="Enlarge">
+          <button
+            type="button"
+            aria-label="Enlarge"
+            onClick={() => setLarge(true)}
+            className="inline-flex size-7 rc-icon-button"
+          >
+            <Maximize2 size={14} />
+          </button>
+        </Tooltip>
+      )}
+      <DropdownMenu.Root modal={false}>
+        <DropdownMenu.Trigger asChild>
+          <button
+            type="button"
+            aria-label="More view actions"
+            className="inline-flex size-7 rc-icon-button data-[state=open]:bg-fill"
+          >
+            <Ellipsis size={14} />
+          </button>
+        </DropdownMenu.Trigger>
+        <MenuContent align="end">
+          <DropdownMenu.Item className={menuItem} onSelect={() => void copyText(source)}>
+            <Copy size={13} /> Copy source
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={menuItem} onSelect={() => void saveView(source, title)}>
+            <Download size={13} /> Save as HTML
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={menuItem} onSelect={() => setShowSource(!showSource)}>
+            <Code size={13} /> {showSource ? "Hide source" : "Show source"}
+          </DropdownMenu.Item>
+          {page ? (
+            <DropdownMenu.Item className={menuItem} onSelect={() => haltWith()}>
+              <Square size={13} /> Stop
+            </DropdownMenu.Item>
+          ) : (
+            <DropdownMenu.Item className={menuItem} disabled={!threadId} onSelect={pressRun}>
+              <Play size={13} /> Run
+            </DropdownMenu.Item>
+          )}
+        </MenuContent>
+      </DropdownMenu.Root>
+    </div>
+  );
   return (
     <div ref={box} aria-label={title} role="group">
-      <div className="flex items-center justify-end gap-1">
-        {!enlarged && (
-          <Tooltip label="Enlarge">
-            <button
-              type="button"
-              aria-label="Enlarge"
-              onClick={() => setLarge(true)}
-              className="inline-flex size-7 rc-icon-button"
-            >
-              <Maximize2 size={14} />
-            </button>
-          </Tooltip>
-        )}
-        <DropdownMenu.Root modal={false}>
-          <DropdownMenu.Trigger asChild>
-            <button
-              type="button"
-              aria-label="More view actions"
-              className="inline-flex size-7 rc-icon-button data-[state=open]:bg-fill"
-            >
-              <Ellipsis size={14} />
-            </button>
-          </DropdownMenu.Trigger>
-          <MenuContent align="end">
-            <DropdownMenu.Item className={menuItem} onSelect={() => void copyText(source)}>
-              <Copy size={13} /> Copy source
-            </DropdownMenu.Item>
-            <DropdownMenu.Item className={menuItem} onSelect={() => void saveView(source, title)}>
-              <Download size={13} /> Save as HTML
-            </DropdownMenu.Item>
-            <DropdownMenu.Item className={menuItem} onSelect={() => setShowSource(!showSource)}>
-              <Code size={13} /> {showSource ? "Hide source" : "Show source"}
-            </DropdownMenu.Item>
-            {page ? (
-              <DropdownMenu.Item className={menuItem} onSelect={() => haltWith()}>
-                <Square size={13} /> Stop
-              </DropdownMenu.Item>
-            ) : (
-              <DropdownMenu.Item className={menuItem} onSelect={pressRun}>
-                <Play size={13} /> Run
-              </DropdownMenu.Item>
-            )}
-          </MenuContent>
-        </DropdownMenu.Root>
-      </div>
+      {enlarged ? dialogActions && createPortal(actions, dialogActions) : actions}
       {page ? (
         <iframe
           key={page.token}
@@ -739,6 +744,7 @@ function EnlargedView({
   onClose: () => void;
 }) {
   const [zoom, setZoom] = useState(1);
+  const [actions, setActions] = useState<HTMLDivElement | null>(null);
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
@@ -778,6 +784,7 @@ function EnlargedView({
                   <Plus size={13} />
                 </button>
               </div>
+              <div ref={setActions} className="empty:hidden" />
               <Dialog.Close asChild>
                 <button type="button" aria-label="Close" className="flex size-7 rc-icon-button">
                   <X size={14} />
@@ -791,7 +798,7 @@ function EnlargedView({
                   complete
                   streaming={false}
                   threadId={threadId}
-                  enlarged
+                  dialogActions={actions}
                   onUnhandledEscape={onClose}
                 />
               </div>
