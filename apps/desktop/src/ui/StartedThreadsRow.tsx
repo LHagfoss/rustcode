@@ -230,6 +230,7 @@ export function StartedThreadsRow({
     const group = state === "cancelled" ? "interrupted" : state;
     counts.set(group, (counts.get(group) ?? 0) + 1);
   }
+  const noun = entries.every((entry) => entry.link || entry.outcome) ? "delegates" : "threads";
   const show = (entry: Entry) => {
     if (entry.target) selectThread(entry.target);
     else setInspect(entry.id);
@@ -250,9 +251,9 @@ export function StartedThreadsRow({
               <Layers size={16} />
             </RowMark>
             <span className="min-w-0">
-              {entries.length} threads
+              {entries.length} {noun}
               {summaryOrder.map((state) => {
-                const label = labels[state];
+                const label = state === "done" && counts.size === 1 ? "Finished" : labels[state];
                 const count = counts.get(state);
                 return count ? (
                   <span
@@ -262,8 +263,13 @@ export function StartedThreadsRow({
                       state === "needs_user" && "text-warning",
                     )}
                   >
-                    <span className="text-fg-faint"> · </span>
-                    {count} {state === "needs_user" && count > 1 ? "need you" : label.toLowerCase()}
+                    {counts.size > 1 && (
+                      <>
+                        <span className="text-fg-faint"> · </span>
+                        {count}
+                      </>
+                    )}{" "}
+                    {state === "needs_user" && count > 1 ? "need you" : label.toLowerCase()}
                   </span>
                 ) : null;
               })}

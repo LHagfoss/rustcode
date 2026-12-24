@@ -117,7 +117,7 @@ test("a group counts each target once and never attributes another thread’s st
   ];
   const row = render(actions);
   expect(row).toContain('aria-expanded="false"');
-  expect(row).toContain("2 threads");
+  expect(row).toContain("2 delegates");
   expect(row).toContain("1 working");
   expect(row).toContain("1 done");
   expect(row).not.toContain(">Latest<");
@@ -126,18 +126,26 @@ test("a group counts each target once and never attributes another thread’s st
   expect(render([actions[2]!])).toContain(">Done<");
 });
 
-test("distinct completed threads read as done and missing targets do not invent failures", () => {
+test("completed delegates match their wake summary and missing targets do not invent failures", () => {
   const done = { ...link, state: "done" as const };
   const actions = [
     { id: "one", link: done },
     { id: "two", link: { ...done, id: "parent/2", target: "second" } },
   ];
   const row = render(actions);
-  expect(row).toContain("2 done");
+  expect(row.replace(/<[^>]+>/g, "")).toBe("2 delegates finished");
   expect(row).not.toContain("failed");
   const unknown = render([...actions, { id: "other", launch: "unknown", check: start }]);
   expect(unknown).toContain("1 unknown");
   expect(unknown).not.toContain("failed");
+});
+
+test("recorded outcomes count as delegates while standalone and mixed groups stay threads", () => {
+  const recorded = { id: "one", target: "child", outcome: "done" as const };
+  const standalone = { id: "two", target: "other", launch: "started" as const };
+  expect(render([recorded, { id: "linked", link: { ...link, target: "other" } }])).toContain("2 delegates");
+  expect(render([recorded, standalone])).toContain("2 threads");
+  expect(render([standalone, { ...standalone, id: "three", target: "third" }])).toContain("2 threads");
 });
 
 test("repeated status checks never take over the title or open raw output", () => {

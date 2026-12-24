@@ -42,28 +42,26 @@ function Outcome({ entry, single }: { entry: WakeDelegate; single: boolean }) {
       <RowMark>
         {harness ? <HarnessIcon id={harnessId(harness)} name={harness} size={16} /> : <Layers size={16} />}
       </RowMark>
-      <span className="@max-sm:col-span-2 [overflow-wrap:anywhere]">
+      <span className="@max-sm:col-span-3 [overflow-wrap:anywhere]">
         {single && <span className="sr-only">Delegate </span>}
         {title}
         {harness && !title.split(" · ").includes(harness) && <span className="sr-only"> {harness}</span>}
       </span>
-      {worked && (
-        <span className="text-right text-caption tabular @max-sm:col-start-2 @max-sm:row-start-2 @max-sm:text-left">
-          {worked}
+      <span className="contents flex-wrap items-center gap-2 @max-sm:col-span-3 @max-sm:col-start-2 @max-sm:flex">
+        {worked && <span className="text-right text-caption tabular">{worked}</span>}
+        <span
+          className={cx(
+            "col-start-4 flex min-w-20 items-center gap-1.5 whitespace-nowrap text-caption",
+            state === "failed" && "text-danger",
+            (state === "needs_user" || state === "stalled") && "text-warning",
+          )}
+        >
+          {state === "done" && <Check size={13} className={single ? "text-fg-muted" : "text-success"} />}
+          {(state === "failed" || state === "needs_user") && <LinkStateIcon state={state} size={13} />}
+          {stopped(state) && <PauseCircle size={13} />}
+          {state === "stalled" && <CircleAlert size={13} />}
+          {outcomeLabel(state)}
         </span>
-      )}
-      <span
-        className={cx(
-          "col-start-4 flex min-w-20 items-center gap-1.5 whitespace-nowrap text-caption",
-          state === "failed" && "text-danger",
-          (state === "needs_user" || state === "stalled") && "text-warning",
-        )}
-      >
-        {state === "done" && <Check size={13} className={single ? "text-fg-muted" : "text-success"} />}
-        {(state === "failed" || state === "needs_user") && <LinkStateIcon state={state} size={13} />}
-        {stopped(state) && <PauseCircle size={13} />}
-        {state === "stalled" && <CircleAlert size={13} />}
-        {outcomeLabel(state)}
       </span>
       {reason && (
         <span className="col-span-3 col-start-2 text-caption [overflow-wrap:anywhere]">{reason}</span>
