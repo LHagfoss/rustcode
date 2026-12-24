@@ -131,6 +131,8 @@ export function pageTheme(
     "--rc-radius-sm": token("--rc-radius-sm") || "8px",
     "--rc-radius-xs": token("--rc-radius-xs") || "6px",
     "--rc-radius-pill": token("--radius-full") || "999px",
+    "--rc-text-size-body": token("--text-body") || "14px",
+    "--rc-text-size-heading": token("--text-title2") || "18px",
     "--rc-text-size": token("--text-callout") || "13px",
     "--rc-text-size-sm": token("--text-sub") || "12px",
     "--rc-text-size-xs": token("--text-caption") || "11px",

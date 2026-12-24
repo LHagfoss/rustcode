@@ -4,8 +4,13 @@
  * inheriting the app's background, text color, typography, focus outlines, and image zoom cursor.
  */
 export const HTML_BASE_CSS =
-  "html{box-sizing:border-box;overflow:hidden;padding:8px;background:transparent;color:var(--foreground);font-family:var(--font-sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;scrollbar-width:none}" +
+  "html{box-sizing:border-box;overflow:hidden;padding-block:8px;background:transparent;color:var(--foreground);font-family:var(--font-sans);font-size:var(--rc-text-size-body,14px);line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;scrollbar-width:none}" +
   "html::-webkit-scrollbar{display:none}body{margin:0;background:transparent}code,kbd,pre,samp{font-family:var(--font-mono)}" +
+  "@layer rc-report {" +
+  "body > :where(h1,h2,h3){font-weight:600;line-height:1.3;margin-block:1em .375em}" +
+  "body > h1{font-size:var(--rc-text-size-heading)}body > h2{font-size:var(--rc-text-size-title)}body > h3{font-size:inherit}" +
+  "body > :where(h1,h2,h3):first-child,body > :where(h1,h2,h3) + p{margin-block-start:0}" +
+  "body > p{margin-block-end:.625em}}" +
   "::selection{background:var(--rc-knob);color:var(--rc-knob-fg);text-shadow:none}" +
   ":focus{outline:none}:root[data-keyboard-nav] :focus-visible{outline:2px solid var(--ring);outline-offset:-2px}" +
   ":where(img:not(a[href] img,button img)){cursor:zoom-in}";

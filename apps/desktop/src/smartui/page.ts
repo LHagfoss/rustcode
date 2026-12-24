@@ -28,6 +28,9 @@ export const PAGE_CSP =
 
 const DROPDOWN = 'select:not([multiple]):is(:not([size]), [size="1"]):not([role="listbox"])';
 
+const REPORT_FOLD =
+  "details:not(.rc-details, .rc-sources, .rc-tree, .rc-tree *):has(> summary:not([data-rc-own-marker]))";
+
 const CONTROL_CSS = `
 @layer rc-controls {
 /* Any fold gets the kit's summary: a bare <details> or a sources fold drew the browser's own
@@ -36,24 +39,31 @@ details > summary { display: block; padding: 6px 4px; border-radius: var(--rc-ra
   line-height: 1.5; user-select: none; }
 details > summary[hidden] { display: none; }
 details > summary::-webkit-details-marker { display: none; }
-details > summary::before { content: ""; display: inline-block; vertical-align: .13em; box-sizing: border-box; flex: none;
+details > summary[data-rc-own-marker]::before { content: none; }
+details > summary:not([data-rc-own-marker])::before { content: ""; display: inline-block; vertical-align: .13em; box-sizing: border-box; flex: none;
   width: 6px; height: 6px; margin-inline: 2px 10px;
   border-right: 1.5px solid var(--rc-muted); border-bottom: 1.5px solid var(--rc-muted);
   transform: rotate(-45deg); transition: transform 120ms ease-out; }
-details[open] > summary::before { transform: rotate(45deg); }
-details > summary[data-rc-own-marker]::before { content: none; }
+details[open] > summary:not([data-rc-own-marker])::before { transform: rotate(45deg); }
+${REPORT_FOLD} { --rc-fold-gutter: 18px; box-sizing: border-box; padding-inline-start: var(--rc-fold-gutter); }
+${REPORT_FOLD} > summary { padding-inline-start: 0; }
+${REPORT_FOLD} > summary + p { margin-block: 0 .625em; }
+${REPORT_FOLD} > summary::before {
+  float: inline-start; margin-inline-start: calc(2px - var(--rc-fold-gutter)); margin-block-start: calc(.5lh - 3px);
+}
 :is(.rc-details, .rc-sources) > summary { display: flex; align-items: center; gap: 8px; }
 :is(.rc-details, .rc-sources) > summary::before { margin-inline-end: 2px; }
 details > summary:hover { background-color: color-mix(in srgb, currentColor 5%, transparent); }
-details > summary:hover::before { border-color: var(--rc-text); }
-@media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
+details > summary:not([data-rc-own-marker]):hover::before { border-color: var(--rc-text); }
+@media (prefers-reduced-motion: reduce) { details > summary:not([data-rc-own-marker])::before { transition: none; } }
 ${DROPDOWN} {
-  box-sizing: border-box; max-width: 100%; min-height: 30px; padding: 4px 12px;
+  box-sizing: border-box; max-width: 100%; min-height: 30px; padding: 4px 10px;
   font: inherit; color: inherit; background-color: var(--rc-surface);
-  border: 1px solid var(--rc-separator); border-radius: var(--rc-radius-pill);
+  border: 1px solid color-mix(in srgb, currentColor 14%, var(--rc-surface)); border-radius: var(--rc-radius-sm);
 }
 ${DROPDOWN}:enabled { cursor: pointer; }
-${DROPDOWN}:enabled:hover { background-color: color-mix(in srgb, currentColor 6%, var(--rc-surface)); }
+${DROPDOWN}:enabled:hover { background-color: color-mix(in srgb, currentColor 6%, var(--rc-surface));
+  border-color: color-mix(in srgb, currentColor 26%, var(--rc-surface)); }
 ${DROPDOWN}:disabled { opacity: .55; }
 }
 :root[data-keyboard-nav] :is(details > summary, ${DROPDOWN}):focus-visible {
@@ -881,8 +891,9 @@ ${KIT_SCRIPT}${GITHUB_CHIP_SCRIPT}${INTERACTION_SCRIPT}
   const kit = () => {
     rcInteractions();
     for (const summary of document.querySelectorAll("details > summary")) {
+      const before = getComputedStyle(summary, "::before").content;
       const after = getComputedStyle(summary, "::after").content;
-      summary.toggleAttribute("data-rc-own-marker", !!after && after !== "none" && after !== "normal");
+      summary.toggleAttribute("data-rc-own-marker", before !== '""' || (!!after && after !== "none" && after !== "normal"));
     }
     for (const group of document.querySelectorAll(".rc-tabs")) {
       const first = own(group, "[data-rc-tab]")[0];

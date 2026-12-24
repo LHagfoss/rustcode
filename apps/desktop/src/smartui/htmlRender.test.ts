@@ -51,15 +51,40 @@ describe("html_render", () => {
       for (const page of [full, fragment, buildStreamPage("t", theme)]) {
         expect(page).toContain(`color-scheme: ${mode}`);
         expect(page).toContain("@layer rc-controls");
-        expect(page).toContain("details[open] > summary::before");
+        expect(page).toContain("details[open] > summary:not([data-rc-own-marker])::before");
+        expect(page).toContain("summary[data-rc-own-marker]::before { content: none; }");
         expect(page).toContain("summary::-webkit-details-marker");
         expect(page).toContain('select:not([multiple]):is(:not([size]), [size="1"]):not([role="listbox"])');
+        expect(page).not.toMatch(/select:not\(\[multiple\]\)[^{]*\{[^}]*appearance:\s*none/);
         expect(page).toContain(":root[data-keyboard-nav] :is(details > summary, select");
       }
       for (const page of [full, fragment]) {
         expect(page).toContain(controls);
         expect(page.indexOf(custom)).toBeGreaterThan(page.indexOf("@layer rc-controls"));
       }
+    }
+  });
+
+  test("full reports inherit desktop type sizes and leave horizontal spacing to the author", () => {
+    const theme = pageTheme("light", (name) => (name === "--text-body" ? "15px" : ""));
+    const custom = "<style>html{padding:12px}body{margin:4px}h2{font-size:20px}</style>";
+    const page = buildPage(`<html><head>${custom}</head><body><h2>Usage</h2></body></html>`, "t", theme);
+    expect(page).toContain("--rc-text-size-body: 15px");
+    expect(page).toContain("padding-block:8px");
+    expect(page).toContain("body > h2{font-size:var(--rc-text-size-title)}");
+    expect(page.indexOf(custom)).toBeGreaterThan(page.indexOf("@layer rc-report"));
+  });
+
+  test("plain folds reserve a shared gutter outside author summary padding", () => {
+    const report =
+      "<style>summary{padding:9px 0}</style><details><summary><b>Usage</b> · 2 runs<br>10m</summary>Done</details>";
+    const theme = pageTheme("dark", () => "");
+    for (const html of [report, `<html><body>${report}</body></html>`]) {
+      const page = buildPage(html, "t", theme);
+      expect(page).toContain(report);
+      expect(page).toContain("details:not(.rc-details, .rc-sources, .rc-tree, .rc-tree *)");
+      expect(page).toContain("padding-inline-start: var(--rc-fold-gutter)");
+      expect(page).toContain("margin-inline-start: calc(2px - var(--rc-fold-gutter))");
     }
   });
 
