@@ -13,6 +13,7 @@ import { htmlRenderOf } from "../smartui/htmlRender";
 import { CONTINUE_AFTER_COMPACTION_LINE } from "./autoCompact";
 import { noticeLine, subagentOf, type TranscriptItem, type TurnCompletion } from "./thread";
 import { orchestrationTool, runToolIdent, splitToolName } from "./toolNames";
+import { wakeNotice } from "./wakeNotice";
 
 export interface TurnFold {
   /** Stable per turn: its footer's id, else its first step's. */
@@ -249,16 +250,18 @@ function pushTurn(
     else if (staysVisible(item) && item.kind !== "user") continue;
     else break;
   }
+  const end = items[to - 1]?.kind === "turnEnd" ? items[to - 1] : undefined;
+  const folds = (item: TranscriptItem) =>
+    !staysVisible(item) || (showTools && !!end && item.kind === "notice" && accessNotice(item));
   const work: number[] = [];
   for (let i = from; i < to; i++) {
     const item = items[i]!;
-    if (!staysVisible(item) && i < answerFrom) work.push(i);
+    if (folds(item) && i < answerFrom) work.push(i);
   }
   if (live) {
     pushLiveTurn(items, from, to, rows, showTools);
     return;
   }
-  const end = items.slice(from, to).find((x) => x.kind === "turnEnd");
   if (!work.length) {
     // A turn that only replied still says how long it took, over its answer: a divider with
     // nothing to open (`steps: 0`).
@@ -304,7 +307,7 @@ function pushTurn(
   for (let i = from; i < to; i++) {
     const item = items[i]!;
     if (i === firstWork) rows.push({ key, fold });
-    const folded = i < answerFrom && !staysVisible(item);
+    const folded = i < answerFrom && folds(item);
     if (!folded) rows.push({ key: item.id, item });
     else if (fold.open) rows.push({ key: item.id, item, inFold: key });
   }
@@ -431,12 +434,15 @@ type GroupRow = {
   inFold?: string;
 };
 
+function accessNotice(item: NoticeItem): boolean {
+  return item.tone === "info" && !item.progress && / · allowed by (Full access|Auto-edit)$/.test(item.text);
+}
+
 /** A finished tool call that can fold into its neighbours; a subagent keeps its own row. */
 function groupable(row: FoldRow, live = false): row is GroupRow {
   if (!("item" in row)) return false;
   const item = row.item;
-  if (item.kind === "notice")
-    return item.tone === "info" && !item.progress && / · allowed by (Full access|Auto-edit)$/.test(item.text);
+  if (item.kind === "notice") return accessNotice(item);
   return (
     item.kind === "tool" &&
     item.title !== "spawn_agent" &&
@@ -717,11 +723,21 @@ export interface StatusGroupRowShape {
 }
 
 /** Whether a row is one of the quiet status dividers a reader can skip over. */
-function statusDivider(row: { item?: TranscriptItem; inFold?: string }): boolean {
+function statusDivider(row: { item?: TranscriptItem; inFold?: string }, groupWakes: boolean) {
   if (row.inFold || !row.item) return false;
   const item = row.item;
-  if (item.kind === "switch" || item.kind === "handoff") return true;
-  return item.kind === "notice" && item.tone === "info" && !item.progress;
+  if (groupWakes && item.kind === "user" && item.wake) {
+    const notice = wakeNotice(item.text);
+    return notice &&
+      !notice.failed &&
+      !notice.asking.length &&
+      notice.finished.length === 1 &&
+      notice.finished[0]?.state === "done"
+      ? "delegate"
+      : false;
+  }
+  if (item.kind === "switch" || item.kind === "handoff") return "status";
+  return item.kind === "notice" && item.tone === "info" && !item.progress ? "status" : false;
 }
 
 /**
@@ -732,17 +748,19 @@ function statusDivider(row: { item?: TranscriptItem; inFold?: string }): boolean
 export function groupStatuses<T extends { key: string; item?: TranscriptItem; inFold?: string }>(
   rows: readonly T[],
   open: ReadonlySet<string>,
+  groupWakes = true,
 ): (T | StatusGroupRowShape)[] {
   const out: (T | StatusGroupRowShape)[] = [];
   for (let i = 0; i < rows.length; ) {
     const first = rows[i]!;
-    if (!statusDivider(first)) {
+    const kind = statusDivider(first, groupWakes);
+    if (!kind) {
       out.push(first);
       i++;
       continue;
     }
     let j = i + 1;
-    while (j < rows.length && statusDivider(rows[j]!)) j++;
+    while (j < rows.length && statusDivider(rows[j]!, groupWakes) === kind) j++;
     const run = rows.slice(i, j);
     if (run.length < 2) {
       out.push(first);
@@ -753,6 +771,7 @@ export function groupStatuses<T extends { key: string; item?: TranscriptItem; in
     const expanded = open.has(key);
     out.push({
       key,
+      ...(kind === "delegate" && { item: run.at(-1)!.item }),
       statusGroup: {
         count: run.length,
         open: expanded,

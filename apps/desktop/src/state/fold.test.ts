@@ -628,6 +628,14 @@ describe("repeated notices", () => {
   const ids = (rows: readonly NoticeRow[]) =>
     rows.map((row) => (row.item && row.item.kind === "notice" ? row.item.id : row.key));
 
+  test("a finished turn keeps automatic permissions inside Worked, with alerts always visible", () => {
+    const items = [user("u"), tool("read"), notice("allowed").item!, error("alert"), reply("a"), end("e")];
+    expect(keys(foldTurns(items, false, new Set()))).toEqual(["u", "[fold-e]", "alert", "a", "e"]);
+    const open = foldTurns(items, false, new Set(["fold-e"]));
+    expect(open[3]).toMatchObject({ key: "allowed", inFold: "fold-e" });
+    expect(keys(foldTurns(items, false, new Set(), { showTools: false }))).toContain("allowed");
+  });
+
   test("mixed access notices fold together after a turn and between live calls", () => {
     const items = [
       tool("a"),
@@ -738,6 +746,30 @@ describe("status groups", () => {
   const info = (id: string): TranscriptItem => ({ kind: "notice", id, text: id, tone: "info" });
   const warning = (id: string): TranscriptItem => ({ kind: "notice", id, text: id, tone: "warning" });
   const rowsOf = (...items: TranscriptItem[]) => items.map((item) => ({ key: item.id, item }));
+
+  test("successful delegate wakes share a disclosure, leaving failures and requests visible", () => {
+    const wake = (id: string, state = "done"): TranscriptItem => ({
+      kind: "user",
+      id,
+      wake: true,
+      text: `Delegate finished: ${id}\n- link_id parent/1 · ${state} · “${id}” · session ${id}`,
+    });
+    const batch = rowsOf(
+      info("n"),
+      wake("a"),
+      wake("b"),
+      wake("c", "failed"),
+      wake("d", "needs_user"),
+      wake("e"),
+    );
+    const rows = groupStatuses(batch, new Set(["statuses-a"]));
+    expect(rows.map((r) => r.key)).toEqual(["n", "statuses-a", "c", "d", "e"]);
+    expect(rows[1]).toMatchObject({
+      item: wake("b"),
+      statusGroup: { open: true, count: 2, items: [wake("a"), wake("b")] },
+    });
+    expect(groupStatuses(batch, new Set(), false)).toEqual(batch);
+  });
 
   test("adjacent status dividers become one bar, opening to the lines they hold", () => {
     const closed = groupStatuses(rowsOf(event("s"), move("h"), info("n")), new Set());

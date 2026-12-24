@@ -179,6 +179,7 @@ export function cachedFoldedRows<TRow extends { key: string; item?: TranscriptIt
         ) as TRow[],
       ),
       shown,
+      !searching,
     ) as TRow[],
     (item) => item.kind === "user" && item.text === resumeText,
   );
