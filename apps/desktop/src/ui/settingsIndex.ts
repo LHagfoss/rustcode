@@ -147,6 +147,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   {
     section: "general",
     title: "Chat recaps",
+    landOn: "Show recaps when returning to chat",
     keywords: "recap summary summaries away while you were away idle returned chat thread dismissed",
     subpage: "Chat recaps",
   },
