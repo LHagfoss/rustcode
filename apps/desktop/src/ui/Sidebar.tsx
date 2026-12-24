@@ -118,7 +118,6 @@ import { Fold } from "./Fold";
 import {
   DropPreview,
   FolderActions,
-  FolderControls,
   FolderHeading,
   GroupDialog,
   LooseDropSpace,
@@ -1374,7 +1373,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                       <ProjectHeader
                                         label={p.label}
                                         group={p}
-                                        menu={<FolderControls group={p} />}
                                         count={p.items.length}
                                         pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
                                         hidden={p.hidden}

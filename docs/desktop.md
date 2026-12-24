@@ -25,20 +25,22 @@ the SwiftUI app had are not ported yet; see [Not yet ported](desktop/release.md#
 
 ## Project icons
 
-Right-click a thread, the project in its header, a project in the picker or
-a sidebar folder for one project and choose **Set project icon…**. Upload or
+Right-click a thread, the project in its header or a project in the
+picker and choose **Set project icon…**. Upload or
 drop a PNG, SVG, WebP, JPEG or ICO image, or pick a built-in icon and color.
 **Save** applies the preview to the project’s threads and worktrees. **Cancel**
 discards the preview. **Reset to initials** restores the original marks.
 
-This desktop keeps a small copy for each project path and machine. A folder
-with a default directory edits that project. For a folder with several
-projects and no default, right-click a thread in the project you want.
+This desktop keeps a small copy for each project path and machine. Each
+thread shows its own project icon. Folder headings always show a folder,
+even when all the threads belong to one project.
 
 ## Thread folders
 
 Choose **New folder** beside Search or right-click threads and choose **Add to folder**.
 Folders live on this desktop and can include threads from different machines.
+Right-click a folder heading or click its three-dot button to set a default
+directory, pin or unpin its threads, rename the folder or delete it.
 **Filter threads → Create folders from repositories** imports repository groups
 as editable folders. The same action is in the command palette. If you previously
 enabled grouping by project, the desktop imports your groups once. Repeating

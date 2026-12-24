@@ -172,6 +172,13 @@ test("groups selected threads, inserts at the drop position and moves the group 
     await page.getByRole("button", { name: `Folder actions for ${label}` }).click();
   };
   await openActions("Launch");
+  const actions = page.getByRole("menuitem");
+  await expect(page.getByRole("menuitem", { name: "Pin folder" })).toBeVisible();
+  const labels = await actions.allTextContents();
+  await page.keyboard.press("Escape");
+  await heading.click({ button: "right" });
+  await expect(actions).toHaveText(labels);
+  await expect(heading).toHaveAttribute("aria-expanded", "true");
   await page.getByRole("menuitem", { name: "Pin folder" }).click();
   await expect(group.locator("[data-row-id]")).toHaveCount(3);
   await openActions("Launch");
@@ -236,6 +243,10 @@ test("thread actions share the top row without moving the list or Settings", asy
 
 test("an uploaded project icon survives full preference storage, reload and reset", async ({ page }) => {
   await page.addInitScript(() => {
+    localStorage.setItem(
+      "rustcode.sidebar.threadFolders",
+      JSON.stringify([{ key: "folder-a", label: "Launch", ids: ["mock-thread-1"] }]),
+    );
     const write = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
       if (key.startsWith("rustcode.sidebar.projectIcon."))
@@ -244,7 +255,8 @@ test("an uploaded project icon survives full preference storage, reload and rese
     };
   });
   await page.reload();
-  const row = page.locator('[data-row-id="mock-thread-1"]');
+  const folder = page.locator('[data-project-id="folder-a"]');
+  const row = folder.locator('[data-row-id="mock-thread-1"]');
   const dialog = page.locator("[data-project-icon-editor]");
   const open = async () => {
     await row.click({ button: "right" });
@@ -264,6 +276,16 @@ test("an uploaded project icon survives full preference storage, reload and rese
   await expect(mark).toBeVisible();
   await page.reload();
   await expect(mark).toBeVisible();
+  const heading = folder.locator("[data-project-handle]");
+  await expect(heading.locator("img")).toHaveCount(0);
+  await heading.click();
+  await heading.click({ button: "right" });
+  await expect(heading).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("menuitem", { name: "Rename folder…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Set project icon…" })).toHaveCount(0);
+  await expect(heading.locator("img")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await heading.click();
   await open();
   await dialog.getByRole("button", { name: "Reset to initials" }).click();
   await expect(dialog).toHaveCount(0);
