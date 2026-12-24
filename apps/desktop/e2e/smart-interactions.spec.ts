@@ -94,3 +94,44 @@ test("custom reports retain a select arrow, inline prose and one disclosure mark
       .evaluate((e) => getComputedStyle(e, "::before").content),
   ).toBe('""');
 });
+
+test("plain report controls follow the theme and actions share only an unobstructed heading", async ({
+  page,
+}) => {
+  const theme = pageTheme("dark", (name) => {
+    if (name === "--rc-accent") return "#58a6ff";
+    if (name === "--rc-surface") return "#171717";
+    return "";
+  });
+  const html = buildPage(
+    `<!doctype html><html><body><h2>Reviews</h2>
+      <button>Review</button><button class="primary">Apply</button><button disabled>Retry</button>
+      <a href="#">Learn more</a><input placeholder="Filter"><select><option>All</option></select>
+      <button style="border-radius:1px">Custom</button></body></html>`,
+    "preview",
+    theme,
+  );
+  await page.addInitScript(() => {
+    window.addEventListener("message", (e) => {
+      if (e.source === window.frames[0] && e.data?.type === "size") {
+        document.documentElement.dataset.heading = String(e.data.heading);
+      }
+    });
+  });
+  const view = await openReport(page, html);
+  await expect(page.locator("html")).toHaveAttribute("data-heading", "true");
+  await expect(view.getByRole("button", { name: "Review", exact: true })).toHaveCSS("min-height", "30px");
+  await expect(view.getByRole("button", { name: "Apply" })).toHaveCSS(
+    "background-color",
+    "rgb(88, 166, 255)",
+  );
+  await expect(view.getByRole("button", { name: "Retry" })).toBeDisabled();
+  await expect(view.getByRole("button", { name: "Custom" })).toHaveCSS("border-radius", "1px");
+  await expect(view.getByRole("link")).toHaveCSS("color", "rgb(88, 166, 255)");
+  await expect(view.getByRole("textbox")).toHaveCSS("min-height", "30px");
+  await expect(view.getByRole("combobox")).toHaveCSS("background-image", /svg/);
+  await view.getByRole("heading").evaluate((h) => {
+    h.textContent = "Review all changes to the deployment plan and summarize each release";
+  });
+  await expect(page.locator("html")).toHaveAttribute("data-heading", "false");
+});

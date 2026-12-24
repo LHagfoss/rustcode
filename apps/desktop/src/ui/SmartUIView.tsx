@@ -60,7 +60,7 @@ import { Code, Copy, Ellipsis, Minus, Plus, Square, X } from "./icons";
 import { Download, Maximize2, Play } from "./iconsExtra";
 import { type LightboxImage, openLightbox } from "./Lightbox";
 import { CodeBlock } from "./Markdown";
-import { copyText, MenuContent, menuItem, Pill, Tooltip } from "./primitives";
+import { copyText, cx, MenuContent, menuItem, Pill, Tooltip } from "./primitives";
 
 const LOAD_TIMEOUT = 5000;
 const BUSY_TIMEOUT = 3500;
@@ -173,6 +173,7 @@ export function SmartUIView({
   const heightKey = enlarged ? `\u0000wide\n${source}` : source;
   const [height, setHeight] = useState(() => rememberedHeight(heightKey) ?? MIN_HEIGHT);
   const expansion = useRef<number | null>(null);
+  const [heading, setHeading] = useState(false);
   const [large, setLarge] = useState(false);
   const [showSource, setShowSource] = useState(false);
   const [page, setPage] = useState<{
@@ -253,6 +254,7 @@ export function SmartUIView({
     pump.current = null;
     releaseLive(instance.current);
     setPage(null);
+    setHeading(false);
   }, []);
 
   /** Stop and failure stay after the row unmounts: only pressing Run brings the view back. */
@@ -469,6 +471,7 @@ export function SmartUIView({
           break;
         }
         case "size": {
+          if (!page.stream) setHeading(data.heading === true);
           const elements = Number(data.elements);
           const measured = clampHeight(Number(data.height) || MIN_HEIGHT);
           if (page.stream) {
@@ -658,7 +661,12 @@ export function SmartUIView({
   }
 
   const actions = (
-    <div className="flex items-center justify-end gap-1">
+    <div
+      className={cx(
+        "flex items-center justify-end gap-1",
+        !enlarged && page && heading && "absolute top-0 right-0",
+      )}
+    >
       {!enlarged && page && (
         <Tooltip label="Enlarge">
           <button
@@ -711,7 +719,7 @@ export function SmartUIView({
     </div>
   );
   return (
-    <div ref={box} aria-label={title} role="group">
+    <div ref={box} className="relative" aria-label={title} role="group">
       {enlarged ? dialogActions && createPortal(actions, dialogActions) : actions}
       {page ? (
         <iframe

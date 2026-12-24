@@ -11,6 +11,7 @@ import {
   injectHtmlDocument,
   isFullHtmlDocument,
   OPEN_IMAGE_SCRIPT,
+  REPORT_HEADING,
 } from "./bootstrap";
 import { GITHUB_CHIP_SCRIPT, ICON_CSS } from "./icons";
 import { INTERACTION_CSS, INTERACTION_SCRIPT } from "./interactions";
@@ -33,6 +34,21 @@ const REPORT_FOLD =
 
 const CONTROL_CSS = `
 @layer rc-controls {
+a { color: var(--rc-accent); }
+button, input, textarea { box-sizing: border-box; max-width: 100%; }
+button, textarea, input:not([type=checkbox],[type=radio],[type=range],[type=hidden],[type=color],[type=image]) { min-height: 30px; }
+select option { background: var(--rc-surface); color: var(--rc-text); }
+input, select:where(:not(${DROPDOWN})), textarea { font: inherit; color: inherit; background: var(--rc-surface);
+  border: 1px solid var(--rc-separator); border-radius: var(--rc-radius-sm); padding: 4px 8px; outline: none; }
+input[type=checkbox], input[type=radio], input[type=range], select:where(:not(${DROPDOWN})) { cursor: pointer; }
+input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--rc-accent); }
+button { font: inherit; font-weight: 500; color: var(--rc-text); background: var(--rc-surface);
+  border: 1px solid var(--rc-separator); border-radius: var(--rc-radius-pill); padding: 3px 12px; cursor: pointer; }
+button:hover { background: color-mix(in srgb, var(--rc-text) 9%, transparent); }
+button { transition: transform 90ms ease-out, background-color 90ms ease-out; }
+button:active:not(:disabled) { transform: scale(0.97); opacity: 0.85; }
+button.primary, button[data-primary] { background: var(--rc-accent); color: var(--rc-accent-text); border-color: transparent; }
+button:disabled { opacity: 0.45; cursor: default; }
 /* Any fold gets the kit's summary: a bare <details> or a sources fold drew the browser's own
    triangle with no pointer, and the count ran into its label ("Sources3"). */
 details > summary { display: block; padding: 6px 4px; border-radius: var(--rc-radius-xs); font-weight: 500; cursor: pointer; list-style: none;
@@ -63,6 +79,14 @@ ${DROPDOWN} {
   box-sizing: border-box; max-width: 100%; min-height: 30px; padding: 4px 10px;
   font: inherit; color: inherit; background-color: color-mix(in srgb, currentColor 3%, var(--rc-surface));
   border: 1px solid color-mix(in srgb, currentColor 19%, var(--rc-surface)); border-radius: var(--rc-radius-sm);
+}
+@media (forced-colors: none) {
+  ${DROPDOWN}:dir(ltr):not([data-rc-native]) {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23878787' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 7px center;
+    background-repeat: no-repeat; background-size: 15px; padding-inline-end: 28px;
+  }
+  select[data-rc-chevron]:dir(ltr) { appearance: none; }
 }
 ${DROPDOWN}:enabled { cursor: pointer; }
 ${DROPDOWN}:enabled:hover { background-color: color-mix(in srgb, currentColor 6%, var(--rc-surface));
@@ -116,26 +140,14 @@ h1, h2, h3, h4 { font-size: var(--rc-text-size); font-weight: 600; line-height: 
 h1 { font-size: var(--rc-text-size-title); }
 p + p { margin-top: 8px; }
 small, .rc-muted { color: var(--rc-muted); }
-a { color: var(--rc-accent); }
 table { border-collapse: collapse; width: 100%; font-size: var(--rc-text-size-sm); }
 th { text-align: left; font-weight: 600; color: var(--rc-muted); padding: 5px 8px;
   border-bottom: 1px solid var(--rc-separator); }
 td { padding: 5px 8px; border-bottom: 1px solid var(--rc-separator); vertical-align: top; }
 tr:last-child td { border-bottom: 0; }
-input, select:where(:not(${DROPDOWN})), textarea { font: inherit; color: inherit; background: var(--rc-surface);
-  border: 1px solid var(--rc-separator); border-radius: var(--rc-radius-sm); padding: 4px 8px; outline: none; }
 ${CONTROL_CSS}
 :root[data-keyboard-nav] :is(input, select, textarea):focus-visible:where(:not(${DROPDOWN})) { border-color: var(--rc-accent); outline: none;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--rc-accent) 22%, transparent); }
-input[type=checkbox], input[type=radio], input[type=range], select:where(:not(${DROPDOWN})) { cursor: pointer; }
-input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--rc-accent); }
-button { font: inherit; font-weight: 500; color: var(--rc-text); background: var(--rc-surface);
-  border: 1px solid var(--rc-separator); border-radius: var(--rc-radius-pill); padding: 3px 12px; cursor: pointer; }
-button:hover { background: color-mix(in srgb, var(--rc-text) 9%, transparent); }
-button { transition: transform 90ms ease-out, background-color 90ms ease-out; }
-button:active:not(:disabled) { transform: scale(0.97); opacity: 0.85; }
-button.primary, button[data-primary] { background: var(--rc-accent); color: var(--rc-accent-text); border-color: transparent; }
-button:disabled { opacity: 0.45; cursor: default; }
 code, kbd, pre { font-family: var(--rc-mono); font-size: var(--rc-text-size-sm); }
 /* Inline code reads as a token, not a run of mono text: a faint pill that keeps its corners when
    wrapped, and breaks at path/identifier boundaries (after / . _ - : via <wbr>) instead of mid-word. */
@@ -674,16 +686,18 @@ export function runtimeScript(token: string, theme: PageTheme): string {
     const doc = document.documentElement;
     return Math.ceil(doc.scrollHeight > doc.clientHeight ? doc.scrollHeight : doc.getBoundingClientRect().height);
   };
+  ${REPORT_HEADING}
   let parsed = false;
   let last = "";
   const report = () => {
     if (!parsed) return;
     const height = contentHeight();
     const elements = document.getElementsByTagName("*").length;
-    const next = height + ":" + elements;
+    const heading = spaceForActions();
+    const next = height + ":" + elements + ":" + heading;
     if (next !== last) {
       last = next;
-      post({ type: "size", height, elements, interacted: performance.now() - gestureAt < 1000 });
+      post({ type: "size", height, elements, heading, interacted: performance.now() - gestureAt < 1000 });
     }
   };
   if (window.parent !== window) {
@@ -896,6 +910,12 @@ ${KIT_SCRIPT}${GITHUB_CHIP_SCRIPT}${INTERACTION_SCRIPT}
   // Idempotent, so a streamed fragment can be set up again as it grows.
   const kit = () => {
     rcInteractions();
+    for (const select of document.querySelectorAll('${DROPDOWN}')) {
+      const css = getComputedStyle(select);
+      const arrow = css.backgroundImage.includes("data:image/svg+xml,%3Csvg") && parseFloat(css.paddingInlineEnd) >= 26;
+      select.toggleAttribute("data-rc-chevron", arrow);
+      select.toggleAttribute("data-rc-native", !arrow);
+    }
     for (const summary of document.querySelectorAll("details > summary")) {
       const before = getComputedStyle(summary, "::before").content;
       const after = getComputedStyle(summary, "::after").content;
@@ -1140,6 +1160,7 @@ ${KIT_SCRIPT}${GITHUB_CHIP_SCRIPT}${INTERACTION_SCRIPT}
     post({ type: "stream-ready" });
   });
   window.addEventListener("load", report);
+  document.fonts?.addEventListener("loadingdone", report);
   window.addEventListener("error", (e) => post({ type: "error", message: String(e.message || "Script error") }));
   window.addEventListener("unhandledrejection", (e) => post({ type: "error", message: String(e.reason) }));
 })();`;

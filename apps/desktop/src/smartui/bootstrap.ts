@@ -110,3 +110,24 @@ export function injectHtmlDocument(html: string, headInjection: string): string 
   }
   return `<!doctype html><head>${meta}</head>${html}`;
 }
+
+export const REPORT_HEADING = `
+  const spaceForActions = () => {
+    const root = document.getElementById("rc-root") || document.body;
+    const first = root.querySelector(":scope > :not(title, style, script, link, meta, template)");
+    if (!first?.matches("h1, h2, h3") || first.childElementCount || !first.textContent.trim()) return false;
+    const box = first.getBoundingClientRect();
+    if (box.top < 0 || box.top > 10 || box.bottom < 18 || getComputedStyle(first).direction !== "ltr") return false;
+    const title = document.createRange();
+    title.selectNodeContents(first);
+    const edge = document.documentElement.clientWidth;
+    if (title.getBoundingClientRect().right > edge - 72) return false;
+    for (const x of [edge - 48, edge - 16]) {
+      for (const y of [6, 22]) {
+        const node = document.elementFromPoint(x, y);
+        if (node && node !== first && !node.contains(first)) return false;
+      }
+    }
+    return true;
+  };
+`;
