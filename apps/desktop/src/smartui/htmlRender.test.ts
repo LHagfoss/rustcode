@@ -75,6 +75,14 @@ describe("html_render", () => {
     expect(page.indexOf(custom)).toBeGreaterThan(page.indexOf("@layer rc-report"));
   });
 
+  test("sandboxed reports load only the app's embedded variable font", () => {
+    const theme = pageTheme("dark", () => "");
+    theme.face = { family: "Inter Variable", url: "data:font/woff2;base64,d09GMg==" };
+    expect(buildPage("<p>Test</p>", "t", theme)).toContain('@font-face { font-family: "Inter Variable"');
+    theme.face.url = "https://example.test/other.woff2";
+    expect(buildStreamPage("t", theme)).not.toContain(theme.face.url);
+  });
+
   test("plain folds reserve a shared gutter outside author summary padding", () => {
     const report =
       "<style>summary{padding:9px 0}</style><details><summary><b>Usage</b> · 2 runs<br>10m</summary>Done</details>";

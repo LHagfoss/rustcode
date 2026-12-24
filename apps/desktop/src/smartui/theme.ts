@@ -4,6 +4,7 @@ export type ThemeMode = "light" | "dark";
 
 export interface PageTheme {
   mode: ThemeMode;
+  face?: { family: "Inter Variable" | "Nunito Variable"; url: string };
   vars: Record<string, string>;
 }
 
@@ -197,5 +198,10 @@ export function varsCss(theme: PageTheme): string {
   const body = Object.entries(theme.vars)
     .map(([k, v]) => `${k}: ${safeValue(v)};`)
     .join(" ");
-  return `:root { color-scheme: ${theme.mode}; ${body} }`;
+  const face = theme.face;
+  const font =
+    face && /^data:font\/woff2;base64,[a-zA-Z0-9+/]+=*$/.test(face.url)
+      ? `@font-face { font-family: "${face.family}"; font-weight: 100 900; src: url("${face.url}") format("woff2"); }`
+      : "";
+  return `${font}:root { color-scheme: ${theme.mode}; ${body} }`;
 }

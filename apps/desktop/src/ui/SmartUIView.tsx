@@ -3,11 +3,13 @@
 // and Stop/Run stay outside the page's hit area. See
 // docs/smart-ui.md for the format, limits and security model.
 
+import inter from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?inline";
 import { Dialog, DropdownMenu } from "radix-ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { JsonObject } from "../acp/jsonrpc";
 import { isTauri } from "../acp/transport";
+import nunito from "../assets/nunito/nunito-latin-wght-normal.woff2?inline";
 import { KEYBOARD_NAV, TAB_FOCUS_EVENT, tabMovesFocus } from "../lib/focusModality";
 import { REPORT_EXPAND } from "../lib/followEnd";
 import { openExternal, saveText } from "../lib/native";
@@ -102,13 +104,17 @@ function parseOpenImages(data: Record<string, unknown>): { images: LightboxImage
     : { images: [clicked], index: 0 };
 }
 
-function currentTheme() {
+function currentTheme(embed = true) {
   // The app's fonts on every platform, macOS included: a theme that sets one is
   // the theme the view's text follows (issue 3304).
-  return pageTheme(isDark() ? "dark" : "light", cssVar, {
-    sans: cssVar("--font-sans"),
+  const sans = cssVar("--font-sans");
+  const theme = pageTheme(isDark() ? "dark" : "light", cssVar, {
+    sans,
     mono: cssVar("--font-mono"),
   });
+  if (embed && sans.startsWith('"Inter Variable"')) theme.face = { family: "Inter Variable", url: inter };
+  if (embed && sans.startsWith('"Nunito Variable"')) theme.face = { family: "Nunito Variable", url: nunito };
+  return theme;
 }
 
 const LIVE_TICK = 250;
@@ -197,11 +203,11 @@ export function SmartUIView({
         rc: page.token,
         type: "focus-modality",
         keyboard: document.documentElement.hasAttribute(KEYBOARD_NAV),
-        tabFocus: tabMovesFocus(),
+        tabFocus: enlarged || tabMovesFocus(),
       },
       "*",
     );
-  }, [page]);
+  }, [page, enlarged]);
 
   useEffect(() => {
     if (!page) return;
@@ -837,7 +843,7 @@ function EnlargedView({
 async function saveView(source: string, title: string) {
   try {
     const chart = usesChart(source) ? await chartSource() : undefined;
-    const html = buildPage(source, frameToken(), currentTheme(), chart);
+    const html = buildPage(source, frameToken(), currentTheme(false), chart);
     const saved = await saveText(viewFileName(title), html);
     if (saved) toast(`Saved ${saved.split(/[\\/]/).pop()}`);
   } catch (error) {

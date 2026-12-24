@@ -74,6 +74,14 @@ test("custom reports retain a select arrow, inline prose and one disclosure mark
   await expect(select).not.toHaveCSS("appearance", "none");
   await select.press("ArrowDown");
   await expect(select).toHaveValue("Done");
+  await expect(view.locator("html")).toHaveAttribute("data-keyboard-nav", "");
+  await select.press("Shift+Tab");
+  await expect(view.locator("summary").last()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(select).toBeFocused();
+  const more = view.locator("summary").last();
+  await more.click({ position: { x: 2, y: 8 } });
+  await expect(view.getByText("Ready")).toBeVisible();
   const summary = view.locator("summary.custom");
   await expect(summary).toHaveCSS("display", "block");
   await expect.poll(() => summary.evaluate((e) => getComputedStyle(e, "::before").content)).toBe("none");

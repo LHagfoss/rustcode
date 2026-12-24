@@ -46,7 +46,10 @@ details > summary:not([data-rc-own-marker])::before { content: ""; display: inli
   transform: rotate(-45deg); transition: transform 120ms ease-out; }
 details[open] > summary:not([data-rc-own-marker])::before { transform: rotate(45deg); }
 ${REPORT_FOLD} { --rc-fold-gutter: 18px; box-sizing: border-box; padding-inline-start: var(--rc-fold-gutter); }
-${REPORT_FOLD} > summary { padding-inline-start: 0; }
+${REPORT_FOLD} > summary {
+  box-sizing: border-box; padding-inline-start: 0; margin-inline-start: calc(-1 * var(--rc-fold-gutter));
+  border-inline-start: var(--rc-fold-gutter) solid transparent;
+}
 ${REPORT_FOLD} > summary + p { margin-block: 0 .625em; }
 ${REPORT_FOLD} > summary::before {
   float: inline-start; margin-inline-start: calc(2px - var(--rc-fold-gutter)); margin-block-start: calc(.5lh - 3px);
@@ -58,8 +61,8 @@ details > summary:not([data-rc-own-marker]):hover::before { border-color: var(--
 @media (prefers-reduced-motion: reduce) { details > summary:not([data-rc-own-marker])::before { transition: none; } }
 ${DROPDOWN} {
   box-sizing: border-box; max-width: 100%; min-height: 30px; padding: 4px 10px;
-  font: inherit; color: inherit; background-color: var(--rc-surface);
-  border: 1px solid color-mix(in srgb, currentColor 14%, var(--rc-surface)); border-radius: var(--rc-radius-sm);
+  font: inherit; color: inherit; background-color: color-mix(in srgb, currentColor 3%, var(--rc-surface));
+  border: 1px solid color-mix(in srgb, currentColor 19%, var(--rc-surface)); border-radius: var(--rc-radius-sm);
 }
 ${DROPDOWN}:enabled { cursor: pointer; }
 ${DROPDOWN}:enabled:hover { background-color: color-mix(in srgb, currentColor 6%, var(--rc-surface));
@@ -632,10 +635,13 @@ export function runtimeScript(token: string, theme: PageTheme): string {
   // A bare Tab is cancelled with it off, except inside a form, as in the app.
   let tabFocus = false;
   window.addEventListener("keydown", (event) => {
-    if (event.key !== "Tab") return;
+    if (event.key !== "Tab") {
+      if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End") setKeyboardNav(true);
+      return;
+    }
     const bare = !event.ctrlKey && !event.metaKey && !event.altKey;
     const target = event.target;
-    const inForm = target instanceof Element && !!target.closest("form");
+    const inForm = target instanceof Element && !!target.closest('form, summary, select, input, button, textarea, [role="tab"], [role="button"], [role="listbox"]');
     if (!tabFocus && bare && !inForm) {
       event.preventDefault();
       setKeyboardNav(false);
