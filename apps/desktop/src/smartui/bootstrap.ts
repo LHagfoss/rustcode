@@ -16,18 +16,54 @@ export const HTML_BASE_CSS =
   ":focus{outline:none}:root[data-keyboard-nav] :focus-visible{outline:2px solid var(--ring);outline-offset:-2px}" +
   ":where(img:not(a[href] img,button img)){cursor:zoom-in}";
 
-export const INLINE_CONTROL_SPACING = `
-  const spaceControls = () => {
+export const DROPDOWN = 'select:not([multiple]):is(:not([size]), [size="1"]):not([role="listbox"])';
+
+export const CONTROL_SCRIPT = `
+  const controlsIn = (roots, selector) => {
+    const controls = new Set();
+    for (const root of roots) {
+      if (root !== document && root.matches(selector)) controls.add(root);
+      for (const el of root.querySelectorAll(selector)) controls.add(el);
+    }
+    return controls;
+  };
+  const spaceControls = (roots) => {
     const field = ":is(button,select,input:not([type=hidden],[type=checkbox],[type=radio],[type=range],[type=color],[type=image]))";
     const item = ":is(label," + field + ")";
-    for (const el of document.querySelectorAll(item + " ~ " + item)) {
-      const control = el.matches("label") ? el.querySelector(":scope > " + field) : el;
-      if (!control) continue;
+    const labeled = item + " ~ label > " + field;
+    for (const control of controlsIn(roots, item + " ~ " + field + "," + labeled)) {
+      const el = control.matches(labeled) ? control.parentElement : control;
       const inline = getComputedStyle(el).display.startsWith("inline") && getComputedStyle(control).display === "inline-block";
       control.toggleAttribute("data-rc-inline", inline);
     }
   };
-  window.addEventListener("resize", spaceControls);
+  window.addEventListener("resize", () => spaceControls([document]));
+  const normalizeControls = (roots) => {
+    spaceControls(roots);
+    const dropdowns = controlsIn(roots, '${DROPDOWN}');
+    for (const select of dropdowns) select.toggleAttribute("data-rc-chevron", true);
+    for (const select of dropdowns) {
+      const css = getComputedStyle(select);
+      if (css.appearance !== "none" || !css.backgroundImage.includes("data:image/svg+xml,%3Csvg") ||
+          parseFloat(css.paddingInlineEnd) < 26) select.removeAttribute("data-rc-chevron");
+    }
+    for (const summary of controlsIn(roots, "details > summary")) {
+      const before = getComputedStyle(summary, "::before").content;
+      const after = getComputedStyle(summary, "::after").content;
+      summary.toggleAttribute("data-rc-own-marker", before !== '""' || (!!after && after !== "none" && after !== "normal"));
+    }
+  };
+  const observeControls = () => {
+    new MutationObserver((records) => {
+      const roots = new Set();
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType === 1 && node.isConnected) roots.add(node);
+        }
+      }
+      if (roots.size) normalizeControls(roots);
+    }).observe(document.body, { childList: true, subtree: true });
+  };
 `;
 
 /**

@@ -6,9 +6,10 @@
 
 import {
   CONTAINED_SCROLL_INTO_VIEW,
+  CONTROL_SCRIPT,
+  DROPDOWN,
   ESCAPE_FORWARD_SCRIPT,
   HTML_BASE_CSS,
-  INLINE_CONTROL_SPACING,
   injectHtmlDocument,
   isFullHtmlDocument,
   OPEN_IMAGE_SCRIPT,
@@ -27,8 +28,6 @@ export { type PageTheme, pageTheme, type ThemeMode, varsCss };
 export const PAGE_CSP =
   "default-src 'none'; script-src 'unsafe-inline' https: blob:; style-src 'unsafe-inline' https: blob:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; " +
   "connect-src 'none'; frame-src 'none'; worker-src blob:; object-src 'none'; form-action 'none'; base-uri 'none'";
-
-const DROPDOWN = 'select:not([multiple]):is(:not([size]), [size="1"]):not([role="listbox"])';
 
 const REPORT_FOLD =
   "details:not(.rc-details, .rc-sources, .rc-tree, .rc-tree *):has(> summary:not([data-rc-own-marker]))";
@@ -910,26 +909,14 @@ ${KIT_SCRIPT}${GITHUB_CHIP_SCRIPT}${INTERACTION_SCRIPT}
     event.preventDefault();
     selectTab(group, tabs[(to + tabs.length) % tabs.length].getAttribute("data-rc-tab"), true);
   });
-  ${INLINE_CONTROL_SPACING}
+  ${CONTROL_SCRIPT}
   // The parts of the kit that need the document: the first tab of each group, a box
   // around a wide table so it scrolls by itself on a narrow window (one in .rc-scroll already does),
   // a sortable table's headings, and an inline sparkline for data-values.
   // Idempotent, so a streamed fragment can be set up again as it grows.
   const kit = () => {
-    spaceControls();
+    normalizeControls([document]);
     rcInteractions();
-    const dropdowns = document.querySelectorAll('${DROPDOWN}');
-    for (const select of dropdowns) select.toggleAttribute("data-rc-chevron", true);
-    for (const select of dropdowns) {
-      const css = getComputedStyle(select);
-      if (css.appearance !== "none" || !css.backgroundImage.includes("data:image/svg+xml,%3Csvg") ||
-          parseFloat(css.paddingInlineEnd) < 26) select.removeAttribute("data-rc-chevron");
-    }
-    for (const summary of document.querySelectorAll("details > summary")) {
-      const before = getComputedStyle(summary, "::before").content;
-      const after = getComputedStyle(summary, "::after").content;
-      summary.toggleAttribute("data-rc-own-marker", before !== '""' || (!!after && after !== "none" && after !== "normal"));
-    }
     for (const group of document.querySelectorAll(".rc-tabs")) {
       const first = own(group, "[data-rc-tab]")[0];
       if (first) selectTab(group, first.getAttribute("data-rc-tab"), false);
@@ -1159,6 +1146,7 @@ ${KIT_SCRIPT}${GITHUB_CHIP_SCRIPT}${INTERACTION_SCRIPT}
     kit();
     parsed = true;
     if (streamHtml !== null) applyStream(streamHtml);
+    if (!document.getElementById("rc-stream")) observeControls();
     report();
     const observer = new ResizeObserver(report);
     observer.observe(document.documentElement);

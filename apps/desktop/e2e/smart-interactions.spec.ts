@@ -147,7 +147,8 @@ test("plain report controls follow the theme and actions share only an unobstruc
     return "";
   });
   const html = buildPage(
-    `<!doctype html><html><head><title>Reviews</title></head><body><h2>Reviews</h2>
+    `<!doctype html><html><head><title>Reviews</title>
+      <style>.custom::after { content: "+"; }</style></head><body><h2>Reviews</h2>
       <button>Review</button><button class="primary">Apply</button><button disabled>Retry</button>
       <a href="#">Learn more</a><input placeholder="Filter"><select><option>All</option></select>
       <button style="border-radius:1px">Custom</button></body></html>`,
@@ -182,13 +183,25 @@ test("plain report controls follow the theme and actions share only an unobstruc
   await expect(view.getByRole("button", { name: "Review", exact: true })).toHaveCSS("border-color", border);
   await expect(view.getByRole("button", { name: "Retry" })).toHaveCSS("opacity", "0.45");
   await picker.evaluate((el) => {
-    const select = el.ownerDocument.createElement("select");
-    select.setAttribute("aria-label", "Later");
-    el.after(select);
+    el.insertAdjacentHTML(
+      "afterend",
+      `<select aria-label="Later"><option>All</option></select>
+      <section>
+        <details><summary class="custom">Changes</summary>Ready</details>
+        <select aria-label="Native" style="appearance:auto"><option>All</option></select>
+        <label>Search <input></label>
+      </section>`,
+    );
   });
   const later = view.getByRole("combobox", { name: "Later" });
-  await expect(later).not.toHaveCSS("appearance", "none");
-  await expect(later).toHaveCSS("background-image", "none");
+  await expect(later).toHaveCSS("appearance", "none");
+  await expect(later).toHaveCSS("background-image", /svg/);
+  await expect(later).toHaveAttribute("data-rc-inline", "");
+  await expect(view.getByRole("textbox", { name: "Search" })).toHaveAttribute("data-rc-inline", "");
+  await expect(view.getByRole("combobox", { name: "Native" })).toHaveCSS("background-image", "none");
+  const summary = view.locator("summary.custom");
+  await expect.poll(() => summary.evaluate((e) => getComputedStyle(e, "::before").content)).toBe("none");
+  expect(await summary.evaluate((e) => getComputedStyle(e, "::after").content)).toBe('"+"');
   await view.getByRole("heading").evaluate((h) => {
     h.textContent = "Review all changes to the deployment plan and summarize each release";
   });
