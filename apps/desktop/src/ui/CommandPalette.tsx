@@ -16,11 +16,14 @@ import { Tooltip } from "./primitives";
 
 import { Command } from "cmdk";
 import { Dialog } from "radix-ui";
-import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { modelName, projectName } from "../acp/types";
 import { dismissAllTips } from "../lib/hover";
-import { openNewWindow } from "../lib/native";
+import { canOpenTerminal, openFolderInEditor, openNewWindow, openPath, openTerminalAt } from "../lib/native";
 import { toggleFrameRateOverlay } from "../lib/perfOverlay";
+import { fileManagerName } from "../lib/platform";
+import { hasShell } from "../lib/shell";
+import { createSkillWithAgent } from "../state/createSkill";
 import { copyPromptLink, copyThreadLink } from "../state/deepLinks";
 import { PREF, usePref, useSidebarSort } from "../state/sidebarPrefs";
 import {
@@ -42,21 +45,25 @@ import {
   showPanel,
   startNewThread,
   statusOf,
+  toast,
   toggleSidebar,
   useApp,
 } from "../state/store";
 import { isRunning, relativeAge } from "../state/thread";
 import { canNavigateThreadHistory, navigateThreadHistory } from "../state/threadHistory";
-import { createSkillWithAgent, startNewThreadFromContext, triageIssueWithAgent } from "../state/threadOpen";
+import { splitThreadKey } from "../state/threadKeys";
+import { startNewThreadFromContext, triageIssueWithAgent } from "../state/threadOpen";
 import { GlideHighlight } from "./GlideHighlight";
 import {
   Check,
   ChevronRight,
   CircleCheck,
   CircleDashed,
+  Code,
   ExternalLink,
   Eye,
   FileDiff,
+  FolderOpen,
   Gauge,
   Settings as Gear,
   GitBranch,
@@ -71,6 +78,7 @@ import {
   Server,
   Sparkles,
   SquarePen,
+  SquareTerminal,
   SunMoon,
   Zap,
 } from "./icons";
@@ -131,6 +139,8 @@ const LEADING_ACTIONS = 3;
 
 export function baseActions(): PaletteAction[] {
   const s = useApp.getState();
+  const cwd = s.selectedId && !splitThreadKey(s.selectedId).host ? s.threads[s.selectedId]?.cwd : undefined;
+  const report = (error: unknown) => toast(String(error), "error");
   const models = modelSublistItems();
   const harnesses = (s.harnesses?.harnesses ?? []).filter((h) => h.enabled);
   return [
@@ -203,6 +213,43 @@ export function baseActions(): PaletteAction[] {
     },
     ...(s.selectedId
       ? [
+          {
+            id: "open-changes",
+            label: "Open Changes",
+            icon: FileDiff,
+            words: "diff git working tree",
+            run: () => {
+              if (s.view.kind !== "chat") setView({ kind: "chat" });
+              showPanel("changes");
+            },
+          },
+          ...(cwd && hasShell()
+            ? [
+                {
+                  id: "open-folder",
+                  label: `Reveal in ${fileManagerName()}`,
+                  words: "finder files explorer",
+                  icon: FolderOpen,
+                  run: () => openPath(cwd),
+                },
+                {
+                  id: "open-editor",
+                  label: "Open in Editor",
+                  icon: Code,
+                  run: () => void openFolderInEditor(cwd).catch(report),
+                },
+              ]
+            : []),
+          ...(cwd && canOpenTerminal()
+            ? [
+                {
+                  id: "open-terminal",
+                  label: "Open in Terminal",
+                  icon: SquareTerminal,
+                  run: () => void openTerminalAt(cwd).catch(report),
+                },
+              ]
+            : []),
           {
             id: "review",
             label: "Review changes of this thread",
@@ -492,7 +539,13 @@ function useMachinesNavStatus() {
   );
 }
 
-export function CommandPalette({ initialQuery }: { initialQuery: string }) {
+export function CommandPalette({
+  initialQuery,
+  toggleScope,
+}: {
+  initialQuery: string;
+  toggleScope: boolean;
+}) {
   const machinesStatus = useMachinesNavStatus();
   const open = useApp((s) => s.switcherOpen);
   const sessions = useApp((s) => s.sessions);
@@ -504,7 +557,11 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
   const harnesses = useApp((s) => s.harnesses);
   const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState<PaletteSublist | null>(null);
-  const [onlyProject, setOnlyProject] = usePref(PREF.onlyProject, false);
+  const [savedScope] = usePref(PREF.onlyProject, false);
+  const [temporaryScope, setTemporaryScope] = useState<boolean | undefined>(
+    toggleScope ? !savedScope : undefined,
+  );
+  const onlyProject = temporaryScope ?? savedScope;
   const [sort] = useSidebarSort();
   const runningIds = useApp((s) =>
     sort === "activity"
@@ -680,15 +737,29 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
     themeActive,
   ]);
 
-  const firstValue = results[0] ? resultKey(results[0]) : "";
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    const option = input.current?.closest("[cmdk-root]")?.querySelector("[data-glide-current]");
+    if (option) input.current?.setAttribute("aria-activedescendant", option.id);
+    else input.current?.removeAttribute("aria-activedescendant");
+  });
+  const navigated = useRef(false);
+  const first = results[0];
+  const firstValue = first ? resultKey(first) : "";
   useEffect(() => {
     setActiveValue((current) => (results.some((r) => resultKey(r) === current) ? current : firstValue));
   }, [results, firstValue]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset active highlight when query, sort, scope or page changes
   useEffect(() => {
+    navigated.current = false;
     setActiveValue(firstValue);
   }, [q, sort, scope, page, firstValue]);
+
+  useLayoutEffect(() => {
+    if (!navigated.current && first?.kind === "action" && first.action.disabled && activeValue !== firstValue)
+      setActiveValue(firstValue);
+  }, [activeValue, first, firstValue]);
 
   const grouped = useMemo(() => {
     const sections: { heading: string; items: Result[] }[] = [];
@@ -787,7 +858,7 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
             }
             if (e.key === "Tab" && !e.shiftKey && page === null) {
               e.preventDefault();
-              setOnlyProject(!onlyProject);
+              setTemporaryScope(!onlyProject);
             }
           }}
         >
@@ -798,6 +869,16 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
             loop
             value={activeValue}
             onValueChange={setActiveValue}
+            onPointerMoveCapture={(e) => {
+              if ((e.target as Element).closest("[cmdk-item]")) navigated.current = true;
+            }}
+            onKeyDownCapture={(e) => {
+              if (
+                ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) ||
+                (e.ctrlKey && ["n", "p", "j", "k"].includes(e.key))
+              )
+                navigated.current = true;
+            }}
             className="flex min-h-0 flex-col"
           >
             <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
@@ -824,6 +905,7 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
                 </span>
               )}
               <Command.Input
+                ref={input}
                 aria-label={searchLabel}
                 autoFocus
                 value={query}
@@ -850,7 +932,10 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
               {page === null && (
                 <div className="-mr-1 flex shrink-0 items-center gap-1">
                   <SortMenu />
-                  <FilterMenu filtering={scope === "project"} />
+                  <FilterMenu
+                    filtering={scope === "project"}
+                    onScopeChange={() => setTemporaryScope(undefined)}
+                  />
                 </div>
               )}
               <Kbd>Esc</Kbd>
@@ -868,6 +953,20 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
                     <Loader2 size={13} className="animate-spin" />
                     Searching threads…
                   </span>
+                ) : page === null && scope === "project" && projectCwd ? (
+                  <>
+                    Nothing matches “{q}” in {projectName(projectCwd)}.{" "}
+                    <button
+                      type="button"
+                      className="text-accent underline"
+                      onClick={(e) => {
+                        e.currentTarget.closest('[role="dialog"]')?.querySelector("input")?.focus();
+                        setTemporaryScope(false);
+                      }}
+                    >
+                      Search all projects
+                    </button>
+                  </>
                 ) : (
                   <>Nothing matches “{q}”.</>
                 )}
@@ -893,13 +992,13 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
                         <Command.Item
                           key={itemValue}
                           value={itemValue}
-                          data-disabled={disabled ? "true" : undefined}
+                          disabled={disabled}
                           data-glide-current={selected ? "" : undefined}
                           onSelect={() => choose(r)}
                           className={cx(
                             "relative flex w-full cursor-pointer items-center gap-2 rounded-menu-item px-2 text-left outline-none",
                             r.kind === "thread" ? "min-h-10 py-1" : "min-h-8 py-1",
-                            disabled && "cursor-default opacity-45",
+                            disabled && "cursor-default text-fg-muted opacity-60",
                           )}
                         >
                           {r.kind === "thread" ? (
@@ -994,7 +1093,7 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
                                 )}
                               </span>
                               {r.action.disabled ? (
-                                <span className="relative z-10 shrink-0 truncate text-sub leading-5 text-fg-muted">
+                                <span className="relative z-10 shrink-0 truncate text-sub leading-5 text-fg">
                                   {r.action.disabled}
                                 </span>
                               ) : r.action.submenu ? (
@@ -1012,6 +1111,7 @@ export function CommandPalette({ initialQuery }: { initialQuery: string }) {
                             </>
                           )}
                           {selected &&
+                            !disabled &&
                             ((r.kind === "thread" && !r.open) ||
                               (r.kind === "action" && !r.action.submenu && !r.action.keys)) && (
                               <CornerDownLeft size={12} className="relative z-10 shrink-0 text-fg-faint" />

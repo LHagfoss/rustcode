@@ -1,7 +1,7 @@
 // Focus rings follow the keyboard, not `:focus-visible` alone. WebKit and WebView2 match
 // `:focus-visible` after a click too: on every text field, and on a control focused from script
 // (Radix handing focus back to a trigger when its menu closes, our own `.focus()` after Enter or
-// Escape). So <html> carries `data-keyboard-nav` from a Tab until the next pointer press, and every
+// Escape). So <html> carries `data-keyboard-nav` from keyboard navigation until the next pointer press, and every
 // ring in index.css is drawn under it (docs/design.md › Focus). Tab is suppressed outside
 // form and modal contexts unless the user enables navigation between controls.
 
@@ -59,7 +59,7 @@ export function installFocusModality(
     if (shouldBlockTab(key, enabled(), protectedContext, ctrlKey || metaKey || altKey)) {
       event.preventDefault();
       root.removeAttribute(KEYBOARD_NAV);
-    } else if (key === "Tab") root.setAttribute(KEYBOARD_NAV, "");
+    } else if (key === "Tab" || key === "F6") root.setAttribute(KEYBOARD_NAV, "");
   };
   const pointer = () => root.removeAttribute(KEYBOARD_NAV);
   // Capture, so a handler that stops propagation still leaves the mode right.

@@ -425,3 +425,30 @@ test("keeps typed draft after opening Usage and pressing Escape repeatedly", asy
   for (let i = 0; i < 3; i++) await page.keyboard.press("Escape");
   await expect.poll(() => draftOf(field)).toBe("First sentence. Second sentence.");
 });
+
+test("dismissing a failed turn leaves recovery available for the next identical failure", async ({
+  page,
+}) => {
+  await openThread(page, "Fix the composer focus ring");
+  const banner = page.getByRole("alert").filter({ hasText: "The mock failed this turn" });
+  await send(page, "first fail this turn");
+  await banner.getByRole("button", { name: "Dismiss" }).click();
+  await expect(banner).toHaveCount(0);
+  await send(page, "second fail this turn");
+  await expect(banner.getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+for (const width of [640, 980, 981]) {
+  test(`two Escapes stop a turn at ${width}px`, async ({ page }) => {
+    await page.goto("/?view=desktop");
+    await openThread(page, "Fix the composer focus ring");
+    await page.setViewportSize({ width, height: 760 });
+    await send(page, "keep working");
+    await expect(page.getByText("Keep the turn running", { exact: true }).last()).toBeVisible();
+    await composer(page).press("Escape");
+    await expect(page.getByText("again to stop", { exact: true })).toBeVisible();
+    await composer(page).press("Escape");
+    await expect(page.getByText("Stopped by you", { exact: true }).last()).toBeVisible();
+    await expect(page.getByText("1 check failed")).toHaveCount(0);
+  });
+}

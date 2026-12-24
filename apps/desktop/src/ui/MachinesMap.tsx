@@ -76,7 +76,7 @@ export function MachinesMap({
   const graph = useMemo(() => buildMachinesGraph(machines, known), [machines, known]);
   const layout = useMemo(() => layoutMachinesGraph(graph), [graph]);
   const [query, setQuery] = useState("");
-  const [zoom, setZoom] = useState<number | null>(null);
+  const [zoom, setZoom] = useState<number | null>(1);
   const viewport = useRef<HTMLDivElement>(null);
   const width = useViewportWidth(viewport);
   const fit = width ? Math.min(1, width / layout.width) : 1;
@@ -96,15 +96,16 @@ export function MachinesMap({
     <div className="flex flex-col" data-machines-map>
       {searchable && (
         <div className="rule-b flex items-center gap-2 px-4 py-3">
-          <label className="flex h-7 min-w-0 max-w-64 flex-1 items-center gap-1.5 rounded-lg bg-fill-subtle px-2 text-fg-muted">
+          <label className="flex h-7 min-w-0 max-w-64 flex-1 items-center gap-1.5 rounded-lg bg-fill-subtle px-2 text-fg-muted keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40">
             <Search size={13} />
             <input
+              data-no-ring
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Find a machine"
               aria-label="Find a machine"
-              className="min-w-0 flex-1 bg-transparent text-callout text-fg outline-none placeholder:text-fg-muted"
+              className="min-w-0 flex-1 bg-transparent text-callout text-fg placeholder:text-fg-muted"
             />
           </label>
         </div>

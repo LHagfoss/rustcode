@@ -59,7 +59,6 @@ import {
   isShelf,
   keepListed,
   listedPicks,
-  nextRow,
   type OrderKey,
   type OrderRow,
   type OrderSection,
@@ -83,7 +82,6 @@ import { sidebarScope } from "../state/sidebarScope";
 import {
   selectThread,
   setPinned,
-  settleThreads,
   statusOf,
   threadSeenAt,
   toast,
@@ -104,6 +102,7 @@ import {
 import { splitThreadKey } from "../state/threadKeys";
 import { projectMovingFolders, useMovingMachineFolders } from "../state/threadMoveMachine";
 import { startNewThreadFromContext } from "../state/threadOpen";
+import { requestSettle } from "../state/threadStatus";
 import { useVisibility } from "../state/threadVisibility";
 import {
   listedSinceOf,
@@ -141,6 +140,7 @@ import { SidebarTitlebar, ThreadsHeading } from "./SidebarTitlebar";
 import { ProjectFilterChip, ProjectScope } from "./SidebarToolbar";
 import { SidebarVirtualList, useListViewportHub } from "./SidebarVirtualList";
 import type { DragHome } from "./sidebarDrag";
+import { moveInList, resizeKeys } from "./sidebarKeys";
 import { SIDEBAR_ROW_LIFTED, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 import { LIGHTS_INSET } from "./Titlebar";
 import { useFolderDrag } from "./useFolderDrag";
@@ -960,7 +960,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     });
     return true;
   };
-
   // P pins and D settles the rows the keyboard acts on: a multi-selection when there is one, else
   // the row the keyboard is on. Both are the calls the hover actions and the selection bar make,
   // so a mark means the same thing wherever it is asked for, and both offer the same toast.
@@ -996,7 +995,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       const state = useApp.getState();
       // D settles; on threads already settled it puts them back, like the row's own button.
       if (ids.every((id) => statusOf(state, id) === "done")) unsettleThreads(ids);
-      else settleThreads(ids);
+      else requestSettle(ids);
     } else return;
     // A mark can move the row to another section, where it is drawn anew: keep the keyboard on it.
     // D also takes a row out of the list itself, folding it into the shut Settled shelf, and the
@@ -1005,6 +1004,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     // the keyboard when the mark's row is gone: the next one, else the one before.
     const at = orderIds.indexOf(focused);
     const beside = at < 0 ? [] : [...orderIds.slice(at + 1), ...orderIds.slice(0, at).reverse()];
+    if (useApp.getState().confirm) return;
     setActiveId(focused);
     setTimeout(() => {
       const on = [focused, ...beside].find((id) => focusRow(id));
@@ -1045,6 +1045,20 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       clearSelection();
       return;
     }
+    if (action?.kind === "move") {
+      const to = moveInList(e, action.delta, order, focusRow);
+      if (e.shiftKey && to && currentId) {
+        anchor.current ??= currentId;
+        setPicked(
+          new Set(
+            rangeRows(orderIds, anchor.current, to)
+              .map(rowIdOf)
+              .filter((id) => !pendingById[id]),
+          ),
+        );
+      } else if (!e.shiftKey && to) anchor.current = to;
+      return;
+    }
     if (!target?.closest("[data-row-id]")) return;
     e.preventDefault();
     if (mark) {
@@ -1056,11 +1070,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       clearSelection();
       return;
     }
-    if (action?.kind !== "move") return;
-    const to = nextRow(orderIds, currentId, action.delta);
-    if (!to) return;
-    setActiveId(to);
-    focusRow(to);
   };
 
   const onListFocus = (e: React.FocusEvent) => {
@@ -1273,7 +1282,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
             {drag.draggedId && <ThreadDropActions home={dragHome} preview={drag.preview} title={dragTitle} />}
             <nav
               ref={list}
-              data-focus-default
               // One tab stop for the whole list (the row the keyboard is on), ↑ ↓ through its rows,
               // ⏎ to open and Esc to let the selection go.
               onKeyDown={onListKey}
@@ -1440,8 +1448,10 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                     size="sm"
                     quiet
                     onClick={() => {
-                      settleThreads(pickedSessions.map((s) => s.id));
-                      clearSelection();
+                      requestSettle(
+                        pickedSessions.map((s) => s.id),
+                        clearSelection,
+                      );
                     }}
                   >
                     Settle
@@ -1473,6 +1483,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
         <Tooltip label="Drag to resize · Double-click to reset" side="right">
           <div
             role="separator"
+            {...resizeKeys(width, MIN, MAX, setWidth)}
             aria-orientation="vertical"
             aria-label="Resize sidebar"
             onPointerDown={onResize}

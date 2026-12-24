@@ -673,6 +673,14 @@ function quietHides(state: ThreadState, update: SessionUpdate): boolean {
   }
 }
 
+function resultStatus(status: ToolStatus | undefined, output?: string, exitCode?: number) {
+  return status === "failed" &&
+    exitCode === undefined &&
+    /(?:^|\n)Interrupted before the harness reported completion\.$/.test(output ?? "")
+    ? "interrupted"
+    : status;
+}
+
 /** Fold one update into the thread. Pure: returns the same object when nothing changed. */
 export function applyUpdate(state: ThreadState, update: SessionUpdate, now = Date.now()): ThreadState {
   // A quiet turn leaves the transcript where it was, above a notice row.
@@ -766,7 +774,7 @@ export function applyUpdate(state: ThreadState, update: SessionUpdate, now = Dat
         id: update.id,
         title: update.title,
         toolKind: update.toolKind,
-        status: update.status ?? "pending",
+        status: resultStatus(update.status, update.output, update.exitCode) ?? "pending",
         input: update.input,
         detail: update.detail,
         summary: update.summary,
@@ -825,7 +833,8 @@ export function applyUpdate(state: ThreadState, update: SessionUpdate, now = Dat
         input: update.input ?? item.input,
         status: background
           ? "in_progress"
-          : (update.status ?? (item.status === "pending" ? "in_progress" : item.status)),
+          : (resultStatus(update.status, output, update.exitCode ?? item.exitCode) ??
+            (item.status === "pending" ? "in_progress" : item.status)),
         // A backgrounded command is done when it returns, and its row says where its work went;
         // a background agent is the one whose call stays open.
         background: background ?? (update.backgrounded ? "command" : item.background),
@@ -1109,11 +1118,13 @@ export function finishTurn(
   error?: string,
   quiet = false,
 ): ThreadState {
-  const items = finishAllThoughts(settleEveryWait(state, now).items, now).map((item) =>
-    item.kind === "tool" && (item.status === "pending" || item.status === "in_progress")
-      ? { ...item, status: (outcome === "completed" ? "completed" : "failed") as ToolStatus, endedAt: now }
-      : item,
-  );
+  const items = finishAllThoughts(settleEveryWait(state, now).items, now).map((item): TranscriptItem => {
+    if (item.kind !== "tool" || !toolInFlight(item.status, true)) return item;
+    if (item.exitCode !== undefined) {
+      return { ...item, status: item.exitCode === 0 ? "completed" : "failed", endedAt: now };
+    }
+    return { ...item, status: outcome === "completed" ? "completed" : "interrupted", endedAt: now };
+  });
   const startedAt = state.turn?.startedAt;
   const elapsedMs = startedAt !== undefined ? now - startedAt : undefined;
   // A compaction still "running" when its turn ends did not finish. A failed turn says why; a

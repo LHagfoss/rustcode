@@ -1196,6 +1196,22 @@ describe("engine controller with the mock engine", () => {
     expect(answer.text).toBeUndefined();
   });
 
+  test("moving off a worktree requires confirmation even without Git status", async () => {
+    await connect(new MockTransport({ delayMs: 0 }));
+    await until(() => useApp.getState().engine.phase === "ready" && useApp.getState().sessions.length > 0);
+    const row = useApp.getState().sessions[0]!;
+    useApp.setState((s) => ({
+      sessions: s.sessions.map((x) =>
+        x.id === row.id ? { ...x, worktree: { repo: "/repo", branch: "feature", path: "/wt" } } : x,
+      ),
+    }));
+    expect(await moveThread(row.id, "/elsewhere")).toBe(false);
+    expect(useApp.getState().confirm?.message).toContain("/wt");
+    expect(useApp.getState().sessions[0]?.cwd).toBe(row.cwd);
+    useApp.getState().confirm!.run();
+    await until(() => useApp.getState().sessions.find((x) => x.id === row.id)?.cwd === "/elsewhere");
+  });
+
   test("a thread moves to another folder, and a new thread starts in the default one", async () => {
     await connect(new MockTransport({ delayMs: 0 }));
     await until(() => useApp.getState().engine.phase === "ready" && useApp.getState().sessions.length > 0);
@@ -1380,6 +1396,16 @@ describe("engine controller with the mock engine", () => {
     await until(() => selected()?.items.at(-1)?.kind === "turnEnd");
   });
 
+  test("archive refuses a turn running in the engine before the thread loads", async () => {
+    await connect(new MockTransport({ delayMs: 0 }));
+    await until(() => useApp.getState().sessions.length === 16);
+    const id = useApp.getState().sessions[1]!.id;
+    useApp.setState({ engineRunning: { [id]: true } });
+    setArchived(id, true);
+    expect(useApp.getState().archived[id]).toBeUndefined();
+    expect(useApp.getState().toasts.at(-1)?.text).toContain("Stop the running turn");
+  });
+
   test("thread actions: pin, archive, rename and trash", async () => {
     await connect(new MockTransport({ delayMs: 0 }));
     await until(() => useApp.getState().sessions.length === 16);
@@ -1388,6 +1414,9 @@ describe("engine controller with the mock engine", () => {
     expect(useApp.getState().pinned).toEqual([id]);
     setArchived(id, true);
     expect(id in useApp.getState().archived).toBe(true);
+    useApp.getState().toasts.at(-1)!.action!.run();
+    expect(id in useApp.getState().archived).toBe(false);
+    setArchived(id, true);
     expect(await renameThread(id, "  New\n name ")).toBe(true);
     expect(useApp.getState().sessions.find((x) => x.id === id)?.title).toBe("New name");
     expect(await trashThread(id)).toBe(true);
@@ -2170,6 +2199,7 @@ describe("engine controller with the mock engine", () => {
     expect(useApp.getState().panel).toBe("changes");
 
     const saving = settleThread(a!.id);
+    expect(useApp.getState().toasts.at(-1)?.detail).toBe("Saving…");
     expect(useApp.getState().selectedId).toBeNull();
     await saving;
     let s = useApp.getState();
@@ -2178,13 +2208,14 @@ describe("engine controller with the mock engine", () => {
     expect(statusOf(s, a!.id)).toBe("done");
     // The new thread starts in the folder of the one that was settled.
     expect(s.projectCwd).toBe(a!.cwd);
-    // One Undo puts the status back, without dragging the screen back with it.
+    // Undo restores the previous thread while the new composer is untouched.
     const settled = s.toasts.at(-1)!;
     expect(settled.text).toContain("Settled");
     expect(settled.action?.label).toBe("Undo");
     settled.action!.run();
     expect(statusOf(useApp.getState(), a!.id)).toBe("idle");
-    expect(useApp.getState().selectedId).toBeNull();
+    expect(useApp.getState().selectedId).toBe(a!.id);
+    expect(useApp.getState().panel).toBe("changes");
 
     // An agent or the engine settling the thread on screen does not move it.
     selectThread(b!.id);

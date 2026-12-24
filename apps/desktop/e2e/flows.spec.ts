@@ -25,6 +25,7 @@ test("opens Autopilots with expandable activity, paused group, and priority grou
   await expect(page.getByRole("region", { name: "Paused" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Priority 1" })).toBeVisible();
   await page.getByRole("button", { name: "New autopilot" }).click();
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
   await expect(page.getByRole("textbox", { name: "Runbook" })).toBeVisible();
   await expect(page.getByRole("dialog").getByLabel("Time", { exact: true })).toHaveValue("09:00");
   const dialog = page.getByRole("dialog");
@@ -181,9 +182,11 @@ test("shows a thread's pull request and opens its changes", async ({ page }) => 
   await page.getByRole("button", { name: "Back to Thread info" }).click();
 
   await lists.getByRole("button", { name: /^Changes/ }).click();
-  await page.getByRole("button", { name: "Review", exact: true }).click();
+  await page.getByRole("button", { name: "Open diff", exact: true }).click();
   await expect(page.getByText("Changes (3)")).toBeVisible();
   await expect(page.getByRole("button", { name: "src/ui/Composer.tsx", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Open thread", exact: true })).toBeVisible();
 });
 
 test("switches a thread's model", async ({ page }) => {
@@ -194,4 +197,36 @@ test("switches a thread's model", async ({ page }) => {
   await model.click();
   await page.getByRole("option", { name: "GPT 6 Luna" }).first().click();
   await expect(model).toContainText("GPT 6 Luna");
+});
+
+test("keeps keyboard focus in the narrow side sheet until Escape", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 820 });
+  await page.evaluate(() => localStorage.setItem("rustcode.tabMovesFocus", "1"));
+  await openThread(page, "Add the login form");
+  const toggle = page.locator("main [data-panel-toggle]");
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Side panel" });
+  await expect(sheet).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(sheet.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Tab");
+  await expect(sheet.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(toggle).toBeFocused();
+});
+
+test("Enter on Manage harnesses leaves the highlighted model alone", async ({ page }) => {
+  await page.getByRole("button", { name: "Model", exact: true }).click();
+  const search = page.getByLabel("Search models");
+  await search.fill("Luna");
+  await search.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(search).toBeFocused();
+  await search.press("ArrowDown");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Manage harnesses" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Harnesses", level: 1 })).toBeVisible();
 });

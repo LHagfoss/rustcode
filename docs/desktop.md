@@ -58,7 +58,11 @@ Drop a thread into Pinned, Threads or Settled to change its status. Dropping
 a snoozed or settled thread into a folder also brings it back. The actions
 above the list let you snooze a thread or make a new folder while dragging.
 Dragging never changes the working directory.
-Use **Move to project** to change it. Delete a folder to release its threads
+Use **Move to project** to change it. Confirming a move away from a worktree
+leaves files and local commits in the original worktree. On the phone web
+layout, **Archive on this device** hides a thread locally. Choose **Undo**
+or open **Archived** and choose **Restore thread** in its actions.
+Confirm deleting a folder to release its threads
 without deleting them. Pinning one member brings the folder's active threads
 with it. Shift-click headings to keep several open.
 

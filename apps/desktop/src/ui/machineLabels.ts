@@ -319,7 +319,10 @@ export interface AddFailure {
 
 /** Make a raw error into the card the dialog shows, with the method's own advice. */
 export function addFailure(method: AddMethod, raw: string): AddFailure {
-  const detail = raw.trim().replace(/\s+/g, " ");
+  const message = raw.trim().replace(/\s+/g, " ");
+  const transportIssue = 2651;
+  const suffix = ` (#${transportIssue})`;
+  const detail = message.endsWith(suffix) ? message.slice(0, -suffix.length) : message;
   switch (method) {
     case "code":
       return {

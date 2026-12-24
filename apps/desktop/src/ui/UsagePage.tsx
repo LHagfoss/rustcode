@@ -1,3 +1,5 @@
+import { EngineClosed } from "./EngineClosed";
+import { ForecastTicks } from "./ForecastTicks";
 // Settings › Usage: every subscription across this computer and its paired
 // machines, merged by subscription under "All machines" (or inspected per
 // machine). Local logins come from `_rustcode/usage/plans`, and each connected
@@ -124,7 +126,9 @@ const isRefreshing = (plans: readonly UsagePlan[]) => plans.some((plan) => plan.
 export { visiblePlanWindows };
 
 export function UsagePage() {
-  const status = useApp((s) => s.engine.phase);
+  const engine = useApp((s) => s.engine);
+  const status = engine.phase;
+  const offline = engine.phase === "closed" ? <EngineClosed detail={engine.detail} /> : null;
   const connectedHosts = useApp((s) => s.connectedHosts);
   const machineNames = useApp((s) => s.machineNames);
   const [editing, setEditing] = useState(false);
@@ -245,8 +249,6 @@ export function UsagePage() {
   );
   useEffect(() => {
     if (status !== "ready") {
-      // The engine went away, and with it its answers: draw nothing from it.
-      setAnswer(cachedPage<UsageAnswer>(USAGE_PLANS_KEY) ?? null);
       setError(null);
       setLoading(false);
       return;
@@ -394,10 +396,11 @@ export function UsagePage() {
   };
 
   if (view.plans === null && (effectiveScope === "all" || effectiveScope === LOCAL_HOST)) {
+    if (offline) return offline;
     return view.fatal ? <p className="text-callout text-warning">{view.fatal}</p> : <PlansSkeleton />;
   }
   if (!displayed) {
-    return <PlansSkeleton />;
+    return offline ?? <PlansSkeleton />;
   }
 
   const busy = loading || remoteLoading;
@@ -442,14 +445,17 @@ export function UsagePage() {
 
   return (
     <>
+      {offline}
       <SettingsHeaderActions>
         <Action
           size="sm"
+          disabled={!includesLocal}
+          title={includesLocal ? undefined : "History is available on this computer only"}
           aria-label="Quota history"
-          aria-expanded={showHistory}
+          aria-expanded={includesLocal && showHistory}
           onClick={() => setShowHistory((shown) => !shown)}
         >
-          {showHistory ? "Hide history" : "Quota history"}
+          {includesLocal && showHistory ? "Hide history" : "Quota history"}
         </Action>
         <Action size="sm" onClick={() => openSettingAt("statistics", "Totals")}>
           Tokens &amp; cost
@@ -477,7 +483,7 @@ export function UsagePage() {
           label="Refresh"
           tooltip={refreshTooltip}
           onClick={refreshAll}
-          disabled={busy}
+          disabled={busy || !!offline}
           aria-busy={busy}
         >
           {busy ? <Spinner size={14} /> : <RefreshCw size={14} />}
@@ -497,7 +503,7 @@ export function UsagePage() {
           />
         )}
       </SettingsTitleMeta>
-      {showHistory && <QuotaHistory />}
+      {showHistory && includesLocal && <QuotaHistory />}
       {all.length > 0 && (
         <Fold open={editing}>
           <UsageControls
@@ -832,6 +838,7 @@ function LimitRow({
                   }}
                 />
               )}
+              <ForecastTicks pace={pace} left={left} />
             </>
           ) : (
             <span

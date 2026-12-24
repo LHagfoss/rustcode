@@ -119,7 +119,7 @@ import {
   keywordEntries,
   NOT_EXPANDED,
 } from "./composerMentions";
-import { DeclineNotice, redirectFor, sendTip } from "./DeclineNotice";
+import { DeclineNotice, redirectFor } from "./DeclineNotice";
 import { DictationButton, MicrophoneNotice, useDictation } from "./Dictation";
 import { overFolderDrop, overQuestionDrop } from "./folderDropTarget";
 import { Paperclip, Pencil, Sparkles, X } from "./icons";
@@ -149,7 +149,7 @@ const IssueReportDialog = lazy(() =>
  */
 function overlayOpen(): boolean {
   return !!document.querySelector(
-    '[data-radix-popper-content-wrapper]:not(:has([role="tooltip"])), [role="dialog"], [role="alertdialog"]',
+    '[data-radix-popper-content-wrapper]:not(:has([role="tooltip"])), [role="dialog"]:not([inert] *), [role="alertdialog"]:not([inert] *)',
   );
 }
 
@@ -513,7 +513,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     };
   }, []);
 
-  const redirect = redirectFor(thread?.permissions[0]);
+  const redirect = redirectFor(thread?.permissions[0], running);
   // A suggested next prompt (lib/nextPrompt.ts): ghost text in an empty field after a completed
   // turn, when Settings › Chat turns it on. Typing hides it, Tab puts it in the field to edit,
   // Escape dismisses it for that turn. It is never sent on its own.
@@ -925,7 +925,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     });
   };
 
-  const declines = !queuedEdit && (!!draft.trim() || hasExtras(extras)) && !!redirect;
+  const declines = !queuedEdit && canSend && redirect;
   const queueEditAction = queueEditMissing ? "Add as a new queued message" : "Save the queued message";
   const placeholder = offline
     ? offReconnecting
@@ -936,7 +936,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
       : extras.command
         ? extras.command.description || "Arguments…"
         : redirect
-          ? "Send to deny and redirect…"
+          ? redirect.placeholder
           : running
             ? decision?.action === "steer"
               ? `⏎ to queue · ${formatBinding("mod+enter")} to steer`
@@ -1104,7 +1104,12 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
               </Pill>
             </div>
           )}
-          {declines && <DeclineNotice waiting={thread?.permissions.filter((p) => !p.question).length ?? 0} />}
+          {declines && (
+            <DeclineNotice
+              redirect={declines}
+              waiting={thread?.permissions.filter((p) => !p.question).length ?? 0}
+            />
+          )}
           {extras.attachments.length > 0 && (
             <AttachmentStrip
               attachments={extras.attachments}
@@ -1252,8 +1257,11 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
               }}
             />
             <span className="flex-1" />
-            <div className="flex min-w-0 items-center gap-1.5 [&>:not([aria-label=Model])]:shrink-0">
-              <ModelPicker thread={thread} />
+            <div className="flex min-w-0 items-center gap-1.5 [&>:not(:has([aria-label=Model]))]:shrink-0">
+              <ModelPicker
+                thread={thread}
+                className={stopArmedAt !== null ? "@max-md/composer:hidden" : undefined}
+              />
               {thread && <ThreadPermissionChip threadId={thread.id} compact={compact} />}
               {!offline && <DictationButton dictation={dictation} />}
               <div className="ml-1 flex shrink-0 items-center gap-1.5">
@@ -1264,7 +1272,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
                     stopping,
                     canSend: starting ? false : canSend,
                   })}
-                  sendLabel={sendTip(declines)}
+                  sendLabel={declines ? declines.tip : undefined}
                   sendDisabled={!canSend || offline || status !== "ready" || (!thread && !projectCwd)}
                   saveLabel={queueEditAction}
                   saveDisabled={offline || !isLoaded(thread) || (queueEditMissing && !canSend)}

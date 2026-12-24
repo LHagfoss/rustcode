@@ -14,6 +14,10 @@ export interface RemoteSummary {
   address?: string;
 }
 
+export function hasGatewayRoute(gateway: RemoteStatus["gateway"]): boolean {
+  return Boolean(gateway?.advertisedAddress || gateway?.routes?.length);
+}
+
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /**

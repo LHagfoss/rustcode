@@ -265,8 +265,8 @@
   /* The composer's strip: the card's own solid fill with a 4% lift of the text colour, so it reads as
      attached to the floating card rather than as a slab beside it, in either mode. */
   --rc-composer-footer-bg: color-mix(in srgb, var(--rc-text) 4%, var(--rc-composer-hue, var(--rc-sidebar)));
-  --rc-diff-add: color-mix(in srgb, var(--rc-success) 14%, transparent);
-  --rc-diff-del: color-mix(in srgb, var(--rc-danger) 14%, transparent);
+  --rc-diff-add: color-mix(in srgb, var(--rc-success) 10%, transparent);
+  --rc-diff-del: color-mix(in srgb, var(--rc-danger) 10%, transparent);
   /* Word marks inside a changed line: the line tints mixed stronger, so the edited
      words read on top of the line's own wash (lib/wordDiff.ts). */
   --rc-diff-add-word: color-mix(in srgb, var(--rc-success) 34%, transparent);
@@ -522,7 +522,7 @@
 
   /* Keyboard focus only: a 2px ring at 75%, never on a click. `:focus-visible` alone also matches
      a text field, and a control focused from script after a click, so the ring waits for
-     `data-keyboard-nav` (lib/focusModality.ts): on from a Tab, off at the next pointer press. */
+     `data-keyboard-nav` (lib/focusModality.ts): on from keyboard navigation, off at the next pointer press. */
   :focus {
     outline: none;
   }
@@ -533,7 +533,8 @@
   }
 
   /* Fields whose container shows focus draw no ring of their own. */
-  :root[data-keyboard-nav] :is(input, textarea, [data-no-ring]):focus-visible {
+  :root[data-keyboard-nav]
+    :is([data-no-ring], .rc-composer textarea, .rc-composer-card textarea):focus-visible {
     outline: none;
   }
 

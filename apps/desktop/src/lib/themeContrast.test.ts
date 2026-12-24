@@ -86,6 +86,41 @@ function allShippedThemes(): ParsedTheme[] {
 describe("theme contrast and token invariants", () => {
   const themes = allShippedThemes();
 
+  test("diff gutters and light syntax strings meet AA over line washes", () => {
+    const css = readFileSync(join(import.meta.dir, "../index.css"), "utf8");
+    for (const [kind, token] of [
+      ["add", "success"],
+      ["del", "danger"],
+    ] as const) {
+      const wash = css.split(`--rc-diff-${kind}:`)[1]!.split(";")[0]!;
+      const alpha = Number(wash.match(/(\d+)%/)![1]) / 100;
+      for (const { tokens, label, mode } of themes) {
+        for (const surface of ["bg", "code_bg"] as const) {
+          const tint =
+            tokens[token].slice(0, 7) +
+            Math.round(alpha * 255)
+              .toString(16)
+              .padStart(2, "0");
+          const background =
+            "#" +
+            compositeOver(tint, tokens[surface])
+              .map((v) => Math.round(v).toString(16).padStart(2, "0"))
+              .join("");
+          for (const color of [
+            tokens.text_muted,
+            ...(label.startsWith("desktop:") ? [tokens.text_faint] : []),
+            ...(mode === "light" ? ["#c41a16"] : []),
+          ]) {
+            expect(
+              contrastRatio(color, background),
+              `${label} ${kind} ${surface} ${color}`,
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      }
+    }
+  });
+
   test("discovers desktop fallback themes and all engine built-in themes", () => {
     expect(themes.length).toBeGreaterThanOrEqual(BUILTIN_THEMES.length + 10);
   });

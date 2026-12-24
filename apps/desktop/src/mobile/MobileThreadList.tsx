@@ -158,6 +158,10 @@ export function MobileThreadList({
   const inboxItems = useInboxItems();
   const waitingThreads = inboxThreadCount(inboxItems);
   const now = useClock(30_000);
+  const [showArchive, setShowArchive] = useState(false);
+  const hasArchive = sessions.some((s) => archived[s.id]);
+  if (showArchive && !hasArchive) setShowArchive(false);
+  const archivedOnly = showArchive && hasArchive;
   const [query, setQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -180,12 +184,13 @@ export function MobileThreadList({
         sessions,
         pinnedIds,
         archived,
+        archivedOnly,
         machineFilter,
         query,
         machineNames,
         statusFor: (id) => statusMap.get(id) ?? "idle",
       }),
-    [sessions, pinnedIds, archived, machineFilter, query, machineNames, statusMap],
+    [sessions, pinnedIds, archived, archivedOnly, machineFilter, query, machineNames, statusMap],
   );
 
   const onRefresh = async () => {
@@ -266,6 +271,16 @@ export function MobileThreadList({
             aria-label="Search threads"
             className="min-w-0 flex-1 bg-transparent text-body text-fg outline-none placeholder:text-fg-faint"
           />
+          {hasArchive && (
+            <button
+              type="button"
+              aria-pressed={archivedOnly}
+              className="rc-m-tap min-h-11 min-w-11 shrink-0 text-sub text-accent"
+              onClick={() => setShowArchive(!archivedOnly)}
+            >
+              {archivedOnly ? "All threads" : "Archived"}
+            </button>
+          )}
           {query && (
             <button
               type="button"
@@ -317,7 +332,11 @@ export function MobileThreadList({
         ) : buckets.totalVisible === 0 ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <p className="font-medium text-title3 text-fg">
-              {query ? "No matching threads" : "No threads yet"}
+              {query
+                ? archivedOnly
+                  ? "No matching archived threads"
+                  : "No matching threads"
+                : "No threads yet"}
             </p>
             <p className="max-w-[260px] text-callout text-fg-muted">
               {query

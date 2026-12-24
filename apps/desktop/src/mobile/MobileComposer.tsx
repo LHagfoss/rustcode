@@ -9,7 +9,6 @@ import { composerKey } from "../state/setupDrafts";
 import {
   acceptsImages,
   answerPermission,
-  cancel,
   harnessesOn,
   newThreadChoice,
   setDraft,
@@ -25,24 +24,12 @@ import { splitThreadKey } from "../state/threadKeys";
 import { AttachmentStrip, attachmentsFromFiles } from "../ui/Attachments";
 import { DeclineNotice, redirectFor } from "../ui/DeclineNotice";
 import { HarnessIcon } from "../ui/HarnessIcon";
-import { ArrowUp, ChevronUp, Paperclip, Square } from "../ui/icons";
-import { cx, noTextHelpers } from "../ui/primitives";
+import { ArrowUp, ChevronUp, Paperclip } from "../ui/icons";
+import { cx, noTextHelpers, Tooltip } from "../ui/primitives";
+import { StopTurnButton } from "../ui/StopTurnButton";
 import { shownModelName } from "./MobileModelSheet";
 
 const MAX_TEXTAREA_PX = 160;
-
-export function StopTurnButton({ threadId }: { threadId?: string }) {
-  return (
-    <button
-      type="button"
-      aria-label="Stop turn"
-      onClick={() => void cancel(threadId)}
-      className="rc-m-tap flex size-9 items-center justify-center rounded-full bg-danger text-accent-fg active:opacity-80"
-    >
-      <Square size={14} fill="currentColor" />
-    </button>
-  );
-}
 
 /** Touch-first composer with auto-growing 16px field, attachments, model/effort sheet trigger, steer/send, and stop. */
 export function MobileComposer({
@@ -135,7 +122,10 @@ export function MobileComposer({
     <div className="rc-m-safe-bottom shrink-0 bg-bg px-3 pt-2">
       <div className="flex flex-col rounded-2xl bg-surface shadow-1">
         {redirect && canSend && (
-          <DeclineNotice waiting={thread?.permissions.filter((p) => !p.question).length ?? 0} />
+          <DeclineNotice
+            redirect={redirect}
+            waiting={thread?.permissions.filter((p) => !p.question).length ?? 0}
+          />
         )}
         {extras.attachments.length > 0 && (
           <AttachmentStrip
@@ -160,7 +150,7 @@ export function MobileComposer({
             offline || !online
               ? "Machine is offline"
               : redirect
-                ? "Send to deny and redirect…"
+                ? redirect.placeholder
                 : running
                   ? "Send a follow-up or steer…"
                   : "Ask anything…"
@@ -208,32 +198,24 @@ export function MobileComposer({
             </button>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            {running && !starting && canSend && (
-              <button
-                type="button"
-                aria-label="Send follow-up"
-                onClick={send}
-                className="rc-m-tap flex size-9 items-center justify-center rounded-full bg-fg text-bg active:opacity-80"
-              >
-                <ArrowUp size={16} />
-              </button>
+            {(!running || (!starting && canSend)) && (
+              <Tooltip label={redirect?.tip}>
+                <button
+                  type="button"
+                  aria-label={running ? "Send follow-up" : "Send message"}
+                  aria-description={redirect?.tip}
+                  disabled={!canSend}
+                  onClick={send}
+                  className={cx(
+                    "rc-m-tap flex size-9 items-center justify-center rounded-full transition-opacity",
+                    canSend ? "bg-fg text-bg active:opacity-80" : "bg-surface-2 text-fg-faint opacity-60",
+                  )}
+                >
+                  <ArrowUp size={16} />
+                </button>
+              </Tooltip>
             )}
-            {running ? (
-              <StopTurnButton threadId={thread?.id} />
-            ) : (
-              <button
-                type="button"
-                aria-label="Send message"
-                disabled={!canSend}
-                onClick={send}
-                className={cx(
-                  "rc-m-tap flex size-9 items-center justify-center rounded-full transition-opacity",
-                  canSend ? "bg-fg text-bg active:opacity-80" : "bg-surface-2 text-fg-faint opacity-60",
-                )}
-              >
-                <ArrowUp size={16} />
-              </button>
-            )}
+            {running && <StopTurnButton threadId={thread?.id} />}
           </div>
         </div>
       </div>

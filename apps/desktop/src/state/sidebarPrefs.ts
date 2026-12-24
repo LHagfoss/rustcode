@@ -15,7 +15,7 @@ export const PREF = {
   restored: "rustcode.sidebar.restored",
   settleAfterDays: "rustcode.sidebar.settleAfterDays",
   hiddenThreads: "rustcode.sidebar.hiddenThreads",
-  hiddenFolders: "rustcode.sidebar.hiddenFolders",
+  hiddenFolders: "rustcode.sidebar.hiddenFoldersByMachine",
   showHidden: "rustcode.sidebar.showHidden",
   shownThreads: "rustcode.sidebar.shownThreads",
   hiddenMachines: "rustcode.sidebar.hiddenMachines",
@@ -90,7 +90,12 @@ const listeners = new Set<() => void>();
 const memory = new Map<string, string>();
 
 function rawPref(key: string): string | null {
-  return memory.get(key) ?? readStorage(key) ?? null;
+  const raw = memory.get(key) ?? readStorage(key);
+  if (raw !== null || key !== PREF.hiddenFolders) return raw;
+  const legacy = parse<string[] | null>(readStorage("rustcode.sidebar.hiddenFolders"), null);
+  return Array.isArray(legacy)
+    ? JSON.stringify(legacy.filter((k) => typeof k === "string").map((k) => k.replace(/^name:/, "all:")))
+    : null;
 }
 
 function parse<T>(raw: string | null, initial: T): T {

@@ -3,7 +3,7 @@ import { machineName, useMachines } from "../state/machines";
 import { folderKeyOf, hideFolderHere, useShownThreads } from "../state/sidebarHidden";
 import { PREF, usePref } from "../state/sidebarPrefs";
 import { useApp } from "../state/store";
-import { showMachineHere } from "../state/threadVisibility";
+import { legacyFolderKey, showMachineHere } from "../state/threadVisibility";
 import { Check, ChevronRight } from "./icons";
 import { menuItem, menuLabel, menuSeparator, menuSurface } from "./primitives";
 
@@ -17,8 +17,13 @@ export default function HiddenThreadItems() {
   const hidden = sessions.length - useShownThreads(sessions).length;
   const [showHidden, setShowHidden] = usePref(PREF.showHidden, false);
   const [hiddenFolders] = usePref<string[]>(PREF.hiddenFolders, NONE);
-  const repositories = [...new Set([...hiddenFolders, ...sessions.map(folderKeyOf)])]
-    .filter((key) => key.startsWith("name:") || hiddenFolders.includes(key))
+  const repositories = [
+    ...new Set([
+      ...hiddenFolders,
+      ...sessions.map(folderKeyOf).filter((key) => !hiddenFolders.includes(legacyFolderKey(key))),
+    ]),
+  ]
+    .filter((key) => key.startsWith("remote:") || key.startsWith("name:") || hiddenFolders.includes(key))
     .sort();
   const [hiddenMachines] = usePref<string[]>(PREF.hiddenMachines, NONE);
   const machines = useMachines((s) => s.machines);
@@ -46,7 +51,15 @@ export default function HiddenThreadItems() {
           <DropdownMenu.Portal>
             <DropdownMenu.SubContent className={menuSurface} sideOffset={4}>
               {repositories.map((key) => {
-                const label = key === "no-folder:" ? "No folder" : key.slice(5);
+                const [, host, ...name] = key.split(":");
+                const machine = machines.find((m) => m.id === host);
+                const label = key.startsWith("remote:")
+                  ? `${name.join(":")} · ${machine ? machineName(machine) : host}`
+                  : key.startsWith("all:")
+                    ? `${key.slice(4)} · All machines`
+                    : key === "no-folder:"
+                      ? "No folder"
+                      : key.slice(5);
                 const visible = !hiddenFolders.includes(key);
                 return (
                   <DropdownMenu.CheckboxItem

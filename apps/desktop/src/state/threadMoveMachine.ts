@@ -1,3 +1,4 @@
+import { confirmDetach } from "./threadActions";
 // Moving an existing thread between machines (This computer <-> paired machine, or paired <-> paired).
 //
 // Smart about both sides:
@@ -319,10 +320,14 @@ export function stillShownAfterMove(
  * or a paired machine's id), into `cwd` when the caller picked the folder. Returns the thread's
  * new key (`threadKey(toHost, sessionId)`) on success, or `null` if refused or failed.
  */
-export async function moveThreadToMachine(
+export function moveThreadToMachine(id: string, toHost: string, options: { cwd?: string } = {}) {
+  return transferThread(id, toHost, options);
+}
+async function transferThread(
   id: string,
   toHost: string,
-  options: { cwd?: string } = {},
+  options: { cwd?: string },
+  confirmed?: string,
 ): Promise<string | null> {
   const { host: fromHost, id: sessionId } = splitThreadKey(id);
   if (fromHost === toHost) return null;
@@ -344,6 +349,11 @@ export async function moveThreadToMachine(
   const fromName = hostDisplayName(fromHost, machines);
   const toName = hostDisplayName(toHost, machines);
 
+  const tree = summary?.worktree ?? thread?.worktree;
+  if (tree && confirmed !== tree.path) {
+    confirmDetach(tree, toName, () => void transferThread(id, toHost, options, tree.path));
+    return null;
+  }
   const fromConn = connectionFor(fromHost);
   if (!fromConn) {
     toast(`${fromName} is not connected.`, "error");

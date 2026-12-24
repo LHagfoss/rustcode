@@ -141,13 +141,14 @@ const STATUS_LETTER: Record<string, string> = { added: "A", deleted: "D", rename
 function CommentBox({
   onSave,
   onCancel,
-  initial = "",
+  body,
+  setBody,
 }: {
   onSave: (body: string) => void;
   onCancel: () => void;
-  initial?: string;
+  body: string;
+  setBody: (body: string) => void;
 }) {
-  const [body, setBody] = useState(initial);
   return (
     <div className="my-1 ml-[8ch] mr-3 flex flex-col gap-1.5 rounded-lg bg-fill-subtle p-2 font-sans rc-in">
       <textarea
@@ -162,7 +163,7 @@ function CommentBox({
         placeholder={`Comment on this line (${formatBinding("mod+enter")} to save)`}
         aria-label="Comment"
         {...noTextHelpers}
-        className="w-full resize-y rounded-md bg-fill-subtle px-2 py-1.5 text-callout outline-none hover:bg-fill focus:bg-fill"
+        className="w-full resize-y rounded-md bg-fill-subtle px-2 py-1.5 text-callout hover:bg-fill focus:bg-fill"
       />
       <div className="flex justify-end gap-1.5">
         <Pill onClick={onCancel}>Cancel</Pill>
@@ -193,7 +194,7 @@ function Gutter({ line, side, onComment, commented, picked }: Omit<LineProps, "h
       disabled={n === undefined}
       aria-label={n === undefined ? undefined : `Comment on line ${n}`}
       className={cx(
-        "group/g relative w-[6ch] shrink-0 pr-1.5 text-right text-fg-faint tabular enabled:hover:bg-accent/20 enabled:hover:text-accent",
+        "group/g relative w-[6ch] shrink-0 pr-1.5 text-right text-fg-muted tabular enabled:hover:bg-accent/20 enabled:hover:text-accent",
         commented && "text-accent",
         picked && "bg-accent/20 text-accent",
       )}
@@ -257,6 +258,7 @@ const FileDiffView = memo(function FileDiffView({
     line: number;
     startLine?: number;
     code: string;
+    body: string;
   } | null>(null);
   // Every line highlighted once, split around the words that changed on it.
   const texts = useMemo(() => file.lines.map((line) => line.text), [file.lines]);
@@ -297,8 +299,16 @@ const FileDiffView = memo(function FileDiffView({
     if (range && range.length > 1) {
       const first = Math.min(anchor!, n);
       const last = Math.max(anchor!, n);
-      setEditing({ side, line: last, startLine: first, code: range.map((l) => l.text).join("\n") });
-    } else setEditing({ side, line: n, code: line.text });
+      setEditing({
+        side,
+        body: editing?.body ?? "",
+        line: last,
+        startLine: first,
+        code: range.map((l) => l.text).join("\n"),
+      });
+    } else if (editing?.side !== side || editing.line !== n || editing.startLine !== undefined) {
+      setEditing({ side, line: n, code: line.text, body: "" });
+    }
   };
   const picked = (side: "LEFT" | "RIGHT", n?: number) =>
     n !== undefined &&
@@ -329,7 +339,7 @@ const FileDiffView = memo(function FileDiffView({
                 type="button"
                 aria-label="Remove comment"
                 onClick={() => onRemove(c)}
-                className="text-fg-muted hover:text-fg"
+                className="rc-icon-button inline-flex size-6 shrink-0"
               >
                 <X size={12} />
               </button>
@@ -338,6 +348,8 @@ const FileDiffView = memo(function FileDiffView({
         })}
         {editing && editing.side === side && editing.line === n && (
           <CommentBox
+            body={editing.body}
+            setBody={(body) => setEditing({ ...editing, body })}
             onCancel={() => setEditing(null)}
             onSave={(body) => {
               onAdd({
@@ -440,7 +452,7 @@ const FileDiffView = memo(function FileDiffView({
                             <span className="h-[18px] flex-1 bg-fill-subtle/50" />
                           )}
                         </div>
-                        {shown && (shown.kind !== "ctx" || side === "RIGHT") && after(shown, side)}
+                        {shown && after(shown, side)}
                       </div>
                     );
                   })}
@@ -755,6 +767,19 @@ export function Review({ threadId }: { threadId: string }) {
   return (
     <main className="flex min-w-0 flex-1 flex-col" aria-label="Review" data-focus-area="main">
       <ViewHeader title={`Review · ${title}`}>
+        <Tooltip label="Reload">
+          <button
+            type="button"
+            aria-label="Reload"
+            onClick={() => void load(true)}
+            className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill"
+          >
+            {loading ? <Spinner size={12} /> : <RefreshCw size={13} />}
+          </button>
+        </Tooltip>
+        <Pill onClick={() => selectThread(threadId)}>Open thread</Pill>
+      </ViewHeader>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-border border-b px-4 pb-2">
         <Segments
           label="Changes"
           value={source.kind === "turn" ? "turn" : source.kind === "commit" ? "commit" : sourceKey(source)}
@@ -830,7 +855,7 @@ export function Review({ threadId }: { threadId: string }) {
                 type="button"
                 aria-label="Previous comment"
                 onClick={() => jumpComment(-1)}
-                className="flex size-5 items-center justify-center rounded-full hover:bg-fill hover:text-fg"
+                className="flex size-7 items-center justify-center rounded-full hover:bg-fill hover:text-fg"
               >
                 <ChevronUp size={12} />
               </button>
@@ -840,7 +865,7 @@ export function Review({ threadId }: { threadId: string }) {
                 type="button"
                 aria-label="Next comment"
                 onClick={() => jumpComment(1)}
-                className="flex size-5 items-center justify-center rounded-full hover:bg-fill hover:text-fg"
+                className="flex size-7 items-center justify-center rounded-full hover:bg-fill hover:text-fg"
               >
                 <ChevronDown size={12} />
               </button>
@@ -860,18 +885,7 @@ export function Review({ threadId }: { threadId: string }) {
             />
           </span>
         </Tooltip>
-        <Tooltip label="Reload">
-          <button
-            type="button"
-            aria-label="Reload"
-            onClick={() => void load(true)}
-            className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill"
-          >
-            {loading ? <Spinner size={12} /> : <RefreshCw size={13} />}
-          </button>
-        </Tooltip>
-        <Pill onClick={() => selectThread(threadId)}>Open thread</Pill>
-      </ViewHeader>
+      </div>
       <div className="flex min-h-0 flex-1">
         <nav
           aria-label="Files"
@@ -1047,7 +1061,7 @@ export function Review({ threadId }: { threadId: string }) {
                 placeholder="A note for the whole review (optional)"
                 aria-label="Review note"
                 {...noTextHelpers}
-                className="resize-y rounded-lg bg-fill-subtle px-2 py-1.5 text-callout outline-none hover:bg-fill focus:bg-fill"
+                className="resize-y rounded-lg bg-fill-subtle px-2 py-1.5 text-callout hover:bg-fill focus:bg-fill"
               />
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <Pill onClick={discard}>Discard</Pill>

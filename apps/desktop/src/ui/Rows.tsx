@@ -74,6 +74,7 @@ import { Fold } from "./Fold";
 
 export { HandoffRow } from "./HandoffRow";
 
+import { mayHaveApp } from "../lib/mcpApp";
 import { HarnessIcon } from "./HarnessIcon";
 import {
   ChevronDown,
@@ -112,7 +113,6 @@ import {
 } from "./iconsExtra";
 import { WorkingRow } from "./LiveStep";
 import { COMMAND_MARK, CopyButton, Markdown } from "./Markdown";
-import { McpAppSlot } from "./McpAppView";
 import { McpServerMark, McpServerName } from "./McpServerMark";
 import { ImageUnavailable, MessageGallery, useStoredImages } from "./MessageGallery";
 import { NoticeShell } from "./NoticeShell";
@@ -124,7 +124,9 @@ import { StartedThreadsRow } from "./StartedThreadsRow";
 import { ThreadTargetMark, targetSummary, useThreadTargets } from "./ThreadToolTarget";
 import { ToolImages } from "./ToolImages";
 import { ToolPreview } from "./ToolPreview";
+import { outputExcerpt } from "./transcriptFind";
 
+const McpAppSlot = lazy(() => import("./McpAppView").then((m) => ({ default: m.McpAppSlot })));
 const WorkflowCard = lazy(() => import("./WorkflowRuns").then((m) => ({ default: m.WorkflowCard })));
 
 import { WaveWord } from "./WorkingIndicator";
@@ -750,10 +752,12 @@ export function ActivityDetail({ item }: { item: LiveActivity }) {
 }
 
 export const ToolRow = memo(function ToolRow({
+  query,
   item,
   cwd,
   threadId,
 }: {
+  query?: string;
   item: Item<"tool">;
   cwd: string;
   /** The thread the call is in: where an MCP App reaches its server. */
@@ -787,6 +791,10 @@ export const ToolRow = memo(function ToolRow({
   const formatted = formatToolRow(item, kind, cwd);
   const row =
     targets.length && !formatted.summary ? { ...formatted, summary: targetSummary(targets) } : formatted;
+  const excerpt = useMemo(
+    () => (query && item.output ? outputExcerpt(item.output, query) : undefined),
+    [item.output, query],
+  );
   const starting = orchestrationTool(item.title) === "start_session";
   const startedId = starting ? sessionIdOf(item.output) : undefined;
   const answeredFanOut = orchestrationTool(item.title) === "fan_out" ? fanOutIdOf(item.output) : undefined;
@@ -883,6 +891,7 @@ export const ToolRow = memo(function ToolRow({
           {item.background === "command" && (
             <span className="shrink-0 text-caption text-fg-muted">Started in background</span>
           )}
+          {item.status === "interrupted" && <span className="text-caption text-fg-muted">Interrupted</span>}
           {failed && exitCode === undefined && (
             <span
               className="min-w-0 max-w-[48ch] shrink truncate text-callout leading-chat-sub text-danger"
@@ -922,13 +931,19 @@ export const ToolRow = memo(function ToolRow({
         )}
       </div>
       {failed && item.denial && <HarnessDenialLine denial={item.denial} />}
-      <McpAppSlot item={item} threadId={threadId} />
+      {(item.app || (threadId && mayHaveApp(item.title))) && (
+        <Suspense fallback={null}>
+          <McpAppSlot item={item} threadId={threadId} />
+        </Suspense>
+      )}
       {startedRun && threadId && (
         <Suspense fallback={null}>
           <WorkflowCard threadId={threadId} runId={startedRun} />
         </Suspense>
       )}
-      {detailed && !open && <ToolPreview item={item} kind={kind} onOpen={() => setOpen(true)} />}
+      {(excerpt || (detailed && !open)) && (
+        <ToolPreview excerpt={excerpt} item={item} kind={kind} onOpen={() => setOpen(!open)} />
+      )}
       {item.images && <ToolImages images={item.images} threadId={threadId ?? ""} />}
       <Fold open={open}>
         <div className="mt-1.5 mb-1.5 ml-8">
@@ -1378,7 +1393,7 @@ export function TurnEndRow({
   ].filter(Boolean);
   return (
     <div>
-      <div className="group/foot flex h-6 items-center gap-2 text-sub text-fg-muted">
+      <div className="group/foot flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-sub text-fg-muted">
         {item.outcome === "cancelled" && !folded && <SquareStop size={12} />}
         {completion && (
           <CompletionChip
@@ -1415,7 +1430,7 @@ export function TurnEndRow({
         {parts.length > 0 && (
           <span
             className={cx(
-              "tabular",
+              "shrink-0 whitespace-nowrap tabular",
               !latest && item.outcome !== "cancelled" && item.outcome !== "failed" && FADE_UNTIL_HOVER,
             )}
           >

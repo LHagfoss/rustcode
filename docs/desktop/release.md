@@ -324,6 +324,8 @@ that are not an app bundle are not checked.
 
 - `rustcode://new?prompt=Fix%20the%20build` opens a new-thread draft. The prompt
   is plain text, capped at 8,000 characters. Read it and press Send yourself.
+  If the new thread already has text or attachments, RustCode keeps the draft
+  and shows a notice. Finish or clear the draft before opening the link again.
   Optional `repo=owner/name` selects a matching git remote among projects on the
   draft's machine; `harness` and `model` select installed, enabled harnesses
   and known model ids. Unknown options are ignored. A link cannot change

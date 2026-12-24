@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { PermissionRequest } from "../acp/types";
 import { questionItem } from "../state/thread";
 import { ApprovalNotice, ApprovalRow, ChildRequestCard } from "./AttentionCards";
-import { redirectFor } from "./DeclineNotice";
+import { DeclineNotice, redirectFor } from "./DeclineNotice";
 import { overQuestionDrop, QUESTION_DROP_ATTR } from "./folderDropTarget";
 import { compactTurn } from "./liveTurn";
 import RequestDock from "./RequestDock";
@@ -130,6 +130,15 @@ describe("pending decisions and chat history", () => {
       toolKind: "switch_mode",
       input: { plan: "# Login form\nReview keyboard navigation." },
     };
+    const redirect = redirectFor(plan)!;
+    expect(redirect.decline.id).toBe("reject");
+    expect(redirect.placeholder).toContain("Keep planning");
+    expect(redirect.tip).toBe("Keep planning and send feedback");
+    expect(redirectFor(plan, true)?.tip).toBe("Keep planning and queue feedback");
+    expect(redirectFor(edit)?.tip).toBe("Deny and send");
+    const notice = render(<DeclineNotice redirect={redirect} waiting={2} />);
+    expect(notice).toContain("without building");
+    expect(notice).toContain("1 of 2");
     const proposal = dock([plan]);
     expect(proposal).toContain("Review keyboard navigation.");
     expect(count(proposal, "Login form")).toBe(1);
@@ -321,6 +330,22 @@ describe("the approval rows of a batch", () => {
     const html = render(<ApprovalNotice request={script} pending={2} />);
     expect(html).toContain("Run echo first\necho second");
     expect(html).toMatch(/echo second[\s\S]*<\/button>[\s\S]*data-approval-actions[^>]*flex-wrap/);
+  });
+
+  test("only the first approval per delegate has actions while later requests can expand", () => {
+    const html = render(
+      <>
+        <ChildRequestCard from="Design" request={install} number={1} pending={2} />
+        <ChildRequestCard from="Design" continuation request={edit} number={2} pending={2} />
+        <ChildRequestCard from="Audit" request={push} number={1} />
+      </>,
+    );
+    expect(count(html, "data-approval-actions")).toBe(2);
+    expect(count(html, "Waiting for approval")).toBe(1);
+    expect(count(html, "Open Design")).toBe(1);
+    expect(html).toContain("LoginForm.tsx");
+    expect(html).toContain("2 of 2");
+    expect(html).not.toContain("⏎");
   });
 
   test("delegate approval names its origin and offers the same choices as the parent", () => {

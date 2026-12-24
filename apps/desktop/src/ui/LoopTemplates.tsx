@@ -4,7 +4,15 @@
 
 import { useState } from "react";
 import { projectName } from "../acp/types";
-import { LOOP_PRIORITIES, type LoopDraft, type LoopPriority, saveLoopResult } from "../state/loops";
+import {
+  activeTemplate,
+  LOOP_PRIORITIES,
+  type Loop,
+  type LoopDraft,
+  type LoopPriority,
+  saveLoopResult,
+} from "../state/loops";
+import { askConfirm } from "../state/store";
 import { Folder, Plus } from "./icons";
 import { Play } from "./iconsExtra";
 import { LoopGroupDivider, OrbitDial, PriorityDot } from "./LoopOrbit";
@@ -115,6 +123,7 @@ function TemplateCard({
   template,
   workspace,
   host,
+  active = false,
   highlight = false,
   onCreated,
   onError,
@@ -122,6 +131,7 @@ function TemplateCard({
   template: ReadyLoopTemplate;
   workspace: string;
   host: string;
+  active?: boolean;
   highlight?: boolean;
   onCreated: (name: string) => void;
   onError: (error: unknown) => void;
@@ -153,9 +163,23 @@ function TemplateCard({
           </div>
           <p className="mt-1.5 line-clamp-2 text-callout text-fg-muted">{template.description}</p>
         </div>
-        <Pill size="sm" prominent={highlight} disabled={!workspace || busy} onClick={() => void turnOn()}>
+        <Pill
+          size="sm"
+          prominent={highlight}
+          disabled={!workspace || busy}
+          onClick={() =>
+            active
+              ? askConfirm({
+                  title: "Create another autopilot?",
+                  message: `${template.name} is already on in ${workspace}. Both will run independently.`,
+                  action: "Create another",
+                  run: turnOn,
+                })
+              : void turnOn()
+          }
+        >
           {busy ? <Spinner size={12} /> : <Play size={12} />}
-          {busy ? "Starting…" : "Turn on"}
+          {busy ? "Starting…" : active ? "Add another" : "Turn on"}
         </Pill>
       </div>
       <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-caption text-fg-muted">
@@ -169,12 +193,28 @@ function TemplateCard({
   );
 }
 
+function projectOptions(projects: readonly string[]) {
+  const names = new Set<string>();
+  const repeated = new Set<string>();
+  for (const path of projects) {
+    const name = projectName(path);
+    if (names.has(name)) repeated.add(name);
+    names.add(name);
+  }
+  return projects.map((value) => {
+    const name = projectName(value);
+    return { value, label: name && !repeated.has(name) ? name : value };
+  });
+}
+
 export function LoopTemplatesView({
+  loops,
   projects,
   host,
   onCreated,
   onError,
 }: {
+  loops: readonly Loop[];
   projects: readonly string[];
   host: string;
   onCreated: (name: string) => void;
@@ -194,7 +234,7 @@ export function LoopTemplatesView({
           <Select
             label="Project"
             value={workspace}
-            options={projects.map((path) => ({ value: path, label: projectName(path) || path }))}
+            options={projectOptions(projects)}
             onChange={setSelected}
           />
         ) : (
@@ -216,6 +256,7 @@ export function LoopTemplatesView({
                 <TemplateCard
                   key={template.id}
                   template={template}
+                  active={activeTemplate(loops, host, workspace, template.name)}
                   workspace={workspace}
                   host={host}
                   highlight={template.starter}
@@ -272,7 +313,7 @@ export function EmptyLoopsOverview({
               <Select
                 label="Project"
                 value={workspace}
-                options={projects.map((path) => ({ value: path, label: projectName(path) || path }))}
+                options={projectOptions(projects)}
                 onChange={setSelected}
               />
             )}

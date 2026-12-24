@@ -287,7 +287,7 @@ function ChangesSection({ info, folded, onToggle, onBack }: SectionProps) {
       id="changes"
       title="Changes"
       count={info.files.length || undefined}
-      action={info.files.length ? <TextAction label="Review" onClick={openDiff} /> : undefined}
+      action={info.files.length ? <TextAction label="Open diff" onClick={openDiff} /> : undefined}
       folded={folded}
       onToggle={onToggle}
       onBack={onBack}

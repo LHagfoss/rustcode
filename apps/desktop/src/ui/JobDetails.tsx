@@ -40,6 +40,7 @@ import {
   X,
 } from "./icons";
 import { Play, SquareStop, Terminal, Webhook } from "./iconsExtra";
+import { enableJobHarness } from "./JobCard";
 import { FULL_RUN_FORMAT, RunList, RunTimelineStrip } from "./JobRuns";
 import {
   Callout,
@@ -86,6 +87,7 @@ export function JobDetails({
   onEdit,
   onDuplicate,
   onDelete,
+  offHarness,
   onFix,
   onOpenReview,
   onRunOpened,
@@ -99,6 +101,7 @@ export function JobDetails({
   onEdit: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  offHarness?: { id: string; name: string };
   onFix?: (reason: string) => void;
   onOpenReview?: () => void;
   onRunOpened?: (runId: string) => void;
@@ -401,7 +404,7 @@ export function JobDetails({
                         aria-label="Runbook"
                         disabled={savingPrompt || running}
                         placeholder="Describe what this autopilot should check…"
-                        className="mt-2 min-h-36 flex-1 resize-none border-0 bg-transparent p-0 text-[14.5px] leading-relaxed text-fg outline-none placeholder:text-fg-faint disabled:opacity-70"
+                        className="mt-2 min-h-36 flex-1 resize-none border-0 bg-transparent p-0 text-[14.5px] leading-relaxed text-fg placeholder:text-fg-faint disabled:opacity-70"
                       />
                       {loop.script && (
                         <div className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3">
@@ -448,9 +451,7 @@ export function JobDetails({
                     ) : (
                       <>
                         <Check size={13} className="text-success" />
-                        <span className="text-fg-muted">Saved</span>
-                        <span aria-hidden>·</span>
-                        <span className="truncate">Changes saved</span>
+                        <span className="truncate">Saved</span>
                         <span className="flex-1" />
                         <Kbd>{SAVE_KEY}</Kbd>
                         <span className="hidden sm:inline">saves changes</span>
@@ -655,17 +656,31 @@ export function JobDetails({
               </div>
 
               <div className="flex items-center gap-2 border-t border-border px-5 py-3">
-                {reason && onFix && !latest?.signedOut && (
+                {offHarness ? (
                   <Pill
+                    size="sm"
                     prominent
-                    className="flex-1 justify-center"
-                    onClick={() => {
-                      onClose();
-                      onFix(reason);
-                    }}
+                    onClick={() =>
+                      act(`Turned on ${offHarness.name}`, () => enableJobHarness(loop, offHarness))
+                    }
                   >
-                    Fix in chat
+                    Turn on {offHarness.name}
                   </Pill>
+                ) : (
+                  reason &&
+                  onFix &&
+                  !latest?.signedOut && (
+                    <Pill
+                      prominent
+                      className="flex-1 justify-center"
+                      onClick={() => {
+                        onClose();
+                        onFix(reason);
+                      }}
+                    >
+                      Fix in chat
+                    </Pill>
+                  )
                 )}
                 {running ? (
                   <Pill

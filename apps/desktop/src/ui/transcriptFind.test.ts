@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { findTextMatches } from "./transcriptFind";
+import { findTextMatches, outputExcerpt, searchable } from "./transcriptFind";
 
 describe("findTextMatches", () => {
   test("finds case-insensitive ASCII matches with exact UTF-16 ranges", () => {
@@ -29,6 +29,7 @@ describe("findTextMatches", () => {
     expect(midHit).toEqual([{ start: 2, end: 5 }]);
     expect(raw.slice(midHit[0]!.start, midHit[0]!.end)).toBe("tan");
 
+    expect(findTextMatches(raw, "\u0307")).toEqual([{ start: 0, end: 1 }]);
     const dottedHit = findTextMatches(raw, "İ");
     expect(dottedHit).toEqual([{ start: 0, end: 1 }]);
     expect(raw.slice(dottedHit[0]!.start, dottedHit[0]!.end)).toBe("İ");
@@ -46,4 +47,20 @@ describe("findTextMatches", () => {
     expect(findTextMatches("", "abc")).toEqual([]);
     expect(findTextMatches("abc", "")).toEqual([]);
   });
+});
+
+test("find reveals a bounded hit past both preview caps, ignoring terminal colors", () => {
+  for (const line of [64, 37]) {
+    const output = Array.from({ length: 80 }, (_, i) =>
+      i + 1 === line ? `İ${"🚀".repeat(5000)}Search\u001b[31mIndex\u001b[0m warning ${line}` : "pass",
+    ).join("\n");
+    expect(
+      searchable({ kind: "tool", id: "t", title: "bash", status: "completed", output, diffs: [] }),
+    ).toContain("SearchIndex");
+    const excerpt = outputExcerpt(output, "searchINDEX")!;
+    expect(excerpt).toContain(`SearchIndex warning ${line}`);
+    expect(excerpt.length).toBeLessThan(240);
+    expect(excerpt).not.toMatch(/[\uD800-\uDFFF]/u);
+    expect(outputExcerpt(output, "missing")).toBeUndefined();
+  }
 });

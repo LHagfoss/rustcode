@@ -57,7 +57,7 @@ files and the engine snapshot the names use underscores (`surface_2`,
 | `danger` | Errors, destructive actions | `#f87171` | `#b91c1c` |
 | `success` | Passed, connected, added lines | `#34d399` | `#065f46` |
 | `warning` | Needs you, warnings | `#fbbf24` | `#92400e` |
-| `focus` | The keyboard focus ring (drawn at 40%) | `#60a5fa` | `#1b4ed8` |
+| `focus` | The keyboard focus ring (drawn at 75%) | `#60a5fa` | `#1b4ed8` |
 | `selection` | Selected text | `#60a5fa40` | `#1b4ed833` |
 | `code-bg` | Code blocks, diffs, terminal | `#111111` | `#fafafa` |
 | `scrollbar` | Scrollbar thumb | `#ffffff26` | `#00000026` |
@@ -207,13 +207,13 @@ Knobs answer the press, not just the release:
 
 ## Focus
 
-- Controls normally use `:focus-visible` for a ring: 2px `focus` at 40%, offset 2px. It is
+- Controls normally use `:focus-visible` for a ring: 2px `focus` at 75%, offset 2px. It is
   global in `index.css`; components do not add their own focus colours.
-- Rings follow the keyboard: `lib/focusModality.ts` sets `data-keyboard-nav` on `<html>` on a
-  Tab and removes it on the next pointer press, and every ring is drawn under it. `:focus-visible`
+- Rings follow the keyboard: `lib/focusModality.ts` sets `data-keyboard-nav` on `<html>` on F6, thread list navigation or
+  an allowed Tab and removes it on the next pointer press, and every ring is drawn under it. `:focus-visible`
   alone also matches a text field and a control focused from script after a click (Radix handing
   focus back to a menu's trigger, a `.focus()` after Enter or Escape), so a click, a hover or a
-  press never draws a ring or a border. Tab itself is never taken over. A component's own focus
+  press never draws a ring or a border. Tab navigation is off by default outside forms, menus, listboxes and modal dialogs. A component's own focus
   mark uses the `keyboard:` variant (`keyboard:focus-visible:ring-2`); fills and reveals on
   `focus-visible` (a menu row's `bg-accent/12`, a row's hidden button) need no gate.
 - Clicking into the composer leaves its fill as it is; tabbing into it
@@ -321,7 +321,7 @@ The composer takes the shared glass in the sidebar's own hue: `--rc-glass-alpha`
 new thread's picture, so what it floats over shows through instead of stopping
 at a slab. It has no edge of its own: the lift under it
 (`0 3px 12px -4px` of `--rc-shadow-soft`) says it floats, and the only rim it
-ever draws is the keyboard's focus-within ring, `focus` at 40%. The strip under
+ever draws is the keyboard's focus-within ring, `focus` at 75%. The strip under
 a new thread's card has no fill and no ring. The new thread's picture cards
 stay the see-through step (`.rc-glass-faint`) and everything becomes solid under
 Reduce transparency.
@@ -1460,11 +1460,13 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   the heading, metadata at the right and controls on their own row.
   Show the first approval’s risk and consequence. Expand the command or
   file for its folder, paths or diff. A proposed plan shows its title
-  once in its Markdown. Later approvals stay readable and expandable while they
-  wait. Only the visible head of the queue can take shortcuts.
+  once in its Markdown. Each child thread has one actionable approval.
+  Later approvals stay readable and expandable while they wait. Only the
+  visible head of the dock can take shortcuts.
   Destructive actions show the reason even when collapsed and allow only
   a one-time decision. Sending a different instruction from the composer
-  declines the current approval.
+  declines the current approval. For a proposed plan, sending gives the
+  agent feedback and keeps it planning without building.
 - **Answered approval.** After a decision, the transcript briefly
   shows one settled line (`ResolvedApprovalBar`, `rc-resolve`, 180 ms).
   It uses a `CircleCheck` in
@@ -1476,7 +1478,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   result instead of a card vanishing under the pointer.
 - **Questions.** Pending questions stay above the composer
   (`ui/AttentionCards.tsx` `QuestionCard`). A blocking question hides the
-  composer and preserves its draft. An asynchronous question leaves the
+  composer and preserves its draft. While the turn runs, Stop turn moves
+  to the question heading. An asynchronous question leaves the
   composer available for steering while the agent continues.
   The header (`h2`, accent) names the question and, for a set asked one after
   another, `2 of 3` (`step`/`steps` in the request's `_meta.rustcode`); the

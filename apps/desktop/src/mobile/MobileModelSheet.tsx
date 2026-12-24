@@ -179,6 +179,11 @@ export function MobileModelSheet({
         {effortList.length > 0 && (
           <div className="flex flex-col gap-2">
             <span className="font-medium text-sub text-fg-muted">Reasoning effort</span>
+            {selectedModelMeta?.efforts_unknown && (
+              <span className="text-caption text-fg-muted">
+                Model and provider decide which levels apply.
+              </span>
+            )}
             <div className="flex flex-wrap gap-2">
               {effortList.map((level) => {
                 const picked = (activeEffort ?? defaultEffort(selectedModelMeta, effortList)) === level;

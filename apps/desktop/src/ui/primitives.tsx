@@ -916,8 +916,10 @@ export function Callout({
   children,
   action,
   floating,
+  expanded,
   className,
 }: {
+  expanded?: boolean;
   tone?: "danger" | "warning";
   children: ReactNode;
   action?: ReactNode;
@@ -933,12 +935,24 @@ export function Callout({
         "flex items-start gap-2 rounded-lg bg-surface",
         rowInset,
         floating && "shadow-1 rc-in",
+        "flex-wrap",
         className,
       )}
     >
       <Icon size={14} className={cx("mt-px shrink-0", tone === "danger" ? "text-danger" : "text-warning")} />
-      <div className="selectable line-clamp-6 min-w-0 flex-1 text-callout text-fg-muted">{children}</div>
-      {action && <div className="-my-1 flex shrink-0 items-center gap-1.5 self-center">{action}</div>}
+      <div
+        className={cx(
+          "selectable min-w-0 flex-1 text-callout text-fg-muted",
+          expanded ? "basis-[85%]" : "basis-40 line-clamp-6",
+        )}
+      >
+        {children}
+      </div>
+      {action && (
+        <div className="-my-1 ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5 self-center">
+          {action}
+        </div>
+      )}
     </div>
   );
 }

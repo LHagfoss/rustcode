@@ -1,7 +1,7 @@
 import { leftPercent, type PlanUsage, resetLabel, windowTitle } from "../../acp/rustcode";
 import { paceLabel, planPace } from "../../lib/planPace";
 import { useClock } from "../../lib/useNow";
-import { planIsStale, visiblePlanWindows } from "../../state/planUsage";
+import { planIsStale, planNow, priorityWindow } from "../../state/planUsage";
 import { type AppState, openSettings, planKeyFor, useApp } from "../../state/store";
 import { isRemoteThread } from "../../state/threadKeys";
 import { Tooltip } from "../primitives";
@@ -16,8 +16,7 @@ export function threadQuotaPlan(s: AppState, id: string, now: number) {
 }
 
 export function quotaReading(plan: PlanUsage, now: number) {
-  const windows = visiblePlanWindows(plan.source, plan.windows);
-  const w = windows.find((item) => item.usedPercent >= 100) ?? windows[0];
+  const w = priorityWindow(planNow(plan, now) ?? plan);
   if (!w || !Number.isFinite(w.usedPercent) || w.usedPercent < 0 || !w.resetsAt || w.resetsAt <= now) return;
   const minutes = Math.ceil((w.resetsAt - now) / 60000);
   const reset =

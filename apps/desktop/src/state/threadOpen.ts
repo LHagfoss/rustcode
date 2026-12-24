@@ -78,7 +78,7 @@ import {
   viewingThread,
 } from "./store";
 import { emptyThread, finishLoad, isRunning, localId, rejoinTurn, type ThreadState } from "./thread";
-import { renameThread } from "./threadActions";
+import { confirmDetach, renameThread } from "./threadActions";
 import {
   awaitFolderMatch,
   fileThreads,
@@ -319,19 +319,15 @@ export function startNewThread(cwd?: string, host?: string, folderKey?: string) 
   if (target) void loadMachineHarnesses(target);
 }
 
-/**
- * The draft "Create with agent" starts a thread with (Settings › Capabilities, the command
- * palette). It names the built-in `create-skill` skill and both ways to save one, so a harness
- * that does not load RustCode's built-in skills still knows where a skill goes; it ends open for
- * the reader to say what the skill is for.
- */
-export const CREATE_SKILL_PROMPT =
-  'Create a new RustCode skill. Follow the create-skill skill if you have it. Save it with the RustCode MCP tool manage_capabilities (kind "skill", action "create"), or write ~/.config/rustcode/skills/<name>/SKILL.md. Ask me anything you need first.\n\nThe skill should: ';
-
-/** A new thread (on `host`'s machine when named) whose draft asks an agent to write a skill. */
-export function createSkillWithAgent(host?: string) {
-  startNewThread(undefined, host || undefined);
-  setDraft("new", CREATE_SKILL_PROMPT);
+export function prefillNewThread(prompt: string, target?: { cwd?: string; host?: string }): boolean {
+  const { drafts, extras } = get();
+  if (drafts.new || carriesExtras(extras.new)) {
+    toast("Finish or clear your new thread draft before adding a prompt.");
+    return false;
+  }
+  if (target) startNewThread(target.cwd, target.host);
+  setDraft(NEW_DRAFT, prompt);
+  return true;
 }
 
 export { isTriageDraft, type TriageContext, triageIssuePrompt, triageIssueWithAgent } from "./triage";
@@ -560,7 +556,10 @@ export function receiveSessionFolder(
   return true;
 }
 
-export async function moveThread(id: string, cwd: string): Promise<boolean> {
+export function moveThread(id: string, cwd: string) {
+  return moveToFolder(id, cwd);
+}
+async function moveToFolder(id: string, cwd: string, confirmed?: string): Promise<boolean> {
   const thread = get().threads[id];
   if (isRunning(thread)) {
     toast("Stop the running turn before moving this thread to another folder.");
@@ -578,6 +577,11 @@ export async function moveThread(id: string, cwd: string): Promise<boolean> {
   const row: SessionSummary | undefined =
     get().sessions.find((session) => session.id === id) ?? (thread ? { id, cwd: thread.cwd } : undefined);
   if (!row) return false;
+  const tree = row.worktree ?? thread?.worktree;
+  if (tree && tree.path !== confirmed) {
+    confirmDetach(tree, cwd, () => void moveToFolder(id, cwd, tree.path));
+    return false;
+  }
   let pending = folderWrites.get(id);
   if (!pending) {
     pending = {

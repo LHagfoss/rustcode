@@ -57,7 +57,7 @@ export function restoreChoice<T>(
   return null;
 }
 
-const TABBABLE = [
+export const TABBABLE = [
   "a[href]",
   "button:not([disabled])",
   "input:not([disabled]):not([type=hidden])",
@@ -80,7 +80,7 @@ function isShown(el: HTMLElement): boolean {
   return !el.closest('[aria-hidden="true"], [inert]');
 }
 
-function canFocus(el: HTMLElement, area: HTMLElement): boolean {
+export function canFocus(el: HTMLElement, area: HTMLElement): boolean {
   return area.contains(el) && isShown(el) && !(el as HTMLButtonElement).disabled;
 }
 

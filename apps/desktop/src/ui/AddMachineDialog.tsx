@@ -223,6 +223,7 @@ function Failure({
   const failure = addFailure(method, error);
   return (
     <Callout
+      expanded
       tone="warning"
       action={
         <>
@@ -238,7 +239,7 @@ function Failure({
       }
     >
       <span className="block font-medium text-fg">{failure.title}</span>
-      <span className="block pt-0.5">{failure.detail}</span>
+      <span className="block pt-0.5 wrap-anywhere">{failure.detail}</span>
       <span className="block pt-0.5">{withCode(failure.hint)}</span>
     </Callout>
   );
@@ -533,7 +534,7 @@ function RadioCard({
   return (
     <label
       className={cx(
-        "flex items-start gap-2 rounded-xl px-3 py-2 text-callout text-fg-muted",
+        "flex items-start gap-2 rounded-xl px-3 py-2 text-callout text-fg-muted keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40",
         checked ? "bg-fill text-fg" : "bg-fill-subtle hover:bg-fill",
       )}
     >
@@ -542,7 +543,7 @@ function RadioCard({
         aria-hidden
         className={cx(
           "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border",
-          checked ? "border-accent bg-accent" : "border-border-strong bg-bg",
+          checked ? "border-accent bg-accent" : "border-fg-muted bg-bg",
         )}
       >
         {checked && <span className="size-1.5 rounded-full bg-accent-fg" />}
@@ -655,6 +656,7 @@ function AddressPane({ local }: { local: string | null }) {
         <Failure
           method="address"
           error={pairingError}
+          onClose={cancelPairing}
           onRetry={() => asked && ask(asked.address, asked.name)}
         />
       )}

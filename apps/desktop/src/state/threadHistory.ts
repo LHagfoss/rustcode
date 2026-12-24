@@ -26,8 +26,9 @@ export function stepThreadHistory(
   state: ThreadHistoryState,
   delta: -1 | 1,
   valid: (id: string) => boolean,
+  includeCurrent = false,
 ): { next: ThreadHistoryState; target: string | null } {
-  let cursor = state.index + delta;
+  let cursor = state.index + (includeCurrent ? 0 : delta);
   while (cursor >= 0 && cursor < state.entries.length) {
     const candidate = state.entries[cursor]!;
     if (valid(candidate)) {
@@ -57,14 +58,18 @@ export function installThreadHistory(): () => void {
   });
 }
 
+function reachableThread(delta: -1 | 1) {
+  return stepThreadHistory(history, delta, threadExists, delta === -1 && !useApp.getState().selectedId);
+}
+
 /** Whether there is a reachable thread in the given history direction. */
 export function canNavigateThreadHistory(delta: -1 | 1): boolean {
-  return stepThreadHistory(history, delta, threadExists).target !== null;
+  return reachableThread(delta).target !== null;
 }
 
 /** Jumps to the previous (-1) or next (+1) visited thread; false when none is available. */
 export function navigateThreadHistory(delta: -1 | 1): boolean {
-  const { next, target } = stepThreadHistory(history, delta, threadExists);
+  const { next, target } = reachableThread(delta);
   if (!target) return false;
   history = next;
   navigating = true;

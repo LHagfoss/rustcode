@@ -7,6 +7,7 @@
 // pull tears the card off before the release. A drag never selects text anywhere.
 
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { isImeEvent } from "../lib/ime";
 import { observeSize } from "../lib/resize";
 import {
@@ -21,6 +22,7 @@ import {
 import { dismissToast, expireToasts, setToastsPaused, type Toast, useApp } from "../state/store";
 import { toastFromTop, toastPlacement, useToastPosition } from "../state/toastPosition";
 import { nextExpiry, TOAST_EXIT_MS } from "../state/toasts";
+import { PANEL_SHEET_AT } from "../state/viewActions";
 import { Check, CircleAlert, Info } from "./icons";
 import { cx, Pill, Spinner } from "./primitives";
 
@@ -305,6 +307,15 @@ export function Toaster({
   mobile?: boolean;
   topOffset?: number;
 }) {
+  const [narrow, setNarrow] = useState(
+    () => typeof window !== "undefined" && window.innerWidth <= PANEL_SHEET_AT,
+  );
+  useEffect(() => {
+    const resize = () => setNarrow(window.innerWidth <= PANEL_SHEET_AT);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  const overlay = contained && !mobile && narrow;
   const toasts = useApp((s) => s.toasts);
   const [preference] = useToastPosition();
   const { position, style } = toastPlacement(preference, mobile, topOffset);
@@ -386,11 +397,13 @@ export function Toaster({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  return (
+  const cards = (
     <div
       className={cx(
         "pointer-events-none z-50 flex gap-2",
-        contained && !mobile ? "absolute max-w-[calc(100%-32px)]" : "fixed max-w-[calc(100vw-32px)]",
+        contained && !mobile && !overlay
+          ? "absolute max-w-[calc(100%-32px)]"
+          : "fixed max-w-[calc(100vw-32px)]",
         fromTop ? "flex-col" : "flex-col-reverse",
         position === "top-center" ? "items-center" : position.endsWith("left") ? "items-start" : "items-end",
       )}
@@ -455,6 +468,7 @@ export function Toaster({
       )}
     </div>
   );
+  return overlay ? createPortal(cards, document.body) : cards;
 }
 
 /** One card's place in the stack: measured, and moved by transform only. */

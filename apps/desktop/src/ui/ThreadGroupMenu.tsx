@@ -50,7 +50,7 @@ export function ThreadGroupMenu({ Menu, ids, onClear }: MenuProps & { ids: strin
               .filter((f) => ids.some((id) => !f.ids.includes(id)))
               .map((f) => (
                 <Menu.Item key={f.key} className={menuItem} onSelect={() => move(f.label)}>
-                  {f.label}
+                  <Folder size={13} /> {f.label}
                 </Menu.Item>
               ))}
           </Menu.SubContent>

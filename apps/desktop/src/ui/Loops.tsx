@@ -40,10 +40,11 @@ import {
   useLoopThreads,
 } from "../state/loops";
 import { machineName, selfName, useLocalIdentity, useMachines } from "../state/machines";
-import { askConfirm, errorText, loadMachineHarnesses, setDraft, toast, useApp } from "../state/store";
+import { askConfirm, errorText, loadMachineHarnesses, toast, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
-import { startNewThread } from "../state/threadOpen";
+import { prefillNewThread } from "../state/threadOpen";
 import { setThreadStatus, statusOf } from "../state/threadStatus";
+import { EngineClosed } from "./EngineClosed";
 import { Clock, Folder, LayoutGrid, Plus, Search } from "./icons";
 import { CheckCheck, Pause, Webhook } from "./iconsExtra";
 import { JobCard, JobCardsSkeleton, listening } from "./JobCard";
@@ -127,7 +128,9 @@ function offHarnessOf(
 }
 
 export function Loops() {
-  const enginePhase = useApp((s) => s.engine.phase);
+  const engine = useApp((s) => s.engine);
+  const enginePhase = engine.phase;
+  const offline = engine.phase === "closed" ? <EngineClosed detail={engine.detail} /> : null;
   const connectedHosts = useApp((s) => s.connectedHosts);
   const sessions = useApp((s) => s.sessions);
   const harnesses = useApp((s) => s.harnesses);
@@ -244,8 +247,7 @@ export function Loops() {
 
   const openChatWithPrompt = useCallback(
     (prompt: string, workspace?: string) => {
-      startNewThread(workspace || projectCwd || undefined, LOCAL_HOST);
-      setDraft("new", prompt);
+      prefillNewThread(prompt, { cwd: workspace || projectCwd || undefined });
     },
     [projectCwd],
   );
@@ -571,13 +573,17 @@ export function Loops() {
       <ViewHeader />
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-6 pt-2 pb-10">
+          {offline}
           {showToolbar && (
             <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
               <Segments
                 label="View"
                 value={tab}
                 options={[
-                  { value: "jobs", label: hostLoops.length ? `Tasks ${hostLoops.length}` : "Tasks" },
+                  {
+                    value: "jobs",
+                    label: hostLoops.length ? `Autopilots ${hostLoops.length}` : "Autopilots",
+                  },
                   { value: "review", label: toReviewCount ? `Review ${toReviewCount}` : "Review" },
                   { value: "templates", label: "Templates" },
                 ]}
@@ -604,7 +610,7 @@ export function Loops() {
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder="Search autopilots"
                       aria-label="Search autopilots"
-                      className="h-8 w-full rounded-full bg-fill-subtle pr-3 pl-8 text-callout text-fg outline-none placeholder:text-fg-faint focus:bg-fill"
+                      className="h-8 w-full rounded-full bg-fill-subtle pr-3 pl-8 text-callout text-fg placeholder:text-fg-faint focus:bg-fill"
                     />
                   </div>
                   <Select
@@ -682,7 +688,7 @@ export function Loops() {
           )}
 
           {!byHost ? (
-            error ? (
+            offline ? null : error ? (
               <Loading error={error} onRetry={() => void reload()} />
             ) : (
               <JobCardsSkeleton />
@@ -732,6 +738,7 @@ export function Loops() {
 
               {tab === "templates" ? (
                 <LoopTemplatesView
+                  loops={allLoops}
                   projects={knownProjects}
                   host={defaultDialogHost}
                   onCreated={(name) => {
@@ -921,6 +928,7 @@ export function Loops() {
 
       {details && (
         <JobDetails
+          offHarness={offHarnessOf(details, harnesses)}
           loop={details}
           now={now}
           agent={jobAgent(

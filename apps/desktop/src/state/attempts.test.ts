@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Checkpoint } from "../acp/v2";
+import { type Checkpoint, checkpointsByTurn } from "../acp/v2";
 import { attemptTurns, checkpointsByMessage, splitAtTurn, transcriptTurns } from "./attempts";
 import type { TranscriptItem } from "./thread";
 
@@ -77,6 +77,27 @@ describe("an attempt as the transcript reads it", () => {
   test("counts its turns, and says one for a cut with no finished turn", () => {
     expect(attemptTurns(thread())).toBe(3);
     expect(attemptTurns([user("u1"), reply("a1")])).toBe(1);
+  });
+
+  test("steers never replace the start or give a resumed turn a prompt", () => {
+    const items = [
+      user("u1"),
+      steer("note"),
+      end("e1", 1),
+      end("e2", 2),
+      steer("later"),
+      end("e3", 3),
+      user("u4"),
+      end("e4", 4),
+    ];
+    const turns = transcriptTurns(items);
+    expect(turns.map((t) => t.prompt)).toEqual(["u1", "", "", "u4"]);
+    const first = checkpoint(1, "u1");
+    const last = checkpoint(4, "u4");
+    const paired = checkpointsByTurn(turns, [first, checkpoint(3, ""), last]);
+    expect(paired).toEqual({ e1: first, e3: checkpoint(3, ""), e4: last });
+    expect(checkpointsByMessage(items, paired)).toEqual({ u1: first, u4: last });
+    expect(splitAtTurn(items, "e3")).toBeUndefined();
   });
 
   test("pairs each finished turn with the message that started it", () => {

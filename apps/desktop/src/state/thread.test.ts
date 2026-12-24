@@ -230,7 +230,7 @@ describe("thread reducer", () => {
     s = applyUpdate(s, { kind: "toolCall", id: "c", title: "bash", status: "in_progress", diffs: [] }, 10);
     s = finishTurn(s, "cancelled", 4000);
     expect(isRunning(s)).toBe(false);
-    expect(s.items[1]).toMatchObject({ status: "failed" });
+    expect(s.items[1]).toMatchObject({ status: "interrupted", endedAt: 4000 });
     expect(s.items.at(-1)).toMatchObject({ kind: "turnEnd", outcome: "cancelled", elapsedMs: 4000 });
   });
 

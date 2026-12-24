@@ -1,3 +1,5 @@
+import { clip } from "../lib/clip";
+import { stripAnsi } from "../lib/toolOutput";
 import { statusReply } from "../state/delegateStatus";
 import type { TranscriptItem } from "../state/thread";
 
@@ -20,7 +22,7 @@ export function searchable(item: TranscriptItem): string {
     case "question":
       return `${item.header ?? ""} ${item.text} ${item.answer}`;
     case "tool":
-      return `${item.title} ${item.summary ?? ""} ${item.detail ?? ""} ${item.output ?? ""}`;
+      return `${item.title} ${item.summary ?? ""} ${item.detail ?? ""} ${stripAnsi(item.output ?? "")}`;
     default:
       return "";
   }
@@ -37,37 +39,44 @@ export interface TextMatchRange {
  * to original UTF-16 indices so expanding characters like `İ` (`i\u0307`) never shift or overrun
  * `Range.setStart`/`setEnd`.
  */
-export function findTextMatches(raw: string, query: string): TextMatchRange[] {
+export function findTextMatches(raw: string, query: string, limit = Infinity): TextMatchRange[] {
   const needle = query.toLowerCase();
   if (!raw || !needle) return [];
   const folded = raw.toLowerCase();
-  if (!folded.includes(needle)) return [];
-
-  const starts: number[] = [];
-  const ends: number[] = [];
-  for (let i = 0; i < raw.length; ) {
-    const cp = raw.codePointAt(i)!;
-    const step = cp > 0xffff ? 2 : 1;
-    const lower = raw.slice(i, i + step).toLowerCase();
-    for (let k = 0; k < lower.length; k++) {
-      starts.push(i);
-      ends.push(i + step);
+  let before = 0;
+  let original = 0;
+  let lower = 0;
+  const offset = (index: number, end = false) => {
+    if (folded.length === raw.length) return index;
+    while (lower < index) {
+      const char = String.fromCodePoint(raw.codePointAt(original)!);
+      lower += char.toLowerCase().length;
+      before = original;
+      original += char.length;
     }
-    i += step;
-  }
-
+    return !end && lower > index ? before : original;
+  };
   const out: TextMatchRange[] = [];
   let at = folded.indexOf(needle);
   while (at >= 0) {
-    const endIdx = at + needle.length - 1;
-    const start = starts[at];
-    const end = ends[endIdx];
-    if (start !== undefined && end !== undefined && start <= end && end <= raw.length) {
-      out.push({ start, end });
-    }
+    const start = offset(at);
+    const end = offset(at + needle.length, true);
+    out.push({ start, end });
+    if (out.length === limit) break;
     at = folded.indexOf(needle, at + needle.length);
   }
   return out;
+}
+
+export function outputExcerpt(output: string, query: string) {
+  const text = stripAnsi(output);
+  const hit = findTextMatches(text, query, 1)[0];
+  if (!hit) return;
+  const start = Math.max(text.lastIndexOf("\n", hit.start - 1) + 1, clip(text, hit.start - 64).length);
+  const end = text.indexOf("\n", hit.end);
+  const line = text.slice(start, end < 0 ? undefined : end);
+  const excerpt = clip(line, hit.end - start + 64);
+  return (start && text[start - 1] !== "\n" ? "…" : "") + excerpt + (excerpt.length < line.length ? "…" : "");
 }
 
 /** Marks every visible occurrence of `query` with the CSS highlight `rc-find` (current one: `rc-find-current`). */

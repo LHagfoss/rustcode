@@ -1347,3 +1347,14 @@ export async function refreshLoopThreads(
   }
   if (anySucceeded) rememberLoops(loops, resolveRunThread);
 }
+
+export function activeTemplate(loops: readonly Loop[], host: string, workspace: string, name: string) {
+  return loops.some(
+    (loop) =>
+      loop.host === host &&
+      !loop.machine &&
+      !loop.paused &&
+      loop.workspace === workspace &&
+      loop.name === name,
+  );
+}

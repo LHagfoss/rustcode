@@ -377,6 +377,7 @@ function rowTip(row: TraceRow, trace: Trace, measure: TraceMeasure) {
       <span className="tabular">
         {formatDuration(row.startedAt - trace.start)} in · {formatDuration(workDuration(row))} work
         {waitedMs(row) > 0 ? ` + ${formatDuration(waitedMs(row))} waiting on you` : ""}
+        {row.status === "interrupted" ? " · interrupted" : ""}
         {row.status === "running" ? " · running" : ""}
         {row.status === "failed" ? " · failed" : ""}
       </span>

@@ -29,7 +29,7 @@ export function CompletionChip({
   const failed = completion.checks.filter((c) => c.outcome === "failed");
   if (!completion.files.length && !failed.length) return null;
   return (
-    <div className="inline-flex h-[20px] items-center gap-1.5 rounded-full bg-fill-subtle px-2 text-caption text-fg-muted hover:bg-fill">
+    <div className="inline-flex h-[20px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-fill-subtle px-2 text-caption text-fg-muted hover:bg-fill">
       {completion.files.length ? (
         <button
           type="button"

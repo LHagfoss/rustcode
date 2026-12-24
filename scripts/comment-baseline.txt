@@ -100,7 +100,7 @@
 12 apps/desktop/src/lib/diagnostics.ts
 3 apps/desktop/src/lib/dictation.test.ts
 12 apps/desktop/src/lib/dictation.ts
-5 apps/desktop/src/lib/diffMode.ts
+1 apps/desktop/src/lib/diffMode.ts
 3 apps/desktop/src/lib/fade.test.ts
 3 apps/desktop/src/lib/fade.ts
 1 apps/desktop/src/lib/fieldHeight.test.ts
@@ -572,7 +572,7 @@
 27 apps/desktop/src/ui/TurnTrace.tsx
 4 apps/desktop/src/ui/Updates.tsx
 4 apps/desktop/src/ui/UsagePage.test.ts
-60 apps/desktop/src/ui/UsagePage.tsx
+59 apps/desktop/src/ui/UsagePage.tsx
 5 apps/desktop/src/ui/Viz.tsx
 6 apps/desktop/src/ui/VoiceGroup.tsx
 2 apps/desktop/src/ui/WindowControls.test.ts
