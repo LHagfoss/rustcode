@@ -935,7 +935,7 @@ export function Callout({
         "flex items-start gap-2 rounded-lg bg-surface",
         rowInset,
         floating && "shadow-1 rc-in",
-        expanded && "flex-wrap",
+        "flex-wrap",
         className,
       )}
     >
@@ -943,12 +943,16 @@ export function Callout({
       <div
         className={cx(
           "selectable min-w-0 flex-1 text-callout text-fg-muted",
-          expanded ? "basis-[85%]" : "line-clamp-6",
+          expanded ? "basis-[85%]" : "basis-40 line-clamp-6",
         )}
       >
         {children}
       </div>
-      {action && <div className="-my-1 ml-auto flex shrink-0 items-center gap-1.5 self-center">{action}</div>}
+      {action && (
+        <div className="-my-1 ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5 self-center">
+          {action}
+        </div>
+      )}
     </div>
   );
 }

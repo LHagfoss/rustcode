@@ -1258,7 +1258,10 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
             />
             <span className="flex-1" />
             <div className="flex min-w-0 items-center gap-1.5 [&>:not(:has([aria-label=Model]))]:shrink-0">
-              <ModelPicker thread={thread} />
+              <ModelPicker
+                thread={thread}
+                className={stopArmedAt !== null ? "@max-md/composer:hidden" : undefined}
+              />
               {thread && <ThreadPermissionChip threadId={thread.id} compact={compact} />}
               {!offline && <DictationButton dictation={dictation} />}
               <div className="ml-1 flex shrink-0 items-center gap-1.5">

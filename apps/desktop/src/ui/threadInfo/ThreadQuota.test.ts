@@ -32,6 +32,8 @@ test("show the shortest window unless another is exhausted, never infer a reset"
   expect(quotaReading({ ...plan, windows: [short, { ...weekly, usedPercent: 100 }] }, now)?.label).toContain(
     "Weekly · 0% left",
   );
+  const expired = { ...weekly, usedPercent: 100, resetsAt: now - 60000 };
+  expect(quotaReading({ ...plan, windows: [expired, short] }, now)).toEqual(reading);
   expect(quotaReading(plan, short.resetsAt)).toBeUndefined();
   expect(quotaReading({ ...plan, windows: [{ usedPercent: 20 }] }, now)).toBeUndefined();
 });

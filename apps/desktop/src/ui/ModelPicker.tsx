@@ -447,7 +447,7 @@ export function effortWriteQueue() {
   };
 }
 
-export function ModelPicker({ thread }: { thread?: ThreadState }) {
+export function ModelPicker({ thread, className }: { thread?: ThreadState; className?: string }) {
   // The computer this picker speaks for: an open thread's own machine, or for a new thread the one
   // **Run on** names. Its harnesses, models and logins are that machine's, read over its connection
   // (docs/desktop.md › Several machines).
@@ -765,7 +765,7 @@ export function ModelPicker({ thread }: { thread?: ThreadState }) {
           <CustomModels initial={iconId} onClose={() => setAddingModel(false)} />
         </Suspense>
       )}
-      <div className="flex min-w-0 items-center">
+      <div className={cx("flex min-w-0 items-center", className)}>
         <CardPopover
           {...pickerPlacement(trigger?.closest("main") ?? null)}
           anchorToTrigger
