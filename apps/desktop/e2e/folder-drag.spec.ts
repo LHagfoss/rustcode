@@ -278,3 +278,29 @@ for (const density of ["compact", "detailed"]) {
     }
   });
 }
+
+test("the carried title leaves the next folder name visible", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "rustcode.sidebar.threadFolders",
+      JSON.stringify([
+        { key: "folder-a", label: "Launch", ids: ["mock-thread-claude"] },
+        { key: "folder-b", label: "Website", ids: ["mock-thread-attempts"] },
+      ]),
+    );
+    localStorage.setItem("rustcode.sidebar.folded", JSON.stringify(["project:folder-a", "project:folder-b"]));
+  });
+  await page.goto("/");
+  const site = page.locator('[data-project-id="folder-b"] [dir=auto]').first();
+  const launch = page.locator('[data-project-id="folder-a"] [data-project-handle]');
+  await page.locator('[data-row-id="mock-thread-1"]').hover();
+  const box = (await launch.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(box.x + 22, box.y + box.height / 2);
+  const ghost = page.locator("[data-folder-ghost]");
+  await expect(ghost).toBeVisible();
+  const neighbor = (await site.boundingBox())!;
+  expect((await ghost.boundingBox())!.x).toBeGreaterThan(neighbor.x + neighbor.width);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+});

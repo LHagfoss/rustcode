@@ -437,7 +437,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
             <PermissionMenu
               threadId={info.id}
               dense
-              className="w-full justify-end gap-1.5! rounded-md! [&:not(.text-warning)>span]:text-fg"
+              className="w-full justify-end gap-1.5! rounded-md! pl-14! [&>span]:truncate [&:not(.text-warning)>span]:text-fg"
             />
           </div>
           <CompactGitRows

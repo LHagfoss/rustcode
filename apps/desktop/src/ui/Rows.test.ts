@@ -178,6 +178,9 @@ describe("a tool row whose call is over (issue 3711)", () => {
 test("wake rows disclose adjacent results without a divider or a hidden failure", () => {
   const done = "Delegate finished: A\n- link_id a · done · “A” · Pi · worked 1m";
   const failed = "Delegate failed: B\n- link_id b · failed · “B” · Codex · worked 2m\n  answer: Offline";
+  const combined = render(createElement(WakeRow, { text: done + failed.slice(failed.indexOf("\n")) }));
+  expect(combined).toContain('aria-expanded="true"');
+  expect(combined).toContain("Offline");
   const group = render(createElement(WakeRow, { text: [done, failed], expanded: true }));
   expect(group).toContain('aria-expanded="true"');
   expect(group).toContain("2 delegates · 1 failed");

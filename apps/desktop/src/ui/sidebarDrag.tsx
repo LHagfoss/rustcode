@@ -299,7 +299,11 @@ export function useThreadDrag({
               x: Math.min(p.lastX + 16, window.innerWidth - width - 8),
               y: p.lastY + 16 + height > window.innerHeight ? p.lastY - height - 16 : p.lastY + 16,
             };
-        ghost.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        const neighbor =
+          target && document.elementFromPoint(x + 1, y + height / 2)?.closest("[data-project-handle]");
+        const label = neighbor?.querySelector("[dir=auto]");
+        const left = label ? Math.max(x, label.getBoundingClientRect().right + 12) : x;
+        ghost.style.transform = `translate3d(${left}px, ${y}px, 0)`;
         return;
       }
       const list = opts.current.list.current;
