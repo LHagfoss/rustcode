@@ -173,12 +173,13 @@ describe("settings search landings", () => {
 
   test("keeps one page heading in the sticky header and the description above the settings", async () => {
     const html = await pageHtml("general");
-    const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+    const main = html.slice(html.indexOf("<main"));
     const headerEnd = main.indexOf("</header>");
     expect(main.slice(0, headerEnd)).toContain(">General</h1>");
     expect(main.match(/>General</g)).toHaveLength(1);
-    const firstSetting = main.indexOf('data-setting="Default project folder"');
+    const firstSetting = main.indexOf('data-setting="', headerEnd);
     expect(firstSetting).toBeGreaterThan(headerEnd);
+    expect(main.slice(firstSetting)).toContain('data-setting="Default project folder"');
     expect(main.slice(headerEnd, firstSetting)).toContain("Folders, recovery, notifications, and system.");
   });
 });
