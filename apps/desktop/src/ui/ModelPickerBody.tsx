@@ -276,7 +276,7 @@ function AccountRows({
               {chip.name}
             </span>
             {chip.signedOut ? (
-              <span className="shrink-0 text-caption text-fg-faint">Signed out</span>
+              <span className="shrink-0 text-caption text-fg-muted">Signed out</span>
             ) : (
               chip.left != null && (
                 <span
@@ -320,8 +320,9 @@ function AccountRows({
             }}
             className={cx(
               "disabled:cursor-default",
-              !pressable && !chip.selected && "opacity-40",
-              chip.signedOut && "text-fg-faint",
+              chip.signedOut
+                ? "text-fg-muted disabled:opacity-100"
+                : !pressable && !chip.selected && "opacity-40",
               chip.gone && "italic",
             )}
           >
