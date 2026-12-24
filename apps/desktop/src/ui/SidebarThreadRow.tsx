@@ -78,6 +78,7 @@ import {
   rowActionRoom,
   STATUS_TINT,
 } from "./SidebarRowLayout";
+import { projectHandle } from "./sidebarKeys";
 import {
   nestInset,
   ROW_BUTTON,
@@ -373,6 +374,7 @@ export const ThreadRow = memo(function ThreadRow({
   const showActions = !dragging && !renaming && (hovered || focused || menuOpen);
   /** The menu was opened with Shift+F10 or the ContextMenu key: the row takes the keyboard back. */
   const menuFromKeys = useRef(false);
+  const folderOnClose = useRef<string | undefined>(undefined);
   const { harness, harnessName, model } = rowModelInfo(harnesses, choice.harness, choice.model);
   // Where the row runs: the worktree's repository, else the thread's own folder.
   const path = worktree?.repo || session.cwd || "";
@@ -654,6 +656,13 @@ export const ThreadRow = memo(function ThreadRow({
         className="w-[280px]"
         onCloseAutoFocus={(e) => {
           if (useApp.getState().confirm) e.preventDefault();
+          const folder = folderOnClose.current;
+          if (folder) {
+            folderOnClose.current = undefined;
+            e.preventDefault();
+            projectHandle(document, folder)?.focus();
+            return;
+          }
           if (!renameOnClose.current) return;
           renameOnClose.current = false;
           e.preventDefault();
@@ -668,6 +677,10 @@ export const ThreadRow = memo(function ThreadRow({
           onRename={startRename}
           bulk={bulk}
           onClear={onClearSelection}
+          onFile={(key) => {
+            menuFromKeys.current = false;
+            folderOnClose.current = key;
+          }}
         />
       </ContextMenuSurface>
     </ContextMenu.Root>

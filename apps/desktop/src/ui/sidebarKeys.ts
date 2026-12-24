@@ -1,6 +1,10 @@
 import { KEYBOARD_NAV } from "../lib/focusModality";
 import { nextRow, type OrderSection } from "../state/sidebarRows";
 
+export function projectHandle(root: ParentNode, key: string) {
+  return root.querySelector<HTMLElement>(`[data-project-id="${CSS.escape(key)}"] [data-project-handle]`);
+}
+
 export function moveInList(
   e: React.KeyboardEvent,
   delta: -1 | 1 | "Home" | "End",
@@ -14,9 +18,7 @@ export function moveInList(
     const shelf = root?.querySelector<HTMLElement>("button[data-drag-part][aria-expanded]");
     if (shelf) entries.push(shelf);
     for (const group of section.groups ?? []) {
-      const header = root?.querySelector<HTMLElement>(
-        `[data-project-id="${CSS.escape(group.key)}"] [data-project-handle]`,
-      );
+      const header = root && projectHandle(root, group.key);
       if (header) entries.push(header);
       for (const row of group.rows) entries.push(row.id);
     }

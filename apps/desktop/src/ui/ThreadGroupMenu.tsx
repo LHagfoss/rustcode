@@ -10,7 +10,12 @@ import { cx, menuItem, menuSurface, surfaceCollisionPadding } from "./primitives
 import { RowMachine } from "./SidebarRowLayout";
 
 type MenuProps = { Menu: typeof ContextMenu | typeof DropdownMenu };
-export function ThreadGroupMenu({ Menu, ids, onClear }: MenuProps & { ids: string[]; onClear?: () => void }) {
+export function ThreadGroupMenu({
+  Menu,
+  ids,
+  onClear,
+  onFile,
+}: MenuProps & { ids: string[]; onClear?: () => void; onFile?: (key?: string) => void }) {
   const sessions = useApp((s) => s.sessions);
   const folders = projectFoldersForThreads(
     useFolders(),
@@ -49,7 +54,12 @@ export function ThreadGroupMenu({ Menu, ids, onClear }: MenuProps & { ids: strin
             {groups
               .filter((f) => ids.some((id) => !f.ids.includes(id)))
               .map((f) => (
-                <Menu.Item key={f.key} className={menuItem} onSelect={() => move(f.label)}>
+                <Menu.Item
+                  key={f.key}
+                  className={menuItem}
+                  onClick={(e) => onFile?.(e.detail === 0 ? f.key : undefined)}
+                  onSelect={() => move(f.label)}
+                >
                   <Folder size={13} /> {f.label}
                 </Menu.Item>
               ))}

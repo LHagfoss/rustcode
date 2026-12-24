@@ -120,6 +120,35 @@ test("keeps full cards in imported folders and files them independently of sort 
   await expect(page.locator('[data-project-id="unassigned"]').getByText(title)).toBeVisible();
 });
 
+test("keyboard filing into a closed folder returns focus to its header", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "rustcode.sidebar.threadFolders",
+      JSON.stringify([{ key: "folder-b", label: "Work queue", ids: [] }]),
+    );
+    localStorage.setItem("rustcode.sidebar.folded", JSON.stringify(["project:folder-b"]));
+  });
+  await page.reload();
+  const folder = page.locator('[data-project-id="folder-b"]');
+  const header = folder.locator("[data-project-handle]");
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  const row = '[data-row-id="mock-thread-claude"]';
+  await page.locator(row).press("Shift+F10");
+  const add = page.getByRole("menuitem", { name: "Add to folder" });
+  await expect(add).toBeVisible();
+  await page.keyboard.press("a");
+  await expect(add).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  const destination = page.getByRole("menuitem", { name: "Work queue" });
+  await expect(destination).toBeVisible();
+  await page.keyboard.press("w");
+  await expect(destination).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await expect(folder.locator(row)).toBeVisible();
+  await expect(header).toBeFocused();
+});
+
 test("filing into a closed folder keeps the remaining source threads visible", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem(
