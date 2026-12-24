@@ -1837,7 +1837,7 @@
   position: absolute;
   inset: 0 0 -24px 0;
   z-index: -1;
-  background: var(--rc-header-bg, var(--rc-glass-pane));
+  background: var(--rc-glass-pane);
   @apply header-glass-filter;
   /* design-lint: allow (mask alpha, not a colour) */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);

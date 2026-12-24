@@ -925,7 +925,7 @@ function SettingsTitlebar({ children }: { children: ReactNode }) {
         minHeight: TITLEBAR_HEIGHT,
         paddingRight: windowControlsCardInset(platform) || undefined,
       }}
-      className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 pr-2 pl-4 @max-[38rem]:gap-x-1 @max-[38rem]:pl-6"
+      className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1 bg-bg py-0.5 pr-2 pl-4 @max-[38rem]:gap-x-1 @max-[38rem]:pl-6"
     >
       {children}
     </header>
@@ -1028,9 +1028,7 @@ function observeSettingsHeader(header: HTMLElement | null) {
   const scroller = header?.parentElement;
   if (!header || !scroller) return;
   const sync = () => {
-    const height = header.offsetHeight;
-    scroller.style.scrollPaddingTop = `${height + 24}px`;
-    header.style.setProperty("--rc-header-bg", height > TITLEBAR_HEIGHT ? "var(--rc-bg)" : "");
+    scroller.style.scrollPaddingTop = `${header.offsetHeight + 24}px`;
   };
   sync();
   const observer = new ResizeObserver(sync);

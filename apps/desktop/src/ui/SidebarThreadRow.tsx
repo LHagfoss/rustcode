@@ -591,7 +591,10 @@ export const ThreadRow = memo(function ThreadRow({
               aria-current={selected ? "page" : undefined}
               aria-pressed={picked || undefined}
               data-glide-current={lit && !dragging && !picked ? "" : undefined}
-              className="relative block w-full text-left forced-colors:aria-[current=page]:outline forced-colors:aria-[current=page]:-outline-offset-2"
+              className={cx(
+                SIDEBAR_ROW_RADIUS,
+                "relative block w-full text-left forced-colors:aria-[current=page]:outline forced-colors:aria-[current=page]:-outline-offset-2",
+              )}
             >
               {(picked || dragging) && <RowFill picked={picked} lifted={dragging} inset={nestInset(depth)} />}
               <span className="relative block">
@@ -743,7 +746,10 @@ export const PendingRow = memo(function PendingRow({
           onClick={() => selectThread(pending.id)}
           aria-current={selected ? "page" : undefined}
           data-glide-current={selected ? "" : undefined}
-          className="relative block w-full text-left forced-colors:aria-[current=page]:outline forced-colors:aria-[current=page]:-outline-offset-2"
+          className={cx(
+            SIDEBAR_ROW_RADIUS,
+            "relative block w-full text-left forced-colors:aria-[current=page]:outline forced-colors:aria-[current=page]:-outline-offset-2",
+          )}
         >
           <span className="relative block">
             <RowLayout
