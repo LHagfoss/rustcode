@@ -120,6 +120,28 @@ test("keeps full cards in imported folders and files them independently of sort 
   await expect(page.locator('[data-project-id="unassigned"]').getByText(title)).toBeVisible();
 });
 
+test("filing into a closed folder keeps the remaining source threads visible", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "rustcode.sidebar.threadFolders",
+      JSON.stringify([
+        { key: "folder-a", label: "Launch", ids: ["mock-thread-claude", "mock-thread-attempts"] },
+        { key: "folder-b", label: "Website", ids: ["mock-thread-1"] },
+      ]),
+    );
+    localStorage.setItem("rustcode.sidebar.folded", JSON.stringify(["project:folder-a"]));
+  });
+  await page.reload();
+  const launch = page.locator('[data-project-id="folder-a"]');
+  const website = page.locator('[data-project-id="folder-b"]');
+  await launch.locator("[data-project-handle]").click();
+  const target = website.locator("[data-project-handle]");
+  await expect(target).toHaveAttribute("aria-expanded", "false");
+  await launch.locator('[data-row-id="mock-thread-claude"]').dragTo(target);
+  await expect(website.locator('[data-row-id="mock-thread-claude"]')).toBeVisible();
+  await expect(launch.locator('[data-row-id="mock-thread-attempts"]')).toBeVisible();
+});
+
 test("moves a workspace only through the explicit project menu", async ({ page }) => {
   const row = page.getByRole("button", { name: /^Give the settings panel a search field/ });
   await expect(row.getByText("rustcode", { exact: true })).toBeVisible();

@@ -50,18 +50,23 @@ export function useProjectFolds(
     let next = projectFolds(previous.current, view, folded);
     if (lastFolders !== folders && lastGroups && groups) {
       const homes = new Map(lastGroups.flatMap((g) => g.items.map((item) => [item.id, g.key] as const)));
-      const moved = groups.find(
+      const moved = projects.find(
         (g) =>
-          g.key !== "unassigned" &&
-          g.key !== "loose-pinned" &&
           folded.includes(`project:${g.key}`) &&
           g.items.some((item) => homes.has(item.id) && homes.get(item.id) !== g.key),
       );
-      if (moved) next = openProject(folded, keys, `project:${moved.key}`);
+      if (moved) {
+        const sources = new Set(moved.items.map((item) => homes.get(item.id)));
+        sources.delete(moved.key);
+        const peers = projects
+          .filter((g) => !g.items.length || !sources.has(g.key))
+          .map((g) => `project:${g.key}`);
+        next = openProject(folded, peers, `project:${moved.key}`);
+      }
     }
     previous.current = keys.length ? view : null;
     if (next !== folded) setFolded(next);
-  }, [selected, target, loose, keys, folded, setFolded, groups, folders]);
+  }, [selected, target, loose, keys, folded, setFolded, groups, folders, projects]);
   return (id: string, shift: boolean) => {
     setFolded((prev) => {
       const current = Array.isArray(prev) ? prev : [];
