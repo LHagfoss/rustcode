@@ -426,7 +426,7 @@ export function MobileThreadActionsSheet({
             onClose();
             if (!archived) onArchived?.();
           }}
-          className="rc-m-tap rc-m-row flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-body text-danger"
+          className={`rc-m-tap rc-m-row flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-body ${archived ? "text-fg" : "text-danger"}`}
         >
           <Archive size={16} />
           <span>{archived ? "Restore thread" : "Archive on this device"}</span>

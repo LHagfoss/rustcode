@@ -960,7 +960,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     });
     return true;
   };
-
   // P pins and D settles the rows the keyboard acts on: a multi-selection when there is one, else
   // the row the keyboard is on. Both are the calls the hover actions and the selection bar make,
   // so a mark means the same thing wherever it is asked for, and both offer the same toast.
@@ -1005,6 +1004,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     // the keyboard when the mark's row is gone: the next one, else the one before.
     const at = orderIds.indexOf(focused);
     const beside = at < 0 ? [] : [...orderIds.slice(at + 1), ...orderIds.slice(0, at).reverse()];
+    if (useApp.getState().confirm) return;
     setActiveId(focused);
     setTimeout(() => {
       const on = [focused, ...beside].find((id) => focusRow(id));

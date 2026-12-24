@@ -450,6 +450,18 @@ export function advertisedCommands(
 
 // ---------------------------------------------------------------- UI
 
+function dismissSettingsOverlays(opening: boolean) {
+  dismissOverlays();
+  if (
+    opening &&
+    get().panel &&
+    typeof window !== "undefined" &&
+    window.innerWidth <= PANEL_SHEET_AT &&
+    !infoCollapsed(get(), true)
+  )
+    setPanel(null);
+}
+
 /**
  * Opens Settings on a page (null closes it). An id from an older build still
  * lands somewhere sensible, so a caller that names Harnesses or Engine works.
@@ -460,8 +472,8 @@ export function openSettings(
   section: SettingsSection | string | null = readStorage("rustcode.settingsSection") ?? "general",
   subpage?: string | null,
 ) {
-  dismissOverlays();
   const next = settingsSection(section);
+  dismissSettingsOverlays(!!next);
   if (next) writeStorage("rustcode.settingsSection", next);
   const kept = get().settingsSubpage;
   const reopening = get().settings === null && kept?.section === next;
@@ -508,7 +520,7 @@ export function settingLanded() {
 
 /** Open one machine's own Settings page, reached from its card and the Machines list. */
 export function openMachineSettings(id: string) {
-  dismissOverlays();
+  dismissSettingsOverlays(true);
   set({ settings: "machines", settingsMachine: id, switcherOpen: false });
 }
 

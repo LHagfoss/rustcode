@@ -118,6 +118,7 @@ test("the palette opens with common actions before recent threads", async ({ pag
   await page.keyboard.press("Meta+k");
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await expect(palette.getByRole("option").first()).toContainText("New thread");
+  await expect(palette.getByRole("combobox")).toHaveAttribute("aria-activedescendant", /.+/);
   await expect(palette.getByText("Recent threads", { exact: true })).toBeVisible();
   await palette.getByText("Switch theme", { exact: true }).click();
   const themes = palette.getByLabel("Filter themes");
@@ -125,3 +126,31 @@ test("the palette opens with common actions before recent threads", async ({ pag
   await themes.press("Backspace");
   await expect(palette.getByLabel("Search threads and actions")).toBeVisible();
 });
+
+test("Settings takes focus from a narrow thread sheet", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 820 });
+  await page.locator('[data-row-id="mock-thread-4"]').click();
+  await page.getByRole("button", { name: "Thread info", exact: true }).click();
+  await expect(page.locator("#root")).toHaveJSProperty("inert", true);
+  await page.keyboard.press("Meta+,");
+  await expect(page.getByLabel("Settings sections")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#root")).toHaveJSProperty("inert", false);
+});
+
+for (const via of ["keyboard", "mouse"]) {
+  test(`a worktree move keeps focus after its ${via} menu closes`, async ({ page }) => {
+    const row = page.locator('[data-row-id="mock-thread-4"]');
+    if (via === "keyboard") await row.press("Shift+F10");
+    else await row.click({ button: "right" });
+    await page.getByText("Move to project", { exact: true }).hover();
+    await page.keyboard.press("ArrowRight");
+    await page.getByRole("menu").nth(1).getByRole("menuitem").first().click();
+    const move = page.getByRole("button", { name: "Move thread", exact: true });
+    await expect(move).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(move).toBeHidden();
+  });
+}

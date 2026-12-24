@@ -385,7 +385,7 @@ export function pruneSidebarOrder(known: readonly string[]) {
 export function setArchived(id: string, on: boolean) {
   const archived = { ...get().archived };
   if (on) {
-    if (isRunning(get().threads[id])) {
+    if (isRunning(get().threads[id]) || statusOf(get(), id) === "running") {
       toast("Stop the running turn before archiving this thread.", "info");
       return;
     }

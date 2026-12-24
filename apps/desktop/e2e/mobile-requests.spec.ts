@@ -95,3 +95,21 @@ test("the phone keeps both approvals offline and redirects only the first after 
   await expect(dock).not.toContainText("Destructive");
   await expect(dock.getByRole("region", { name: "Approval needed" })).toContainText("LoginForm.tsx");
 });
+
+test("restoring the last archived thread returns to all threads", async ({ page }) => {
+  await page.goto("/");
+  const first = "Give the settings panel a search field";
+  const actions = (name: string) => page.getByLabel(`Actions for ${name}`, { exact: true });
+  const archive = async (name: string) => {
+    await actions(name).click();
+    await page.getByText("Archive on this device", { exact: true }).click();
+  };
+  await archive(first);
+  const toggle = page.getByText("Archived", { exact: true });
+  await toggle.click();
+  await actions(first).click();
+  await page.getByText("Restore thread", { exact: true }).click();
+  await archive("Add the login form");
+  await expect(toggle).toBeVisible();
+  await expect(actions(first)).toBeVisible();
+});

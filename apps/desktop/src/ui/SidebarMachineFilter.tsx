@@ -3,7 +3,7 @@ import { machineName, useMachines } from "../state/machines";
 import { folderKeyOf, hideFolderHere, useShownThreads } from "../state/sidebarHidden";
 import { PREF, usePref } from "../state/sidebarPrefs";
 import { useApp } from "../state/store";
-import { showMachineHere } from "../state/threadVisibility";
+import { legacyFolderKey, showMachineHere } from "../state/threadVisibility";
 import { Check, ChevronRight } from "./icons";
 import { menuItem, menuLabel, menuSeparator, menuSurface } from "./primitives";
 
@@ -17,7 +17,12 @@ export default function HiddenThreadItems() {
   const hidden = sessions.length - useShownThreads(sessions).length;
   const [showHidden, setShowHidden] = usePref(PREF.showHidden, false);
   const [hiddenFolders] = usePref<string[]>(PREF.hiddenFolders, NONE);
-  const repositories = [...new Set([...hiddenFolders, ...sessions.map(folderKeyOf)])]
+  const repositories = [
+    ...new Set([
+      ...hiddenFolders,
+      ...sessions.map(folderKeyOf).filter((key) => !hiddenFolders.includes(legacyFolderKey(key))),
+    ]),
+  ]
     .filter((key) => key.startsWith("remote:") || key.startsWith("name:") || hiddenFolders.includes(key))
     .sort();
   const [hiddenMachines] = usePref<string[]>(PREF.hiddenMachines, NONE);
@@ -50,9 +55,11 @@ export default function HiddenThreadItems() {
                 const machine = machines.find((m) => m.id === host);
                 const label = key.startsWith("remote:")
                   ? `${name.join(":")} · ${machine ? machineName(machine) : host}`
-                  : key === "no-folder:"
-                    ? "No folder"
-                    : key.slice(5);
+                  : key.startsWith("all:")
+                    ? `${key.slice(4)} · All machines`
+                    : key === "no-folder:"
+                      ? "No folder"
+                      : key.slice(5);
                 const visible = !hiddenFolders.includes(key);
                 return (
                   <DropdownMenu.CheckboxItem

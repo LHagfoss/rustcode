@@ -302,7 +302,7 @@ export const RightPanel = memo(function RightPanel() {
   // it. Closing hands the focus back to the header's toggle when nothing else
   // was there before.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `kind` swaps the view inside the surface while the panel stays open, and the card's own focusable content comes and goes with it
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = surface.current;
     const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const lost = !active || active === document.body;
