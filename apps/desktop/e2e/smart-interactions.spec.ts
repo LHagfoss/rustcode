@@ -59,18 +59,21 @@ test("Smart UI previews edits and sources and scrubs bounded number fields", asy
 test("custom reports retain a select arrow, inline prose and one disclosure marker", async ({ page }) => {
   const html = buildPage(
     `<!doctype html><html><head><style>
-      select { background: white; padding: 6px; }
+      select:first-of-type { background: white; padding: 6px; }
       .custom::after { content: "+"; }
     </style></head><body>
       <details><summary class="custom">Total <b>42</b> checks</summary>Passed</details>
       <details><summary>More</summary>Ready</details>
       <select><option>All</option><option>Done</option></select>
+      <select aria-label="Native" style="appearance:auto"><option>All</option></select>
     </body></html>`,
     "preview",
     pageTheme("light", () => ""),
   );
   const view = await openReport(page, html);
-  const select = view.getByRole("combobox");
+  const native = view.getByRole("combobox", { name: "Native" });
+  await expect(native).toHaveCSS("background-image", "none");
+  const select = view.getByRole("combobox").first();
   await expect(select).not.toHaveCSS("appearance", "none");
   await select.press("ArrowDown");
   await expect(select).toHaveValue("Done");
@@ -129,7 +132,17 @@ test("plain report controls follow the theme and actions share only an unobstruc
   await expect(view.getByRole("button", { name: "Custom" })).toHaveCSS("border-radius", "1px");
   await expect(view.getByRole("link")).toHaveCSS("color", "rgb(88, 166, 255)");
   await expect(view.getByRole("textbox")).toHaveCSS("min-height", "30px");
-  await expect(view.getByRole("combobox")).toHaveCSS("background-image", /svg/);
+  const picker = view.getByRole("combobox");
+  await expect(picker).toHaveCSS("background-image", /svg/);
+  await expect(picker).toHaveCSS("appearance", "none");
+  await picker.evaluate((el) => {
+    const select = el.ownerDocument.createElement("select");
+    select.setAttribute("aria-label", "Later");
+    el.after(select);
+  });
+  const later = view.getByRole("combobox", { name: "Later" });
+  await expect(later).not.toHaveCSS("appearance", "none");
+  await expect(later).toHaveCSS("background-image", "none");
   await view.getByRole("heading").evaluate((h) => {
     h.textContent = "Review all changes to the deployment plan and summarize each release";
   });

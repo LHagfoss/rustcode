@@ -55,7 +55,8 @@ describe("html_render", () => {
         expect(page).toContain("summary[data-rc-own-marker]::before { content: none; }");
         expect(page).toContain("summary::-webkit-details-marker");
         expect(page).toContain('select:not([multiple]):is(:not([size]), [size="1"]):not([role="listbox"])');
-        expect(page).not.toMatch(/select:not\(\[multiple\]\)[^{]*\{[^}]*appearance:\s*none/);
+        const arrowStyles = page.match(/select:not\(\[multiple\]\)[^{]*\{[^}]*appearance:\s*none/g);
+        expect(arrowStyles).toEqual([expect.stringContaining("[data-rc-chevron]")]);
         expect(page).toContain(":root[data-keyboard-nav] :is(details > summary, select");
       }
       for (const page of [full, fragment]) {

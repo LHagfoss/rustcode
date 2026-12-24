@@ -81,12 +81,12 @@ ${DROPDOWN} {
   border: 1px solid color-mix(in srgb, currentColor 19%, var(--rc-surface)); border-radius: var(--rc-radius-sm);
 }
 @media (forced-colors: none) {
-  ${DROPDOWN}:dir(ltr):not([data-rc-native]) {
+  ${DROPDOWN}:dir(ltr)[data-rc-chevron] {
+    appearance: none;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23878787' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
     background-position: right 7px center;
     background-repeat: no-repeat; background-size: 15px; padding-inline-end: 28px;
   }
-  select[data-rc-chevron]:dir(ltr) { appearance: none; }
 }
 ${DROPDOWN}:enabled { cursor: pointer; }
 ${DROPDOWN}:enabled:hover { background-color: color-mix(in srgb, currentColor 6%, var(--rc-surface));
@@ -910,11 +910,12 @@ ${KIT_SCRIPT}${GITHUB_CHIP_SCRIPT}${INTERACTION_SCRIPT}
   // Idempotent, so a streamed fragment can be set up again as it grows.
   const kit = () => {
     rcInteractions();
-    for (const select of document.querySelectorAll('${DROPDOWN}')) {
+    const dropdowns = document.querySelectorAll('${DROPDOWN}');
+    for (const select of dropdowns) select.toggleAttribute("data-rc-chevron", true);
+    for (const select of dropdowns) {
       const css = getComputedStyle(select);
-      const arrow = css.backgroundImage.includes("data:image/svg+xml,%3Csvg") && parseFloat(css.paddingInlineEnd) >= 26;
-      select.toggleAttribute("data-rc-chevron", arrow);
-      select.toggleAttribute("data-rc-native", !arrow);
+      if (css.appearance !== "none" || !css.backgroundImage.includes("data:image/svg+xml,%3Csvg") ||
+          parseFloat(css.paddingInlineEnd) < 26) select.removeAttribute("data-rc-chevron");
     }
     for (const summary of document.querySelectorAll("details > summary")) {
       const before = getComputedStyle(summary, "::before").content;
