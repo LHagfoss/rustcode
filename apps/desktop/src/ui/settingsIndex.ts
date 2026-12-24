@@ -759,14 +759,15 @@ export const SETTINGS_RESULTS = 12;
  * Every word of the query appears in the row's title or its keywords, in any
  * order and case. No query, nothing: the nav shows the pages then.
  */
-export function searchSettings(query: string): SettingEntry[] {
+export function searchSettings(query: string, entries = SETTINGS_INDEX): SettingEntry[] {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const exact = words.join(" ");
-  return SETTINGS_INDEX.filter((entry) => {
-    const hay = `${entry.title} ${entry.keywords ?? ""}`.toLowerCase();
-    return words.every((word) => hay.includes(word));
-  })
+  return entries
+    .filter((entry) => {
+      const hay = `${entry.title} ${entry.keywords ?? ""}`.toLowerCase();
+      return words.every((word) => hay.includes(word));
+    })
     .sort((a, b) => Number(b.title.toLowerCase() === exact) - Number(a.title.toLowerCase() === exact))
     .slice(0, SETTINGS_RESULTS);
 }

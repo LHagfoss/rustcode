@@ -975,7 +975,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   panel brings its own. On Windows it keeps the window's own controls
   (`ui/WindowControls.tsx`) their room at the window's right edge.
 - **Settings** fills the window with an independent search and navigation
-  rail. The rail, pane and cards follow Window transparency. The breadcrumb,
+  rail. Up and Down move focus between pages, Home and End reach the first and
+  last page, and Enter opens the focused page. Search matches page names too.
+  Enter on a result highlights the destination. Escape returns focus to the
+  control that opened Settings.
+  The rail, pane and cards follow Window transparency. The breadcrumb,
   scope and actions stay pinned over the same fading glass as the thread header.
   The breadcrumb contains the page heading. The titlebar uses the strong glass
   opacity floor to keep scrolled content from obscuring the title. In narrow panes

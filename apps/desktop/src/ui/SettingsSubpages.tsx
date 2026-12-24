@@ -38,7 +38,10 @@ const FOCUSABLE =
 
 /** Puts the keyboard on a landed row: its first control, or the row itself when it has none. */
 export function focusSetting(target: HTMLElement) {
-  const control = target.matches(FOCUSABLE) ? target : target.querySelector<HTMLElement>(FOCUSABLE);
+  const control = target.matches(FOCUSABLE)
+    ? target
+    : (target.querySelector<HTMLElement>(`:is(${FOCUSABLE}):not([data-setting-hint])`) ??
+      target.querySelector<HTMLElement>("[data-setting-hint]"));
   if (control) {
     control.focus({ preventScroll: true });
     return;

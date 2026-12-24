@@ -143,7 +143,7 @@ const StatisticsPage = lazy(() => import("./StatisticsPage").then((m) => ({ defa
 
 import { refreshServerService, useMachines } from "../state/machines";
 import { useSettingsAttention } from "../state/settingsAttention";
-import { type SettingsNavPage, SettingsSectionList } from "./SettingsSectionList";
+import { moveSettingsFocus, type SettingsNavPage, SettingsSectionList } from "./SettingsSectionList";
 import { SETTINGS_INDEX, type SettingEntry, searchSettings, settingTarget } from "./settingsIndex";
 import {
   Action,
@@ -308,6 +308,13 @@ const NAV: { heading?: string; pages: Page[] }[] = [
 ];
 
 const PAGES: Page[] = NAV.flatMap((group) => group.pages);
+
+const SEARCH_ENTRIES: SettingEntry[] = [
+  ...PAGES.filter((p) => !SETTINGS_INDEX.some((e) => e.section === p.id && e.title === p.label)).map(
+    ({ id, label }) => ({ section: id, title: label }),
+  ),
+  ...SETTINGS_INDEX,
+];
 
 const pageLabel = (id: SettingsSection) => PAGES.find((p) => p.id === id)?.label ?? id;
 
@@ -722,7 +729,7 @@ function SettingsNav() {
   const { query, active } = useSettingsSearch();
   useEffect(() => clearSearch, []);
   const field = useRef<HTMLInputElement>(null);
-  const results = useMemo(() => searchSettings(query), [query]);
+  const results = useMemo(() => searchSettings(query, SEARCH_ENTRIES), [query]);
   const resultsScroll = useRef<HTMLDivElement>(null);
   const [navFade, setNavFade] = useState({ top: false, bottom: true });
   const syncNavFade = useCallback((el: HTMLDivElement | null) => {
@@ -767,7 +774,9 @@ function SettingsNav() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isImeEvent(e)) return;
-      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (nav.current) moveSettingsFocus(e, nav.current);
+      if (e.key !== "/") return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
       e.preventDefault();
@@ -869,6 +878,7 @@ function SettingsNav() {
               {virtualResults.getVirtualItems().map((item) => {
                 const i = item.index;
                 const r = results[i]!;
+                const label = pageLabel(r.section);
                 return (
                   <button
                     key={`${r.section}:${r.title}`}
@@ -892,7 +902,7 @@ function SettingsNav() {
                   >
                     <span className="w-full truncate font-medium text-body">{r.title}</span>
                     <span className="w-full truncate text-caption text-fg-muted">
-                      {r.subpage ? `${pageLabel(r.section)} › ${r.subpage}` : pageLabel(r.section)}
+                      {r.title === label ? "Settings page" : r.subpage ? `${label} › ${r.subpage}` : label}
                     </span>
                   </button>
                 );
@@ -941,7 +951,7 @@ function SettingsTitlebar({ children }: { children: ReactNode }) {
 
 function SearchPreview() {
   const { query, active } = useSettingsSearch();
-  const matches = searchSettings(query);
+  const matches = searchSettings(query, SEARCH_ENTRIES);
   const match = matches[active];
   const page = PAGES.find((p) => p.id === match?.section);
   const related = SETTINGS_INDEX.filter((e) => e.section === match?.section && e !== match).slice(0, 5);
@@ -963,12 +973,14 @@ function SearchPreview() {
         {match && page ? (
           <>
             <p className="mb-3 text-callout text-fg-muted">
-              {page.label}
+              {match.title === page.label ? "Settings page" : page.label}
               {match.subpage && match.subpage !== match.title && ` › ${match.subpage}`}
             </p>
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-surface p-5">
               <h2 className="min-w-0 font-semibold text-title text-fg">{match.title}</h2>
-              <Action onClick={() => chooseResult(match)}>Open setting</Action>
+              <Action onClick={() => chooseResult(match)}>
+                {match.title === page.label ? "Open page" : "Open setting"}
+              </Action>
             </div>
             {related.length > 0 && (
               <>
@@ -1155,7 +1167,7 @@ function SettingsContent() {
                       tabIndex={-1}
                       data-setting={pageAriaLabel}
                       data-tauri-drag-region
-                      className="min-w-0 truncate px-2 font-semibold text-fg outline-none @max-[38rem]:px-0"
+                      className="min-w-0 truncate rounded-sm px-2 font-semibold text-fg @max-[38rem]:px-0"
                     >
                       {displayTitle}
                     </h1>

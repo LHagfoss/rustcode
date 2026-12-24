@@ -215,3 +215,32 @@ test("the skill location and Create action fit in a narrow window", async ({ pag
   await expect.poll(() => main.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   await main.getByRole("button", { name: "Cancel", exact: true }).click();
 });
+
+test("opens Settings pages by name and moves between them from the keyboard", async ({ page }) => {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const nav = page.getByRole("navigation", { name: "Settings sections" });
+  await expect(nav).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(nav.getByRole("button", { name: "General", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  const chat = nav.getByRole("button", { name: "Chat", exact: true });
+  await expect(chat).toHaveAttribute("aria-current", "page");
+  await expect(chat).toBeFocused();
+  await expect(chat).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("End");
+  await expect(nav.getByRole("button", { name: "About", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(nav.getByRole("button", { name: "Diagnostics", exact: true })).toBeFocused();
+
+  const search = nav.getByRole("textbox", { name: "Search settings" });
+  for (const name of ["Appearance", "Permissions", "Keyboard"]) {
+    await search.fill(name.toLowerCase());
+    await expect(nav.getByRole("option").first()).toHaveAccessibleName(`${name} Settings page`);
+    await search.press("Enter");
+    await expect(page.getByRole("main", { name }).getByRole("heading", { name, level: 1 })).toBeFocused();
+  }
+  await search.fill("Tab moves focus");
+  await search.press("Enter");
+  await expect(page.getByRole("switch", { name: "Tab moves focus between controls" })).toBeFocused();
+});
