@@ -126,14 +126,14 @@ test("a group counts each target once and never attributes another thread’s st
   expect(render([actions[2]!])).toContain(">Done<");
 });
 
-test("completed delegates match their wake summary and missing targets do not invent failures", () => {
+test("completed launches stay distinct from wake summaries and missing targets do not invent failures", () => {
   const done = { ...link, state: "done" as const };
   const actions = [
     { id: "one", link: done },
     { id: "two", link: { ...done, id: "parent/2", target: "second" } },
   ];
   const row = render(actions);
-  expect(row.replace(/<[^>]+>/g, "")).toBe("2 delegates finished");
+  expect(row.replace(/<[^>]+>/g, "")).toBe("Started 2 delegates");
   expect(row).not.toContain("failed");
   const unknown = render([...actions, { id: "other", launch: "unknown", check: start }]);
   expect(unknown).toContain("1 unknown");
