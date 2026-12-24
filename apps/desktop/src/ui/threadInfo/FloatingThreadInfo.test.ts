@@ -12,6 +12,7 @@ import {
   compactTodos,
   isCompactNewThread,
 } from "./FloatingThreadInfo";
+import { activeScreen } from "./ThreadInfoNavigation";
 
 describe("floating vs docked Thread info mode", () => {
   test("Thread info floats on wide windows until explicitly docked", () => {
@@ -45,6 +46,18 @@ describe("floating vs docked Thread info mode", () => {
 
 describe("Thread info without room beside the chat", () => {
   const card = { panel: "details", detailsDocked: false, infoFits: false, infoOverlay: false } as const;
+
+  test("the compact Delegates link targets only the current thread's open details panel", () => {
+    const target = { id: "a", screen: "delegates" } as const;
+    const docked = { ...card, selectedId: "a", detailsDocked: true };
+    expect(activeScreen(target, docked, false)?.screen).toBe("delegates");
+    expect(activeScreen(null, docked, false)).toBeNull();
+    expect(activeScreen(target, { ...docked, selectedId: "b" }, false)).toBeNull();
+    expect(activeScreen(target, { ...docked, panel: "changes" }, false)).toBeNull();
+    expect(activeScreen(target, { ...docked, panel: null }, false)).toBeNull();
+    expect(activeScreen(target, { ...docked, detailsDocked: false }, false)).toBeNull();
+    expect(activeScreen(target, { ...docked, detailsDocked: false }, true)).toBeNull();
+  });
 
   test("folds into its button until it is opened there or has room", () => {
     expect(infoCollapsed(card, false)).toBe(true);

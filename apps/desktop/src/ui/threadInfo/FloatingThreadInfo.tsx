@@ -31,6 +31,7 @@ import { cx, Tooltip } from "../primitives";
 import { DiffCount } from "../Rows";
 import { useBranchPulls } from "../ThreadDetails";
 import { contextOf, costOf, fmt, Meter, percent, Ring, usePlan } from "./parts";
+import { useInfoNavigation } from "./ThreadInfoNavigation";
 import { type ThreadInfo, useThreadInfo } from "./useThreadInfo";
 
 const asTrigger = (body: ReactElement) => body as ReactElement<CardTriggerProps & Record<string, unknown>>;
@@ -386,6 +387,7 @@ export function CompactUsage({
 }
 
 function FloatingCardBody({ info }: { info: ThreadInfo }) {
+  const [, setTarget] = useInfoNavigation();
   const pulls = useBranchPulls(info.host, info.repo, info.branch, info.pullsOn);
   const hasHeaderToggle = useApp((s) => s.headerButtons.includes("details"));
   const autoAt = useApp((s) => autoCompactThresholdFor(s, info.id));
@@ -489,7 +491,10 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
             {info.delegates > 0 && (
               <button
                 type="button"
-                onClick={dockDetails}
+                onClick={() => {
+                  dockDetails();
+                  setTarget({ id: info.id, screen: "delegates" });
+                }}
                 className="flex min-h-6 w-full items-center gap-1.5 rounded-md px-1.5 text-left text-caption text-fg hover:bg-fill"
               >
                 <Bot size={12} className="shrink-0 text-fg-muted" />
