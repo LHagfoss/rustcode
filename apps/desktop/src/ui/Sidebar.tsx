@@ -117,7 +117,6 @@ import { CustomSnooze } from "./CustomSnooze";
 import { Fold } from "./Fold";
 import {
   DropPreview,
-  FolderActions,
   FolderHeading,
   GroupDialog,
   LooseDropSpace,
@@ -1308,10 +1307,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                 <div className="relative flex flex-1 flex-col">
                   {sections.map((section) => {
                     const open = isOpen(section.id);
-                    const folderActions =
-                      section.id === "threads" && (toolbarOn || custom) ? (
-                        <FolderActions toolbar={toolbarOn} filtering={onlyProject && !!projectCwd} />
-                      ) : null;
                     const shelf = isShelf(section.id, layoutMode);
                     return (
                       <Fragment key={section.id}>
@@ -1337,7 +1332,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                               onToggle={() => toggle(section.id)}
                             />
                           )}
-                          {folderActions && <FolderHeading actions={folderActions} />}
+                          {section.id === "threads" && (toolbarOn || custom) && <FolderHeading />}
                           {section.id === "threads" && !section.projects && <ThreadsHeading />}
                           {section.id === "threads" && !listing && !filtered.length && (
                             <div className="px-2 py-3 text-body text-fg-muted">

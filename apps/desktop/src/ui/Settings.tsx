@@ -961,10 +961,7 @@ export function SettingsPage({ sidebarWidth }: { sidebarWidth: number }) {
       className="fixed inset-0 z-30 flex overflow-hidden text-fg"
     >
       <div className="rc-settings-rail z-1 flex min-h-0 shrink-0 flex-col" style={{ width: sidebarWidth }}>
-        <TitlebarRow className="mt-2 mb-1 gap-2 pr-3">
-          <span data-tauri-drag-region className="flex-1 truncate font-semibold text-callout">
-            Settings
-          </span>
+        <TitlebarRow className="mt-2 mb-1 justify-end pr-3">
           <button
             type="button"
             aria-label="Close Settings"
@@ -1072,19 +1069,24 @@ function SettingsContent() {
                 }}
                 className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-2 px-2 py-0.5"
               >
-                <div className="flex min-w-0 flex-1 basis-40 items-center gap-1.5 text-callout text-fg-muted">
+                <div
+                  data-tauri-drag-region
+                  className="flex min-w-0 flex-1 basis-52 items-center gap-1.5 text-body text-fg-muted"
+                >
                   {pageMeta?.back ? (
                     <ParentCrumb back={pageMeta.back} />
                   ) : (
-                    <>
-                      <current.icon size={14} className="shrink-0" />
-                      <span>Settings</span>
-                      <span aria-hidden className="text-fg-faint">
-                        ›
-                      </span>
-                    </>
+                    <span data-tauri-drag-region className="flex h-7 shrink-0 items-center gap-2 px-2">
+                      <current.icon size={16} className="pointer-events-none" />
+                      Settings
+                    </span>
                   )}
-                  <span className="min-w-0 truncate font-medium text-fg">{displayTitle}</span>
+                  <span aria-hidden data-tauri-drag-region className="shrink-0 text-fg-faint">
+                    /
+                  </span>
+                  <span data-tauri-drag-region className="min-w-0 truncate px-2 font-medium text-fg">
+                    {displayTitle}
+                  </span>
                 </div>
                 <div ref={setMetaSlot} className="flex min-w-0 max-w-full items-center gap-2 empty:hidden" />
                 <PageActions slotRef={setHeaderSlot} />
@@ -1174,14 +1176,11 @@ type ParentLink = { label: string; onClick: () => void };
 
 function ParentCrumb({ back }: { back: ParentLink }) {
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className="flex min-w-0">
       <Pill onClick={back.onClick} className="min-w-0 max-w-full pl-2">
         <ChevronLeft size={16} className="shrink-0" />
         <span className="min-w-0 max-w-40 truncate">{back.label}</span>
       </Pill>
-      <span aria-hidden className="text-body text-fg-faint" data-tauri-drag-region>
-        /
-      </span>
     </div>
   );
 }

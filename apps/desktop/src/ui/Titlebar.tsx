@@ -7,7 +7,7 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import { isTauri } from "../acp/transport";
-import { appPlatform, initialPlatform } from "../lib/platform";
+import { appPlatform } from "../lib/platform";
 import { cx } from "./primitives";
 
 /**
@@ -19,12 +19,9 @@ export const LIGHTS_INSET = 106;
 
 /**
  * The title row's height: the window's drag strip and the main column's header
- * share this line. macOS gets 48 so controls clear the window's top edge;
- * Windows and Linux keep 36. The native lights use the Tauri config's inset.
- * Read from the user agent (or a mock's `?platform=`): it is needed at import, before
- * `data-platform` is set.
+ * share this line. The native lights use the Tauri config's inset.
  */
-export const TITLEBAR_HEIGHT = initialPlatform() === "mac" ? 48 : 36;
+export const TITLEBAR_HEIGHT = 48;
 
 let fullscreen = false;
 const listeners = new Set<(v: boolean) => void>();

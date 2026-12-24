@@ -5,7 +5,7 @@ import type { ProjectGroup } from "../state/sidebarGroups";
 import { AlarmClock, CircleCheck, CornerUpLeft, FolderPlus, Pin, PinOff } from "./icons";
 import { Tooltip } from "./primitives";
 import { ThreadsHeading } from "./SidebarTitlebar";
-import { FilterMenu, SortMenu, TOOL_BUTTON } from "./SidebarToolbar";
+import { TOOL_BUTTON } from "./SidebarToolbar";
 
 export type GroupRequest = { ids: string[]; group?: ProjectGroup };
 const useGroupEditor = create<{ request: GroupRequest | null }>(() => ({ request: null }));
@@ -25,20 +25,13 @@ export function GroupDialog() {
   );
 }
 
-export function FolderHeading({ actions }: { actions: React.ReactNode }) {
+export function FolderHeading() {
   return (
-    <div data-drag-part>
-      <div className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub">
-        Folders
-        {actions}
-      </div>
-    </div>
-  );
-}
-
-export function FolderActions({ toolbar, filtering }: { toolbar: boolean; filtering: boolean }) {
-  return (
-    <div className="flex items-center gap-1">
+    <div
+      data-drag-part
+      className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub"
+    >
+      Folders
       <Tooltip label="New folder">
         <button
           type="button"
@@ -49,12 +42,6 @@ export function FolderActions({ toolbar, filtering }: { toolbar: boolean; filter
           <FolderPlus size={16} />
         </button>
       </Tooltip>
-      {toolbar && (
-        <>
-          <SortMenu />
-          <FilterMenu filtering={filtering} />
-        </>
-      )}
     </div>
   );
 }
