@@ -730,6 +730,7 @@ function statusDivider(row: { item?: TranscriptItem; inFold?: string }, groupWak
     const notice = recordedWake(item);
     return notice &&
       !notice.failed &&
+      !notice.stalled &&
       !notice.asking.length &&
       notice.finished.length === 1 &&
       notice.finished[0]?.state === "done"

@@ -9,6 +9,13 @@ describe("following the end of the transcript", () => {
     expect(hasNewTurn(open, closed)).toBe(false);
     expect(hasNewTurn(open, [...closed, { id: "new" }])).toBe(true);
     expect(hasNewTurn(open, open.slice(0, -1))).toBe(false);
+    expect(
+      hasNewTurn(
+        open,
+        open.map(({ id }) => ({ id: `reloaded-${id}` })),
+      ),
+    ).toBe(false);
+    expect(hasNewTurn(open, [{ id: "u" }, { id: "v" }])).toBe(false);
   });
 
   test("content that shrinks while it is measured again keeps the follow", () => {

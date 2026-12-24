@@ -68,6 +68,15 @@ describe("a wake row's divider", () => {
     expect(wakeNotice([done, "Unrecognized"])).toBeNull();
   });
 
+  test("a stall stays in view beside a successful result or on its own", () => {
+    const stall = "Delegate stalled: Check build";
+    expect(wakeNotice(stall)?.label).toBe(stall);
+    const mixed = wakeNotice(`Delegate finished: A · ${stall}\n${line("A")}`);
+    expect(mixed?.label).toBe(`Delegate finished · ${stall}`);
+    expect(mixed?.stalled).toBe(stall);
+    expect(mixed?.finished).toHaveLength(1);
+  });
+
   test("a title keeps its own separator, so no quote fragment becomes a harness", () => {
     const text = [
       "Delegate finished: Fix composer · focus",

@@ -16,7 +16,8 @@ export function followsEnd(following: boolean, last: ScrollPlace, now: ScrollPla
 
 export function hasNewTurn(previous: readonly { id: string }[], current: readonly { id: string }[]): boolean {
   const latest = current.at(-1)?.id;
-  return (
-    latest !== undefined && latest !== previous.at(-1)?.id && !previous.some((turn) => turn.id === latest)
-  );
+  if (!latest || latest === previous.at(-1)?.id || previous.some((turn) => turn.id === latest)) return false;
+  if (current.length > previous.length) return true;
+  const before = new Set(previous.map((turn) => turn.id));
+  return current.some((turn) => before.has(turn.id));
 }

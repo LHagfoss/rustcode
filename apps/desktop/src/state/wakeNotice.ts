@@ -35,6 +35,7 @@ export interface WakeNotice {
   reason?: string;
   /** A failed delegate is named as failed, never only tinted. */
   failed: boolean;
+  stalled?: string;
   /** The delegates that finished, in the message's order. */
   finished: WakeDelegate[];
   /** The delegates waiting on the user, in the message's order. */
@@ -123,8 +124,11 @@ function delegateOf(line: string): WakeDelegate | undefined {
  */
 function parseWake(text: string) {
   const lines = text.split("\n");
-  const head = (lines[0] ?? "").trim();
-  if (!head) return null;
+  const first = (lines[0] ?? "").trim();
+  if (!first) return null;
+  const stall = /(?:^| · )(Delegate stalled: .+|\d+ delegates stalled)$/.exec(first);
+  const stalled = stall?.[1];
+  const head = stall ? first.slice(0, stall.index) : first;
 
   const finished: WakeDelegate[] = [];
   const asking: WakeDelegate[] = [];
@@ -157,7 +161,16 @@ function parseWake(text: string) {
   const counted = /^(\d+) delegates (finished|failed)/.exec(settledHead);
   const manyOnly = /^(\d+) delegates need you$/.exec(settledHead);
   const failedCount = counted || oldFinished ? / · (\d+) failed(?: · |$)/.exec(settledHead) : null;
-  if (!finished.length && !asking.length && !oldFinished && !one && !oneAsks && !counted && !manyOnly)
+  if (
+    !finished.length &&
+    !asking.length &&
+    !oldFinished &&
+    !one &&
+    !oneAsks &&
+    !counted &&
+    !manyOnly &&
+    !stalled
+  )
     return null;
 
   const count = finished.length || Number(oldFinished?.[1] ?? counted?.[1] ?? (one ? 1 : 0));
@@ -178,7 +191,7 @@ function parseWake(text: string) {
     if (!asking.length) asking.push({ state: "needs_user" });
     asking[0]!.title ??= askingTitle;
   }
-  return { finished, asking, count, asks, failures };
+  return { finished, asking, count, asks, failures, stalled };
 }
 
 export function wakeNotice(text: string | readonly string[]): WakeNotice | null {
@@ -189,6 +202,7 @@ export function wakeNotice(text: string | readonly string[]): WakeNotice | null 
   let count = 0;
   let asks = 0;
   let failures = 0;
+  const stalls: string[] = [];
   for (const message of messages) {
     const wake = parseWake(message);
     if (!wake) return null;
@@ -197,6 +211,7 @@ export function wakeNotice(text: string | readonly string[]): WakeNotice | null 
     count += wake.count;
     asks += wake.asks;
     failures += wake.failures;
+    if (wake.stalled) stalls.push(wake.stalled);
   }
   const failed = failures > 0;
   const titles =
@@ -211,12 +226,14 @@ export function wakeNotice(text: string | readonly string[]): WakeNotice | null 
     label = `${count} delegates ${failures === count ? "failed" : "finished"}`;
     if (failures && failures < count) label += `${SEP}${failures} failed`;
   } else {
-    label = asks === 1 ? "Delegate asks" : `${asks} delegates need you`;
+    label = asks === 0 ? "" : asks === 1 ? "Delegate asks" : `${asks} delegates need you`;
   }
   if (count > 0 && asks > 0) {
     label += `${SEP}${asks === 1 ? "1 delegate asks" : `${asks} delegates need you`}`;
   }
 
+  const stalled = stalls.join(SEP) || undefined;
+  if (stalled) label = label ? `${label}${SEP}${stalled}` : stalled;
   const named = count + asks === 1 ? (finished[0] ?? asking[0])?.harness : undefined;
   // A fan-out title already names its harness ("Review · Codex", "Review · Codex · Work"):
   // do not say it twice.
@@ -225,7 +242,7 @@ export function wakeNotice(text: string | readonly string[]): WakeNotice | null 
 
   const reason = count === 1 ? finished[0]?.reason : undefined;
 
-  return { label, titles, harness, worked, ...(reason ? { reason } : {}), failed, finished, asking };
+  return { label, titles, harness, worked, ...(reason ? { reason } : {}), failed, finished, asking, stalled };
 }
 
 /** The id `HarnessIcon` needs from a harness name the message wrote: `Pi` → `pi`, `Claude Code` → `claude-code`. */

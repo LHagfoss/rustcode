@@ -52,7 +52,7 @@ describe("runs of short automatic turns", () => {
   });
 
   test("a successful reply to a failed or blocked delegate does not hide the alert", () => {
-    for (const text of ["Delegate failed: Task", "Delegate asks: Task"]) {
+    for (const text of ["Delegate failed: Task", "Delegate asks: Task", "Delegate stalled: Task"]) {
       const alert: TranscriptItem = { kind: "user", id: "alert", text, wake: true };
       expect(keys(rowsOf([alert, reply("answer"), end("done"), ...news(1), ...news(2)]))).toContain("alert");
     }

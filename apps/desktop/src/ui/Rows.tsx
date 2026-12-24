@@ -1051,7 +1051,7 @@ export function WakeRow({
       <RowMark>
         {notice.failed ? (
           <CircleX size={15} className="text-danger" />
-        ) : notice.asking.length ? (
+        ) : notice.asking.length || notice.stalled ? (
           <MessageCircleQuestion size={15} className="text-warning" />
         ) : notice.harness ? (
           <HarnessIcon id={harnessId(notice.harness)} name={notice.harness} size={15} />

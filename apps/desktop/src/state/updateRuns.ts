@@ -20,7 +20,10 @@ const PULL_NEWS = /^Pull request #(\d+)\b/;
 function automaticStart(item: TranscriptItem | undefined): boolean {
   if (item?.kind === "user") {
     const wake = item.wake && recordedWake(item);
-    if (wake && (wake.failed || wake.asking.length || wake.finished.some((d) => d.state !== "done")))
+    if (
+      wake &&
+      (wake.failed || wake.stalled || wake.asking.length || wake.finished.some((d) => d.state !== "done"))
+    )
       return false;
     return !!item.wake || !!item.continued;
   }
