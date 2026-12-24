@@ -162,6 +162,7 @@ export interface DelegateRead {
   harness: (id: string, link: Link) => string | undefined;
   /** What its own thread does now, when the engine reported it. */
   activity: (id: string) => ThreadActivity;
+  completed?: (id: string) => boolean | undefined;
   /** When the approval it waits on was asked, when the app knows it. */
   waitingSince: (id: string, link: Link) => number | undefined;
   /** Its own best-known cost, without the threads under it. */
@@ -282,7 +283,10 @@ export function branchTotal(own: BranchTotal, children: readonly DelegateView[])
  */
 export function delegateViews(nodes: readonly DelegateNode[], read: DelegateRead): DelegateView[] {
   const view = (node: DelegateNode): DelegateView => {
-    const state = agentStateOf(node.link, read.activity(node.id));
+    const state = agentStateOf(
+      read.completed?.(node.id) ? { ...node.link, state: "done" } : node.link,
+      read.activity(node.id),
+    );
     const startedAt = node.link.startedAt ?? node.link.createdAt;
     const elapsed = elapsedOf(
       {

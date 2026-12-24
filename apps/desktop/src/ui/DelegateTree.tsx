@@ -27,6 +27,7 @@ import {
 import { type CostTotals, costOf } from "../state/pricing";
 import { selectThread, useApp } from "../state/store";
 import { isRunning, stripHarnessMarkup } from "../state/thread";
+import { deliveredDone } from "../state/transcriptDelegates";
 import { AgentAvatar, AgentTip } from "./AgentViews";
 import { ChevronRight } from "./icons";
 import { ListTree, MessageSquareText } from "./iconsExtra";
@@ -60,6 +61,7 @@ interface Reading {
   /** When the approval it waits on was asked. */
   askedAt?: number;
   running: boolean;
+  completed: boolean;
   /** The status the engine listed for it, which outlives a restart of this app. */
   listed?: ThreadStatus;
 }
@@ -76,14 +78,17 @@ function useDelegateViews(threadId: string, costs: ReadonlyMap<string, CostTotal
   const links = useApp((s) => s.links.links);
   const sessions = useApp((s) => s.sessions);
   const nodes = useMemo(() => delegateTree(threadId, links), [threadId, links]);
-  const ids = useMemo(() => delegateIds(nodes), [nodes]);
+  const flat = useMemo(() => flattenNodes(nodes), [nodes]);
   // The list's own answer, which changes rarely, stays out of the selector below.
   const listed = useMemo(() => new Map(sessions.map((session) => [session.id, session.status])), [sessions]);
   const activity = useApp((s) =>
-    ids
-      .map((id) => {
+    flat
+      .map(({ id, link }) => {
         const thread = s.threads[id];
-        return [id, thread?.permissions[0]?.at ?? "", isRunning(thread) ? 1 : 0].join(FIELD_SEP);
+        const completed = deliveredDone(link, s.threads[link.orchestrator]?.items);
+        return [id, thread?.permissions[0]?.at ?? "", isRunning(thread) ? 1 : 0, completed ? 1 : 0].join(
+          FIELD_SEP,
+        );
       })
       .join(ACTIVITY_SEP),
   );
@@ -91,11 +96,12 @@ function useDelegateViews(threadId: string, costs: ReadonlyMap<string, CostTotal
     const map = new Map<string, Reading>();
     for (const entry of activity.split(ACTIVITY_SEP)) {
       if (!entry) continue;
-      const [id, asked, running] = entry.split(FIELD_SEP);
+      const [id, asked, running, completed] = entry.split(FIELD_SEP);
       if (!id) continue;
       map.set(id, {
         askedAt: asked ? Number(asked) : undefined,
         running: running === "1",
+        completed: completed === "1",
         listed: listed.get(id),
       });
     }
@@ -105,7 +111,7 @@ function useDelegateViews(threadId: string, costs: ReadonlyMap<string, CostTotal
   // finished branch has nothing to count.
   const ticking = useMemo(
     () =>
-      flattenNodes(nodes).some((node) => {
+      flat.some((node) => {
         const reading = readings.get(node.id);
         return (
           node.link.state === "working" ||
@@ -114,7 +120,7 @@ function useDelegateViews(threadId: string, costs: ReadonlyMap<string, CostTotal
           reading?.listed === "running"
         );
       }),
-    [nodes, readings],
+    [flat, readings],
   );
   const now = useNow(ticking);
   const byId = useMemo(() => new Map(sessions.map((session) => [session.id, session])), [sessions]);
@@ -122,6 +128,7 @@ function useDelegateViews(threadId: string, costs: ReadonlyMap<string, CostTotal
     now,
     title: (id, link) => byId.get(id)?.title ?? link.targetTitle,
     harness: (id, link) => byId.get(id)?.harness ?? link.harness,
+    completed: (id) => readings.get(id)?.completed,
     activity: (id) => {
       const reading = readings.get(id);
       if (reading?.askedAt !== undefined) return "needs_input";
@@ -132,10 +139,6 @@ function useDelegateViews(threadId: string, costs: ReadonlyMap<string, CostTotal
     cost: (id) => costs?.get(id),
   };
   return delegateViews(nodes, read);
-}
-
-function delegateIds(nodes: ReturnType<typeof delegateTree>): string[] {
-  return flattenNodes(nodes).map((node) => node.id);
 }
 
 function flattenNodes(nodes: ReturnType<typeof delegateTree>): ReturnType<typeof delegateTree> {

@@ -86,10 +86,13 @@ export type ThreadAction = {
   detail?: string;
 };
 
-function launchResult(item: ToolItem, live: boolean): Pick<ThreadAction, "launch" | "status" | "target"> {
+function launchResult(
+  item: ToolItem,
+  live: boolean,
+): Pick<ThreadAction, "launch" | "status" | "target" | "detail"> {
   if (item.status === "failed") {
     const reason = item.denial ? `Denied by ${item.denial.by}` : failureReason(item.output);
-    return { launch: "failed", status: reason ? `Launch failed · ${reason}` : "Launch failed" };
+    return { launch: "failed", status: "Launch failed", detail: reason || undefined };
   }
   if (item.status === "completed") {
     const target = sessionIdOf(item.output);
@@ -102,11 +105,19 @@ function launchResult(item: ToolItem, live: boolean): Pick<ThreadAction, "launch
     : { launch: "interrupted", status: "Launch interrupted" };
 }
 
+type Completion = {
+  index: number;
+  at?: number;
+  outcome?: ThreadAction["outcome"];
+  reason?: string;
+};
+
+const completions = new WeakMap<readonly TranscriptItem[], Map<string, Completion>>();
+
 function completedDelegates(items: readonly TranscriptItem[]) {
-  const results = new Map<
-    string,
-    { index: number; at?: number; outcome: NonNullable<ThreadAction["outcome"]>; reason?: string }
-  >();
+  const cached = completions.get(items);
+  if (cached) return cached;
+  const results = new Map<string, Completion>();
   for (const [index, item] of items.entries()) {
     if (item.kind !== "user" || !item.wake) continue;
     const wake = recordedWake(item);
@@ -114,12 +125,27 @@ function completedDelegates(items: readonly TranscriptItem[]) {
     for (const { linkId, state, target, reason } of [...wake.finished, ...wake.asking]) {
       if (!linkId || !target) continue;
       const key = JSON.stringify([linkId, target]);
-      if (state === "done" || state === "failed" || state === "interrupted" || state === "cancelled") {
-        results.set(key, { index, at: item.at, outcome: state, reason });
-      } else results.delete(key);
+      const outcome =
+        state === "done" || state === "failed" || state === "interrupted" || state === "cancelled"
+          ? state
+          : undefined;
+      results.set(key, { index, at: item.at, outcome, reason });
     }
   }
+  completions.set(items, results);
   return results;
+}
+
+export function deliveredDone(link: Link, items: readonly TranscriptItem[] | undefined) {
+  if (!items || (link.state !== "failed" && link.state !== "interrupted")) return;
+  const results = completedDelegates(items);
+  const lookup = (id: string) => results.get(JSON.stringify([id, link.target]));
+  const current = lookup(link.id);
+  const legacy = link.legacyId ? lookup(link.legacyId) : undefined;
+  const wake = legacy && (!current || legacy.index > current.index) ? legacy : current;
+  if (wake?.outcome !== "done") return;
+  const latest = Math.max(link.createdAt, link.startedAt ?? 0, link.resumedAt ?? 0, link.settledAt ?? 0);
+  if (wake.at === undefined || latest <= wake.at) return wake;
 }
 
 export function threadActions(items: readonly TranscriptItem[], links: readonly Link[], running = false) {
@@ -138,15 +164,9 @@ export function threadActions(items: readonly TranscriptItem[], links: readonly 
     if (tool === "start_session" && item.status === "completed" && completed.size) {
       const target = sessionIdOf(item.output);
       const id = linkIdOf(item.output);
-      const wake = target && id && completed.get(JSON.stringify([id, target]));
-      if (
-        wake &&
-        wake.index > index &&
-        (!link ||
-          (wake.outcome === "done" &&
-            (link.state === "failed" || link.state === "interrupted") &&
-            (link.settledAt === undefined || wake.at === undefined || link.settledAt <= wake.at)))
-      ) {
+      const wake =
+        target && id && (link ? deliveredDone(link, items) : completed.get(JSON.stringify([id, target])));
+      if (wake && wake.index > index && wake.outcome) {
         actions.set(item.id, {
           id: item.id,
           target,

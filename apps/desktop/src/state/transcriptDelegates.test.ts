@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
+import { delegateTree, delegateViews } from "./delegates";
 import { emptyBook, type Link, mergeBooks, nextId } from "./orchestration";
 import type { TranscriptItem } from "./thread";
 import type { ToolItem } from "./threadFormat";
-import { startedLinks, threadActions } from "./transcriptDelegates";
+import { deliveredDone, startedLinks, threadActions } from "./transcriptDelegates";
 
 const link = (target: string): Link => ({
   id: "p/1",
@@ -116,4 +117,55 @@ test("a sibling, another link, quoted answer or ordinary text cannot erase a fai
   expect(threadActions([{ ...start("a"), status: "failed" }, wake(line)], [a]).get("a")?.launch).toBe(
     "failed",
   );
+});
+
+test("the delegate tree counts delivered successes by target and legacy id without changing links", () => {
+  const links = [link("a"), { ...link("b"), id: "p/1~b", legacyId: "p/1" }];
+  const items = [start("a"), start("b"), wake("- link_id p/1 · done · “B” · session b")];
+  const views = delegateViews(delegateTree("p", links), {
+    now: 4,
+    title: (id) => id,
+    harness: () => undefined,
+    activity: () => undefined,
+    completed: (id) => !!deliveredDone(links.find((l) => l.target === id)!, items),
+    waitingSince: () => undefined,
+    cost: () => undefined,
+  });
+  expect(views.map((v) => [v.id, v.state, v.total.counts.done])).toEqual([
+    ["a", "failed", 0],
+    ["b", "done", 1],
+  ]);
+  expect(links[1]?.state).toBe("failed");
+  expect(threadActions(items, links).get("b")?.outcome).toBe("done");
+});
+
+test("a delivered success cannot mask active work, cancellation, a retry or a later failure", () => {
+  const a = { ...link("a"), id: "p/1~a", legacyId: "p/1" };
+  const done = wake("- link_id p/1 · done · “A” · session a");
+  const items = [start("a"), done];
+  for (const change of [
+    { state: "working" },
+    { state: "queued" },
+    { state: "needs_user" },
+    { state: "cancelled" },
+    { startedAt: 4 },
+    { resumedAt: 4 },
+    { settledAt: 4 },
+  ] as const) {
+    expect(deliveredDone({ ...a, ...change }, items)).toBeUndefined();
+  }
+  expect(deliveredDone({ ...a, state: "interrupted" }, items)?.outcome).toBe("done");
+  const retry = [...items, wake("- link_id p/1~a · failed · “A” · session a")];
+  expect(deliveredDone(a, retry)).toBeUndefined();
+  expect(threadActions(retry, [a]).get("a")?.link).toBe(a);
+});
+
+test("a failed start without a child supplies the inline launch reason", () => {
+  const failed = { ...start("a"), status: "failed" as const, output: '{"error":"Model quota exceeded"}' };
+  expect(threadActions([failed], []).get("a")).toMatchObject({
+    launch: "failed",
+    status: "Launch failed",
+    detail: "Model quota exceeded",
+    check: failed,
+  });
 });
