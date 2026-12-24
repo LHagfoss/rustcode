@@ -40,7 +40,8 @@ test("a start stays inspectable until it has a target and never claims a failed 
   const action = (item: ToolItem) => threadActions([item], [], true).get(item.id)!;
   expect(action(start)).toMatchObject({ title: "Review", launch: "starting", check: start });
   const pending = render([action(start)]);
-  expect(pending).toContain("Starting");
+  expect(pending).toContain(">Starting<");
+  expect(pending).not.toContain("Working");
   expect(pending).not.toContain(machine);
   const failed = action({ ...start, status: "failed", output: "Connection lost" });
   expect(failed.check?.output).toBe("Connection lost");
@@ -52,6 +53,23 @@ test("a start stays inspectable until it has a target and never claims a failed 
     launch: "started",
     check: undefined,
   });
+});
+
+test("starting, queued and working stay distinct in a row and in the folded summary", () => {
+  const starting = threadActions([start], [], true).get(start.id)!;
+  const queued = { id: "queued", link: { ...link, state: "queued" as const } };
+  const working = { id: "working", link: { ...link, target: "other", state: "working" as const } };
+  const row = render([queued]);
+  expect(row).toContain(">Queued<");
+  expect(row).not.toContain("Working");
+  expect(row).toContain('aria-label="Show beside this thread"');
+  expect(row).toContain('aria-label="Stop Review"');
+  expect(row).not.toContain('aria-label="Remove Review"');
+  expect(render([working])).toContain(">Working<");
+  const summary = render([starting, queued, working]);
+  expect(summary).toContain("1 starting");
+  expect(summary).toContain("1 queued");
+  expect(summary).toContain("1 working");
 });
 
 test("an old unanswered start stays interrupted during the next turn", () => {
@@ -80,7 +98,10 @@ test("a link arriving before the tool response replaces the launch and keeps att
   expect(render(actions)).toContain("1 failed");
   expect(render(actions)).toContain("1 working");
   expect(render(actions.slice(1))).toContain("1 failed");
-  expect(render([actions[1]!])).toContain("Offline");
+  const failed = render([actions[1]!]);
+  expect(failed).toContain("Offline");
+  expect(failed).toContain('aria-label="Remove Review"');
+  expect(failed).not.toContain('aria-label="Stop Review"');
 });
 
 test("a group counts each target once and never attributes another thread’s status to the newest title", () => {

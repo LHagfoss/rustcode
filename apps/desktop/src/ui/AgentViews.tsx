@@ -130,6 +130,7 @@ const AGENT_TIP_EVENTS = 4;
  * also lists its most recent link events, each with its age. */
 export function AgentTip({
   title,
+  harness,
   meta,
   task,
   state,
@@ -139,6 +140,7 @@ export function AgentTip({
   events,
 }: {
   title: string;
+  harness?: string;
   meta?: string;
   task?: string;
   /** Its state, in words: `Working`, `Needs you`, `Done`, `Failed`, `Stopped`. */
@@ -152,18 +154,20 @@ export function AgentTip({
   /** A delegate's events, oldest first: the chip's own list, with how long ago each was. */
   events?: readonly LinkEvent[];
 }) {
+  const name = useAgentMeta(harness, undefined);
+  const metadata = [name, meta].filter(Boolean).join(" · ");
   const asked = task?.trim();
   const now = Date.now();
   const recentEvents = events && events.length > AGENT_TIP_EVENTS ? events.slice(-AGENT_TIP_EVENTS) : events;
   const earlierEvents = events ? events.length - (recentEvents?.length ?? 0) : 0;
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="truncate font-medium">{title}</span>
-      {meta && <span className="truncate text-fg-muted">{meta}</span>}
+      <span className="font-medium wrap-anywhere">{title}</span>
+      {metadata && <span className="text-fg-muted wrap-anywhere">{metadata}</span>}
       {(relationship || state || status || elapsed) && (
         <span className="flex items-center gap-1.5 text-fg-muted">
           {relationship && <span>{relationship}</span>}
-          {state && (
+          {(state || status) && (
             <span
               className={cx(
                 "font-medium",
@@ -176,7 +180,7 @@ export function AgentTip({
                       : undefined,
               )}
             >
-              {status ?? AGENT_LABEL[state]}
+              {status ?? (state && AGENT_LABEL[state])}
             </span>
           )}
           {elapsed && <span className="ml-auto tabular">{elapsed}</span>}

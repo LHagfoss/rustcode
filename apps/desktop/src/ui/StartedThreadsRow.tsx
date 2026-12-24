@@ -4,7 +4,7 @@ import { useShallow } from "zustand/react/shallow";
 import { LINK_AGENT_STATE } from "../state/delegates";
 import { failureSummary, failureText } from "../state/failureText";
 import { dismissLink, stateOf, stopDelegate } from "../state/host";
-import { isActive, type LinkState, linkStatusText, linkThreads } from "../state/orchestration";
+import { isActive, LINK_LABEL, type LinkState, linkStatusText, linkThreads } from "../state/orchestration";
 import { type AppState, peekThread, selectThread, useApp } from "../state/store";
 import type { ToolItem } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
@@ -17,30 +17,29 @@ import { LinkStateIcon } from "./Links";
 import { cx, Tooltip } from "./primitives";
 import { activityButton, RowChevron, RowMark, stepDetail } from "./TranscriptParts";
 
-type State = LinkState | "started" | "unknown";
+type State = LinkState | "starting" | "started" | "unknown";
 const labels: Record<State, string> = {
-  working: "Working",
-  queued: "Working",
-  done: "Done",
-  needs_user: "Needs you",
-  cancelled: "Stopped",
+  ...LINK_LABEL,
   interrupted: "Stopped",
-  failed: "Failed",
+  starting: "Starting",
   started: "Started",
   unknown: "Unknown",
 };
+const tipStates = { ...LINK_AGENT_STATE, starting: "working", started: "done", unknown: undefined } as const;
 const summaryOrder: State[] = [
   "needs_user",
   "failed",
   "unknown",
   "working",
+  "queued",
+  "starting",
   "interrupted",
   "started",
   "done",
 ];
 
 function isLinkState(state: State): state is LinkState {
-  return state !== "started" && state !== "unknown";
+  return state !== "starting" && state !== "started" && state !== "unknown";
 }
 
 function actionState(s: AppState, action: ThreadAction): State {
@@ -55,7 +54,7 @@ function actionState(s: AppState, action: ThreadAction): State {
     return "started";
   }
   if (action.launch === "unknown") return "unknown";
-  if (action.launch === "starting") return "working";
+  if (action.launch === "starting") return "starting";
   return action.launch === "interrupted" ? "interrupted" : "failed";
 }
 
@@ -107,25 +106,23 @@ function Status({ state }: { state: State }) {
   return (
     <span
       className={cx(
-        "flex shrink-0 items-center gap-1.5 text-caption text-fg-muted",
-        state === "failed" && "text-danger",
-        state === "needs_user" && "text-warning",
+        "flex min-w-20 shrink-0 items-center gap-1.5 whitespace-nowrap text-caption",
+        state === "failed" ? "text-danger" : state === "needs_user" ? "text-warning" : "text-fg-muted",
       )}
     >
       {state === "unknown" ? null : state === "started" ? (
         <ArrowUpRight size={13} />
       ) : state === "done" ? (
-        <Check size={14} className="text-success" />
+        <Check size={13} className="text-success" />
       ) : (
-        <LinkStateIcon state={state} size={13} />
+        <LinkStateIcon state={state === "starting" ? "working" : state} size={13} />
       )}
       {labels[state]}
     </span>
   );
 }
 
-const control =
-  "flex size-6 items-center justify-center rounded-full text-fg-muted hover:bg-fill hover:text-fg";
+const control = "rc-icon-button flex size-6";
 
 function ThreadButton({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
   const { title, link, state } = entry;
@@ -146,19 +143,20 @@ function ThreadButton({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
   const tip = (
     <AgentTip
       title={title}
-      state={state === "unknown" ? undefined : state === "started" ? "done" : LINK_AGENT_STATE[state]}
+      state={tipStates[state]}
       status={status}
-      meta={[entry.harness, entry.machine].filter(Boolean).join(" · ")}
+      harness={link?.harnessName ? undefined : entry.harness}
+      meta={[link?.harnessName, entry.machine].filter(Boolean).join(" · ")}
       task={reason ?? link?.message ?? entry.detail}
       events={link?.events}
     />
   );
   return (
-    <div className="group flex min-w-0 items-center gap-2">
+    <div className="group/thread flex min-w-0 items-center gap-2">
       <Tooltip label={tip}>
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-0.5 text-left text-callout text-fg-muted hover:text-fg"
+          className="-ml-1.5 flex min-w-0 flex-1 items-center gap-2 rounded-chip py-0.5 pl-1.5 text-left text-callout text-fg-muted hover:bg-fill-subtle hover:text-fg focus-visible:bg-fill-subtle focus-visible:text-fg"
           aria-label={`${entry.target ? "Open" : "Inspect"} ${title}, ${status ?? labels[state]}${reason ? ` · ${reason}` : ""}`}
           onClick={onOpen}
         >
@@ -172,7 +170,7 @@ function ThreadButton({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
         </button>
       </Tooltip>
       {link && (
-        <div className="hidden shrink-0 items-center group-hover:flex group-focus-within:flex pointer-coarse:flex">
+        <div className="pointer-events-none flex shrink-0 items-center opacity-0 group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
           <Tooltip label="Show beside this thread">
             <button
               type="button"
@@ -229,7 +227,7 @@ export function StartedThreadsRow({
   const selected = inspect ? entries.find((e) => e.id === inspect) : undefined;
   const counts = new Map<State, number>();
   for (const { state } of entries) {
-    const group = state === "queued" ? "working" : state === "cancelled" ? "interrupted" : state;
+    const group = state === "cancelled" ? "interrupted" : state;
     counts.set(group, (counts.get(group) ?? 0) + 1);
   }
   const show = (entry: Entry) => {
