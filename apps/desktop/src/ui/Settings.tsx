@@ -840,7 +840,7 @@ function SettingsNav() {
         ref={resultsScroll}
         onScroll={(event) => syncNavFade(event.currentTarget)}
         className={cx(
-          "scroll-stable flex min-h-0 flex-1 scroll-py-4 flex-col pb-7",
+          "scroll-stable -mx-1 -mt-1 flex min-h-0 flex-1 scroll-py-4 flex-col px-1 pt-1 pb-7",
           navFade.top && navFade.bottom
             ? "fade-y [--rc-fade-top:16px] [--rc-fade:24px]"
             : navFade.top
