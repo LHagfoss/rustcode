@@ -26,6 +26,7 @@ import { onTitleRowDoubleClick, windowControlsCardInset } from "./WindowControls
 
 import {
   lazy,
+  type ReactNode,
   Suspense,
   useCallback,
   useEffect,
@@ -913,6 +914,24 @@ function SettingsNav() {
   );
 }
 
+function SettingsTitlebar({ children }: { children: ReactNode }) {
+  const platform = appPlatform();
+  return (
+    <header
+      ref={observeSettingsHeader}
+      data-tauri-drag-region
+      onDoubleClick={platform === "windows" ? onTitleRowDoubleClick : undefined}
+      style={{
+        minHeight: TITLEBAR_HEIGHT,
+        paddingRight: windowControlsCardInset(platform) || undefined,
+      }}
+      className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 pr-2 pl-4 @max-[38rem]:gap-x-1 @max-[38rem]:pl-6"
+    >
+      {children}
+    </header>
+  );
+}
+
 function SearchPreview() {
   const { query, active } = useSettingsSearch();
   const matches = searchSettings(query);
@@ -920,8 +939,20 @@ function SearchPreview() {
   const page = PAGES.find((p) => p.id === match?.section);
   const related = SETTINGS_INDEX.filter((e) => e.section === match?.section && e !== match).slice(0, 5);
   return (
-    <div className="scroll-stable absolute inset-0 z-20 pt-16">
-      <div className="rc-settings-page max-w-[808px] px-6">
+    <div className="@container scroll-stable absolute inset-0 z-20">
+      <SettingsTitlebar>
+        <div data-tauri-drag-region className="flex min-w-0 items-center gap-2 text-body text-fg-muted">
+          <Search size={16} className="pointer-events-none" />
+          <span className="pointer-events-none @max-[36rem]:hidden">Settings</span>
+          <span aria-hidden className="pointer-events-none text-fg-faint @max-[36rem]:hidden">
+            /
+          </span>
+          <h1 className="pointer-events-none truncate font-semibold text-fg">
+            {match ? "Search results" : "No results"}
+          </h1>
+        </div>
+      </SettingsTitlebar>
+      <div className="rc-settings-page max-w-[808px] px-6 pt-6">
         {match && page ? (
           <>
             <p className="mb-3 text-callout text-fg-muted">
@@ -929,7 +960,7 @@ function SearchPreview() {
               {match.subpage && match.subpage !== match.title && ` › ${match.subpage}`}
             </p>
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-surface p-5">
-              <h1 className="min-w-0 font-semibold text-title text-fg">{match.title}</h1>
+              <h2 className="min-w-0 font-semibold text-title text-fg">{match.title}</h2>
               <Action onClick={() => chooseResult(match)}>Open setting</Action>
             </div>
             {related.length > 0 && (
@@ -1008,7 +1039,6 @@ function observeSettingsHeader(header: HTMLElement | null) {
 }
 
 function SettingsContent() {
-  const platform = appPlatform();
   const searching = useSettingsSearch((s) => Boolean(s.query.trim()));
   const section = useApp((s) => s.settings) ?? "general";
   const machine = useApp((s) => s.settingsMachine);
@@ -1091,16 +1121,7 @@ function SettingsContent() {
               data-focus-area="section"
               className="rc-settings-content @container scroll-stable min-h-0 flex-1"
             >
-              <header
-                ref={observeSettingsHeader}
-                data-tauri-drag-region
-                onDoubleClick={platform === "windows" ? onTitleRowDoubleClick : undefined}
-                style={{
-                  minHeight: TITLEBAR_HEIGHT,
-                  paddingRight: windowControlsCardInset(platform) || undefined,
-                }}
-                className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 pr-2 pl-4 @max-[38rem]:gap-x-1 @max-[38rem]:pl-6"
-              >
+              <SettingsTitlebar>
                 <div
                   data-tauri-drag-region
                   style={{ minHeight: TITLEBAR_HEIGHT - 4 }}
@@ -1138,7 +1159,7 @@ function SettingsContent() {
                 </div>
                 <div ref={setMetaSlot} className="flex min-w-0 max-w-full items-center gap-2 empty:hidden" />
                 <PageActions slotRef={setHeaderSlot} />
-              </header>
+              </SettingsTitlebar>
               <div
                 key={pageKey}
                 className={cx(
