@@ -121,7 +121,7 @@ function WorkingFor({ link }: { link: Link }) {
         Open
       </Pill>
       <Tooltip label="Stop the work that thread gave this one; your own messages are not affected">
-        <Pill size="sm" quiet onClick={() => void stopLink(link.id)}>
+        <Pill size="sm" quiet onClick={() => void stopLink(link.id, link.target)}>
           Stop
         </Pill>
       </Tooltip>

@@ -44,6 +44,7 @@ function isLinkState(state: State): state is LinkState {
 
 function actionState(s: AppState, action: ThreadAction): State {
   if (action.link) return stateOf(s, action.link);
+  if (action.outcome) return action.outcome;
   if (action.target) {
     const status = statusOf(s, action.target);
     if (status === "needs_input") return "needs_user";
@@ -127,7 +128,12 @@ const control =
 
 function ThreadButton({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
   const { title, link, state } = entry;
-  const reason = state === "failed" && link ? (failureText(link) ?? failureSummary(link.answer)) : undefined;
+  const reason =
+    state === "failed"
+      ? link
+        ? (failureText(link) ?? failureSummary(link.answer))
+        : entry.detail
+      : undefined;
   const status =
     link && isLinkState(state)
       ? state === "failed"
@@ -193,7 +199,7 @@ function ThreadButton({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
               <button
                 type="button"
                 aria-label={`Remove ${title}`}
-                onClick={() => dismissLink(link.id)}
+                onClick={() => dismissLink(link.id, link.target)}
                 className={control}
               >
                 <X size={13} />

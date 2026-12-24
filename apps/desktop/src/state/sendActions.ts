@@ -826,7 +826,7 @@ export function cancelQueuedEdit(id: string): boolean {
 export function removeQueued(id: string, queuedId: string) {
   const link = get().threads[id]?.queue.find((q) => q.id === queuedId)?.link;
   updateThread(id, (t) => ({ ...t, queue: t.queue.filter((q) => q.id !== queuedId) }));
-  if (link) queuedLinkDropped(link);
+  if (link) queuedLinkDropped(link, id);
 }
 
 /** A queued message edited where it waits; its attachments are replaced with the composer's. */

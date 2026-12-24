@@ -5,9 +5,11 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import type { EngineState } from "./engine";
 import {
+  dismissLink,
   linkSteered,
   reconcileLinks,
   requeueUnreadSteers,
+  stopDelegate,
   stopLink,
   takeSteeredLinks,
   threadTurnEnded,
@@ -170,6 +172,18 @@ describe("a delegate steered mid-turn", () => {
   });
 });
 
+test("Stop and Remove affect only the chosen child of a reused link id", async () => {
+  const sibling = link("own", { target: "other", state: "queued" });
+  useApp.setState({ links: { ...emptyBook(), links: [sibling, link("own", { state: "queued" })] } });
+  expect(await stopDelegate(PARENT, TARGET)).toBe(1);
+  expect(useApp.getState().links.links.map((l) => l.state)).toEqual(["queued", "cancelled"]);
+  useApp.setState((s) => ({
+    links: { ...s.links, links: s.links.links.map((l) => ({ ...l, state: "done" as const })) },
+  }));
+  dismissLink("own", TARGET);
+  expect(useApp.getState().links.links.map((l) => l.target)).toEqual(["other"]);
+});
+
 describe("a link whose thread stopped (issue 3541)", () => {
   const idle = () =>
     useApp.setState((s) => ({
@@ -180,11 +194,11 @@ describe("a link whose thread stopped (issue 3541)", () => {
   test("Stop settles a working link whose thread runs nothing, and the banner and spinner go", async () => {
     idle();
     expect(shown("own")).toBe("working");
-    expect(await stopLink("own")).toBe(true);
+    expect(await stopLink("own", TARGET)).toBe(true);
     expect(state("own")?.state).toBe("cancelled");
     expect(shown("own")).toBe("cancelled");
     // Already settled: a second press has nothing to stop.
-    expect(await stopLink("own")).toBe(false);
+    expect(await stopLink("own", TARGET)).toBe(false);
   });
 
   test("reconciling settles an idle thread's working links, with its last reply", () => {
@@ -287,7 +301,7 @@ describe("a link whose thread stopped (issue 3541)", () => {
         links: s.links.links.map((l) => (l.id === "steer-1" ? { ...l, startedAt: undefined } : l)),
       },
     }));
-    expect(await stopLink("steer-1")).toBe(true);
+    expect(await stopLink("steer-1", TARGET)).toBe(true);
     expect(state("steer-1")?.state).toBe("cancelled");
   });
 
@@ -318,7 +332,7 @@ describe("a link whose thread stopped (issue 3541)", () => {
     useApp.setState({
       limitWaits: { [TARGET]: { until: 1, reason: "limit", harness: "claude-code", account: null } as never },
     });
-    expect(await stopLink("own")).toBe(true);
+    expect(await stopLink("own", TARGET)).toBe(true);
     expect(state("own")?.state).toBe("cancelled");
     expect(useApp.getState().limitWaits[TARGET]).toBeUndefined();
   });

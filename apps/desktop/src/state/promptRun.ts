@@ -357,7 +357,7 @@ export async function runPrompt(
   // keeps working in the background without coming back to the list.
   if (userTypedPrompt(options, text) && !options.queued) wakeOnWrite(id);
   const startIndex = thread?.items.length ?? 0;
-  if (options.link) linkStarted(options.link);
+  if (options.link) linkStarted(options.link, id);
   if (options.queueId && !options.queueDelivery) removeQueued(id, options.queueId);
   // The turn a restart resumes this thread with answers the links the quit severed: they work again
   // from here, so the parent reads this turn's answer and its time, never the time before the quit.

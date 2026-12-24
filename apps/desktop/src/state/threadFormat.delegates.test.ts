@@ -37,7 +37,17 @@ test("independent desktop writers using the same snapshot do not share an id wit
 test("legacy collisions never merge the other child's result or delivery marks", () => {
   const shared = { ...emptyBook(), links: [link("a")] };
   const mine = { ...emptyBook(), links: [{ ...link("b"), notifiedAt: 3, answer: "other", settledAt: 4 }] };
-  expect(mergeBooks(shared, mine).links).toEqual(shared.links);
+  const merged = mergeBooks(shared, mine);
+  expect(merged.links).toHaveLength(2);
+  expect(merged.links[0]).toEqual(shared.links[0]);
+  expect(merged.links[1]).toMatchObject({ legacyId: "p/1", target: "b", notifiedAt: 3, answer: "other" });
+  expect(merged.links[1]?.id).not.toBe("p/1");
+  expect(mergeBooks(merged, mine).links).toEqual(merged.links);
+  expect(mergeBooks(shared, merged).links).toEqual(merged.links);
+  expect(mergeBooks({ ...shared, links: [...shared.links, ...mine.links] }, emptyBook()).links).toEqual(
+    merged.links,
+  );
+  expect(startedLinks([start("a"), start("b")], merged.links).get("b")).toBe(merged.links[1]);
 });
 
 test("a returned child and link take precedence over a repeated prompt or a follow-up", () => {
@@ -72,12 +82,21 @@ test("a delivered result identifies its own start even when a sibling shared its
     ),
   ];
   const actions = threadActions(items, [a]);
-  expect([...actions.values()].map((x) => [x.target, x.status, x.link])).toEqual([
-    ["a", "Done", undefined],
-    ["b", "Done", undefined],
+  expect([...actions.values()].map((x) => [x.target, x.outcome, x.link])).toEqual([
+    ["a", "done", undefined],
+    ["b", "done", undefined],
   ]);
   expect(a.state).toBe("failed");
   expect(threadActions(items, [{ ...a, settledAt: 4 }]).get("a")?.link?.state).toBe("failed");
+});
+
+test("delivered failures and interruptions survive the removal of the local link", () => {
+  for (const state of ["failed", "cancelled", "interrupted"]) {
+    const items = [start("a"), wake(`- link_id p/1 · ${state} · “A” · session a\n  answer: Offline`)];
+    const action = threadActions(items, []).get("a");
+    expect(action?.outcome).toBe(state);
+    if (state === "failed") expect(action?.detail).toBe("Offline");
+  }
 });
 
 test("a sibling, another link, quoted answer or ordinary text cannot erase a failure", () => {

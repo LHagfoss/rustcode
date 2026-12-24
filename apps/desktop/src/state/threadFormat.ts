@@ -505,7 +505,9 @@ export function startedLinks(items: readonly TranscriptItem[], links: readonly L
     const target = sessionIdOf(item.output);
     if (target === undefined || item.status === "failed") continue;
     const id = linkIdOf(item.output);
-    const link = links.find((l) => l.target === target && (id ? l.id === id : l.started) && !claimed.has(l));
+    const link = links.find(
+      (l) => l.target === target && (id ? l.id === id || l.legacyId === id : l.started) && !claimed.has(l),
+    );
     if (!link) continue;
     out.set(item.id, link);
     claimed.add(link);
@@ -543,7 +545,7 @@ export function startedLinks(items: readonly TranscriptItem[], links: readonly L
       [input.session_id, input.thread_id].find((v): v is string => typeof v === "string");
     const message = typeof input.message === "string" ? input.message : "";
     const link = id
-      ? links.find((l) => l.id === id && l.target === target && !claimed.has(l))
+      ? links.find((l) => (l.id === id || l.legacyId === id) && l.target === target && !claimed.has(l))
       : [...links]
           .reverse()
           .find((l) => !l.started && l.target === target && l.message === message && !claimed.has(l));
@@ -558,6 +560,7 @@ export type ThreadAction = {
   id: string;
   target?: string;
   check?: ToolItem;
+  outcome?: "done" | "failed" | "interrupted" | "cancelled";
   launch?: "starting" | "failed" | "interrupted" | "started" | "unknown";
   machine?: string;
   link?: Link;
@@ -584,19 +587,23 @@ function launchResult(item: ToolItem, live: boolean): Pick<ThreadAction, "launch
 }
 
 function completedDelegates(items: readonly TranscriptItem[]) {
-  const done = new Map<string, { index: number; at?: number }>();
+  const results = new Map<
+    string,
+    { index: number; at?: number; outcome: NonNullable<ThreadAction["outcome"]>; reason?: string }
+  >();
   for (const [index, item] of items.entries()) {
     if (item.kind !== "user" || !item.wake) continue;
     const wake = recordedWake(item);
     if (!wake) continue;
-    for (const { linkId, state, target } of [...wake.finished, ...wake.asking]) {
+    for (const { linkId, state, target, reason } of [...wake.finished, ...wake.asking]) {
       if (!linkId || !target) continue;
       const key = JSON.stringify([linkId, target]);
-      if (state === "done") done.set(key, { index, at: item.at });
-      else done.delete(key);
+      if (state === "done" || state === "failed" || state === "interrupted" || state === "cancelled") {
+        results.set(key, { index, at: item.at, outcome: state, reason });
+      } else results.delete(key);
     }
   }
-  return done;
+  return results;
 }
 
 export function threadActions(items: readonly TranscriptItem[], links: readonly Link[], running = false) {
@@ -620,7 +627,8 @@ export function threadActions(items: readonly TranscriptItem[], links: readonly 
         wake &&
         wake.index > index &&
         (!link ||
-          ((link.state === "failed" || link.state === "interrupted") &&
+          (wake.outcome === "done" &&
+            (link.state === "failed" || link.state === "interrupted") &&
             (link.settledAt === undefined || wake.at === undefined || link.settledAt <= wake.at)))
       ) {
         actions.set(item.id, {
@@ -629,7 +637,8 @@ export function threadActions(items: readonly TranscriptItem[], links: readonly 
           machine,
           title: field("title") || link?.targetTitle,
           harness: field("harness") || link?.harness,
-          status: "Done",
+          outcome: wake.outcome,
+          detail: wake.reason,
         });
         continue;
       }

@@ -23,7 +23,7 @@ describe("waking a parent with its children's results", () => {
 
   test("a finished link records its harness and how long its turn worked", async () => {
     const { link, target, linkOf } = await stagedWait();
-    linkStarted(link.id);
+    linkStarted(link.id, target);
     expect(linkOf()?.startedAt).toBeDefined();
     // The turn began 3m 49s before it answered.
     const started = Date.now() - 229_000;
