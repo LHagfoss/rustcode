@@ -48,7 +48,7 @@ function Outcome({ entry, single }: { entry: WakeDelegate; single: boolean }) {
         {harness && !title.split(" · ").includes(harness) && <span className="sr-only"> {harness}</span>}
       </span>
       <span className="contents flex-wrap items-center gap-2 @max-sm:col-span-3 @max-sm:col-start-2 @max-sm:flex">
-        {worked && <span className="text-right text-caption tabular">{worked}</span>}
+        {worked && <span className="text-right text-caption tabular whitespace-nowrap">{worked}</span>}
         <span
           className={cx(
             "col-start-4 flex min-w-20 items-center gap-1.5 whitespace-nowrap text-caption",

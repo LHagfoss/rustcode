@@ -155,6 +155,7 @@ export function SmartUIView({
   streaming,
   threadId,
   dialogActions,
+  onTitleShown,
   onUnhandledEscape,
 }: {
   source: string;
@@ -164,6 +165,7 @@ export function SmartUIView({
   threadId?: string;
   /** Drawn in the wide dialog: its own height and stop state, and no Enlarge button. */
   dialogActions?: HTMLDivElement | null;
+  onTitleShown?: (shown: boolean) => void;
   /** Called when the user presses Escape inside the frame and the page does not consume it. */
   onUnhandledEscape?: () => void;
 }) {
@@ -471,7 +473,10 @@ export function SmartUIView({
           break;
         }
         case "size": {
-          if (!page.stream) setHeading(data.heading === true);
+          if (!page.stream) {
+            setHeading(data.heading === true);
+            onTitleShown?.(data.titled === true);
+          }
           const elements = Number(data.elements);
           const measured = clampHeight(Number(data.height) || MIN_HEIGHT);
           if (page.stream) {
@@ -605,7 +610,7 @@ export function SmartUIView({
       if (liveFeed.current === feed) liveFeed.current = null;
       unTheme();
     };
-  }, [page, threadId, heightKey, haltWith, sizeGate, onUnhandledEscape]);
+  }, [page, threadId, heightKey, haltWith, sizeGate, onTitleShown, onUnhandledEscape]);
 
   useEffect(() => {
     liveFeed.current?.setActive(liveActive, Date.now());
@@ -778,6 +783,7 @@ function EnlargedView({
   onClose: () => void;
 }) {
   const [zoom, setZoom] = useState(1);
+  const [titleShown, setTitleShown] = useState(false);
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
@@ -789,8 +795,12 @@ function EnlargedView({
             className="elevated pointer-events-auto flex max-h-full w-[min(1176px,100%)] flex-col overflow-hidden"
           >
             <div className="flex items-center gap-2 px-5 pt-4 pb-2">
-              <Dialog.Title className="min-w-0 flex-1 truncate font-semibold text-body">{title}</Dialog.Title>
-              <div className="flex shrink-0 items-center gap-1">
+              <Dialog.Title
+                className={titleShown ? "sr-only" : "min-w-0 flex-1 truncate font-semibold text-body"}
+              >
+                {title}
+              </Dialog.Title>
+              <div className="ml-auto flex shrink-0 items-center gap-1">
                 <button
                   type="button"
                   aria-label="Zoom out"
@@ -833,6 +843,7 @@ function EnlargedView({
                   streaming={false}
                   threadId={threadId}
                   dialogActions={actions}
+                  onTitleShown={setTitleShown}
                   onUnhandledEscape={onClose}
                 />
               </div>

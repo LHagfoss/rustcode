@@ -38,13 +38,17 @@ a { color: var(--rc-accent); }
 button, input, textarea { box-sizing: border-box; max-width: 100%; }
 button, textarea, input:not([type=checkbox],[type=radio],[type=range],[type=hidden],[type=color],[type=image]) { min-height: 30px; }
 select option { background: var(--rc-surface); color: var(--rc-text); }
-input, select:where(:not(${DROPDOWN})), textarea { font: inherit; color: inherit; background: var(--rc-surface);
-  border: 1px solid var(--rc-separator); border-radius: var(--rc-radius-sm); padding: 4px 8px; outline: none; }
+button, input, select, textarea {
+  background-color: color-mix(in srgb, currentColor 3%, var(--rc-surface));
+  border: 1px solid color-mix(in srgb, currentColor 19%, var(--rc-surface));
+}
+input, select:where(:not(${DROPDOWN})), textarea { font: inherit; color: inherit;
+  border-radius: var(--rc-radius-sm); padding: 4px 8px; outline: none; }
 input[type=checkbox], input[type=radio], input[type=range], select:where(:not(${DROPDOWN})) { cursor: pointer; }
 input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--rc-accent); }
-button { font: inherit; font-weight: 500; color: var(--rc-text); background: var(--rc-surface);
-  border: 1px solid var(--rc-separator); border-radius: var(--rc-radius-pill); padding: 3px 12px; cursor: pointer; }
-button:hover { background: color-mix(in srgb, var(--rc-text) 9%, transparent); }
+button { font: inherit; font-weight: 500; color: var(--rc-text);
+  border-radius: var(--rc-radius-pill); padding: 3px 12px; cursor: pointer; }
+button:where(:enabled):hover { background-color: color-mix(in srgb, currentColor 9%, var(--rc-surface)); }
 button { transition: transform 90ms ease-out, background-color 90ms ease-out; }
 button:active:not(:disabled) { transform: scale(0.97); opacity: 0.85; }
 button.primary, button[data-primary] { background: var(--rc-accent); color: var(--rc-accent-text); border-color: transparent; }
@@ -77,8 +81,7 @@ details > summary:not([data-rc-own-marker]):hover::before { border-color: var(--
 @media (prefers-reduced-motion: reduce) { details > summary:not([data-rc-own-marker])::before { transition: none; } }
 ${DROPDOWN} {
   box-sizing: border-box; max-width: 100%; min-height: 30px; padding: 4px 10px;
-  font: inherit; color: inherit; background-color: color-mix(in srgb, currentColor 3%, var(--rc-surface));
-  border: 1px solid color-mix(in srgb, currentColor 19%, var(--rc-surface)); border-radius: var(--rc-radius-sm);
+  font: inherit; color: inherit; border-radius: var(--rc-radius-sm);
 }
 @media (forced-colors: none) {
   ${DROPDOWN}:dir(ltr)[data-rc-chevron] {
@@ -697,7 +700,7 @@ export function runtimeScript(token: string, theme: PageTheme): string {
     const next = height + ":" + elements + ":" + heading;
     if (next !== last) {
       last = next;
-      post({ type: "size", height, elements, heading, interacted: performance.now() - gestureAt < 1000 });
+      post({ type: "size", height, elements, heading: !!heading, titled: heading === "title", interacted: performance.now() - gestureAt < 1000 });
     }
   };
   if (window.parent !== window) {

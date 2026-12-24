@@ -107,7 +107,7 @@ test("plain report controls follow the theme and actions share only an unobstruc
     return "";
   });
   const html = buildPage(
-    `<!doctype html><html><body><h2>Reviews</h2>
+    `<!doctype html><html><head><title>Reviews</title></head><body><h2>Reviews</h2>
       <button>Review</button><button class="primary">Apply</button><button disabled>Retry</button>
       <a href="#">Learn more</a><input placeholder="Filter"><select><option>All</option></select>
       <button style="border-radius:1px">Custom</button></body></html>`,
@@ -118,11 +118,13 @@ test("plain report controls follow the theme and actions share only an unobstruc
     window.addEventListener("message", (e) => {
       if (e.source === window.frames[0] && e.data?.type === "size") {
         document.documentElement.dataset.heading = String(e.data.heading);
+        document.documentElement.dataset.titled = String(e.data.titled);
       }
     });
   });
   const view = await openReport(page, html);
   await expect(page.locator("html")).toHaveAttribute("data-heading", "true");
+  await expect(page.locator("html")).toHaveAttribute("data-titled", "true");
   await expect(view.getByRole("button", { name: "Review", exact: true })).toHaveCSS("min-height", "30px");
   await expect(view.getByRole("button", { name: "Apply" })).toHaveCSS(
     "background-color",
@@ -135,6 +137,10 @@ test("plain report controls follow the theme and actions share only an unobstruc
   const picker = view.getByRole("combobox");
   await expect(picker).toHaveCSS("background-image", /svg/);
   await expect(picker).toHaveCSS("appearance", "none");
+  const border = await picker.evaluate((el) => getComputedStyle(el).borderColor);
+  await expect(view.getByRole("textbox")).toHaveCSS("border-color", border);
+  await expect(view.getByRole("button", { name: "Review", exact: true })).toHaveCSS("border-color", border);
+  await expect(view.getByRole("button", { name: "Retry" })).toHaveCSS("opacity", "0.45");
   await picker.evaluate((el) => {
     const select = el.ownerDocument.createElement("select");
     select.setAttribute("aria-label", "Later");
@@ -147,6 +153,7 @@ test("plain report controls follow the theme and actions share only an unobstruc
     h.textContent = "Review all changes to the deployment plan and summarize each release";
   });
   await expect(page.locator("html")).toHaveAttribute("data-heading", "false");
+  await expect(page.locator("html")).toHaveAttribute("data-titled", "false");
 });
 
 test("Tab from More view actions shows a ring on the first report control", async ({ page }) => {

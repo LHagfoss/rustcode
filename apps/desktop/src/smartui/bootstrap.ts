@@ -128,6 +128,6 @@ export const REPORT_HEADING = `
         if (node && node !== first && !node.contains(first)) return false;
       }
     }
-    return true;
+    return first.textContent.trim() === document.title ? "title" : "heading";
   };
 `;
