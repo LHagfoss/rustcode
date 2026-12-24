@@ -993,6 +993,20 @@ export function SettingsPage({ sidebarWidth }: { sidebarWidth: number }) {
   );
 }
 
+function observeSettingsHeader(header: HTMLElement | null) {
+  const scroller = header?.parentElement;
+  if (!header || !scroller) return;
+  const sync = () => {
+    const height = header.offsetHeight;
+    scroller.style.scrollPaddingTop = `${height + 24}px`;
+    header.style.setProperty("--rc-header-bg", height > TITLEBAR_HEIGHT ? "var(--rc-bg)" : "");
+  };
+  sync();
+  const observer = new ResizeObserver(sync);
+  observer.observe(header);
+  return () => observer.disconnect();
+}
+
 function SettingsContent() {
   const platform = appPlatform();
   const searching = useSettingsSearch((s) => Boolean(s.query.trim()));
@@ -1078,10 +1092,12 @@ function SettingsContent() {
               className="rc-settings-content @container scroll-stable min-h-0 flex-1"
             >
               <header
+                ref={observeSettingsHeader}
                 data-tauri-drag-region
                 onDoubleClick={platform === "windows" ? onTitleRowDoubleClick : undefined}
                 style={{
                   minHeight: TITLEBAR_HEIGHT,
+                  paddingLeft: "calc(1.5rem + max(0px, (100% - 960px) / 2))",
                   paddingRight: windowControlsCardInset(platform) || undefined,
                 }}
                 className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-0.5 @max-[38rem]:gap-x-1"
@@ -1096,7 +1112,7 @@ function SettingsContent() {
                   ) : (
                     <span
                       data-tauri-drag-region
-                      className="flex h-7 shrink-0 items-center gap-2 px-2 @max-[38rem]:pr-0"
+                      className="flex h-7 shrink-0 items-center gap-2 pr-2 @max-[38rem]:pr-0"
                     >
                       <current.icon size={16} className="pointer-events-none" />
                       <span className="pointer-events-none @max-[36rem]:hidden">Settings</span>
@@ -1193,7 +1209,7 @@ type ParentLink = { label: string; onClick: () => void };
 
 function ParentCrumb({ back }: { back: ParentLink }) {
   return (
-    <div className="flex shrink-0">
+    <div className="-ml-2 flex shrink-0">
       <Pill onClick={back.onClick} className="min-w-0 max-w-full pl-2">
         <ChevronLeft size={16} className="shrink-0" />
         <span className="min-w-0 max-w-40 truncate">{back.label}</span>

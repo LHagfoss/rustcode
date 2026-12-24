@@ -171,7 +171,7 @@ export function SettingsSubpages({
         {pages.length > 2 && pages.every((page) => page.icon) && (
           <SettingsJumps>
             {pages.map(({ title, icon: Icon }) => (
-              <button type="button" className="scroll-mt-16" key={title} onClick={() => jump(title, true)}>
+              <button type="button" key={title} onClick={() => jump(title, true)}>
                 {Icon && <Icon size={14} />}
                 {title}
               </button>
@@ -181,7 +181,7 @@ export function SettingsSubpages({
         {children}
         {pages.map((page) =>
           page.preview ? (
-            <details key={page.title} data-settings-subpage={page.title} className="scroll-mt-16">
+            <details key={page.title} data-settings-subpage={page.title}>
               <SettingsSummary className="gap-3 px-4 py-3 hover:bg-fill-subtle">
                 <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1">
                   <span className="block font-medium text-body text-fg">{page.title}</span>
@@ -196,7 +196,6 @@ export function SettingsSubpages({
               data-settings-subpage={page.title}
               tabIndex={-1}
               aria-label={page.title}
-              className="scroll-mt-16"
             >
               {!page.headed && <SectionTitle title={page.title} />}
               {page.content}
