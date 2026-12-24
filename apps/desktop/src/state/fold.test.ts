@@ -760,28 +760,50 @@ describe("status groups", () => {
   const warning = (id: string): TranscriptItem => ({ kind: "notice", id, text: id, tone: "warning" });
   const rowsOf = (...items: TranscriptItem[]) => items.map((item) => ({ key: item.id, item }));
 
-  test("successful delegate wakes share a disclosure, leaving failures and requests visible", () => {
+  test("consecutive delegate outcomes open on failure and stop at a request", () => {
     const wake = (id: string, state = "done"): TranscriptItem => ({
       kind: "user",
       id,
       wake: true,
-      text: `Delegate finished: ${id}\n- link_id parent/1 · ${state} · “${id}” · session ${id}`,
+      text: `Delegate finished: ${id}\n- link_id parent/${id} · ${state} · “${id}” · session ${id}`,
     });
-    const batch = rowsOf(
-      info("n"),
-      wake("a"),
-      wake("b"),
-      wake("c", "failed"),
-      wake("d", "needs_user"),
-      wake("e"),
-    );
+    const successes = rowsOf(wake("a"), wake("b"));
+    expect(groupStatuses(successes, new Set())[0]).toMatchObject({
+      key: "statuses-a",
+      statusGroup: { open: false, count: 2 },
+    });
+    const outcomes = [wake("a"), wake("b"), wake("c", "failed"), wake("d")];
+    const batch = rowsOf(info("n"), ...outcomes, wake("e", "needs_user"), wake("f"));
     const rows = groupStatuses(batch, new Set(["statuses-a"]));
-    expect(rows.map((r) => r.key)).toEqual(["n", "statuses-a", "c", "d", "e"]);
+    expect(rows.map((r) => r.key)).toEqual(["n", "failed-statuses-a", "e", "f"]);
     expect(rows[1]).toMatchObject({
-      item: wake("b"),
-      statusGroup: { open: true, count: 2, items: [wake("a"), wake("b")] },
+      item: wake("d"),
+      statusGroup: { open: true, count: 4, items: outcomes },
+    });
+    expect(groupStatuses(batch, new Set([rows[1]!.key]))[1]).toMatchObject({
+      statusGroup: { open: false, items: outcomes },
     });
     expect(groupStatuses(batch, new Set(), false)).toEqual(batch);
+  });
+
+  test("replayed batches can join an adjacent result without absorbing an action", () => {
+    const wake = (id: string, text: string): TranscriptItem => ({
+      kind: "user",
+      id,
+      wake: true,
+      text: `${text}\n\n<!-- rustcode:wake -->`,
+    });
+    const mixed = wake(
+      "a",
+      "2 delegates finished · 1 failed\n- link_id a · failed · “A”\n  answer: Offline\n- link_id b · done · “B”",
+    );
+    const done = wake("c", "Delegate finished: C");
+    const asks = wake("d", "1 child finished · 1 needs you\n- link_id d · done · “D”");
+    const stalled = wake("e", "Delegate finished: E · Delegate stalled: F");
+    const rows = groupStatuses(rowsOf(mixed, done, asks, stalled), new Set());
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({ statusGroup: { open: true, items: [mixed, done] } });
+    expect(rows.slice(1)).toEqual(rowsOf(asks, stalled));
   });
 
   test("adjacent status dividers become one bar, opening to the lines they hold", () => {

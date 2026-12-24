@@ -56,7 +56,7 @@ describe("a wake row's divider", () => {
     ].join("\n");
     expect(wakeNotice(done)?.failed).toBe(false);
     const notice = wakeNotice([done, failed, "Delegate asks: C"]);
-    expect(notice?.label).toBe("2 delegates finished · 1 failed · 1 delegate asks");
+    expect(notice?.label).toBe("2 delegates · 1 failed · 1 delegate asks");
     expect(notice?.worked).toBe("4m");
     expect(notice?.finished[1]).toMatchObject({
       title: "B",
@@ -149,7 +149,7 @@ describe("a wake row's divider", () => {
         line("c").replace(" · done ·", " · failed ·"),
       ].join("\n"),
     )!;
-    expect(mixed.label).toBe("2 delegates finished · 1 failed");
+    expect(mixed.label).toBe("2 delegates · 1 failed");
     expect(mixed.failed).toBe(true);
     const all = wakeNotice(["2 delegates failed", "", "Finished:", line("b"), line("c")].join("\n"))!;
     expect(all.label).toBe("2 delegates failed");

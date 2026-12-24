@@ -42,14 +42,18 @@ function Outcome({ entry, summary = false }: { entry: WakeDelegate; summary?: bo
       <RowMark>
         {harness ? <HarnessIcon id={harnessId(harness)} name={harness} size={16} /> : <Layers size={16} />}
       </RowMark>
-      <span className={summary ? "truncate" : "[overflow-wrap:anywhere]"}>
+      <span className="@max-sm:col-span-2 [overflow-wrap:anywhere]">
         {title}
         {harness && !title.split(" · ").includes(harness) && <span className="sr-only"> {harness}</span>}
       </span>
-      <span className="text-right text-caption tabular">{worked}</span>
+      {worked && (
+        <span className="text-right text-caption tabular @max-sm:col-start-2 @max-sm:row-start-2 @max-sm:text-left">
+          {worked}
+        </span>
+      )}
       <span
         className={cx(
-          "flex min-w-20 items-center gap-1.5 whitespace-nowrap text-caption",
+          "col-start-4 flex min-w-20 items-center gap-1.5 whitespace-nowrap text-caption",
           state === "failed" && "text-danger",
           (state === "needs_user" || state === "stalled") && "text-warning",
         )}
@@ -114,13 +118,19 @@ export function WakeOutcomes({
   onToggle: () => void;
 }) {
   const entries = [...notice.finished, ...notice.asking];
-  const single = entries.length === 1 && !notice.stalled && entries[0]?.title ? entries[0] : undefined;
+  const single =
+    entries.length === 1 &&
+    !notice.stalled &&
+    (!notice.needsUser || notice.asking.length) &&
+    entries[0]?.title
+      ? entries[0]
+      : undefined;
   const summary = (
     <>
       <RowMark>
         {notice.failed ? (
           <CircleX size={16} className="text-danger" />
-        ) : notice.asking.length ? (
+        ) : notice.needsUser ? (
           <MessageCircleQuestion size={16} className="text-warning" />
         ) : notice.stalled ? (
           <CircleAlert size={16} className="text-warning" />
@@ -134,16 +144,7 @@ export function WakeOutcomes({
         {summaryLabel(notice)}
         {!open && notice.titles && <span className="sr-only"> {notice.titles}</span>}
         {!open && notice.harness && <span className="sr-only"> {notice.harness}</span>}
-        {!open &&
-          entries.map(
-            (entry, i) =>
-              entry.reason && (
-                <span key={i} className="block text-caption text-fg-muted">
-                  {entries.length > 1 && entry.title && `${entry.title}: `}
-                  {entry.reason}
-                </span>
-              ),
-          )}
+        {!open && notice.reason && <span className="block text-caption text-fg-muted">{notice.reason}</span>}
       </span>
       {!open && notice.worked && <span className="shrink-0 text-caption tabular">{notice.worked}</span>}
     </>
@@ -151,7 +152,7 @@ export function WakeOutcomes({
   if (!entries.length)
     return <div className="flex items-center gap-2 text-callout text-fg-muted">{summary}</div>;
   return (
-    <div className="w-full min-w-0 max-w-md">
+    <div className="@container w-full min-w-0 max-w-md">
       <button
         type="button"
         className={cx(activityButton, "text-fg-muted hover:text-fg")}

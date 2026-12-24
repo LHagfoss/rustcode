@@ -23,7 +23,7 @@ export interface WakeDelegate {
 
 /** What a wake row says. */
 export interface WakeNotice {
-  /** "Delegate finished", "2 delegates finished · 1 failed", "Delegate asks", … */
+  /** "Delegate finished", "2 delegates · 1 failed", "Delegate asks", … */
   label: string;
   /** The delegate's title, or the titles of several, joined. */
   titles?: string;
@@ -35,6 +35,7 @@ export interface WakeNotice {
   reason?: string;
   /** A failed delegate is named as failed, never only tinted. */
   failed: boolean;
+  needsUser: boolean;
   stalled?: string;
   /** The delegates that finished, in the message's order. */
   finished: WakeDelegate[];
@@ -223,8 +224,8 @@ export function wakeNotice(text: string | readonly string[]): WakeNotice | null 
   let label: string;
   if (count === 1) label = failed ? "Delegate failed" : "Delegate finished";
   else if (count > 1) {
-    label = `${count} delegates ${failures === count ? "failed" : "finished"}`;
-    if (failures && failures < count) label += `${SEP}${failures} failed`;
+    const outcome = failures === count ? " failed" : failures ? `${SEP}${failures} failed` : " finished";
+    label = `${count} delegates${outcome}`;
   } else {
     label = asks === 0 ? "" : asks === 1 ? "Delegate asks" : `${asks} delegates need you`;
   }
@@ -242,7 +243,18 @@ export function wakeNotice(text: string | readonly string[]): WakeNotice | null 
 
   const reason = count === 1 ? finished[0]?.reason : undefined;
 
-  return { label, titles, harness, worked, ...(reason ? { reason } : {}), failed, finished, asking, stalled };
+  return {
+    label,
+    titles,
+    harness,
+    worked,
+    ...(reason ? { reason } : {}),
+    failed,
+    needsUser: asks > 0,
+    finished,
+    asking,
+    stalled,
+  };
 }
 
 /** The id `HarnessIcon` needs from a harness name the message wrote: `Pi` → `pi`, `Claude Code` → `claude-code`. */

@@ -22,7 +22,7 @@ function automaticStart(item: TranscriptItem | undefined): boolean {
     const wake = item.wake && recordedWake(item);
     if (
       wake &&
-      (wake.failed || wake.stalled || wake.asking.length || wake.finished.some((d) => d.state !== "done"))
+      (wake.failed || wake.stalled || wake.needsUser || wake.finished.some((d) => d.state !== "done"))
     )
       return false;
     return !!item.wake || !!item.continued;

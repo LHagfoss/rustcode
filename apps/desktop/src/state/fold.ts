@@ -735,11 +735,10 @@ function statusDivider(row: { item?: TranscriptItem; inFold?: string }, groupWak
   if (groupWakes && item.kind === "user" && item.wake) {
     const notice = recordedWake(item);
     return notice &&
-      !notice.failed &&
       !notice.stalled &&
-      !notice.asking.length &&
-      notice.finished.length === 1 &&
-      notice.finished[0]?.state === "done"
+      !notice.needsUser &&
+      notice.finished.length &&
+      notice.finished.every((d) => d.state === "done" || d.state === "failed")
       ? "delegate"
       : false;
   }
@@ -774,8 +773,10 @@ export function groupStatuses<T extends { key: string; item?: TranscriptItem; in
       i = j;
       continue;
     }
-    const key = `statuses-${first.key}`;
-    const expanded = open.has(key);
+    const failed =
+      kind === "delegate" && run.some(({ item }) => item?.kind === "user" && recordedWake(item)?.failed);
+    const key = `${failed ? "failed-" : ""}statuses-${first.key}`;
+    const expanded = failed ? !open.has(key) : open.has(key);
     out.push({
       key,
       ...(kind === "delegate" && { item: run.at(-1)!.item }),
