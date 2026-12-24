@@ -200,7 +200,7 @@ test("a later failure keeps the launch count, but a failed start does not", () =
   const failed = { ...link, id: "parent/2", target: "second", state: "failed" as const };
   expect(summary({ id: "two", link: failed })).toBe("Started 2 delegates · 1 failed");
   expect(summary({ id: "two", target: "second", outcome: "failed" })).toBe("Started 2 delegates · 1 failed");
-  expect(summary({ id: "two", launch: "failed" })).toBe("2 threads · 1 failed · 1 done");
+  expect(summary({ id: "two", launch: "failed" })).toBe("2 delegates · 1 failed · 1 done");
   expect(summary({ id: "two", target: "second", outcome: "cancelled" })).toBe(
     "Started 2 delegates · 1 stopped",
   );
@@ -210,7 +210,11 @@ test("recorded outcomes count as delegates while standalone and mixed groups sta
   const recorded = { id: "one", target: "child", outcome: "done" as const };
   const standalone = { id: "two", target: "other", launch: "started" as const };
   expect(render([recorded, { id: "linked", link: { ...link, target: "other" } }])).toContain("2 delegates");
+  const failed = { id: "failed", launch: "failed" as const };
+  expect(render([recorded, failed])).toContain("2 delegates");
+  expect(render([failed, { ...failed, id: "other" }])).toContain("2 threads");
   expect(render([recorded, standalone])).toContain("2 threads");
+  expect(render([recorded, standalone, failed])).toContain("3 threads");
   expect(render([standalone, { ...standalone, id: "three", target: "third" }])).toContain("2 threads");
 });
 

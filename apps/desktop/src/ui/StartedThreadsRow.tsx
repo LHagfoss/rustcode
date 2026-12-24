@@ -161,7 +161,7 @@ function ThreadButton({ entry, onInspect }: { entry: Entry; onInspect: (id: stri
       </RowMark>
       <span className="min-w-0">
         <span className="line-clamp-2 [overflow-wrap:anywhere]">{title}</span>
-        {reason && <span className="block truncate text-caption">{reason}</span>}
+        {reason && <span className="line-clamp-2 text-caption [overflow-wrap:anywhere]">{reason}</span>}
       </span>
     </>
   );
@@ -244,7 +244,11 @@ export function StartedThreadsRow({
     const group = state === "cancelled" ? "interrupted" : state;
     counts.set(group, (counts.get(group) ?? 0) + 1);
   }
-  const noun = entries.every((entry) => entry.link || entry.outcome) ? "delegates" : "threads";
+  const isDelegate = (entry: Entry) => entry.link || entry.outcome;
+  const noun =
+    entries.some(isDelegate) && entries.every((entry) => isDelegate(entry) || !entry.target)
+      ? "delegates"
+      : "threads";
   const settled = counts.has("done") && entries.every(({ state }) => isLinkState(state) && !isActive(state));
   const started =
     settled && entries.every((entry) => entry.link?.started || entry.outcome || entry.launch === "started");
@@ -265,7 +269,9 @@ export function StartedThreadsRow({
             </RowMark>
             <span className="min-w-0">
               {started && "Started "}
-              {entries.length} {noun}
+              <span className="whitespace-nowrap">
+                {entries.length} {noun}
+              </span>
               {summaryOrder.map((state) => {
                 if (state === "done" && started) return null;
                 const label = labels[state];
@@ -278,13 +284,11 @@ export function StartedThreadsRow({
                       state === "needs_user" && "text-warning",
                     )}
                   >
-                    {counts.size > 1 && (
-                      <>
-                        <span className="text-fg-faint"> · </span>
-                        {count}
-                      </>
-                    )}{" "}
-                    {state === "needs_user" && count > 1 ? "need you" : label.toLowerCase()}
+                    {counts.size > 1 && <span className="text-fg-faint"> · </span>}
+                    <span className="whitespace-nowrap">
+                      {counts.size > 1 ? count : null}{" "}
+                      {state === "needs_user" && count > 1 ? "need you" : label.toLowerCase()}
+                    </span>
                   </span>
                 ) : null;
               })}
