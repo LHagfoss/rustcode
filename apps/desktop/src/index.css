@@ -1572,10 +1572,6 @@
   overflow: hidden;
   transition: background-color 140ms ease-out;
 }
-[data-theme-name="nightly-black"] :is(.rc-composer, .rc-floating-info) {
-  background: linear-gradient(var(--rc-composer-bg) 0 0), var(--rc-bg);
-  box-shadow: var(--rc-shadow-2);
-}
 .rc-toast {
   background: var(--rc-surface-2);
   border: 1px solid var(--rc-border);
