@@ -240,7 +240,26 @@ test("opens Settings pages by name and moves between them from the keyboard", as
     await search.press("Enter");
     await expect(page.getByRole("main", { name }).getByRole("heading", { name, level: 1 })).toBeFocused();
   }
+  await page.keyboard.press("F6");
+  await expect(search).toBeFocused();
+  await search.press("ArrowDown");
+  await expect(nav.getByRole("button", { name: "Keyboard", exact: true })).toBeFocused();
   await search.fill("Tab moves focus");
   await search.press("Enter");
   await expect(page.getByRole("switch", { name: "Tab moves focus between controls" })).toBeFocused();
+});
+
+test("returns to the Settings opener after a long visit and after reopening", async ({ page }) => {
+  const opener = page.getByRole("button", { name: "Settings", exact: true });
+  const nav = page.getByRole("navigation", { name: "Settings sections" });
+  await opener.click();
+  await expect(nav).toBeFocused();
+  await page.keyboard.press("Home");
+  for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(nav).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
 });

@@ -780,6 +780,7 @@ function SettingsNav() {
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
       e.preventDefault();
+      document.documentElement.setAttribute(KEYBOARD_NAV, "");
       field.current?.focus();
     };
     window.addEventListener("keydown", onKey);
@@ -791,6 +792,11 @@ function SettingsNav() {
   const onFieldKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
+      if (!query.trim()) {
+        document.documentElement.setAttribute(KEYBOARD_NAV, "");
+        nav.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+        return;
+      }
       if (!results.length) return;
       const step = e.key === "ArrowDown" ? 1 : -1;
       useSettingsSearch.setState({ active: (active + step + results.length) % results.length });
@@ -1167,7 +1173,7 @@ function SettingsContent() {
                       tabIndex={-1}
                       data-setting={pageAriaLabel}
                       data-tauri-drag-region
-                      className="min-w-0 truncate rounded-sm px-2 font-semibold text-fg @max-[38rem]:px-0"
+                      className="min-w-0 truncate rounded-sm px-2 font-semibold text-fg outline-offset-0 @max-[38rem]:px-1"
                     >
                       {displayTitle}
                     </h1>
