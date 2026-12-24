@@ -920,8 +920,8 @@ function SearchPreview() {
   const page = PAGES.find((p) => p.id === match?.section);
   const related = SETTINGS_INDEX.filter((e) => e.section === match?.section && e !== match).slice(0, 5);
   return (
-    <div className="absolute inset-0 z-20 overflow-auto px-5 pt-16">
-      <div className="mx-auto max-w-[808px]">
+    <div className="scroll-stable absolute inset-0 z-20 pt-16">
+      <div className="rc-settings-page max-w-[808px] px-6">
         {match && page ? (
           <>
             <p className="mb-3 text-callout text-fg-muted">
@@ -1127,7 +1127,7 @@ function SettingsContent() {
               <div
                 key={pageKey}
                 className={cx(
-                  "@container mx-auto w-full px-6 pt-6 pb-24",
+                  "rc-settings-page @container w-full px-6 pt-6 pb-24",
                   section === "usage" ? "max-w-[960px]" : "max-w-[808px]",
                 )}
               >

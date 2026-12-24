@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { handleSettingsBack, isSettingsBackKey } from "./SettingsSubpages";
+import { handleSettingsBack, isSettingsBackKey, jumpFade } from "./SettingsSubpages";
 
 const key = (key: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey", boolean>> = {}) => ({
   key,
@@ -34,4 +34,13 @@ test("Machines handles Back before it bubbles to window thread navigation", () =
   expect(press(true)).toEqual([false, false]);
   expect(press(false)).toEqual([true, true]);
   expect(backs).toBe(1);
+});
+
+test("section chips hint only at the edges with more sections to reveal", () => {
+  const fade = (scrollLeft: number, clientWidth = 400) =>
+    jumpFade({ scrollLeft, clientWidth, scrollWidth: 800 });
+  expect(fade(0, 800)).toBe("");
+  expect(fade(0)).toBe("fade-right");
+  expect(fade(200)).toBe("fade-x");
+  expect(fade(399.5)).toBe("fade-left");
 });

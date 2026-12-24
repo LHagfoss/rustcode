@@ -1,4 +1,13 @@
-import { type ComponentType, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type ComponentType,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { fieldFade } from "../lib/fade";
 import { isImeEvent } from "../lib/ime";
 import { useApp } from "../state/store";
 import { ResetRegion, SectionTitle, SettingsSummary } from "./settingsKit";
@@ -69,6 +78,47 @@ export function useSettingsBackShortcut(active: boolean, onBack: () => void) {
   }, [active, onBack]);
 }
 
+export function jumpFade({
+  scrollLeft,
+  scrollWidth,
+  clientWidth,
+}: Pick<HTMLElement, "scrollLeft" | "scrollWidth" | "clientWidth">) {
+  return { none: "", top: "fade-left", bottom: "fade-right", both: "fade-x" }[
+    fieldFade(scrollLeft, scrollWidth, clientWidth)
+  ];
+}
+
+function SettingsJumps({ children }: { children: ReactNode }) {
+  const nav = useRef<HTMLElement>(null);
+  const [fade, setFade] = useState("");
+  useLayoutEffect(() => {
+    const el = nav.current;
+    if (!el) return;
+    const sync = () => setFade(jumpFade(el));
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <nav
+      ref={nav}
+      aria-label="On this page"
+      className={`rc-settings-jumps ${fade}`}
+      onScroll={(event) => setFade(jumpFade(event.currentTarget))}
+      onFocus={({ target }) => {
+        if (target.matches(":focus-visible")) {
+          target.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+      }}
+    >
+      <div className="flex w-max gap-1.5 p-1">{children}</div>
+    </nav>
+  );
+}
+
 export function SettingsSubpages({
   children,
   pages,
@@ -101,14 +151,14 @@ export function SettingsSubpages({
     <div ref={root}>
       <ResetRegion active>
         {pages.length > 2 && pages.every((page) => page.icon) && (
-          <nav aria-label="On this page" className="rc-settings-jumps">
+          <SettingsJumps>
             {pages.map(({ title, icon: Icon }) => (
-              <button type="button" key={title} onClick={() => jump(title, true)}>
+              <button type="button" className="scroll-mt-16" key={title} onClick={() => jump(title, true)}>
                 {Icon && <Icon size={14} />}
                 {title}
               </button>
             ))}
-          </nav>
+          </SettingsJumps>
         )}
         {children}
         {pages.map((page) =>
