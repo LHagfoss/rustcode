@@ -633,7 +633,20 @@ describe("repeated notices", () => {
     expect(keys(foldTurns(items, false, new Set()))).toEqual(["u", "[fold-e]", "alert", "a", "e"]);
     const open = foldTurns(items, false, new Set(["fold-e"]));
     expect(open[3]).toMatchObject({ key: "allowed", inFold: "fold-e" });
+    expect(groupTools(open, new Set())).toEqual(open);
     expect(keys(foldTurns(items, false, new Set(), { showTools: false }))).toContain("allowed");
+  });
+
+  test("Worked keeps the summary for repeated permissions and failed calls", () => {
+    const shown = new Set(["fold-e"]);
+    const grouped = (call: TranscriptItem, permission: TranscriptItem) =>
+      groupTools(foldTurns([user("u"), call, permission, reply("a"), end("e")], false, shown), shown);
+    expect(grouped(tool("read"), notice("allowed-x").item!)[2]).toMatchObject({
+      group: { label: "2 actions allowed by Full access · Read 1 file" },
+    });
+    expect(grouped(tool("read", "failed"), notice("allowed").item!)[2]).toMatchObject({
+      group: { failed: 1 },
+    });
   });
 
   test("mixed access notices fold together after a turn and between live calls", () => {
