@@ -737,6 +737,12 @@ export function CommandPalette({
     themeActive,
   ]);
 
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    const option = input.current?.closest("[cmdk-root]")?.querySelector("[data-glide-current]");
+    if (option) input.current?.setAttribute("aria-activedescendant", option.id);
+    else input.current?.removeAttribute("aria-activedescendant");
+  });
   const navigated = useRef(false);
   const first = results[0];
   const firstValue = first ? resultKey(first) : "";
@@ -899,6 +905,7 @@ export function CommandPalette({
                 </span>
               )}
               <Command.Input
+                ref={input}
                 aria-label={searchLabel}
                 autoFocus
                 value={query}
@@ -991,7 +998,7 @@ export function CommandPalette({
                           className={cx(
                             "relative flex w-full cursor-pointer items-center gap-2 rounded-menu-item px-2 text-left outline-none",
                             r.kind === "thread" ? "min-h-10 py-1" : "min-h-8 py-1",
-                            disabled && "cursor-default text-fg-muted",
+                            disabled && "cursor-default text-fg-muted opacity-60",
                           )}
                         >
                           {r.kind === "thread" ? (

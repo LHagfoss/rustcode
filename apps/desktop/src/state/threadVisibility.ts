@@ -46,11 +46,18 @@ function chosenHere(row: Row, v: Visibility): boolean | undefined {
   return v.self ? row.shownOn?.[v.self] : undefined;
 }
 
+export function legacyFolderKey(key: string) {
+  return key.replace(/^(name|remote:[^:]+):/, "all:");
+}
+
 /** Whether this computer lists a thread, on its own account. */
 export function isShownHere(row: Row, v: Visibility, folderKey: (row: Row) => string): boolean {
   const chosen = chosenHere(row, v);
   if (chosen !== undefined) return chosen;
-  if (v.folders.length && v.folders.includes(folderKey(row))) return false;
+  if (v.folders.length) {
+    const key = folderKey(row);
+    if (v.folders.includes(key) || v.folders.includes(legacyFolderKey(key))) return false;
+  }
   return !row.host || !v.hiddenMachines.includes(row.host);
 }
 

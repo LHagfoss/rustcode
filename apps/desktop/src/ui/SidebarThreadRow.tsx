@@ -651,6 +651,7 @@ export const ThreadRow = memo(function ThreadRow({
       <ContextMenuSurface
         className="w-[280px]"
         onCloseAutoFocus={(e) => {
+          if (useApp.getState().confirm) e.preventDefault();
           if (!renameOnClose.current) return;
           renameOnClose.current = false;
           e.preventDefault();

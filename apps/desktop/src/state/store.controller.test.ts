@@ -1396,6 +1396,16 @@ describe("engine controller with the mock engine", () => {
     await until(() => selected()?.items.at(-1)?.kind === "turnEnd");
   });
 
+  test("archive refuses a turn running in the engine before the thread loads", async () => {
+    await connect(new MockTransport({ delayMs: 0 }));
+    await until(() => useApp.getState().sessions.length === 16);
+    const id = useApp.getState().sessions[1]!.id;
+    useApp.setState({ engineRunning: { [id]: true } });
+    setArchived(id, true);
+    expect(useApp.getState().archived[id]).toBeUndefined();
+    expect(useApp.getState().toasts.at(-1)?.text).toContain("Stop the running turn");
+  });
+
   test("thread actions: pin, archive, rename and trash", async () => {
     await connect(new MockTransport({ delayMs: 0 }));
     await until(() => useApp.getState().sessions.length === 16);

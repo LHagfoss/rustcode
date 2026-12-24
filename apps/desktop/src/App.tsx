@@ -46,7 +46,9 @@ const ConnectRequests = lazy(() =>
 );
 
 import { Lightbox } from "./ui/Lightbox";
-import { GrantDialog } from "./ui/Links";
+
+const GrantDialog = lazy(() => import("./ui/Links").then((m) => ({ default: m.GrantDialog })));
+
 import { useLoopBadges } from "./ui/LoopBadge";
 import { PANEL_SLOT_ID } from "./ui/panelSlot";
 import { cx, Pill } from "./ui/primitives";
@@ -348,6 +350,7 @@ export function App() {
   const newProjectOpen = useNewProjectDialog((s) => s.request !== null);
   const release = useUpdates((s) => (s.whatsNew?.requested ? s.whatsNew : null));
   const view = useApp((s) => s.view);
+  const granting = useApp((s) => !!s.grant);
   const notices = <Toaster contained={!settings} />;
   return (
     // Every tip times itself and shares one open/close behaviour (lib/hover.ts); the provider is
@@ -420,7 +423,11 @@ export function App() {
           <ProjectIconEditor />
         </Suspense>
       )}
-      <GrantDialog />
+      {granting && (
+        <Suspense fallback={null}>
+          <GrantDialog />
+        </Suspense>
+      )}
       {newProjectOpen && (
         <Suspense fallback={null}>
           <NewProjectDialogHost />
