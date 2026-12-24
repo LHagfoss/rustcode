@@ -8,7 +8,7 @@
   margin-inline-start: var(--home-indent);
 }
 
-[data-project-id="unassigned"] > :first-child > [data-drag-part] > div {
+[data-project-id="unassigned"] > [data-drag-part] > div > div {
   transition: opacity 100ms;
 
   nav:has([data-drop-into] [data-project-handle][aria-expanded="false"]) & {

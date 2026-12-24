@@ -315,3 +315,48 @@ test("the carried title stays inside the narrow sidebar and clear of both folder
   await page.keyboard.press("Escape");
   await page.mouse.up();
 });
+
+test("the shifted next folder stays under the pointer through a return and drop", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("rustcode.sidebar.rows", JSON.stringify("compact"));
+    localStorage.setItem(
+      "rustcode.sidebar.threadFolders",
+      JSON.stringify([
+        { key: "folder-a", label: "Launch", ids: ["mock-thread-attempts"] },
+        { key: "folder-b", label: "Website", ids: ["mock-thread-claude"] },
+      ]),
+    );
+    localStorage.setItem("rustcode.sidebar.folded", JSON.stringify(["project:folder-b"]));
+  });
+  await page.goto("/");
+  const launch = page.locator('[data-project-id="folder-a"]');
+  const website = page.locator('[data-project-id="folder-b"]');
+  const header = website.locator("[data-project-handle]");
+  const divider = page.locator('[data-project-id="unassigned"] > :first-child');
+  const row = page.locator('[data-row-id="mock-thread-1"]');
+  await row.hover();
+  const last = (await launch.locator("[data-row-id]").boundingBox())!;
+  const original = (await header.boundingBox())!;
+  const source = (await row.boundingBox())!;
+  const x = last.x + 50;
+  await page.mouse.down();
+  for (let pass = 0; pass < 2; pass++) {
+    await page.mouse.move(x, last.y + last.height * 0.85, { steps: 6 });
+    await expect(launch).toHaveAttribute("data-gap", "");
+    await expect
+      .poll(async () => (await header.boundingBox())!.y)
+      .toBeCloseTo(original.y + source.height + 2, 0);
+    const shifted = (await header.boundingBox())!;
+    expect((await divider.boundingBox())!.y).toBeGreaterThan(shifted.y + shifted.height);
+    const y = shifted.y + shifted.height / 2;
+    await page.mouse.move(x, y, { steps: 6 });
+    await expect(website).toHaveAttribute("data-drop-into", "");
+    await expect(page.locator("[data-folder-ghost]")).toBeVisible();
+    await expect(page.locator("[data-drop-preview]")).toBeHidden();
+    await page.mouse.move(x + 1, y + 1);
+    expect((await header.boundingBox())!.y).toBeCloseTo(shifted.y, 0);
+    await expect(website).toHaveAttribute("data-drop-into", "");
+  }
+  await page.mouse.up();
+  await expect(website.locator('[data-row-id="mock-thread-1"]')).toBeVisible();
+});

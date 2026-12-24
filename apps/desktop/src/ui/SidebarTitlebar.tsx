@@ -47,34 +47,33 @@ export function SidebarTitlebar({
   );
 }
 
-export function ThreadsHeading({ create = true }: { create?: boolean }) {
+export function ThreadsHeading({ create = true, mixed }: { create?: boolean; mixed?: boolean }) {
   const [toolbar] = usePref(PREF.toolbar, true);
   const [onlyProject] = usePref(PREF.onlyProject, false);
   const hasProject = useApp((s) => !!s.projectCwd);
   const newKey = useShortcutHint("new-thread");
   return (
-    <div
-      data-drag-part
-      className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub"
-    >
-      Threads
-      {create && (
-        <div className="flex items-center gap-1">
-          {toolbar && (
-            <>
-              <SortMenu />
-              <FilterMenu filtering={onlyProject && hasProject} />
-            </>
-          )}
-          <ChromeButton
-            label="New thread"
-            tooltip={newKey ? `New thread (${newKey})` : undefined}
-            onClick={() => startNewThreadFromContext()}
-          >
-            <SquarePen size={16} />
-          </ChromeButton>
-        </div>
-      )}
+    <div data-drag-part className={mixed ? "mt-2 border-border border-t pt-1" : undefined}>
+      <div className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub">
+        Threads
+        {create && (
+          <div className="flex items-center gap-1">
+            {toolbar && (
+              <>
+                <SortMenu />
+                <FilterMenu filtering={onlyProject && hasProject} />
+              </>
+            )}
+            <ChromeButton
+              label="New thread"
+              tooltip={newKey ? `New thread (${newKey})` : undefined}
+              onClick={() => startNewThreadFromContext()}
+            >
+              <SquarePen size={16} />
+            </ChromeButton>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

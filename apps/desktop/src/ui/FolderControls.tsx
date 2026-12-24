@@ -63,11 +63,7 @@ export function LooseThreads({
       data-drop-label="Loose"
       className="min-h-8 rounded-lg data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40"
     >
-      {(active || (mixed && group.items.length > 0)) && (
-        <div className={mixed ? "mt-2 border-border border-t pt-1" : undefined}>
-          <ThreadsHeading create={active} />
-        </div>
-      )}
+      {(active || (mixed && group.items.length > 0)) && <ThreadsHeading create={active} mixed={mixed} />}
       {children}
     </div>
   );
