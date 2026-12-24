@@ -1,44 +1,52 @@
-import { compactLiveSteps, isActivity, liveActivityStart } from "../state/fold";
+import { isActivity, type LiveActivity } from "../state/fold";
 import type { Row } from "./Transcript";
 
 export function compactTurn(rows: Row[], start: number, expanded: boolean) {
-  let tail = liveActivityStart(rows, start);
   let latest = -1;
   for (let i = rows.length - 1; i >= start; i--) {
     const item = rows[i]!.item;
     if (item?.kind === "user" || item?.kind === "question") break;
     if (item?.kind === "assistant") {
       latest = i;
-      if (i < rows.length - 1) tail = Math.max(tail, i + 1);
       break;
     }
   }
-  for (let i = rows.length - 1; i >= tail; i--) {
-    if (rows[i]!.approval) {
-      tail = i + 1;
-      break;
-    }
-  }
-  const steps = compactLiveSteps(rows, tail);
-  let count = steps.length;
-  let failed = steps.filter((step) => step.kind === "tool" && step.status === "failed").length;
-  let listAt = start;
+
+  let count = 0;
+  let failed = 0;
   let write = start;
-  for (let i = start; i < tail; i++) {
+  const conversation: Row[] = [];
+  let steps: LiveActivity[] | undefined;
+  for (let i = start; i < rows.length; i++) {
     const row = rows[i]!;
-    if (row.approval) listAt = i + 1;
     const item = row.item;
-    const activity = item && isActivity(item, i !== latest, !!row.approval);
-    if (activity || row.group) {
-      if (!row.inFold) {
-        count += row.group?.count ?? 1;
-        failed += row.group?.failed ?? Number(item?.kind === "tool" && item.status === "failed");
+    if (row.approval) {
+      steps = undefined;
+      for (const before of conversation) rows[write++] = before;
+      conversation.length = 0;
+      rows[write++] = row;
+    } else if (row.group || row.inFold) {
+      if (row.group) {
+        count += row.group.count;
+        failed += row.group.failed;
       }
+      steps = undefined;
+      if (expanded) rows[write++] = row;
+    } else if (item && isActivity(item, i !== latest, false)) {
+      count++;
+      if (item.kind === "tool" && item.status === "failed") failed++;
       if (!expanded) continue;
+      if (!steps) {
+        steps = [];
+        const key = write === start ? "live-steps" : `live-steps-${item.id}`;
+        rows[write++] = { key, activity: steps };
+      }
+      steps.push(item);
+    } else {
+      conversation.push(row);
     }
-    rows[write++] = row;
   }
-  if (expanded && steps.length) rows.splice(listAt, 0, { key: "live-steps", activity: steps });
-  if (write < tail) rows.splice(write, tail - write);
+  for (const row of conversation) rows[write++] = row;
+  rows.length = write;
   return { count, failed };
 }

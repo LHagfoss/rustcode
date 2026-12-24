@@ -174,13 +174,13 @@ test("one compact turn keeps the conversation and the latest progress in place",
     "previous",
     "start",
     "live-steps",
-    "early",
     "commands",
+    "live-steps-check",
     "question",
-    "check",
     "latest",
   ]);
-  expect(expanded[2]?.activity?.map((item) => item.id)).toEqual(["next"]);
+  expect(expanded[2]?.activity?.map((item) => item.id)).toEqual(["early"]);
+  expect(expanded[4]?.activity?.map((item) => item.id)).toEqual(["check", "next"]);
   const uninterrupted = [user("u"), tool("first"), update("progress"), tool("second")];
   compactTurn(uninterrupted, 1, false);
   expect(uninterrupted.map((row) => row.key)).toEqual(["u", "progress"]);
@@ -189,6 +189,7 @@ test("one compact turn keeps the conversation and the latest progress in place",
 test("compact activity opens at the header before intervening statuses, prose and Smart UI", () => {
   const rows: Row[] = [
     user("start"),
+    tool("first"),
     { key: "statuses", statusGroup: { count: 3, open: false, items: [] } },
     { key: "progress", item: { kind: "assistant", id: "progress", text: "Here is the report" } },
     {
@@ -204,9 +205,9 @@ test("compact activity opens at the header before intervening statuses, prose an
     },
     tool("next"),
   ];
-  expect(compactTurn(rows, 1, true)).toEqual({ count: 1, failed: 0 });
+  expect(compactTurn(rows, 1, true)).toEqual({ count: 2, failed: 0 });
   expect(rows.map((row) => row.key)).toEqual(["start", "live-steps", "statuses", "progress", "report"]);
-  expect(rows[1]?.activity?.map((item) => item.id)).toEqual(["next"]);
+  expect(rows[1]?.activity?.map((item) => item.id)).toEqual(["first", "next"]);
 });
 
 const thought = (id: string, text: string, done: boolean): Row => ({
