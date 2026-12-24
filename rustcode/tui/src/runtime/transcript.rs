@@ -84,7 +84,9 @@ pub(super) fn commit_transcript(
     response_active: bool,
     response_just_finished: bool,
 ) -> std::io::Result<()> {
-    let keep_scrollback = transcript_scrollback_enabled(snapshot);
+    if !transcript_scrollback_enabled(snapshot) {
+        return Ok(());
+    }
     let live_response = snapshot.current_response();
     transcript_cursor.begin_stream(&live_response);
     let stable_source = if *replaying_transcript {
@@ -108,7 +110,7 @@ pub(super) fn commit_transcript(
 
     let history_range = transcript_cursor.pending_history_range(snapshot.history().len());
     let stable_lines = stream_commits.take_ready(!history_range.is_empty() || !response_active);
-    if !stable_lines.is_empty() && keep_scrollback {
+    if !stable_lines.is_empty() {
         crate::run::insert_scrollback_lines(
             terminal_runtime.terminal(),
             stable_lines,
@@ -199,14 +201,8 @@ pub(super) fn commit_transcript(
         }
         index += 1;
     }
-    if keep_scrollback {
-        for lines in blocks {
-            crate::run::insert_scrollback_lines(
-                terminal_runtime.terminal(),
-                lines,
-                terminal_width,
-            )?;
-        }
+    for lines in blocks {
+        crate::run::insert_scrollback_lines(terminal_runtime.terminal(), lines, terminal_width)?;
     }
 
     transcript_cursor.commit_history_through(history_range.end);
@@ -226,7 +222,7 @@ pub(super) fn commit_transcript(
             transcript_cursor.commit_stable_stream(&stable_source);
         }
         let stable_lines = stream_commits.take_ready(true);
-        if !stable_lines.is_empty() && keep_scrollback {
+        if !stable_lines.is_empty() {
             crate::run::insert_scrollback_lines(
                 terminal_runtime.terminal(),
                 stable_lines,

@@ -449,7 +449,7 @@ pub(crate) struct TranscriptCursor {
 
 impl TranscriptCursor {
     /// Forget terminal-specific progress so the canonical transcript can be
-    /// rendered again after an inline viewport resize.
+    /// rendered again after session replacement.
     pub(crate) fn reset(&mut self) {
         *self = Self::default();
     }

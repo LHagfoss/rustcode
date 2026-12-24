@@ -1,10 +1,6 @@
 use super::*;
 
 /// Start a new terminal transcript projection from the canonical history.
-///
-/// Session replacement and viewport resize both invalidate terminal-specific
-/// progress. Keeping this operation shared ensures a loaded session cannot be
-/// rendered as a continuation of the previous session's scrollback.
 pub(super) fn reset_transcript_presentation(
     transcript_cursor: &mut crate::ui::scrollback::TranscriptCursor,
     transcript_state: &mut TranscriptState,
@@ -31,33 +27,6 @@ pub(super) fn clear_terminal_for_transcript_replacement(
         )?;
     }
     terminal_runtime.terminal().clear_screen()
-}
-
-pub(super) async fn handle_terminal_resize(
-    terminal_runtime: &mut TerminalRuntime,
-    app_state: &Arc<Mutex<AppState>>,
-    terminal_size: &mut Size,
-    transcript_cursor: &mut crate::ui::scrollback::TranscriptCursor,
-    transcript_state: &mut TranscriptState,
-    stream_commits: &mut crate::ui::scrollback::StreamCommitQueue,
-    replaying_transcript: &mut bool,
-) -> Result<bool, Box<dyn Error>> {
-    let observed_size = terminal_runtime.terminal().size()?;
-    if observed_size == *terminal_size {
-        return Ok(false);
-    }
-
-    clear_terminal_for_transcript_replacement(terminal_runtime)?;
-    *terminal_size = observed_size;
-    let history_display_start = app_state.lock().await.history_display_start;
-    reset_transcript_presentation(
-        transcript_cursor,
-        transcript_state,
-        stream_commits,
-        replaying_transcript,
-        history_display_start,
-    );
-    Ok(true)
 }
 
 pub(super) fn notify_response_finished(terminal_runtime: &mut TerminalRuntime) {

@@ -62,6 +62,7 @@ pub struct InlineTerminal<B: Backend> {
     buffers: [Buffer; 2],
     current: usize,
     hidden_cursor: bool,
+    reserve_inline: bool,
     viewport_area: Rect,
     screen_size: Size,
     last_cursor_position: Position,
@@ -95,12 +96,21 @@ impl<B> InlineTerminal<B>
 where
     B: Backend,
 {
-    pub fn new(mut backend: B) -> Result<Self, B::Error> {
-        let screen_size = backend.size()?;
-        let cursor = backend
-            .get_cursor_position()
-            .unwrap_or_else(|_| Position::new(0, 0));
-        Ok(Self::with_size_and_cursor(backend, screen_size, cursor))
+    pub fn new(backend: B) -> Result<Self, B::Error> {
+        let mut terminal = Self::new_at_origin(backend)?;
+        terminal.reserve_inline = true;
+        Ok(terminal)
+    }
+
+    /// Advance from the shell cursor to the bottom, scrolling exactly the
+    /// preceding rows into history without waiting for a cursor report.
+    fn reserve_inline_screen(&mut self) -> Result<(), B::Error> {
+        if self.reserve_inline {
+            self.backend
+                .append_lines(self.screen_size.height.saturating_sub(1))?;
+            self.reserve_inline = false;
+        }
+        Ok(())
     }
 
     /// The alternate screen begins at the origin; no cursor report is needed.
@@ -119,6 +129,7 @@ where
             buffers: [Buffer::empty(Rect::ZERO), Buffer::empty(Rect::ZERO)],
             current: 0,
             hidden_cursor: false,
+            reserve_inline: false,
             viewport_area: Rect::new(0, cursor.y, screen_size.width, 0),
             screen_size,
             last_cursor_position: cursor,
@@ -304,6 +315,18 @@ where
     where
         F: FnOnce(&mut Frame<'_>),
     {
+        self.draw_height_with(height, render, || Ok(()))
+    }
+
+    pub(crate) fn draw_height_with<F, G>(
+        &mut self,
+        height: u16,
+        render: F,
+        begin_update: impl FnOnce() -> Result<G, B::Error>,
+    ) -> Result<bool, B::Error>
+    where
+        F: FnOnce(&mut Frame<'_>),
+    {
         let screen_size = self.backend.size()?;
         let resized = screen_size != self.screen_size;
         let mut base_area = self.viewport_area;
@@ -314,7 +337,7 @@ where
                 && self.viewport_area.bottom() >= self.screen_size.height;
             let old_y = self.viewport_area.y;
             base_area.width = screen_size.width;
-            base_area.y = if was_at_bottom {
+            base_area.y = if was_at_bottom && old_y != 0 {
                 screen_size.height.saturating_sub(base_area.height)
             } else {
                 base_area
@@ -346,16 +369,27 @@ where
             None
         };
 
-        let mut candidate = Buffer::empty(area);
+        let candidate = &mut self.buffers[self.current];
+        candidate.resize(area);
+        candidate.reset();
         let mut frame = Frame {
             cursor_position: None,
             viewport_area: area,
-            buffer: &mut candidate,
+            buffer: candidate,
         };
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| render(&mut frame))).is_err() {
             return Ok(false);
         }
         let cursor_position = frame.cursor_position;
+        let previous_cursor = (!self.hidden_cursor).then_some(self.last_cursor_position);
+        if !clear_viewport
+            && cursor_position == previous_cursor
+            && self.buffers[self.current] == self.buffers[1 - self.current]
+        {
+            return Ok(true);
+        }
+
+        let _update = begin_update()?;
 
         if resized {
             self.screen_size = screen_size;
@@ -364,6 +398,7 @@ where
             self.needs_clear = needs_clear;
         }
         if area.height > 0 {
+            self.reserve_inline_screen()?;
             self.arm_session_top();
         }
         if scroll_amount > 0 {
@@ -373,14 +408,12 @@ where
             self.backend.set_cursor_position(clear_at)?;
             self.backend.clear_region(ClearType::AfterCursor)?;
             self.set_viewport_area(area);
-            self.buffers[0].reset();
-            self.buffers[1].reset();
+            self.buffers[1 - self.current].reset();
             self.needs_clear = false;
             self.clear_from_y = None;
         } else {
             self.set_viewport_area(area);
         }
-        self.buffers[self.current] = candidate;
 
         let (previous, current) = if self.current == 0 {
             let (first, second) = self.buffers.split_at_mut(1);
@@ -403,7 +436,6 @@ where
                 self.hidden_cursor = true;
             }
         }
-        self.buffers[1 - self.current].reset();
         self.current = 1 - self.current;
         self.backend.flush()?;
         Ok(true)
@@ -426,6 +458,7 @@ where
             return Ok(());
         }
         self.autoresize()?;
+        self.reserve_inline_screen()?;
         self.arm_session_top();
         let width = self.screen_size.width;
         let mut rendered = Buffer::empty(Rect::new(0, 0, width, height));
@@ -594,6 +627,58 @@ mod tests {
                 );
             })
             .unwrap();
+    }
+
+    #[test]
+    fn inline_start_reserves_the_screen_once_and_resize_preserves_shell_history() {
+        let mut backend = TestBackend::with_lines(["one", "two", "   ", "   "]);
+        backend.set_cursor_position(Position::new(0, 2)).unwrap();
+        let mut terminal = InlineTerminal::new(backend).unwrap();
+        assert_eq!(terminal.area().y, 0);
+        composer(&mut terminal, 4, "hi");
+        terminal.backend().assert_scrollback_lines(["one", "two"]);
+        terminal.backend_mut().resize(3, 6);
+        composer(&mut terminal, 6, "hey");
+        terminal.backend().assert_scrollback_lines(["one", "two"]);
+        assert_eq!(terminal.area(), Rect::new(0, 0, 3, 6));
+    }
+
+    #[test]
+    fn identical_frames_skip_output_but_cursor_changes_and_invalidations_are_presented() {
+        let mut terminal = InlineTerminal::new_at_origin(TestBackend::new(20, 4)).unwrap();
+        for (cursor, dirty, expected) in [
+            (Some(1), false, true),
+            (Some(1), false, false),
+            (Some(2), false, true),
+            (None, false, true),
+            (None, false, false),
+            (None, true, true),
+        ] {
+            if dirty {
+                terminal.mark_viewport_dirty();
+            }
+            let mut began = false;
+            let presented = terminal
+                .draw_height_with(
+                    4,
+                    |frame| {
+                        frame.render_widget(
+                            ratatui::widgets::Paragraph::new("stream"),
+                            frame.area(),
+                        );
+                        if let Some(x) = cursor {
+                            frame.set_cursor_position(Position::new(x, 2));
+                        }
+                    },
+                    || {
+                        began = true;
+                        Ok(())
+                    },
+                )
+                .unwrap();
+            assert!(presented);
+            assert_eq!(began, expected);
+        }
     }
 
     #[test]

@@ -50,7 +50,7 @@ use input::{InputContext, InputFlow, handle_app_event};
 use render::session_title_for_render;
 use render::{RenderFrameContext, render_frame};
 use sessions::{apply_session_event, apply_subagent_selection, open_overlay};
-use terminal::{handle_terminal_resize, notify_response_finished, restore_terminal};
+use terminal::{notify_response_finished, restore_terminal};
 pub(crate) use terminal_agent::controller::{apply_approval_decision, apply_question_answer};
 #[cfg(test)]
 use transcript::render_finalized_assistant_scrollback;
