@@ -610,7 +610,7 @@ export function Loops() {
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder="Search autopilots"
                       aria-label="Search autopilots"
-                      className="h-8 w-full rounded-full bg-fill-subtle pr-3 pl-8 text-callout text-fg keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-focus/40 placeholder:text-fg-faint focus:bg-fill"
+                      className="h-8 w-full rounded-full bg-fill-subtle pr-3 pl-8 text-callout text-fg placeholder:text-fg-faint focus:bg-fill"
                     />
                   </div>
                   <Select

@@ -418,8 +418,8 @@ export function StatisticsPage() {
       </div>
       {coverage && <p className="mb-4 text-caption text-fg-muted">{coverage}</p>}
       <Tabs.Content value="Overview">
-        <section className="mb-5 scroll-mt-5" data-setting="Totals">
-          <div className="grid grid-cols-2 gap-4 rounded-xl bg-surface px-5 py-4 sm:grid-cols-4">
+        <section className="@container mb-5 scroll-mt-5" data-setting="Totals">
+          <div className="grid grid-cols-2 gap-4 rounded-xl bg-surface px-5 py-4 @min-[560px]:grid-cols-4">
             <Measure
               label="Cost"
               value={costValue(usage.total)}

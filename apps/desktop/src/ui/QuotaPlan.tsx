@@ -117,7 +117,7 @@ export function QuotaPlan({ row, close }: { row: WindowIdentity; close: () => vo
       setError("Could not save all changes on this computer.");
     }
   }
-  const input = `${fieldClass} mt-1 w-full keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-focus/40`;
+  const input = `${fieldClass} mt-1 w-full`;
   return (
     <form
       ref={(node) => {
@@ -166,7 +166,6 @@ export function QuotaPlan({ row, close }: { row: WindowIdentity; close: () => vo
             <label key={label} className="flex items-center gap-1">
               <input
                 style={{ accentColor: "var(--rc-accent)" }}
-                className="keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-focus/40"
                 type="radio"
                 name="sharing"
                 value={value}

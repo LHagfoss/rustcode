@@ -141,13 +141,14 @@ const STATUS_LETTER: Record<string, string> = { added: "A", deleted: "D", rename
 function CommentBox({
   onSave,
   onCancel,
-  initial = "",
+  body,
+  setBody,
 }: {
   onSave: (body: string) => void;
   onCancel: () => void;
-  initial?: string;
+  body: string;
+  setBody: (body: string) => void;
 }) {
-  const [body, setBody] = useState(initial);
   return (
     <div className="my-1 ml-[8ch] mr-3 flex flex-col gap-1.5 rounded-lg bg-fill-subtle p-2 font-sans rc-in">
       <textarea
@@ -257,6 +258,7 @@ const FileDiffView = memo(function FileDiffView({
     line: number;
     startLine?: number;
     code: string;
+    body: string;
   } | null>(null);
   // Every line highlighted once, split around the words that changed on it.
   const texts = useMemo(() => file.lines.map((line) => line.text), [file.lines]);
@@ -297,8 +299,16 @@ const FileDiffView = memo(function FileDiffView({
     if (range && range.length > 1) {
       const first = Math.min(anchor!, n);
       const last = Math.max(anchor!, n);
-      setEditing({ side, line: last, startLine: first, code: range.map((l) => l.text).join("\n") });
-    } else setEditing({ side, line: n, code: line.text });
+      setEditing({
+        side,
+        body: editing?.body ?? "",
+        line: last,
+        startLine: first,
+        code: range.map((l) => l.text).join("\n"),
+      });
+    } else if (editing?.side !== side || editing.line !== n || editing.startLine !== undefined) {
+      setEditing({ side, line: n, code: line.text, body: "" });
+    }
   };
   const picked = (side: "LEFT" | "RIGHT", n?: number) =>
     n !== undefined &&
@@ -338,6 +348,8 @@ const FileDiffView = memo(function FileDiffView({
         })}
         {editing && editing.side === side && editing.line === n && (
           <CommentBox
+            body={editing.body}
+            setBody={(body) => setEditing({ ...editing, body })}
             onCancel={() => setEditing(null)}
             onSave={(body) => {
               onAdd({
@@ -440,7 +452,7 @@ const FileDiffView = memo(function FileDiffView({
                             <span className="h-[18px] flex-1 bg-fill-subtle/50" />
                           )}
                         </div>
-                        {shown && (shown.kind !== "ctx" || side === "RIGHT") && after(shown, side)}
+                        {shown && after(shown, side)}
                       </div>
                     );
                   })}
