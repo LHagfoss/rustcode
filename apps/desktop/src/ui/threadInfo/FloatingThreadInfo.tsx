@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { leftPercent, resetLabel, windowTitle } from "../../acp/rustcode";
+import { leftPercent, resetLabel, type UsageWindow, windowTitle } from "../../acp/rustcode";
 import { openPath } from "../../lib/native";
 import { paceLabel, planPace } from "../../lib/planPace";
 import { appPlatform, fileManagerName } from "../../lib/platform";
@@ -269,28 +269,29 @@ function CompactMachineRow({ info }: { info: ThreadInfo }) {
   );
 }
 
-function FloatingCardBody({ info }: { info: ThreadInfo }) {
-  const pulls = useBranchPulls(info.host, info.repo, info.branch, info.pullsOn);
-  const ctx = contextOf(info);
-  const hasHeaderToggle = useApp((s) => s.headerButtons.includes("details"));
-  const autoAt = useApp((s) => autoCompactThresholdFor(s, info.id));
+const USAGE_ACTION = "Open full usage and limits";
+
+export function CompactUsage({
+  stats,
+  ctx,
+  autoAt,
+  windows = [],
+}: {
+  stats: CompactStat[];
+  ctx?: ReturnType<typeof contextOf>;
+  autoAt?: number;
+  windows?: UsageWindow[];
+}) {
   const compactAt = [ctx?.compactAt, autoAt]
     .filter((v): v is number => v !== undefined && v > 0 && !!ctx && v < ctx.size)
     .sort((a, b) => a - b)[0];
-  const plan = usePlan(info.id);
-  const fresh = isCompactNewThread(info);
-  const stats = fresh ? [] : compactThreadStats(info);
   const pairedContext = stats.length === 1;
   const contextValue = ctx ? `${fmt.tokens(ctx.used)} / ${fmt.tokens(ctx.size)}` : "0%";
   const contextTip = ctx
     ? `Context · ${percent(ctx.fraction)} used (${ctx.used.toLocaleString()} of ${ctx.size.toLocaleString()} tokens)${compactAt ? ` · compacts at ${fmt.tokens(compactAt)}` : ""}`
     : "Context · 0% used";
   const gauge = ctx && ctx.fraction > 0 ? <Ring fraction={ctx.fraction} diameter={16} stroke={3} /> : null;
-  const doneTodos = info.plan.filter((p) => p.status === "completed").length;
-  const pull = info.pullsOn && !fresh ? pulls.rows[0] : undefined;
-  const pill = pull && pullPill(pull);
-  const hasWorkLinks = info.plan.length > 0 || info.delegates > 0 || pull;
-  const limits = (plan?.windows ?? []).map((w) => {
+  const limits = windows.map((w) => {
     const pace = planPace(w);
     const left = leftPercent(w);
     const title = compactLimitLabel(w.label, windowTitle(w));
@@ -301,7 +302,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
     return {
       title,
       left,
-      tip: `${w.label || title} · ${detail || "Open full usage and limits"}`,
+      tip: `${w.label || title} · ${detail || USAGE_ACTION}`,
       runsOut,
       tone,
       tick: pace ? pace.evenLeft / 100 : undefined,
@@ -309,6 +310,87 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
     };
   });
 
+  return (
+    <div className="flex w-full flex-col gap-1 border-border border-t pt-1.5">
+      {stats.length > 0 && (
+        <CompactAction
+          data-floating-thread-stats
+          tip={pairedContext && ctx ? `${contextTip}\n${USAGE_ACTION}` : USAGE_ACTION}
+          onClick={dockDetails}
+          className="flex w-full rounded-md bg-fill-subtle py-1.5 text-center text-caption hover:bg-fill"
+        >
+          <span className="sr-only">{USAGE_ACTION}</span>
+          <span className="flex w-full divide-x divide-border">
+            {stats.map((stat) => (
+              <span key={stat.label} className="flex min-w-0 flex-1 flex-col gap-0.5 px-0.5">
+                <span className="truncate font-medium text-sub text-fg tabular">{stat.value}</span>
+                <span className="truncate text-fg-muted">{stat.label}</span>
+              </span>
+            ))}
+            {pairedContext && (
+              <span className="flex min-w-0 flex-1 items-center justify-center gap-1">
+                {gauge}
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="truncate font-medium text-sub text-fg tabular">{contextValue}</span>
+                  <span className="text-fg-muted">Context</span>
+                </span>
+              </span>
+            )}
+          </span>
+        </CompactAction>
+      )}
+      {!pairedContext && (
+        <CompactAction
+          data-floating-thread-stats={stats.length === 0 || undefined}
+          tip={ctx ? contextTip : USAGE_ACTION}
+          onClick={dockDetails}
+          className={cx(ROW_BASE, "hover:bg-fill")}
+        >
+          <span className="sr-only">{USAGE_ACTION}</span>
+          <span className="mr-auto text-fg-muted">Context</span>
+          {gauge}
+          <span className="font-medium tabular">{contextValue}</span>
+        </CompactAction>
+      )}
+      {limits.length > 0 && (
+        <div style={METER_GRID_STYLE} className="grid w-full gap-x-2.5 border-border border-t pt-1">
+          {limits.map(({ title, label, left, tip, tone, runsOut, tick }, i) => (
+            <CompactAction
+              key={label ?? title + i}
+              tip={tip}
+              onClick={dockDetails}
+              className="col-span-full grid min-h-5 grid-cols-subgrid items-center rounded-md px-1.5 text-left text-caption hover:bg-fill"
+            >
+              <span className="sr-only">{USAGE_ACTION}</span>
+              <span className="max-w-14 truncate text-fg-muted">{title}</span>
+              <Meter fraction={left / 100} remaining thin tick={tick} tone={tone} />
+              <span
+                className={cx(
+                  "text-right font-medium tabular",
+                  tone === "danger" ? "text-danger" : runsOut || tone === "warn" ? "text-warning" : "text-fg",
+                )}
+              >
+                {left}% left
+              </span>
+            </CompactAction>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FloatingCardBody({ info }: { info: ThreadInfo }) {
+  const pulls = useBranchPulls(info.host, info.repo, info.branch, info.pullsOn);
+  const hasHeaderToggle = useApp((s) => s.headerButtons.includes("details"));
+  const autoAt = useApp((s) => autoCompactThresholdFor(s, info.id));
+  const plan = usePlan(info.id);
+  const fresh = isCompactNewThread(info);
+  const stats = fresh ? [] : compactThreadStats(info);
+  const doneTodos = info.plan.filter((p) => p.status === "completed").length;
+  const pull = info.pullsOn && !fresh ? pulls.rows[0] : undefined;
+  const pill = pull && pullPill(pull);
+  const hasWorkLinks = info.plan.length > 0 || info.delegates > 0 || pull;
   return (
     <div
       style={{ top: HEADER_HEIGHT + 8 }}
@@ -435,77 +517,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
           </nav>
         )}
 
-        <div className="border-border border-t pt-1.5">
-          <button
-            type="button"
-            onClick={dockDetails}
-            data-floating-thread-stats
-            className="flex w-full flex-col gap-1 rounded-md text-left text-caption"
-          >
-            <span className="sr-only">Open full usage and limits</span>
-            {stats.length > 0 && (
-              <Tooltip
-                label={
-                  pairedContext && ctx
-                    ? `${contextTip}\nOpen full usage and limits`
-                    : "Open full usage and limits"
-                }
-                side="left"
-              >
-                <span className="flex w-full divide-x divide-border rounded-md bg-fill-subtle py-1.5 text-center hover:bg-fill">
-                  {stats.map((stat) => (
-                    <span key={stat.label} className="flex min-w-0 flex-1 flex-col gap-0.5 px-0.5">
-                      <span className="truncate font-medium text-sub text-fg tabular">{stat.value}</span>
-                      <span className="truncate text-fg-muted">{stat.label}</span>
-                    </span>
-                  ))}
-                  {pairedContext && (
-                    <span className="flex min-w-0 flex-1 items-center justify-center gap-1">
-                      {gauge}
-                      <span className="flex min-w-0 flex-col gap-0.5">
-                        <span className="truncate font-medium text-sub text-fg tabular">{contextValue}</span>
-                        <span className="text-fg-muted">Context</span>
-                      </span>
-                    </span>
-                  )}
-                </span>
-              </Tooltip>
-            )}
-            {!pairedContext && (
-              <Tooltip label={ctx ? contextTip : "Open full usage and limits"} side="left">
-                <span className={cx(ROW_BASE, "hover:bg-fill")}>
-                  <span className="mr-auto text-fg-muted">Context</span>
-                  {gauge}
-                  <span className="font-medium tabular">{contextValue}</span>
-                </span>
-              </Tooltip>
-            )}
-            {limits.length > 0 && (
-              <span style={METER_GRID_STYLE} className="grid w-full gap-x-2.5 border-border border-t pt-1">
-                {limits.map(({ title, label, left, tip, tone, runsOut, tick }, i) => (
-                  <Tooltip key={label ?? title + i} label={tip} side="left">
-                    <span className="col-span-full grid min-h-5 grid-cols-subgrid items-center rounded-md px-1.5 hover:bg-fill">
-                      <span className="max-w-14 truncate text-fg-muted">{title}</span>
-                      <Meter fraction={left / 100} remaining thin tick={tick} tone={tone} />
-                      <span
-                        className={cx(
-                          "text-right font-medium tabular",
-                          tone === "danger"
-                            ? "text-danger"
-                            : runsOut || tone === "warn"
-                              ? "text-warning"
-                              : "text-fg",
-                        )}
-                      >
-                        {left}% left
-                      </span>
-                    </span>
-                  </Tooltip>
-                ))}
-              </span>
-            )}
-          </button>
-        </div>
+        <CompactUsage stats={stats} ctx={contextOf(info)} autoAt={autoAt} windows={plan?.windows} />
       </aside>
     </div>
   );

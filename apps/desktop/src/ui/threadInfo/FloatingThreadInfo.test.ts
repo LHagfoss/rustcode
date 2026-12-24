@@ -6,6 +6,7 @@ import {
   branchTip,
   CompactGitRows,
   CompactRow,
+  CompactUsage,
   compactLimitLabel,
   compactThreadStats,
   compactTodos,
@@ -136,6 +137,42 @@ describe("compact Git rows", () => {
 });
 
 describe("compact thread stats and active to-do label", () => {
+  test("each usage tip has one native button, sharing a stop for paired stats and context", () => {
+    const stats = [
+      { label: "Cost", value: "$2" },
+      { label: "Tokens", value: "10k" },
+    ];
+    const buttons = (count: number) => {
+      const html = renderToStaticMarkup(
+        createElement(CompactUsage, {
+          stats: stats.slice(0, count),
+          ctx: { used: 100, size: 200, fraction: 0.5, estimated: false, compactAt: undefined },
+          windows: [
+            { label: "5-hour", usedPercent: 20 },
+            { label: "Weekly", usedPercent: 30 },
+          ],
+        }),
+      );
+      expect(html.match(/data-floating-thread-stats/g)).toHaveLength(1);
+      expect(html).not.toContain("tabindex");
+      const actions = html.match(/<button\b.*?<\/button>/g) ?? [];
+      for (const action of actions) {
+        expect(action.match(/<button/g)).toHaveLength(1);
+        expect(action).toContain('type="button"');
+        expect(action).toContain("Open full usage and limits");
+      }
+      return actions;
+    };
+    const limits = [expect.stringContaining("5-hour"), expect.stringContaining("Weekly")];
+    expect(buttons(0)).toEqual([expect.stringContaining("Context"), ...limits]);
+    expect(buttons(1)).toEqual([expect.stringMatching(/Cost.*Context/), ...limits]);
+    expect(buttons(2)).toEqual([
+      expect.stringMatching(/Cost.*Tokens/),
+      expect.stringContaining("Context"),
+      ...limits,
+    ]);
+  });
+
   test("builds stat entries for cost, worked duration and tokens, omitting missing pieces", () => {
     expect(
       compactThreadStats({
