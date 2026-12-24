@@ -106,7 +106,7 @@ function Status({ state }: { state: State }) {
   return (
     <span
       className={cx(
-        "flex min-w-20 shrink-0 items-center gap-1.5 whitespace-nowrap text-caption",
+        "flex min-w-20 shrink-0 items-center gap-1.5 whitespace-nowrap text-caption @max-sm:col-start-1 @max-sm:row-start-2 @max-sm:ml-8",
         state === "failed" ? "text-danger" : state === "needs_user" ? "text-warning" : "text-fg-muted",
       )}
     >
@@ -152,11 +152,11 @@ function ThreadButton({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
     />
   );
   return (
-    <div className="group/thread flex min-w-0 items-center gap-2">
+    <div className="group/thread flex min-w-0 items-center gap-x-2 @max-sm:grid @max-sm:grid-cols-[minmax(0,1fr)_auto]">
       <Tooltip label={tip}>
         <button
           type="button"
-          className="-ml-1.5 flex min-w-0 flex-1 items-center gap-2 rounded-chip py-0.5 pl-1.5 text-left text-callout text-fg-muted hover:bg-fill-subtle hover:text-fg focus-visible:bg-fill-subtle focus-visible:text-fg"
+          className="-ml-1.5 flex min-w-0 flex-1 @max-sm:col-span-full items-center gap-2 rounded-chip py-0.5 pl-1.5 text-left text-callout text-fg-muted hover:bg-fill-subtle hover:text-fg focus-visible:bg-fill-subtle focus-visible:text-fg"
           aria-label={`${entry.target ? "Open" : "Inspect"} ${title}, ${status ?? labels[state]}${reason ? ` · ${reason}` : ""}`}
           onClick={onOpen}
         >
@@ -170,7 +170,7 @@ function ThreadButton({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
         </button>
       </Tooltip>
       {link && (
-        <div className="pointer-events-none flex shrink-0 items-center opacity-0 group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+        <div className="pointer-events-none flex shrink-0 items-center opacity-0 @max-sm:col-start-2 @max-sm:row-start-2 group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
           <Tooltip label="Show beside this thread">
             <button
               type="button"
@@ -239,7 +239,7 @@ export function StartedThreadsRow({
     else setInspect(entry.id);
   };
   return (
-    <div className="w-full min-w-0 max-w-md">
+    <div className="@container w-full min-w-0 max-w-md">
       {entries.length === 1 ? (
         <ThreadButton entry={latest} onOpen={() => show(latest)} />
       ) : (

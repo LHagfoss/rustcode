@@ -1097,10 +1097,9 @@ function SettingsContent() {
                 onDoubleClick={platform === "windows" ? onTitleRowDoubleClick : undefined}
                 style={{
                   minHeight: TITLEBAR_HEIGHT,
-                  paddingLeft: "calc(1.5rem + max(0px, (100% - 960px) / 2))",
                   paddingRight: windowControlsCardInset(platform) || undefined,
                 }}
-                className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-0.5 @max-[38rem]:gap-x-1"
+                className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 pr-2 pl-4 @max-[38rem]:gap-x-1 @max-[38rem]:pl-6"
               >
                 <div
                   data-tauri-drag-region
