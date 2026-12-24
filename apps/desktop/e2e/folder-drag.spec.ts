@@ -109,9 +109,13 @@ test("moving a thread out of a folder opens a gap between loose threads and keep
   const folder = page.locator('[data-project-id="folder-a"]');
   const row = folder.locator('[data-row-id="mock-thread-1"]');
   const loose = page.locator('[data-project-id="unassigned"] [data-row-id]');
+  const paired = page.locator('[data-project-id="unassigned"] [data-row-id$="/mock-linux-1"]');
+  await expect(row).toBeVisible();
+  await expect(paired).toBeVisible();
   await expect(loose.nth(1)).toBeVisible();
-  const first = (await loose.first().getAttribute("data-row-id"))!;
-  const second = (await loose.nth(1).getAttribute("data-row-id"))!;
+  const leadingIds = () =>
+    loose.evaluateAll((rows) => rows.slice(0, 3).map((el) => el.getAttribute("data-row-id")));
+  const [first, second] = await leadingIds();
   await row.hover();
   const peer = (await loose.nth(1).boundingBox())!;
   await page.mouse.down();
@@ -134,11 +138,11 @@ test("moving a thread out of a folder opens a gap between loose threads and keep
   await page.mouse.up();
   await expect(gap).toHaveCount(0);
   await expect(row).toHaveCount(0);
-  await expect(loose.nth(1)).toHaveAttribute("data-row-id", "mock-thread-1");
+  const expected = [first, "mock-thread-1", second];
+  await expect.poll(leadingIds).toEqual(expected);
   await page.reload();
-  await expect(loose.first()).toHaveAttribute("data-row-id", first);
-  await expect(loose.nth(1)).toHaveAttribute("data-row-id", "mock-thread-1");
-  await expect(loose.nth(2)).toHaveAttribute("data-row-id", second);
+  await expect(paired).toBeVisible();
+  await expect.poll(leadingIds).toEqual(expected);
 });
 
 test("drops directly into pinned, active and settled sections", async ({ page }) => {
