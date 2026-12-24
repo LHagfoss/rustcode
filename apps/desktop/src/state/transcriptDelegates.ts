@@ -1,0 +1,190 @@
+import { type Link, matchesLink } from "./orchestration";
+import type { ToolItem, TranscriptItem } from "./thread";
+import { failureReason, linkIdOf, orchestrationTool, sessionIdOf } from "./toolNames";
+import { recordedWake } from "./wakeNotice";
+
+/**
+ * The thread each `start_session` call started, by call id. A call that has not
+ * answered yet is matched by the prompt it asked for: the link exists before
+ * the answer does, so its row knows the thread while the thread still starts.
+ * One link is one row: a start row takes the link that started that thread (a
+ * follow-up message to it is not one), and never a link another call already shows.
+ * A `message_session` call is the same card: the link its answer names, or while it still runs,
+ * the newest unclaimed link to that thread with the message it sent.
+ */
+export function startedLinks(items: readonly TranscriptItem[], links: readonly Link[]): Map<string, Link> {
+  const out = new Map<string, Link>();
+  const claimed = new Set<Link>();
+  const starts = items.filter(
+    (item): item is ToolItem => item.kind === "tool" && orchestrationTool(item.title) === "start_session",
+  );
+  for (const item of starts) {
+    const target = sessionIdOf(item.output);
+    if (target === undefined || item.status === "failed") continue;
+    const id = linkIdOf(item.output);
+    const link = links.find(
+      (l) => (id ? matchesLink(l, id, target) : l.target === target && l.started) && !claimed.has(l),
+    );
+    if (!link) continue;
+    out.set(item.id, link);
+    claimed.add(link);
+  }
+  for (const item of starts) {
+    if (
+      out.has(item.id) ||
+      (item.status !== "pending" && item.status !== "in_progress") ||
+      sessionIdOf(item.output) ||
+      linkIdOf(item.output)
+    )
+      continue;
+    const input =
+      item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input : {};
+    const prompt = typeof input.prompt === "string" ? input.prompt : "";
+    if (!prompt) continue;
+    const link = [...links].reverse().find((l) => l.started && l.message === prompt && !claimed.has(l));
+    if (!link) continue;
+    out.set(item.id, link);
+    claimed.add(link);
+  }
+  for (const item of items) {
+    if (
+      item.kind !== "tool" ||
+      item.status === "failed" ||
+      orchestrationTool(item.title) !== "message_session"
+    )
+      continue;
+    const id = linkIdOf(item.output);
+    const input =
+      item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input : {};
+    const target =
+      sessionIdOf(item.output) ??
+      [input.session_id, input.thread_id].find((v): v is string => typeof v === "string");
+    const message = typeof input.message === "string" ? input.message : "";
+    const link = id
+      ? links.find((l) => matchesLink(l, id, target) && !claimed.has(l))
+      : [...links]
+          .reverse()
+          .find((l) => !l.started && l.target === target && l.message === message && !claimed.has(l));
+    if (!link) continue;
+    out.set(item.id, link);
+    claimed.add(link);
+  }
+  return out;
+}
+
+export type ThreadAction = {
+  id: string;
+  target?: string;
+  check?: ToolItem;
+  outcome?: "done" | "failed" | "interrupted" | "cancelled";
+  launch?: "starting" | "failed" | "interrupted" | "started" | "unknown";
+  machine?: string;
+  link?: Link;
+  title?: string;
+  harness?: string;
+  status?: string;
+  detail?: string;
+};
+
+function launchResult(item: ToolItem, live: boolean): Pick<ThreadAction, "launch" | "status" | "target"> {
+  if (item.status === "failed") {
+    const reason = item.denial ? `Denied by ${item.denial.by}` : failureReason(item.output);
+    return { launch: "failed", status: reason ? `Launch failed · ${reason}` : "Launch failed" };
+  }
+  if (item.status === "completed") {
+    const target = sessionIdOf(item.output);
+    return target
+      ? { launch: "started", status: "Thread started", target }
+      : { launch: "unknown", status: "No thread ID returned" };
+  }
+  return live
+    ? { launch: "starting", status: "Starting" }
+    : { launch: "interrupted", status: "Launch interrupted" };
+}
+
+function completedDelegates(items: readonly TranscriptItem[]) {
+  const results = new Map<
+    string,
+    { index: number; at?: number; outcome: NonNullable<ThreadAction["outcome"]>; reason?: string }
+  >();
+  for (const [index, item] of items.entries()) {
+    if (item.kind !== "user" || !item.wake) continue;
+    const wake = recordedWake(item);
+    if (!wake) continue;
+    for (const { linkId, state, target, reason } of [...wake.finished, ...wake.asking]) {
+      if (!linkId || !target) continue;
+      const key = JSON.stringify([linkId, target]);
+      if (state === "done" || state === "failed" || state === "interrupted" || state === "cancelled") {
+        results.set(key, { index, at: item.at, outcome: state, reason });
+      } else results.delete(key);
+    }
+  }
+  return results;
+}
+
+export function threadActions(items: readonly TranscriptItem[], links: readonly Link[], running = false) {
+  const linked = startedLinks(items, links);
+  const completed = completedDelegates(items);
+  const actions = new Map<string, ThreadAction>();
+  const lastEnd = items.findLastIndex((item) => item.kind === "turnEnd");
+  for (const [index, item] of items.entries()) {
+    if (item.kind !== "tool") continue;
+    const link = linked.get(item.id);
+    const tool = orchestrationTool(item.title);
+    if (!link && tool !== "start_session" && tool !== "message_session") continue;
+    const args = item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input : {};
+    const field = (key: string) => (typeof args[key] === "string" ? args[key].trim() : undefined);
+    const machine = field("machine");
+    if (tool === "start_session" && item.status === "completed" && completed.size) {
+      const target = sessionIdOf(item.output);
+      const id = linkIdOf(item.output);
+      const wake = target && id && completed.get(JSON.stringify([id, target]));
+      if (
+        wake &&
+        wake.index > index &&
+        (!link ||
+          (wake.outcome === "done" &&
+            (link.state === "failed" || link.state === "interrupted") &&
+            (link.settledAt === undefined || wake.at === undefined || link.settledAt <= wake.at)))
+      ) {
+        actions.set(item.id, {
+          id: item.id,
+          target,
+          machine,
+          title: field("title") || link?.targetTitle,
+          harness: field("harness") || link?.harness,
+          outcome: wake.outcome,
+          detail: wake.reason,
+        });
+        continue;
+      }
+    }
+    if (link && item.status !== "failed") {
+      actions.set(item.id, { id: item.id, target: link.target, link, machine });
+      continue;
+    }
+    if (tool === "start_session") {
+      const result = launchResult(item, running && index > lastEnd);
+      actions.set(item.id, {
+        id: item.id,
+        ...result,
+        title: field("title") || field("prompt")?.split("\n")[0],
+        harness: field("harness"),
+        machine,
+        check: result.target ? undefined : item,
+      });
+      continue;
+    }
+    if (item.status !== "completed") continue;
+    const target = field("thread_id") || field("session_id");
+    if (!target) continue;
+    const detail = field("message")?.split("\n")[0];
+    actions.set(item.id, {
+      id: item.id,
+      target,
+      detail,
+      status: "Message sent",
+    });
+  }
+  return actions;
+}

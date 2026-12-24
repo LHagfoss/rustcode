@@ -35,7 +35,7 @@ export function StatusGroupRow({
         className={cx(activityButton, "text-fg-muted hover:text-fg")}
       >
         <RowMark>
-          <Layers size={15} />
+          <Layers size={16} />
         </RowMark>
         <span className="truncate">{group.count} status updates</span>
         <RowChevron open={group.open} />

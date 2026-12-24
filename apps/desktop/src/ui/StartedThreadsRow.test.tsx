@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { Tooltip } from "radix-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Link } from "../state/orchestration";
-import { type ThreadAction, type ToolItem, threadActions } from "../state/thread";
+import type { ToolItem } from "../state/thread";
+import { type ThreadAction, threadActions } from "../state/transcriptDelegates";
 import { StartedThreadsRow } from "./StartedThreadsRow";
 
 const machine = "0123456789abcdef0123456789abcdef";

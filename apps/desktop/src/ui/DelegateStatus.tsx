@@ -257,7 +257,7 @@ export function DelegateStatusPanel({
               className={cx(activityButton, "text-fg-muted hover:text-fg")}
             >
               <RowMark>
-                <Layers size={15} />
+                <Layers size={16} />
               </RowMark>
               <span className="min-w-0">
                 {panelLabelParts(rows).map((part, i) => (

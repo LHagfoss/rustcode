@@ -41,7 +41,6 @@ import {
   shortAge,
   shortCommand,
   splitSubagentSteps,
-  startedLinks,
   stripHarnessMarkup,
   subagentAnswerUnfolds,
   subagentOf,
@@ -50,7 +49,6 @@ import {
   type TranscriptItem,
   thoughtHeadings,
   thoughtPreview,
-  threadActions,
   waitingOn,
   wakeLine,
   wakeTurn,
@@ -60,6 +58,7 @@ import {
   withWakeMark,
   workingLabel,
 } from "./thread";
+import { startedLinks, threadActions } from "./transcriptDelegates";
 
 const apply = (updates: SessionUpdate[], state = emptyThread("s", "/p")) =>
   updates.reduce((s, u) => applyUpdate(s, u, 1000), state);

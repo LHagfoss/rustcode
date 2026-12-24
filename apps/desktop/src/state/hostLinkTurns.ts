@@ -8,6 +8,7 @@ import {
   type LinkBook,
   latestReply,
   MAX_DELEGATES_PER_THREAD,
+  matchesLink,
   reopenLinks,
   restateLinks,
   type TurnAnswer,
@@ -273,11 +274,7 @@ export function linksFinished(
   setBook((b) => ({
     ...b,
     links: b.links.map((link) => {
-      if (
-        link.target !== thread ||
-        (!ids.includes(link.id) && !(link.legacyId && ids.includes(link.legacyId)))
-      )
-        return link;
+      if (!ids.some((id) => matchesLink(link, id, thread))) return link;
       // A link already settled (stopped by the user, or reported by a newer turn of the thread)
       // is not settled again: this turn is not the one it was waiting on.
       if (link.state === "done" || link.state === "failed" || link.state === "cancelled") return link;
@@ -368,7 +365,7 @@ function failQueuedOn(thread: string, failure: string | undefined) {
 
 /** A queued link message was removed from the target's queue. */
 export function queuedLinkDropped(id: string, target: string) {
-  const link = book().links.find((l) => l.id === id && l.target === target);
+  const link = book().links.find((l) => matchesLink(l, id, target));
   if (link?.state !== "queued") return;
   setBook((b) => updateLink(b, id, { state: "cancelled", settledAt: Date.now() }, Date.now(), target));
   // Its siblings can now be the last ones working: look again at once.
@@ -391,10 +388,13 @@ function threadIdle(id: string): boolean {
  * cancelled and wakes the parent. The user's own turns there go on.
  */
 export async function stopLink(id: string, target: string): Promise<boolean> {
-  const link = book().links.find((l) => l.id === id && l.target === target);
+  const link = book().links.find((l) => matchesLink(l, id, target));
   if (!link || !isActive(link.state)) return false;
   if (link.state === "queued") {
-    updateThread(link.target, (t) => ({ ...t, queue: t.queue.filter((q) => q.link !== id) }));
+    updateThread(link.target, (t) => ({
+      ...t,
+      queue: t.queue.filter((q) => !q.link || !matchesLink(link, q.link, target)),
+    }));
     setBook((b) => updateLink(b, id, { state: "cancelled" }, Date.now(), target));
     return true;
   }
@@ -438,7 +438,8 @@ export function reconcileLinks(now = Date.now()): void {
     const idleFor = link.startedAt === undefined ? now - link.createdAt : now - link.startedAt;
     if (idleFor < (link.startedAt === undefined ? UNSTARTED_LINK_MS : STALE_LINK_MS)) return false;
     const thread = state.threads[link.target];
-    if (isLoading(thread) || thread?.queue.some((q) => q.link === link.id)) return false;
+    if (isLoading(thread) || thread?.queue.some((q) => q.link && matchesLink(link, q.link, link.target)))
+      return false;
     if (!thread && !sessionById(state, link.target)) return false;
     // A thread held for a usage limit, the internet or background commands carries on by itself.
     if (state.limitWaits[link.target] || state.internetWaits[link.target] || thread?.waiting) return false;
@@ -535,7 +536,7 @@ export function releaseLimitWaitsFrom(orchestrator: string): number {
 export function dismissLink(id: string, target: string) {
   setBook((b) => ({
     ...b,
-    links: b.links.filter((l) => l.id !== id || l.target !== target || isActive(l.state)),
+    links: b.links.filter((l) => !matchesLink(l, id, target) || isActive(l.state)),
   }));
 }
 

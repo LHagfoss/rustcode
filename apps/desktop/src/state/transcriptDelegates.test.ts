@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { emptyBook, type Link, mergeBooks, nextId } from "./orchestration";
 import type { TranscriptItem } from "./thread";
-import { startedLinks, type ToolItem, threadActions } from "./threadFormat";
+import type { ToolItem } from "./threadFormat";
+import { startedLinks, threadActions } from "./transcriptDelegates";
 
 const link = (target: string): Link => ({
   id: "p/1",
@@ -91,7 +92,7 @@ test("a delivered result identifies its own start even when a sibling shared its
 });
 
 test("delivered failures and interruptions survive the removal of the local link", () => {
-  for (const state of ["failed", "cancelled", "interrupted"]) {
+  for (const state of ["failed", "cancelled", "interrupted"] as const) {
     const items = [start("a"), wake(`- link_id p/1 · ${state} · “A” · session a\n  answer: Offline`)];
     const action = threadActions(items, []).get("a");
     expect(action?.outcome).toBe(state);

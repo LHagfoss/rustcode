@@ -6,9 +6,10 @@ import { failureSummary, failureText } from "../state/failureText";
 import { dismissLink, stateOf, stopDelegate } from "../state/host";
 import { isActive, type LinkState, linkStatusText, linkThreads } from "../state/orchestration";
 import { type AppState, peekThread, selectThread, useApp } from "../state/store";
-import type { ThreadAction, ToolItem } from "../state/thread";
+import type { ToolItem } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { sessionById, statusOf } from "../state/threadStatus";
+import type { ThreadAction } from "../state/transcriptDelegates";
 import { AgentTip } from "./AgentViews";
 import { HarnessIcon } from "./HarnessIcon";
 import { ArrowUpRight, Bot, Check, Layers, PanelRight, X } from "./icons";
@@ -248,7 +249,7 @@ export function StartedThreadsRow({
             onClick={() => setOpen(!open)}
           >
             <RowMark>
-              <Layers size={15} />
+              <Layers size={16} />
             </RowMark>
             <span className="min-w-0">
               {entries.length} threads

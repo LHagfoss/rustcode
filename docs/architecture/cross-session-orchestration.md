@@ -156,7 +156,9 @@ Use both models, with one tool vocabulary.
 - **Link**: one orchestrating session driving one target session. `link_id`
   is an opaque, stable identifier. The engine assigns `<orchestrator>/<n>`
   transactionally. Desktop writers append a UUID to that counter so two
-  independent windows can start from the same snapshot. A target may have
+  independent windows can start from the same snapshot. If older links share
+  an ID, the desktop keeps each target under a distinct key and retains the
+  original ID for queued messages and transcript history. A target may have
   at most one active link at a time.
 - **Turn attribution**: every turn the orchestrator starts in a target carries
   `origin = { link_id, orchestrator_session_id, orchestrator_turn_id }` in the

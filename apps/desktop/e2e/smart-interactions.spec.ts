@@ -50,3 +50,38 @@ test("Smart UI previews edits and sources and scrubs bounded number fields", asy
   await expect(view.getByRole("link")).toHaveCount(3);
   await expect(view.getByRole("link").first()).toBeVisible();
 });
+
+test("custom reports retain a select arrow, inline prose and one disclosure marker", async ({ page }) => {
+  const html = buildPage(
+    `<!doctype html><html><head><style>
+      select { background: white; padding: 6px; }
+      .custom::after { content: "+"; }
+    </style></head><body>
+      <details><summary class="custom">Total <b>42</b> checks</summary>Passed</details>
+      <details><summary>More</summary>Ready</details>
+      <select><option>All</option><option>Done</option></select>
+    </body></html>`,
+    "preview",
+    pageTheme("light", () => ""),
+  );
+  await page.setContent('<iframe sandbox="allow-scripts allow-forms"></iframe>');
+  await page.locator("iframe").evaluate((frame: HTMLIFrameElement, src) => {
+    frame.srcdoc = src;
+  }, html);
+  const view = page.frameLocator("iframe");
+  const select = view.getByRole("combobox");
+  await expect(select).not.toHaveCSS("appearance", "none");
+  await select.press("ArrowDown");
+  await expect(select).toHaveValue("Done");
+  const summary = view.locator("summary.custom");
+  await expect(summary).toHaveCSS("display", "block");
+  await expect.poll(() => summary.evaluate((e) => getComputedStyle(e, "::before").content)).toBe("none");
+  await summary.press("Enter");
+  await expect(view.getByText("Passed")).toBeVisible();
+  expect(
+    await view
+      .locator("summary")
+      .last()
+      .evaluate((e) => getComputedStyle(e, "::before").content),
+  ).toBe('""');
+});

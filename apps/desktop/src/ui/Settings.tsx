@@ -1067,10 +1067,11 @@ function SettingsContent() {
                   minHeight: TITLEBAR_HEIGHT,
                   paddingRight: windowControlsCardInset(platform) || undefined,
                 }}
-                className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-2 px-2 py-0.5"
+                className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-0.5"
               >
                 <div
                   data-tauri-drag-region
+                  style={{ minHeight: TITLEBAR_HEIGHT - 4 }}
                   className="flex min-w-0 flex-1 basis-52 items-center gap-1.5 text-body text-fg-muted"
                 >
                   {pageMeta?.back ? (
@@ -1158,7 +1159,7 @@ function PageActions({ slotRef }: { slotRef: (el: HTMLDivElement | null) => void
         ? "Saved"
         : "";
   return (
-    <div className="flex min-w-0 items-center gap-2 @max-[32rem]:flex-wrap">
+    <div className="ml-auto flex min-w-0 items-center gap-2 @max-[32rem]:flex-wrap">
       <span role="status" className={statusText ? "text-caption text-fg-muted" : "sr-only"}>
         {statusText}
       </span>

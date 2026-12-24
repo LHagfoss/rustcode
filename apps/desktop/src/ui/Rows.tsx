@@ -1,4 +1,5 @@
 import { sessionById } from "../state/threadStatus";
+import { threadActions } from "../state/transcriptDelegates";
 import { activityButton, compactRow, RowChevron, RowMark, sentBubble, stepDetail } from "./TranscriptParts";
 // Transcript rows, after TranscriptRows.swift: user bubbles on the right,
 // replies full width without a bubble, quiet thought disclosures, one-line
@@ -51,7 +52,6 @@ import {
   type TranscriptItem,
   type TurnCompletion,
   thoughtPreview,
-  threadActions,
   toolInFlight,
   wakeLine,
 } from "../state/thread";
@@ -1050,13 +1050,13 @@ export function WakeRow({
     <>
       <RowMark>
         {notice.failed ? (
-          <CircleX size={15} className="text-danger" />
+          <CircleX size={16} className="text-danger" />
         ) : notice.asking.length || notice.stalled ? (
-          <MessageCircleQuestion size={15} className="text-warning" />
+          <MessageCircleQuestion size={16} className="text-warning" />
         ) : notice.harness ? (
-          <HarnessIcon id={harnessId(notice.harness)} name={notice.harness} size={15} />
+          <HarnessIcon id={harnessId(notice.harness)} name={notice.harness} size={16} />
         ) : (
-          <Layers size={15} />
+          <Layers size={16} />
         )}
       </RowMark>
       <span className={cx("min-w-0 [overflow-wrap:anywhere]", notice.failed && "text-danger")}>
@@ -1086,9 +1086,15 @@ export function WakeRow({
         <RowChevron open={open} />
       </button>
       {open && (
-        <div className={cx(stepDetail, "text-caption text-fg-muted")}>
+        <div className={cx(stepDetail, "max-w-md text-caption text-fg-muted")}>
           {entries.map((d, i) => (
-            <div key={`${i}-${d.linkId}`} className="flex min-w-0 items-baseline gap-2 py-0.5">
+            <div key={`${i}-${d.linkId}`} className="flex min-w-0 items-baseline gap-2 py-1">
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <span className="text-callout">{d.title || d.linkId}</span>
+                {d.harness && !d.title?.split(" · ").includes(d.harness) && <span> · {d.harness}</span>}
+                {d.reason && <span className="block">{d.reason}</span>}
+              </span>
+              {d.worked && <span className="shrink-0 tabular">{d.worked}</span>}
               <span
                 className={cx(
                   "shrink-0",
@@ -1104,12 +1110,6 @@ export function WakeRow({
                       ? "Done"
                       : "Stopped"}
               </span>
-              <span className="min-w-0 [overflow-wrap:anywhere]">
-                {d.title || d.linkId}
-                {d.harness && !d.title?.split(" · ").includes(d.harness) && <span> · {d.harness}</span>}
-                {d.reason && <span className="block">{d.reason}</span>}
-              </span>
-              {d.worked && <span className="shrink-0 tabular">{d.worked}</span>}
             </div>
           ))}
         </div>

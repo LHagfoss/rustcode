@@ -6,7 +6,9 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import type { EngineState } from "./engine";
 import {
   dismissLink,
+  linkStarted,
   linkSteered,
+  queuedLinkDropped,
   reconcileLinks,
   requeueUnreadSteers,
   stopDelegate,
@@ -170,6 +172,24 @@ describe("a delegate steered mid-turn", () => {
     turnEnds("completed");
     expect(state("steer-2")?.state).toBe("done");
   });
+});
+
+test("a queue entry still addresses its child after a collision was repaired", async () => {
+  const sibling = link("own", { target: "other", state: "queued" });
+  const queued = link("own~delegate", { legacyId: "own", state: "queued" });
+  const stage = () => useApp.setState({ links: { ...emptyBook(), links: [sibling, queued] } });
+  stage();
+  linkStarted("own", TARGET);
+  expect(state(queued.id)?.state).toBe("working");
+  expect(state(sibling.id)?.state).toBe("queued");
+  stage();
+  queuedLinkDropped("own", TARGET);
+  expect(state(queued.id)?.state).toBe("cancelled");
+  expect(state(sibling.id)?.state).toBe("queued");
+  stage();
+  expect(await stopLink("own", TARGET)).toBe(true);
+  expect(state(queued.id)?.state).toBe("cancelled");
+  expect(state(sibling.id)?.state).toBe("queued");
 });
 
 test("Stop and Remove affect only the chosen child of a reused link id", async () => {

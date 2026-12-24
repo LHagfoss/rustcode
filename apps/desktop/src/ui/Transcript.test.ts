@@ -186,6 +186,16 @@ test("one compact turn keeps the conversation and the latest progress in place",
   expect(uninterrupted.map((row) => row.key)).toEqual(["u", "progress"]);
 });
 
+test("a steer stays between the live steps before and after the change of direction", () => {
+  const steer: Row = {
+    key: "steer",
+    item: { kind: "user", id: "steer", text: "Change scope", steered: true },
+  };
+  const rows = [user("start"), tool("one"), steer, tool("two")];
+  expect(compactTurn(rows, 1, true)).toEqual({ count: 2, failed: 0 });
+  expect(rows.map((row) => row.key)).toEqual(["start", "live-steps", "steer", "live-steps-two"]);
+});
+
 test("compact activity opens at the header before intervening statuses, prose and Smart UI", () => {
   const rows: Row[] = [
     user("start"),

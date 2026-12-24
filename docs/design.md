@@ -800,12 +800,14 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   action), not to repeat what the screen already shows (no pin, archive,
   theme, harness-switch or steering notice); an error about a thread's turn
   stays an error card over the composer. No banners.
-- **Title row** — The sidebar shows RustCode, Search and the sidebar toggle
+- **Title row** — The sidebar shows Search and the sidebar toggle
   on one line (48px on macOS, 36px elsewhere). On macOS the row starts 8px down
   to align with the main header and leaves room for the traffic lights.
   The toggle is a 32px round button with an 18px icon, on the right on macOS
   and the left elsewhere. Search opens the command palette (⌘K or Ctrl+K).
-  When the sidebar is hidden, the main header shows the toggle and Settings.
+  Sort and filter sit beside Threads. The Settings rail keeps its close button.
+  Neither rail repeats the page title. When the sidebar is hidden, the main header
+  shows the toggle and Settings.
   The Settings gear shows an amber dot while a paired machine is disconnected.
   The sidebar footer holds Settings, Pull requests, Issues, Statistics and
   the installed app version beside the update button (`ui/SidebarFooter.tsx`).
@@ -837,9 +839,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   names this computer only when the filtered rows span several machines
   (docs/desktop.md › Several machines). The sidebar toolbar is on by default.
   Turn it off in Settings › Appearance or the command palette to hide Search
-  and the **Sort** and **Filter** menus. The first **Folders** heading
-  groups **New folder** with those menus
-  (sort by Title, Activity or Last updated; Only this project, Create folders from repositories, Working at the top, Compact rows). **New thread** sits beside the first **Threads** heading. With the toolbar
+  and the **Sort** and **Filter** menus. **New folder** sits beside **Folders**.
+  **Sort**, **Filter** and **New thread** sit beside **Threads**. With the toolbar
   visible, the "Only <project>" chip above the list has its own clear button.
   The menu button carries an accent dot while a filter is active. Manual is the default sort, so rows stay put
   while threads work and finish; Activity is the only one that moves rows as
@@ -965,7 +966,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   spinner with "Loading…". A container of skeletons has `role="status"`
   and a label. Long waits on something that is not content (the engine
   starting) get a toast after 2s instead.
-- **Header:** `MainHeader`, the sidebar's 52px title row's height, so the two
+- **Header:** `MainHeader` matches the sidebar title row’s height so the two
   are one line through the traffic lights, `.rc-header-glass` floating over its
   view (`absolute`, z 10): the view starts its content `HEADER_HEIGHT`
   down and scrolls under it, and the glass fades out over 24px below the
@@ -1214,7 +1215,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   and pauses automatic scrolling while details are open. Press the header to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
   Compact keeps the ordered step list under Working, ahead of reports and status
   updates. A command waiting for approval stays ahead of later steps.
-  A steer keeps the same turn and elapsed time. The launch opens the thread,
+  A steer stays between the steps it separates and keeps the same turn and elapsed time. The launch opens the thread,
   shows its current status and offers Stop for active delegates. A delegate's
   completion notice stays where it arrived. A standalone thread has no such
   return message.
@@ -1400,7 +1401,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   In a wide window Thread info always shows as a compact card at the chat's right edge and never covers
   the transcript by default: with a chat column of 1056px or more (`INFO_BESIDE_MIN`) the lane moves left
   just enough to clear it (`--rc-info-room`), and below that the card folds into the header's toggle
-  until there is room again. The Thread info toggle in the chat header docks the full panel.
+  until there is room again. The card aligns Machine, Project, Access and Branch values
+  on the right. Only a clipped branch name gets a tooltip. Changes opens the file list.
+  The headline stats share one hover target and separators between values.
+  The Thread info toggle in the chat header docks the full panel.
   When the toggle is hidden in Settings, the compact card adds a title row with an expand button.
   The panel's float button or the toggle returns it to the compact card. A view the thread cannot show when it comes
   back (Pull requests in a project without them, the Thread tab with nothing

@@ -10,6 +10,7 @@ import {
   type LinkEvent,
   type LinkState,
   MAX_LINK_EVENTS,
+  matchesLink,
   STALL_NOTICE_MS,
   WAKE_ANSWER_CHARS,
   WAKE_COALESCE_MS,
@@ -391,7 +392,7 @@ export function reopenLinks(
   if (!ids.length) return book;
   let changed = false;
   const links = book.links.map((link) => {
-    if (!ids.includes(link.id) || link.target !== thread) return link;
+    if (!ids.some((id) => matchesLink(link, id, thread))) return link;
     if (link.state !== "failed" && link.state !== "done") return link;
     if (parentGone(link.orchestrator)) return link;
     if (book.links.some((other) => other.target === thread && other.createdAt > link.createdAt)) return link;

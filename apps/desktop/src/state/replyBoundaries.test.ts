@@ -33,7 +33,7 @@ test("two wakes announced before either reply keep separate live answers and clo
     { kind: "assistant", text: "**Two**." },
     { kind: "turnEnd", elapsedMs: 4000 },
   ]);
-  expect(foldTurns(s.items, false, new Set()).some((row) => row.fold)).toBe(false);
+  expect(foldTurns(s.items, false, new Set()).some((row) => "fold" in row)).toBe(false);
 });
 
 test("replay splits adjacent turn IDs but keeps Markdown chunks in the same turn together", () => {
@@ -51,7 +51,7 @@ test("replay splits adjacent turn IDs but keeps Markdown chunks in the same turn
     { kind: "turnEnd", elapsedMs: 8000, at: 15000 },
   ]);
   expect(
-    foldTurns(s.items, false, new Set()).flatMap((row) => (row.fold ? [row.fold.elapsedMs] : [])),
+    foldTurns(s.items, false, new Set()).flatMap((row) => ("fold" in row ? [row.fold.elapsedMs] : [])),
   ).toEqual([6000, 8000]);
 });
 

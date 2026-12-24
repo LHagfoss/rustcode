@@ -120,14 +120,20 @@ function CompactRow({
     ) : (
       <div className={ROW_BASE}>{content}</div>
     );
-  return wrap ? wrap(body) : tip ? <Tooltip label={tip}>{body}</Tooltip> : body;
+  return wrap ? (
+    wrap(body)
+  ) : (
+    <Tooltip label={tip} side="left">
+      {body}
+    </Tooltip>
+  );
 }
 
 export function branchTip(branch: string, value: Pick<HTMLElement, "scrollWidth" | "clientWidth">) {
   return value.scrollWidth > value.clientWidth ? branch : undefined;
 }
 
-function BranchValue({ branch }: { branch: string }) {
+function CompactBranchRow({ branch }: { branch: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [tip, setTip] = useState<string>();
   useLayoutEffect(() => {
@@ -138,11 +144,12 @@ function BranchValue({ branch }: { branch: string }) {
     return observeSize(value, measure);
   }, [branch]);
   return (
-    <Tooltip label={tip} side="left">
+    <CompactRow label="Branch" tip={tip}>
+      <GitBranch size={12} className="shrink-0 text-fg-muted" />
       <span ref={ref} className="truncate font-mono">
         {branch}
       </span>
-    </Tooltip>
+    </CompactRow>
   );
 }
 
@@ -159,12 +166,7 @@ export function CompactGitRows({
 }) {
   return (
     <>
-      {branch && (
-        <CompactRow label="Branch">
-          <GitBranch size={12} className="shrink-0 text-fg-muted" />
-          <BranchValue branch={branch} />
-        </CompactRow>
-      )}
+      {branch && <CompactBranchRow branch={branch} />}
       {files > 0 && (
         <CompactRow label="Changes" onClick={() => showPanel("changes")}>
           <span className="truncate">

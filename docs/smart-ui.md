@@ -119,8 +119,11 @@ messages, tool output, `html` fences, a fence without `v1`, and a fence
 with another version all show as text. A malformed, oversized, empty or
 unfinished block shows its source with the reason, except that an unfinished
 block whose reply is still streaming in front of the reader is drawn as it
-arrives (see Streaming below). Copy and Show Source are
-on every card. A finished view also has **Enlarge**, which opens a second page of
+arrives (see Streaming below). Full documents and fragments share overridable
+defaults for disclosures and single-select dropdowns. The browser handles keyboard
+input and option selection. Above a finished view, **More view actions** offers
+**Copy source**, **Save as HTML**, **Show source** and **Stop** or **Run**.
+Beside it, **Enlarge** opens a second page of
 the same block in a dialog up to 1,100 px wide (Esc or a click outside closes it),
 so a dashboard written for the reply's column gets room. That page keeps its own
 height and stop state, so the view in the reply is left as it was.
@@ -540,7 +543,7 @@ The host (`apps/desktop/src/ui/SmartUIView.tsx`, `src/smartui/host.ts`) runs
   failure, so it shows its placeholder, and no source. **An evicted view does
   not start by itself again until it has left the viewport and come back**
   (`AutoRun`), or views in sight past the limit would keep evicting each other
-  for ever. Its Run icon, on hover, still works. Reloading pages
+  for ever. **More view actions → Run** still works. Reloading pages
   into one web view grows its WebContent process
   ([preview.md](preview.md#measurements) measured 78 → 616 MB), so a new
   frame per run lets the old one go.

@@ -20,7 +20,7 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
   for (let i = start; i < rows.length; i++) {
     const row = rows[i]!;
     const item = row.item;
-    if (row.approval) {
+    if (row.approval || item?.kind === "user") {
       steps = undefined;
       for (const before of conversation) rows[write++] = before;
       conversation.length = 0;

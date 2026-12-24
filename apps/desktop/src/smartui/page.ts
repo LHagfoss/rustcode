@@ -32,14 +32,18 @@ const CONTROL_CSS = `
 @layer rc-controls {
 /* Any fold gets the kit's summary: a bare <details> or a sources fold drew the browser's own
    triangle with no pointer, and the count ran into its label ("Sources3"). */
-details > summary { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: var(--rc-radius-xs); font-weight: 500; cursor: pointer; list-style: none;
+details > summary { display: block; padding: 6px 4px; border-radius: var(--rc-radius-xs); font-weight: 500; cursor: pointer; list-style: none;
   line-height: 1.5; user-select: none; }
 details > summary[hidden] { display: none; }
 details > summary::-webkit-details-marker { display: none; }
-details > summary::before { content: ""; box-sizing: border-box; flex: none; width: 6px; height: 6px; margin: 0 2px;
+details > summary::before { content: ""; display: inline-block; vertical-align: .13em; box-sizing: border-box; flex: none;
+  width: 6px; height: 6px; margin-inline: 2px 10px;
   border-right: 1.5px solid var(--rc-muted); border-bottom: 1.5px solid var(--rc-muted);
   transform: rotate(-45deg); transition: transform 120ms ease-out; }
 details[open] > summary::before { transform: rotate(45deg); }
+details > summary[data-rc-own-marker]::before { content: none; }
+:is(.rc-details, .rc-sources) > summary { display: flex; align-items: center; gap: 8px; }
+:is(.rc-details, .rc-sources) > summary::before { margin-inline-end: 2px; }
 details > summary:hover { background-color: color-mix(in srgb, currentColor 5%, transparent); }
 details > summary:hover::before { border-color: var(--rc-text); }
 @media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
@@ -51,15 +55,6 @@ ${DROPDOWN} {
 ${DROPDOWN}:enabled { cursor: pointer; }
 ${DROPDOWN}:enabled:hover { background-color: color-mix(in srgb, currentColor 6%, var(--rc-surface)); }
 ${DROPDOWN}:disabled { opacity: .55; }
-@media (forced-colors: none) {
-  ${DROPDOWN} {
-    appearance: none; padding-inline-end: 30px;
-    background-image: linear-gradient(45deg, transparent 40%, var(--rc-muted) 41% 60%, transparent 61%),
-      linear-gradient(-45deg, transparent 40%, var(--rc-muted) 41% 60%, transparent 61%);
-    background-repeat: no-repeat; background-size: 5px 5px; background-position: right 16px center, right 12px center;
-  }
-  ${DROPDOWN}:dir(rtl) { background-position: left 12px center, left 16px center; }
-}
 }
 :root[data-keyboard-nav] :is(details > summary, ${DROPDOWN}):focus-visible {
   outline: 2px solid color-mix(in srgb, var(--ring) 75%, transparent); outline-offset: -2px;
@@ -885,6 +880,10 @@ ${KIT_SCRIPT}${GITHUB_CHIP_SCRIPT}${INTERACTION_SCRIPT}
   // Idempotent, so a streamed fragment can be set up again as it grows.
   const kit = () => {
     rcInteractions();
+    for (const summary of document.querySelectorAll("details > summary")) {
+      const after = getComputedStyle(summary, "::after").content;
+      summary.toggleAttribute("data-rc-own-marker", !!after && after !== "none" && after !== "normal");
+    }
     for (const group of document.querySelectorAll(".rc-tabs")) {
       const first = own(group, "[data-rc-tab]")[0];
       if (first) selectTab(group, first.getAttribute("data-rc-tab"), false);

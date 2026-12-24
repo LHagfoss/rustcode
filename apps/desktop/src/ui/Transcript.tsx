@@ -1,3 +1,4 @@
+import { type ThreadAction, threadActions } from "../state/transcriptDelegates";
 import { ActivityList } from "./LiveStep";
 import { compactTurn } from "./liveTurn";
 import { NoticeShell } from "./NoticeShell";
@@ -65,11 +66,9 @@ import {
   isRunning,
   type QueuedPrompt,
   subagentOf,
-  type ThreadAction,
   type ThreadState,
   type TranscriptItem,
   type TurnCompletion,
-  threadActions,
 } from "../state/thread";
 import {
   cachedFoldedRows,

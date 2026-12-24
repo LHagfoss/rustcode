@@ -821,6 +821,10 @@ export function grant(book: LinkBook, caller: string, key: string): LinkBook {
   return { ...book, grants: { ...book.grants, [caller]: [...(book.grants[caller] ?? []), key] } };
 }
 
+export function matchesLink(link: Link, id: string, target: string | undefined) {
+  return link.target === target && (link.id === id || link.legacyId === id);
+}
+
 export function updateLink(
   book: LinkBook,
   id: string,
@@ -831,7 +835,7 @@ export function updateLink(
   return {
     ...book,
     links: book.links.map((l) =>
-      l.id === id && (target === undefined || l.target === target) ? advanceLink(l, change, at) : l,
+      (target === undefined ? l.id === id : matchesLink(l, id, target)) ? advanceLink(l, change, at) : l,
     ),
   };
 }
