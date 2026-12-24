@@ -225,13 +225,22 @@ test("previews colors, inspects the composer and saves a separate theme", async 
 test("keeps an unsaved line comment across review layouts", async ({ page }) => {
   await openThread(page, "Fix the composer focus ring");
   await openView(page, "Review changes of this thread");
-  await page.getByRole("button", { name: "Comment on line 1", exact: true }).first().click();
+  const gutter = (line: number) => page.getByRole("button", { name: `Comment on line ${line}`, exact: true });
+  await gutter(1).first().click();
   const comment = page.getByRole("textbox", { name: "Comment", exact: true });
+  await comment.fill("Deleted line");
+  await gutter(2).first().click();
+  await expect(comment).toHaveValue("");
   await comment.fill("Keep this draft");
   for (const name of ["Split", "Unified"]) {
     await page.getByRole("radio", { name, exact: true }).click();
     await expect(comment).toHaveValue("Keep this draft");
   }
   await page.getByRole("button", { name: "Save draft" }).click();
-  await expect(page.getByText("Keep this draft", { exact: true })).toBeVisible();
+  await page.getByRole("radio", { name: "Split", exact: true }).click();
+  await expect(page.getByText("Keep this draft", { exact: true })).toHaveCount(1);
+  await gutter(2).first().click();
+  await comment.fill("Left side");
+  await gutter(2).last().click();
+  await expect(comment).toHaveValue("");
 });

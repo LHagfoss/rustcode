@@ -661,6 +661,7 @@ export function CostShare({
   onHover: (key: string | null) => void;
   formatCost: (usd: number) => string;
 }) {
+  const rank = new Map(shares.map((share, index) => [share.key, index]));
   const shown = shares.filter((share) => !hidden.has(share.key));
   const total = shown.reduce((sum, share) => sum + share.usd, 0);
   return (
@@ -680,7 +681,7 @@ export function CostShare({
               className="h-full first:rounded-l-full last:rounded-r-full"
               style={{
                 width: `${total > 0 ? (share.usd / total) * 100 : 0}%`,
-                background: harnessMeterColor(share.key, share.label),
+                background: shareShade(rank.get(share.key) ?? 0),
                 opacity: hovered && hovered !== share.key ? 0.45 : 1,
               }}
             />
@@ -715,7 +716,7 @@ export function CostShare({
                 <span
                   aria-hidden
                   className="size-2 shrink-0 rounded-xs"
-                  style={{ background: harnessMeterColor(share.key, share.label), opacity: off ? 0.4 : 1 }}
+                  style={{ background: shareShade(rank.get(share.key) ?? 0), opacity: off ? 0.4 : 1 }}
                 />
                 <span className="truncate">{share.label}</span>
                 <span className="tabular">{formatCost(share.usd)}</span>

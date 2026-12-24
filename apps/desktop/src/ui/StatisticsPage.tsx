@@ -66,7 +66,6 @@ import {
 } from "./StatisticsCharts";
 import { Action, Chip, fieldClass, Group, Loading, Row, Select, useEngineData } from "./settingsKit";
 import { ThreadTurnDetails } from "./ThreadTurnDetails";
-import { TITLEBAR_HEIGHT } from "./Titlebar";
 import { modelName, UsageTable } from "./UsageTable";
 
 /** How many top-level threads the page draws per page. */
@@ -858,10 +857,7 @@ function UsageRanking({
         </div>
       </div>
       <div className="@container">
-        <p
-          style={{ top: TITLEBAR_HEIGHT }}
-          className="sticky bg-main px-3 py-1 text-caption text-fg-muted rc-stats-scroll-hint"
-        >
+        <p className="px-3 py-1 text-caption text-fg-muted rc-stats-scroll-hint">
           Scroll horizontally for more columns
         </p>
         <div className="overflow-x-auto rounded-xl bg-surface">

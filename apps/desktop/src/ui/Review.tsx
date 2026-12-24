@@ -306,7 +306,9 @@ const FileDiffView = memo(function FileDiffView({
         startLine: first,
         code: range.map((l) => l.text).join("\n"),
       });
-    } else setEditing({ side, line: n, code: line.text, body: anchor === n ? (editing?.body ?? "") : "" });
+    } else if (editing?.side !== side || editing.line !== n || editing.startLine !== undefined) {
+      setEditing({ side, line: n, code: line.text, body: "" });
+    }
   };
   const picked = (side: "LEFT" | "RIGHT", n?: number) =>
     n !== undefined &&

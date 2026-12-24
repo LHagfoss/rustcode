@@ -404,7 +404,7 @@ export function JobDetails({
                         aria-label="Runbook"
                         disabled={savingPrompt || running}
                         placeholder="Describe what this autopilot should check…"
-                        className="mt-2 min-h-36 flex-1 resize-none border-0 bg-transparent p-0 text-[14.5px] leading-relaxed text-fg placeholder:text-fg-faint disabled:opacity-70"
+                        className="mt-2 min-h-36 flex-1 resize-none border-0 bg-transparent p-0 text-[14.5px] leading-relaxed text-fg outline-none placeholder:text-fg-faint disabled:opacity-70"
                       />
                       {loop.script && (
                         <div className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3">

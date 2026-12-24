@@ -164,7 +164,7 @@ export function QuotaHistory() {
                         Plan details
                       </Action>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
+                    <td className="px-4 py-3">
                       {row.window}
                       {row.minutes !== undefined && ` · ${windowLength(row.minutes)}`}
                     </td>

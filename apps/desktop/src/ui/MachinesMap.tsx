@@ -79,7 +79,7 @@ export function MachinesMap({
   const [zoom, setZoom] = useState<number | null>(1);
   const viewport = useRef<HTMLDivElement>(null);
   const width = useViewportWidth(viewport);
-  const fit = width ? Math.max(0.75, Math.min(1, width / layout.width)) : 1;
+  const fit = width ? Math.min(1, width / layout.width) : 1;
   const scale = zoom ?? fit;
   const engine = useApp((s) => s.engine.phase);
   const local = useLocalIdentity();
