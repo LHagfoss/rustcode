@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { handleSettingsBack, isSettingsBackKey, jumpFade } from "./SettingsSubpages";
+import { handleJumpWheel, handleSettingsBack, isSettingsBackKey, jumpFade } from "./SettingsSubpages";
 
 const key = (key: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey", boolean>> = {}) => ({
   key,
@@ -43,4 +43,30 @@ test("section chips hint only at the edges with more sections to reveal", () => 
   expect(fade(0)).toBe("fade-right");
   expect(fade(200)).toBe("fade-x");
   expect(fade(399.5)).toBe("fade-left");
+});
+
+test("the wheel scrolls section chips only while more chips can be revealed in that direction", () => {
+  const nav = { scrollLeft: 0, clientWidth: 400, scrollWidth: 800 };
+  const wheel = (deltaY: number, options: Partial<WheelEvent> = {}) => {
+    const event = Object.assign(new Event("wheel", { cancelable: true }), {
+      ctrlKey: false,
+      deltaMode: 0,
+      deltaX: 0,
+      deltaY,
+      ...options,
+    });
+    handleJumpWheel(nav, event);
+    return [nav.scrollLeft, event.defaultPrevented];
+  };
+  expect(wheel(-80)).toEqual([0, false]);
+  expect(wheel(80)).toEqual([80, true]);
+  expect(wheel(80, { ctrlKey: true })).toEqual([80, false]);
+  expect(wheel(2, { deltaX: 60 })).toEqual([80, false]);
+  expect(wheel(0, { shiftKey: true, deltaX: 60 })).toEqual([80, false]);
+  expect(wheel(320, { shiftKey: true })).toEqual([400, true]);
+  expect(wheel(80)).toEqual([400, false]);
+  expect(wheel(-3, { deltaMode: 1 })).toEqual([352, true]);
+  nav.scrollLeft = 0;
+  nav.scrollWidth = nav.clientWidth;
+  expect(wheel(80)).toEqual([0, false]);
 });

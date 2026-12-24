@@ -88,6 +88,19 @@ export function jumpFade({
   ];
 }
 
+export function handleJumpWheel(
+  el: Pick<HTMLElement, "scrollLeft" | "scrollWidth" | "clientWidth">,
+  event: Pick<WheelEvent, "ctrlKey" | "deltaMode" | "deltaX" | "deltaY" | "preventDefault">,
+) {
+  const { deltaMode, deltaX, deltaY } = event;
+  if (event.ctrlKey || Math.abs(deltaX) >= Math.abs(deltaY)) return;
+  const edges = fieldFade(el.scrollLeft, el.scrollWidth, el.clientWidth);
+  if (edges !== "both" && edges !== (deltaY > 0 ? "bottom" : "top")) return;
+  const unit = deltaMode === 1 ? 16 : deltaMode === 2 ? el.clientWidth : 1;
+  el.scrollLeft += deltaY * unit;
+  event.preventDefault();
+}
+
 function SettingsJumps({ children }: { children: ReactNode }) {
   const nav = useRef<HTMLElement>(null);
   const [fade, setFade] = useState("");
@@ -99,7 +112,12 @@ function SettingsJumps({ children }: { children: ReactNode }) {
     const observer = new ResizeObserver(sync);
     observer.observe(el);
     if (el.firstElementChild) observer.observe(el.firstElementChild);
-    return () => observer.disconnect();
+    const onWheel = (event: WheelEvent) => handleJumpWheel(el, event);
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      observer.disconnect();
+    };
   }, []);
 
   return (
