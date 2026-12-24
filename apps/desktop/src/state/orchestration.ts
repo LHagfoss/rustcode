@@ -394,7 +394,7 @@ export function linkThreads(links: readonly Link[], states?: readonly LinkState[
 export interface Link {
   /** PR outcome retained independently of the removed checkout. */
   cleanup?: { at: number; branch?: string; pull?: { [K in keyof DelegatePull]: DelegatePull[K] } };
-  /** `<orchestrator>/<n>`. */
+  /** `<orchestrator>/<counter>`, with a unique suffix for independent desktop writers. */
   id: string;
   orchestrator: string;
   target: string;
@@ -775,7 +775,10 @@ export function capped(text: string, max = MAX_BYTES): { text: string; truncated
 
 export function nextId(book: LinkBook, orchestrator: string): { book: LinkBook; id: string } {
   const n = (book.counters[orchestrator] ?? 0) + 1;
-  return { book: { ...book, counters: { ...book.counters, [orchestrator]: n } }, id: `${orchestrator}/${n}` };
+  return {
+    book: { ...book, counters: { ...book.counters, [orchestrator]: n } },
+    id: `${orchestrator}/${n}-${crypto.randomUUID()}`,
+  };
 }
 
 export const hasGrant = (book: LinkBook, caller: string, key: string) =>
@@ -995,7 +998,8 @@ export function mergeBooks(shared: LinkBook, mine: LinkBook): LinkBook {
   for (const link of mine.links) {
     const seen = links.get(link.id);
     if (!seen) links.set(link.id, link);
-    else links.set(link.id, mergedLink(seen, link));
+    else if (seen.target === link.target && seen.orchestrator === link.orchestrator)
+      links.set(link.id, mergedLink(seen, link));
   }
   const grants: Record<string, string[]> = { ...shared.grants };
   for (const [who, keys] of Object.entries(mine.grants)) {

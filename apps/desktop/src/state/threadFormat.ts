@@ -495,48 +495,60 @@ function clipLabel(text: string, max: number): string {
  */
 export function startedLinks(items: readonly TranscriptItem[], links: readonly Link[]): Map<string, Link> {
   const out = new Map<string, Link>();
-  const claimed = new Set<string>();
+  const claimed = new Set<Link>();
   const starts = items.filter(
     (item): item is ToolItem => item.kind === "tool" && orchestrationTool(item.title) === "start_session",
   );
   // The calls that answered first, so a prompt match cannot take a link whose call already names it.
   for (const item of starts) {
     const target = sessionIdOf(item.output);
-    if (target === undefined) continue;
-    const link =
-      links.find((l) => l.target === target && l.started && !claimed.has(l.id)) ??
-      links.find((l) => l.target === target && !claimed.has(l.id));
+    if (target === undefined || item.status === "failed") continue;
+    const id = linkIdOf(item.output);
+    const link = links.find((l) => l.target === target && (id ? l.id === id : l.started) && !claimed.has(l));
     if (!link) continue;
     out.set(item.id, link);
-    claimed.add(link.id);
+    claimed.add(link);
   }
   for (const item of starts) {
-    if (out.has(item.id)) continue;
+    if (
+      out.has(item.id) ||
+      (item.status !== "pending" && item.status !== "in_progress") ||
+      sessionIdOf(item.output) ||
+      linkIdOf(item.output)
+    )
+      continue;
     const input =
       item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input : {};
     const prompt = typeof input.prompt === "string" ? input.prompt : "";
     if (!prompt) continue;
     // The newest unclaimed one: a prompt repeated later takes the later link.
-    const link = [...links].reverse().find((l) => l.started && l.message === prompt && !claimed.has(l.id));
+    const link = [...links].reverse().find((l) => l.started && l.message === prompt && !claimed.has(l));
     if (!link) continue;
     out.set(item.id, link);
-    claimed.add(link.id);
+    claimed.add(link);
   }
   for (const item of items) {
-    if (item.kind !== "tool" || orchestrationTool(item.title) !== "message_session") continue;
+    if (
+      item.kind !== "tool" ||
+      item.status === "failed" ||
+      orchestrationTool(item.title) !== "message_session"
+    )
+      continue;
     const id = linkIdOf(item.output);
     const input =
       item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input : {};
-    const target = [input.session_id, input.thread_id].find((v): v is string => typeof v === "string");
+    const target =
+      sessionIdOf(item.output) ??
+      [input.session_id, input.thread_id].find((v): v is string => typeof v === "string");
     const message = typeof input.message === "string" ? input.message : "";
     const link = id
-      ? links.find((l) => l.id === id && !claimed.has(l.id))
+      ? links.find((l) => l.id === id && l.target === target && !claimed.has(l))
       : [...links]
           .reverse()
-          .find((l) => !l.started && l.target === target && l.message === message && !claimed.has(l.id));
+          .find((l) => !l.started && l.target === target && l.message === message && !claimed.has(l));
     if (!link) continue;
     out.set(item.id, link);
-    claimed.add(link.id);
+    claimed.add(link);
   }
   return out;
 }
@@ -570,8 +582,24 @@ function launchResult(item: ToolItem, live: boolean): Pick<ThreadAction, "launch
     : { launch: "interrupted", status: "Launch interrupted" };
 }
 
+function completedDelegates(items: readonly TranscriptItem[]) {
+  const done = new Map<string, { index: number; at?: number }>();
+  for (const [index, item] of items.entries()) {
+    if (item.kind !== "user" || !item.wake) continue;
+    for (const [, id, state, target] of item.text.matchAll(
+      /^- link_id (\S+) · (\w+) · (?:“.*” · (?:.* · )?)?session (\S+)(?: · .*|$)/gm,
+    )) {
+      const key = JSON.stringify([id, target]);
+      if (state === "done") done.set(key, { index, at: item.at });
+      else done.delete(key);
+    }
+  }
+  return done;
+}
+
 export function threadActions(items: readonly TranscriptItem[], links: readonly Link[], running = false) {
   const linked = startedLinks(items, links);
+  const completed = completedDelegates(items);
   const actions = new Map<string, ThreadAction>();
   const lastEnd = items.findLastIndex((item) => item.kind === "turnEnd");
   for (const [index, item] of items.entries()) {
@@ -582,6 +610,28 @@ export function threadActions(items: readonly TranscriptItem[], links: readonly 
     const args = item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input : {};
     const field = (key: string) => (typeof args[key] === "string" ? args[key].trim() : undefined);
     const machine = field("machine");
+    if (tool === "start_session" && item.status === "completed" && completed.size) {
+      const target = sessionIdOf(item.output);
+      const id = linkIdOf(item.output);
+      const wake = target && id && completed.get(JSON.stringify([id, target]));
+      if (
+        wake &&
+        wake.index > index &&
+        (!link ||
+          ((link.state === "failed" || link.state === "interrupted") &&
+            (link.settledAt === undefined || wake.at === undefined || link.settledAt <= wake.at)))
+      ) {
+        actions.set(item.id, {
+          id: item.id,
+          target,
+          machine,
+          title: field("title") || link?.targetTitle,
+          harness: field("harness") || link?.harness,
+          status: "Done",
+        });
+        continue;
+      }
+    }
     if (link && item.status !== "failed") {
       actions.set(item.id, { id: item.id, target: link.target, link, machine });
       continue;

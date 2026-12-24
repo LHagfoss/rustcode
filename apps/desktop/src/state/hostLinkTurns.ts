@@ -268,7 +268,7 @@ export function linksFinished(
   setBook((b) => ({
     ...b,
     links: b.links.map((link) => {
-      if (!ids.includes(link.id)) return link;
+      if (link.target !== thread || !ids.includes(link.id)) return link;
       // A link already settled (stopped by the user, or reported by a newer turn of the thread)
       // is not settled again: this turn is not the one it was waiting on.
       if (link.state === "done" || link.state === "failed" || link.state === "cancelled") return link;

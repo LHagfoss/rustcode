@@ -1,0 +1,99 @@
+import { expect, test } from "bun:test";
+import { emptyBook, type Link, mergeBooks, nextId } from "./orchestration";
+import type { TranscriptItem } from "./thread";
+import { startedLinks, type ToolItem, threadActions } from "./threadFormat";
+
+const link = (target: string): Link => ({
+  id: "p/1",
+  orchestrator: "p",
+  orchestratorTitle: "Parent",
+  target,
+  targetTitle: target,
+  started: true,
+  state: "failed",
+  message: "Review",
+  createdAt: 1,
+  settledAt: 2,
+});
+
+const start = (target: string): ToolItem => ({
+  id: target,
+  kind: "tool",
+  title: "start_thread",
+  input: { prompt: "Review", title: target },
+  output: JSON.stringify({ thread_id: target, link_id: "p/1" }),
+  status: "completed",
+  diffs: [],
+});
+
+test("independent desktop writers using the same snapshot do not share an id with each other or the engine", () => {
+  const snapshot = emptyBook();
+  const a = nextId(snapshot, "p");
+  const b = nextId(snapshot, "p");
+  expect(new Set([a.id, b.id, "p/1"]).size).toBe(3);
+  expect(a.book.counters.p).toBe(1);
+});
+
+test("legacy collisions never merge the other child's result or delivery marks", () => {
+  const shared = { ...emptyBook(), links: [link("a")] };
+  const mine = { ...emptyBook(), links: [{ ...link("b"), notifiedAt: 3, answer: "other", settledAt: 4 }] };
+  expect(mergeBooks(shared, mine).links).toEqual(shared.links);
+});
+
+test("a returned child and link take precedence over a repeated prompt or a follow-up", () => {
+  const calls = [start("a"), start("b")];
+  const a = link("a");
+  const b = link("b");
+  const follow = { ...a, id: "p/2", started: false };
+  expect([...startedLinks(calls, [b, a])]).toEqual([
+    ["a", a],
+    ["b", b],
+  ]);
+  expect([...startedLinks(calls, [b, follow])]).toEqual([["b", b]]);
+  const message = { ...start("a"), title: "message_thread" };
+  expect(startedLinks([message], [b]).size).toBe(0);
+});
+
+const wake = (body: string): TranscriptItem => ({
+  kind: "user",
+  id: "wake",
+  wake: true,
+  at: 3,
+  text: `Delegates finished: 2\n${body}`,
+});
+
+test("a delivered result identifies its own start even when a sibling shared its id and the book lost one", () => {
+  const a = link("a");
+  const items = [
+    start("a"),
+    start("b"),
+    wake(
+      "- link_id p/1 · done · “B” · session b\n- link_id p/1 · done · “A” · worked 1s · session a · 1s ago",
+    ),
+  ];
+  const actions = threadActions(items, [a]);
+  expect([...actions.values()].map((x) => [x.target, x.status, x.link])).toEqual([
+    ["a", "Done", undefined],
+    ["b", "Done", undefined],
+  ]);
+  expect(a.state).toBe("failed");
+  expect(threadActions(items, [{ ...a, settledAt: 4 }]).get("a")?.link?.state).toBe("failed");
+});
+
+test("a sibling, another link, quoted answer or ordinary text cannot erase a failure", () => {
+  const a = link("a");
+  const line = "- link_id p/1 · done · “A” · session a";
+  for (const notice of [
+    wake(line.replace("session a", "session b")),
+    wake(line.replace("p/1", "p/2")),
+    wake(`  ${line}`),
+    wake("- link_id p/1 · done · “A · session a · title”"),
+    { ...wake(line), wake: false },
+    wake(`${line}\n${line.replace("done", "failed")}`),
+  ]) {
+    expect(threadActions([start("a"), notice], [a]).get("a")?.link).toBe(a);
+  }
+  expect(threadActions([{ ...start("a"), status: "failed" }, wake(line)], [a]).get("a")?.launch).toBe(
+    "failed",
+  );
+});
