@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, openView, test } from "./fixtures";
+import { expect, openThread, openView, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -220,4 +220,18 @@ test("previews colors, inspects the composer and saves a separate theme", async 
       ),
     )
     .toBe("#283747");
+});
+
+test("keeps an unsaved line comment across review layouts", async ({ page }) => {
+  await openThread(page, "Fix the composer focus ring");
+  await openView(page, "Review changes of this thread");
+  await page.getByRole("button", { name: "Comment on line 1", exact: true }).first().click();
+  const comment = page.getByRole("textbox", { name: "Comment", exact: true });
+  await comment.fill("Keep this draft");
+  for (const name of ["Split", "Unified"]) {
+    await page.getByRole("radio", { name, exact: true }).click();
+    await expect(comment).toHaveValue("Keep this draft");
+  }
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Keep this draft", { exact: true })).toBeVisible();
 });

@@ -239,7 +239,7 @@ function Failure({
       }
     >
       <span className="block font-medium text-fg">{failure.title}</span>
-      <span className="block pt-0.5 wrap-anywhere">{failure.detail}</span>
+      <span className="block pt-0.5 wrap-anywhere">{withCode(failure.detail)}</span>
       <span className="block pt-0.5">{withCode(failure.hint)}</span>
     </Callout>
   );

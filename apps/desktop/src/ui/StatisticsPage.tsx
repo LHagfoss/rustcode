@@ -66,6 +66,7 @@ import {
 } from "./StatisticsCharts";
 import { Action, Chip, fieldClass, Group, Loading, Row, Select, useEngineData } from "./settingsKit";
 import { ThreadTurnDetails } from "./ThreadTurnDetails";
+import { TITLEBAR_HEIGHT } from "./Titlebar";
 import { modelName, UsageTable } from "./UsageTable";
 
 /** How many top-level threads the page draws per page. */
@@ -418,8 +419,8 @@ export function StatisticsPage() {
       </div>
       {coverage && <p className="mb-4 text-caption text-fg-muted">{coverage}</p>}
       <Tabs.Content value="Overview">
-        <section className="mb-5 scroll-mt-5" data-setting="Totals">
-          <div className="grid grid-cols-2 gap-4 rounded-xl bg-surface px-5 py-4 sm:grid-cols-4">
+        <section className="@container mb-5 scroll-mt-5" data-setting="Totals">
+          <div className="grid grid-cols-2 gap-4 rounded-xl bg-surface px-5 py-4 @min-[560px]:grid-cols-4">
             <Measure
               label="Cost"
               value={costValue(usage.total)}
@@ -857,7 +858,10 @@ function UsageRanking({
         </div>
       </div>
       <div className="@container">
-        <p className="px-3 py-1 text-caption text-fg-muted rc-stats-scroll-hint">
+        <p
+          style={{ top: TITLEBAR_HEIGHT }}
+          className="sticky bg-main px-3 py-1 text-caption text-fg-muted rc-stats-scroll-hint"
+        >
           Scroll horizontally for more columns
         </p>
         <div className="overflow-x-auto rounded-xl bg-surface">

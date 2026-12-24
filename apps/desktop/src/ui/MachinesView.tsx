@@ -447,7 +447,12 @@ export function MachinesView() {
             version={localVersion}
             settingsId={LOCAL_MACHINE_ID}
             meta={localOpenThreads > 0 ? threadLabel(localOpenThreads) : undefined}
-            status={<span className="shrink-0 text-caption text-fg-muted">This computer</span>}
+            status={
+              <>
+                {engine === "ready" && <Chip tone="ok">Online</Chip>}
+                <span className="shrink-0 text-caption text-fg-muted">This computer</span>
+              </>
+            }
           />
         ),
       )}

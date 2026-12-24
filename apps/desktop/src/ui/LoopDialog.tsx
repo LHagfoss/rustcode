@@ -107,7 +107,7 @@ const TEMPLATES: LoopTemplate[] = [
     name: "Security sweep",
     prompt:
       "Audit recent commits and dependencies for security vulnerabilities, exposed endpoints, or missing auth checks. Rank findings High, Medium, or Low with concrete remediation steps. Say Nothing to report if clean.",
-    form: { repeat: "days", days: [...EVERY_DAY], time: "09:00" },
+    form: { repeat: "days", days: [1], time: "08:00" },
   },
   {
     label: "Issue triage",
@@ -128,7 +128,7 @@ const TEMPLATES: LoopTemplate[] = [
     name: "Director",
     prompt: DIRECTOR_PROMPT,
     director: true,
-    form: { repeat: "hours", everyHours: 1 },
+    form: { repeat: "cron", cron: "*/30 * * * *" },
   },
 ];
 
@@ -1156,8 +1156,9 @@ export function LoopDialog({
                       )}
                     </Section>
                     {!isWorkflow && !isHubDispatch && (
-                      <details>
-                        <summary className="cursor-pointer font-medium text-callout text-fg">
+                      <details className="group/details">
+                        <summary className="flex cursor-pointer list-none items-center gap-1 font-medium text-callout text-fg">
+                          <ChevronRight size={12} className="group-open/details:rotate-90" />
                           Memory and improvements
                         </summary>
                         <div className="mt-3 flex flex-col gap-3">
@@ -1232,8 +1233,9 @@ export function LoopDialog({
                         </Field>
                       )}
                       {(target === "fresh" || isWorkflow) && (
-                        <details>
-                          <summary className="cursor-pointer text-callout text-fg-muted">
+                        <details className="group/details">
+                          <summary className="flex cursor-pointer list-none items-center gap-1 text-callout text-fg-muted">
+                            <ChevronRight size={12} className="group-open/details:rotate-90" />
                             Agent settings · {draft.harness || "Default"} {draft.model}
                           </summary>
                           <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
@@ -1328,7 +1330,7 @@ export function LoopDialog({
                       )}
                     </Section>
                   </div>
-                  <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-3">
+                  <div className="flex shrink-0 items-center justify-end gap-2 rule-t px-5 py-3">
                     {/* In the footer, not under the form: a refused save is seen without scrolling. */}
                     {onDelete && !error && (
                       <Pill danger size="sm" onClick={onDelete} className="mr-auto">
@@ -1414,7 +1416,7 @@ function WebhookMade({ webhook, onDone }: { webhook: LoopWebhook; onDone: () => 
             aria-label="Webhook URL"
             onFocus={(e) => e.currentTarget.select()}
             {...noTextHelpers}
-            className="min-w-0 flex-1 bg-transparent font-mono text-caption text-fg outline-none"
+            className="min-w-0 flex-1 bg-transparent font-mono text-caption text-fg"
           />
           <CopyButton text={webhook.url} label="Copy URL" />
         </div>
@@ -1437,7 +1439,7 @@ function WebhookMade({ webhook, onDone }: { webhook: LoopWebhook; onDone: () => 
           while a run is going is refused, and calls arrive only while RustCode is open.
         </p>
       </div>
-      <div className="flex shrink-0 justify-end gap-2 border-t border-border px-5 py-3">
+      <div className="flex shrink-0 justify-end gap-2 rule-t px-5 py-3">
         <Pill prominent onClick={onDone}>
           Done
         </Pill>
