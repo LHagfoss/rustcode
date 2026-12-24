@@ -977,6 +977,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
 - **Settings** fills the window with an independent search and navigation
   rail. The rail, pane and cards follow Window transparency. The breadcrumb,
   scope and actions stay pinned over the same fading glass as the thread header.
+  The breadcrumb contains the page heading. In narrow panes the actions wrap
+  and the Settings prefix drops away. A side panel that turns into a sheet
+  during a resize waits until Settings closes before taking focus.
   Center the content in an 808px column (960px for Usage).
 - **Settings subpages** expand inline. Search opens the matching section and
   highlights the setting with `rc-setting-hit`. Esc closes Settings.
@@ -1182,7 +1185,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   became lands where the turn read it. A held queue ends with Resume, which
   starts its first message. A delegate update sits on the left with its outcome and elapsed time.
   Consecutive successful updates share one disclosure. Open it for individual
-  titles, harnesses and times. Failures and requests for input stay visible.
+  titles, harnesses and times. The title opens the child thread when it is
+  available. Failures and requests for input stay visible.
   A message another thread sent says `From “…”` and cannot be edited here.
 - **Jump to latest.** Scrolling up pauses following the live turn. Press
   Latest to follow it again. Reading earlier messages keeps pending
@@ -1404,6 +1408,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   until there is room again. The card aligns Machine, Project, Access and Branch values
   on the right. Only a clipped branch name gets a tooltip. Changes opens the file list.
   The headline stats share one hover target and separators between values.
+  Context and each usage limit have their own focusable rows when shown separately.
   The Thread info toggle in the chat header docks the full panel.
   When the toggle is hidden in Settings, the compact card adds a title row with an expand button.
   The panel's float button or the toggle returns it to the compact card. A view the thread cannot show when it comes
