@@ -1,9 +1,10 @@
 import type { StatusGroup } from "../state/fold";
 import type { TranscriptItem } from "../state/thread";
 import { HandoffRow } from "./HandoffRow";
+import { Layers } from "./icons";
 import { cx } from "./primitives";
 import { NoticeRow, SwitchRow, WakeRow } from "./Rows";
-import { activityButton, RowChevron, stepDetail } from "./TranscriptParts";
+import { activityButton, RowChevron, RowMark, stepDetail } from "./TranscriptParts";
 
 function StatusGroupItem({ item, cwd, compact }: { item: TranscriptItem; cwd?: string; compact?: boolean }) {
   if (item.kind === "handoff") return <HandoffRow item={item} compact={compact} />;
@@ -33,6 +34,9 @@ export function StatusGroupRow({
         aria-expanded={group.open}
         className={cx(activityButton, "text-fg-muted hover:text-fg")}
       >
+        <RowMark>
+          <Layers size={15} />
+        </RowMark>
         <span className="truncate">{group.count} status updates</span>
         <RowChevron open={group.open} />
       </button>

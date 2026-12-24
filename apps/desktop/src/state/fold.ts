@@ -13,7 +13,7 @@ import { htmlRenderOf } from "../smartui/htmlRender";
 import { CONTINUE_AFTER_COMPACTION_LINE } from "./autoCompact";
 import { noticeLine, subagentOf, type TranscriptItem, type TurnCompletion } from "./thread";
 import { orchestrationTool, runToolIdent, splitToolName } from "./toolNames";
-import { wakeNotice } from "./wakeNotice";
+import { recordedWake } from "./wakeNotice";
 
 export interface TurnFold {
   /** Stable per turn: its footer's id, else its first step's. */
@@ -727,7 +727,7 @@ function statusDivider(row: { item?: TranscriptItem; inFold?: string }, groupWak
   if (row.inFold || !row.item) return false;
   const item = row.item;
   if (groupWakes && item.kind === "user" && item.wake) {
-    const notice = wakeNotice(item.text);
+    const notice = recordedWake(item);
     return notice &&
       !notice.failed &&
       !notice.asking.length &&

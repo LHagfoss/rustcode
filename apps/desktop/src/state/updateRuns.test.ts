@@ -51,6 +51,13 @@ describe("runs of short automatic turns", () => {
     });
   });
 
+  test("a successful reply to a failed or blocked delegate does not hide the alert", () => {
+    for (const text of ["Delegate failed: Task", "Delegate asks: Task"]) {
+      const alert: TranscriptItem = { kind: "user", id: "alert", text, wake: true };
+      expect(keys(rowsOf([alert, reply("answer"), end("done"), ...news(1), ...news(2)]))).toContain("alert");
+    }
+  });
+
   test("an opened run shows its turns under its row", () => {
     const items = [...news(1), ...news(2), ...news(3)];
     const rows = rowsOf(items, new Set(["updates-p1"]));

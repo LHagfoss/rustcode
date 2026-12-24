@@ -9,6 +9,7 @@ import { failureSummary } from "./failureText";
 /** One delegate a wake message names, as its own line writes it. */
 export interface WakeDelegate {
   linkId?: string;
+  target?: string;
   /** The link's state word: done, failed, needs_user. */
   state: string;
   title?: string;
@@ -67,12 +68,14 @@ function longest(worked: string[]): string | undefined {
 }
 
 /** The harness and worked time from what follows a delegate line's title. */
-function detailOf(rest: string): { harness?: string; worked?: string } {
+function detailOf(rest: string) {
+  let target: string | undefined;
   let harness: string | undefined;
   let worked: string | undefined;
   for (const bit of rest.split(SEP)) {
     if (bit.startsWith("session ") || bit.startsWith("worked ")) {
       if (bit.startsWith("worked ")) worked = bit.slice("worked ".length).trim() || undefined;
+      else target = bit.slice("session ".length).trim() || undefined;
       continue;
     }
     if (
@@ -84,7 +87,7 @@ function detailOf(rest: string): { harness?: string; worked?: string } {
       continue;
     if (!harness) harness = bit;
   }
-  return { harness, worked };
+  return { harness, worked, target };
 }
 
 /**
@@ -228,4 +231,14 @@ export function wakeNotice(text: string | readonly string[]): WakeNotice | null 
 /** The id `HarnessIcon` needs from a harness name the message wrote: `Pi` → `pi`, `Claude Code` → `claude-code`. */
 export function harnessId(name: string): string {
   return name.toLowerCase().replace(/\s+/g, "-");
+}
+
+const parsedWakes = new WeakMap<{ text: string }, WakeNotice | null>();
+
+export function recordedWake(item: { text: string }): WakeNotice | null {
+  const cached = parsedWakes.get(item);
+  if (cached !== undefined) return cached;
+  const notice = wakeNotice(item.text);
+  parsedWakes.set(item, notice);
+  return notice;
 }

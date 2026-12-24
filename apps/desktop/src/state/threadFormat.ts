@@ -18,6 +18,7 @@ import {
   sessionIdOf,
   usefulSummary,
 } from "./toolNames";
+import { recordedWake } from "./wakeNotice";
 
 export interface TurnCompletion {
   files: { path: string; added: number; removed: number }[];
@@ -586,10 +587,11 @@ function completedDelegates(items: readonly TranscriptItem[]) {
   const done = new Map<string, { index: number; at?: number }>();
   for (const [index, item] of items.entries()) {
     if (item.kind !== "user" || !item.wake) continue;
-    for (const [, id, state, target] of item.text.matchAll(
-      /^- link_id (\S+) · (\w+) · (?:“.*” · (?:.* · )?)?session (\S+)(?: · .*|$)/gm,
-    )) {
-      const key = JSON.stringify([id, target]);
+    const wake = recordedWake(item);
+    if (!wake) continue;
+    for (const { linkId, state, target } of [...wake.finished, ...wake.asking]) {
+      if (!linkId || !target) continue;
+      const key = JSON.stringify([linkId, target]);
       if (state === "done") done.set(key, { index, at: item.at });
       else done.delete(key);
     }

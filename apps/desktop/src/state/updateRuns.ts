@@ -1,5 +1,6 @@
 import type { TurnFold } from "./fold";
 import type { TranscriptItem } from "./thread";
+import { recordedWake } from "./wakeNotice";
 
 export const UPDATE_MAX_MS = 30_000;
 
@@ -17,7 +18,12 @@ export type UpdateRow = { key: string; item?: TranscriptItem; inFold?: string; f
 const PULL_NEWS = /^Pull request #(\d+)\b/;
 
 function automaticStart(item: TranscriptItem | undefined): boolean {
-  if (item?.kind === "user") return !!item.wake || !!item.continued;
+  if (item?.kind === "user") {
+    const wake = item.wake && recordedWake(item);
+    if (wake && (wake.failed || wake.asking.length || wake.finished.some((d) => d.state !== "done")))
+      return false;
+    return !!item.wake || !!item.continued;
+  }
   return item?.kind === "notice" && item.tone === "info" && item.id.startsWith("wake-");
 }
 

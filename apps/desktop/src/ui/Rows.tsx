@@ -1063,7 +1063,7 @@ export function WakeRow({
         {notice.label}
       </span>
       {!open && (notice.titles || notice.reason) && (
-        <span className="flex min-w-0 flex-1 gap-1">
+        <span className={entries.length > 1 && !notice.reason ? "sr-only" : "flex min-w-0 flex-1 gap-1"}>
           {notice.titles && <span className="min-w-0 truncate">· {notice.titles}</span>}
           {notice.reason && <span className="min-w-0 truncate">· {notice.reason}</span>}
         </span>
@@ -1200,9 +1200,15 @@ export function NoticeRow({
     );
     if (compact) return <span className="flex min-w-0 items-center gap-1.5">{content}</span>;
     return (
-      <NoticeShell flat={flat} strong={resolvedEvent === "failed"}>
+      <div
+        className={cx(
+          "flex min-w-0 items-center gap-1.5 text-sub",
+          !flat && "py-1",
+          resolvedEvent === "failed" ? "text-fg" : "text-fg-muted",
+        )}
+      >
         {content}
-      </NoticeShell>
+      </div>
     );
   }
   return (

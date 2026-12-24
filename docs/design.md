@@ -1179,21 +1179,20 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   keeps the stack's place while it glides up toward the transcript and fades
   (`rc-steer-away`, 240ms, `transform` and `opacity` only), and the message it
   became lands where the turn read it. A held queue ends with Resume, which
-  starts its first message. A wake turn the app sends is one quiet line in the
-  notice divider's style (`Delegate finished · Fix composer focus · Pi · 3m 49s`
-  for one, the working delegate's harness marks and the longest time for
-  several), never a bubble; a message another thread sent says `From “…”` and is
-  not the user's to edit.
+  starts its first message. A delegate update sits on the left with its outcome and elapsed time.
+  Consecutive successful updates share one disclosure. Open it for individual
+  titles, harnesses and times. Failures and requests for input stay visible.
+  A message another thread sent says `From “…”` and cannot be edited here.
 - **Jump to latest.** Scrolling up pauses following the live turn. Press
   Latest to follow it again. Reading earlier messages keeps pending
-  decisions and drafts within reach.
+  decisions and drafts within reach. Opening earlier updates keeps the control in place.
 - **Transcript rows.** Use the shared parts in `ui/TranscriptParts.tsx`.
   Thinking, tools and questions have a 24px icon slot followed by an
   8px gap. Align previews and expanded details with the label. Fold controls
   point right when closed and down when open. The icon can carry accent,
   waiting or success color while the label still names the state. An
   answered question appears with a sent bubble below it. Forks, side chats, switches,
-  handoffs and notices use the same centered divider (`ui/NoticeShell.tsx`).
+  and handoffs use the centered divider (`ui/NoticeShell.tsx`). Informational notices align with activity.
 - **Tool group.** In Compact, consecutive finished calls can share a row
   such as `Read 4 files and ran 2 commands`. Its icon represents the most
   common action. Failures keep a visible count. In Detailed, individual
@@ -1202,22 +1201,19 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   waiting line tracks its ongoing work.
 - **Subagent row.** A subagent has a harness avatar, state badge and name.
   Open its row to see its steps and answer. Consecutive subagents share
-  one card, with a stack of avatars and the group’s status. Thread actions
-  and delegate status use the same surface and inset.
-- **Thread activity.** Consecutive starts and messages share one line. Each
-  distinct thread gets one icon. The latest title opens its thread. Press the
-  overlapping icons to pick an earlier thread without expanding the transcript.
-  The group shows Working while anyone runs and calls out failures or requests
-  for input. Hover for individual details, including the machine. Press a launch
-  without a target to inspect it. Status checks stay under Worked.
+  one card, with a stack of avatars and the group’s status.
+- **Thread activity.** Consecutive starts and messages show the number of
+  distinct threads and a count for each outcome. Open the group to see each
+  title, harness and status, open a thread or stop running work. A launch
+  without a target opens its details. Status checks stay under Worked.
 - **Turn fold:** a shimmering `Working…` label and elapsed time head the
   running turn. Compact starts collapsed, with one toggle for the entire
   turn, a step count and a failed count when needed. The latest update
   remains visible. Open the toggle to follow new calls and thoughts. Progress replies
   remain readable as text and thoughts stay separate from tool groups. Select a step to read its details directly beneath it. The list grows
   and pauses automatic scrolling while details are open. Press the header to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
-  Earlier steps stay above questions, steering messages, thread launches
-  and status changes. Later commands follow the event and any progress reply.
+  Compact keeps the ordered step list under Working, ahead of reports and status
+  updates. A command waiting for approval stays ahead of later steps.
   A steer keeps the same turn and elapsed time. The launch opens the thread,
   shows its current status and offers Stop for active delegates. A delegate's
   completion notice stays where it arrived. A standalone thread has no such
@@ -1244,15 +1240,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   ran over several days shows where each began; the row under a bubble takes the narrow gap, since
   that time line is already its air), the final answer (the replies after the last
   step), warnings and errors, and the footer, which says only the time: no
-  duration, so a folded turn never states it twice. A quiet notice the app
-  appends for what it did on the thread's behalf (a call an access mode let
-  through, a compaction) is one divider line; the same notice back to back is
-  one line that says how many (`Cleaned up a delegate's worktree · allowed by
-  Full access ×6`), and any other notice keeps its own line and the order it
-  came in (`state/fold.ts` `collapseNotices`). Adjacent quiet status dividers
-  (a switch, a handoff, an info notice) fold into one `N status updates` bar
-  that opens to a compact panel of updates; any other row between them keeps them apart
-  (`state/fold.ts` `groupStatuses`).
+  duration, so a folded turn never states it twice. Automatic access records appear inside
+  Worked when it can expand. Repeated notices show their count. Adjacent
+  quiet status updates share a disclosure that opens to the individual events
+  (`state/fold.ts` `collapseNotices` and `groupStatuses`).
   Nothing else in a turn draws actions: an intermediate reply, a thought and a
   tool row only narrate what the turn does, and none of them holds room for a
   hover it would answer. A finished turn's footer is its one action row, always
