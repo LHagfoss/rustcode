@@ -325,7 +325,7 @@ export function CompactUsage({
           onClick={dockDetails}
           className="flex w-full rounded-md bg-fill-subtle py-1.5 text-center text-caption hover:bg-fill"
         >
-          <span className="flex w-full divide-x divide-border">
+          <span className="flex w-full divide-x divide-fg/15">
             {stats.map((stat) => (
               <span key={stat.label} className="flex min-w-0 flex-1 flex-col gap-0.5 px-0.5">
                 <span className="truncate font-medium text-sub text-fg tabular">{stat.value}</span>
