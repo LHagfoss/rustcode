@@ -1,12 +1,13 @@
 /**
  * Minimal overridable base stylesheet for full/custom HTML views (adapted from T3 Code's htmlRender).
- * Leaves layout, cards, buttons, tables, and visual design completely up to the page while
+ * Leaves layout and visual design up to the page while
  * inheriting the app's background, text color, typography, focus outlines, and image zoom cursor.
  */
 export const HTML_BASE_CSS =
   "html{box-sizing:border-box;overflow:hidden;padding-block:8px;background:transparent;color:var(--foreground);font-family:var(--font-sans);font-size:var(--rc-text-size-body,14px);line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;scrollbar-width:none}" +
   "html::-webkit-scrollbar{display:none}body{margin:0;background:transparent}code,kbd,pre,samp{font-family:var(--font-mono)}" +
   "@layer rc-report {" +
+  "pre{max-width:100%;overflow-x:auto}" +
   "body > :where(h1,h2,h3){font-weight:600;line-height:1.3;margin-block:1em .375em}" +
   "body > h1{font-size:var(--rc-text-size-heading)}body > h2{font-size:var(--rc-text-size-title)}body > h3{font-size:inherit}" +
   "body > :where(h1,h2,h3):first-child,body > :where(h1,h2,h3) + p{margin-block-start:0}" +
@@ -14,6 +15,20 @@ export const HTML_BASE_CSS =
   "::selection{background:var(--rc-knob);color:var(--rc-knob-fg);text-shadow:none}" +
   ":focus{outline:none}:root[data-keyboard-nav] :focus-visible{outline:2px solid var(--ring);outline-offset:-2px}" +
   ":where(img:not(a[href] img,button img)){cursor:zoom-in}";
+
+export const INLINE_CONTROL_SPACING = `
+  const spaceControls = () => {
+    const field = ":is(button,select,input:not([type=hidden],[type=checkbox],[type=radio],[type=range],[type=color],[type=image]))";
+    const item = ":is(label," + field + ")";
+    for (const el of document.querySelectorAll(item + " ~ " + item)) {
+      const control = el.matches("label") ? el.querySelector(":scope > " + field) : el;
+      if (!control) continue;
+      const inline = getComputedStyle(el).display.startsWith("inline") && getComputedStyle(control).display === "inline-block";
+      control.toggleAttribute("data-rc-inline", inline);
+    }
+  };
+  window.addEventListener("resize", spaceControls);
+`;
 
 /**
  * Contained `scrollIntoView` (adapted from T3 Code) so interactive controls inside an inline

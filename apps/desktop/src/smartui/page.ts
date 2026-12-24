@@ -8,6 +8,7 @@ import {
   CONTAINED_SCROLL_INTO_VIEW,
   ESCAPE_FORWARD_SCRIPT,
   HTML_BASE_CSS,
+  INLINE_CONTROL_SPACING,
   injectHtmlDocument,
   isFullHtmlDocument,
   OPEN_IMAGE_SCRIPT,
@@ -34,6 +35,12 @@ const REPORT_FOLD =
 
 const CONTROL_CSS = `
 @layer rc-controls {
+table { border-collapse: collapse; font-size: var(--rc-text-size-sm); }
+th, td { padding: 5px 8px; border-bottom: 1px solid var(--rc-separator); }
+th { text-align: left; font-weight: 600; color: var(--rc-muted); }
+td { vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+[data-rc-inline] { margin-block-start: 5px; }
 a { color: var(--rc-accent); }
 button, input, textarea { box-sizing: border-box; max-width: 100%; }
 button, textarea, input:not([type=checkbox],[type=radio],[type=range],[type=hidden],[type=color],[type=image]) { min-height: 30px; }
@@ -143,11 +150,7 @@ h1, h2, h3, h4 { font-size: var(--rc-text-size); font-weight: 600; line-height: 
 h1 { font-size: var(--rc-text-size-title); }
 p + p { margin-top: 8px; }
 small, .rc-muted { color: var(--rc-muted); }
-table { border-collapse: collapse; width: 100%; font-size: var(--rc-text-size-sm); }
-th { text-align: left; font-weight: 600; color: var(--rc-muted); padding: 5px 8px;
-  border-bottom: 1px solid var(--rc-separator); }
-td { padding: 5px 8px; border-bottom: 1px solid var(--rc-separator); vertical-align: top; }
-tr:last-child td { border-bottom: 0; }
+table { width: 100%; }
 ${CONTROL_CSS}
 :root[data-keyboard-nav] :is(input, select, textarea):focus-visible:where(:not(${DROPDOWN})) { border-color: var(--rc-accent); outline: none;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--rc-accent) 22%, transparent); }
@@ -907,11 +910,13 @@ ${KIT_SCRIPT}${GITHUB_CHIP_SCRIPT}${INTERACTION_SCRIPT}
     event.preventDefault();
     selectTab(group, tabs[(to + tabs.length) % tabs.length].getAttribute("data-rc-tab"), true);
   });
+  ${INLINE_CONTROL_SPACING}
   // The parts of the kit that need the document: the first tab of each group, a box
   // around a wide table so it scrolls by itself on a narrow window (one in .rc-scroll already does),
   // a sortable table's headings, and an inline sparkline for data-values.
   // Idempotent, so a streamed fragment can be set up again as it grows.
   const kit = () => {
+    spaceControls();
     rcInteractions();
     const dropdowns = document.querySelectorAll('${DROPDOWN}');
     for (const select of dropdowns) select.toggleAttribute("data-rc-chevron", true);

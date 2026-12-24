@@ -98,6 +98,46 @@ test("custom reports retain a select arrow, inline prose and one disclosure mark
   ).toBe('""');
 });
 
+test("full reports scroll long lines and space bare tables and wrapped controls", async ({ page }) => {
+  const html = buildPage(
+    `<!doctype html><html><head><style>
+      .custom th { padding: 2px; text-align: right }
+      .actions { display: flex; gap: 8px }
+    </style></head><body>
+      <details open><summary>Log</summary><pre>${"x".repeat(90)}</pre></details>
+      <table><tr><th>Check</th></tr><tr><td>Drag</td></tr></table>
+      <table class="custom"><tr><th>Custom</th></tr></table>
+      <form style="width:160px"><label>Group <select><option>All</option></select></label>
+        <label>Name <input style="width:140px"></label> <button>Save</button></form>
+      <div class="actions"><button>One</button> <button>Two</button></div>
+    </body></html>`,
+    "preview",
+    pageTheme("dark", (name) => (name === "--rc-border" ? "#333" : "")),
+  );
+  const view = await openReport(page, html);
+  const log = view.locator("pre");
+  await expect(log).toHaveCSS("overflow-x", "auto");
+  const scroll = await log.evaluate((el) => {
+    el.scrollLeft = 30;
+    return el.scrollLeft;
+  });
+  expect(scroll).toBeGreaterThan(0);
+  const header = view.locator("th").first();
+  await expect(header).toHaveCSS("text-align", "left");
+  await expect(header).toHaveCSS("border-bottom-width", "1px");
+  await expect(view.locator("td")).toHaveCSS("padding", "5px 8px");
+  await expect(view.locator(".custom th")).toHaveCSS("padding", "2px");
+  await expect(view.locator(".custom th")).toHaveCSS("text-align", "right");
+  const gap = await view.locator("form").evaluate((form) => {
+    const [select, input, button] = Array.from(form.querySelectorAll("select,input,button"), (el) =>
+      el.getBoundingClientRect(),
+    );
+    return Math.min(input!.top - select!.bottom, button!.top - input!.bottom);
+  });
+  expect(gap).toBeGreaterThan(2);
+  await expect(view.getByRole("button", { name: "Two" })).toHaveCSS("margin-top", "0px");
+});
+
 test("plain report controls follow the theme and actions share only an unobstructed heading", async ({
   page,
 }) => {
