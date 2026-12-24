@@ -25,3 +25,8 @@
 [data-drop-preview][data-gap] > span {
   display: none;
 }
+
+[data-folder-ghost] {
+  max-width: 11rem;
+  padding: 0.25rem 0.5rem;
+}

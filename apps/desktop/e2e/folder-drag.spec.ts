@@ -161,8 +161,16 @@ test("a collapsed folder stays visible through cancellation and filing", async (
     await expect(row).toBeHidden();
     await expect(page.locator("[data-drop-preview]")).toBeHidden();
     expect((await handle.boundingBox())!.y).toBeCloseTo(box.y, 0);
+    const ghost = page.locator("[data-folder-ghost]");
+    await expect(ghost).toBeVisible();
+    const label = (await ghost.boundingBox())!;
+    expect(Math.abs(label.x - (box.x + 50))).toBeLessThanOrEqual(10);
+    expect(label.y).toBeGreaterThan(box.y + box.height);
+    expect(label.y).toBeLessThanOrEqual(box.y + box.height + 8);
+    expect(label.height).toBeLessThanOrEqual(box.height);
     if (cancel) await page.keyboard.press("Escape");
     await page.mouse.up();
+    await expect(ghost).toHaveCount(0);
     await expect(folder).not.toHaveAttribute("data-drop-into", "");
     if (cancel) await expect(row).toBeVisible();
   }
@@ -172,3 +180,46 @@ test("a collapsed folder stays visible through cancellation and filing", async (
   await handle.click();
   await expect(folder.locator('[data-row-id="mock-thread-1"]')).toBeVisible();
 });
+
+for (const density of ["compact", "detailed"]) {
+  test(`${density} folder drops and reorders use the pointer at both ends with multiple picks`, async ({
+    page,
+  }) => {
+    await page.addInitScript((density) => {
+      localStorage.setItem("rustcode.sidebar.rows", JSON.stringify(density));
+      localStorage.setItem(
+        "rustcode.sidebar.threadFolders",
+        JSON.stringify([{ key: "folder-a", label: "Launch", ids: ["mock-thread-1", "mock-thread-claude"] }]),
+      );
+    }, density);
+    await page.goto("/");
+    const rows = page.locator('[data-project-id="folder-a"] [data-row-id]');
+    const row = page.locator('[data-row-id="mock-thread-attempts"]');
+    await rows.first().click({ modifiers: ["Meta"] });
+    await row.click({ modifiers: ["Meta"] });
+    await expect(page.getByText("2 selected", { exact: true })).toBeVisible();
+
+    for (const destination of ["first", "last", "first"]) {
+      const first = destination === "first";
+      const filing = (await rows.count()) === 2;
+      const peer = first ? rows.first() : rows.last();
+      await row.hover();
+      const source = (await row.boundingBox())!;
+      const box = (await peer.boundingBox())!;
+      await page.mouse.move(source.x + 50, source.y + (first ? 5 : source.height - 5));
+      await page.mouse.down();
+      await page.mouse.move(box.x + 50, box.y + box.height / 2 + (first ? -2 : 2));
+      if (filing) {
+        const gap = page.locator("[data-drop-preview][data-gap]");
+        await expect(gap).toBeVisible();
+        const slot = (await gap.boundingBox())!;
+        expect(slot.y).toBeCloseTo(box.y, 0);
+        expect(slot.height).toBeCloseTo(source.height, 0);
+      }
+      await page.mouse.up();
+      await expect(rows).toHaveCount(3);
+      await expect(peer).toHaveAttribute("data-row-id", "mock-thread-attempts");
+      await expect(page.getByText("2 selected", { exact: true })).toBeVisible();
+    }
+  });
+}

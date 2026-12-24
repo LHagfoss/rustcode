@@ -20,6 +20,18 @@ export function folderGap(slot: DropSlot, last: Box, sourceTop: number, height: 
   return { top, start: down ? -room : 0, end: down ? 0 : -room };
 }
 
+export function folderGhost(
+  pointerX: number,
+  row: Pick<DOMRect, "left" | "right" | "top" | "bottom">,
+  width: number,
+  height: number,
+  bottom: number,
+) {
+  const x = Math.max(row.left, Math.min(pointerX + 8, row.right - width));
+  const below = row.bottom + 6;
+  return { x, y: below + height <= bottom ? below : row.top - height - 6 };
+}
+
 export function sectionDrop(home: string, section: string, grouped: boolean) {
   if (home.split(":")[0] === section) return;
   if (section === "settled") return "drop-settled";

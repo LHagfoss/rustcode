@@ -16,7 +16,15 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { advanceDrag, type DragPhase, startDrag, swallowsClick } from "../state/sidebarOrder";
 import { SIDEBAR_ROW_GAP } from "../state/sidebarVirtual";
-import { type DropSlot, dropSlot, folderGap, groupEdge, layoutTop, sectionDrop } from "./sidebarDrop";
+import {
+  type DropSlot,
+  dropSlot,
+  folderGap,
+  folderGhost,
+  groupEdge,
+  layoutTop,
+  sectionDrop,
+} from "./sidebarDrop";
 import "./sidebarDrag.css";
 
 /** What the row being dragged belongs to: the section key it arranges, and the rows drawn there. */
@@ -186,9 +194,9 @@ export function useThreadDrag({
       let zone: HTMLElement | undefined;
       let key: string | undefined;
       let canReorder = !outside && !p.home.fixed;
+      const hits = folder ? [] : document.elementsFromPoint(p.lastX, p.lastY);
       if (!folder) {
-        const under = document.elementsFromPoint(p.lastX, p.lastY).find((el) => !p.el.contains(el));
-        zone = under?.closest<HTMLElement>("[data-project-id], [data-drop-section]") ?? undefined;
+        zone = hits.find((el): el is HTMLElement => el.matches("[data-project-id], [data-drop-section]"));
         const section = zone?.dataset.dropSection;
         if (zone && section) {
           canReorder &&= p.home.key === section;
@@ -233,11 +241,7 @@ export function useThreadDrag({
           p.measured = { container, scroll: listEl.scrollTop, rows };
         }
         const { rows } = p.measured;
-        const probe = folder
-          ? groupEdge(p.top, p.room, y - p.origin)
-          : zone
-            ? y
-            : p.top + p.room / 2 + y - p.origin;
+        const probe = folder ? groupEdge(p.top, p.room, y - p.origin) : y;
         const fallback = zone ? layoutTop(zone, listEl) + zone.offsetHeight : p.top;
         slot = dropSlot(rows, probe, fallback, folder && probe > p.top);
         const last = rows.at(-1);
@@ -261,25 +265,34 @@ export function useThreadDrag({
           preview.style.top = `${gap?.top ?? edge}px`;
         }
         if (p.edge !== slot.edge) project(p, listEl, slot.edge, folder);
-      } else if (p.edge !== undefined) clearProjection(p, true);
+      } else if (p.edge !== undefined) clearProjection(p, !handle);
       p.edge = slot?.edge;
-      const ghostX = outside ? p.lastX : handle && !slot ? bounds.right : undefined;
-      return { ghostX, gapTop: gap?.top };
+      const target =
+        handle && !slot
+          ? (hits.find((el) => el.hasAttribute("data-drag-part") && zone?.contains(el)) ??
+            handle.closest("[data-drag-part]"))
+          : null;
+      return { outside, target, listBottom: bounds.bottom, gapTop: gap?.top };
     };
 
     const follow = (p: Press) => {
-      const { ghostX, gapTop } = aim(p) ?? {};
+      const placement = aim(p);
+      if (!placement) return;
+      const { outside, target, listBottom, gapTop } = placement;
       const ghost = ghostRef.current;
       if (ghost) {
-        ghost.hidden = ghostX === undefined;
+        ghost.hidden = !outside && !target;
+        ghost.toggleAttribute("data-folder-ghost", !!target);
         p.el.style.visibility = ghost.hidden ? "visible" : "hidden";
       }
-      if (ghost && ghostX !== undefined) {
-        const x = Math.min(ghostX + 16, window.innerWidth - ghost.offsetWidth - 8);
-        const y =
-          p.lastY + 16 + ghost.offsetHeight > window.innerHeight
-            ? p.lastY - ghost.offsetHeight - 16
-            : p.lastY + 16;
+      if (ghost && !ghost.hidden) {
+        const { offsetWidth: width, offsetHeight: height } = ghost;
+        const { x, y } = target
+          ? folderGhost(p.lastX, target.getBoundingClientRect(), width, height, listBottom)
+          : {
+              x: Math.min(p.lastX + 16, window.innerWidth - width - 8),
+              y: p.lastY + 16 + height > window.innerHeight ? p.lastY - height - 16 : p.lastY + 16,
+            };
         ghost.style.transform = `translate3d(${x}px, ${y}px, 0)`;
         return;
       }
