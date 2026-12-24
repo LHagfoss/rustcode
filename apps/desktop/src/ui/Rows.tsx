@@ -1012,13 +1012,18 @@ export function WakeRow({
   text,
   flat,
   cwd,
+  expanded,
+  onToggle,
 }: {
+  expanded?: boolean;
+  onToggle?: () => void;
   text: string | readonly string[];
   flat?: boolean;
   cwd?: string;
 }) {
   const notice = useMemo(() => wakeNotice(text), [text]);
-  const [open, setOpen] = useState(false);
+  const [localOpen, setOpen] = useState(false);
+  const open = expanded ?? localOpen;
   if (!notice) {
     if (typeof text !== "string") {
       return (
@@ -1075,7 +1080,7 @@ export function WakeRow({
         type="button"
         className={cx(activityButton, "text-fg-muted hover:text-fg")}
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={onToggle ?? (() => setOpen(!open))}
       >
         {summary}
         <RowChevron open={open} />

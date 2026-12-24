@@ -6,7 +6,6 @@ import { NoticeRow, SwitchRow, WakeRow } from "./Rows";
 import { activityButton, RowChevron, stepDetail } from "./TranscriptParts";
 
 function StatusGroupItem({ item, cwd, compact }: { item: TranscriptItem; cwd?: string; compact?: boolean }) {
-  if (item.kind === "user" && item.wake) return <WakeRow text={item.text} cwd={cwd} flat />;
   if (item.kind === "handoff") return <HandoffRow item={item} compact={compact} />;
   if (item.kind === "switch") return <SwitchRow item={item} compact={compact} />;
   if (item.kind === "notice") return <NoticeRow item={item} cwd={cwd} compact={compact} />;
@@ -22,7 +21,10 @@ export function StatusGroupRow({
   onToggle: () => void;
   cwd?: string;
 }) {
-  const delegates = group.items[0]?.kind === "user";
+  if (group.items[0]?.kind === "user") {
+    const messages = group.items.flatMap((item) => (item.kind === "user" ? [item.text] : []));
+    return <WakeRow text={messages} flat cwd={cwd} expanded={group.open} onToggle={onToggle} />;
+  }
   return (
     <>
       <button
@@ -31,9 +33,7 @@ export function StatusGroupRow({
         aria-expanded={group.open}
         className={cx(activityButton, "text-fg-muted hover:text-fg")}
       >
-        <span className="truncate">
-          {group.count} {delegates ? "delegates finished" : "status updates"}
-        </span>
+        <span className="truncate">{group.count} status updates</span>
         <RowChevron open={group.open} />
       </button>
       {group.open && (
