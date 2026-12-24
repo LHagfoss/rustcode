@@ -1,15 +1,19 @@
-[data-drop-into][data-project-id]:has([data-project-handle]) {
+[data-drop-into][data-project-id]:is([data-gap], :has([data-project-handle])) {
+  position: relative;
   background: transparent;
   box-shadow: none;
 }
 
-[data-drop-into][data-project-id]:has([data-project-handle])::before {
+[data-drop-into][data-project-id]:is([data-gap], :has([data-project-handle]))::before {
   content: "";
   position: absolute;
   pointer-events: none;
   inset: var(--drop-start, 0) 0 var(--drop-end, 0);
   border-radius: inherit;
   background: color-mix(in srgb, var(--rc-accent) 10%, transparent);
+}
+
+[data-drop-into][data-project-id]:has([data-project-handle]):not([data-gap])::before {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rc-accent) 65%, transparent);
 }
 

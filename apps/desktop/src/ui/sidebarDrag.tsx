@@ -177,6 +177,7 @@ export function useThreadDrag({
 
     const clearZone = (zone?: HTMLElement) => {
       zone?.removeAttribute(DROP_INTO_ATTR);
+      zone?.removeAttribute("data-gap");
       zone?.style.removeProperty("--drop-start");
       zone?.style.removeProperty("--drop-end");
     };
@@ -220,6 +221,7 @@ export function useThreadDrag({
       const action = key?.startsWith("drop-");
       const fixed = zone?.closest("[data-fixed]");
       const handle = zone?.dataset.projectId && !action ? zone.querySelector("[data-project-handle]") : null;
+      const gapZone = handle || key === "unassigned" ? zone : undefined;
       let slot: DropSlot | undefined;
       let gap: ReturnType<typeof folderGap> | undefined;
       if (zone ? !action && !fixed && !handle?.matches('[aria-expanded="false"]') : canReorder) {
@@ -245,13 +247,14 @@ export function useThreadDrag({
         const fallback = zone ? layoutTop(zone, listEl) + zone.offsetHeight : p.top;
         slot = dropSlot(rows, probe, fallback, folder && probe > p.top);
         const last = rows.at(-1);
-        if (handle && last) {
+        if (gapZone && last) {
           gap = folderGap(slot, last, p.top, p.room, SIDEBAR_ROW_GAP);
         } else if (handle || (!zone && (slot.index === p.from || !last))) slot = undefined;
       }
-      if (handle && zone) {
-        zone.style.setProperty("--drop-start", gap ? `${gap.start}px` : "");
-        zone.style.setProperty("--drop-end", gap ? `${gap.end}px` : "");
+      if (gapZone) {
+        gapZone.toggleAttribute("data-gap", !!gap);
+        gapZone.style.setProperty("--drop-start", gap ? `${gap.start}px` : "");
+        gapZone.style.setProperty("--drop-end", gap ? `${gap.end}px` : "");
       }
       p.drop = key ? { key, index: slot?.index ?? 0 } : slot && { index: slot.index };
       if (preview) {

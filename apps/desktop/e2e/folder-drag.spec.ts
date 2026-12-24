@@ -71,6 +71,7 @@ test("previews a settled thread inside a folder, cancels cleanly, then restores 
     await page.mouse.move(before.x + 50, before.y + 5);
     await expect(folder).toHaveAttribute("data-drop-into", "");
     await expect(row).toBeVisible();
+    expect(await folder.evaluate((el) => getComputedStyle(el, "::before").boxShadow)).toBe("none");
     const gap = page.locator("[data-drop-preview][data-gap]");
     await expect(gap).toBeVisible();
     const slot = (await gap.boundingBox())!;
@@ -91,6 +92,51 @@ test("previews a settled thread inside a folder, cancels cleanly, then restores 
   await expect(folder.locator("[data-row-id]").nth(1)).toHaveAttribute("data-row-id", "mock-quiet-1");
   await page.reload();
   await expect(folder.locator("[data-row-id]").nth(1)).toHaveAttribute("data-row-id", "mock-quiet-1");
+});
+
+test("moving a thread out of a folder opens a gap between loose threads and keeps their order", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("rustcode.sidebar.threadFolders")) return;
+    localStorage.setItem(
+      "rustcode.sidebar.threadFolders",
+      JSON.stringify([{ key: "folder-a", label: "Launch", ids: ["mock-thread-1"] }]),
+    );
+    localStorage.setItem("rustcode.sidebar.rows", JSON.stringify("compact"));
+  });
+  await page.goto("/");
+  const folder = page.locator('[data-project-id="folder-a"]');
+  const row = folder.locator('[data-row-id="mock-thread-1"]');
+  const loose = page.locator('[data-project-id="unassigned"] [data-row-id]');
+  await expect(loose.nth(1)).toBeVisible();
+  const first = (await loose.first().getAttribute("data-row-id"))!;
+  const second = (await loose.nth(1).getAttribute("data-row-id"))!;
+  await row.hover();
+  const peer = (await loose.nth(1).boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(peer.x + 50, peer.y + 5);
+  const gap = page.locator("[data-drop-preview][data-gap]");
+  await expect(gap).toBeVisible();
+  const slot = (await gap.boundingBox())!;
+  const carried = (await row.boundingBox())!;
+  expect(carried.y).toBeCloseTo(slot.y, 0);
+  expect(carried.height).toBeCloseTo(slot.height, 0);
+  expect(slot.y + slot.height).toBeLessThanOrEqual(peer.y);
+  await expect
+    .poll(async () => {
+      const previous = (await loose.first().boundingBox())!;
+      return previous.y + previous.height;
+    })
+    .toBeLessThanOrEqual(slot.y);
+  await page.mouse.up();
+  await expect(gap).toHaveCount(0);
+  await expect(row).toHaveCount(0);
+  await expect(loose.nth(1)).toHaveAttribute("data-row-id", "mock-thread-1");
+  await page.reload();
+  await expect(loose.first()).toHaveAttribute("data-row-id", first);
+  await expect(loose.nth(1)).toHaveAttribute("data-row-id", "mock-thread-1");
+  await expect(loose.nth(2)).toHaveAttribute("data-row-id", second);
 });
 
 test("drops directly into pinned, active and settled sections", async ({ page }) => {
@@ -159,6 +205,7 @@ test("a collapsed folder stays visible through cancellation and filing", async (
     await page.mouse.move(box.x + 50, box.y + box.height / 2);
     await expect(folder).toHaveAttribute("data-drop-into", "");
     await expect(row).toBeHidden();
+    expect(await folder.evaluate((el) => getComputedStyle(el, "::before").boxShadow)).not.toBe("none");
     await expect(page.locator("[data-drop-preview]")).toBeHidden();
     expect((await handle.boundingBox())!.y).toBeCloseTo(box.y, 0);
     const ghost = page.locator("[data-folder-ghost]");
