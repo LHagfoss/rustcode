@@ -77,12 +77,12 @@ test("a link arriving before the tool response replaces the launch and keeps att
   ];
   expect(render(actions)).toContain("1 needs you");
   expect(render(actions)).toContain("1 failed");
-  expect(render(actions)).toContain(">Needs you<");
-  expect(render(actions.slice(1))).toContain(">Failed<");
-  expect(render(actions.slice(1))).not.toContain(">Working<");
+  expect(render(actions)).toContain("1 working");
+  expect(render(actions.slice(1))).toContain("1 failed");
+  expect(render([actions[1]!])).toContain("Offline");
 });
 
-test("the newest title stays visible while an earlier thread runs and follow-ups share a mark", () => {
+test("a group counts each target once and never attributes another thread’s status to the newest title", () => {
   const active = { ...link, state: "working" as const };
   const done = { ...link, id: "parent/2", target: "second", targetTitle: "Latest", state: "done" as const };
   const actions = [
@@ -94,12 +94,28 @@ test("the newest title stays visible while an earlier thread runs and follow-ups
     { id: "latest", link: done },
   ];
   const row = render(actions);
-  expect(row).toContain("Other threads, 2 total");
-  expect(row).toContain(">Latest<");
-  expect(row).toContain(">Working<");
+  expect(row).toContain('aria-expanded="false"');
+  expect(row).toContain("2 threads");
+  expect(row).toContain("1 working");
+  expect(row).toContain("1 done");
+  expect(row).not.toContain(">Latest<");
   expect(row).not.toContain(">Review<");
-  expect(render(actions.slice(0, 2))).not.toContain("Other threads");
+  expect(render(actions.slice(0, 2))).toContain("Open Review");
   expect(render([actions[2]!])).toContain(">Done<");
+});
+
+test("distinct completed threads read as done and missing targets do not invent failures", () => {
+  const done = { ...link, state: "done" as const };
+  const actions = [
+    { id: "one", link: done },
+    { id: "two", link: { ...done, id: "parent/2", target: "second" } },
+  ];
+  const row = render(actions);
+  expect(row).toContain("2 done");
+  expect(row).not.toContain("failed");
+  const unknown = render([...actions, { id: "other", launch: "unknown", check: start }]);
+  expect(unknown).toContain("1 unknown");
+  expect(unknown).not.toContain("failed");
 });
 
 test("repeated status checks never take over the title or open raw output", () => {

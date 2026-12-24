@@ -44,6 +44,30 @@ describe("a wake row's divider", () => {
     expect(notice.harness).toBeUndefined();
   });
 
+  test("adjacent wakes keep every outcome, reason, harness and duration", () => {
+    const done = `Delegate finished: Fix 3 failed tests\n${line("Fix 3 failed tests")}`;
+    const failed = [
+      "Delegate failed after a restart: B",
+      line("B")
+        .replace("done", "failed")
+        .replace("Pi", "resumed after a restart · Codex")
+        .replace("3m 49s", "4m"),
+      "  answer: Offline",
+    ].join("\n");
+    expect(wakeNotice(done)?.failed).toBe(false);
+    const notice = wakeNotice([done, failed, "Delegate asks: C"]);
+    expect(notice?.label).toBe("2 delegates finished · 1 failed · 1 delegate asks");
+    expect(notice?.worked).toBe("4m");
+    expect(notice?.finished[1]).toMatchObject({
+      title: "B",
+      harness: "Codex",
+      reason: "Offline",
+      worked: "4m",
+    });
+    expect(notice?.asking[0]?.title).toBe("C");
+    expect(wakeNotice([done, "Unrecognized"])).toBeNull();
+  });
+
   test("a title keeps its own separator, so no quote fragment becomes a harness", () => {
     const text = [
       "Delegate finished: Fix composer · focus",

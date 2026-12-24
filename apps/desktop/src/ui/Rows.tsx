@@ -213,7 +213,7 @@ export const UserRow = memo(function UserRow({
   );
   const storedPictures = useStoredImages(threadId ?? "", stored);
   // A turn the app woke the thread for (a delegate finished, or asks): a
-  // divider row like a compaction, never a message that reads as the user's.
+  // quiet activity row, never a message that reads as the user's.
   if (item.wake) return <WakeRow text={item.text} flat />;
   // The app carrying the thread on after it compacted it: the same kind of divider.
   if (item.continued) {
@@ -1006,51 +1006,29 @@ export function SwitchRow({ item, compact }: { item: Item<"switch">; compact?: b
   return compact ? body : <NoticeShell role="separator">{body}</NoticeShell>;
 }
 
-/**
- * A turn the app woke the thread for: a delegate finished (or a few did), which
- * ones, on which harness and for how long. The same flat divider as a notice, one
- * line that never wraps: the title gives way, the harness and the time stay.
- * The whole wake message is the hover title, so the rest of it is a tip away.
- * Its words come from the text alone (`state/wakeNotice.ts`), so a thread
- * reloaded from history shows the row it showed live.
- */
-const WAKE_TIP_LIMIT = 5;
-
 export { CompletionCard };
 
-function WakeTip({ notice }: { notice: NonNullable<ReturnType<typeof wakeNotice>> }) {
-  const entries = [...notice.finished, ...notice.asking];
-  const shown = entries.slice(0, WAKE_TIP_LIMIT);
-  const hidden = entries.length - shown.length;
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="font-medium">{notice.label}</span>
-      {shown.length > 0 ? (
-        shown.map((d, i) => (
-          <span key={d.linkId ?? i} className="flex min-w-0 items-center gap-1.5 text-fg-muted">
-            <span className={cx("shrink-0", d.state === "failed" && "text-danger")}>
-              {d.state === "needs_user" ? "Needs you" : d.state === "failed" ? "Failed" : "Done"}
-            </span>
-            {d.title && (
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                {d.title}
-                {d.reason && <span className="block text-fg-muted">{d.reason}</span>}
-              </span>
-            )}
-            {d.worked && <span className="ml-auto shrink-0 text-fg-muted tabular">{d.worked}</span>}
-          </span>
-        ))
-      ) : notice.titles ? (
-        <span className="text-fg-muted [overflow-wrap:anywhere]">{notice.titles}</span>
-      ) : null}
-      {hidden > 0 && <span className="text-caption text-fg-muted">+{hidden} more</span>}
-    </div>
-  );
-}
-
-export function WakeRow({ text, flat, cwd }: { text: string; flat?: boolean; cwd?: string }) {
+export function WakeRow({
+  text,
+  flat,
+  cwd,
+}: {
+  text: string | readonly string[];
+  flat?: boolean;
+  cwd?: string;
+}) {
   const notice = useMemo(() => wakeNotice(text), [text]);
+  const [open, setOpen] = useState(false);
   if (!notice) {
+    if (typeof text !== "string") {
+      return (
+        <>
+          {text.map((message, i) => (
+            <WakeRow key={i} text={message} flat={flat} cwd={cwd} />
+          ))}
+        </>
+      );
+    }
     const line = wakeLine(text);
     return (
       <NoticeRow
@@ -1062,59 +1040,76 @@ export function WakeRow({ text, flat, cwd }: { text: string; flat?: boolean; cwd
       />
     );
   }
-  const marks = notice.finished.filter((d) => d.harness).slice(0, 3);
-  const askingMarks = notice.asking.filter((d) => d.harness).slice(0, 3);
-  const icons = marks.length ? marks : askingMarks;
-  return (
-    <Tooltip label={<WakeTip notice={notice} />}>
-      <NoticeShell label={notice.label} flat={flat} tabIndex={0}>
-        <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-          {icons.length ? (
-            icons.map((d, i) => (
-              <HarnessIcon key={d.linkId ?? i} id={harnessId(d.harness ?? "")} name={d.harness} size={13} />
-            ))
-          ) : notice.asking.length && !notice.finished.length ? (
-            <MessageCircleQuestion size={12} className="shrink-0 text-fg-faint" aria-hidden />
-          ) : (
-            <Layers size={12} className="shrink-0 text-fg-faint" aria-hidden />
-          )}
-          {notice.failed && <CircleX size={12} className="shrink-0 text-danger" aria-hidden />}
-          <span className="shrink-0">{notice.label}</span>
-          {notice.titles && (
-            <>
-              <span aria-hidden className="text-fg-faint">
-                ·
-              </span>
-              <span className="min-w-0 truncate">{notice.titles}</span>
-            </>
-          )}
-          {notice.reason && (
-            <>
-              <span aria-hidden className="text-fg-faint">
-                ·
-              </span>
-              <span className="min-w-0 truncate">{notice.reason}</span>
-            </>
-          )}
-          {notice.harness && !notice.reason && (
-            <>
-              <span aria-hidden className="text-fg-faint">
-                ·
-              </span>
-              <span className="shrink-0">{notice.harness}</span>
-            </>
-          )}
-          {notice.worked && (
-            <>
-              <span aria-hidden className="text-fg-faint">
-                ·
-              </span>
-              <span className="shrink-0 tabular">{notice.worked}</span>
-            </>
-          )}
+  const entries = [...notice.finished, ...notice.asking];
+  const summary = (
+    <>
+      <RowMark>
+        {notice.failed ? (
+          <CircleX size={15} className="text-danger" />
+        ) : notice.asking.length ? (
+          <MessageCircleQuestion size={15} className="text-warning" />
+        ) : notice.harness ? (
+          <HarnessIcon id={harnessId(notice.harness)} name={notice.harness} size={15} />
+        ) : (
+          <Layers size={15} />
+        )}
+      </RowMark>
+      <span className={cx("min-w-0 [overflow-wrap:anywhere]", notice.failed && "text-danger")}>
+        {notice.label}
+      </span>
+      {!open && (notice.titles || notice.reason) && (
+        <span className="flex min-w-0 flex-1 gap-1">
+          {notice.titles && <span className="min-w-0 truncate">· {notice.titles}</span>}
+          {notice.reason && <span className="min-w-0 truncate">· {notice.reason}</span>}
         </span>
-      </NoticeShell>
-    </Tooltip>
+      )}
+      {!open && notice.harness && <span className="sr-only">{notice.harness}</span>}
+      {!open && notice.worked && <span className="shrink-0 text-caption tabular">{notice.worked}</span>}
+    </>
+  );
+  if (!entries.length)
+    return <div className="flex items-center gap-2 text-callout text-fg-muted">{summary}</div>;
+  return (
+    <div className="min-w-0 max-w-xl">
+      <button
+        type="button"
+        className={cx(activityButton, "text-fg-muted hover:text-fg")}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {summary}
+        <RowChevron open={open} />
+      </button>
+      {open && (
+        <div className={cx(stepDetail, "text-caption text-fg-muted")}>
+          {entries.map((d, i) => (
+            <div key={`${i}-${d.linkId}`} className="flex min-w-0 items-baseline gap-2 py-0.5">
+              <span
+                className={cx(
+                  "shrink-0",
+                  d.state === "failed" && "text-danger",
+                  d.state === "needs_user" && "text-warning",
+                )}
+              >
+                {d.state === "needs_user"
+                  ? "Needs you"
+                  : d.state === "failed"
+                    ? "Failed"
+                    : d.state === "done"
+                      ? "Done"
+                      : "Stopped"}
+              </span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {d.title || d.linkId}
+                {d.harness && !d.title?.split(" · ").includes(d.harness) && <span> · {d.harness}</span>}
+                {d.reason && <span className="block">{d.reason}</span>}
+              </span>
+              {d.worked && <span className="shrink-0 tabular">{d.worked}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

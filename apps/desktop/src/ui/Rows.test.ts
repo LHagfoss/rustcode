@@ -7,7 +7,7 @@ import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseSessionUpdate } from "../acp/types";
 import { applyUpdate, beginTurn, emptyThread, finishTurn, type TranscriptItem } from "../state/thread";
-import { ToolDetail, ToolRow } from "./Rows";
+import { ToolDetail, ToolRow, WakeRow } from "./Rows";
 
 type ToolItem = Extract<TranscriptItem, { kind: "tool" }>;
 
@@ -171,4 +171,18 @@ describe("a tool row whose call is over (issue 3711)", () => {
     expect(markup).toContain("The tool gave no reason");
     expect(detail(failed)).not.toContain("tool_use_error");
   });
+});
+
+test("wake rows disclose adjacent results without a divider or a hidden failure", () => {
+  const done = "Delegate finished: A\n- link_id a · done · “A” · Pi · worked 1m";
+  const failed = "Delegate failed: B\n- link_id b · failed · “B” · Codex · worked 2m\n  answer: Offline";
+  const group = render(createElement(WakeRow, { text: [done, failed] }));
+  expect(group).toContain('aria-expanded="false"');
+  expect(group).toContain("2 delegates finished · 1 failed");
+  expect(group).toContain("A, B");
+  expect(group).toContain("2m");
+  expect(group).not.toContain("bg-border");
+  const single = render(createElement(WakeRow, { text: failed }));
+  expect(single).toContain("Offline");
+  expect(single).toContain("Codex");
 });
