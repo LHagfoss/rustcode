@@ -88,11 +88,6 @@ export function compactLimitLabel(label: string | undefined, fallback: string): 
   return label.replace(/^Weekly\s*·\s*/i, "").trim() || fallback;
 }
 
-function inField(target: EventTarget | null): boolean {
-  const el = target instanceof HTMLElement ? target : null;
-  return !!el?.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]');
-}
-
 const METER_GRID_STYLE = { gridTemplateColumns: "auto minmax(2rem, 1fr) auto" } as const;
 
 const ROW_BASE = "flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-caption text-fg";
@@ -387,6 +382,16 @@ export function CompactUsage({
 }
 
 function FloatingCardBody({ info }: { info: ThreadInfo }) {
+  const hadTip = useRef(false);
+  useLayoutEffect(() => {
+    const beforeTipDismiss = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        hadTip.current = e.target instanceof Element && e.target.hasAttribute("aria-describedby");
+      }
+    };
+    window.addEventListener("keydown", beforeTipDismiss, true);
+    return () => window.removeEventListener("keydown", beforeTipDismiss, true);
+  }, []);
   const [, setTarget] = useInfoNavigation();
   const pulls = useBranchPulls(info.host, info.repo, info.branch, info.pullsOn);
   const hasHeaderToggle = useApp((s) => s.headerButtons.includes("details"));
@@ -408,10 +413,12 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
         data-floating-thread-info
         tabIndex={-1}
         onKeyDown={(e) => {
-          if (e.key !== "Escape" || e.defaultPrevented || inField(e.target)) return;
+          const target = e.target;
+          if (e.key !== "Escape" || e.defaultPrevented || !(target instanceof HTMLElement)) return;
+          if (target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
           e.preventDefault();
           e.stopPropagation();
-          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          if (!hadTip.current) target.blur();
         }}
         className="rc-floating-info glass-filter pointer-events-auto relative mx-3 flex min-h-0 min-w-0 flex-col gap-1.5 overflow-y-auto rounded-menu p-2 outline-none"
       >
