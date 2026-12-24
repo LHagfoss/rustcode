@@ -26,6 +26,46 @@ export const PAGE_CSP =
   "default-src 'none'; script-src 'unsafe-inline' https: blob:; style-src 'unsafe-inline' https: blob:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; " +
   "connect-src 'none'; frame-src 'none'; worker-src blob:; object-src 'none'; form-action 'none'; base-uri 'none'";
 
+const DROPDOWN = 'select:not([multiple]):is(:not([size]), [size="1"]):not([role="listbox"])';
+
+const CONTROL_CSS = `
+@layer rc-controls {
+/* Any fold gets the kit's summary: a bare <details> or a sources fold drew the browser's own
+   triangle with no pointer, and the count ran into its label ("Sources3"). */
+details > summary { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: var(--rc-radius-xs); font-weight: 500; cursor: pointer; list-style: none;
+  line-height: 1.5; user-select: none; }
+details > summary[hidden] { display: none; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: ""; box-sizing: border-box; flex: none; width: 6px; height: 6px; margin: 0 2px;
+  border-right: 1.5px solid var(--rc-muted); border-bottom: 1.5px solid var(--rc-muted);
+  transform: rotate(-45deg); transition: transform 120ms ease-out; }
+details[open] > summary::before { transform: rotate(45deg); }
+details > summary:hover { background-color: color-mix(in srgb, currentColor 5%, transparent); }
+details > summary:hover::before { border-color: var(--rc-text); }
+@media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
+${DROPDOWN} {
+  box-sizing: border-box; max-width: 100%; min-height: 30px; padding: 4px 12px;
+  font: inherit; color: inherit; background-color: var(--rc-surface);
+  border: 1px solid var(--rc-separator); border-radius: var(--rc-radius-pill);
+}
+${DROPDOWN}:enabled { cursor: pointer; }
+${DROPDOWN}:enabled:hover { background-color: color-mix(in srgb, currentColor 6%, var(--rc-surface)); }
+${DROPDOWN}:disabled { opacity: .55; }
+@media (forced-colors: none) {
+  ${DROPDOWN} {
+    appearance: none; padding-inline-end: 30px;
+    background-image: linear-gradient(45deg, transparent 40%, var(--rc-muted) 41% 60%, transparent 61%),
+      linear-gradient(-45deg, transparent 40%, var(--rc-muted) 41% 60%, transparent 61%);
+    background-repeat: no-repeat; background-size: 5px 5px; background-position: right 16px center, right 12px center;
+  }
+  ${DROPDOWN}:dir(rtl) { background-position: left 12px center, left 16px center; }
+}
+}
+:root[data-keyboard-nav] :is(details > summary, ${DROPDOWN}):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ring) 75%, transparent); outline-offset: -2px;
+}
+`;
+
 export const BASE_CSS = `
 /* Nothing in the page scrolls by itself: the document never does, and the body takes its
    content's full height so the app grows the frame to it. A scrollbar would narrow the
@@ -74,11 +114,12 @@ th { text-align: left; font-weight: 600; color: var(--rc-muted); padding: 5px 8p
   border-bottom: 1px solid var(--rc-separator); }
 td { padding: 5px 8px; border-bottom: 1px solid var(--rc-separator); vertical-align: top; }
 tr:last-child td { border-bottom: 0; }
-input, select, textarea { font: inherit; color: inherit; background: var(--rc-surface);
+input, select:where(:not(${DROPDOWN})), textarea { font: inherit; color: inherit; background: var(--rc-surface);
   border: 1px solid var(--rc-separator); border-radius: var(--rc-radius-sm); padding: 4px 8px; outline: none; }
-:root[data-keyboard-nav] :is(input, select, textarea):focus-visible { border-color: var(--rc-accent); outline: none;
+${CONTROL_CSS}
+:root[data-keyboard-nav] :is(input, select, textarea):focus-visible:where(:not(${DROPDOWN})) { border-color: var(--rc-accent); outline: none;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--rc-accent) 22%, transparent); }
-input[type=checkbox], input[type=radio], input[type=range], select { cursor: pointer; }
+input[type=checkbox], input[type=radio], input[type=range], select:where(:not(${DROPDOWN})) { cursor: pointer; }
 input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--rc-accent); }
 button { font: inherit; font-weight: 500; color: var(--rc-text); background: var(--rc-surface);
   border: 1px solid var(--rc-separator); border-radius: var(--rc-radius-pill); padding: 3px 12px; cursor: pointer; }
@@ -298,16 +339,6 @@ ${ICON_CSS}
 
 .rc-details { border-bottom: 1px solid var(--rc-separator); }
 .rc-details:last-child { border-bottom: 0; }
-/* Any fold gets the kit's summary: a bare <details> or a sources fold drew the browser's own
-   triangle with no pointer, and the count ran into its label ("Sources3"). */
-details > summary { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-weight: 500; cursor: pointer; list-style: none;
-  user-select: none; }
-details > summary::-webkit-details-marker { display: none; }
-details > summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 2px;
-  border-right: 1.5px solid var(--rc-muted); border-bottom: 1.5px solid var(--rc-muted);
-  transform: rotate(-45deg); transition: transform 120ms ease-out; }
-details[open] > summary::before { transform: rotate(45deg); }
-details > summary:hover::before { border-color: var(--rc-text); }
 .rc-details > summary > :last-child:not(:first-child, .rc-sources-count) { margin-left: auto; font-weight: 400; }
 :is(.rc-details, .rc-sources) > :not(summary) { margin-bottom: 8px; }
 .rc-tree .rc-details { border-bottom: 0; }
@@ -316,7 +347,7 @@ ${INTERACTION_CSS}
 .rc-sources { border-bottom: 0; font-size: var(--rc-text-size-sm); }
 .rc-sources > summary { width: fit-content; gap: 6px; padding: 3px 10px 3px 8px; font-weight: 500; color: var(--rc-muted);
   background: var(--rc-surface); border-radius: var(--rc-radius-pill); transition: color 120ms ease-out, background-color 120ms ease-out; }
-.rc-sources > summary::before { width: 5px; height: 5px; } details > summary:focus-visible { outline: 2px solid var(--rc-accent); outline-offset: 2px; }
+.rc-sources > summary::before { width: 5px; height: 5px; }
 .rc-sources > summary:hover, .rc-sources[open] > summary { color: var(--rc-text); background: color-mix(in srgb, var(--rc-text) 8%, var(--rc-surface)); }
 .rc-sources > summary > .rc-sources-count { min-width: 18px; padding: 0 5px; font-size: var(--rc-text-size-xs); font-weight: 600; line-height: 18px;
   text-align: center; color: var(--rc-muted); font-variant-numeric: tabular-nums; border-radius: var(--rc-radius-pill);
@@ -461,7 +492,7 @@ pre.rc-term { white-space: pre-wrap; }
 pre[data-lang] { position: relative; }
 pre[data-lang]::before { content: attr(data-lang); position: absolute; top: 6px; right: 10px; font: var(--rc-text-size-xs)/1 var(--rc-font);
   color: var(--rc-faint); }
-@media (prefers-reduced-motion: reduce) { details > summary::before, .rc-bar[data-rc-tip]::after, button, [data-rc-send], [data-rc-copy] { transition: none; }
+@media (prefers-reduced-motion: reduce) { .rc-bar[data-rc-tip]::after, button, [data-rc-send], [data-rc-copy] { transition: none; }
   :is(button, [data-rc-send], [data-rc-copy]):active { transform: none; } }
 `;
 
@@ -1397,7 +1428,7 @@ export function buildPage(source: string, token: string, theme: PageTheme, chart
     const head = [
       `<meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}">`,
       `<style id="rc-vars">${varsCss(theme)}</style>`,
-      `<style>${HTML_BASE_CSS}${ICON_CSS}</style>`,
+      `<style>${HTML_BASE_CSS}${CONTROL_CSS}${ICON_CSS}</style>`,
       `<script>${runtimeScript(token, theme)}</script>`,
     ].join("");
     return injectHtmlDocument(stripEmptyTags(expandChart(source)), head);

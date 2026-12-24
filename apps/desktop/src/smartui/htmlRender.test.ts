@@ -3,6 +3,7 @@ import { parseSessionUpdate } from "../acp/types";
 import { foldTurns, groupTools } from "../state/fold";
 import type { TranscriptItem } from "../state/thread";
 import { htmlRenderOf } from "./htmlRender";
+import { buildPage, buildStreamPage, pageTheme } from "./page";
 
 const render = (over: Partial<Extract<TranscriptItem, { kind: "tool" }>> = {}): TranscriptItem => ({
   kind: "tool",
@@ -33,6 +34,33 @@ describe("html_render", () => {
     expect(htmlRenderOf(render({ status: "failed" }))).toBeUndefined();
     expect(htmlRenderOf(render({ output: "error: invalid html_render call" }))).toBeUndefined();
     expect(htmlRenderOf(render({ input: { title: "Costs" } }))).toBeUndefined();
+  });
+
+  test("reports and streaming fragments share overridable native control defaults", () => {
+    const custom = "<style>summary::before{content:none}select{appearance:auto}</style>";
+    const controls =
+      '<details><summary>Checks</summary>Passed</details><select multiple size="3"><option>All</option></select>';
+    for (const mode of ["dark", "light"] as const) {
+      const theme = pageTheme(mode, () => "");
+      const full = buildPage(
+        `<!doctype html><html><head>${custom}</head><body>${controls}</body></html>`,
+        "t",
+        theme,
+      );
+      const fragment = buildPage(custom + controls, "t", theme);
+      for (const page of [full, fragment, buildStreamPage("t", theme)]) {
+        expect(page).toContain(`color-scheme: ${mode}`);
+        expect(page).toContain("@layer rc-controls");
+        expect(page).toContain("details[open] > summary::before");
+        expect(page).toContain("summary::-webkit-details-marker");
+        expect(page).toContain('select:not([multiple]):is(:not([size]), [size="1"]):not([role="listbox"])');
+        expect(page).toContain(":root[data-keyboard-nav] :is(details > summary, select");
+      }
+      for (const page of [full, fragment]) {
+        expect(page).toContain(controls);
+        expect(page.indexOf(custom)).toBeGreaterThan(page.indexOf("@layer rc-controls"));
+      }
+    }
   });
 
   test("a full document keeps its doctype first and takes the call's title", () => {

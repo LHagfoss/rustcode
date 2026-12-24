@@ -1,9 +1,9 @@
 // A Smart UI block in the transcript: the agent's HTML in a sandboxed frame
-// with no chrome, so it reads like the rest of the reply. Copy, Save as HTML, Show source
-// and Stop/Run are small icons that appear on hover or focus. See
+// with Enlarge and a menu above it. Copy, Save as HTML, Show source
+// and Stop/Run stay outside the page's hit area. See
 // docs/smart-ui.md for the format, limits and security model.
 
-import { Dialog } from "radix-ui";
+import { Dialog, DropdownMenu } from "radix-ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { JsonObject } from "../acp/jsonrpc";
 import { isTauri } from "../acp/transport";
@@ -52,11 +52,11 @@ import { expandShorthand } from "../smartui/shorthand";
 import { appendToComposer } from "../state/composerInsert";
 import { sendFromView, setSmartUi, toast, useApp } from "../state/store";
 import { connectionForThread } from "../state/threadMachines";
-import { Check, Code, Copy, Minus, Plus, Square, X } from "./icons";
+import { Code, Copy, Ellipsis, Minus, Plus, Square, X } from "./icons";
 import { Download, Maximize2, Play } from "./iconsExtra";
 import { type LightboxImage, openLightbox } from "./Lightbox";
 import { CodeBlock } from "./Markdown";
-import { copyText, cx, Pill, Tooltip } from "./primitives";
+import { copyText, MenuContent, menuItem, Pill, Tooltip } from "./primitives";
 
 const LOAD_TIMEOUT = 5000;
 const BUSY_TIMEOUT = 3500;
@@ -141,29 +141,6 @@ function scrollParent(el: Element): Element | null {
   return null;
 }
 
-function IconButton({
-  label,
-  onClick,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <Tooltip label={label}>
-      <button
-        type="button"
-        aria-label={label}
-        onClick={onClick}
-        className="flex size-[22px] items-center justify-center rounded-full bg-bg/80 text-fg-muted hover:bg-fill hover:text-fg"
-      >
-        {children}
-      </button>
-    </Tooltip>
-  );
-}
-
 export function SmartUIView({
   source,
   complete,
@@ -188,7 +165,6 @@ export function SmartUIView({
   const [height, setHeight] = useState(() => rememberedHeight(heightKey) ?? MIN_HEIGHT);
   const [large, setLarge] = useState(false);
   const [showSource, setShowSource] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [page, setPage] = useState<{
     token: string;
     src?: string;
@@ -617,17 +593,11 @@ export function SmartUIView({
     return () => clearTimeout(timer);
   }, [page, inView, tearDown]);
 
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(t);
-  }, [copied]);
-
   if (!complete) {
     if (!streaming) return <Fallback source={source} reason="The view is unfinished." />;
     // The fragment is drawn as it arrives; when the fence closes the finished page replaces it.
     return (
-      <div ref={box} className="group/ui relative" aria-label={title} role="group">
+      <div ref={box} aria-label={title} role="group">
         {page?.stream ? (
           <iframe
             key={page.token}
@@ -666,7 +636,52 @@ export function SmartUIView({
   }
 
   return (
-    <div ref={box} className="group/ui relative" aria-label={title} role="group">
+    <div ref={box} aria-label={title} role="group">
+      <div className="flex items-center justify-end gap-1">
+        {!enlarged && (
+          <Tooltip label="Enlarge">
+            <button
+              type="button"
+              aria-label="Enlarge"
+              onClick={() => setLarge(true)}
+              className="inline-flex size-7 rc-icon-button"
+            >
+              <Maximize2 size={14} />
+            </button>
+          </Tooltip>
+        )}
+        <DropdownMenu.Root modal={false}>
+          <DropdownMenu.Trigger asChild>
+            <button
+              type="button"
+              aria-label="More view actions"
+              className="inline-flex size-7 rc-icon-button data-[state=open]:bg-fill"
+            >
+              <Ellipsis size={14} />
+            </button>
+          </DropdownMenu.Trigger>
+          <MenuContent align="end">
+            <DropdownMenu.Item className={menuItem} onSelect={() => void copyText(source)}>
+              <Copy size={13} /> Copy source
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={menuItem} onSelect={() => void saveView(source, title)}>
+              <Download size={13} /> Save as HTML
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={menuItem} onSelect={() => setShowSource(!showSource)}>
+              <Code size={13} /> {showSource ? "Hide source" : "Show source"}
+            </DropdownMenu.Item>
+            {page ? (
+              <DropdownMenu.Item className={menuItem} onSelect={() => haltWith()}>
+                <Square size={13} /> Stop
+              </DropdownMenu.Item>
+            ) : (
+              <DropdownMenu.Item className={menuItem} onSelect={pressRun}>
+                <Play size={13} /> Run
+              </DropdownMenu.Item>
+            )}
+          </MenuContent>
+        </DropdownMenu.Root>
+      </div>
       {page ? (
         <iframe
           key={page.token}
@@ -695,41 +710,6 @@ export function SmartUIView({
         </div>
       )}
       {halt?.kind === "failed" && <p className="mt-1 text-caption text-danger">{halt.reason}</p>}
-      <div
-        className={cx(
-          "absolute top-0 right-0 flex gap-1 opacity-0 group-focus-within/ui:opacity-100 group-hover/ui:opacity-100",
-        )}
-      >
-        <IconButton
-          label={copied ? "Copied" : "Copy source"}
-          onClick={() => void copyText(source).then(() => setCopied(true))}
-        >
-          {copied ? <Check size={12} className="text-success" /> : <Copy size={12} />}
-        </IconButton>
-        <IconButton label="Save as HTML" onClick={() => void saveView(source, title)}>
-          <Download size={12} />
-        </IconButton>
-        {!enlarged && complete && !problem && (
-          <IconButton label="Enlarge" onClick={() => setLarge(true)}>
-            <Maximize2 size={12} />
-          </IconButton>
-        )}
-        <IconButton
-          label={showSource ? "Hide source" : "Show source"}
-          onClick={() => setShowSource(!showSource)}
-        >
-          <Code size={12} />
-        </IconButton>
-        {page ? (
-          <IconButton label="Stop" onClick={() => haltWith()}>
-            <Square size={10} />
-          </IconButton>
-        ) : (
-          <IconButton label="Run" onClick={pressRun}>
-            <Play size={12} />
-          </IconButton>
-        )}
-      </div>
       {(showSource || halt?.kind === "failed") && (
         <div className="mt-2">
           <CodeBlock code={source} lang="html" />
