@@ -1,5 +1,20 @@
+import type { Page } from "@playwright/test";
 import { buildPage, pageTheme } from "../src/smartui/page";
 import { expect, test } from "./fixtures";
+
+async function openReport(page: Page, html: string) {
+  await page.route("/smart-ui-host", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<!doctype html><iframe width="360" height="600" sandbox="allow-scripts allow-forms"></iframe>',
+    }),
+  );
+  await page.goto("/smart-ui-host");
+  await page.locator("iframe").evaluate((frame: HTMLIFrameElement, src) => {
+    frame.srcdoc = src;
+  }, html);
+  return page.frameLocator("iframe");
+}
 
 test("Smart UI previews edits and sources and scrubs bounded number fields", async ({ page }) => {
   const html = buildPage(
@@ -12,17 +27,7 @@ test("Smart UI previews edits and sources and scrubs bounded number fields", asy
     "preview",
     pageTheme("dark", () => ""),
   );
-  await page.route("/smart-ui-host", (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: '<!doctype html><iframe width="360" height="600" sandbox="allow-scripts allow-forms"></iframe>',
-    }),
-  );
-  await page.goto("/smart-ui-host");
-  await page.locator("iframe").evaluate((frame: HTMLIFrameElement, src) => {
-    frame.srcdoc = src;
-  }, html);
-  const view = page.frameLocator("iframe");
+  const view = await openReport(page, html);
   await view.getByRole("button", { name: "Preview" }).click();
   await expect(view.locator("del")).toBeHidden();
   await expect(view.locator("ins")).toBeVisible();
@@ -64,11 +69,7 @@ test("custom reports retain a select arrow, inline prose and one disclosure mark
     "preview",
     pageTheme("light", () => ""),
   );
-  await page.setContent('<iframe sandbox="allow-scripts allow-forms"></iframe>');
-  await page.locator("iframe").evaluate((frame: HTMLIFrameElement, src) => {
-    frame.srcdoc = src;
-  }, html);
-  const view = page.frameLocator("iframe");
+  const view = await openReport(page, html);
   const select = view.getByRole("combobox");
   await expect(select).not.toHaveCSS("appearance", "none");
   await select.press("ArrowDown");
