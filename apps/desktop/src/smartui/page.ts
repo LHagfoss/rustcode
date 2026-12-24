@@ -43,6 +43,7 @@ tr:last-child td { border-bottom: 0; }
 a { color: var(--rc-accent); }
 button, input, textarea { box-sizing: border-box; max-width: 100%; }
 button, textarea, input:not([type=checkbox],[type=radio],[type=range],[type=hidden],[type=color],[type=image]) { min-height: 30px; }
+fieldset { border: 1px solid var(--rc-separator); border-radius: var(--rc-radius-sm); padding: 8px 12px; min-inline-size: 0; }
 select option { background: var(--rc-surface); color: var(--rc-text); }
 button, input, select, textarea {
   background-color: color-mix(in srgb, currentColor 3%, var(--rc-surface));
@@ -71,9 +72,13 @@ details > summary:not([data-rc-own-marker])::before { content: ""; display: inli
   border-right: 1.5px solid var(--rc-muted); border-bottom: 1.5px solid var(--rc-muted);
   transform: rotate(-45deg); transition: transform 120ms ease-out; }
 details[open] > summary:not([data-rc-own-marker])::before { transform: rotate(45deg); }
-${REPORT_FOLD} { --rc-fold-gutter: 18px; box-sizing: border-box; padding-inline-start: var(--rc-fold-gutter); }
+${REPORT_FOLD} { --rc-fold-gutter: 18px; box-sizing: border-box; }
+${REPORT_FOLD}::details-content { padding-inline-start: var(--rc-fold-gutter); }
+@supports not selector(details::details-content) {
+  ${REPORT_FOLD} > :not(summary) { margin-inline-start: var(--rc-fold-gutter); }
+}
 ${REPORT_FOLD} > summary {
-  box-sizing: border-box; padding-inline-start: 0; margin-inline-start: calc(-1 * var(--rc-fold-gutter));
+  box-sizing: border-box; padding-inline-start: 0;
   border-inline-start: var(--rc-fold-gutter) solid transparent;
 }
 ${REPORT_FOLD} > summary + p { margin-block: 0 .625em; }
@@ -649,7 +654,7 @@ export function runtimeScript(token: string, theme: PageTheme): string {
     post({ type: "focus-modality", keyboard: active });
   };
   // The app's "Tab moves focus between controls" (lib/focusModality.ts), sent with the modality.
-  // A bare Tab is cancelled with it off, except inside a form, as in the app.
+  // With it off, cancel a bare Tab only when the page itself has focus.
   let tabFocus = false;
   window.addEventListener("keydown", (event) => {
     if (event.key !== "Tab") {
@@ -658,8 +663,8 @@ export function runtimeScript(token: string, theme: PageTheme): string {
     }
     const bare = !event.ctrlKey && !event.metaKey && !event.altKey;
     const target = event.target;
-    const inForm = target instanceof Element && !!target.closest('form, summary, select, input, button, textarea, [role="tab"], [role="button"], [role="listbox"]');
-    if (!tabFocus && bare && !inForm) {
+    const pageFocused = target === document.body || target === document.documentElement;
+    if (!tabFocus && bare && pageFocused) {
       event.preventDefault();
       setKeyboardNav(false);
       return;

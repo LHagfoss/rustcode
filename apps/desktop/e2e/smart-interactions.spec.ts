@@ -98,6 +98,36 @@ test("custom reports retain a select arrow, inline prose and one disclosure mark
   ).toBe('""');
 });
 
+test("padded report folds keep their chevrons inside and align titles with content", async ({ page }) => {
+  const paddings = [0, 8, 12, 16];
+  const folds = paddings.map(
+    (pad) => `<details open style="padding:${pad}px"><summary><b>Checks</b></summary><p>Body</p></details>`,
+  );
+  const html = buildPage(
+    `<!doctype html><html><head><style>details { border: 1px solid; overflow: hidden }</style></head>
+    <body>${folds.join("")}</body></html>`,
+    "preview",
+    pageTheme("dark", (name) => (name === "--rc-text-muted" ? "#aaa" : "")),
+  );
+  const view = await openReport(page, html);
+  await expect(view.locator("details")).toHaveCount(paddings.length);
+  const offsets = await view.locator("details").evaluateAll((folds) =>
+    folds.map((fold) => {
+      const marker = getComputedStyle(fold.querySelector("summary")!, "::before");
+      const left = (selector: string) => fold.querySelector(selector)!.getBoundingClientRect().left;
+      return {
+        marker: marker.content,
+        inset: left("summary") - fold.getBoundingClientRect().left,
+        gutter: left("b") - left("summary"),
+        alignment: left("p") - left("b"),
+      };
+    }),
+  );
+  expect(offsets).toEqual(
+    paddings.map((pad) => ({ marker: '""', inset: pad + 1, gutter: 18, alignment: 0 })),
+  );
+});
+
 test("full reports scroll long lines and space bare tables and wrapped controls", async ({ page }) => {
   const html = buildPage(
     `<!doctype html><html><head><style>
@@ -107,8 +137,8 @@ test("full reports scroll long lines and space bare tables and wrapped controls"
       <details open><summary>Log</summary><pre>${"x".repeat(90)}</pre></details>
       <table><tr><th>Check</th></tr><tr><td>Drag</td></tr></table>
       <table class="custom"><tr><th>Custom</th></tr></table>
-      <form style="width:160px"><label>Group <select><option>All</option></select></label>
-        <label>Name <input style="width:140px"></label> <button>Save</button></form>
+      <fieldset><form style="width:160px"><label>Group <select><option>All</option></select></label>
+        <label>Name <input style="width:140px"></label> <button>Save</button></form></fieldset>
       <div class="actions"><button>One</button> <button>Two</button></div>
     </body></html>`,
     "preview",
@@ -122,6 +152,16 @@ test("full reports scroll long lines and space bare tables and wrapped controls"
     return el.scrollLeft;
   });
   expect(scroll).toBeGreaterThan(0);
+  const summary = view.locator("summary");
+  await summary.press("Tab");
+  await expect(log).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(view.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(log).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(summary).toBeFocused();
+  await expect(view.locator("fieldset")).toHaveCSS("border-top", "1px solid rgb(51, 51, 51)");
   const header = view.locator("th").first();
   await expect(header).toHaveCSS("text-align", "left");
   await expect(header).toHaveCSS("border-bottom-width", "1px");
