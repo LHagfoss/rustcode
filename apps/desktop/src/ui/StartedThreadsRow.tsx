@@ -8,6 +8,7 @@ import { isActive, LINK_LABEL, type LinkState, linkStatusText, linkThreads } fro
 import { type AppState, peekThread, selectThread, useApp } from "../state/store";
 import type { ToolItem } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
+import { useAvailableThread } from "../state/threadMachines";
 import { sessionById, statusOf } from "../state/threadStatus";
 import type { ThreadAction } from "../state/transcriptDelegates";
 import { AgentTip } from "./AgentViews";
@@ -124,7 +125,8 @@ function Status({ state }: { state: State }) {
 
 const control = "rc-icon-button flex size-6";
 
-function ThreadButton({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
+function ThreadButton({ entry, onInspect }: { entry: Entry; onInspect: (id: string) => void }) {
+  const target = useAvailableThread(entry.target);
   const { title, link, state } = entry;
   const reason =
     state === "failed"
@@ -151,36 +153,48 @@ function ThreadButton({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
       events={link?.events}
     />
   );
+  const row = "flex min-w-0 flex-1 items-center gap-2 rounded-chip text-left text-callout text-fg-muted";
+  const body = (
+    <>
+      <RowMark>
+        <Mark entry={entry} />
+      </RowMark>
+      <span className="min-w-0">
+        <span className="line-clamp-2 [overflow-wrap:anywhere]">{title}</span>
+        {reason && <span className="block truncate text-caption">{reason}</span>}
+      </span>
+    </>
+  );
   return (
     <div className="group/thread -ml-1.5 flex min-w-0 items-center gap-x-2 rounded-chip py-0.5 pl-1.5 hover:bg-fill-subtle focus-within:bg-fill-subtle @max-sm:grid @max-sm:grid-cols-[minmax(0,1fr)_auto]">
       <Tooltip label={tip}>
-        <button
-          type="button"
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-chip text-left text-callout text-fg-muted hover:text-fg focus-visible:text-fg"
-          aria-label={`${entry.target ? "Open" : "Inspect"} ${title}, ${status ?? labels[state]}${reason ? ` · ${reason}` : ""}`}
-          onClick={onOpen}
-        >
-          <RowMark>
-            <Mark entry={entry} />
-          </RowMark>
-          <span className="min-w-0">
-            <span className="line-clamp-2 [overflow-wrap:anywhere]">{title}</span>
-            {reason && <span className="block truncate text-caption">{reason}</span>}
-          </span>
-        </button>
+        {target || entry.check ? (
+          <button
+            type="button"
+            className={cx(row, "hover:text-fg focus-visible:text-fg")}
+            aria-label={`${target ? "Open" : "Inspect"} ${title}, ${status ?? labels[state]}${reason ? ` · ${reason}` : ""}`}
+            onClick={() => (target ? selectThread(target) : onInspect(entry.id))}
+          >
+            {body}
+          </button>
+        ) : (
+          <span className={row}>{body}</span>
+        )}
       </Tooltip>
       {link && (
         <div className="pointer-events-none flex shrink-0 items-center opacity-0 @max-sm:col-start-2 @max-sm:row-span-2 group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
-          <Tooltip label="Show beside this thread">
-            <button
-              type="button"
-              aria-label="Show beside this thread"
-              onClick={() => peekThread(link.target)}
-              className={control}
-            >
-              <PanelRight size={13} />
-            </button>
-          </Tooltip>
+          {target && (
+            <Tooltip label="Show beside this thread">
+              <button
+                type="button"
+                aria-label="Show beside this thread"
+                onClick={() => peekThread(target)}
+                className={control}
+              >
+                <PanelRight size={13} />
+              </button>
+            </Tooltip>
+          )}
           {isLinkState(state) && isActive(state) && (
             <Tooltip label="Stop this work in that thread">
               <button
@@ -234,14 +248,10 @@ export function StartedThreadsRow({
   const settled = counts.has("done") && entries.every(({ state }) => isLinkState(state) && !isActive(state));
   const started =
     settled && entries.every((entry) => entry.link?.started || entry.outcome || entry.launch === "started");
-  const show = (entry: Entry) => {
-    if (entry.target) selectThread(entry.target);
-    else setInspect(entry.id);
-  };
   return (
     <div className="@container w-full min-w-0 max-w-md">
       {entries.length === 1 ? (
-        <ThreadButton entry={latest} onOpen={() => show(latest)} />
+        <ThreadButton entry={latest} onInspect={setInspect} />
       ) : (
         <>
           <button
@@ -284,7 +294,7 @@ export function StartedThreadsRow({
           {open && (
             <div className={stepDetail}>
               {entries.map((entry) => (
-                <ThreadButton key={entry.id} entry={entry} onOpen={() => show(entry)} />
+                <ThreadButton key={entry.id} entry={entry} onInspect={setInspect} />
               ))}
             </div>
           )}

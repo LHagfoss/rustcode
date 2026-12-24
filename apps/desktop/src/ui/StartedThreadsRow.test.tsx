@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { Tooltip } from "radix-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Link } from "../state/orchestration";
-import type { ToolItem } from "../state/thread";
+import { useApp } from "../state/store";
+import { emptyThread, type ToolItem } from "../state/thread";
 import { type ThreadAction, threadActions } from "../state/transcriptDelegates";
 import { StartedThreadsRow } from "./StartedThreadsRow";
 
@@ -62,7 +63,7 @@ test("starting, queued and working stay distinct in a row and in the folded summ
   const row = render([queued]);
   expect(row).toContain(">Queued<");
   expect(row).not.toContain("Working");
-  expect(row).toContain('aria-label="Show beside this thread"');
+  expect(row).not.toContain("Show beside this thread");
   expect(row).toContain('aria-label="Stop Review"');
   expect(row).not.toContain('aria-label="Remove Review"');
   expect(render([working])).toContain(">Working<");
@@ -70,6 +71,35 @@ test("starting, queued and working stay distinct in a row and in the folded summ
   expect(summary).toContain("1 starting");
   expect(summary).toContain("1 queued");
   expect(summary).toContain("1 working");
+});
+
+test("only known online children can open or show beside the parent", () => {
+  const state = useApp.getInitialState();
+  const { sessions, threads, connectedHosts } = state;
+  const row = (target: string) => render([{ id: "call", link: { ...link, target } }]);
+  try {
+    state.sessions = ["child", "remote/child"].map((id) => ({ id, title: "Review", cwd: "/p" }));
+    state.threads = { loaded: { ...emptyThread("loaded", "/p"), load: { phase: "loaded" } } };
+    state.connectedHosts = [];
+    for (const target of ["missing", "remote/child"]) {
+      const html = row(target);
+      expect(html).toContain("Needs you");
+      expect(html).toContain("Stop Review");
+      expect(html).not.toContain("Open Review");
+      expect(html).not.toContain("Show beside this thread");
+      const launch = { id: "call", target, title: "Review", launch: "started" as const };
+      expect(render([launch])).not.toContain("<button");
+      expect(render([{ ...launch, check: start }])).toContain("Inspect Review");
+    }
+    state.connectedHosts = ["remote"];
+    for (const target of ["child", "loaded", "remote/child"]) {
+      const html = row(target);
+      expect(html).toContain("Open Review");
+      expect(html).toContain("Show beside this thread");
+    }
+  } finally {
+    Object.assign(state, { sessions, threads, connectedHosts });
+  }
 });
 
 test("an old unanswered start stays interrupted during the next turn", () => {
@@ -122,7 +152,7 @@ test("a group counts each target once and never attributes another thread’s st
   expect(row).toContain("1 done");
   expect(row).not.toContain(">Latest<");
   expect(row).not.toContain(">Review<");
-  expect(render(actions.slice(0, 2))).toContain("Open Review");
+  expect(render(actions.slice(0, 2))).toContain(">Review<");
   expect(render([actions[2]!])).toContain(">Done<");
 });
 
@@ -173,7 +203,7 @@ test("repeated status checks never take over the title or open raw output", () =
     })),
   ];
   const row = render([...threadActions(calls, [link]).values()]);
-  expect(row).toContain("Open Review");
+  expect(row).toContain(">Review<");
   expect(row).not.toContain("Other threads");
   expect(row).not.toContain("Status checked");
   expect(row).not.toContain("delegates");

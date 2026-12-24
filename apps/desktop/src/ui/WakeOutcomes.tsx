@@ -1,8 +1,6 @@
 import { LINK_LABEL, type Link } from "../state/orchestration";
 import { selectThread, useApp } from "../state/store";
-import { isLoaded } from "../state/thread";
-import { useThreadOffline } from "../state/threadMachines";
-import { sessionById } from "../state/threadStatus";
+import { useAvailableThread } from "../state/threadMachines";
 import { harnessId, type WakeDelegate, type WakeNotice } from "../state/wakeNotice";
 import { HarnessIcon } from "./HarnessIcon";
 import { Check, CircleAlert, CircleX, Layers, MessageCircleQuestion, PauseCircle } from "./icons";
@@ -73,15 +71,10 @@ function Outcome({ entry, single }: { entry: WakeDelegate; single: boolean }) {
 function DelegateDetail({ entry, single = false }: { entry: WakeDelegate; single?: boolean }) {
   const links = useApp((s) => (entry.target ? undefined : s.links.links));
   const target = entry.target || (links && entry.linkId && linkedTarget(links, entry.linkId));
-  const known = useApp(
-    (s) =>
-      !!target &&
-      (!!sessionById(s, target) || (Object.hasOwn(s.threads, target) && isLoaded(s.threads[target]))),
-  );
-  const offline = useThreadOffline(target);
+  const available = useAvailableThread(target);
   const row = "col-span-full grid min-w-0 grid-cols-subgrid items-center py-0.5 text-callout";
   const body = <Outcome entry={entry} single={single} />;
-  if (!target || !known || offline) return <div className={row}>{body}</div>;
+  if (!available) return <div className={row}>{body}</div>;
   return (
     <Tooltip label="Open thread">
       <button
@@ -90,7 +83,7 @@ function DelegateDetail({ entry, single = false }: { entry: WakeDelegate; single
           row,
           "rounded-chip text-left hover:bg-fill-subtle hover:text-fg focus-visible:bg-fill-subtle focus-visible:text-fg",
         )}
-        onClick={() => selectThread(target)}
+        onClick={() => selectThread(available)}
       >
         <span className="sr-only">Open thread </span>
         {body}
