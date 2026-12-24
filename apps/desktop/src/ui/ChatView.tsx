@@ -157,7 +157,7 @@ function PlanHeaderButton({ thread }: { thread?: ThreadState }) {
 
 export const HEADER_BUTTONS: Record<HeaderButtonId, HeaderButtonEntry> = {
   plan: { label: "Plan", icon: ListChecks, Button: PlanHeaderButton },
-  details: { label: PANEL_TOGGLE_LABEL, icon: PanelRight, Button: PanelToggle },
+  details: { label: PANEL_TOGGLE_LABEL, icon: PanelRight, Button: () => <PanelToggle /> },
 };
 
 function HeaderPullBadge({
