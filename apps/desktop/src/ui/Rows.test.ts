@@ -193,11 +193,13 @@ test("wake rows disclose adjacent results without a divider or a hidden failure"
   expect(single).toMatch(
     /<span class="col-span-3 col-start-2 [^"]*overflow-wrap:anywhere[^"]*">Offline<\/span>/,
   );
+  expect(single).not.toContain("line-clamp");
+  expect(single).not.toContain("<button");
   expect(single).not.toContain("· ");
   expect(single).toContain("Codex");
 });
 
-test("expanded wakes open known sessions or unique links and keep unavailable outcomes as text", () => {
+test("single wakes open known sessions or unique links directly and keep unavailable outcomes as text", () => {
   const state = useApp.getInitialState();
   const { sessions, links, connectedHosts } = state;
   const link: Link = {
@@ -210,24 +212,29 @@ test("expanded wakes open known sessions or unique links and keep unavailable ou
     message: "Review the code",
     createdAt: 1,
   };
+  const message = (id: string, session?: string) =>
+    `Delegate finished: Review\n- link_id ${id} · done · “Review · Pi” · Pi · worked 1m${session ? ` · session ${session}` : ""}`;
   const detail = (id: string, session?: string) =>
-    render(
-      createElement(WakeRow, {
-        text: `Delegate finished: Review\n- link_id ${id} · done · “Review · Pi” · Pi · worked 1m${session ? ` · session ${session}` : ""}`,
-        expanded: true,
-      }),
-    );
+    render(createElement(WakeRow, { text: message(id, session) }));
   try {
     state.sessions = ["child", "other", "remote/child"].map((id) => ({ id, title: "Review", cwd: "/p" }));
     state.connectedHosts = [];
     state.links = { ...links, links: [link, { ...link, id: "p/2", legacyId: "old" }] };
     for (const html of [detail("pruned", "child"), detail("p/1"), detail("old")]) {
+      expect(html.match(/<button/g)).toHaveLength(1);
+      expect(html).not.toContain("aria-expanded");
       expect(html).toContain("Open thread");
       expect(html).toContain("/harnesses/pi.svg");
       expect(html.match(/\bPi\b/g)).toHaveLength(1);
       expect(html).toContain("1m");
       expect(html).toContain("Done");
     }
+    const group = render(
+      createElement(WakeRow, { text: [message("p/1"), "Delegate asks: Help"], expanded: true }),
+    );
+    expect(group.match(/<button/g)).toHaveLength(2);
+    expect(group).toContain("Open thread");
+    expect(group).toContain("Needs you");
     state.links = {
       ...state.links,
       links: [...state.links.links, { ...link, id: "p/3", legacyId: "old", target: "other" }],
@@ -239,8 +246,9 @@ test("expanded wakes open known sessions or unique links and keep unavailable ou
       detail("p/1", "constructor"),
       detail("remote", "remote/child"),
     ]) {
-      expect(html.match(/<button/g)).toHaveLength(1);
+      expect(html).not.toContain("<button");
       expect(html).toContain("Review · Pi");
+      expect(html).toContain("Done");
     }
   } finally {
     Object.assign(state, { sessions, links, connectedHosts });
@@ -253,11 +261,13 @@ test("cancelled and interrupted delegates are stopped, and stalled delegates kee
     const single = render(createElement(WakeRow, { text }));
     expect(single).toContain("Stopped");
     expect(single).not.toContain("finished");
-    expect(render(createElement(WakeRow, { text, expanded: true }))).toContain("Delegate stopped");
+    expect(render(createElement(WakeRow, { text, expanded: true }))).toBe(single);
   }
   const stalled = render(createElement(WakeRow, { text: "Delegate stalled: Check build" }));
   expect(stalled).toContain("Delegate stalled: Check build");
   expect(stalled).not.toContain("<button");
   const asking = render(createElement(WakeRow, { text: "Delegate asks: Review" }));
+  expect(asking).toContain("Review");
   expect(asking).toContain("Needs you");
+  expect(asking).not.toContain("<button");
 });

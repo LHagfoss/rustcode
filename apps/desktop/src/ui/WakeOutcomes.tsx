@@ -33,7 +33,7 @@ function summaryLabel(notice: WakeNotice) {
 
 const columns = "grid grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-x-2";
 
-function Outcome({ entry, summary = false }: { entry: WakeDelegate; summary?: boolean }) {
+function Outcome({ entry, single }: { entry: WakeDelegate; single: boolean }) {
   const { state, worked, harness, reason } = entry;
   const title = entry.title || entry.linkId || "Delegate";
 
@@ -43,6 +43,7 @@ function Outcome({ entry, summary = false }: { entry: WakeDelegate; summary?: bo
         {harness ? <HarnessIcon id={harnessId(harness)} name={harness} size={16} /> : <Layers size={16} />}
       </RowMark>
       <span className="@max-sm:col-span-2 [overflow-wrap:anywhere]">
+        {single && <span className="sr-only">Delegate </span>}
         {title}
         {harness && !title.split(" · ").includes(harness) && <span className="sr-only"> {harness}</span>}
       </span>
@@ -58,28 +59,20 @@ function Outcome({ entry, summary = false }: { entry: WakeDelegate; summary?: bo
           (state === "needs_user" || state === "stalled") && "text-warning",
         )}
       >
-        {state === "done" && <Check size={13} className={summary ? "text-fg-muted" : "text-success"} />}
+        {state === "done" && <Check size={13} className={single ? "text-fg-muted" : "text-success"} />}
         {(state === "failed" || state === "needs_user") && <LinkStateIcon state={state} size={13} />}
         {stopped(state) && <PauseCircle size={13} />}
         {state === "stalled" && <CircleAlert size={13} />}
         {outcomeLabel(state)}
-        {summary && <RowChevron open={false} end />}
       </span>
       {reason && (
-        <span
-          className={cx(
-            "col-span-3 col-start-2 text-caption [overflow-wrap:anywhere]",
-            summary && "line-clamp-2",
-          )}
-        >
-          {reason}
-        </span>
+        <span className="col-span-3 col-start-2 text-caption [overflow-wrap:anywhere]">{reason}</span>
       )}
     </>
   );
 }
 
-function DelegateDetail({ entry }: { entry: WakeDelegate }) {
+function DelegateDetail({ entry, single = false }: { entry: WakeDelegate; single?: boolean }) {
   const links = useApp((s) => (entry.target ? undefined : s.links.links));
   const target = entry.target || (links && entry.linkId && linkedTarget(links, entry.linkId));
   const known = useApp(
@@ -89,7 +82,7 @@ function DelegateDetail({ entry }: { entry: WakeDelegate }) {
   );
   const offline = useThreadOffline(target);
   const row = "col-span-full grid min-w-0 grid-cols-subgrid items-center py-0.5 text-callout";
-  const body = <Outcome entry={entry} />;
+  const body = <Outcome entry={entry} single={single} />;
   if (!target || !known || offline) return <div className={row}>{body}</div>;
   return (
     <Tooltip label="Open thread">
@@ -118,13 +111,18 @@ export function WakeOutcomes({
   onToggle: () => void;
 }) {
   const entries = [...notice.finished, ...notice.asking];
-  const single =
+  if (
     entries.length === 1 &&
     !notice.stalled &&
     (!notice.needsUser || notice.asking.length) &&
     entries[0]?.title
-      ? entries[0]
-      : undefined;
+  ) {
+    return (
+      <div className={cx("@container w-full min-w-0 max-w-md text-fg-muted", columns)}>
+        <DelegateDetail entry={entries[0]} single />
+      </div>
+    );
+  }
   const summary = (
     <>
       <RowMark>
@@ -159,17 +157,8 @@ export function WakeOutcomes({
         aria-expanded={open}
         onClick={onToggle}
       >
-        {!open && single ? (
-          <span className={cx(columns, "w-md min-w-0 items-center")}>
-            <span className="sr-only">Delegate </span>
-            <Outcome entry={single} summary />
-          </span>
-        ) : (
-          <>
-            {summary}
-            <RowChevron open={open} />
-          </>
-        )}
+        {summary}
+        <RowChevron open={open} />
       </button>
       {open && (
         <div className={cx(stepDetail, columns, "text-fg-muted")}>
