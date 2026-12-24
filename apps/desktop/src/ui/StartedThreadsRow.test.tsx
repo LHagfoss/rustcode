@@ -140,6 +140,18 @@ test("completed launches stay distinct from wake summaries and missing targets d
   expect(unknown).not.toContain("failed");
 });
 
+test("a later failure keeps the launch count, but a failed start does not", () => {
+  const done = { id: "one", link: { ...link, state: "done" as const } };
+  const summary = (other: ThreadAction) => render([done, other]).replace(/<[^>]+>/g, "");
+  const failed = { ...link, id: "parent/2", target: "second", state: "failed" as const };
+  expect(summary({ id: "two", link: failed })).toBe("Started 2 delegates · 1 failed");
+  expect(summary({ id: "two", target: "second", outcome: "failed" })).toBe("Started 2 delegates · 1 failed");
+  expect(summary({ id: "two", launch: "failed" })).toBe("2 threads · 1 failed · 1 done");
+  expect(summary({ id: "two", target: "second", outcome: "cancelled" })).toBe(
+    "Started 2 delegates · 1 stopped",
+  );
+});
+
 test("recorded outcomes count as delegates while standalone and mixed groups stay threads", () => {
   const recorded = { id: "one", target: "child", outcome: "done" as const };
   const standalone = { id: "two", target: "other", launch: "started" as const };

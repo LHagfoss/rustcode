@@ -183,11 +183,12 @@ test("wake rows disclose adjacent results without a divider or a hidden failure"
   expect(combined).toContain("Offline");
   const group = render(createElement(WakeRow, { text: [done, failed], expanded: true }));
   expect(group).toContain('aria-expanded="true"');
-  expect(group).toContain("2 delegates · 1 failed");
+  expect(group).toContain('>2 delegates · <span class="text-danger">1 failed</span>');
   expect(group).toMatch(/Done.*Failed.*Offline/);
   const closed = render(createElement(WakeRow, { text: [done, failed], expanded: false }));
   expect(closed).toContain('aria-expanded="false"');
-  expect(closed).toContain("2 delegates · 1 failed");
+  expect(closed).toContain('>2 delegates · <span class="text-danger">1 failed</span>');
+  expect(closed).not.toMatch(/text-danger[^>]*>2 delegates/);
   expect(closed).toContain("A, B");
   expect(closed).toContain("2m");
   expect(closed).not.toContain("Offline");

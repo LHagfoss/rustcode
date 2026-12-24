@@ -231,7 +231,9 @@ export function StartedThreadsRow({
     counts.set(group, (counts.get(group) ?? 0) + 1);
   }
   const noun = entries.every((entry) => entry.link || entry.outcome) ? "delegates" : "threads";
-  const completed = counts.size === 1 && counts.has("done");
+  const settled = counts.has("done") && entries.every(({ state }) => isLinkState(state) && !isActive(state));
+  const started =
+    settled && entries.every((entry) => entry.link?.started || entry.outcome || entry.launch === "started");
   const show = (entry: Entry) => {
     if (entry.target) selectThread(entry.target);
     else setInspect(entry.id);
@@ -252,12 +254,13 @@ export function StartedThreadsRow({
               <Layers size={16} />
             </RowMark>
             <span className="min-w-0">
-              {completed && "Started "}
+              {started && "Started "}
               {entries.length} {noun}
               {summaryOrder.map((state) => {
+                if (state === "done" && (started || (settled && counts.size > 1))) return null;
                 const label = labels[state];
                 const count = counts.get(state);
-                return count && !completed ? (
+                return count ? (
                   <span
                     key={state}
                     className={cx(

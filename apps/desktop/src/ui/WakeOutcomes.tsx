@@ -121,6 +121,8 @@ export function WakeOutcomes({
       </div>
     );
   }
+  const label = summaryLabel(notice);
+  const mixed = /^(\d+ delegates · )(\d+ failed)(.*)$/.exec(label);
   const summary = (
     <>
       <RowMark>
@@ -136,8 +138,16 @@ export function WakeOutcomes({
           <Layers size={16} />
         )}
       </RowMark>
-      <span className={cx("min-w-0 [overflow-wrap:anywhere]", notice.failed && "text-danger")}>
-        {summaryLabel(notice)}
+      <span className={cx("min-w-0 [overflow-wrap:anywhere]", notice.failed && !mixed && "text-danger")}>
+        {mixed ? (
+          <>
+            {mixed[1]}
+            <span className="text-danger">{mixed[2]}</span>
+            {mixed[3]}
+          </>
+        ) : (
+          label
+        )}
         {!open && notice.titles && <span className="sr-only"> {notice.titles}</span>}
         {!open && notice.harness && <span className="sr-only"> {notice.harness}</span>}
         {!open && notice.reason && <span className="block text-caption text-fg-muted">{notice.reason}</span>}
