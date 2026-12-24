@@ -801,7 +801,7 @@ function SettingsNav() {
       tabIndex={-1}
       aria-label="Settings sections"
       data-focus-area="sections"
-      className="relative flex h-full min-h-0 flex-col gap-3 px-3 pb-3 outline-none"
+      className="relative flex h-full min-h-0 flex-col gap-3 px-3 pb-5 outline-none"
     >
       <div className="gutter-stable shrink-0">
         <div className="flex h-8 items-center gap-2 rounded-md border border-border bg-fill-subtle px-2 text-callout focus-within:border-border-strong focus-within:bg-fill keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40 keyboard:focus-within:ring-inset">
@@ -906,7 +906,7 @@ function SettingsNav() {
         <ChevronDown
           aria-hidden
           size={14}
-          className="pointer-events-none absolute bottom-0 self-center text-fg-muted"
+          className="pointer-events-none absolute bottom-1.5 self-center text-fg-muted"
         />
       )}
     </nav>
@@ -975,7 +975,7 @@ export function SettingsPage({ sidebarWidth }: { sidebarWidth: number }) {
         className="rc-settings-rail z-1 flex min-h-0 shrink-0 flex-col max-[960px]:max-w-[min(232px,32vw)]"
         style={{ width: sidebarWidth }}
       >
-        <TitlebarRow className="mt-2 mb-1 justify-end pr-3">
+        <TitlebarRow className={cx("mt-2 mb-1 pr-3", appPlatform() === "mac" && "justify-end")}>
           <ClusterButton
             size="lg"
             label="Close Settings"
