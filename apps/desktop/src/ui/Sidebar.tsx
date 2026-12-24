@@ -1385,7 +1385,10 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                         {p.items.length ? (
                                           rows(p.items)
                                         ) : (
-                                          <div className="px-2 py-1 text-fg-muted text-sub">
+                                          <div
+                                            data-drag-part
+                                            className="px-2 py-1 text-fg-muted text-sub"
+                                          >
                                             No threads yet
                                           </div>
                                         )}

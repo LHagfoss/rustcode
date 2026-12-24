@@ -101,7 +101,10 @@ test("moving a thread out of a folder opens a gap between loose threads and keep
     if (localStorage.getItem("rustcode.sidebar.threadFolders")) return;
     localStorage.setItem(
       "rustcode.sidebar.threadFolders",
-      JSON.stringify([{ key: "folder-a", label: "Launch", ids: ["mock-thread-1"] }]),
+      JSON.stringify([
+        { key: "folder-a", label: "Launch", ids: ["mock-thread-1"] },
+        { key: "folder-b", label: "Website", ids: [] },
+      ]),
     );
     localStorage.setItem("rustcode.sidebar.rows", JSON.stringify("compact"));
   });
@@ -111,12 +114,19 @@ test("moving a thread out of a folder opens a gap between loose threads and keep
   const loose = page.locator('[data-project-id="unassigned"] [data-row-id]');
   const paired = page.locator('[data-project-id="unassigned"] [data-row-id$="/mock-linux-1"]');
   await expect(row).toBeVisible();
+  const website = page.locator('[data-project-id="folder-b"]');
+  const header = website.locator("[data-project-handle]");
+  const empty = website.getByText("No threads yet");
+  await header.click({ modifiers: ["Shift"] });
+  await expect(website.locator("[data-fold]")).toHaveCSS("overflow", "visible");
   await expect(paired).toBeVisible();
   await expect(loose.nth(1)).toBeVisible();
   const leadingIds = () =>
     loose.evaluateAll((rows) => rows.slice(0, 3).map((el) => el.getAttribute("data-row-id")));
   const [first, second] = await leadingIds();
   await row.hover();
+  const headerY = (await header.boundingBox())!.y;
+  const emptyY = (await empty.boundingBox())!.y;
   const peer = (await loose.nth(1).boundingBox())!;
   await page.mouse.down();
   await page.mouse.move(peer.x + 50, peer.y + 5);
@@ -135,6 +145,9 @@ test("moving a thread out of a folder opens a gap between loose threads and keep
       return previous.y + previous.height;
     })
     .toBeLessThanOrEqual(slot.y);
+  const shift = slot.height + 2;
+  await expect.poll(async () => (await header.boundingBox())!.y).toBeCloseTo(headerY - shift, 0);
+  await expect.poll(async () => (await empty.boundingBox())!.y).toBeCloseTo(emptyY - shift, 0);
   await page.mouse.up();
   await expect(gap).toHaveCount(0);
   await expect(row).toHaveCount(0);
