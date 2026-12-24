@@ -20,6 +20,7 @@ test("Settings keeps focus when resizing a docked panel into a sheet", async ({ 
   await page.keyboard.press("Escape");
   await expect(sheet).toBeFocused();
   await expect(sheet.getByRole("tab", { name: "Thread info", selected: true })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Close panel", exact: true })).toBeVisible();
   await expect(page.locator("#root")).toHaveJSProperty("inert", true);
   await page.keyboard.press("Escape");
   await expect(page.locator("#root")).toHaveJSProperty("inert", false);

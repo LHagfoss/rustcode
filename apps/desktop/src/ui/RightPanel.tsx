@@ -456,7 +456,7 @@ export const RightPanel = memo(function RightPanel() {
                 </button>
               </Tooltip>
             )}
-            {(sheet || !hasHeaderToggle) && <PanelToggle />}
+            {(sheet || !hasHeaderToggle) && <PanelToggle dismiss />}
           </div>
         }
       />

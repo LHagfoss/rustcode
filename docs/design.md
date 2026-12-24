@@ -1411,6 +1411,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   just enough to clear it (`--rc-info-room`), and below that the card folds into the header's toggle
   until there is room again. The card aligns Machine, Project, Access and Branch values
   on the right. Only a clipped branch name gets a tooltip. Changes opens the file list.
+  Delegates opens its list directly. Back returns to the Thread info overview.
   The headline stats share one hover target and separators between values.
   Context and each usage limit have their own focusable rows when shown separately.
   The Thread info toggle in the chat header docks the full panel.
