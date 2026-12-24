@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import type { JsonObject } from "../acp/jsonrpc";
 import { isTauri } from "../acp/transport";
 import { KEYBOARD_NAV, TAB_FOCUS_EVENT, tabMovesFocus } from "../lib/focusModality";
+import { REPORT_EXPAND } from "../lib/followEnd";
 import { openExternal, saveText } from "../lib/native";
 import { shellCall } from "../lib/shell";
 import { cssVar, isDark, onAppThemeChange } from "../lib/theme";
@@ -165,6 +166,7 @@ export function SmartUIView({
   const enlarged = dialogActions !== undefined;
   const heightKey = enlarged ? `\u0000wide\n${source}` : source;
   const [height, setHeight] = useState(() => rememberedHeight(heightKey) ?? MIN_HEIGHT);
+  const expansion = useRef<number | null>(null);
   const [large, setLarge] = useState(false);
   const [showSource, setShowSource] = useState(false);
   const [page, setPage] = useState<{
@@ -409,6 +411,13 @@ export function SmartUIView({
   );
 
   useLayoutEffect(() => {
+    if (expansion.current === height) {
+      frame.current?.dispatchEvent(new Event(REPORT_EXPAND, { bubbles: true }));
+    }
+    expansion.current = null;
+  }, [height]);
+
+  useLayoutEffect(() => {
     if (!page) return;
     const gate = new SendGate();
     const links = new SendGate(1000);
@@ -467,8 +476,13 @@ export function SmartUIView({
             // A hover overlay may have moved the content; a click or key may open a panel.
             // The page says when it was pressed: an arrow key on a tab grants the app no activation.
             const interacted = data.interacted === true || (navigator.userActivation?.isActive ?? false);
-            const next = sizeGate().measure(measured, interacted);
+            const sizes = sizeGate();
+            const growing = measured > sizes.value;
+            const next = sizes.measure(measured, interacted);
             if (next !== null) {
+              if (growing && data.interacted === true && document.activeElement === frame.current) {
+                expansion.current = next;
+              }
               rememberHeight(heightKey, next);
               setHeight(next);
             }
@@ -668,7 +682,13 @@ export function SmartUIView({
           <DropdownMenu.Item className={menuItem} onSelect={() => void saveView(source, title)}>
             <Download size={13} /> Save as HTML
           </DropdownMenu.Item>
-          <DropdownMenu.Item className={menuItem} onSelect={() => setShowSource(!showSource)}>
+          <DropdownMenu.Item
+            className={menuItem}
+            onSelect={() => {
+              if (!showSource) box.current?.dispatchEvent(new Event(REPORT_EXPAND, { bubbles: true }));
+              setShowSource(!showSource);
+            }}
+          >
             <Code size={13} /> {showSource ? "Hide source" : "Show source"}
           </DropdownMenu.Item>
           {page ? (

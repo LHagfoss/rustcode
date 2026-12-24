@@ -51,6 +51,15 @@ describe("runs of short automatic turns", () => {
     });
   });
 
+  test("a long run summarizes distinct pull requests without listing every number", () => {
+    const rows = rowsOf([1, 2, 1, 3, 4, 5].flatMap((n) => news(n)));
+    const run = rows[0]!;
+    expect("updates" in run && updateRunLabel(run.updates)).toEqual({
+      label: "5 earlier updates",
+      detail: "4 pull requests",
+    });
+  });
+
   test("a successful reply to a failed or blocked delegate does not hide the alert", () => {
     for (const text of ["Delegate failed: Task", "Delegate asks: Task", "Delegate stalled: Task"]) {
       const alert: TranscriptItem = { kind: "user", id: "alert", text, wake: true };

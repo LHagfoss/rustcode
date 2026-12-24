@@ -95,6 +95,6 @@ export function foldUpdateRuns<T extends UpdateRow>(
 export function updateRunLabel(run: UpdateRun): { label: string; detail?: string } {
   return {
     label: `${run.count} earlier updates`,
-    detail: run.pulls.length ? run.pulls.join(", ") : undefined,
+    detail: run.pulls.length > 3 ? `${run.pulls.length} pull requests` : run.pulls.join(", ") || undefined,
   };
 }

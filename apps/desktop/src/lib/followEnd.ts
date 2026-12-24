@@ -1,3 +1,5 @@
+export const REPORT_EXPAND = "rustcode:report-expand";
+
 const NEAR = 48;
 
 /** Where a scroller stands, and the position its content ends at. */

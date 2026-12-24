@@ -20,7 +20,7 @@ import {
 } from "react";
 import { modelName, type PermissionRequest } from "../acp/types";
 import { type Checkpoint, checkpointsByTurn } from "../acp/v2";
-import { followsEnd, hasNewTurn, type ScrollPlace } from "../lib/followEnd";
+import { followsEnd, hasNewTurn, REPORT_EXPAND, type ScrollPlace } from "../lib/followEnd";
 import { observeSize } from "../lib/resize";
 import { flyInFromComposer, takesFlight } from "../lib/sendFlight";
 import { hasTimeline } from "../lib/trace";
@@ -773,8 +773,15 @@ function TranscriptInner({
         setShowLatest(!pinned.current);
       }
     });
+    const pauseFollow = () => {
+      pinned.current = false;
+    };
+    inner.addEventListener(REPORT_EXPAND, pauseFollow);
     observer.observe(inner);
-    return () => observer.disconnect();
+    return () => {
+      inner.removeEventListener(REPORT_EXPAND, pauseFollow);
+      observer.disconnect();
+    };
   }, [toBottom, threadEnd, setShowLatest]);
 
   const totalSize = virtualizer.getTotalSize();

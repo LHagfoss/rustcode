@@ -30,7 +30,7 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
   if (row.linked || row.settled) return 0;
   if (row.fold?.stopped || (row.fold?.answered && !row.fold.failedTurn)) return 28;
   if (row.fold || row.group) return 26;
-  if (row.updates) return 26;
+  if (row.updates) return 24;
   if (row.queued) return 96;
   if (row.resume) return 30;
   if (row.branch) return 24;

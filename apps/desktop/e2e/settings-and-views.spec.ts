@@ -60,6 +60,37 @@ test("renders a lazy-loaded Smart UI table view in a sandboxed frame and switche
   }).toPass();
 });
 
+test("opening a report disclosure keeps its heading in place until Latest is pressed", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await sendAndApprove(page, "show kit");
+  const group = page.getByRole("group", { name: "Release 1.11 readiness" });
+  const owners = group.frameLocator("iframe").locator("summary").filter({ hasText: "Owners" });
+  const latest = page.getByRole("button", { name: "Latest", exact: true });
+  await expect(group.getByRole("button", { name: "Enlarge" })).toBeVisible();
+  await expect(page.getByRole("log", { name: "show kit" })).toHaveAttribute("aria-busy", "false");
+  await owners.evaluate(async (el) => {
+    await el.ownerDocument.fonts.ready;
+  });
+  await expect
+    .poll(() =>
+      owners.evaluate((el) => {
+        const doc = el.ownerDocument;
+        return Math.abs(doc.documentElement.clientHeight - doc.body.getBoundingClientRect().height);
+      }),
+    )
+    .toBeLessThan(2);
+  await owners.hover();
+  await expect(owners).toBeInViewport();
+  await expect(latest).toBeHidden();
+  const top = (await owners.boundingBox())!.y;
+  await owners.click();
+  await expect(latest).toBeVisible();
+  expect(Math.abs((await owners.boundingBox())!.y - top)).toBeLessThan(2);
+  await latest.click();
+  await expect(latest).toBeHidden();
+  await expect.poll(async () => (await owners.boundingBox())!.y).toBeLessThan(top - 20);
+});
+
 test("a stopped report must be run again before it can be enlarged", async ({ page }) => {
   await sendAndApprove(page, "show table");
   const group = page.getByRole("group", { name: "Open gaps" });
