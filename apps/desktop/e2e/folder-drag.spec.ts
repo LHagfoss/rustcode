@@ -103,7 +103,7 @@ test("moving a thread out of a folder opens a gap between loose threads and keep
       "rustcode.sidebar.threadFolders",
       JSON.stringify([
         { key: "folder-a", label: "Launch", ids: ["mock-thread-1"] },
-        { key: "folder-b", label: "Website", ids: [] },
+        { key: "folder-b", label: "Empty folder", ids: [] },
       ]),
     );
     localStorage.setItem("rustcode.sidebar.rows", JSON.stringify("compact"));
