@@ -58,11 +58,11 @@ test("shows compact Thread info beside the chat and docks from the header toggle
 
 test("Escape dismisses the compact usage tooltip before releasing focus", async ({ page }) => {
   await page.evaluate(() => localStorage.setItem("rustcode.tabMovesFocus", "1"));
-  const changes = floatingInfo(page).getByRole("button", { name: /^Changes/ });
+  const pull = floatingInfo(page).getByRole("button", { name: /Checks failing/ });
   const usage = floatingInfo(page).locator("[data-floating-thread-stats]");
   const tip = page.getByRole("tooltip");
 
-  await changes.press("Tab");
+  await pull.press("Tab");
   await expect(usage).toBeFocused();
   await expect(tip).toBeVisible();
   await page.keyboard.press("Escape");
@@ -71,7 +71,7 @@ test("Escape dismisses the compact usage tooltip before releasing focus", async 
   await page.keyboard.press("Escape");
   await expect(usage).not.toBeFocused();
 
-  await changes.press("Tab");
+  await pull.press("Tab");
   await expect(tip).toBeVisible();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Enter");

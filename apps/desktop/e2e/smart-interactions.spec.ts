@@ -134,7 +134,7 @@ test("full reports scroll long lines and space bare tables and wrapped controls"
       .custom th { padding: 2px; text-align: right }
       .actions { display: flex; gap: 8px }
     </style></head><body>
-      <details open><summary>Log</summary><pre>${"x".repeat(90)}</pre></details>
+      <details open><summary>Log</summary><pre tabindex="0">${"x".repeat(90)}</pre></details>
       <table><tr><th>Check</th></tr><tr><td>Drag</td></tr></table>
       <table class="custom"><tr><th>Custom</th></tr></table>
       <fieldset><form style="width:160px"><label>Group <select><option>All</option></select></label>
