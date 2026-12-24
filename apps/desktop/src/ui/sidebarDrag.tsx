@@ -292,9 +292,11 @@ export function useThreadDrag({
         p.el.style.visibility = ghost.hidden ? "visible" : "hidden";
       }
       if (ghost && !ghost.hidden) {
-        const { offsetWidth: width, offsetHeight: height } = ghost;
-        const { x, y } = target
-          ? folderGhost(p.lastX, target.getBoundingClientRect(), width, height, listBottom)
+        ghost.style.width = "";
+        const { width, height } = ghost.getBoundingClientRect();
+        const row = target?.getBoundingClientRect();
+        const { x, y } = row
+          ? folderGhost(p.lastX, row, width, height, listBottom)
           : {
               x: Math.min(p.lastX + 16, window.innerWidth - width - 8),
               y: p.lastY + 16 + height > window.innerHeight ? p.lastY - height - 16 : p.lastY + 16,
@@ -302,7 +304,8 @@ export function useThreadDrag({
         const neighbor =
           target && document.elementFromPoint(x + 1, y + height / 2)?.closest("[data-project-handle]");
         const label = neighbor?.querySelector("[dir=auto]");
-        const left = label ? Math.max(x, label.getBoundingClientRect().right + 12) : x;
+        const left = label ? Math.max(x, label.getBoundingClientRect().right + 6) : x;
+        if (row && left + width > row.right) ghost.style.width = `${row.right - left}px`;
         ghost.style.transform = `translate3d(${left}px, ${y}px, 0)`;
         return;
       }

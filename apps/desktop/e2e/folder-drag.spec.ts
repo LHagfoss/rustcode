@@ -283,13 +283,15 @@ for (const density of ["compact", "detailed"]) {
   });
 }
 
-test("the carried title leaves the next folder name visible", async ({ page }) => {
+test("the carried title stays inside the narrow sidebar and clear of both folder names", async ({ page }) => {
   await page.addInitScript(() => {
+    localStorage.setItem("rustcode.sidebarWidth", "246");
+    localStorage.setItem("rustcode.sidebar.rows", JSON.stringify("compact"));
     localStorage.setItem(
       "rustcode.sidebar.threadFolders",
       JSON.stringify([
         { key: "folder-a", label: "Launch", ids: ["mock-thread-claude"] },
-        { key: "folder-b", label: "Website", ids: ["mock-thread-attempts"] },
+        { key: "folder-b", label: "Design System Docs", ids: ["mock-thread-attempts"] },
       ]),
     );
     localStorage.setItem("rustcode.sidebar.folded", JSON.stringify(["project:folder-a", "project:folder-b"]));
@@ -300,11 +302,16 @@ test("the carried title leaves the next folder name visible", async ({ page }) =
   await page.locator('[data-row-id="mock-thread-1"]').hover();
   const box = (await launch.boundingBox())!;
   await page.mouse.down();
-  await page.mouse.move(box.x + 22, box.y + box.height / 2);
   const ghost = page.locator("[data-folder-ghost]");
-  await expect(ghost).toBeVisible();
-  const neighbor = (await site.boundingBox())!;
-  expect((await ghost.boundingBox())!.x).toBeGreaterThan(neighbor.x + neighbor.width);
+  for (const x of [box.x + 22, box.x + box.width - 8]) {
+    await page.mouse.move(x, box.y + box.height / 2);
+    await expect(ghost).toBeVisible();
+    const neighbor = (await site.boundingBox())!;
+    const preview = (await ghost.boundingBox())!;
+    expect(preview.y).toBeGreaterThan(box.y + box.height);
+    expect(preview.x).toBeGreaterThan(neighbor.x + neighbor.width);
+    expect(preview.x + preview.width).toBeLessThanOrEqual(box.x + box.width);
+  }
   await page.keyboard.press("Escape");
   await page.mouse.up();
 });
