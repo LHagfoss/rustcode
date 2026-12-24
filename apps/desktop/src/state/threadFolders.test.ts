@@ -1,13 +1,16 @@
 import { expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
 import {
+  changeFolder,
   dropInGroup,
   fileThreads,
   folderGroups,
   groupSections,
   moveGroup,
   projectFoldersForThreads,
+  readFolders,
   repositoryFolders,
+  saveFolders,
 } from "./threadFolders";
 
 test("custom filing keeps workspaces intact and unfiles members when their folder goes away", () => {
@@ -57,6 +60,37 @@ test("inserting beside a visible member keeps hidden members and heading order",
   const moved = dropInGroup(folders, "one", "c", ["a", "b"], 1);
   expect(moved.map((f) => f.ids)).toEqual([["a", "hidden", "c", "b"], ["d"], []]);
   expect(moveGroup(moved, ["one", "two"], "two", 0).map((f) => f.key)).toEqual(["two", "one", "unassigned"]);
+});
+
+const customOnly = [
+  { key: "folder-a", label: "Launch", ids: ["a", "b"] },
+  { key: "folder-b", label: "Website", ids: ["c"] },
+];
+
+test("dropping into implicit Threads preserves order and marks only the dropped thread loose", () => {
+  const moved = dropInGroup(customOnly, "unassigned", "a", ["first", "last"], 1);
+  expect(moved.map((f) => f.ids)).toEqual([["b"], ["c"], ["first", "a", "last"]]);
+  expect(moved[2]?.looseIds).toEqual(["a"]);
+  expect(fileThreads(moved, "unassigned", ["b"]).map((f) => f.ids)).toEqual([
+    [],
+    ["c"],
+    ["b", "first", "a", "last"],
+  ]);
+  expect(dropInGroup(customOnly, "missing", "a", [], 0)).toBe(customOnly);
+  expect(fileThreads(customOnly, "missing", ["a"])).toBe(customOnly);
+});
+
+test("Remove from folder saves the default loose group when only custom folders were stored", () => {
+  const original = readFolders();
+  try {
+    saveFolders(customOnly);
+    expect(changeFolder("move", "Unassigned", ["a", "c"])).toBeUndefined();
+    const moved = readFolders();
+    expect(moved.map((f) => f.ids)).toEqual([["b"], [], ["a", "c"]]);
+    expect(moved[2]).toMatchObject({ key: "unassigned", label: "Unassigned", looseIds: ["a", "c"] });
+  } finally {
+    saveFolders(original);
+  }
 });
 
 test("sorting keeps folders above a single run of loose threads", () => {
