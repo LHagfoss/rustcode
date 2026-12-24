@@ -22,9 +22,11 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
   const steps = compactLiveSteps(rows, tail);
   let count = steps.length;
   let failed = steps.filter((step) => step.kind === "tool" && step.status === "failed").length;
+  let listAt = start;
   let write = start;
   for (let i = start; i < tail; i++) {
     const row = rows[i]!;
+    if (row.approval) listAt = i + 1;
     const item = row.item;
     const activity = item && isActivity(item, i !== latest, !!row.approval);
     if (activity || row.group) {
@@ -36,7 +38,7 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
     }
     rows[write++] = row;
   }
-  if (expanded && steps.length) rows.splice(tail, 0, { key: "live-steps", activity: steps });
+  if (expanded && steps.length) rows.splice(listAt, 0, { key: "live-steps", activity: steps });
   if (write < tail) rows.splice(write, tail - write);
   return { count, failed };
 }

@@ -19,7 +19,7 @@ import {
 } from "react";
 import { modelName, type PermissionRequest } from "../acp/types";
 import { type Checkpoint, checkpointsByTurn } from "../acp/v2";
-import { followsEnd, type ScrollPlace } from "../lib/followEnd";
+import { followsEnd, hasNewTurn, type ScrollPlace } from "../lib/followEnd";
 import { observeSize } from "../lib/resize";
 import { flyInFromComposer, takesFlight } from "../lib/sendFlight";
 import { hasTimeline } from "../lib/trace";
@@ -341,6 +341,13 @@ function TranscriptInner({
         return next;
       }),
     [thread.id],
+  );
+  const toggleUpdates = useCallback(
+    (key: string) => {
+      pinned.current = false;
+      toggleFold(key);
+    },
+    [toggleFold],
   );
   const searching = !!find?.query;
   const detail = useApp((s) => s.activityDetail);
@@ -809,16 +816,16 @@ function TranscriptInner({
   const keepsAttempts = useApp((s) => !!s.agent?.checkpointAttempts);
 
   // Sending a message follows it down, even from a view scrolled up to read.
-  const sentTurns = useRef({ thread: thread.id, count: turns.length });
+  const sentTurns = useRef({ thread: thread.id, turns });
   useLayoutEffect(() => {
     const before = sentTurns.current;
-    sentTurns.current = { thread: thread.id, count: turns.length };
-    if (before.thread !== thread.id || turns.length <= before.count) return;
+    sentTurns.current = { thread: thread.id, turns };
+    if (before.thread !== thread.id || !hasNewTurn(before.turns, turns)) return;
     pinned.current = true;
     setShowLatest(false);
     virtualizer.scrollToIndex(Math.max(0, rows.length - 1), { align: "end" });
     requestAnimationFrame(toBottom);
-  }, [turns.length, thread.id, rows.length, toBottom, virtualizer, setShowLatest]);
+  }, [turns, thread.id, rows.length, toBottom, virtualizer, setShowLatest]);
   const [readTurn, setReadTurn] = useSettledState(0);
   const [lastOnScreen, setLastOnScreen] = useSettledState(0);
   // How a turn was answered, read when the minimap asks: the rail does not redraw as a reply streams.
@@ -1191,7 +1198,7 @@ function TranscriptInner({
                       ) : row.group ? (
                         <ToolGroupRow group={row.group} onToggle={toggleFold} />
                       ) : row.updates ? (
-                        <UpdatesRow run={row.updates} onToggle={toggleFold} />
+                        <UpdatesRow run={row.updates} onToggle={toggleUpdates} />
                       ) : row.branch ? (
                         <BranchRow branch={row.branch} />
                       ) : row.waiting ? (

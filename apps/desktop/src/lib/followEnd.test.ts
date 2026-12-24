@@ -1,7 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { followsEnd } from "./followEnd";
+import { followsEnd, hasNewTurn } from "./followEnd";
 
 describe("following the end of the transcript", () => {
+  test("opening or closing earlier updates does not count as a new message", () => {
+    const closed = [{ id: "start" }, { id: "latest" }];
+    const open = [closed[0]!, { id: "update" }, closed[1]!];
+    expect(hasNewTurn(closed, open)).toBe(false);
+    expect(hasNewTurn(open, closed)).toBe(false);
+    expect(hasNewTurn(open, [...closed, { id: "new" }])).toBe(true);
+    expect(hasNewTurn(open, open.slice(0, -1))).toBe(false);
+  });
+
   test("content that shrinks while it is measured again keeps the follow", () => {
     expect(followsEnd(true, { top: 223, end: 223 }, { top: 63, end: 0 })).toBe(true);
   });

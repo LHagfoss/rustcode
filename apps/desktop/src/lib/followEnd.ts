@@ -13,3 +13,10 @@ export function followsEnd(following: boolean, last: ScrollPlace, now: ScrollPla
   const movedByLayout = now.top === last.top || (now.end < last.end && now.top < last.top);
   return following && movedByLayout;
 }
+
+export function hasNewTurn(previous: readonly { id: string }[], current: readonly { id: string }[]): boolean {
+  const latest = current.at(-1)?.id;
+  return (
+    latest !== undefined && latest !== previous.at(-1)?.id && !previous.some((turn) => turn.id === latest)
+  );
+}
