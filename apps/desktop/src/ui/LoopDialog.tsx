@@ -1414,7 +1414,7 @@ function WebhookMade({ webhook, onDone }: { webhook: LoopWebhook; onDone: () => 
             aria-label="Webhook URL"
             onFocus={(e) => e.currentTarget.select()}
             {...noTextHelpers}
-            className="min-w-0 flex-1 bg-transparent font-mono text-caption text-fg outline-none"
+            className="min-w-0 flex-1 bg-transparent font-mono text-caption text-fg"
           />
           <CopyButton text={webhook.url} label="Copy URL" />
         </div>
