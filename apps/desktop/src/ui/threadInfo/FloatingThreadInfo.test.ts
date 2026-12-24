@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { infoCollapsed, isDockedPanel, isFloatingDetails } from "../../state/viewActions";
 import {
+  branchTip,
+  CompactGitRows,
   compactLimitLabel,
   compactThreadStats,
   compactTodos,
@@ -93,8 +97,30 @@ describe("compact new-thread card detection", () => {
   });
 });
 
+describe("compact Git rows", () => {
+  test("only a clipped branch value needs a tooltip", () => {
+    const branch = "feat/align-compact-thread-information";
+    expect(branchTip(branch, { clientWidth: 140, scrollWidth: 141 })).toBe(branch);
+    expect(branchTip(branch, { clientWidth: 141, scrollWidth: 141 })).toBeUndefined();
+  });
+
+  test("Branch stays static and Changes has one action, even without line counts or a branch", () => {
+    const rows = (files: number, branch?: string) =>
+      renderToStaticMarkup(createElement(CompactGitRows, { branch, files, added: 0, removed: 0 }));
+    expect(rows(0, "main")).not.toContain("<button");
+    expect(rows(0)).toBe("");
+    const both = rows(1, "main");
+    expect(both).toMatch(/Branch.*main.*<button.*Changes.*1 file</);
+    expect(both.match(/<button/g)).toHaveLength(1);
+    const detached = rows(2);
+    expect(detached).not.toContain("Branch");
+    expect(detached).toContain("2 files");
+    expect(detached.match(/<button/g)).toHaveLength(1);
+  });
+});
+
 describe("compact thread stats and active to-do label", () => {
-  test("builds boxed stat entries for cost, worked duration and tokens, omitting missing pieces", () => {
+  test("builds stat entries for cost, worked duration and tokens, omitting missing pieces", () => {
     expect(
       compactThreadStats({
         totals: { usd: 2.2, estimated: false, workedMs: 522_000, tokens: 288_000 },

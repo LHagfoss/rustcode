@@ -1,15 +1,16 @@
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { leftPercent, resetLabel, windowTitle } from "../../acp/rustcode";
 import { openPath } from "../../lib/native";
 import { paceLabel, planPace } from "../../lib/planPace";
 import { appPlatform, fileManagerName } from "../../lib/platform";
+import { observeSize } from "../../lib/resize";
 import { autoCompactThresholdFor } from "../../state/autoCompactRun";
 import { useMachines } from "../../state/machines";
 import { dockDetails, showPanel, useApp } from "../../state/store";
 import { PermissionMenu } from "../ComposerFooter";
 import type { CardTriggerProps } from "../cardPopover";
 import { threadMachine } from "../composerFooterLayout";
-import { Bot, ChevronRight, FileDiff, GitBranch, GitPullRequest, Laptop, ListChecks } from "../icons";
+import { Bot, ChevronRight, GitBranch, GitPullRequest, Laptop, ListChecks } from "../icons";
 import { Maximize2 } from "../iconsExtra";
 import { DeviceGlyphIcon } from "../MachineGlyph";
 import { MachineSelector } from "../MachineSelector";
@@ -40,30 +41,27 @@ export function isCompactNewThread(
   );
 }
 
-/** One boxed headline stat shown in the compact card's context and usage layer. */
+/** One headline stat shown in the compact card's context and usage layer. */
 export interface CompactStat {
   label: string;
   value: string;
-  tip: string;
 }
 
 /** Headline thread stats for the compact card: cost or API value, worked duration and total tokens when recorded. */
 export function compactThreadStats(info: Pick<ThreadInfo, "totals" | "billing">): CompactStat[] {
   const cost = costOf(info as ThreadInfo);
   const stats: CompactStat[] = [];
-  if (cost.value !== "–") stats.push({ label: cost.label, value: cost.value, tip: cost.tip });
+  if (cost.value !== "–") stats.push({ label: cost.label, value: cost.value });
   if (info.totals.workedMs > 0) {
     stats.push({
       label: "Total time",
       value: fmt.duration(info.totals.workedMs),
-      tip: "Time spent working across all turns in this thread",
     });
   }
   if (info.totals.tokens !== undefined && info.totals.tokens > 0) {
     stats.push({
       label: "Tokens",
       value: fmt.tokens(info.totals.tokens),
-      tip: "Input and output tokens",
     });
   }
   return stats;
@@ -89,45 +87,93 @@ function inField(target: EventTarget | null): boolean {
 
 const METER_GRID_STYLE = { gridTemplateColumns: "auto minmax(2rem, 1fr) auto" } as const;
 
-const ROW_BASE = "flex min-h-6 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-caption text-fg";
+const ROW_BASE = "flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-caption text-fg";
 
 function CompactRow({
   label,
-  showLabel = false,
   children,
   onClick,
   tip,
   wrap,
 }: {
   label: string;
-  showLabel?: boolean;
   children: ReactNode;
   onClick?: () => void;
   tip?: string;
   wrap?: (body: ReactElement) => ReactNode;
 }) {
-  const caption = <span className="sr-only">{label} </span>;
+  const content = (
+    <>
+      <span className="mr-auto shrink-0 text-fg-muted">{label}</span>
+      {children}
+    </>
+  );
   const body =
     onClick || wrap ? (
-      <button type="button" onClick={onClick} className={cx(ROW_BASE, "hover:bg-fill")}>
-        {caption}
-        {children}
+      <button
+        type="button"
+        onClick={onClick}
+        className={cx(ROW_BASE, "hover:bg-fill data-[state=open]:bg-fill")}
+      >
+        {content}
       </button>
     ) : (
-      <div className={ROW_BASE}>
-        {caption}
-        {children}
-      </div>
+      <div className={ROW_BASE}>{content}</div>
     );
+  return wrap ? wrap(body) : tip ? <Tooltip label={tip}>{body}</Tooltip> : body;
+}
+
+export function branchTip(branch: string, value: Pick<HTMLElement, "scrollWidth" | "clientWidth">) {
+  return value.scrollWidth > value.clientWidth ? branch : undefined;
+}
+
+function BranchValue({ branch }: { branch: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [tip, setTip] = useState<string>();
+  useLayoutEffect(() => {
+    const value = ref.current;
+    if (!value) return;
+    const measure = () => setTip(branchTip(branch, value));
+    measure();
+    return observeSize(value, measure);
+  }, [branch]);
   return (
-    <div className="flex min-w-0 items-center gap-1">
-      {showLabel && (
-        <span aria-hidden className="mr-auto shrink-0 px-1.5 text-caption text-fg-muted">
-          {label}
-        </span>
+    <Tooltip label={tip} side="left">
+      <span ref={ref} className="truncate font-mono">
+        {branch}
+      </span>
+    </Tooltip>
+  );
+}
+
+export function CompactGitRows({
+  branch,
+  files,
+  added,
+  removed,
+}: {
+  branch?: string;
+  files: number;
+  added: number;
+  removed: number;
+}) {
+  return (
+    <>
+      {branch && (
+        <CompactRow label="Branch">
+          <GitBranch size={12} className="shrink-0 text-fg-muted" />
+          <BranchValue branch={branch} />
+        </CompactRow>
       )}
-      {wrap ? wrap(body) : tip ? <Tooltip label={tip}>{body}</Tooltip> : body}
-    </div>
+      {files > 0 && (
+        <CompactRow label="Changes" onClick={() => showPanel("changes")}>
+          <span className="truncate">
+            {files} {files === 1 ? "file" : "files"}
+          </span>
+          <DiffCount added={added} removed={removed} />
+        </CompactRow>
+      )}
+    </>
   );
 }
 
@@ -149,7 +195,6 @@ function CompactProjectRow({ info }: { info: ThreadInfo }) {
     return (
       <CompactRow
         label="Project"
-        showLabel
         onClick={local ? () => openPath(info.cwd) : undefined}
         tip={local ? `Open in ${fileManagerName(appPlatform())}` : undefined}
       >
@@ -160,7 +205,6 @@ function CompactProjectRow({ info }: { info: ThreadInfo }) {
   return (
     <CompactRow
       label="Project"
-      showLabel
       wrap={(trigger) => (
         <ProjectPicker
           thread={thread}
@@ -185,7 +229,6 @@ function CompactMachineRow({ info }: { info: ThreadInfo }) {
   return (
     <CompactRow
       label="Machine"
-      showLabel
       wrap={(body) =>
         paired && thread ? (
           <MachineSelector thread={thread} trigger={asTrigger(body)} side="bottom" noTooltip />
@@ -200,7 +243,7 @@ function CompactMachineRow({ info }: { info: ThreadInfo }) {
         <Laptop size={12} className="shrink-0 text-fg-muted" />
       )}
       <span className="truncate text-fg">{there?.name ?? info.machineLabel}</span>
-      {info.isWorktree && <span className="ml-auto shrink-0 text-fg-muted">Worktree</span>}
+      {info.isWorktree && <span className="shrink-0 text-fg-muted">Worktree</span>}
     </CompactRow>
   );
 }
@@ -236,8 +279,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
     return {
       title,
       left,
-      reset: resetLabel(w),
-      pace,
+      tip: [w.label !== title && w.label, resetLabel(w), pace && paceLabel(pace)].filter(Boolean).join(" · "),
       runsOut,
       tone,
       tick: pace ? pace.evenLeft / 100 : undefined,
@@ -279,39 +321,18 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
               </Tooltip>
             </div>
           )}
-          <CompactProjectRow info={info} />
           <CompactMachineRow info={info} />
-          {(info.branch || info.files.length > 0) && (
-            <div className="flex min-w-0 items-center justify-between gap-1">
-              {info.branch ? (
-                <CompactRow label="Branch" tip={info.branch}>
-                  <GitBranch size={12} className="shrink-0 text-fg-muted" />
-                  <span className="truncate font-mono text-fg">{info.branch}</span>
-                </CompactRow>
-              ) : (
-                <CompactRow label="Changes" onClick={() => showPanel("changes")}>
-                  <FileDiff size={12} className="shrink-0 text-fg-muted" />
-                  <span className="truncate text-fg">Changes</span>
-                </CompactRow>
-              )}
-              {info.files.length > 0 && (
-                <Tooltip label={`Changes · ${info.files.length} file${info.files.length === 1 ? "" : "s"}`}>
-                  <button
-                    type="button"
-                    aria-label="Changes"
-                    onClick={() => showPanel("changes")}
-                    className="flex min-h-6 shrink-0 items-center gap-1 rounded-full px-1.5 text-caption hover:bg-fill"
-                  >
-                    <DiffCount added={info.added} removed={info.removed} />
-                  </button>
-                </Tooltip>
-              )}
-            </div>
-          )}
-          <div className="flex min-h-6 items-center justify-between px-1.5">
-            <span className="text-caption text-fg-muted">Access</span>
-            <PermissionMenu threadId={info.id} dense className="-mr-1.5" />
+          <CompactProjectRow info={info} />
+          <div className="relative flex items-center">
+            <span className="pointer-events-none absolute left-1.5 text-caption text-fg-muted">Access</span>
+            <PermissionMenu threadId={info.id} dense className="w-full justify-end rounded-md!" />
           </div>
+          <CompactGitRows
+            branch={info.branch}
+            files={info.files.length}
+            added={info.added}
+            removed={info.removed}
+          />
         </div>
 
         {hasWorkLinks && (
@@ -386,121 +407,77 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
           </nav>
         )}
 
-        {stats.length > 0 && (
-          <div className="flex justify-center border-border border-t px-1.5 pt-2 pb-1">
-            <Tooltip
-              label={
-                <span className="flex flex-col gap-1">
-                  {stats.map((stat) => (
-                    <span key={stat.label}>
-                      {stat.label} · {stat.tip}
-                    </span>
-                  ))}
-                  {pairedContext && <span>{contextTip}</span>}
-                  <span className="text-fg-muted">Open full usage and limits</span>
-                </span>
-              }
-              side="left"
-            >
-              <button
-                type="button"
-                onClick={dockDetails}
-                data-floating-thread-stats
-                className="w-full rounded-lg text-center hover:bg-fill"
+        <div className="border-border border-t pt-1.5">
+          <button
+            type="button"
+            onClick={dockDetails}
+            data-floating-thread-stats
+            className="flex w-full flex-col gap-1 rounded-md text-left text-caption"
+          >
+            <span className="sr-only">Open full usage and limits</span>
+            {stats.length > 0 && (
+              <Tooltip
+                label={
+                  pairedContext && ctx
+                    ? `${contextTip}\nOpen full usage and limits`
+                    : "Open full usage and limits"
+                }
+                side="left"
               >
-                <dl className="flex gap-1.5">
+                <span className="flex w-full divide-x divide-border rounded-md bg-fill-subtle py-1.5 text-center hover:bg-fill">
                   {stats.map((stat) => (
-                    <div
-                      key={stat.label}
-                      className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md bg-fill-subtle p-1.5"
-                    >
-                      <dd className="truncate font-medium text-sub text-fg tabular">{stat.value}</dd>
-                      <dt className="truncate text-caption text-fg-muted">{stat.label}</dt>
-                    </div>
+                    <span key={stat.label} className="flex min-w-0 flex-1 flex-col gap-0.5 px-0.5">
+                      <span className="truncate font-medium text-sub text-fg tabular">{stat.value}</span>
+                      <span className="truncate text-fg-muted">{stat.label}</span>
+                    </span>
                   ))}
                   {pairedContext && (
-                    <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md bg-fill-subtle p-1.5">
+                    <span className="flex min-w-0 flex-1 items-center justify-center gap-1">
                       {gauge}
-                      <div className="min-w-0">
-                        <dd className="truncate font-medium text-sub text-fg tabular">{contextValue}</dd>
-                        <dt className="text-caption text-fg-muted">Context</dt>
-                      </div>
-                    </div>
+                      <span className="flex min-w-0 flex-col gap-0.5">
+                        <span className="truncate font-medium text-sub text-fg tabular">{contextValue}</span>
+                        <span className="text-fg-muted">Context</span>
+                      </span>
+                    </span>
                   )}
-                </dl>
-              </button>
-            </Tooltip>
-          </div>
-        )}
-
-        {!pairedContext && (
-          <div className="border-border border-t pt-1.5">
-            <Tooltip
-              label={
-                <span className="flex flex-col gap-1">
-                  <span>{contextTip}</span>
-                  <span className="text-fg-muted">Open full usage and limits</span>
                 </span>
-              }
-              side="left"
-            >
-              <button
-                type="button"
-                onClick={dockDetails}
-                className="flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1 text-left text-caption hover:bg-fill"
-              >
-                {gauge}
-                <span className="text-fg-muted">Context</span>
-                <span className="ml-auto font-medium text-fg tabular">{contextValue}</span>
-              </button>
-            </Tooltip>
-          </div>
-        )}
-
-        {limits.length > 0 && (
-          <div className="border-border border-t pt-1.5">
-            <Tooltip
-              label={
-                <span className="flex flex-col gap-1">
-                  {limits.map(({ title, label, left, reset, pace }, i) => (
-                    <span key={label ?? title + i}>
-                      {label || title} · {left}% left{reset && ` · ${reset}`}
-                      {pace ? ` · ${paceLabel(pace)}` : ""}
-                    </span>
-                  ))}
-                  <span className="text-fg-muted">Open full usage and limits</span>
+              </Tooltip>
+            )}
+            {!pairedContext && (
+              <Tooltip label={ctx ? contextTip : "Open full usage and limits"} side="left">
+                <span className={cx(ROW_BASE, "hover:bg-fill")}>
+                  <span className="mr-auto text-fg-muted">Context</span>
+                  {gauge}
+                  <span className="font-medium tabular">{contextValue}</span>
                 </span>
-              }
-              side="left"
-            >
-              <button
-                type="button"
-                onClick={dockDetails}
-                style={METER_GRID_STYLE}
-                className="grid w-full items-center gap-x-2.5 gap-y-1.5 rounded-lg px-1.5 py-1 text-left text-caption hover:bg-fill"
-              >
-                {limits.map(({ title, label, left, tone, runsOut, tick }, i) => (
-                  <div key={label ?? title + i} className="contents">
-                    <span className="max-w-14 truncate text-fg-muted">{title}</span>
-                    <Meter fraction={left / 100} remaining thin tick={tick} tone={tone} />
-                    <span
-                      className={cx(
-                        "text-right font-medium tabular",
-                        tone === "danger"
-                          ? "text-danger"
-                          : runsOut || tone === "warn"
-                            ? "text-warning"
-                            : "text-fg",
-                      )}
-                    >
-                      {left}% left
+              </Tooltip>
+            )}
+            {limits.length > 0 && (
+              <span style={METER_GRID_STYLE} className="grid w-full gap-x-2.5 border-border border-t pt-1">
+                {limits.map(({ title, label, left, tip, tone, runsOut, tick }, i) => (
+                  <Tooltip key={label ?? title + i} label={tip || "Open full usage and limits"} side="left">
+                    <span className="col-span-full grid min-h-5 grid-cols-subgrid items-center rounded-md px-1.5 hover:bg-fill">
+                      <span className="max-w-14 truncate text-fg-muted">{title}</span>
+                      <Meter fraction={left / 100} remaining thin tick={tick} tone={tone} />
+                      <span
+                        className={cx(
+                          "text-right font-medium tabular",
+                          tone === "danger"
+                            ? "text-danger"
+                            : runsOut || tone === "warn"
+                              ? "text-warning"
+                              : "text-fg",
+                        )}
+                      >
+                        {left}% left
+                      </span>
                     </span>
-                  </div>
+                  </Tooltip>
                 ))}
-              </button>
-            </Tooltip>
-          </div>
-        )}
+              </span>
+            )}
+          </button>
+        </div>
       </aside>
     </div>
   );
