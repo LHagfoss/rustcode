@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   cardBox,
   nearestTickSlot,
@@ -10,11 +12,30 @@ import {
   railScale,
   rewindOffer,
   sampleTicks,
+  TimelineRail,
   timelineTurns,
   turnTitle,
 } from "./TimelineRail";
 
 describe("the timeline minimap", () => {
+  test("the strip is the single turn selector in the tab order, even with both chevrons enabled", () => {
+    const html = renderToStaticMarkup(
+      createElement(TimelineRail, {
+        turns: ["First", "Middle", "Last"].map((title, row) => ({ title, row, id: title })),
+        current: 1,
+        last: 1,
+        width: 1000,
+        visible: 600,
+        onJump: () => {},
+        replyOf: () => undefined,
+      }),
+    );
+    const buttons = html.match(/<button\b[^>]*>/g) ?? [];
+    expect(buttons).toHaveLength(3);
+    const stops = buttons.filter((button) => !button.includes('tabindex="-1"'));
+    expect(stops).toEqual([expect.stringContaining('aria-label="Jump to message: Middle"')]);
+  });
+
   test("refreshes replayed messages at the same positions and reuses streamed titles", () => {
     const rows = (id: string, text: string) => [{ item: { kind: "user" as const, id, text } }, {}];
     const original = timelineTurns(rows("old", "first"), []);

@@ -163,7 +163,7 @@ function CompactBranchRow({ branch }: { branch: string }) {
   return (
     <CompactRow label="Branch" tip={tip}>
       <GitBranch size={12} className="shrink-0 text-fg-muted" />
-      <span ref={ref} className="truncate font-mono">
+      <span ref={ref} className="mr-4.5 truncate font-mono">
         {branch}
       </span>
     </CompactRow>
@@ -271,6 +271,10 @@ function CompactMachineRow({ info }: { info: ThreadInfo }) {
 
 const USAGE_ACTION = "Open full usage and limits";
 
+function usageLabel(metrics: CompactStat[]) {
+  return `${metrics.map(({ label, value }) => `${label}, ${value}`).join(". ")}. ${USAGE_ACTION}`;
+}
+
 export function CompactUsage({
   stats,
   ctx,
@@ -287,6 +291,7 @@ export function CompactUsage({
     .sort((a, b) => a - b)[0];
   const pairedContext = stats.length === 1;
   const contextValue = ctx ? `${fmt.tokens(ctx.used)} / ${fmt.tokens(ctx.size)}` : "0%";
+  const context = { label: "Context", value: contextValue };
   const contextTip = ctx
     ? `Context · ${percent(ctx.fraction)} used (${ctx.used.toLocaleString()} of ${ctx.size.toLocaleString()} tokens)${compactAt ? ` · compacts at ${fmt.tokens(compactAt)}` : ""}`
     : "Context · 0% used";
@@ -315,11 +320,11 @@ export function CompactUsage({
       {stats.length > 0 && (
         <CompactAction
           data-floating-thread-stats
+          aria-label={usageLabel(pairedContext ? [...stats, context] : stats)}
           tip={pairedContext && ctx ? `${contextTip}\n${USAGE_ACTION}` : USAGE_ACTION}
           onClick={dockDetails}
           className="flex w-full rounded-md bg-fill-subtle py-1.5 text-center text-caption hover:bg-fill"
         >
-          <span className="sr-only">{USAGE_ACTION}</span>
           <span className="flex w-full divide-x divide-border">
             {stats.map((stat) => (
               <span key={stat.label} className="flex min-w-0 flex-1 flex-col gap-0.5 px-0.5">
@@ -342,11 +347,11 @@ export function CompactUsage({
       {!pairedContext && (
         <CompactAction
           data-floating-thread-stats={stats.length === 0 || undefined}
+          aria-label={usageLabel([context])}
           tip={ctx ? contextTip : USAGE_ACTION}
           onClick={dockDetails}
           className={cx(ROW_BASE, "hover:bg-fill")}
         >
-          <span className="sr-only">{USAGE_ACTION}</span>
           <span className="mr-auto text-fg-muted">Context</span>
           {gauge}
           <span className="font-medium tabular">{contextValue}</span>
@@ -357,11 +362,11 @@ export function CompactUsage({
           {limits.map(({ title, label, left, tip, tone, runsOut, tick }, i) => (
             <CompactAction
               key={label ?? title + i}
+              aria-label={usageLabel([{ label: title, value: `${left}% left` }])}
               tip={tip}
               onClick={dockDetails}
               className="col-span-full grid min-h-5 grid-cols-subgrid items-center rounded-md px-1.5 text-left text-caption hover:bg-fill"
             >
-              <span className="sr-only">{USAGE_ACTION}</span>
               <span className="max-w-14 truncate text-fg-muted">{title}</span>
               <Meter fraction={left / 100} remaining thin tick={tick} tone={tone} />
               <span

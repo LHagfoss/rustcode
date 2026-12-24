@@ -159,18 +159,17 @@ describe("compact thread stats and active to-do label", () => {
       for (const action of actions) {
         expect(action.match(/<button/g)).toHaveLength(1);
         expect(action).toContain('type="button"');
-        expect(action).toContain("Open full usage and limits");
       }
-      return actions;
+      return actions.map((action) => action.match(/aria-label="([^"]+)"/)?.[1]);
     };
-    const limits = [expect.stringContaining("5-hour"), expect.stringContaining("Weekly")];
-    expect(buttons(0)).toEqual([expect.stringContaining("Context"), ...limits]);
-    expect(buttons(1)).toEqual([expect.stringMatching(/Cost.*Context/), ...limits]);
-    expect(buttons(2)).toEqual([
-      expect.stringMatching(/Cost.*Tokens/),
-      expect.stringContaining("Context"),
-      ...limits,
-    ]);
+    const limits = [
+      "5-hour, 80% left. Open full usage and limits",
+      "Weekly, 70% left. Open full usage and limits",
+    ];
+    const context = "Context, 100 / 200. Open full usage and limits";
+    expect(buttons(0)).toEqual([context, ...limits]);
+    expect(buttons(1)).toEqual(["Cost, $2. Context, 100 / 200. Open full usage and limits", ...limits]);
+    expect(buttons(2)).toEqual(["Cost, $2. Tokens, 10k. Open full usage and limits", context, ...limits]);
   });
 
   test("builds stat entries for cost, worked duration and tokens, omitting missing pieces", () => {
