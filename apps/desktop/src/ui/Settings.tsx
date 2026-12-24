@@ -121,6 +121,7 @@ const PermissionsPage = lazy(() => import("./PermissionsPage").then((m) => ({ de
 
 import { HarnessSetup } from "./Onboarding";
 import {
+  ClusterButton,
   cx,
   Kbd,
   MenuSearchField,
@@ -970,16 +971,20 @@ export function SettingsPage({ sidebarWidth }: { sidebarWidth: number }) {
       data-tab-free
       className="fixed inset-0 z-30 flex overflow-hidden text-fg"
     >
-      <div className="rc-settings-rail z-1 flex min-h-0 shrink-0 flex-col" style={{ width: sidebarWidth }}>
+      <div
+        className="rc-settings-rail z-1 flex min-h-0 shrink-0 flex-col max-[960px]:max-w-[min(232px,32vw)]"
+        style={{ width: sidebarWidth }}
+      >
         <TitlebarRow className="mt-2 mb-1 justify-end pr-3">
-          <button
-            type="button"
-            aria-label="Close Settings"
-            className="rc-icon-button flex size-8 shrink-0 text-fg-muted hover:text-fg"
+          <ClusterButton
+            size="lg"
+            label="Close Settings"
+            tooltip="Close Settings (Esc)"
+            className="shrink-0 text-fg-muted hover:text-fg"
             onClick={() => openSettings(null)}
           >
             <X size={16} />
-          </button>
+          </ClusterButton>
         </TitlebarRow>
         <SettingsNav />
       </div>
@@ -1084,7 +1089,7 @@ function SettingsContent() {
                 <div
                   data-tauri-drag-region
                   style={{ minHeight: TITLEBAR_HEIGHT - 4 }}
-                  className="flex min-w-0 flex-auto items-center gap-1.5 @max-[38rem]:gap-1 text-body text-fg-muted"
+                  className="flex min-w-0 flex-auto items-center gap-1.5 text-body text-fg-muted @max-[38rem]:gap-1 @max-[32rem]:basis-full"
                 >
                   {pageMeta?.back ? (
                     <ParentCrumb back={pageMeta.back} />
@@ -1094,13 +1099,13 @@ function SettingsContent() {
                       className="flex h-7 shrink-0 items-center gap-2 px-2 @max-[38rem]:pr-0"
                     >
                       <current.icon size={16} className="pointer-events-none" />
-                      <span className="pointer-events-none @max-[32rem]:hidden">Settings</span>
+                      <span className="pointer-events-none @max-[36rem]:hidden">Settings</span>
                     </span>
                   )}
                   <span
                     aria-hidden
                     data-tauri-drag-region
-                    className={cx("shrink-0 text-fg-faint", !pageMeta?.back && "@max-[32rem]:hidden")}
+                    className={cx("shrink-0 text-fg-faint", !pageMeta?.back && "@max-[36rem]:hidden")}
                   >
                     /
                   </span>
