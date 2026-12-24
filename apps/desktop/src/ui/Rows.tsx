@@ -78,11 +78,13 @@ import { mayHaveApp } from "../lib/mcpApp";
 import {
   ChevronDown,
   ChevronUp,
+  CircleCheck,
   CircleX,
   FileText,
   GitFork,
   GitMerge,
   Globe,
+  Info,
   Layers,
   ListChecks,
   MessageCircleQuestion,
@@ -1079,11 +1081,13 @@ export function NoticeRow({
     const summary = summarizeNotice(item.text);
     const defaultKind = /^(?:Pull request|PR)\s+#\d+/i.test(item.text) ? "pull" : "issue";
     const segments = splitGitHubRefs(summary, defaultKind);
+    const size = compact ? 12 : 16;
+    const icon = item.progress ? <Spinner size={size} /> : <NoticeIcon event={resolvedEvent} size={size} />;
     const content = (
       <>
         <Tooltip label={item.text}>
-          <span className="flex min-w-0 max-w-[48ch] items-center gap-1.5">
-            {item.progress ? <Spinner size={12} /> : <NoticeIcon event={resolvedEvent} />}
+          <span className={cx("flex min-w-0 max-w-[48ch] items-center", compact ? "gap-1.5" : "gap-2")}>
+            {compact ? icon : <RowMark>{icon}</RowMark>}
             <span className="min-w-0 truncate">
               {segments.map((seg, i) =>
                 seg.kind === "text" ? (
@@ -1148,11 +1152,11 @@ export function NoticeRow({
   );
 }
 
-function NoticeIcon({ event }: { event?: PullRequestEvent }) {
-  if (event === "merged") return <GitMerge size={12} className="shrink-0 text-success" />;
-  if (event === "failed") return <CircleX size={12} className="shrink-0 text-danger" />;
-  if (event === "comment") return <MessageSquare size={12} className="shrink-0 text-fg-faint" />;
-  return <Layers size={12} className="shrink-0 text-fg-muted" />;
+function NoticeIcon({ event, size }: { event?: PullRequestEvent; size: number }) {
+  if (event === "merged") return <GitMerge size={size} className="shrink-0 text-success" />;
+  if (event === "failed") return <CircleX size={size} className="shrink-0 text-danger" />;
+  if (event === "comment") return <MessageSquare size={size} className="shrink-0 text-fg-faint" />;
+  return <Info size={size} className="shrink-0 text-fg-faint" />;
 }
 
 /**
@@ -1187,16 +1191,23 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       />
     );
   }
+  const mark = !fold.failedTurn && (
+    <RowMark>
+      <CircleCheck size={16} />
+    </RowMark>
+  );
   // A turn that only replied has nothing to open: the time alone, over its answer.
   if (!fold.steps)
     return (
       <div
         className={cx(
           compactRow,
-          "flex items-center gap-1.5 pt-1 text-callout leading-chat-sub text-fg-muted",
+          "flex items-center pt-1 text-callout leading-chat-sub text-fg-muted",
+          fold.failedTurn ? "gap-1.5" : "gap-2",
           rule && "after:ml-1 after:h-px after:w-10 after:bg-border",
         )}
       >
+        {mark}
         <span className="truncate font-medium tabular">{foldLabel(fold, formatDuration)}</span>
         {!fold.answered && fold.time !== undefined && (
           <span className="shrink-0 text-caption text-fg-muted tabular">· {messageTime(fold.time)}</span>
@@ -1213,10 +1224,12 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       onClick={() => onToggle(fold.key)}
       className={cx(
         compactRow,
-        "group flex items-center gap-1.5 pt-1 text-left text-callout leading-chat-sub text-fg-muted hover:text-fg",
+        "group flex items-center pt-1 text-left text-callout leading-chat-sub text-fg-muted hover:text-fg",
+        fold.failedTurn ? "gap-1.5" : "gap-2",
         rule && "after:ml-1 after:h-px after:w-10 after:bg-border",
       )}
     >
+      {mark}
       <span className="shrink-0 font-medium tabular">{foldLabel(fold, formatDuration)}</span>
       {fold.summary && <span className="min-w-0 truncate text-fg-muted">· {fold.summary}</span>}
       {!fold.answered && fold.time !== undefined && (

@@ -18,7 +18,7 @@ import { Check, CircleCheck, CircleX, Sparkles } from "./icons";
 import { SquareStop } from "./iconsExtra";
 import { cx } from "./primitives";
 import { targetSummary, useThreadTargets } from "./ThreadToolTarget";
-import { compactRow, RowChevron } from "./TranscriptParts";
+import { compactRow, RowChevron, RowMark } from "./TranscriptParts";
 
 function ToolLabel({ item, cwd }: { cwd?: string; item: Extract<LiveActivity, { kind: "tool" }> }) {
   const targets = useThreadTargets(item.title, item.input);
@@ -267,14 +267,9 @@ export function WorkingRow({
   const Icon = stopped ? SquareStop : done ? CircleCheck : Sparkles;
   const content = (
     <>
-      <Icon
-        aria-hidden
-        size={16}
-        className={cx(
-          "shrink-0",
-          !stopped && !done && (awaitingApproval || awaitingAnswer ? "text-warning" : "text-accent"),
-        )}
-      />
+      <RowMark tone={done ? "neutral" : awaitingApproval || awaitingAnswer ? "warning" : "accent"}>
+        <Icon size={16} />
+      </RowMark>
       <span
         ref={labelRef}
         role={done ? undefined : "status"}
@@ -308,8 +303,7 @@ export function WorkingRow({
       {!!steps && <RowChevron end open={!!expanded} />}
     </>
   );
-  const style =
-    "flex h-7 w-fit min-w-0 max-w-full items-center gap-1.5 font-medium text-callout text-fg-muted";
+  const style = "flex h-7 w-fit min-w-0 max-w-full items-center gap-2 font-medium text-callout text-fg-muted";
   return steps ? (
     <button
       ref={rowRef as React.RefObject<HTMLButtonElement | null>}
