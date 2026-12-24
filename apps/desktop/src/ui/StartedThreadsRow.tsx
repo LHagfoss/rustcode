@@ -152,11 +152,11 @@ function ThreadButton({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
     />
   );
   return (
-    <div className="group/thread flex min-w-0 items-center gap-x-2 @max-sm:grid @max-sm:grid-cols-[minmax(0,1fr)_auto]">
+    <div className="group/thread -ml-1.5 flex min-w-0 items-center gap-x-2 rounded-chip py-0.5 pl-1.5 hover:bg-fill-subtle focus-within:bg-fill-subtle @max-sm:grid @max-sm:grid-cols-[minmax(0,1fr)_auto]">
       <Tooltip label={tip}>
         <button
           type="button"
-          className="-ml-1.5 flex min-w-0 flex-1 @max-sm:col-span-full items-center gap-2 rounded-chip py-0.5 pl-1.5 text-left text-callout text-fg-muted hover:bg-fill-subtle hover:text-fg focus-visible:bg-fill-subtle focus-visible:text-fg"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-chip text-left text-callout text-fg-muted hover:text-fg focus-visible:text-fg"
           aria-label={`${entry.target ? "Open" : "Inspect"} ${title}, ${status ?? labels[state]}${reason ? ` · ${reason}` : ""}`}
           onClick={onOpen}
         >
@@ -164,13 +164,13 @@ function ThreadButton({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
             <Mark entry={entry} />
           </RowMark>
           <span className="min-w-0">
-            <span className="block truncate">{title}</span>
+            <span className="line-clamp-2 [overflow-wrap:anywhere]">{title}</span>
             {reason && <span className="block truncate text-caption">{reason}</span>}
           </span>
         </button>
       </Tooltip>
       {link && (
-        <div className="pointer-events-none flex shrink-0 items-center opacity-0 @max-sm:col-start-2 @max-sm:row-start-2 group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+        <div className="pointer-events-none flex shrink-0 items-center opacity-0 @max-sm:col-start-2 @max-sm:row-span-2 group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
           <Tooltip label="Show beside this thread">
             <button
               type="button"
