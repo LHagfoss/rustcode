@@ -1,6 +1,7 @@
 import "./Settings.css";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { create } from "zustand";
+import { KEYBOARD_NAV } from "../lib/focusModality";
 import { appPlatform } from "../lib/platform";
 import { ComputerUseGroup } from "./ComputerUseGroup";
 import { CustomModels } from "./CustomModels";
@@ -787,7 +788,10 @@ function SettingsNav() {
     } else if (e.key === "Enter") {
       e.preventDefault();
       const entry = results[active];
-      if (entry) pick(entry);
+      if (entry) {
+        pick(entry);
+        document.documentElement.setAttribute(KEYBOARD_NAV, "");
+      }
     } else if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
@@ -1028,7 +1032,7 @@ function observeSettingsHeader(header: HTMLElement | null) {
   const scroller = header?.parentElement;
   if (!header || !scroller) return;
   const sync = () => {
-    scroller.style.scrollPaddingTop = `${header.offsetHeight + 24}px`;
+    scroller.style.setProperty("--rc-settings-header-height", `${header.offsetHeight}px`);
   };
   sync();
   const observer = new ResizeObserver(sync);

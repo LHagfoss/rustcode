@@ -9,7 +9,7 @@
 @media (prefers-reduced-motion: reduce) {
   .rc-setting-hit {
     animation: none;
-    background-color: transparent;
+    background-color: var(--rc-fill);
   }
 }
 
@@ -141,6 +141,15 @@
   .rc-preview-choice label > span:last-of-type {
     padding: 0;
   }
+}
+.rc-settings-content {
+  scroll-padding-top: calc(var(--rc-settings-header-height) + 24px);
+}
+.rc-settings-content:has(.rc-shortcut-filter) {
+  scroll-padding-top: calc(var(--rc-settings-header-height) + 84px);
+}
+.rc-shortcut-filter {
+  top: var(--rc-settings-header-height);
 }
 .rc-settings-titlebar {
   background: color-mix(

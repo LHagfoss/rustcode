@@ -143,6 +143,7 @@ test("search reopens a folded section and focuses the requested setting", async 
   await search.fill("Auto-compact threshold");
   await search.press("Enter");
   await expect(threshold).toBeFocused();
+  await expect(threshold).toHaveCSS("outline-style", "solid");
 });
 
 test("expands advanced settings inline and closes Settings with one Esc", async ({ page }) => {
