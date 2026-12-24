@@ -633,7 +633,7 @@ describe("design system", () => {
     expect(panelTabs).toContain("overflow-hidden");
     const settings = readFileSync(join(SRC, "ui/Settings.tsx"), "utf8");
     expect(settings).toContain("windowControlsCardInset(platform)");
-    expect(settings).toContain("px-2 py-0.5");
+    expect(settings).toContain("py-0.5 pr-2 pl-4");
   });
 
   test("plain Enter in the rich composer never inserts a newline on repeat or fallback", () => {

@@ -257,7 +257,7 @@ export function StartedThreadsRow({
               {started && "Started "}
               {entries.length} {noun}
               {summaryOrder.map((state) => {
-                if (state === "done" && (started || (settled && counts.size > 1))) return null;
+                if (state === "done" && started) return null;
                 const label = labels[state];
                 const count = counts.get(state);
                 return count ? (
