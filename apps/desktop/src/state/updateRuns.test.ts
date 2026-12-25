@@ -43,7 +43,7 @@ describe("runs of short automatic turns", () => {
   test("three or more fold under one row, and the newest stays in view", () => {
     const items = [user("u"), reply("r"), end("e", 60_000), ...news(1), ...news(2), ...news(3)];
     const rows = rowsOf(items);
-    expect(keys(rows)).toEqual(["u", "(fold-e)", "r", "e", "[updates-p1]", "p3", "r3", "e3"]);
+    expect(keys(rows)).toEqual(["u", "r", "e", "[updates-p1]", "p3", "r3", "e3"]);
     const run = rows.find((r) => "updates" in r);
     expect(run && "updates" in run ? updateRunLabel(run.updates) : undefined).toEqual({
       label: "2 earlier updates",

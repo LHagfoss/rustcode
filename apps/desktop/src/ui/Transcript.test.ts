@@ -303,6 +303,12 @@ describe("the air above a transcript row", () => {
     const reply: Row = { key: "r", item: { kind: "assistant", id: "r", text: "Done." } };
     const end: Row = { key: "e", item: { kind: "turnEnd", id: "e", outcome: "completed" } };
     expect(rowGap([reply, end], 1)).toBe(16);
+    const wake: Row = {
+      key: "wake",
+      item: { kind: "user", id: "wake", wake: true, text: "Delegate finished: Review" },
+    };
+    expect(rowGap([reply, end, wake], 1)).toBe(4);
+    expect(rowGap([reply, end, wake], 2)).toBe(4);
     const fold = { key: "f", fold: { key: "f" } } as Row;
     expect(rowGap([fold, tool("c1")], 1)).toBe(4);
     expect(rowGap([fold, reply], 1)).toBe(8);

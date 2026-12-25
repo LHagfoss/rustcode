@@ -209,7 +209,7 @@ test("large wakes keep failures and questions visible above a counted disclosure
     expect(markup).toContain('aria-expanded="true"');
     expect(markup).toContain(expected);
     expect(markup).toContain('aria-expanded="false"');
-    expect(markup).toContain("Show 23 more outcomes");
+    expect(markup).toContain("23 others finished");
     expect(markup).not.toContain("Task 0");
   }
 });
@@ -223,7 +223,9 @@ test("expanded wakes list each named stall once without inventing thread links",
     ["Delegate stalled: Build", "Delegate stalled: Ship"],
   ]) {
     const markup = render(createElement(WakeRow, { text, expanded: true }));
-    expect(markup).toContain("2 delegates stalled");
+    expect(markup).toContain(
+      Array.isArray(text) && text[0]?.includes("asks") ? "3 delegate updates" : "2 delegate updates",
+    );
     expect(markup.match(/Build|Ship/g)).toEqual(["Build", "Ship"]);
     expect(markup.match(/<button/g)).toHaveLength(1);
   }
@@ -237,8 +239,10 @@ test("wake rows disclose adjacent results without a divider or a hidden failure"
   expect(combined).toContain("Offline");
   const group = render(createElement(WakeRow, { text: [done, failed], expanded: true }));
   expect(group).toContain('aria-expanded="true"');
-  expect(group).toContain('>2 delegates · <span class="text-danger">1 failed</span>');
-  expect(group).toMatch(/Done.*Failed.*Offline/);
+  expect(group).toContain("2 delegate updates");
+  expect(group).toContain("1 other finished");
+  expect(group).toMatch(/Failed.*Offline/);
+  expect(group).not.toContain(">Done<");
   const closed = render(createElement(WakeRow, { text: [done, failed], expanded: false }));
   expect(closed).toContain('aria-expanded="false"');
   expect(closed).toContain('>2 delegates · <span class="text-danger">1 failed</span>');
@@ -333,7 +337,10 @@ test("single wakes open known sessions or unique links directly and keep unavail
       state.threads = threads;
     }
     const group = render(
-      createElement(WakeRow, { text: [message("p/1"), "Delegate asks: Help"], expanded: true }),
+      createElement(WakeRow, {
+        text: [message("p/1").replace("· done ·", "· failed ·"), "Delegate asks: Help"],
+        expanded: true,
+      }),
     );
     expect(group.match(/<button/g)).toHaveLength(2);
     expect(group).toContain("Open thread");
@@ -395,4 +402,46 @@ test("a failed fold announces the failure once and keeps footer content", () => 
   const footer = render(createElement(TurnEndRow, { item, folded: true, changes: "Changes" }));
   expect(footer).toContain("Changes");
   expect(footer).not.toContain("The turn failed");
+});
+
+test("an open mixed result counts all the updates and names each exception", () => {
+  const text = [
+    "Delegate failed: A\n- link_id a · failed · “A”\n  answer: Offline",
+    "Delegate finished: B",
+    "Delegate asks: C",
+    "Delegate stalled: D",
+  ];
+  const opened = render(createElement(WakeRow, { text }));
+  expect(opened).toContain("4 delegate updates");
+  expect(opened).toMatch(/Offline.*Needs you.*Stalled.*1 other finished/);
+  const closed = render(createElement(WakeRow, { text, expanded: false }));
+  expect(closed.replace(/<[^>]+>/g, "")).toContain("4 delegates · 1 failed · 1 asked · 1 stalled");
+});
+
+test("longer answers without steps keep their duration in the footer", () => {
+  const footer = (elapsedMs: number, folded = false) =>
+    render(
+      createElement(TurnEndRow, {
+        item: { kind: "turnEnd", id: "e", outcome: "completed", at: 123456789, elapsedMs },
+        reply: "Reply",
+        folded,
+      }),
+    );
+  expect(footer(7000)).toContain(" · 7s");
+  expect(footer(7000, true)).not.toContain(" · 7s");
+  expect(footer(4000)).not.toContain(" · 4s");
+});
+
+test("a legacy failure count survives alongside individually named updates", () => {
+  for (const text of [
+    ["2 delegates failed", "Delegate finished: Build"],
+    ["2 delegates failed", "Delegate asks: Check", "Delegate stalled: Review"],
+    ["Delegate finished: Build", "2 delegates need you", "Delegate finished: Run"],
+  ]) {
+    const expected = text[0]?.includes("failed") ? /2 (?:delegates )?failed/ : /2 delegates need you/;
+    for (const expanded of [true, false]) {
+      const row = render(createElement(WakeRow, { text, expanded }));
+      expect(row.replace(/<[^>]+>/g, "")).toMatch(expected);
+    }
+  }
 });

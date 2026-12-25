@@ -24,6 +24,7 @@ export interface WakeDelegate {
 
 /** What a wake row says. */
 export interface WakeNotice {
+  incomplete?: boolean;
   /** "Delegate finished", "2 delegates · 1 failed", "Delegate asks", … */
   label: string;
   /** The delegate's title, or the titles of several, joined. */
@@ -212,9 +213,17 @@ export function wakeNotice(text: string | readonly string[], wakeId?: string): W
   let asks = 0;
   let failures = 0;
   const stallLabels: string[] = [];
+  let incomplete = false;
   for (const message of messages) {
     const wake = parseWake(message);
     if (!wake) return null;
+    if (
+      wake.count !== wake.finished.length ||
+      wake.asks !== wake.asking.length ||
+      (wake.stalled && !wake.stalls.length) ||
+      (wake.failures && !wake.finished.some((d) => d.state === "failed"))
+    )
+      incomplete = true;
     finished.push(...wake.finished);
     if (wakeId) for (const ask of wake.asking) ask.wakeId = wakeId;
     asking.push(...wake.asking);
@@ -254,6 +263,7 @@ export function wakeNotice(text: string | readonly string[], wakeId?: string): W
   const reason = count === 1 ? finished[0]?.reason : undefined;
 
   return {
+    ...(incomplete && { incomplete }),
     label,
     titles,
     harness,

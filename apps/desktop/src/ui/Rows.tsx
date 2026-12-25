@@ -25,7 +25,14 @@ import { openExternal, openPath } from "../lib/native";
 import { observeSize } from "../lib/resize";
 import { type ArgRow, type ToolBody, toolBody } from "../lib/toolBody";
 import { messageCollapses, splitImageMarkers, splitSlashCommand } from "../state/compose";
-import { foldLabel, inferToolKind, type LiveActivity, type ToolGroup, type TurnFold } from "../state/fold";
+import {
+  foldLabel,
+  inferToolKind,
+  type LiveActivity,
+  QUICK_REPLY_MS,
+  type ToolGroup,
+  type TurnFold,
+} from "../state/fold";
 import { mentionLinks } from "../state/mentionLinks";
 import { resolveGitHubRefUrl, splitGitHubRefs, summarizeNotice } from "../state/noticeSummary";
 import { parseDelivered } from "../state/orchestration";
@@ -1337,6 +1344,13 @@ export function TurnEndRow({
         ? "The turn failed"
         : undefined,
     ...(timeInFold ? [] : [messageTime(item.at)]),
+    !folded &&
+    reply &&
+    item.outcome === "completed" &&
+    item.elapsedMs !== undefined &&
+    item.elapsedMs >= QUICK_REPLY_MS
+      ? formatDuration(item.elapsedMs)
+      : undefined,
   ].filter(Boolean);
   return (
     <div>

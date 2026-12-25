@@ -1,3 +1,4 @@
+import { failureSummary, failureText } from "./failureText";
 import { type Link, matchesLink } from "./orchestration";
 import type { ToolItem, TranscriptItem } from "./thread";
 import { failureReason, linkIdOf, orchestrationTool, sessionIdOf } from "./toolNames";
@@ -161,19 +162,21 @@ function latestWake(results: Map<string, Completion>, target: string, id: string
   return legacy && (!current || legacy.index > current.index) ? legacy : current;
 }
 
-export function deliveredFailure(link: Link, items: readonly TranscriptItem[], call: string) {
+function currentWake(link: Link, items: readonly TranscriptItem[]) {
   const wake = latestWake(completedDelegates(items), link.target, link.id, link.legacyId);
-  if (wake?.outcome !== "failed") return;
-  const start = items.findLastIndex((item) => item.kind === "tool" && item.id === call);
-  if (start >= 0 && start < wake.index) return wake.reason;
+  if (!wake?.outcome) return;
+  const latest = Math.max(link.createdAt, link.startedAt ?? 0, link.resumedAt ?? 0, link.settledAt ?? 0);
+  if (wake.at === undefined || latest <= wake.at) return wake;
 }
 
 export function deliveredDone(link: Link, items: readonly TranscriptItem[] | undefined) {
   if (!items || (link.state !== "failed" && link.state !== "interrupted")) return;
-  const wake = latestWake(completedDelegates(items), link.target, link.id, link.legacyId);
-  if (wake?.outcome !== "done") return;
-  const latest = Math.max(link.createdAt, link.startedAt ?? 0, link.resumedAt ?? 0, link.settledAt ?? 0);
-  if (wake.at === undefined || latest <= wake.at) return wake;
+  const wake = currentWake(link, items);
+  if (wake?.outcome === "done") return wake;
+}
+
+export function linkFailure(link: Link) {
+  return failureText(link) ?? failureSummary(link.answer);
 }
 
 export function threadActions(items: readonly TranscriptItem[], links: readonly Link[], running = false) {
@@ -203,6 +206,7 @@ export function threadActions(items: readonly TranscriptItem[], links: readonly 
           id: item.id,
           target,
           machine,
+          launch: tool === "start_session" ? "started" : undefined,
           title: field("title") || link?.targetTitle,
           harness: field("harness") || link?.harness,
           outcome: wake.outcome,
@@ -212,7 +216,17 @@ export function threadActions(items: readonly TranscriptItem[], links: readonly 
       }
     }
     if (link && item.status !== "failed") {
-      actions.set(item.id, { id: item.id, target: link.target, link, machine });
+      const wake = currentWake(link, items);
+      const reason = link.state === "failed" && linkFailure(link);
+      const reported =
+        wake && wake.index > index && wake.outcome === link.state && (!reason || reason === wake.reason);
+      actions.set(item.id, {
+        id: item.id,
+        target: link.target,
+        link,
+        machine,
+        outcome: reported ? wake.outcome : undefined,
+      });
       continue;
     }
     if (tool === "start_session") {

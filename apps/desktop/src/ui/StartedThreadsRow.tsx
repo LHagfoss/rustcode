@@ -1,8 +1,7 @@
 import { Dialog } from "radix-ui";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { LINK_AGENT_STATE } from "../state/delegates";
-import { failureSummary, failureText } from "../state/failureText";
 import { dismissLink, stateOf, stopDelegate } from "../state/host";
 import { isActive, LINK_LABEL, type LinkState, linkStatusText, linkThreads } from "../state/orchestration";
 import { type AppState, peekThread, selectThread, useApp } from "../state/store";
@@ -10,7 +9,7 @@ import type { ToolItem } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { useAvailableThread } from "../state/threadMachines";
 import { sessionById, statusOf } from "../state/threadStatus";
-import { deliveredFailure, type ThreadAction } from "../state/transcriptDelegates";
+import { linkFailure, type ThreadAction } from "../state/transcriptDelegates";
 import { AgentTip } from "./AgentViews";
 import { HarnessIcon } from "./HarnessIcon";
 import { ArrowUpRight, Bot, Check, Layers, PanelRight, X } from "./icons";
@@ -84,7 +83,7 @@ function useEntries(actions: ThreadAction[]) {
       ...action,
       target,
       link,
-      title: session?.title || link?.targetTitle || action.title || previous?.title || "Thread",
+      title: link?.targetTitle || action.title || session?.title || previous?.title || "Thread",
       harness: link?.harness ?? session?.harness ?? action.harness ?? previous?.harness,
       state: group?.state ?? states[i]!,
       machine: name && /^[a-f0-9]{32}$/i.test(name) ? "Remote machine" : name || previous?.machine,
@@ -125,19 +124,22 @@ function Status({ state }: { state: State }) {
 
 const control = "rc-icon-button flex size-6";
 
-function ThreadButton({ entry, onInspect }: { entry: Entry; onInspect: (id: string) => void }) {
+function reported(entry: Entry) {
+  return entry.outcome === entry.state && (entry.link?.started || entry.launch === "started");
+}
+
+function ThreadButton({
+  entry,
+  onInspect,
+  single,
+}: {
+  entry: Entry;
+  onInspect: (id: string) => void;
+  single?: boolean;
+}) {
   const target = useAvailableThread(entry.target);
   const { title, link, state } = entry;
-  const items = useApp((s) =>
-    state === "failed" && link?.notifiedAt !== undefined ? s.threads[link.orchestrator]?.items : undefined,
-  );
-  const reason = useMemo(() => {
-    if (state !== "failed" || entry.outcome) return;
-    if (!link) return entry.detail;
-    const text = failureText(link) ?? failureSummary(link.answer);
-    if (items && text && deliveredFailure(link, items, entry.id) === text) return;
-    return text;
-  }, [state, entry.outcome, entry.detail, entry.id, link, items]);
+  const reason = state === "failed" && !entry.outcome ? (link ? linkFailure(link) : entry.detail) : undefined;
   const status =
     link && isLinkState(state)
       ? state === "failed"
@@ -157,15 +159,15 @@ function ThreadButton({ entry, onInspect }: { entry: Entry; onInspect: (id: stri
       events={link?.events}
     />
   );
-  const row = "flex min-w-0 flex-1 items-center gap-2 rounded-chip text-left text-callout text-fg-muted";
+  const row = "flex min-w-0 flex-1 items-start gap-2 rounded-chip text-left text-callout text-fg-muted";
   const body = (
     <>
       <RowMark>
         <Mark entry={entry} />
       </RowMark>
-      <span className="min-w-0">
-        <span className="line-clamp-2 [overflow-wrap:anywhere]">{title}</span>
-        {reason && <span className="line-clamp-2 text-caption [overflow-wrap:anywhere]">{reason}</span>}
+      <span className="min-w-0 pt-0.5">
+        <span className="line-clamp-2 text-fg [overflow-wrap:anywhere]">{title}</span>
+        {reason && <span className="line-clamp-2 text-sub [overflow-wrap:anywhere]">{reason}</span>}
       </span>
     </>
   );
@@ -225,7 +227,7 @@ function ThreadButton({ entry, onInspect }: { entry: Entry; onInspect: (id: stri
           )}
         </div>
       )}
-      <Status state={state} />
+      <Status state={single && reported(entry) ? "started" : state} />
     </div>
   );
 }
@@ -239,12 +241,15 @@ export function StartedThreadsRow({
 }) {
   const entries = useEntries(actions);
   const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
   const [inspect, setInspect] = useState<string>();
   const latest = entries.at(-1);
   if (!latest) return null;
   const selected = inspect ? entries.find((e) => e.id === inspect) : undefined;
   const counts = new Map<State, number>();
-  for (const { state } of entries) {
+  for (const entry of entries) {
+    if (reported(entry)) continue;
+    const { state } = entry;
     const group = state === "cancelled" ? "interrupted" : state;
     counts.set(group, (counts.get(group) ?? 0) + 1);
   }
@@ -253,20 +258,27 @@ export function StartedThreadsRow({
     entries.some(isDelegate) && entries.every((entry) => isDelegate(entry) || !entry.target)
       ? "delegates"
       : "threads";
-  const settled = counts.has("done") && entries.every(({ state }) => isLinkState(state) && !isActive(state));
+  const settled =
+    (counts.has("done") || counts.size === 0) &&
+    entries.every(({ state }) => isLinkState(state) && !isActive(state));
   const started =
     settled && entries.every((entry) => entry.link?.started || entry.outcome || entry.launch === "started");
+  const limit = 6;
+  const child = (entry: Entry) => <ThreadButton key={entry.id} entry={entry} onInspect={setInspect} />;
   return (
     <div className="@container w-full min-w-0 max-w-md">
       {entries.length === 1 ? (
-        <ThreadButton entry={latest} onInspect={setInspect} />
+        <ThreadButton single entry={latest} onInspect={setInspect} />
       ) : (
         <>
           <button
             type="button"
             className={cx(activityButton, "text-fg-muted hover:text-fg")}
             aria-expanded={open}
-            onClick={() => setOpen(!open)}
+            onClick={() => {
+              setOpen(!open);
+              setAll(false);
+            }}
           >
             <RowMark>
               <Layers size={16} />
@@ -277,9 +289,10 @@ export function StartedThreadsRow({
                 {entries.length} {noun}
               </span>
               {summaryOrder.map((state) => {
-                if (state === "done" && started) return null;
+                if (state === "done" && (started || counts.size > 2)) return null;
                 const label = labels[state];
                 const count = counts.get(state);
+                const counted = count !== entries.length;
                 return count ? (
                   <span
                     key={state}
@@ -288,9 +301,9 @@ export function StartedThreadsRow({
                       state === "needs_user" && "text-warning",
                     )}
                   >
-                    {counts.size > 1 && <span className="text-fg-faint"> · </span>}
+                    {counted && <span className="text-fg-faint"> · </span>}
                     <span className="whitespace-nowrap">
-                      {counts.size > 1 ? count : null}{" "}
+                      {counted ? count : null}{" "}
                       {state === "needs_user" && count > 1 ? "need you" : label.toLowerCase()}
                     </span>
                   </span>
@@ -301,9 +314,19 @@ export function StartedThreadsRow({
           </button>
           {open && (
             <div className={stepDetail}>
-              {entries.map((entry) => (
-                <ThreadButton key={entry.id} entry={entry} onInspect={setInspect} />
-              ))}
+              {entries.slice(0, limit).map(child)}
+              {entries.length > limit && (
+                <button
+                  type="button"
+                  className={cx(activityButton, "ml-8 text-fg-muted hover:text-fg")}
+                  aria-expanded={all}
+                  onClick={() => setAll(!all)}
+                >
+                  {all ? "Show fewer" : `Show ${entries.length - limit} more`}
+                  <RowChevron open={all} />
+                </button>
+              )}
+              {all && entries.slice(limit).map(child)}
             </div>
           )}
         </>

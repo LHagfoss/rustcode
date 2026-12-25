@@ -109,15 +109,13 @@ describe("turn folding", () => {
     expect(rows.filter((r) => "inFold" in r && r.inFold === "fold-e1").length).toBe(5);
   });
 
-  test("errors and warnings stay visible; a turn with no work still says its time", () => {
+  test("errors stay visible and plain replies leave their time to the footer", () => {
     const rows = foldTurns(
       [user("u1"), tool("c1"), error("x1"), reply("r1"), end("e1"), user("u2"), reply("r2"), end("e2")],
       false,
       new Set(),
     );
-    expect(keys(rows)).toEqual(["u1", "[fold-e1]", "x1", "r1", "e1", "u2", "[fold-e2]", "r2", "e2"]);
-    const divider = rows.find((r) => "fold" in r && r.fold.key === "fold-e2");
-    expect(divider && "fold" in divider ? divider.fold.steps : undefined).toBe(0);
+    expect(keys(rows)).toEqual(["u1", "[fold-e1]", "x1", "r1", "e1", "u2", "r2", "e2"]);
   });
 
   test("the divider reads how long it worked, or that you stopped it", () => {
@@ -873,11 +871,20 @@ test("a turn under a second reads as 1s", () => {
   expect(fold && "fold" in fold ? foldLabel(fold.fold, (ms) => `${ms / 1000}s`) : "").toBe("Worked for 1s");
 });
 
-test("a quick reply with no work draws no Worked for line", () => {
+test("replies without steps leave the answer next to the question or delegate results", () => {
   const quick = foldTurns([user("u"), reply("r"), end("e", QUICK_REPLY_MS - 1)], false, new Set());
   expect(keys(quick)).toEqual(["u", "r", "e"]);
   const slow = foldTurns([user("u"), reply("r"), end("e", QUICK_REPLY_MS)], false, new Set());
-  expect(keys(slow)).toEqual(["u", "[fold-e]", "r", "e"]);
+  expect(keys(slow)).toEqual(["u", "r", "e"]);
+  const receipt = { kind: "user", id: "result", text: "Delegate finished: Check", wake: true } as const;
+  for (const previous of [receipt, tool("start_thread")]) {
+    expect(keys(foldTurns([previous, reply("r"), end("e")], false, new Set()))).toEqual([
+      previous.id,
+      "r",
+      "e",
+    ]);
+  }
+  expect(keys(foldTurns([user("u"), end("e")], false, new Set()))).toContain("[fold-e]");
 });
 
 test("the harness's ToolSearch plumbing is left out of the transcript", () => {

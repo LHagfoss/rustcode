@@ -117,7 +117,10 @@ export function turnFoldHasRule(rows: readonly Row[], index: number): boolean {
 
 export function rowGap(rows: readonly Row[], index: number): number {
   if (index <= 0 || rows[index]?.linked || rows[index]?.settled) return 0;
-  if (isWakeRow(rows[index]) && isWakeRow(rows[index - 1])) return FLOW_GAP;
+  if (isWakeRow(rows[index]) && (isWakeRow(rows[index - 1]) || rows[index - 1]?.item?.kind === "turnEnd"))
+    return FLOW_GAP;
+  if (rows[index]?.item?.kind === "turnEnd" && isWakeRow(rows[index + 1])) return FLOW_GAP;
+  if (rows[index]?.inFold && (rows[index - 1]?.fold || rows[index - 1]?.inFold)) return FLOW_GAP;
   const item = rows[index]?.item;
   const prev = rows[index - 1]?.item;
   if (flowRow(rows[index]) && (flowRow(rows[index - 1]) || rows[index - 1]?.fold)) return FLOW_GAP;

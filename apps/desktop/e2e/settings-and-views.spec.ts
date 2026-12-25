@@ -181,12 +181,13 @@ test("renders Markdown code blocks and GFM tables in replies", async ({ page }) 
 test("dismisses the command palette with Escape without changing the open thread", async ({ page }) => {
   await page.locator("aside").getByText("Bump the bun lockfile").click();
   const main = page.locator("main");
-  await expect(main.getByText("Worked for 9s")).toBeVisible();
+  const log = main.getByRole("log", { name: "Bump the bun lockfile" });
+  await expect(log.getByText(/ · 9s$/)).toBeVisible();
 
   await page.keyboard.press("Meta+k");
   const palette = page.getByRole("dialog");
   await expect(palette).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(palette).toHaveCount(0);
-  await expect(main.getByText("Worked for 9s")).toBeVisible();
+  await expect(log.getByText(/ · 9s$/)).toBeVisible();
 });

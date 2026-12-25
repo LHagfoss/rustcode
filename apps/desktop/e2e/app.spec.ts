@@ -53,7 +53,9 @@ test("a secret request stays masked and out of chat", async ({ page }) => {
 test("opens a thread from the sidebar", async ({ page }) => {
   await page.locator("aside").getByText("Bump the bun lockfile").click();
   const main = page.locator("main");
-  await expect(main.getByText("Worked for 9s")).toBeVisible();
+  const log = main.getByRole("log", { name: "Bump the bun lockfile" });
+  await expect(log.getByText(/ · 9s$/)).toBeVisible();
+  await expect(log.getByText(/^Worked/)).toHaveCount(0);
   await expect(main.getByRole("heading", { name: /\(change folder\)/ })).toHaveCount(0);
 });
 

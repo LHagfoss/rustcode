@@ -165,8 +165,11 @@ test("a link arriving before the tool response replaces the launch and keeps att
 });
 
 test("only a matching failure delivered after launch replaces the inline reason", () => {
-  const state = useApp.getState();
-  const { threads } = state;
+  const launch = {
+    ...start,
+    status: "completed" as const,
+    output: JSON.stringify({ link_id: link.id, thread_id: link.target }),
+  };
   const failed: Link = {
     ...link,
     id: "parent/1~child",
@@ -186,26 +189,21 @@ test("only a matching failure delivered after launch replaces the inline reason"
       2,
     );
     const wake = { kind: "user" as const, id: "wake", wake: true, text };
-    const items = !change ? [start] : before ? [wake, start] : [start, wake];
-    state.threads = { parent: { ...emptyThread("parent", "/p"), items } };
-    return render([{ id: start.id, link: failed }]);
+    const items = !change ? [launch] : before ? [wake, launch] : [launch, wake];
+    return render([...threadActions(items, [failed]).values()]);
   }
-  try {
-    const done = { ...link, id: "parent/2", target: "second", state: "done" } as const;
-    expect(row({}, false, done)).not.toContain("Offline");
-    expect(row({ id: link.id }, false, done)).not.toContain("Offline");
-    expect(row({ answer: "Disk full" }, false, done)).toContain("Offline");
-    expect(row()).toContain("Offline");
-    expect(row({ answer: "Checking now" })).toContain("Offline");
-    expect(row({ target: "other" })).toContain("Offline");
-    expect(row({ id: "parent/2" })).toContain("Offline");
-    expect(row({}, true)).toContain("Offline");
-    expect(row({})).not.toContain("Offline");
-    expect(row({ id: link.id })).not.toContain("Offline");
-    expect(row({ id: link.id, target: "other" })).toContain("Offline");
-  } finally {
-    state.threads = threads;
-  }
+  const done = { ...link, id: "parent/2", target: "second", state: "done" } as const;
+  expect(row({}, false, done)).not.toContain("Offline");
+  expect(row({ id: link.id }, false, done)).not.toContain("Offline");
+  expect(row({ answer: "Disk full" }, false, done)).toContain("Offline");
+  expect(row()).toContain("Offline");
+  expect(row({ answer: "Checking now" })).toContain("Offline");
+  expect(row({ target: "other" })).toContain("Offline");
+  expect(row({ id: "parent/2" })).toContain("Offline");
+  expect(row({}, true)).toContain("Offline");
+  expect(row({})).not.toContain("Offline");
+  expect(row({ id: link.id })).not.toContain("Offline");
+  expect(row({ id: link.id, target: "other" })).toContain("Offline");
 });
 
 test("one adjacent delegate question keeps its rail item and the launch controls after answering", () => {
@@ -320,4 +318,29 @@ test("repeated status checks never take over the title or open raw output", () =
   expect(row).not.toContain("Other threads");
   expect(row).not.toContain("Status checked");
   expect(row).not.toContain("delegates");
+});
+
+test("a matching result quiets its launch until a newer failure or retry", () => {
+  const failed = { ...link, state: "failed" as const, error: "Offline", settledAt: 3 };
+  const launch = {
+    ...start,
+    status: "completed" as const,
+    output: JSON.stringify({ link_id: link.id, thread_id: link.target }),
+  };
+  const result = {
+    kind: "user" as const,
+    id: "r",
+    wake: true,
+    at: 4,
+    text: "Delegate failed: Review\n- link_id parent/1 · failed · “Review” · session child\n  answer: Offline",
+  };
+  const done = { id: "done", link: { ...link, id: "parent/2", target: "second", state: "done" as const } };
+  const action = (change: Partial<Link> = {}) =>
+    threadActions([launch, result], [{ ...failed, ...change }]).get(launch.id)!;
+  expect(render([action()])).not.toContain("Offline");
+  const label = (change: Partial<Link> = {}) => render([action(change), done]).replace(/<[^>]+>/g, "");
+  expect(label()).toBe("Started 2 delegates");
+  expect(label({ settledAt: 5 })).toContain("1 failed");
+  expect(label({ error: "Disk full" })).toContain("1 failed");
+  expect(label({ state: "working", resumedAt: 5 })).toContain("1 working");
 });

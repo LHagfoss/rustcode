@@ -1183,8 +1183,9 @@ function TranscriptInner({
                 const hidden = (row.fold || row.group) && stuck.some((s) => s.index === v.index);
                 // A turn whose footer has nothing to add leaves no row, and no gap for one.
                 if (item?.kind === "turnEnd" && footerless.has(item.id)) return null;
-                const inToolGroup = !!row.inFold?.startsWith("tools-");
-                const lastInToolGroup = inToolGroup && rows[v.index + 1]?.inFold !== row.inFold;
+                const inFold = !!row.inFold;
+                const nested = row.inFold?.startsWith("tools-");
+                const lastInFold = inFold && rows[v.index + 1]?.inFold !== row.inFold;
                 return (
                   <div
                     key={v.key}
@@ -1197,19 +1198,20 @@ function TranscriptInner({
                       className={cx(
                         "mx-auto w-full max-w-[var(--rc-chat-content-max-width)]",
                         LANE_MOTION,
-                        inToolGroup && "relative pl-6",
+                        inFold && (nested ? "relative pl-16" : "relative pl-8"),
                         row.inFold
                           ? "rc-expand"
                           : !row.fold && fresh(row.key) && row.key !== sentRow?.key && "rc-row-in",
                       )}
                       style={{ paddingTop: turnGap }}
                     >
-                      {inToolGroup && (
+                      {inFold && (
                         <span
                           aria-hidden
                           className={cx(
-                            "pointer-events-none absolute top-0 left-[9px] w-px bg-border-strong",
-                            lastInToolGroup ? "bottom-2" : "bottom-0",
+                            "pointer-events-none absolute top-0 w-px bg-border",
+                            nested ? "left-11" : "left-3",
+                            lastInFold ? "bottom-2" : "bottom-0",
                           )}
                         />
                       )}

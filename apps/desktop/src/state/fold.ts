@@ -264,16 +264,18 @@ function pushTurn(
     return;
   }
   if (!work.length) {
-    // A turn that only replied still says how long it took, over its answer: a divider with
-    // nothing to open (`steps: 0`).
+    // A plain reply keeps its duration in the footer. An empty or unsuccessful turn
+    // still has a divider, even without steps to open.
     const timed =
       end?.kind === "turnEnd" && end.elapsedMs !== undefined && end.elapsedMs >= QUICK_REPLY_MS
         ? end
         : undefined;
     const at = answerFrom < to ? answerFrom : items.indexOf(end as TranscriptItem, from);
     for (let i = from; i < to; i++) {
-      if (timed && i === at)
-        rows.push({ key: turnFoldKey(timed.id), fold: replyFold(timed, items, answerFrom, to) });
+      if (timed && i === at) {
+        const fold = replyFold(timed, items, answerFrom, to);
+        if (!fold.answered || fold.stopped || fold.failedTurn) rows.push({ key: fold.key, fold });
+      }
       rows.push({ key: items[i]!.id, item: items[i]! });
     }
     return;

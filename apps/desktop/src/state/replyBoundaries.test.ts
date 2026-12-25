@@ -50,9 +50,10 @@ test("replay splits adjacent turn IDs but keeps Markdown chunks in the same turn
     { kind: "assistant", text: "[Two](url)" },
     { kind: "turnEnd", elapsedMs: 8000, at: 15000 },
   ]);
+  const rows = foldTurns(s.items, false, new Set());
   expect(
-    foldTurns(s.items, false, new Set()).flatMap((row) => ("fold" in row ? [row.fold.elapsedMs] : [])),
-  ).toEqual([6000, 8000]);
+    rows.map((row) => ("item" in row && row.item.kind === "turnEnd" ? row.item.elapsedMs : row.key)),
+  ).toEqual([s.items[0]!.id, 6000, s.items[2]!.id, 8000]);
 });
 
 test("an empty timing marker closes its own turn without borrowing the previous answer", () => {

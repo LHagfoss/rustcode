@@ -20,14 +20,19 @@ const outcomeLabels: Record<string, string> = {
   stalled: "Stalled",
 };
 
-function summaryLabel({ finished, label, stalls, stalled, asking }: WakeNotice, open: boolean) {
-  if (open && stalled?.includes("Delegate stalled:") && stalls) {
-    label =
-      label.slice(0, -stalled.length) +
-      (stalls.length === 1 ? "1 delegate stalled" : `${stalls.length} delegates stalled`);
-  }
-  if (asking.length > 1) label = label.replace("delegates need you", "delegates asked for input");
+function summaryLabel({ finished, label, stalls, incomplete, asking }: WakeNotice) {
+  if (incomplete) return label;
   const count = finished.filter((entry) => stopped(entry.state)).length;
+  const total = finished.length + asking.length + (stalls?.length ?? 0);
+  if (total > 1 && (asking.length || stalls?.length)) {
+    const failed = finished.filter((entry) => entry.state === "failed").length;
+    const parts = [`${total} delegates`];
+    if (failed) parts.push(`${failed} failed`);
+    if (asking.length) parts.push(`${asking.length} asked`);
+    if (stalls?.length) parts.push(`${stalls.length} stalled`);
+    if (count) parts.push(`${count} stopped`);
+    return parts.join(" · ");
+  }
   if (!count) return label;
   if (count === finished.length) return label.replace("finished", "stopped");
   return `${label} · ${count} stopped`;
@@ -44,16 +49,16 @@ function Outcome({ entry, single }: { entry: WakeDelegate; single: boolean }) {
       <RowMark>
         {harness ? <HarnessIcon id={harnessId(harness)} name={harness} size={16} /> : <Layers size={16} />}
       </RowMark>
-      <span className="@max-sm:col-span-3 [overflow-wrap:anywhere]">
+      <span className="pt-0.5 text-fg @max-sm:col-span-3 [overflow-wrap:anywhere]">
         {single && <span className="sr-only">Delegate </span>}
         {title}
         {harness && !title.split(" · ").includes(harness) && <span className="sr-only"> {harness}</span>}
       </span>
       <span className="contents flex-wrap items-center gap-2 @max-sm:col-span-3 @max-sm:col-start-2 @max-sm:flex">
-        {worked && <span className="text-right text-caption tabular whitespace-nowrap">{worked}</span>}
+        {worked && <span className="pt-1 text-right text-sub tabular whitespace-nowrap">{worked}</span>}
         <span
           className={cx(
-            "col-start-4 flex min-w-20 items-center gap-1.5 whitespace-nowrap text-caption",
+            "col-start-4 flex min-w-20 items-center gap-1.5 whitespace-nowrap text-sub pt-1",
             state === "failed" && "text-danger",
             (state === "needs_user" || state === "stalled") && "text-warning",
           )}
@@ -67,7 +72,9 @@ function Outcome({ entry, single }: { entry: WakeDelegate; single: boolean }) {
         </span>
       </span>
       {reason && (
-        <span className="col-span-3 col-start-2 text-caption [overflow-wrap:anywhere]">{reason}</span>
+        <span className="col-span-3 col-start-2 text-callout leading-chat-sub [overflow-wrap:anywhere]">
+          {reason}
+        </span>
       )}
     </>
   );
@@ -102,7 +109,7 @@ function DelegateDetail({ entry, single = false }: { entry: WakeDelegate; single
   });
   const target = entry.target || link?.target;
   const available = useAvailableThread(target);
-  const row = "col-span-full grid min-w-0 grid-cols-subgrid items-center py-0.5 text-callout";
+  const row = "col-span-full grid min-w-0 grid-cols-subgrid items-start py-0.5 text-body";
   const asked = useApp(
     (s) =>
       entry.state === "needs_user" &&
@@ -145,6 +152,7 @@ export function WakeOutcomes({
   const loneStall = entries.length === 1 && notice.label.startsWith("Delegate stalled:");
   if (
     entries.length === 1 &&
+    !notice.incomplete &&
     (!notice.stalled || (loneStall && entries[0]?.linkId)) &&
     (!notice.needsUser || notice.asking.length) &&
     entries[0]?.title
@@ -155,12 +163,16 @@ export function WakeOutcomes({
       </div>
     );
   }
-  const label = summaryLabel(notice, open && !loneStall);
+  const priority = !notice.incomplete && (notice.failed || notice.needsUser || notice.stalled);
+  const label = summaryLabel(notice);
+  const expanded = open && entries.length > 1 && priority;
   const mixed = /^(\d+ delegates · )(\d+ failed)(.*)$/.exec(label);
   const summary = (
     <>
       <RowMark>
-        {notice.failed ? (
+        {expanded ? (
+          <Layers size={16} />
+        ) : notice.failed ? (
           <CircleX size={16} className="text-danger" />
         ) : notice.needsUser ? (
           <MessageCircleQuestion size={16} className="text-warning" />
@@ -172,8 +184,15 @@ export function WakeOutcomes({
           <Layers size={16} />
         )}
       </RowMark>
-      <span className={cx("min-w-0 [overflow-wrap:anywhere]", notice.failed && !mixed && "text-danger")}>
-        {mixed ? (
+      <span
+        className={cx(
+          "min-w-0 [overflow-wrap:anywhere]",
+          notice.failed && !mixed && !expanded && "text-danger",
+        )}
+      >
+        {expanded ? (
+          <>{entries.length} delegate updates</>
+        ) : mixed ? (
           <>
             {mixed[1]}
             <span className="text-danger">{mixed[2]}</span>
@@ -196,30 +215,30 @@ export function WakeOutcomes({
       <button
         type="button"
         className={cx(activityButton, "text-fg-muted hover:text-fg")}
+        aria-description={expanded ? label : undefined}
         aria-expanded={open}
         onClick={onToggle}
       >
         {summary}
         <RowChevron open={open} />
       </button>
-      {open && <Details entries={entries} notice={notice} />}
+      {open && <Details entries={entries} compact={!!priority} />}
     </div>
   );
 }
 
-function Details({ entries, notice }: { entries: WakeDelegate[]; notice: WakeNotice }) {
+function Details({ entries, compact }: { entries: WakeDelegate[]; compact: boolean }) {
   const [all, setAll] = useState(false);
   const primary: WakeDelegate[] = [];
   const other: WakeDelegate[] = [];
-  const compact = entries.length > 6 && (notice.failed || notice.needsUser || notice.stalled);
   for (const entry of entries) {
-    (compact && (entry.state === "done" || stopped(entry.state)) ? other : primary).push(entry);
+    (compact && entry.state === "done" ? other : primary).push(entry);
   }
   const detail = (entry: WakeDelegate, i: number) => (
     <DelegateDetail key={`${i}-${entry.linkId}`} entry={entry} />
   );
   return (
-    <div className={cx(stepDetail, columns, "text-fg-muted")}>
+    <div className={cx(stepDetail, columns, "gap-y-1 text-fg-muted")}>
       {primary.map(detail)}
       {other.length > 0 && (
         <button
@@ -228,9 +247,7 @@ function Details({ entries, notice }: { entries: WakeDelegate[]; notice: WakeNot
           aria-expanded={all}
           onClick={() => setAll(!all)}
         >
-          {all
-            ? "Show fewer outcomes"
-            : `Show ${other.length} more ${other.length === 1 ? "outcome" : "outcomes"}`}
+          {all ? "Show fewer" : `${other.length} ${other.length === 1 ? "other" : "others"} finished`}
           <RowChevron open={all} />
         </button>
       )}

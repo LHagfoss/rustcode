@@ -367,10 +367,10 @@ all start on the same 16px line, so the surfaces agree at their edges:
 
 The chat lane is **736px**
 (`--rc-chat-content-max-width`, 46rem) for the transcript's rows and the
-composer alike, inset by a 12px gutter, 48px from the `sm` breakpoint. The
-gutter sits outside the cap, on the transcript's scroller (with
-`scrollbar-gutter: stable both-edges`, so a classic scrollbar does not move the
-lane) and on the composer's wrapper, so activity and the composer share a left edge.
+composer alike. Use a 12px gutter until the chat pane reaches 40rem, then
+48px. Count the space reserved by classic scrollbars toward that gutter on
+both sides. Measure the room for Thread info against the whole pane so
+activity and the composer share both edges.
 
 Short activity headers, alerts and file summaries fit their content up to
 36rem. The chevron follows the label. Agent cards share a 28rem cap so their
@@ -410,7 +410,8 @@ and `leading-chat-sub` (callout + 7px, 20px) for a row's secondary line. Its
 rhythm is tight, then airy (`ui/transcriptHeight.ts`): the steps of the work
 (tool rows, thoughts, groups) sit 4px apart, 4px below `Worked for …` for a step or 8px for prose,
 other items of a turn 12px apart, a reply's blocks 10px apart, the footer 16px
-under the answer and turns 28px apart. Sent messages, steers and answers use `px-4 py-3` on
+under the answer and turns 28px apart. A footer between an answer and
+an automatic update keeps 4px on either side, with room for its controls. Sent messages, steers and answers use `px-4 py-3` on
 `rounded-block`, at most 80% of the lane. A sent message’s actions fade in to the left
 of its metadata, keeping the timestamp aligned with the bubble’s right edge.
 A tool row is its 16px icon, a `text-callout` title, a 2px dot and a `text-callout` summary
@@ -1195,8 +1196,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   share one disclosure with individual titles, harnesses and times. A group
   with failures opens by default and keeps the failed count when collapsed.
   Groups of more than six outcomes also open for questions or stalls.
-  In groups over six with failures, questions or stalls, show those first and
-  put completed and stopped work under “Show N more outcomes”.
+  Count all listed results, questions and stalls in the expanded heading.
+  Show exceptions first, with the reason beneath the title. In a mixed
+  group, the count of other finished delegates opens their individual rows.
   A message another thread sent says `From “…”` and cannot be edited here.
 - **Jump to latest.** Scrolling up pauses following the live turn. Press
   Latest to follow it again. Animate only within one screen when motion
@@ -1224,9 +1226,12 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Open its row to see its steps and answer. Consecutive subagents share
   one card, with a stack of avatars and the group’s status.
 - **Thread activity.** Consecutive starts and messages show the number of
-  distinct threads. A delegate launch reads `Started 2 delegates` when both
-  succeeded. Groups with mixed outcomes show a count for each. Open the group to see each
-  title, harness and status, open a thread or stop running work. A launch
+  distinct threads. Keep active work and launch errors on the start row.
+  Once a matching result reports the same outcome, keep the launch as a
+  quiet receipt, such as `Started 2 delegates`. A later retry or a different
+  error stays visible. Open the group for up to six titles, harnesses and
+  statuses. Use Show more to see the rest or Show fewer to go back.
+  Each entry can open its thread or stop running work when available. A launch
   without a target opens its details. Status checks stay under Worked.
 - **Turn fold:** a shimmering `Working…` label and elapsed time head the
   running turn. Compact starts collapsed, with one toggle for the entire
@@ -1242,14 +1247,14 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   return message.
   Command previews omit shell wrappers and redundant changes to the current
   folder. Open a step to see the command and output.
-  A tool awaiting approval and the latest reply stay visible. A completed answer keeps a `Worked`
-  header with the time above it. Open it to review the turn. A stopped turn
+  A tool awaiting approval and the latest reply stay visible. A turn with steps keeps a `Worked`
+  header with its duration. Open it to review the steps along an indented rule. A stopped turn
   shows “Stopped by you” and its duration once, in the header when present.
   Failed turns retain their divider and outcome. A turn that wrote no answer keeps its time in
   the header (`Worked for 4s · 09:55 PM`) and has no footer, since there is
-  nothing under it to copy or fork. A turn with no steps folds nothing and
-  so has no header, and its duration goes with it: a short direct answer
-  needs no `Worked for 2s`, and its footer says only the time.
+  nothing under it to copy or fork. A direct answer with no steps keeps the
+  timestamp in its footer. From five seconds onward, the footer includes
+  the duration too. This keeps a delegate result next to the reply it prompted.
   What stays visible: the message sent (a `rounded-block bg-message` bubble at
   most 80% wide, `px-4 py-3`; consecutive messages soften the corners they share,
   `rounded-tr-md` / `rounded-br-md`; a link in it keeps the words that were
