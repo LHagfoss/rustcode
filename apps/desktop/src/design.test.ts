@@ -385,6 +385,7 @@ describe("design system", () => {
     );
     // The composer keeps the sidebar's hue and takes the shared alpha and filter in every theme.
     expect(css).not.toContain("--rc-composer-filter");
+    expect(css).not.toContain('[data-theme-name="nightly-black"]');
     for (const alpha of ["--rc-glass-bg", "--rc-glass-bg-strong", "--rc-glass-faint-bg"])
       expect(css).toContain(`${alpha}: color-mix(in srgb, var(--rc-surface-2) var(--rc-glass-alpha`);
     // Every surface that draws glass takes the one filter; none names a token of its own.
