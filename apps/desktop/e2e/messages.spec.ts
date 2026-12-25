@@ -25,6 +25,36 @@ async function pressOn(message: Locator, button: Locator) {
   await button.click();
 }
 
+for (const action of ["Send from a draft", "Enter while editing"] as const) {
+  test(`/status keeps the file and last turn intact on ${action}`, async ({ page }) => {
+    const log = transcript(page);
+    const main = page.getByRole("main");
+    const box = main.getByRole("textbox", { name: "Message", exact: true }).first();
+    const editing = action === "Enter while editing";
+    if (editing) {
+      await pressOn(log.getByText(LAST), log.getByRole("button", { name: "Edit message" }).last());
+      await expect.poll(() => draftOf(box)).toBe(LAST);
+    }
+
+    const attachment = main.getByRole("button", { name: "Remove private.txt" });
+    await main.locator('input[type="file"]').setInputFiles({
+      name: "private.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Unsent notes"),
+    });
+    await expect(attachment).toBeVisible();
+    await box.fill("/status");
+    await expect(page.getByRole("option", { name: /status/i }).first()).toBeVisible();
+    if (editing) await box.press("Enter");
+    else await main.getByRole("button", { name: "Send", exact: true }).click();
+
+    await expect(main.getByRole("region", { name: "Status", exact: true })).toBeVisible();
+    await expect(attachment).toBeVisible();
+    await expect(log.getByText(LAST)).toBeVisible();
+    await expect(log.getByText("Each setting carries a few keywords now")).toBeVisible();
+  });
+}
+
 test("edits a sent message and sends it again", async ({ page }) => {
   const log = transcript(page);
   await pressOn(log.getByText(LAST), log.getByRole("button", { name: "Edit message" }).last());

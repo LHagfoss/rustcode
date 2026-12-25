@@ -33,7 +33,8 @@ Part of [docs/desktop.md](../desktop.md).
   reply (`runCommandAction`). `/fork` leaves you in the thread, as the
   engine does, and a toast offers *Open* on the fork. A report command
   (`_meta.rustcode.report`: `/status`, `/stats`, `/context`…) answers in
-  a dismissible transcript row (`ReportPanel`). Its
+  a dismissible transcript row (`ReportPanel`). A bare report command leaves files in
+  the composer and keeps the original turn intact during edits. Its
   bold first line is the title, `Label: value` lines (with `###` or bold
   headings) become rows, anything else stays Markdown
   (`state/report.ts`). It scrolls past 360px, has Copy and Close, and
