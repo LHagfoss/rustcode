@@ -4,7 +4,14 @@ import { useShallow } from "zustand/react/shallow";
 import { LINK_AGENT_STATE } from "../state/delegates";
 import { failureSummary, failureText } from "../state/failureText";
 import { dismissLink, stateOf, stopDelegate } from "../state/host";
-import { isActive, LINK_LABEL, type LinkState, linkStatusText, linkThreads } from "../state/orchestration";
+import {
+  isActive,
+  LINK_LABEL,
+  type LinkState,
+  linkStatusText,
+  linkThreads,
+  matchesLink,
+} from "../state/orchestration";
 import { type AppState, peekThread, selectThread, useApp } from "../state/store";
 import type { ToolItem } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
@@ -146,8 +153,8 @@ function ThreadButton({ entry, onInspect }: { entry: Entry; onInspect: (id: stri
         if (
           wake?.reason === text &&
           child?.state === "failed" &&
-          child.linkId === link.id &&
-          child.target === link.target
+          child.linkId &&
+          matchesLink(link, child.linkId, child.target)
         )
           return;
       }

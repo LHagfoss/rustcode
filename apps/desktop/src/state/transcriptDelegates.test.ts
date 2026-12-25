@@ -234,6 +234,10 @@ test("removed follow-ups recover the collision ID only for the exact encoded tar
     { ...emptyBook(), links: [{ ...link(target), started: false }] },
   );
   const result = (id: string) => wake(`- link_id ${id} · failed · “A” · session ${target}`);
-  expect(threadActions([call, result(book.links[1]!.id)], []).get(target)?.outcome).toBe("failed");
+  const failed = result(book.links[1]!.id);
+  const ask = wake(`- link_id p/1 · needs_user · “A” · session ${target}`);
+  const sibling = wake("- link_id p/1 · done · “B” · session b");
+  expect(threadActions([call, ask, failed, sibling], []).get(target)?.outcome).toBe("failed");
+  expect(threadActions([call, failed, ask], []).get(target)?.outcome).toBeUndefined();
   expect(threadActions([call, result("p/1~b")], []).get(target)?.outcome).toBeUndefined();
 });

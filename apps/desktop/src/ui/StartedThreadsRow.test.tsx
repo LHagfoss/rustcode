@@ -167,7 +167,14 @@ test("a link arriving before the tool response replaces the launch and keeps att
 test("only a matching failure delivered after launch replaces the inline reason", () => {
   const state = useApp.getState();
   const { threads } = state;
-  const failed: Link = { ...link, state: "failed", error: "Offline", notifiedAt: 2 };
+  const failed: Link = {
+    ...link,
+    id: "parent/1~child",
+    legacyId: link.id,
+    state: "failed",
+    error: "Offline",
+    notifiedAt: 2,
+  };
   function row(change?: Partial<Link>, before = false) {
     const text = wakeMessage(
       {
@@ -190,6 +197,8 @@ test("only a matching failure delivered after launch replaces the inline reason"
     expect(row({ id: "parent/2" })).toContain("Offline");
     expect(row({}, true)).toContain("Offline");
     expect(row({})).not.toContain("Offline");
+    expect(row({ id: link.id })).not.toContain("Offline");
+    expect(row({ id: link.id, target: "other" })).toContain("Offline");
   } finally {
     state.threads = threads;
   }

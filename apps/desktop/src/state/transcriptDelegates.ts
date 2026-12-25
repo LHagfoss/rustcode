@@ -154,13 +154,16 @@ function completedDelegates(items: readonly TranscriptItem[]) {
   return results;
 }
 
+function latestWake(results: Map<string, Completion>, target: string, id: string, legacyId?: string) {
+  const lookup = (key: string) => results.get(JSON.stringify([key, target]));
+  const current = lookup(id);
+  const legacy = legacyId && lookup(legacyId);
+  return legacy && (!current || legacy.index > current.index) ? legacy : current;
+}
+
 export function deliveredDone(link: Link, items: readonly TranscriptItem[] | undefined) {
   if (!items || (link.state !== "failed" && link.state !== "interrupted")) return;
-  const results = completedDelegates(items);
-  const lookup = (id: string) => results.get(JSON.stringify([id, link.target]));
-  const current = lookup(link.id);
-  const legacy = link.legacyId ? lookup(link.legacyId) : undefined;
-  const wake = legacy && (!current || legacy.index > current.index) ? legacy : current;
+  const wake = latestWake(completedDelegates(items), link.target, link.id, link.legacyId);
   if (wake?.outcome !== "done") return;
   const latest = Math.max(link.createdAt, link.startedAt ?? 0, link.resumedAt ?? 0, link.settledAt ?? 0);
   if (wake.at === undefined || latest <= wake.at) return wake;
@@ -187,8 +190,7 @@ export function threadActions(items: readonly TranscriptItem[], links: readonly 
         id &&
         (link
           ? deliveredDone(link, items)
-          : (completed.get(JSON.stringify([id, target])) ??
-            completed.get(JSON.stringify([`${id}~${encodeURIComponent(target)}`, target]))));
+          : latestWake(completed, target, `${id}~${encodeURIComponent(target)}`, id));
       if (wake && wake.index > index && wake.outcome) {
         actions.set(item.id, {
           id: item.id,
