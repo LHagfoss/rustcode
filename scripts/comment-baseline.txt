@@ -421,7 +421,7 @@
 4 apps/desktop/src/state/themeActions.ts
 41 apps/desktop/src/state/thread.test.ts
 41 apps/desktop/src/state/thread.ts
-27 apps/desktop/src/state/threadActions.ts
+25 apps/desktop/src/state/threadActions.ts
 16 apps/desktop/src/state/threadFormat.ts
 8 apps/desktop/src/state/threadKeys.ts
 5 apps/desktop/src/state/threadListGuards.ts

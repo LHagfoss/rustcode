@@ -77,7 +77,7 @@ import {
   type ThreadState,
   withdrawSteer,
 } from "./thread";
-import { askConfirm, cancelEdit, renameThread, rewindTo } from "./threadActions";
+import { askConfirm, cancelEdit, canRewind, renameThread, rewindTo } from "./threadActions";
 import { isRemoteThread, LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import { sessionById, unsettleThreads } from "./threadStatus";
 
@@ -156,7 +156,27 @@ export function runCommandAction(text: string, from: string | null): boolean {
   }
 }
 
-export async function submit(text: string, extras: ComposeExtras = emptyExtras): Promise<boolean> {
+const sendingEdits = new Set<string>();
+
+export async function submitEdit(id: string, confirmed = false) {
+  const edit = get().editing[id];
+  if (!edit || get().selectedId !== id || sendingEdits.has(id)) return false;
+  sendingEdits.add(id);
+  try {
+    const sent = await submit(edit.text, edit.extras, edit, confirmed);
+    if (sent && get().editing[id] === edit) cancelEdit(id);
+    return sent;
+  } finally {
+    sendingEdits.delete(id);
+  }
+}
+
+export async function submit(
+  text: string,
+  extras: ComposeExtras = emptyExtras,
+  edit?: AppState["editing"][string],
+  confirmed = false,
+): Promise<boolean> {
   // A worktree still setting up owns the new-thread screen: sending again must not make a second.
   const trimmed = text.trim();
   if (!trimmed && !hasExtras(extras)) return false;
@@ -210,29 +230,31 @@ export async function submit(text: string, extras: ComposeExtras = emptyExtras):
     return true;
   }
   // `/status` with delegates lists them locally; a harness `/status` report still opens its panel.
-  if (!hasExtras(extras) && !get().editing[id]) {
+  if (!hasExtras(extras) && edit?.original === undefined) {
     const report = isReportCommand(id, trimmed, extras);
     if (answerStatusLocally(id, trimmed, !report) && !report) return true;
   }
-  const edit = get().editing[id];
-  if (edit && !isRunning(thread)) {
-    cancelEdit(id);
+  if (edit?.original !== undefined) {
+    if (!canRewind(thread)) return false;
     const later = messagesAfter(thread, edit.itemId);
-    const go = async () => {
-      if (await rewindTo(id!, edit.itemId, edit.original)) {
-        unsettleThreads([id!], { quiet: true });
-        void runPrompt(id!, text, extras);
-      }
-    };
-    if (later > 0) {
+    if (later > 0 && !confirmed) {
       askConfirm({
         title: "Send the edited message?",
         message: `The thread goes back to the message you edited; ${later === 1 ? "the message after it and its reply" : `the ${later} messages after it and their replies`} will be removed.`,
         action: "Send",
         destructive: true,
-        run: () => void go(),
+        run: () => {
+          if (get().editing[id!] === edit) void submitEdit(id!, true);
+        },
       });
-    } else void go();
+      return false;
+    }
+    if (!(await rewindTo(id, edit.itemId, edit.original))) return false;
+    const current = get().editing[id];
+    if (current?.itemId === edit.itemId && current !== edit)
+      set({ editing: { ...get().editing, [id]: { ...current, original: undefined } } });
+    unsettleThreads([id], { quiet: true });
+    void runPrompt(id, text, extras);
     return true;
   }
   return sendToThread(id, text, extras, madeHere, setupStartedAt);

@@ -33,7 +33,6 @@ import {
   runPrompt,
   STORAGE,
   selectThread,
-  setExtras,
   startNewThread,
   stopNow,
   store,
@@ -115,9 +114,9 @@ export async function retryStalledFirstMessage(id: string, itemId: string) {
 }
 
 function retryAttachments(thread: ThreadState, text: string, sent: SentAttachment[] = []) {
-  const attachments = pastesOf(sent, text);
+  const attachments: Attachment[] = [];
   const unavailable = (name: string) => {
-    toast(`Cannot retry with ${name}. Reattach it in a new message.`, "error");
+    toast(`Cannot reuse ${name}. Reattach it in a new message.`, "error");
     return undefined;
   };
   if (splitImageMarkers(text).images) return unavailable("a saved image");
@@ -128,6 +127,7 @@ function retryAttachments(thread: ThreadState, text: string, sent: SentAttachmen
       attachments.push({ id: localId(kind), kind, name, mimeType: match[1]!, data: match[2]! });
     } else if (body === undefined) return unavailable(name);
     else if (kind === "file") attachments.push({ id: localId(kind), kind, name, text: body });
+    else if (body) attachments.push({ id: localId("paste"), kind, text: body, at: text.length });
   }
   return attachments;
 }
@@ -214,43 +214,24 @@ export async function retryThread(id: string): Promise<void> {
   selectThread(id);
 }
 
-/**
- * The pastes a sent message kept, back in a message that is sent again: a retry or an edit must
- * carry the log the message was about, or the model is asked about text it cannot see. Only a
- * message sent before pastes went into the text has these; one written since carries the text
- * itself, so `at` puts them back at its end, where the chip used to send them.
- */
-function pastesOf(attachments: SentAttachment[] | undefined, text: string): Attachment[] {
-  return (attachments ?? []).flatMap((a) =>
-    a.kind === "text" && a.text
-      ? [{ id: localId("paste"), kind: "text" as const, text: a.text, at: text.length }]
-      : [],
-  );
-}
-
 /** Edit: the message goes back to the composer; sending it rewinds the thread to it first. */
 export function editMessage(id: string, itemId: string) {
   const thread = get().threads[id];
   const item = thread?.items.find((i) => i.id === itemId);
   if (!thread || item?.kind !== "user") return;
-  if (get().queuedEdits[id]) {
+  if (get().queuedEdits[id] || get().editing[id]) {
     toast("Save or cancel the current edit first");
     return;
   }
-  const text = splitImageMarkers(item.text).text;
-  // What the message held past the text comes back with it, as the chips it was written as. The
-  // composer's own paste chips go: the draft is this message now, not the one edited before it.
-  const pastes = pastesOf(item.attachments, text);
-  setExtras(id, (e) => ({
-    ...e,
-    attachments: [...e.attachments.filter((a) => a.kind !== "text"), ...pastes],
-  }));
-  set((s) => ({
-    drafts: { ...s.drafts, [id]: text },
-    editing: canRewind(thread)
-      ? { ...s.editing, [id]: { itemId, userIndex: userIndexOf(thread, itemId), original: item.text } }
-      : s.editing,
-  }));
+  const attachments = retryAttachments(thread, item.text, item.attachments);
+  if (!attachments) return;
+  const edit = {
+    itemId,
+    original: canRewind(thread) ? item.text : undefined,
+    text: item.text,
+    extras: { ...emptyExtras, attachments },
+  };
+  set((s) => ({ editing: { ...s.editing, [id]: edit } }));
 }
 
 export function cancelEdit(key: string) {

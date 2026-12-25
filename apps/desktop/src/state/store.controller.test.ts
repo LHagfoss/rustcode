@@ -33,6 +33,7 @@ import {
   cancel,
   cancelEdit,
   cancelQueuedEdit,
+  closeConfirm,
   closeReport,
   commandsFor,
   commitPlansAnswer,
@@ -107,6 +108,7 @@ import {
   steeringOf,
   steerOrSubmit,
   submit,
+  submitEdit,
   switchNewThreadHarness,
   threadCreated,
   threadDeleted,
@@ -822,6 +824,8 @@ describe("engine controller with the mock engine", () => {
     const item = selected()!.queue[0]!;
     setDraft(id, "my own draft");
     expect(startQueuedEdit(id, item.id)).toBe(true);
+    editMessage(id, selected()!.items.find((i) => i.kind === "user")!.id);
+    expect(useApp.getState().editing[id]).toBeUndefined();
     expect(useApp.getState().queuedEdits[id]?.text).toBe("second message");
     setQueuedEditText(id, item.id, "second message, edited");
     expect(saveQueuedEdit(id)).toBe(true);
@@ -1596,10 +1600,27 @@ describe("engine controller with the mock engine", () => {
     await until(() => selected()?.items.filter((i) => i.kind === "turnEnd").length === 2);
     const thread = selected()!;
     const first = thread.items.find((i) => i.kind === "user")!;
+    setDraft(thread.id, "unrelated");
+    const draftExtras = {
+      ...emptyExtras,
+      attachments: [{ kind: "file" as const, id: "draft", name: "private", text: "private" }],
+    };
+    useApp.setState({ extras: { [thread.id]: draftExtras } });
     editMessage(thread.id, first.id);
-    expect(useApp.getState().drafts[thread.id]).toBe("yolo first");
-    expect(useApp.getState().editing[thread.id]?.userIndex).toBe(0);
-    await submit("yolo first, edited");
+    const edit = useApp.getState().editing[thread.id]!;
+    expect(edit.text).toBe("yolo first");
+    expect(edit.extras).toEqual(emptyExtras);
+    useApp.setState({ editing: { [thread.id]: { ...edit, text: "/model" } } });
+    expect(await submitEdit(thread.id)).toBe(true);
+    expect(useApp.getState().modelPickerAsk).toEqual({ toggle: false });
+    expect(useApp.getState().editing[thread.id]).toBeUndefined();
+    editMessage(thread.id, first.id);
+    const changed = { ...edit, text: "yolo first, edited" };
+    useApp.setState({ editing: { [thread.id]: changed } });
+    await submitEdit(thread.id);
+    closeConfirm();
+    expect(useApp.getState().editing[thread.id]).toBe(changed);
+    await submitEdit(thread.id);
     // Later messages go too, so it asks first.
     const confirm = useApp.getState().confirm;
     expect(confirm?.action).toBe("Send");
@@ -1611,6 +1632,9 @@ describe("engine controller with the mock engine", () => {
       .items.filter((i) => i.kind === "user")
       .map((i) => (i as { text: string }).text);
     expect(users).toEqual(["yolo first, edited"]);
+    expect(useApp.getState().editing[thread.id]).toBeUndefined();
+    expect(useApp.getState().drafts[thread.id]).toBe("unrelated");
+    expect(useApp.getState().extras[thread.id]).toBe(draftExtras);
     // The turn changed a file: its completion summary says so.
     const end = selected()!.items.findIndex((i) => i.kind === "turnEnd");
     expect(turnCompletion(selected()!.items, end)?.files).toEqual([
@@ -1637,9 +1661,9 @@ describe("engine controller with the mock engine", () => {
     expect((first as { text: string }).text).toBe(`${typed}\n${paste}`);
     expect(first.attachments).toBeUndefined();
     editMessage(thread.id, first.id);
-    expect(useApp.getState().drafts[thread.id]).toBe(`${typed}\n${paste}`);
+    expect(useApp.getState().editing[thread.id]?.text).toBe(`${typed}\n${paste}`);
     // The paste is already in the text: the composer does not hold a second copy of it.
-    expect(useApp.getState().extras[thread.id]?.attachments).toEqual([]);
+    expect(useApp.getState().editing[thread.id]?.extras.attachments).toEqual([]);
     // Editing another message leaves that one's paste behind: it belongs to the message it came with.
     cancelEdit(thread.id);
     await submit("yolo second");
@@ -1648,8 +1672,8 @@ describe("engine controller with the mock engine", () => {
       .items.filter((i) => i.kind === "user")
       .at(-1)!;
     editMessage(thread.id, second.id);
-    expect(useApp.getState().drafts[thread.id]).toBe("yolo second");
-    expect(useApp.getState().extras[thread.id]?.attachments).toEqual([]);
+    expect(useApp.getState().editing[thread.id]?.text).toBe("yolo second");
+    expect(useApp.getState().editing[thread.id]?.extras.attachments).toEqual([]);
   });
 
   test("a turn that starts agents lists them, and their conversation reads", async () => {

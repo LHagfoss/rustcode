@@ -4,12 +4,15 @@ import { MockTransport } from "../acp/mock";
 import { Method, parseSessionUpdate } from "../acp/types";
 import {
   answerPermission,
+  cancelEdit,
   connect,
+  editMessage,
   resetForTests,
   retryMessage,
   retryThread,
   setProjectCwd,
   submit,
+  submitEdit,
   updateThread,
   useApp,
 } from "./store";
@@ -42,7 +45,63 @@ async function start(rewind: boolean) {
 
 const image = { kind: "image" as const, id: "i", name: "a.png", mimeType: "image/png", data: "YQ==" };
 
+test("a rejected rewind keeps the edit and its attachments", async () => {
+  const transport = await start(true);
+  await submit("fail this turn");
+  await until(() => !!selected()?.error);
+  const { id } = selected()!;
+  updateThread(id, (t) => ({
+    ...t,
+    items: [
+      ...t.items,
+      {
+        kind: "user",
+        id: "missing",
+        text: "edited",
+        attachments: [{ kind: "file", name: "sent", text: "body" }],
+      },
+    ],
+  }));
+  editMessage(id, "missing");
+  const edit = useApp.getState().editing[id];
+  expect(edit?.extras.attachments[0]).toMatchObject({ name: "sent", text: "body" });
+  expect(await submitEdit(id)).toBe(false);
+  expect(transport.rewinds).toBe(1);
+  expect(transport.prompts).toHaveLength(1);
+  expect(useApp.getState().editing[id]).toBe(edit);
+});
+
 for (const rewind of [true, false]) {
+  test(`sent edits isolate the draft and send once with rewind=${rewind}`, async () => {
+    const transport = await start(rewind);
+    await submit("fail this turn", { links: [], attachments: [image] });
+    await until(() => !!selected()?.error);
+    const { id, items } = selected()!;
+    const item = items.find((i) => i.kind === "user")!;
+    const extras = {
+      links: [],
+      attachments: [{ kind: "file" as const, id: "draft", name: "private", text: "secret" }],
+    };
+    useApp.setState({ drafts: { [id]: "later" }, extras: { [id]: extras } });
+    editMessage(id, item.id);
+    cancelEdit(id);
+    expect(useApp.getState().drafts[id]).toBe("later");
+    expect(useApp.getState().extras[id]).toBe(extras);
+    editMessage(id, item.id);
+    const edit = useApp.getState().editing[id]!;
+    const sending = submitEdit(id);
+    const duplicate = submitEdit(id);
+    useApp.setState({ editing: { [id]: { ...edit, text: "more typing" } }, selectedId: null });
+    expect(await sending).toBe(true);
+    expect(await duplicate).toBe(false);
+    await until(() => transport.prompts.length === 2);
+    expect(transport.prompts[1]).toEqual(transport.prompts[0]);
+    expect(transport.rewinds).toBe(Number(rewind));
+    expect(useApp.getState().editing[id]?.text).toBe("more typing");
+    expect(useApp.getState().editing[id]?.original).toBeUndefined();
+    expect(useApp.getState().extras[id]).toBe(extras);
+  });
+
   test(`retry preserves the original blocks once with rewind=${rewind}`, async () => {
     const transport = await start(rewind);
     await submit("fail this turn", {

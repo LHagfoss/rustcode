@@ -93,6 +93,7 @@ import {
   startQueuedEdit,
   steerOrSubmit,
   submit,
+  submitEdit,
   threadHarness,
   toast,
   useApp,
@@ -175,10 +176,10 @@ interface ComposerProps {
 export const Composer = memo(function Composer({ thread, compact, className }: ComposerProps) {
   const key = useApp((s) => composerKey(thread?.id, s.pendingSetup));
   const queuedEdit = useApp((s) => s.queuedEdits[key]?.queuedId);
-  const draft = useApp((s) => s.queuedEdits[key]?.text ?? s.drafts[key] ?? "");
-  const extras = useApp((s) => s.queuedEdits[key]?.extras ?? s.extras[key] ?? emptyExtras);
-  const queueEditMissing = !!queuedEdit && isLoaded(thread) && !thread.queue.some((q) => q.id === queuedEdit);
   const editing = useApp((s) => s.editing[key]);
+  const draft = useApp((s) => s.queuedEdits[key]?.text ?? editing?.text ?? s.drafts[key] ?? "");
+  const extras = useApp((s) => s.queuedEdits[key]?.extras ?? editing?.extras ?? s.extras[key] ?? emptyExtras);
+  const queueEditMissing = !!queuedEdit && isLoaded(thread) && !thread.queue.some((q) => q.id === queuedEdit);
   // This thread's own session list, or else the menu of its harness (the engine's catalog for a new thread).
   const commands = useApp(useShallow((s) => commandsFor(s, thread?.id ?? null)));
   const projectCwd = useApp((s) => s.projectCwd);
@@ -409,14 +410,20 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     setExpanded(NOT_EXPANDED);
   }, [drawer, drawerQuery]);
 
+  const patchEdit = (patch: { text?: string; extras?: ComposeExtras }) => {
+    const edits = useApp.getState().editing;
+    const edit = edits[key];
+    if (edit && edit.itemId === editing?.itemId)
+      useApp.setState({ editing: { ...edits, [key]: { ...edit, ...patch } } });
+  };
   const update = (text: string) => {
     // A paste is a chip above the field, not text in it: its offset moves with every edit before it,
     // so the message can put it back where it was pasted (`state/compose.ts` `trackPastes`).
     const state = useApp.getState();
     const edit = state.queuedEdits[key];
-    if (edit?.queuedId !== queuedEdit) return;
-    const before = edit?.text ?? state.drafts[key] ?? "";
-    const currentExtras = edit?.extras ?? state.extras[key] ?? emptyExtras;
+    if (edit?.queuedId !== queuedEdit || state.editing[key]?.itemId !== editing?.itemId) return;
+    const before = edit?.text ?? state.editing[key]?.text ?? state.drafts[key] ?? "";
+    const currentExtras = edit?.extras ?? state.editing[key]?.extras ?? state.extras[key] ?? emptyExtras;
     const attachments = currentExtras.attachments;
     const tracked = trackPastes(attachments, before, text);
     const mentions = currentExtras.mentions;
@@ -430,6 +437,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
         mentions: kept,
       }));
     if (queuedEdit) setQueuedEditText(key, queuedEdit, text);
+    else if (editing) patchEdit({ text });
     else setDraft(key, text);
   };
   // A transcript lands at the caret (replacing a selection) and never sends on its own.
@@ -437,7 +445,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     (text) => {
       const el = field.current;
       const state = useApp.getState();
-      const current = state.queuedEdits[key]?.text ?? state.drafts[key] ?? "";
+      const current = state.queuedEdits[key]?.text ?? state.editing[key]?.text ?? state.drafts[key] ?? "";
       const { value, caret } = insertTranscript(
         current,
         text,
@@ -465,7 +473,8 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
   };
   const change = (fn: (e: ComposeExtras) => ComposeExtras) => {
     if (queuedEdit) setQueuedEditExtras(key, queuedEdit, fn);
-    else setExtras(key, fn);
+    else if (editing) patchEdit({ extras: fn(useApp.getState().editing[key]?.extras ?? emptyExtras) });
+    else if (!useApp.getState().editing[key]) setExtras(key, fn);
   };
   const attach = (more: Attachment[]) => {
     if (more.length) change((e) => ({ ...e, attachments: [...e.attachments, ...more] }));
@@ -544,11 +553,13 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     setDismissedNext((n) => n + 1);
   };
   const openIssueReport = () => {
-    update("");
+    if (editing) cancelEdit(key);
+    else update("");
     setReportOpen(true);
   };
   const startTriage = () => {
-    if (thread) update("");
+    if (editing) cancelEdit(key);
+    else if (thread) update("");
     void triageIssueWithAgent(thread?.id);
   };
   const [actionPulse, setActionPulse] = useState(0);
@@ -570,6 +581,12 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
       return;
     }
     const live = useApp.getState();
+    const edit = live.editing[key];
+    if (edit?.itemId !== editing?.itemId || live.queuedEdits[key]) return;
+    if (edit) {
+      void submitEdit(key);
+      return;
+    }
     const text = live.drafts[key] ?? "";
     const sentExtras = live.extras[key] ?? emptyExtras;
     if (!text.trim() && !hasExtras(sentExtras) && !(steer && running)) return;
@@ -643,9 +660,14 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
         command.action !== "skill" &&
         (!command.takesArguments || command.action !== "execute")
       ) {
-        update("");
         const message = commandSubmission(command);
-        void submit(message.text, message.extras);
+        if (editing) {
+          patchEdit(message);
+          void submitEdit(key);
+        } else {
+          update("");
+          void submit(message.text, message.extras);
+        }
       } else {
         change((e) => ({ ...e, command }));
         update("");
@@ -1091,15 +1113,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
               <Pencil size={12} className="shrink-0" />
               <b className="font-medium">Editing message</b>
               <span className="truncate text-fg-muted">· ⏎ resend</span>
-              <Pill
-                quiet
-                size="sm"
-                className="ml-auto shrink-0"
-                onClick={() => {
-                  cancelEdit(key);
-                  update("");
-                }}
-              >
+              <Pill quiet size="sm" className="ml-auto shrink-0" onClick={() => cancelEdit(key)}>
                 Cancel
               </Pill>
             </div>
@@ -1179,7 +1193,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
             >
               <ComposerField
                 field={field}
-                draftKey={`${key}\n${queuedEdit ?? ""}`}
+                draftKey={`${key}\n${queuedEdit ?? editing?.itemId ?? ""}`}
                 value={draft}
                 mentions={extras.mentions}
                 readOnly={offline || standaloneCommand}
