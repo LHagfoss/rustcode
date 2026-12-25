@@ -17,8 +17,11 @@
 import { type MouseEvent, memo, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Checkpoint } from "../acp/v2";
 import { clip } from "../lib/clip";
-import type { TranscriptItem } from "../state/thread";
+import type { StatusGroup } from "../state/fold";
+import { summarizeNotice } from "../state/noticeSummary";
+import { noticeLine, type TranscriptItem } from "../state/thread";
 import { cachedTurnTitle } from "../state/transcriptModel";
+import { recordedWake, wakeNotice } from "../state/wakeNotice";
 import { ChevronDown, ChevronUp } from "./icons";
 import { History } from "./iconsExtra";
 import { cx, Pill, Tooltip } from "./primitives";
@@ -32,13 +35,34 @@ export interface Turn {
   title: string;
 }
 
-export function timelineTurns(rows: { item?: TranscriptItem }[], previous: Turn[]): Turn[] {
+export function timelineTurns(
+  rows: { item?: TranscriptItem; statusGroup?: StatusGroup }[],
+  previous: Turn[],
+): Turn[] {
   let index = 0;
   let next: Turn[] | undefined;
   for (let row = 0; row < rows.length; row++) {
-    const item = rows[row]!.item;
+    const { item, statusGroup } = rows[row]!;
     if (item?.kind !== "user") continue;
-    const title = cachedTurnTitle(item, turnTitle);
+    const title =
+      item.wake || item.continued
+        ? cachedTurnTitle(
+            item,
+            (text) => {
+              const wake = statusGroup
+                ? wakeNotice(statusGroup.items.flatMap((part) => (part.kind === "user" ? [part.text] : [])))
+                : recordedWake(item);
+              if (!wake) {
+                const line = noticeLine(text);
+                return /^(?:- )?link_id /.test(line) ? "Delegate update" : turnTitle(summarizeNotice(line));
+              }
+              return turnTitle(
+                noticeLine(!statusGroup && wake.titles ? `${wake.label}: ${wake.titles}` : wake.label),
+              );
+            },
+            statusGroup?.items,
+          )
+        : cachedTurnTitle(item, turnTitle);
     const old = previous[index];
     if (next || old?.row !== row || old.id !== item.id || old.title !== title) {
       next ??= previous.slice(0, index);

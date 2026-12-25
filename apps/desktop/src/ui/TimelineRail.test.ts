@@ -47,6 +47,52 @@ describe("the timeline minimap", () => {
     expect(timelineTurns([], renamed)).toEqual([]);
   });
 
+  test("only shortens automatic notices", () => {
+    const item = { kind: "user" as const, id: "a", text: "Continue\nmetadata\n<!-- rustcode:continued -->" };
+    const turns = timelineTurns(
+      [
+        { item },
+        { item: { ...item, id: "b", continued: true } },
+        {
+          item: {
+            ...item,
+            id: "c",
+            wake: true,
+            text: "Pull request #12: checks failed\nlog\n<!-- rustcode:wake -->",
+          },
+        },
+      ],
+      [],
+    );
+    expect(turns.map((t) => t.title)).toEqual([
+      "Continue metadata <!-- rustcode:continued -->",
+      "Continue",
+      "PR #12 · Checks failed",
+    ]);
+  });
+
+  test("keeps a metadata-only wake out of the rail", () => {
+    const item = { kind: "user" as const, id: "wake", wake: true, text: "- link_id parent/1 · done" };
+    expect(timelineTurns([{ item }], [])[0]?.title).toBe("Delegate update");
+  });
+
+  test("grouped wakes keep the jump target without sharing its single title", () => {
+    const delegate = (id: string) => ({
+      kind: "user" as const,
+      id,
+      wake: true,
+      text: `Delegate finished: ${id}\n- link_id parent/1 · done · “${id}” · Pi · session s-1\n<!-- rustcode:wake -->`,
+    });
+    const item = delegate("Last");
+    const rows = [{}, { item, statusGroup: { count: 2, open: false, items: [delegate("First"), item] } }];
+    const single = timelineTurns([{}, { item }], []);
+    expect(single[0]?.title).toBe("Delegate finished: Last");
+    const grouped = timelineTurns(rows, single);
+    expect(grouped).toEqual([{ row: 1, id: "Last", title: "2 delegates finished" }]);
+    expect(timelineTurns(rows, grouped)).toBe(grouped);
+    expect(timelineTurns([{}, { item }], grouped)).toEqual(single);
+  });
+
   test("spaces strips naturally, then squeezes them into the view", () => {
     expect(railHeight(5, 800)).toBe(32);
     const height = railHeight(65, 650);
