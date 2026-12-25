@@ -48,6 +48,31 @@ async function start(rewind: boolean) {
 
 const image = { kind: "image" as const, id: "i", name: "a.png", mimeType: "image/png", data: "YQ==" };
 
+test("bare draft actions leave private files and links out of setup and reports", async () => {
+  const transport = await start(true);
+  const extras = {
+    links: ["https://private.example"],
+    attachments: [{ kind: "file" as const, id: "f", name: "private.txt", text: "secret" }],
+  };
+  useApp.setState({ extras: { new: extras } });
+  await submit("/copy", extras);
+  expect(selected()).toBeUndefined();
+  await submit(" /status ", extras);
+  await until(() => !!useApp.getState().report);
+  expect(useApp.getState().extras.new).toBe(extras);
+  const command = commandsFor(useApp.getState(), selected()!.id).find((c) => c.name === "/context")!;
+  useApp.setState({ report: null });
+  await submit("", { ...extras, command });
+  await until(() => !!useApp.getState().report);
+  expect(transport.prompts).toEqual([
+    [{ type: "text", text: "/status" }],
+    [{ type: "text", text: "/context" }],
+  ]);
+  await submit("/status details", extras);
+  await until(() => transport.prompts.length === 3);
+  expect(JSON.stringify(transport.prompts[2])).toContain("secret");
+});
+
 test("a rejected rewind keeps the edit and its attachments", async () => {
   const transport = await start(true);
   await submit("fail this turn");

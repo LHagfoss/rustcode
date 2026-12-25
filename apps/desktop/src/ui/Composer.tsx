@@ -61,6 +61,7 @@ import { useMachineReconnecting } from "../state/machines";
 import { type MentionNode, type MentionSection, mentionNodes, rankMachines } from "../state/mentionDrawer";
 import { noteRecentFile, recentFiles, recentFirst } from "../state/recentFiles";
 import { scheduledSummary, scheduleRefusalText } from "../state/schedule";
+import { draftAction } from "../state/sendActions";
 import { setupInProgress } from "../state/setup";
 import { composerKey } from "../state/setupDrafts";
 import { useStops } from "../state/stopTrace";
@@ -587,6 +588,13 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     const text = live.drafts[key] ?? "";
     const sentExtras = live.extras[key] ?? emptyExtras;
     if (!text.trim() && !hasExtras(sentExtras) && !(steer && running)) return;
+    const action = draftAction(text, sentExtras);
+    if (action) {
+      if (sentExtras.command) change((e) => ({ ...e, command: undefined }));
+      else update("");
+      void submit(action.name);
+      return;
+    }
     // A message sent while an approval waits declines it: the message says what to do instead.
     if (redirect && (text.trim() || hasExtras(sentExtras)))
       answerPermission(redirect.request, redirect.decline);

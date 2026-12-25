@@ -156,6 +156,14 @@ export function runCommandAction(text: string, from: string | null): boolean {
   }
 }
 
+export function draftAction(text: string, extras: ComposeExtras) {
+  const name = extras.command?.name ?? text.trim();
+  if (!name.startsWith("/") || extras.command?.action === "skill") return;
+  return commandsFor(get(), get().selectedId).find(
+    (c) => c.name === name && c.action !== "skill" && (c.report || c.action !== "execute"),
+  );
+}
+
 const sendingEdits = new Set<string>();
 
 export async function submitEdit(id: string, confirmed = false) {
@@ -198,12 +206,10 @@ export async function submit(
   const trimmed = text.trim();
   if (!trimmed && !hasExtras(extras)) return false;
   // A command the app answers itself, typed alone or left as a bare token.
-  const bare = !hasExtras(extras)
-    ? trimmed
-    : !trimmed && extras.command && !extras.links.length && !extras.attachments.length
-      ? extras.command.name
-      : null;
-  if (bare && runCommandAction(bare, get().selectedId)) return true;
+  if (hasExtras(extras)) {
+    const action = draftAction(trimmed, extras);
+    if (action) return submit(action.name);
+  } else if (runCommandAction(trimmed, get().selectedId)) return true;
   const rename = hasExtras(extras) ? null : parseRename(trimmed);
   if (rename) {
     const open = get().selectedId;
