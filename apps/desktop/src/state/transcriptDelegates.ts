@@ -161,6 +161,13 @@ function latestWake(results: Map<string, Completion>, target: string, id: string
   return legacy && (!current || legacy.index > current.index) ? legacy : current;
 }
 
+export function deliveredFailure(link: Link, items: readonly TranscriptItem[], call: string) {
+  const wake = latestWake(completedDelegates(items), link.target, link.id, link.legacyId);
+  if (wake?.outcome !== "failed") return;
+  const start = items.findLastIndex((item) => item.kind === "tool" && item.id === call);
+  if (start >= 0 && start < wake.index) return wake.reason;
+}
+
 export function deliveredDone(link: Link, items: readonly TranscriptItem[] | undefined) {
   if (!items || (link.state !== "failed" && link.state !== "interrupted")) return;
   const wake = latestWake(completedDelegates(items), link.target, link.id, link.legacyId);

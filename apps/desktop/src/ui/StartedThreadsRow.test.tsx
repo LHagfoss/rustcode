@@ -175,13 +175,13 @@ test("only a matching failure delivered after launch replaces the inline reason"
     error: "Offline",
     notifiedAt: 2,
   };
-  function row(change?: Partial<Link>, before = false) {
+  function row(change?: Partial<Link>, before = false, ...others: Link[]) {
     const text = wakeMessage(
       {
         parent: "parent",
         parentTitle: "Parent",
         asking: [],
-        settled: [{ ...failed, answer: "Offline", ...change }],
+        settled: [...others, { ...failed, answer: "Offline", ...change }],
       },
       2,
     );
@@ -191,6 +191,10 @@ test("only a matching failure delivered after launch replaces the inline reason"
     return render([{ id: start.id, link: failed }]);
   }
   try {
+    const done = { ...link, id: "parent/2", target: "second", state: "done" } as const;
+    expect(row({}, false, done)).not.toContain("Offline");
+    expect(row({ id: link.id }, false, done)).not.toContain("Offline");
+    expect(row({ answer: "Disk full" }, false, done)).toContain("Offline");
     expect(row()).toContain("Offline");
     expect(row({ answer: "Checking now" })).toContain("Offline");
     expect(row({ target: "other" })).toContain("Offline");

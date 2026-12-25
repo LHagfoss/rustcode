@@ -4,21 +4,13 @@ import { useShallow } from "zustand/react/shallow";
 import { LINK_AGENT_STATE } from "../state/delegates";
 import { failureSummary, failureText } from "../state/failureText";
 import { dismissLink, stateOf, stopDelegate } from "../state/host";
-import {
-  isActive,
-  LINK_LABEL,
-  type LinkState,
-  linkStatusText,
-  linkThreads,
-  matchesLink,
-} from "../state/orchestration";
+import { isActive, LINK_LABEL, type LinkState, linkStatusText, linkThreads } from "../state/orchestration";
 import { type AppState, peekThread, selectThread, useApp } from "../state/store";
 import type { ToolItem } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { useAvailableThread } from "../state/threadMachines";
 import { sessionById, statusOf } from "../state/threadStatus";
-import type { ThreadAction } from "../state/transcriptDelegates";
-import { recordedWake } from "../state/wakeNotice";
+import { deliveredFailure, type ThreadAction } from "../state/transcriptDelegates";
 import { AgentTip } from "./AgentViews";
 import { HarnessIcon } from "./HarnessIcon";
 import { ArrowUpRight, Bot, Check, Layers, PanelRight, X } from "./icons";
@@ -143,22 +135,7 @@ function ThreadButton({ entry, onInspect }: { entry: Entry; onInspect: (id: stri
     if (state !== "failed" || entry.outcome) return;
     if (!link) return entry.detail;
     const text = failureText(link) ?? failureSummary(link.answer);
-    if (items && text && link.id && link.target) {
-      const start = items.findLastIndex((item) => item.kind === "tool" && item.id === entry.id);
-      for (let i = start + 1; start >= 0 && i < items.length; i++) {
-        const item = items[i]!;
-        if (item.kind !== "user" || !item.wake) continue;
-        const wake = recordedWake(item);
-        const child = wake?.finished[0];
-        if (
-          wake?.reason === text &&
-          child?.state === "failed" &&
-          child.linkId &&
-          matchesLink(link, child.linkId, child.target)
-        )
-          return;
-      }
-    }
+    if (items && text && deliveredFailure(link, items, entry.id) === text) return;
     return text;
   }, [state, entry.outcome, entry.detail, entry.id, link, items]);
   const status =
