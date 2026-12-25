@@ -98,7 +98,7 @@ test("opens the attach menu with files and new-thread actions", async ({ page })
 
 test("queues a message while the turn runs and stops the turn", async ({ page }) => {
   await composer(page).fill("Hello from e2e");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   const main = page.locator("main");
   await expect(main.getByRole("region", { name: "Approval needed" })).toContainText("edit src/app.ts");
   const stop = page.getByRole("button", { name: "Stop turn" });
@@ -251,7 +251,7 @@ test.describe("legacy queue", () => {
 
 test("always allows an edit from the Grant menu", async ({ page }) => {
   await composer(page).fill("Hello from e2e");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   const main = page.locator("main");
   await expect(main.getByRole("region", { name: "Approval needed" })).toContainText("edit src/app.ts");
 
@@ -266,7 +266,7 @@ test("always allows an edit from the Grant menu", async ({ page }) => {
 
 test("declines an edit and the agent does not make it", async ({ page }) => {
   await composer(page).fill("Hello from e2e");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   const main = page.locator("main");
   await expect(main.getByRole("region", { name: "Approval needed" })).toContainText("edit src/app.ts");
 
