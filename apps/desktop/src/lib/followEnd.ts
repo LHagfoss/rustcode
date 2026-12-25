@@ -18,8 +18,9 @@ export function followsEnd(following: boolean, last: ScrollPlace, now: ScrollPla
   return following && (movedByLayout || (now.top > last.top && now.top <= now.end));
 }
 
-export function smoothLatest(distance: number, viewport: number): boolean {
-  return Math.abs(distance) <= viewport && motionAllowed();
+export function latestBehavior(distance: number, viewport: number, motion = motionAllowed()) {
+  if (Math.abs(distance) > viewport) return;
+  return motion ? "smooth" : "instant";
 }
 
 export function hasNewTurn(previous: readonly { id: string }[], current: readonly { id: string }[]): boolean {

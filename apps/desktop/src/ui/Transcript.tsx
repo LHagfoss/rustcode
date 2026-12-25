@@ -23,10 +23,10 @@ import { type Checkpoint, checkpointsByTurn } from "../acp/v2";
 import {
   followsEnd,
   hasNewTurn,
+  latestBehavior,
   REPORT_EXPAND,
   revealKeyboardFocus,
   type ScrollPlace,
-  smoothLatest,
   stopLatest,
 } from "../lib/followEnd";
 import { observeSize } from "../lib/resize";
@@ -740,13 +740,14 @@ function TranscriptInner({
   }, [attemptCount, threadEnd]);
 
   const followLatest = useCallback(
-    (animate = false) => {
+    (clicked = false) => {
       pinned.current = true;
       setShowLatest(false);
       const el = scrollRef.current;
-      if (animate && el && smoothLatest(threadEnd(el) - el.scrollTop, el.clientHeight)) {
-        el.scrollTo({ top: threadEnd(el), behavior: "smooth" });
-        return;
+      if (clicked && el) {
+        const top = threadEnd(el);
+        const behavior = latestBehavior(top - el.scrollTop, el.clientHeight);
+        if (behavior) return el.scrollTo({ top, behavior });
       }
       virtualizer.scrollToIndex(Math.max(0, rows.length - 1), { align: "end" });
       requestAnimationFrame(() => {

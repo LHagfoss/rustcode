@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
-import { followsEnd, hasNewTurn, revealKeyboardFocus, smoothLatest, stopLatest } from "./followEnd";
+import { followsEnd, hasNewTurn, latestBehavior, revealKeyboardFocus, stopLatest } from "./followEnd";
 
 describe("following the end of the transcript", () => {
   test("opening or closing earlier updates does not count as a new message", () => {
@@ -18,9 +18,10 @@ describe("following the end of the transcript", () => {
     expect(hasNewTurn(open, [{ id: "u" }, { id: "v" }])).toBe(false);
   });
 
-  test("Latest skips smooth scrolling across unmeasured screens", () => {
-    expect(smoothLatest(12000, 720)).toBe(false);
-    expect(smoothLatest(365, 720)).toBe(true);
+  test("Latest targets the nearby thread end directly even with reduced motion", () => {
+    expect(latestBehavior(12000, 720)).toBeUndefined();
+    expect(latestBehavior(365, 720)).toBe("smooth");
+    expect(latestBehavior(365, 720, false)).toBe("instant");
   });
 
   test("Latest stays pinned on the way down until the reader scrolls back", () => {
