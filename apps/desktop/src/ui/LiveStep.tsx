@@ -129,7 +129,11 @@ const ActivityStepRow = memo(function ActivityStepRow({
   );
 });
 
-export function shouldFollowActivity(el: Pick<Element, "matches">, follow: boolean, inspecting: boolean) {
+export function shouldFollowActivity(
+  el: { matches(selector: string): boolean },
+  follow: boolean,
+  inspecting: boolean,
+) {
   return follow && !inspecting && !el.matches("[data-keyboard-nav] :focus-within");
 }
 
