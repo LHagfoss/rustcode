@@ -34,6 +34,7 @@ const MENTION_TINT: Record<MentionState, string> = {
 const DRAWER_ROW = "flex w-full items-center gap-2 rounded-menu-item px-3 py-1.5 text-left";
 
 export default function ComposerDrawer({
+  drawerRef,
   drawerLabel,
   anyRows,
   emptyText,
@@ -47,6 +48,7 @@ export default function ComposerDrawer({
   reference,
   accept,
 }: {
+  drawerRef: React.RefObject<HTMLDivElement | null>;
   drawerLabel: string;
   anyRows: boolean;
   emptyText: string;
@@ -63,7 +65,6 @@ export default function ComposerDrawer({
   // The drawer reaches up over the transcript, under the box's top edge. It tells the chat column how
   // far it does (`--rc-composer-float`, from the foot of the pane), so the jump-to-latest pill sits
   // above it instead of over it (ui/Transcript.tsx). Nothing floats above the pane otherwise.
-  const drawerRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = drawerRef.current;
     if (!el) return;
@@ -86,7 +87,7 @@ export default function ComposerDrawer({
       window.removeEventListener("resize", publish);
       main.style.removeProperty("--rc-composer-float");
     };
-  }, []);
+  }, [drawerRef]);
 
   // The scroll follows the arrow keys: the list runs past the drawer's height, the row it is on
   // stays in view.

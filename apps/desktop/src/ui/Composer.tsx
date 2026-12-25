@@ -191,6 +191,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
   const status = useApp((s) => s.engine.phase);
   const field = useRef<ComposerFieldElement | null>(null);
   // The field's own box: what fades when the message leaves it.
+  const drawerRef = useRef<HTMLDivElement>(null);
   const fieldBox = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState(0);
@@ -365,7 +366,8 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
   // A Stop in flight (state/stopTrace.ts): the button says so until the turn ends or the Stop fails.
   const stopping = useStops((s) => !!thread?.id && !!s.pending[thread.id]);
   const cwd = thread?.cwd ?? projectCwd;
-  const canSend = !!draft.trim() || hasExtras(extras);
+  const waiting = running && editing?.original !== undefined;
+  const canSend = !waiting && (!!draft.trim() || hasExtras(extras));
   // Where the field is in what ↑/↓ walks (`sentMessages`), and the draft the walk started from.
   const history = useRef<{ draft: string; index: number } | null>(null);
   const tokenEnd = useRef<number | null>(null);
@@ -820,7 +822,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
       }
       if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !primaryModifier(e))) {
         e.preventDefault();
-        if (e.key === "Enter" && e.repeat) return;
+        if (!drawerRef.current || (e.key === "Enter" && e.repeat)) return;
         const pick = picks[selected] ?? picks[0];
         if (!pick) return;
         if (pick.kind === "more") expand(pick.section);
@@ -1001,6 +1003,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
         {drawer && (
           <Suspense fallback={null}>
             <ComposerDrawer
+              drawerRef={drawerRef}
               drawerLabel={drawerLabel}
               anyRows={anyRows}
               emptyText={emptyText}
@@ -1080,7 +1083,9 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
             <div className="flex h-7 items-center gap-1.5 px-4 pt-1 text-caption text-accent">
               <Pencil size={12} className="shrink-0" />
               <b className="font-medium">Editing message</b>
-              <span className="truncate text-fg-muted">· ⏎ resend</span>
+              <span className="truncate text-fg-muted" role="status">
+                · {waiting ? "Resend when this turn ends" : "⏎ resend"}
+              </span>
               <Pill quiet size="sm" className="ml-auto shrink-0" onClick={() => cancelEdit(key)}>
                 Cancel
               </Pill>

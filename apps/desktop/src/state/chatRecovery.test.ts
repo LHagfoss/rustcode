@@ -72,6 +72,38 @@ test("a rejected rewind keeps the edit and its attachments", async () => {
   expect(useApp.getState().editing[id]).toBe(edit);
 });
 
+test("local actions keep attached edits out of rewind and submission", async () => {
+  const transport = await start(true);
+  await submit("fail this turn");
+  await until(() => !!selected()?.error);
+  const { id, items } = selected()!;
+  editMessage(id, items.find((item) => item.kind === "user")!.id);
+  const edit = useApp.getState().editing[id]!;
+  const extras = { links: [], attachments: [image] };
+  useApp.setState({ editing: { [id]: { ...edit, text: "/model", extras } } });
+  expect(await submitEdit(id)).toBe(true);
+  expect(useApp.getState().modelPickerAsk).toEqual({ toggle: false });
+  expect(useApp.getState().editing[id]).toMatchObject({ text: "", extras });
+  const command = {
+    name: "/model",
+    description: "",
+    action: "model_picker",
+    report: false,
+    takesArguments: false,
+  };
+  useApp.setState({ editing: { [id]: { ...edit, extras: { ...extras, command } } }, modelPickerAsk: null });
+  expect(await submitEdit(id)).toBe(true);
+  expect(useApp.getState().modelPickerAsk).toEqual({ toggle: false });
+  const kept = useApp.getState().editing[id]!;
+  expect(kept.text).toBe(edit.text);
+  expect(kept.extras.command).toBeUndefined();
+  updateThread(id, (t) => beginTurn(t, "scheduled"));
+  expect(await submitEdit(id)).toBe(false);
+  expect(useApp.getState().editing[id]).toBe(kept);
+  expect(transport.rewinds).toBe(0);
+  expect(transport.prompts).toHaveLength(1);
+});
+
 for (const rewind of [true, false]) {
   test(`sent edits isolate the draft and send once with rewind=${rewind}`, async () => {
     const transport = await start(rewind);

@@ -161,6 +161,14 @@ const sendingEdits = new Set<string>();
 export async function submitEdit(id: string, confirmed = false) {
   const edit = get().editing[id];
   if (!edit || get().selectedId !== id || sendingEdits.has(id)) return false;
+  const { command, attachments, links } = edit.extras;
+  const action = command?.name ?? edit.text.trim();
+  if ((attachments.length || links.length) && action.startsWith("/") && runCommandAction(action, id)) {
+    const editing = get().editing;
+    const kept = command ? { extras: { ...edit.extras, command: undefined } } : { text: "" };
+    if (editing[id] === edit) set({ editing: { ...editing, [id]: { ...edit, ...kept } } });
+    return true;
+  }
   sendingEdits.add(id);
   try {
     const sent = await submit(edit.text, edit.extras, edit, confirmed);
