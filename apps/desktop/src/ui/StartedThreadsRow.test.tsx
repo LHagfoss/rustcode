@@ -159,12 +159,40 @@ test("a link arriving before the tool response replaces the launch and keeps att
   expect(render(actions.slice(1))).toContain("1 failed");
   const failed = render([actions[1]!]);
   expect(failed).toContain("Offline");
-  expect(
-    render([{ id: "call", link: { ...link, state: "failed", error: "Offline", notifiedAt: 2 } }]),
-  ).not.toContain("Offline");
   expect(render([{ id: "call", outcome: "failed", detail: "Offline" }])).not.toContain("Offline");
   expect(failed).toContain('aria-label="Remove Review"');
   expect(failed).not.toContain('aria-label="Stop Review"');
+});
+
+test("only a matching failure delivered after launch replaces the inline reason", () => {
+  const state = useApp.getState();
+  const { threads } = state;
+  const failed: Link = { ...link, state: "failed", error: "Offline", notifiedAt: 2 };
+  function row(change?: Partial<Link>, before = false) {
+    const text = wakeMessage(
+      {
+        parent: "parent",
+        parentTitle: "Parent",
+        asking: [],
+        settled: [{ ...failed, answer: "Offline", ...change }],
+      },
+      2,
+    );
+    const wake = { kind: "user" as const, id: "wake", wake: true, text };
+    const items = !change ? [start] : before ? [wake, start] : [start, wake];
+    state.threads = { parent: { ...emptyThread("parent", "/p"), items } };
+    return render([{ id: start.id, link: failed }]);
+  }
+  try {
+    expect(row()).toContain("Offline");
+    expect(row({ answer: "Checking now" })).toContain("Offline");
+    expect(row({ target: "other" })).toContain("Offline");
+    expect(row({ id: "parent/2" })).toContain("Offline");
+    expect(row({}, true)).toContain("Offline");
+    expect(row({})).not.toContain("Offline");
+  } finally {
+    state.threads = threads;
+  }
 });
 
 test("one adjacent delegate question keeps its rail item and the launch controls after answering", () => {

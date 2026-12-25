@@ -1,5 +1,5 @@
 import { Dialog } from "radix-ui";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { LINK_AGENT_STATE } from "../state/delegates";
 import { failureSummary, failureText } from "../state/failureText";
@@ -11,6 +11,7 @@ import { splitThreadKey } from "../state/threadKeys";
 import { useAvailableThread } from "../state/threadMachines";
 import { sessionById, statusOf } from "../state/threadStatus";
 import type { ThreadAction } from "../state/transcriptDelegates";
+import { recordedWake } from "../state/wakeNotice";
 import { AgentTip } from "./AgentViews";
 import { HarnessIcon } from "./HarnessIcon";
 import { ArrowUpRight, Bot, Check, Layers, PanelRight, X } from "./icons";
@@ -128,12 +129,31 @@ const control = "rc-icon-button flex size-6";
 function ThreadButton({ entry, onInspect }: { entry: Entry; onInspect: (id: string) => void }) {
   const target = useAvailableThread(entry.target);
   const { title, link, state } = entry;
-  const reason =
-    state === "failed" && link?.notifiedAt === undefined && !entry.outcome
-      ? link
-        ? (failureText(link) ?? failureSummary(link.answer))
-        : entry.detail
-      : undefined;
+  const items = useApp((s) =>
+    state === "failed" && link?.notifiedAt !== undefined ? s.threads[link.orchestrator]?.items : undefined,
+  );
+  const reason = useMemo(() => {
+    if (state !== "failed" || entry.outcome) return;
+    if (!link) return entry.detail;
+    const text = failureText(link) ?? failureSummary(link.answer);
+    if (items && text && link.id && link.target) {
+      const start = items.findLastIndex((item) => item.kind === "tool" && item.id === entry.id);
+      for (let i = start + 1; start >= 0 && i < items.length; i++) {
+        const item = items[i]!;
+        if (item.kind !== "user" || !item.wake) continue;
+        const wake = recordedWake(item);
+        const child = wake?.finished[0];
+        if (
+          wake?.reason === text &&
+          child?.state === "failed" &&
+          child.linkId === link.id &&
+          child.target === link.target
+        )
+          return;
+      }
+    }
+    return text;
+  }, [state, entry.outcome, entry.detail, entry.id, link, items]);
   const status =
     link && isLinkState(state)
       ? state === "failed"
