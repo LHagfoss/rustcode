@@ -29,3 +29,15 @@ export function hasNewTurn(previous: readonly { id: string }[], current: readonl
   const before = new Set(previous.map((turn) => turn.id));
   return current.some((turn) => before.has(turn.id));
 }
+
+export function revealKeyboardFocus(container: {
+  querySelector(selector: string): Pick<Element, "scrollIntoView"> | null;
+}) {
+  container
+    .querySelector("[data-keyboard-nav] :focus")
+    ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+export function stopLatest(el: Pick<HTMLElement, "scrollTop" | "scrollTo">) {
+  el.scrollTo({ top: el.scrollTop, behavior: "instant" });
+}

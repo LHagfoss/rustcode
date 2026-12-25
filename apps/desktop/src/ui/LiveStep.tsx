@@ -7,6 +7,7 @@ import {
   isFreshTimestamp,
 } from "../lib/chatMotion";
 import { displayCommand, stripLeadingCd } from "../lib/command";
+import { revealKeyboardFocus } from "../lib/followEnd";
 import { motionAllowed } from "../lib/sendFlight";
 import { commandOf } from "../lib/toolBody";
 import { inferToolKind, type LiveActivity } from "../state/fold";
@@ -159,6 +160,9 @@ export const ActivityList = memo(function ActivityList({
     else rowNodes.current.delete(id);
   }, []);
   const inspecting = steps.some((item) => open.has(`detail-${item.id}`));
+  useLayoutEffect(() => {
+    if (!inspecting && ref.current) revealKeyboardFocus(ref.current);
+  }, [inspecting]);
   const last = steps.at(-1)?.id;
   useLayoutEffect(() => {
     const { nextSeen, arrived } = diffArrivals(

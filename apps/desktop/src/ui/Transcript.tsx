@@ -20,7 +20,15 @@ import {
 } from "react";
 import { modelName, type PermissionRequest } from "../acp/types";
 import { type Checkpoint, checkpointsByTurn } from "../acp/v2";
-import { followsEnd, hasNewTurn, REPORT_EXPAND, type ScrollPlace, smoothLatest } from "../lib/followEnd";
+import {
+  followsEnd,
+  hasNewTurn,
+  REPORT_EXPAND,
+  revealKeyboardFocus,
+  type ScrollPlace,
+  smoothLatest,
+  stopLatest,
+} from "../lib/followEnd";
 import { observeSize } from "../lib/resize";
 import { flyInFromComposer, takesFlight } from "../lib/sendFlight";
 import { hasTimeline } from "../lib/trace";
@@ -948,10 +956,14 @@ function TranscriptInner({
 
   const railCurrent = showLatest ? Math.min(readTurn, turns.length - 1) : turns.length - 1;
 
-  const onWheel = (e: React.WheelEvent) => {
+  const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     cancelJump();
     // Scrolling up during a stream unpins at once, before the next chunk pulls the view down.
-    if (e.deltaY < 0) pinned.current = false;
+    if (e.deltaY < 0) {
+      if (pinned.current && e.currentTarget.scrollTop < threadEnd(e.currentTarget))
+        stopLatest(e.currentTarget);
+      pinned.current = false;
+    }
   };
 
   useEffect(() => {
@@ -1111,7 +1123,12 @@ function TranscriptInner({
       )}
       <div
         ref={attachScroll}
-        style={{ overscrollBehavior: "contain none" }}
+        style={{
+          overscrollBehavior: "contain none",
+          scrollPaddingBottom: bottomInset,
+          scrollPaddingTop: topInset,
+        }}
+        onFocus={(e) => revealKeyboardFocus(e.currentTarget)}
         onScroll={onScroll}
         onWheel={onWheel}
         onClickCapture={(event) => {

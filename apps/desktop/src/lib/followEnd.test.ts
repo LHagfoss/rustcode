@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { followsEnd, hasNewTurn, smoothLatest } from "./followEnd";
+import { describe, expect, mock, test } from "bun:test";
+import { followsEnd, hasNewTurn, revealKeyboardFocus, smoothLatest, stopLatest } from "./followEnd";
 
 describe("following the end of the transcript", () => {
   test("opening or closing earlier updates does not count as a new message", () => {
@@ -50,4 +50,25 @@ describe("following the end of the transcript", () => {
     expect(followsEnd(false, { top: 223, end: 223 }, { top: 63, end: 0 })).toBe(false);
     expect(followsEnd(false, { top: 100, end: 244 }, { top: 210, end: 244 })).toBe(true);
   });
+});
+
+test("keyboard focus reveals the nearest edge without moving pointer focus", () => {
+  const scrollIntoView = mock(() => {});
+  const control = { scrollIntoView };
+  let keyboard = false;
+  const container = {
+    querySelector: (selector: string) =>
+      keyboard && selector === "[data-keyboard-nav] :focus" ? control : null,
+  };
+  revealKeyboardFocus(container);
+  expect(scrollIntoView).not.toHaveBeenCalled();
+  keyboard = true;
+  revealKeyboardFocus(container);
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+});
+
+test("interrupting Latest stops native motion at the current offset", () => {
+  const scrollTo = mock(() => {});
+  stopLatest({ scrollTop: 4821, scrollTo });
+  expect(scrollTo).toHaveBeenCalledWith({ top: 4821, behavior: "instant" });
 });
