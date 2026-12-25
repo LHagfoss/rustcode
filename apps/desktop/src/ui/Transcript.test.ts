@@ -10,19 +10,20 @@ import {
   withPullMark,
   withWorkflowMark,
 } from "../state/thread";
-import { ActivityList, activityFocus, WorkingRow } from "./LiveStep";
+import { ActivityList, shouldFollowActivity, WorkingRow } from "./LiveStep";
 import { compactTurn } from "./liveTurn";
 import { ActivityDetail, TurnEndRow, TurnFoldRow, UserRow } from "./Rows";
 import { estimatedRowHeight, queueRows, type Row, rowGap, turnFoldHasRule } from "./Transcript";
 import { measuredRowHeight } from "./transcriptHeight";
 
-test("keyboard focus pauses live following without overriding manual scroll", () => {
-  const paused = activityFocus(true, true);
-  expect(paused).toBe("focused");
-  expect(activityFocus(paused, false)).toBe(true);
-  expect(activityFocus(true, false)).toBe(true);
-  expect(activityFocus(false, true)).toBe(false);
-  expect(activityFocus(false, false)).toBe(false);
+test("arrivals respect keyboard focus even after scrolling to the bottom", () => {
+  let focused = true;
+  const list = { matches: (selector: string) => focused && selector === "[data-keyboard-nav] :focus-within" };
+  expect(shouldFollowActivity(list, true, false)).toBe(false);
+  focused = false;
+  expect(shouldFollowActivity(list, true, false)).toBe(true);
+  expect(shouldFollowActivity(list, false, false)).toBe(false);
+  expect(shouldFollowActivity(list, true, true)).toBe(false);
 });
 
 test("opening a live step shows its detail inside that step only", () => {
