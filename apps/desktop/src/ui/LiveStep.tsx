@@ -129,6 +129,12 @@ const ActivityStepRow = memo(function ActivityStepRow({
   );
 });
 
+type ActivityFollow = boolean | "focused";
+
+export function activityFocus(follow: ActivityFollow, keyboard: boolean): ActivityFollow {
+  return follow && keyboard ? "focused" : !!follow;
+}
+
 export const ActivityList = memo(function ActivityList({
   Detail,
   cwd,
@@ -143,7 +149,10 @@ export const ActivityList = memo(function ActivityList({
   onToggle: (key: string) => void;
 }) {
   const ref = useRef<HTMLOListElement>(null);
-  const follow = useRef(true);
+  const follow = useRef<ActivityFollow>(true);
+  const releaseFocus = () => {
+    follow.current = activityFocus(follow.current, false);
+  };
   const seenIds = useRef<Set<string> | null>(null);
   const rowNodes = useRef<Map<string, HTMLLIElement>>(new Map());
   const registerRow = useCallback((id: string, el: HTMLLIElement | null) => {
@@ -164,7 +173,7 @@ export const ActivityList = memo(function ActivityList({
   }, [steps]);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || !follow.current || inspecting || !last) return;
+    if (!el || follow.current !== true || inspecting || !last) return;
     el.scrollTo({
       top: el.scrollHeight,
       behavior: (el.scrollTop === 0 && steps.length > 4) || !motionAllowed() ? "instant" : "smooth",
@@ -176,6 +185,11 @@ export const ActivityList = memo(function ActivityList({
       ref={ref}
       aria-label="Activity history"
       className={cx("overflow-y-auto [overflow-anchor:none]", inspecting ? "max-h-96" : "max-h-32")}
+      onFocus={(e) => {
+        follow.current = activityFocus(follow.current, e.target.matches("[data-keyboard-nav] :focus"));
+      }}
+      onBlur={releaseFocus}
+      onPointerDown={releaseFocus}
       onWheel={(e) => {
         follow.current = e.deltaY > 0 && e.currentTarget.scrollHeight - e.currentTarget.scrollTop <= 132;
       }}
