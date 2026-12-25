@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
 import { Tooltip } from "radix-ui";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Link } from "../state/orchestration";
+import { type Link, wakeMessage } from "../state/orchestration";
 import { useApp } from "../state/store";
 import { emptyThread, type ToolItem } from "../state/thread";
 import { type ThreadAction, threadActions } from "../state/transcriptDelegates";
 import { DelegatePreview, DelegateTree } from "./DelegateTree";
 import { StartedThreadsRow } from "./StartedThreadsRow";
+import type { Row } from "./Transcript";
+import { insertThreadStatus } from "./transcriptRequests";
 
 const machine = "0123456789abcdef0123456789abcdef";
 const start: ToolItem = {
@@ -165,23 +167,39 @@ test("a link arriving before the tool response replaces the launch and keeps att
   expect(failed).not.toContain('aria-label="Stop Review"');
 });
 
-test("an adjacent question carries the live status while the launch keeps its actions", () => {
-  const state = useApp.getInitialState();
-  const { threads } = state;
-  const text = "Delegate asks: Review\n- link_id parent/1 · needs_user · “Review” · session child";
-  try {
-    state.threads = {
-      parent: {
-        ...emptyThread("parent", "/p"),
-        items: [start, { kind: "user", id: "wake", wake: true, text }],
-      },
-    };
-    const html = render([{ id: start.id, link }]);
-    expect(html).not.toContain(">Needs you<");
-    expect(html).toContain("Stop Review");
-  } finally {
-    state.threads = threads;
+test("one adjacent delegate question keeps its rail item and the launch controls after answering", () => {
+  const message = (asking: Link[], settled: Link[] = []) =>
+    wakeMessage({ parent: "parent", parentTitle: "Parent", asking, settled }, 2);
+  const text = message([link]);
+  const wake = { kind: "user" as const, id: "wake", wake: true, text };
+  const action = { id: start.id, link };
+  function layout(actions = [action], item = wake, items = [start, item]) {
+    const rows: Row[] = [
+      { key: "launch", threads: actions },
+      { key: item.id, item },
+    ];
+    insertThreadStatus(rows, items);
+    return rows;
   }
+  for (const state of ["needs_user", "done"] as const) {
+    const rows = layout([{ ...action, link: { ...link, state } }]);
+    expect(rows.map((r) => r.key)).toEqual(["launch", "linked", "settled"]);
+    expect(rows[0]?.item).toBe(wake);
+    const html = render(rows[0]!.threads!);
+    expect(html).toContain(state === "done" ? ">Done<" : ">Needs you<");
+    if (state === "needs_user") expect(html).toContain("Stop Review");
+  }
+  for (const rows of [
+    layout([action, action]),
+    layout([{ ...action, link: { ...link, state: "failed" as const } }]),
+    layout([action], { ...wake, wake: false }),
+    layout([action], { ...wake, text: text.replace("child", "other") }),
+    layout([action], { ...wake, text: text.replace("parent/1", "parent/2") }),
+    layout([action], { ...wake, text: message([link, link]) }),
+    layout([action], { ...wake, text: message([link], [{ ...link, state: "done" }]) }),
+    layout([action], wake, [start, { ...start, id: "other" }, wake]),
+  ])
+    expect(rows.map((r) => r.key)).toContain("wake");
 });
 
 test("a group counts each target once and never attributes another thread’s status to the newest title", () => {

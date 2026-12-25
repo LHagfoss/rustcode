@@ -494,7 +494,7 @@ function TranscriptInner({
       else if (wait.commands > 0)
         out.push({ key: "waiting", waiting: { links: [], commands: wait.commands } });
     }
-    if (!peek) insertThreadStatus(out);
+    if (!peek) insertThreadStatus(out, searching ? undefined : thread.items);
     // What waits for the thread comes after all of it: its queued messages, the one quiet line a
     // wake turn waits under, and Resume when a stopped or failed turn held them. They scroll with
     // the transcript, and the pinned view follows them like any other row.

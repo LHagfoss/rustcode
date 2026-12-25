@@ -11,7 +11,6 @@ import { splitThreadKey } from "../state/threadKeys";
 import { useAvailableThread } from "../state/threadMachines";
 import { sessionById, statusOf } from "../state/threadStatus";
 import type { ThreadAction } from "../state/transcriptDelegates";
-import { recordedWake } from "../state/wakeNotice";
 import { AgentTip } from "./AgentViews";
 import { HarnessIcon } from "./HarnessIcon";
 import { ArrowUpRight, Bot, Check, Layers, PanelRight, X } from "./icons";
@@ -129,11 +128,6 @@ const control = "rc-icon-button flex size-6";
 function ThreadButton({ entry, onInspect }: { entry: Entry; onInspect: (id: string) => void }) {
   const target = useAvailableThread(entry.target);
   const { title, link, state } = entry;
-  const adjacentAsk = useApp((s) => {
-    if (!link || state !== "needs_user") return false;
-    const next = s.threads[link.orchestrator]?.items.findLast((_, i, items) => items[i - 1]?.id === entry.id);
-    return next?.kind === "user" && next.wake && recordedWake(next)?.asking.some((a) => a.linkId === link.id);
-  });
   const reason =
     state === "failed" && link?.notifiedAt === undefined && !entry.outcome
       ? link
@@ -227,7 +221,7 @@ function ThreadButton({ entry, onInspect }: { entry: Entry; onInspect: (id: stri
           )}
         </div>
       )}
-      {!adjacentAsk && <Status state={state} />}
+      <Status state={state} />
     </div>
   );
 }
