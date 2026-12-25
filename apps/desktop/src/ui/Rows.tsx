@@ -1026,7 +1026,14 @@ export function WakeRow({
 }) {
   const notice = useMemo(() => wakeNotice(text), [text]);
   const [localOpen, setOpen] = useState<boolean>();
-  const open = expanded ?? localOpen ?? !!(notice?.failed && notice.finished.length > 1);
+  const open =
+    expanded ??
+    localOpen ??
+    !!(
+      notice &&
+      ((notice.failed && notice.finished.length > 1) ||
+        (notice.needsUser && notice.finished.length + notice.asking.length > 6))
+    );
   if (!notice) {
     if (typeof text !== "string") {
       return (

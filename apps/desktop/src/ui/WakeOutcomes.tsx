@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { LINK_LABEL, type Link } from "../state/orchestration";
 import { selectThread, useApp } from "../state/store";
 import { useAvailableThread } from "../state/threadMachines";
@@ -101,6 +102,7 @@ export function WakeOutcomes({
   open: boolean;
   onToggle: () => void;
 }) {
+  const [all, setAll] = useState(false);
   const entries = [...notice.finished, ...notice.asking];
   if (
     entries.length === 1 &&
@@ -114,6 +116,15 @@ export function WakeOutcomes({
       </div>
     );
   }
+  const primary: WakeDelegate[] = [];
+  const other: WakeDelegate[] = [];
+  const compact = entries.length > 6 && (notice.failed || notice.needsUser);
+  for (const entry of entries) {
+    (compact && (entry.state === "done" || stopped(entry.state)) ? other : primary).push(entry);
+  }
+  const detail = (entry: WakeDelegate, i: number) => (
+    <DelegateDetail key={`${i}-${entry.linkId}`} entry={entry} />
+  );
   const label = summaryLabel(notice);
   const mixed = /^(\d+ delegates · )(\d+ failed)(.*)$/.exec(label);
   const summary = (
@@ -163,9 +174,19 @@ export function WakeOutcomes({
       </button>
       {open && (
         <div className={cx(stepDetail, columns, "text-fg-muted")}>
-          {entries.map((entry, i) => (
-            <DelegateDetail key={`${i}-${entry.linkId}`} entry={entry} />
-          ))}
+          {primary.map(detail)}
+          {other.length > 0 && (
+            <button
+              type="button"
+              className={cx(activityButton, "col-span-full")}
+              aria-expanded={all}
+              onClick={() => setAll(!all)}
+            >
+              {all ? "Hide" : "Show"} {other.length} more {other.length === 1 ? "outcome" : "outcomes"}
+              <RowChevron open={all} />
+            </button>
+          )}
+          {all && other.map(detail)}
         </div>
       )}
     </div>

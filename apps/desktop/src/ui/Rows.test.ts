@@ -175,6 +175,30 @@ describe("a tool row whose call is over (issue 3711)", () => {
   });
 });
 
+test("large wakes keep failures and questions visible above a counted disclosure", () => {
+  const done = Array.from(
+    { length: 23 },
+    (_, i) => `Delegate finished: Task ${i}\n- link_id a${i} · done · “Task ${i}”`,
+  );
+  const failed = "Delegate failed: B\n- link_id b · failed · “B”\n  answer: Offline";
+  const batch = [
+    "24 delegates finished · 1 failed",
+    ...[...done, failed].map((s) => s.slice(s.indexOf("\n"))),
+  ].join("");
+  for (const [text, expected] of [
+    [batch, "Offline"],
+    [[...done, failed], "Offline"],
+    [[...done, "Delegate asks: Review"], "Review"],
+  ] as const) {
+    const markup = render(createElement(WakeRow, { text }));
+    expect(markup).toContain('aria-expanded="true"');
+    expect(markup).toContain(expected);
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).toContain("Show 23 more outcomes");
+    expect(markup).not.toContain("Task 0");
+  }
+});
+
 test("wake rows disclose adjacent results without a divider or a hidden failure", () => {
   const done = "Delegate finished: A\n- link_id a · done · “A” · Pi · worked 1m";
   const failed = "Delegate failed: B\n- link_id b · failed · “B” · Codex · worked 2m\n  answer: Offline";
