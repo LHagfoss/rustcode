@@ -669,7 +669,9 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
         const message = commandSubmission(command, editing?.extras);
         if (editing) {
           patchEdit(message);
-          void submitEdit(key);
+          void submitEdit(key).then((sent) => {
+            if (sent && command.report) setDismissed(message.text);
+          });
         } else {
           update("");
           void submit(message.text, message.extras);

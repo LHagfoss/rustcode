@@ -44,10 +44,12 @@ for (const action of ["Send from a draft", "Enter while editing"] as const) {
     });
     await expect(attachment).toBeVisible();
     await box.fill("/status");
-    await expect(page.getByRole("option", { name: /status/i }).first()).toBeVisible();
+    const option = page.getByRole("option", { name: /status/i }).first();
+    await expect(option).toBeVisible();
     if (editing) await box.press("Enter");
     else await main.getByRole("button", { name: "Send", exact: true }).click();
 
+    await expect(option).toBeHidden();
     const body = main.getByRole("region", { name: "Status", exact: true }).locator("header + div");
     await expect
       .poll(() =>

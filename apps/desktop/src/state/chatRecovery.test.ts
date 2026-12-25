@@ -99,6 +99,22 @@ test("a rejected rewind keeps the edit and its attachments", async () => {
   expect(useApp.getState().editing[id]).toBe(edit);
 });
 
+test("editing a message with report arguments sends the full text and attachment", async () => {
+  const transport = await start(true);
+  await submit("fail this turn");
+  await until(() => !!selected()?.error);
+  const { id, items } = selected()!;
+  editMessage(id, items.find((item) => item.kind === "user")!.id);
+  const extras = { links: [], attachments: [image] };
+  const edit = { ...useApp.getState().editing[id]!, text: "/status details", extras };
+  useApp.setState({ editing: { [id]: edit } });
+  expect(await submitEdit(id)).toBe(true);
+  await until(() => transport.prompts.length === 2);
+  expect(transport.rewinds).toBe(1);
+  expect(JSON.stringify(transport.prompts[1])).toContain(edit.text);
+  expect(JSON.stringify(transport.prompts[1])).toContain(image.data);
+});
+
 for (const mode of ["typed", "picker", "token", "busy"]) {
   test(`a ${mode} report leaves the sent edit and private extras intact`, async () => {
     const transport = await start(true);
