@@ -562,6 +562,9 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
   };
   const [actionPulse, setActionPulse] = useState(0);
   const pulseAction = () => setActionPulse((n) => n + 1);
+  const sendEdit = async (text: string, report?: boolean) => {
+    if ((await submitEdit(key)) && report) setDismissed(text);
+  };
   const send = (steer: boolean) => {
     if (!queuedEdit && !extras.command && draft.trim().toLowerCase() === "/report") {
       openIssueReport();
@@ -582,7 +585,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     const edit = live.editing[key];
     if (edit?.itemId !== editing?.itemId || live.queuedEdits[key]) return;
     if (edit) {
-      void submitEdit(key);
+      void sendEdit(edit.text, draftAction(edit.text, edit.extras)?.report);
       return;
     }
     const text = live.drafts[key] ?? "";
@@ -669,9 +672,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
         const message = commandSubmission(command, editing?.extras);
         if (editing) {
           patchEdit(message);
-          void submitEdit(key).then((sent) => {
-            if (sent && command.report) setDismissed(message.text);
-          });
+          void sendEdit(message.text, command.report);
         } else {
           update("");
           void submit(message.text, message.extras);

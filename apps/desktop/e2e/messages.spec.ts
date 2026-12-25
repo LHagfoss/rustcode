@@ -25,12 +25,12 @@ async function pressOn(message: Locator, button: Locator) {
   await button.click();
 }
 
-for (const action of ["Send from a draft", "Enter while editing"] as const) {
+for (const action of ["Send from a draft", "Enter while editing", "Send while editing"] as const) {
   test(`/status keeps the file and last turn intact on ${action}`, async ({ page }) => {
     const log = transcript(page);
     const main = page.getByRole("main");
     const box = main.getByRole("textbox", { name: "Message", exact: true }).first();
-    const editing = action === "Enter while editing";
+    const editing = action !== "Send from a draft";
     if (editing) {
       await pressOn(log.getByText(LAST), log.getByRole("button", { name: "Edit message" }).last());
       await expect.poll(() => draftOf(box)).toBe(LAST);
@@ -46,7 +46,7 @@ for (const action of ["Send from a draft", "Enter while editing"] as const) {
     await box.fill("/status");
     const option = page.getByRole("option", { name: /status/i }).first();
     await expect(option).toBeVisible();
-    if (editing) await box.press("Enter");
+    if (action === "Enter while editing") await box.press("Enter");
     else await main.getByRole("button", { name: "Send", exact: true }).click();
 
     await expect(option).toBeHidden();
