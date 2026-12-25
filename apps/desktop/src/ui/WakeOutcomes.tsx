@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { LINK_LABEL, type Link } from "../state/orchestration";
+import { stateOf } from "../state/host";
+import { LINK_LABEL, matchesLink } from "../state/orchestration";
 import { selectThread, useApp } from "../state/store";
 import { useAvailableThread } from "../state/threadMachines";
 import { harnessId, type WakeDelegate, type WakeNotice } from "../state/wakeNotice";
@@ -9,26 +10,22 @@ import { LinkStateIcon } from "./Links";
 import { cx, Tooltip } from "./primitives";
 import { activityButton, RowChevron, RowMark, stepDetail } from "./TranscriptParts";
 
-function linkedTarget(links: Link[], id: string) {
-  const matches = links.filter((link) => link.id === id || link.legacyId === id);
-  return matches.length === 1 ? matches[0]?.target : undefined;
-}
-
 const stopped = (state: string) => state === "cancelled" || state === "interrupted";
 
-function outcomeLabel(state: string) {
-  if (stopped(state)) return "Stopped";
-  if (state === "stalled") return "Stalled";
-  if (state === "needs_user" || state === "failed" || state === "done") return LINK_LABEL[state];
-  return state;
-}
+const outcomeLabels: Record<string, string> = {
+  ...LINK_LABEL,
+  interrupted: "Stopped",
+  asked: "Asked for input",
+  stalled: "Stalled",
+};
 
-function summaryLabel({ finished, label, stalls, stalled }: WakeNotice, open: boolean) {
+function summaryLabel({ finished, label, stalls, stalled, asking }: WakeNotice, open: boolean) {
   if (open && stalled?.includes("Delegate stalled:") && stalls) {
     label =
       label.slice(0, -stalled.length) +
       (stalls.length === 1 ? "1 delegate stalled" : `${stalls.length} delegates stalled`);
   }
+  if (asking.length > 1) label = label.replace("delegates need you", "delegates asked for input");
   const count = finished.filter((entry) => stopped(entry.state)).length;
   if (!count) return label;
   if (count === finished.length) return label.replace("finished", "stopped");
@@ -62,9 +59,10 @@ function Outcome({ entry, single }: { entry: WakeDelegate; single: boolean }) {
         >
           {state === "done" && <Check size={13} className={single ? "text-fg-muted" : "text-success"} />}
           {(state === "failed" || state === "needs_user") && <LinkStateIcon state={state} size={13} />}
+          {state === "asked" && <MessageCircleQuestion size={13} />}
           {stopped(state) && <PauseCircle size={13} />}
           {state === "stalled" && <CircleAlert size={13} />}
-          {outcomeLabel(state)}
+          {Object.hasOwn(outcomeLabels, state) ? outcomeLabels[state] : state}
         </span>
       </span>
       {reason && (
@@ -75,11 +73,19 @@ function Outcome({ entry, single }: { entry: WakeDelegate; single: boolean }) {
 }
 
 function DelegateDetail({ entry, single = false }: { entry: WakeDelegate; single?: boolean }) {
-  const links = useApp((s) => (entry.target ? undefined : s.links.links));
-  const target = entry.target || (links && entry.linkId && linkedTarget(links, entry.linkId));
+  const { linkId } = entry;
+  const link = useApp((s) => {
+    if (!linkId || (entry.target && entry.state !== "needs_user")) return;
+    const matches = s.links.links.filter((l) => matchesLink(l, linkId, entry.target ?? l.target));
+    return matches.length === 1 ? matches[0] : undefined;
+  });
+  const target = entry.target || link?.target;
   const available = useAvailableThread(target);
   const row = "col-span-full grid min-w-0 grid-cols-subgrid items-center py-0.5 text-callout";
-  const body = <Outcome entry={entry} single={single} />;
+  const asked = useApp(
+    (s) => entry.state === "needs_user" && linkId && (!link || stateOf(s, link) !== "needs_user"),
+  );
+  const body = <Outcome entry={asked ? { ...entry, state: "asked" } : entry} single={single} />;
   if (!available) return <div className={row}>{body}</div>;
   return (
     <Tooltip label="Open thread">

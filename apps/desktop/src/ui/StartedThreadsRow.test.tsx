@@ -92,6 +92,9 @@ test("only known online children can open or show beside the parent", () => {
       expect(render([launch])).not.toContain("<button");
       expect(render([{ ...launch, check: start }])).toContain("Inspect Review");
     }
+    const working = render([{ id: "call", link: { ...link, state: "working" } }]);
+    expect(working).toMatch(/<button[^>]*after:inset-0[^>]*aria-label="Open Review/);
+    expect(working).toContain('aria-label="Stop Review"');
     state.connectedHosts = ["remote"];
     for (const target of ["child", "loaded", "remote/child"]) {
       const html = row(target);
@@ -154,8 +157,31 @@ test("a link arriving before the tool response replaces the launch and keeps att
   expect(render(actions.slice(1))).toContain("1 failed");
   const failed = render([actions[1]!]);
   expect(failed).toContain("Offline");
+  expect(
+    render([{ id: "call", link: { ...link, state: "failed", error: "Offline", notifiedAt: 2 } }]),
+  ).not.toContain("Offline");
+  expect(render([{ id: "call", outcome: "failed", detail: "Offline" }])).not.toContain("Offline");
   expect(failed).toContain('aria-label="Remove Review"');
   expect(failed).not.toContain('aria-label="Stop Review"');
+});
+
+test("an adjacent question carries the live status while the launch keeps its actions", () => {
+  const state = useApp.getInitialState();
+  const { threads } = state;
+  const text = "Delegate asks: Review\n- link_id parent/1 · needs_user · “Review” · session child";
+  try {
+    state.threads = {
+      parent: {
+        ...emptyThread("parent", "/p"),
+        items: [start, { kind: "user", id: "wake", wake: true, text }],
+      },
+    };
+    const html = render([{ id: start.id, link }]);
+    expect(html).not.toContain(">Needs you<");
+    expect(html).toContain("Stop Review");
+  } finally {
+    state.threads = threads;
+  }
 });
 
 test("a group counts each target once and never attributes another thread’s status to the newest title", () => {

@@ -944,7 +944,7 @@ export const ToolRow = memo(function ToolRow({
           <WorkflowCard threadId={threadId} runId={startedRun} />
         </Suspense>
       )}
-      {(excerpt || (detailed && !open)) && (
+      {(excerpt || (detailed && !open && (!reason || reason !== item.output?.trim()))) && (
         <ToolPreview excerpt={excerpt} item={item} kind={kind} onOpen={() => setOpen(!open)} />
       )}
       {item.images && <ToolImages images={item.images} threadId={threadId ?? ""} />}

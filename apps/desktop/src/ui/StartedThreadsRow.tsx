@@ -11,6 +11,7 @@ import { splitThreadKey } from "../state/threadKeys";
 import { useAvailableThread } from "../state/threadMachines";
 import { sessionById, statusOf } from "../state/threadStatus";
 import type { ThreadAction } from "../state/transcriptDelegates";
+import { recordedWake } from "../state/wakeNotice";
 import { AgentTip } from "./AgentViews";
 import { HarnessIcon } from "./HarnessIcon";
 import { ArrowUpRight, Bot, Check, Layers, PanelRight, X } from "./icons";
@@ -128,8 +129,13 @@ const control = "rc-icon-button flex size-6";
 function ThreadButton({ entry, onInspect }: { entry: Entry; onInspect: (id: string) => void }) {
   const target = useAvailableThread(entry.target);
   const { title, link, state } = entry;
+  const adjacentAsk = useApp((s) => {
+    if (!link || state !== "needs_user") return false;
+    const next = s.threads[link.orchestrator]?.items.findLast((_, i, items) => items[i - 1]?.id === entry.id);
+    return next?.kind === "user" && next.wake && recordedWake(next)?.asking.some((a) => a.linkId === link.id);
+  });
   const reason =
-    state === "failed"
+    state === "failed" && link?.notifiedAt === undefined && !entry.outcome
       ? link
         ? (failureText(link) ?? failureSummary(link.answer))
         : entry.detail
@@ -166,12 +172,12 @@ function ThreadButton({ entry, onInspect }: { entry: Entry; onInspect: (id: stri
     </>
   );
   return (
-    <div className="group/thread -ml-1.5 flex min-w-0 items-center gap-x-2 rounded-chip py-0.5 pl-1.5 hover:bg-fill-subtle focus-within:bg-fill-subtle @max-sm:grid @max-sm:grid-cols-[minmax(0,1fr)_auto]">
+    <div className="group/thread relative -ml-1.5 flex min-w-0 items-center gap-x-2 rounded-chip py-0.5 pl-1.5 hover:bg-fill-subtle focus-within:bg-fill-subtle @max-sm:grid @max-sm:grid-cols-[minmax(0,1fr)_auto]">
       <Tooltip label={tip}>
         {target || entry.check ? (
           <button
             type="button"
-            className={cx(row, "hover:text-fg focus-visible:text-fg")}
+            className={cx(row, "after:absolute after:inset-0 hover:text-fg focus-visible:text-fg")}
             aria-label={`${target ? "Open" : "Inspect"} ${title}, ${status ?? labels[state]}${reason ? ` · ${reason}` : ""}`}
             onClick={() => (target ? selectThread(target) : onInspect(entry.id))}
           >
@@ -182,7 +188,7 @@ function ThreadButton({ entry, onInspect }: { entry: Entry; onInspect: (id: stri
         )}
       </Tooltip>
       {link && (
-        <div className="pointer-events-none flex shrink-0 items-center opacity-0 @max-sm:col-start-2 @max-sm:row-span-2 group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+        <div className="pointer-events-none relative flex shrink-0 items-center opacity-0 @max-sm:col-start-2 @max-sm:row-span-2 group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
           {target && (
             <Tooltip label="Show beside this thread">
               <button
@@ -221,7 +227,7 @@ function ThreadButton({ entry, onInspect }: { entry: Entry; onInspect: (id: stri
           )}
         </div>
       )}
-      <Status state={state} />
+      {!adjacentAsk && <Status state={state} />}
     </div>
   );
 }

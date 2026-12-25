@@ -150,6 +150,20 @@ describe("a tool row whose call is over (issue 3711)", () => {
     expect(runningMarks(idle)).toBe(0);
   });
 
+  test("detailed failures preview only additional output", () => {
+    const state = useApp.getInitialState();
+    const { activityDetail } = state;
+    try {
+      state.activityDetail = "detailed";
+      const item = { ...call([]), status: "failed" as const, output: "Build failed\n" };
+      expect(drawn(item)).not.toContain("<pre");
+      expect(drawn(item)).toContain("Build failed");
+      expect(drawn({ ...item, output: `${item.output}More detail` })).toContain("More detail");
+    } finally {
+      state.activityDetail = activityDetail;
+    }
+  });
+
   test("a failed call says why, with the harness's error wrapper taken off", () => {
     const failed = call(
       [
@@ -273,6 +287,17 @@ test("single wakes open known sessions or unique links directly and keep unavail
       expect(html).toContain("1m");
       expect(html).toContain("Done");
     }
+    const ask = () =>
+      render(
+        createElement(WakeRow, {
+          text: "Delegate asks: Review\n- link_id p/1 · needs_user · “Review” · session child",
+        }),
+      );
+    expect(ask()).toContain("Asked for input");
+    expect(ask()).not.toContain("Needs you");
+    expect(ask()).toContain("Open thread");
+    link.state = "needs_user";
+    expect(ask()).toContain("Needs you");
     const group = render(
       createElement(WakeRow, { text: [message("p/1"), "Delegate asks: Help"], expanded: true }),
     );
