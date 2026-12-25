@@ -7,7 +7,7 @@ async function openHarnesses(page: Page) {
   await page.goto("/");
   await page.keyboard.press("Meta+,");
   await page.getByRole("textbox", { name: "Search settings" }).fill("harness");
-  await page.getByRole("option", { name: "Harnesses Harnesses" }).click();
+  await page.getByRole("option", { name: "Harnesses Settings page", exact: true }).click();
   await expect(harnesses(page).getByRole("heading", { name: "Harnesses", level: 1 })).toBeVisible();
 }
 
