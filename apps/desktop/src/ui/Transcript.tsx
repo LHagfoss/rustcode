@@ -808,6 +808,7 @@ function TranscriptInner({
   }, [toBottom, threadEnd, setShowLatest]);
 
   const totalSize = virtualizer.getTotalSize();
+  const focusInset = useRef<number | null>(bottomInset);
   const mountedPin = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new rows and a taller composer re-pin
   useLayoutEffect(() => {
@@ -816,6 +817,10 @@ function TranscriptInner({
       return;
     }
     if (activeRef.current && pinned.current && !selecting()) toBottom();
+    if (focusInset.current !== bottomInset) {
+      focusInset.current = bottomInset;
+      if (scrollRef.current) revealKeyboardFocus(scrollRef.current);
+    }
   }, [totalSize, rows.length, toBottom, bottomInset]);
 
   const drawnTurns = useRef<Turn[]>([]);
@@ -958,6 +963,7 @@ function TranscriptInner({
   const railCurrent = showLatest ? Math.min(readTurn, turns.length - 1) : turns.length - 1;
 
   const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    focusInset.current = bottomInset;
     cancelJump();
     // Scrolling up during a stream unpins at once, before the next chunk pulls the view down.
     if (e.deltaY < 0) {
@@ -1126,7 +1132,7 @@ function TranscriptInner({
         ref={attachScroll}
         style={{
           overscrollBehavior: "contain none",
-          scrollPaddingBottom: bottomInset,
+          scrollPaddingBottom: bottomInset + 32,
           scrollPaddingTop: topInset,
         }}
         onFocus={(e) => revealKeyboardFocus(e.currentTarget)}
@@ -1134,6 +1140,7 @@ function TranscriptInner({
         onWheel={onWheel}
         onClickCapture={(event) => {
           if (event.target instanceof Element && event.target.closest('button[aria-expanded="false"]')) {
+            if (event.detail === 0) focusInset.current = null;
             pinned.current = false;
           }
         }}
