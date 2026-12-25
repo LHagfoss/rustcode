@@ -129,7 +129,6 @@ import { ModelPicker } from "./ModelPicker";
 import { useMachineMentions } from "./machineMentions";
 import { cx, Pill, Tooltip } from "./primitives";
 import { QueuedAnnouncer } from "./QueuedAnnouncer";
-import { ScheduledMessages } from "./ScheduledMessages";
 
 const SendLaterDialog = lazy(() => import("./SendLaterDialog").then((m) => ({ default: m.SendLaterDialog })));
 
@@ -140,6 +139,20 @@ export { PermissionMenu } from "./ComposerFooter";
 const IssueReportDialog = lazy(() =>
   import("./IssueReportDialog").then((m) => ({ default: m.IssueReportDialog })),
 );
+
+const ScheduledCards = lazy(() =>
+  import("./ScheduledMessages").then((m) => ({ default: m.ScheduledCards })),
+);
+
+function ScheduledMessages({ threadId }: { threadId: string }) {
+  const rows = useApp((s) => s.scheduled[threadId]);
+  if (!rows?.length) return null;
+  return (
+    <Suspense fallback={null}>
+      <ScheduledCards threadId={threadId} rows={rows} />
+    </Suspense>
+  );
+}
 
 // How much of a folder's path the picker shows: its ends, not the whole of a deep path.
 
