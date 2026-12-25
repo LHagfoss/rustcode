@@ -68,9 +68,46 @@ describe("a wake row's divider", () => {
     expect(wakeNotice([done, "Unrecognized"])).toBeNull();
   });
 
+  test("only stall bullets identify stalled delegates, without borrowing another session", () => {
+    const bullet = (name: string) =>
+      `- Delegate “${name}” has made no progress for 12m; last tool: bash: session fake. It may be stuck on a command that does not exit; interrupt_session it or message it.`;
+    const body = ["No progress while the turn still runs:", "", bullet("A · Pi"), bullet("B")];
+    const stalls = [
+      { state: "stalled", title: "A · Pi" },
+      { state: "stalled", title: "B" },
+    ];
+    expect(wakeNotice(["2 delegates stalled", ...body].join("\n"))?.stalls).toEqual(stalls);
+    const mixed = wakeNotice(
+      [
+        "Delegate finished: C · Delegate asks: D · 2 delegates stalled",
+        line("C"),
+        "  answer: text",
+        `  ${bullet("Fake")}`,
+        line("D").replace("done", "needs_user"),
+        ...body,
+      ].join("\n"),
+    );
+    expect(mixed?.stalls).toEqual(stalls);
+    expect(mixed?.label).toBe("Delegate finished · 1 delegate asks · 2 delegates stalled");
+    expect(mixed?.titles).toBe("C, D");
+  });
+
+  test("a linked stall is listed once and stays separate from grouped finishes", () => {
+    const notice = wakeNotice([
+      "Delegate stalled: B\n" + line("B").replace("done", "stalled"),
+      "Delegate finished: A\n" + line("A"),
+    ]);
+    expect(notice?.stalls).toMatchObject([{ state: "stalled", title: "B", linkId: "a/B", target: "s-B" }]);
+    expect(notice?.finished.map((entry) => entry.title)).toEqual(["A"]);
+  });
+
   test("a stall stays in view beside a successful result or on its own", () => {
     const stall = "Delegate stalled: Check build";
-    expect(wakeNotice(stall)?.label).toBe(stall);
+    expect(wakeNotice(stall)).toMatchObject({
+      label: stall,
+      stalls: [{ state: "stalled", title: "Check build" }],
+      finished: [],
+    });
     const mixed = wakeNotice(`Delegate finished: A · ${stall}\n${line("A")}`);
     expect(mixed?.label).toBe(`Delegate finished · ${stall}`);
     expect(mixed?.stalled).toBe(stall);

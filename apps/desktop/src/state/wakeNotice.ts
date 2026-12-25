@@ -10,7 +10,7 @@ import { failureSummary } from "./failureText";
 export interface WakeDelegate {
   linkId?: string;
   target?: string;
-  /** The link's state word: done, failed, needs_user. */
+  /** The link's state word: done, failed, needs_user, stalled. */
   state: string;
   title?: string;
   /** The harness's display name, as written (Pi, Codex, Claude Code). */
@@ -37,6 +37,7 @@ export interface WakeNotice {
   failed: boolean;
   needsUser: boolean;
   stalled?: string;
+  stalls?: WakeDelegate[];
   /** The delegates that finished, in the message's order. */
   finished: WakeDelegate[];
   /** The delegates waiting on the user, in the message's order. */
@@ -127,22 +128,27 @@ function parseWake(text: string) {
   const lines = text.split("\n");
   const first = (lines[0] ?? "").trim();
   if (!first) return null;
-  const stall = /(?:^| · )(Delegate stalled: .+|\d+ delegates stalled)$/.exec(first);
+  const stall = /(?:^| · )(Delegate stalled: (.+)|\d+ delegates stalled)$/.exec(first);
   const stalled = stall?.[1];
   const head = stall ? first.slice(0, stall.index) : first;
 
   const finished: WakeDelegate[] = [];
   const asking: WakeDelegate[] = [];
+  const stalls: WakeDelegate[] = [];
   for (const line of lines.slice(1)) {
     const delegate = delegateOf(line);
     if (!delegate) {
+      const title = stalled && /^- Delegate “(.+?)” has made no progress for /.exec(line)?.[1];
+      if (title) stalls.push({ state: "stalled", title });
       const last = finished.at(-1);
       const said = /^ {2}answer: (?!\(nothing it said came back\))(.+)$/.exec(line)?.[1];
       if (last?.state === "failed" && said && !last.reason) last.reason = failureSummary(said);
       continue;
     }
-    (delegate.state === "needs_user" ? asking : finished).push(delegate);
+    if (delegate.state === "stalled") stalls.push(delegate);
+    else (delegate.state === "needs_user" ? asking : finished).push(delegate);
   }
+  if (!stalls.length && stall?.[2]) stalls.push({ state: "stalled", title: stall[2] });
 
   // An asking part is the head's second segment ("… · Delegate asks: Title", "… · 2 delegates need you");
   // old rows append their own ("1 child finished · 1 needs you").
@@ -192,7 +198,7 @@ function parseWake(text: string) {
     if (!asking.length) asking.push({ state: "needs_user" });
     asking[0]!.title ??= askingTitle;
   }
-  return { finished, asking, count, asks, failures, stalled };
+  return { finished, asking, count, asks, failures, stalled, stalls };
 }
 
 export function wakeNotice(text: string | readonly string[]): WakeNotice | null {
@@ -200,10 +206,11 @@ export function wakeNotice(text: string | readonly string[]): WakeNotice | null 
   if (!messages.length) return null;
   const finished: WakeDelegate[] = [];
   const asking: WakeDelegate[] = [];
+  const stalls: WakeDelegate[] = [];
   let count = 0;
   let asks = 0;
   let failures = 0;
-  const stalls: string[] = [];
+  const stallLabels: string[] = [];
   for (const message of messages) {
     const wake = parseWake(message);
     if (!wake) return null;
@@ -212,7 +219,8 @@ export function wakeNotice(text: string | readonly string[]): WakeNotice | null 
     count += wake.count;
     asks += wake.asks;
     failures += wake.failures;
-    if (wake.stalled) stalls.push(wake.stalled);
+    stalls.push(...wake.stalls);
+    if (wake.stalled) stallLabels.push(wake.stalled);
   }
   const failed = failures > 0;
   const titles =
@@ -233,7 +241,7 @@ export function wakeNotice(text: string | readonly string[]): WakeNotice | null 
     label += `${SEP}${asks === 1 ? "1 delegate asks" : `${asks} delegates need you`}`;
   }
 
-  const stalled = stalls.join(SEP) || undefined;
+  const stalled = stallLabels.join(SEP) || undefined;
   if (stalled) label = label ? `${label}${SEP}${stalled}` : stalled;
   const named = count + asks === 1 ? (finished[0] ?? asking[0])?.harness : undefined;
   // A fan-out title already names its harness ("Review · Codex", "Review · Codex · Work"):
@@ -254,6 +262,7 @@ export function wakeNotice(text: string | readonly string[]): WakeNotice | null 
     finished,
     asking,
     stalled,
+    ...(stalls.length ? { stalls } : {}),
   };
 }
 
