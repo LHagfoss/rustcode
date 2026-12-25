@@ -287,7 +287,11 @@ export function WorkingRow({
         <Icon size={16} className={failedTurn ? "text-danger" : undefined} />
       </RowMark>
       <span className="flex min-w-0 flex-wrap items-center gap-x-2">
-        <span ref={labelRef} role={!steps && !done ? "status" : undefined} aria-live={done ? undefined : "polite"}>
+        <span
+          ref={labelRef}
+          role={!steps && !done ? "status" : undefined}
+          aria-live={done ? undefined : "polite"}
+        >
           {done ? (
             stopped ? (
               "Stopped by you"
