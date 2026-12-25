@@ -13,6 +13,7 @@ import { htmlRenderOf } from "../smartui/htmlRender";
 import { CONTINUE_AFTER_COMPACTION_LINE } from "./autoCompact";
 import { noticeLine, subagentOf, type TranscriptItem, type TurnCompletion } from "./thread";
 import { orchestrationTool, runToolIdent, splitToolName } from "./toolNames";
+import { failedPull } from "./updateRuns";
 import { recordedWake } from "./wakeNotice";
 
 export interface TurnFold {
@@ -743,7 +744,9 @@ function statusDivider(row: { item?: TranscriptItem; inFold?: string }, groupWak
       : false;
   }
   if (item.kind === "switch" || item.kind === "handoff") return "status";
-  return item.kind === "notice" && item.tone === "info" && !item.progress ? "status" : false;
+  return item.kind === "notice" && item.tone === "info" && !item.progress && !failedPull(item.text)
+    ? "status"
+    : false;
 }
 
 /**

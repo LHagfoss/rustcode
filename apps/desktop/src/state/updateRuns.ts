@@ -1,5 +1,6 @@
 import type { TurnFold } from "./fold";
-import type { TranscriptItem } from "./thread";
+import { pullRequestEvent } from "./pullRequestEvent";
+import { wakeLine, type TranscriptItem } from "./thread";
 import { recordedWake } from "./wakeNotice";
 
 export const UPDATE_MAX_MS = 30_000;
@@ -17,6 +18,8 @@ export type UpdateRow = { key: string; item?: TranscriptItem; inFold?: string; f
 
 const PULL_NEWS = /^Pull request #(\d+)\b/;
 
+export const failedPull = (text: string) => pullRequestEvent(wakeLine(text)) === "failed";
+
 function automaticStart(item: TranscriptItem | undefined): boolean {
   if (item?.kind === "user") {
     const wake = item.wake && recordedWake(item);
@@ -25,9 +28,11 @@ function automaticStart(item: TranscriptItem | undefined): boolean {
       (wake.failed || wake.stalled || wake.needsUser || wake.finished.some((d) => d.state !== "done"))
     )
       return false;
-    return !!item.wake || !!item.continued;
+    return (!!item.wake || !!item.continued) && !failedPull(item.text);
   }
-  return item?.kind === "notice" && item.tone === "info" && item.id.startsWith("wake-");
+  return (
+    item?.kind === "notice" && item.tone === "info" && item.id.startsWith("wake-") && !failedPull(item.text)
+  );
 }
 
 function quietTurn(rows: readonly UpdateRow[]): boolean {
@@ -39,7 +44,11 @@ function quietTurn(rows: readonly UpdateRow[]): boolean {
     if (row.fold) return row.fold.files === 0;
     if (row.inFold) return true;
     const kind = row.item?.kind;
-    return kind === "assistant" || kind === "turnEnd" || (kind === "notice" && row.item?.tone === "info");
+    return (
+      kind === "assistant" ||
+      kind === "turnEnd" ||
+      (kind === "notice" && row.item?.tone === "info" && !failedPull(row.item.text))
+    );
   });
 }
 

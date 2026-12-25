@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { foldTurns } from "./fold";
+import { foldTurns, groupStatuses } from "./fold";
 import type { TranscriptItem } from "./thread";
 import { foldUpdateRuns, UPDATE_MAX_MS, updateRunLabel } from "./updateRuns";
 
@@ -71,6 +71,27 @@ describe("runs of short automatic turns", () => {
       const alert: TranscriptItem = { kind: "user", id: "alert", text, wake: true };
       expect(keys(rowsOf([alert, reply("answer"), end("done"), ...news(1), ...news(2)]))).toContain("alert");
     }
+  });
+
+  test("PR failures stay visible after a successful reply and adjacent status updates", () => {
+    for (const text of ["Pull request #7: Checks failed\nlog", "Pull request #7: Merge conflict"]) {
+      const notice = { ...wake("pr"), text };
+      for (const start of [
+        [{ ...pull("pr", 7), text }],
+        [{ ...user("pr"), text, wake: true }],
+        [notice, wake("after")],
+        [wake("before"), notice],
+      ]) {
+        const rows = rowsOf([...start, tool("check"), reply("answer"), end("done"), ...news(1), ...news(2)]);
+        const grouped = groupStatuses(rows, new Set());
+        expect(grouped.map((row) => row.key)).toContain(start[0]?.kind === "user" ? "pr" : "wake-pr");
+      }
+    }
+  });
+
+  test("PR comments with failure logs below the headline still group", () => {
+    const comment = { ...wake("pr"), text: "Pull request #7: Review comment\nChecks failed" };
+    expect(keys(rowsOf([comment, end("done"), ...news(1), ...news(2)]))).toContain("[updates-wake-pr]");
   });
 
   test("an opened run shows its turns under its row", () => {
