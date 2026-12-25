@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { stateOf } from "../state/host";
-import { LINK_LABEL, matchesLink } from "../state/orchestration";
+import { isActive, LINK_LABEL, matchesLink } from "../state/orchestration";
 import { selectThread, useApp } from "../state/store";
 import { useAvailableThread } from "../state/threadMachines";
 import { harnessId, type WakeDelegate, type WakeNotice } from "../state/wakeNotice";
@@ -83,7 +83,10 @@ function DelegateDetail({ entry, single = false }: { entry: WakeDelegate; single
   const available = useAvailableThread(target);
   const row = "col-span-full grid min-w-0 grid-cols-subgrid items-center py-0.5 text-callout";
   const asked = useApp(
-    (s) => entry.state === "needs_user" && linkId && (!link || stateOf(s, link) !== "needs_user"),
+    (s) =>
+      entry.state === "needs_user" &&
+      linkId &&
+      (!link || !isActive(link.state) || stateOf(s, link) !== "needs_user"),
   );
   const body = <Outcome entry={asked ? { ...entry, state: "asked" } : entry} single={single} />;
   if (!available) return <div className={row}>{body}</div>;

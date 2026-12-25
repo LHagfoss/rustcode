@@ -214,3 +214,26 @@ test("removed follow-ups recover only their own later result from receipt and ta
   const earlier = { ...message, id: "earlier", output: "ok" };
   expect(startedLinks([earlier, message], [live]).get("a")).toBe(live);
 });
+
+test("only a unique pending follow-up can claim a link without a receipt", () => {
+  const retry = { ...start("a"), title: "message_thread", input: { thread_id: "a", message: "Review" } };
+  const old = { ...retry, id: "old", output: undefined, status: "in_progress" as const };
+  const failed = { ...link("a"), started: false };
+  expect([...startedLinks([old, retry], [failed])]).toEqual([["a", failed]]);
+  expect(startedLinks([{ ...old, status: "interrupted" }], [failed]).size).toBe(0);
+  expect(startedLinks([old], [failed]).get("old")).toBe(failed);
+  expect(startedLinks([old, { ...old, id: "new", status: "pending" }], [failed]).size).toBe(0);
+  expect(startedLinks([old], [failed, { ...failed, id: "p/2" }]).size).toBe(0);
+});
+
+test("removed follow-ups recover the collision ID only for the exact encoded target", () => {
+  const target = "remote/a";
+  const call = { ...start(target), title: "message_thread" };
+  const book = mergeBooks(
+    { ...emptyBook(), links: [link("b")] },
+    { ...emptyBook(), links: [{ ...link(target), started: false }] },
+  );
+  const result = (id: string) => wake(`- link_id ${id} · failed · “A” · session ${target}`);
+  expect(threadActions([call, result(book.links[1]!.id)], []).get(target)?.outcome).toBe("failed");
+  expect(threadActions([call, result("p/1~b")], []).get(target)?.outcome).toBeUndefined();
+});

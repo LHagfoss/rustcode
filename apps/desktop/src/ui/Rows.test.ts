@@ -296,6 +296,10 @@ test("single wakes open known sessions or unique links directly and keep unavail
     expect(ask()).toContain("Asked for input");
     expect(ask()).not.toContain("Needs you");
     expect(ask()).toContain("Open thread");
+    state.sessions = state.sessions.map((s) => (s.id === "child" ? { ...s, status: "needs_input" } : s));
+    expect(ask()).toContain("Asked for input");
+    link.state = "working";
+    expect(ask()).toContain("Needs you");
     link.state = "needs_user";
     expect(ask()).toContain("Needs you");
     const group = render(

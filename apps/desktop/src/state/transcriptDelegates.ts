@@ -22,18 +22,26 @@ function messageTarget(item: ToolItem) {
  * One link is one row: a start row takes the link that started that thread (a
  * follow-up message to it is not one), and never a link another call already shows.
  * A `message_session` call is the same card: the link its answer names, or while it still runs,
- * the newest unclaimed link to that thread with the message it sent.
+ * the only unclaimed link to that thread with the message it sent.
  */
 export function startedLinks(items: readonly TranscriptItem[], links: readonly Link[]): Map<string, Link> {
   const out = new Map<string, Link>();
   const claimed = new Set<Link>();
-  const starts = items.filter(
-    (item): item is ToolItem => item.kind === "tool" && orchestrationTool(item.title) === "start_session",
-  );
-  for (const item of starts) {
-    const target = sessionIdOf(item.output);
-    if (target === undefined || item.status === "failed") continue;
+  const pending: ToolItem[] = [];
+  const messages: ToolItem[] = [];
+  for (const item of items) {
+    if (item.kind !== "tool" || item.status === "failed") continue;
+    const tool = orchestrationTool(item.title);
+    const message = tool === "message_session";
+    if (!message && tool !== "start_session") continue;
+    const target = message ? messageTarget(item) : sessionIdOf(item.output);
     const id = linkIdOf(item.output);
+    if (!id && (message || !target)) {
+      if (item.status === "pending" || item.status === "in_progress")
+        (message ? messages : pending).push(item);
+      continue;
+    }
+    if (!target) continue;
     const link = links.find(
       (l) => (id ? matchesLink(l, id, target) : l.target === target && l.started) && !claimed.has(l),
     );
@@ -41,12 +49,6 @@ export function startedLinks(items: readonly TranscriptItem[], links: readonly L
     out.set(item.id, link);
     claimed.add(link);
   }
-  const pending = starts.filter(
-    (item) =>
-      (item.status === "pending" || item.status === "in_progress") &&
-      !sessionIdOf(item.output) &&
-      !linkIdOf(item.output),
-  );
   for (const item of pending) {
     const { prompt, harness } = argsOf(item);
     if (!prompt) continue;
@@ -71,23 +73,19 @@ export function startedLinks(items: readonly TranscriptItem[], links: readonly L
     out.set(item.id, link);
     claimed.add(link);
   }
-  for (const item of items) {
-    if (
-      item.kind !== "tool" ||
-      item.status === "failed" ||
-      orchestrationTool(item.title) !== "message_session"
-    )
-      continue;
-    const id = linkIdOf(item.output);
-    if (!id && item.status === "completed") continue;
+  for (const item of messages) {
     const { message } = argsOf(item);
     const target = messageTarget(item);
-    const link = id
-      ? links.find((l) => matchesLink(l, id, target) && !claimed.has(l))
-      : links.findLast((l) => !l.started && l.target === target && l.message === message && !claimed.has(l));
-    if (!link) continue;
-    out.set(item.id, link);
-    claimed.add(link);
+    if (
+      !message ||
+      !target ||
+      messages.some((m) => m !== item && messageTarget(m) === target && argsOf(m).message === message)
+    )
+      continue;
+    const candidates = links.filter(
+      (l) => !l.started && l.target === target && l.message === message && !claimed.has(l),
+    );
+    if (candidates.length === 1) out.set(item.id, candidates[0]!);
   }
   return out;
 }
@@ -185,7 +183,12 @@ export function threadActions(items: readonly TranscriptItem[], links: readonly 
     if (item.status === "completed" && completed.size) {
       const id = linkIdOf(item.output);
       const wake =
-        target && id && (link ? deliveredDone(link, items) : completed.get(JSON.stringify([id, target])));
+        target &&
+        id &&
+        (link
+          ? deliveredDone(link, items)
+          : (completed.get(JSON.stringify([id, target])) ??
+            completed.get(JSON.stringify([`${id}~${encodeURIComponent(target)}`, target]))));
       if (wake && wake.index > index && wake.outcome) {
         actions.set(item.id, {
           id: item.id,
