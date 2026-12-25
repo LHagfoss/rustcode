@@ -65,10 +65,20 @@ test("the live timer rounds elapsed time like the thread total", () => {
   expect(header).toContain("6m 15s");
 });
 
+test("only the live phase has status when there are no steps", () => {
+  const props = { awaitingApproval: true, steps: 0, now: 0, elapsedMs: 12000 };
+  const header = renderToStaticMarkup(createElement(WorkingRow, props));
+  expect(header).toContain('role="status" aria-live="polite">Waiting for approval</span>');
+  expect(header).not.toContain("<button");
+  const done = renderToStaticMarkup(createElement(WorkingRow, { ...props, done: true }));
+  expect(done).not.toMatch(/role="status"|aria-live/);
+});
+
 test("the disclosure announces only the phase and retains elapsed time and counts", () => {
   const header = renderToStaticMarkup(
     createElement(WorkingRow, { awaitingApproval: true, steps: 19, failed: 1, now: 0, elapsedMs: 8580000 }),
   );
+  expect(header).not.toContain('role="status"');
   expect(header).toContain('aria-live="polite">Waiting for approval</span>');
   expect(header).toMatch(/<button.*2h 23m.*19 steps.*1 failed.*<\/button>/);
 });
