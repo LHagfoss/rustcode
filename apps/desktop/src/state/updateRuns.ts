@@ -1,6 +1,6 @@
 import type { TurnFold } from "./fold";
 import { pullRequestEvent } from "./pullRequestEvent";
-import { wakeLine, type TranscriptItem } from "./thread";
+import { type TranscriptItem, wakeLine } from "./thread";
 import { recordedWake } from "./wakeNotice";
 
 export const UPDATE_MAX_MS = 30_000;
