@@ -195,6 +195,10 @@ test("large wakes keep failures and questions visible above a counted disclosure
     (_, i) => `Delegate finished: Task ${i}\n- link_id a${i} · done · “Task ${i}”`,
   );
   const failed = "Delegate failed: B\n- link_id b · failed · “B”\n  answer: Offline";
+  const opened = render(createElement(WakeRow, { text: done, expanded: true }));
+  expect(opened).toContain("Show 17 more");
+  expect(opened).toContain("Task 5");
+  expect(opened).not.toContain("Task 6");
   const batch = [
     "24 delegates finished · 1 failed",
     ...[...done, failed].map((s) => s.slice(s.indexOf("\n"))),
@@ -413,7 +417,7 @@ test("an open mixed result counts all the updates and names each exception", () 
   ];
   const opened = render(createElement(WakeRow, { text }));
   expect(opened).toContain("4 delegate updates");
-  expect(opened).toMatch(/Offline.*Needs you.*Stalled.*1 other finished/);
+  expect(opened).toMatch(/Needs you.*Offline.*Stalled.*1 other finished/);
   const closed = render(createElement(WakeRow, { text, expanded: false }));
   expect(closed.replace(/<[^>]+>/g, "")).toContain("4 delegates · 1 failed · 1 asked · 1 stalled");
 });

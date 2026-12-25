@@ -9,7 +9,14 @@ import { HarnessIcon } from "./HarnessIcon";
 import { Check, CircleAlert, CircleX, Layers, MessageCircleQuestion, PauseCircle } from "./icons";
 import { LinkStateIcon } from "./Links";
 import { cx, Tooltip } from "./primitives";
-import { activityButton, RowChevron, RowMark, stepDetail } from "./TranscriptParts";
+import {
+  activityButton,
+  delegateGroup,
+  delegateLimit,
+  RowChevron,
+  RowMark,
+  stepDetail,
+} from "./TranscriptParts";
 
 const stopped = (state: string) => state === "cancelled" || state === "interrupted";
 
@@ -49,16 +56,16 @@ function Outcome({ entry, single }: { entry: WakeDelegate; single: boolean }) {
       <RowMark>
         {harness ? <HarnessIcon id={harnessId(harness)} name={harness} size={16} /> : <Layers size={16} />}
       </RowMark>
-      <span className="pt-0.5 text-fg @max-sm:col-span-3 [overflow-wrap:anywhere]">
+      <span className="pt-0.5 text-fg @max-md:col-span-3 [overflow-wrap:anywhere]">
         {single && <span className="sr-only">Delegate </span>}
         {title}
         {harness && !title.split(" · ").includes(harness) && <span className="sr-only"> {harness}</span>}
       </span>
-      <span className="contents flex-wrap items-center gap-2 @max-sm:col-span-3 @max-sm:col-start-2 @max-sm:flex">
-        {worked && <span className="pt-1 text-right text-sub tabular whitespace-nowrap">{worked}</span>}
+      <span className="contents flex-wrap items-center gap-2 @max-md:col-span-3 @max-md:col-start-2 @max-md:flex">
+        {worked && <span className="pt-0.5 text-right text-sub tabular whitespace-nowrap">{worked}</span>}
         <span
           className={cx(
-            "col-start-4 flex min-w-20 items-center gap-1.5 whitespace-nowrap text-sub pt-1",
+            "col-start-4 flex min-w-20 items-center gap-1.5 whitespace-nowrap text-sub pt-0.5",
             state === "failed" && "text-danger",
             (state === "needs_user" || state === "stalled") && "text-warning",
           )}
@@ -109,7 +116,7 @@ function DelegateDetail({ entry, single = false }: { entry: WakeDelegate; single
   });
   const target = entry.target || link?.target;
   const available = useAvailableThread(target);
-  const row = "col-span-full grid min-w-0 grid-cols-subgrid items-start py-0.5 text-body";
+  const row = "col-span-full grid min-w-0 grid-cols-subgrid items-start py-0.5 text-callout";
   const asked = useApp(
     (s) =>
       entry.state === "needs_user" &&
@@ -148,7 +155,7 @@ export function WakeOutcomes({
   onToggle: () => void;
 }) {
   const stalls = notice.stalls ?? [];
-  const entries = [...notice.finished, ...notice.asking, ...stalls];
+  const entries = [...notice.asking, ...notice.finished, ...stalls];
   const loneStall = entries.length === 1 && notice.label.startsWith("Delegate stalled:");
   if (
     entries.length === 1 &&
@@ -158,7 +165,7 @@ export function WakeOutcomes({
     entries[0]?.title
   ) {
     return (
-      <div className={cx("@container w-full min-w-0 max-w-md text-fg-muted", columns)}>
+      <div className={cx(delegateGroup, "text-fg-muted", columns)}>
         <DelegateDetail entry={entries[0]} single />
       </div>
     );
@@ -211,7 +218,7 @@ export function WakeOutcomes({
   if (!entries.length || loneStall)
     return <div className="flex items-center gap-2 text-callout text-fg-muted">{summary}</div>;
   return (
-    <div className="@container w-full min-w-0 max-w-md">
+    <div className={delegateGroup}>
       <button
         type="button"
         className={cx(activityButton, "text-fg-muted hover:text-fg")}
@@ -232,7 +239,8 @@ function Details({ entries, compact }: { entries: WakeDelegate[]; compact: boole
   const primary: WakeDelegate[] = [];
   const other: WakeDelegate[] = [];
   for (const entry of entries) {
-    (compact && entry.state === "done" ? other : primary).push(entry);
+    const defer = compact || primary.length >= delegateLimit;
+    (defer && entry.state === "done" ? other : primary).push(entry);
   }
   const detail = (entry: WakeDelegate, i: number) => (
     <DelegateDetail key={`${i}-${entry.linkId}`} entry={entry} />
@@ -247,7 +255,11 @@ function Details({ entries, compact }: { entries: WakeDelegate[]; compact: boole
           aria-expanded={all}
           onClick={() => setAll(!all)}
         >
-          {all ? "Show fewer" : `${other.length} ${other.length === 1 ? "other" : "others"} finished`}
+          {all
+            ? "Show fewer"
+            : !compact
+              ? `Show ${other.length} more`
+              : `${other.length} ${other.length === 1 ? "other" : "others"} finished`}
           <RowChevron open={all} />
         </button>
       )}

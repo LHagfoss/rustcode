@@ -15,7 +15,14 @@ import { HarnessIcon } from "./HarnessIcon";
 import { ArrowUpRight, Bot, Check, Layers, PanelRight, X } from "./icons";
 import { LinkStateIcon } from "./Links";
 import { cx, Tooltip } from "./primitives";
-import { activityButton, RowChevron, RowMark, stepDetail } from "./TranscriptParts";
+import {
+  activityButton,
+  delegateGroup,
+  delegateLimit,
+  RowChevron,
+  RowMark,
+  stepDetail,
+} from "./TranscriptParts";
 
 type State = LinkState | "starting" | "started" | "unknown";
 const labels: Record<State, string> = {
@@ -94,6 +101,12 @@ function useEntries(actions: ThreadAction[]) {
 
 type Entry = ReturnType<typeof useEntries>[number];
 
+export function launchOrder(entries: Pick<Entry, "state" | "id">[]) {
+  const rank = ({ state }: Pick<Entry, "state">) =>
+    summaryOrder.indexOf(state === "cancelled" ? "interrupted" : state);
+  return new Map(entries.toSorted((a, b) => rank(a) - rank(b)).map(({ id }, i) => [id, i]));
+}
+
 function Mark({ entry }: { entry: Entry }) {
   return entry.harness ? (
     <HarnessIcon id={entry.harness} size={16} />
@@ -106,7 +119,7 @@ function Status({ state }: { state: State }) {
   return (
     <span
       className={cx(
-        "flex min-w-20 shrink-0 items-center gap-1.5 whitespace-nowrap text-caption @max-sm:col-start-1 @max-sm:row-start-2 @max-sm:ml-8",
+        "flex min-w-20 shrink-0 items-center gap-1.5 whitespace-nowrap text-sub @max-md:col-start-1 @max-md:row-start-2 @max-md:ml-8",
         state === "failed" ? "text-danger" : state === "needs_user" ? "text-warning" : "text-fg-muted",
       )}
     >
@@ -172,7 +185,7 @@ function ThreadButton({
     </>
   );
   return (
-    <div className="group/thread relative -ml-1.5 flex min-w-0 items-center gap-x-2 rounded-chip py-0.5 pl-1.5 hover:bg-fill-subtle focus-within:bg-fill-subtle @max-sm:grid @max-sm:grid-cols-[minmax(0,1fr)_auto]">
+    <div className="group/thread relative -ml-1.5 flex min-w-0 items-center gap-x-2 rounded-chip py-0.5 pl-1.5 hover:bg-fill-subtle focus-within:bg-fill-subtle @max-md:grid @max-md:grid-cols-[minmax(0,1fr)_auto]">
       <Tooltip label={tip}>
         {target || entry.check ? (
           <button
@@ -188,7 +201,7 @@ function ThreadButton({
         )}
       </Tooltip>
       {link && (
-        <div className="pointer-events-none relative flex shrink-0 items-center opacity-0 @max-sm:col-start-2 @max-sm:row-span-2 group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+        <div className="pointer-events-none relative flex shrink-0 items-center opacity-0 @max-md:col-start-2 @max-md:row-span-2 group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
           {target && (
             <Tooltip label="Show beside this thread">
               <button
@@ -240,7 +253,10 @@ export function StartedThreadsRow({
   Detail: (props: { item: ToolItem }) => ReactNode;
 }) {
   const entries = useEntries(actions);
-  const [open, setOpen] = useState(false);
+  const [order, setOrder] = useState<Map<string, number>>();
+  const open = !!order;
+  const rank = (entry: Entry) => order?.get(entry.id) ?? Infinity;
+  const ordered = order ? entries.toSorted((a, b) => rank(a) - rank(b)) : entries;
   const [all, setAll] = useState(false);
   const [inspect, setInspect] = useState<string>();
   const latest = entries.at(-1);
@@ -258,15 +274,14 @@ export function StartedThreadsRow({
     entries.some(isDelegate) && entries.every((entry) => isDelegate(entry) || !entry.target)
       ? "delegates"
       : "threads";
-  const settled =
-    (counts.has("done") || counts.size === 0) &&
-    entries.every(({ state }) => isLinkState(state) && !isActive(state));
+  const active = entries.some(({ state }) => isLinkState(state) && isActive(state));
   const started =
-    settled && entries.every((entry) => entry.link?.started || entry.outcome || entry.launch === "started");
-  const limit = 6;
+    !counts.has("started") &&
+    (counts.size !== 1 || counts.has("done") || entries.some(reported)) &&
+    entries.every((entry) => entry.link?.started || entry.outcome || entry.launch === "started");
   const child = (entry: Entry) => <ThreadButton key={entry.id} entry={entry} onInspect={setInspect} />;
   return (
-    <div className="@container w-full min-w-0 max-w-md">
+    <div className={delegateGroup}>
       {entries.length === 1 ? (
         <ThreadButton single entry={latest} onInspect={setInspect} />
       ) : (
@@ -276,7 +291,7 @@ export function StartedThreadsRow({
             className={cx(activityButton, "text-fg-muted hover:text-fg")}
             aria-expanded={open}
             onClick={() => {
-              setOpen(!open);
+              setOrder(open ? undefined : launchOrder(entries));
               setAll(false);
             }}
           >
@@ -289,7 +304,7 @@ export function StartedThreadsRow({
                 {entries.length} {noun}
               </span>
               {summaryOrder.map((state) => {
-                if (state === "done" && (started || counts.size > 2)) return null;
+                if (state === "done" && (counts.size > 2 || (started && !active))) return null;
                 const label = labels[state];
                 const count = counts.get(state);
                 const counted = count !== entries.length;
@@ -314,19 +329,19 @@ export function StartedThreadsRow({
           </button>
           {open && (
             <div className={stepDetail}>
-              {entries.slice(0, limit).map(child)}
-              {entries.length > limit && (
+              {ordered.slice(0, delegateLimit).map(child)}
+              {entries.length > delegateLimit && (
                 <button
                   type="button"
                   className={cx(activityButton, "ml-8 text-fg-muted hover:text-fg")}
                   aria-expanded={all}
                   onClick={() => setAll(!all)}
                 >
-                  {all ? "Show fewer" : `Show ${entries.length - limit} more`}
+                  {all ? "Show fewer" : `Show ${entries.length - delegateLimit} more`}
                   <RowChevron open={all} />
                 </button>
               )}
-              {all && entries.slice(limit).map(child)}
+              {all && ordered.slice(delegateLimit).map(child)}
             </div>
           )}
         </>

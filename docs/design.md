@@ -373,8 +373,9 @@ both sides. Measure the room for Thread info against the whole pane so
 activity and the composer share both edges.
 
 Short activity headers, alerts and file summaries fit their content up to
-36rem. The chevron follows the label. Agent cards share a 28rem cap so their
-status columns line up. Requests have up to 36rem for controls. A narrower
+36rem. The chevron follows the label. Agent cards share a 28rem cap.
+Delegate starts and results use up to 42rem, with the status under the
+title below 28rem. Requests have up to 36rem for controls. A narrower
 lane takes precedence. Event dividers have short rules on each side.
 Replies, code, diffs and interactive output can use the whole lane.
 
@@ -1197,8 +1198,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   with failures opens by default and keeps the failed count when collapsed.
   Groups of more than six outcomes also open for questions or stalls.
   Count all listed results, questions and stalls in the expanded heading.
-  Show exceptions first, with the reason beneath the title. In a mixed
-  group, the count of other finished delegates opens their individual rows.
+  Put requests for input first, followed by failures with a reason when
+  available, then stalled work. In a mixed group, the count of other finished
+  delegates opens their individual rows. An all-success group opens to six
+  rows with Show more for the rest.
   A message another thread sent says `From “…”` and cannot be edited here.
 - **Jump to latest.** Scrolling up pauses following the live turn. Press
   Latest to follow it again. Animate only within one screen when motion
@@ -1215,7 +1218,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Pull request notices use a check for passing checks, a merge icon for
   merges, a speech bubble for reviews or comments and a red X for failures
   or conflicts. Keep failures outside grouped updates. Restored GitHub
-  access alone says nothing about check results.
+  access alone says nothing about check results. Wrap notices with issue and
+  pull request links so every link stays visible.
 - **Tool group.** In Compact, consecutive finished calls can share a row
   such as `Read 4 files and ran 2 commands`. Its icon represents the most
   common action. Failures keep a visible count. In Detailed, individual
@@ -1230,7 +1234,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Once a matching result reports the same outcome, keep the launch as a
   quiet receipt, such as `Started 2 delegates`. A later retry or a different
   error stays visible. Open the group for up to six titles, harnesses and
-  statuses. Use Show more to see the rest or Show fewer to go back.
+  statuses. On opening, put questions and failures first. Keep that order
+  while the list is open so incoming updates leave controls in place.
+  Use Show more to see the rest or Show fewer to go back.
   Each entry can open its thread or stop running work when available. A launch
   without a target opens its details. Status checks stay under Worked.
 - **Turn fold:** a shimmering `Working…` label and elapsed time head the
@@ -1239,8 +1245,12 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   remains visible. Open the toggle to follow new calls and thoughts. Progress replies
   remain readable as text and thoughts stay separate from tool groups. Select a step to read its details directly beneath it. The list grows
   and pauses automatic scrolling while details are open. Press the header to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
-  Compact keeps the ordered step list under Working, ahead of reports and status
-  updates. A command waiting for approval stays ahead of later steps.
+  Compact keeps the ordered step list under Working. When work resumes
+  after a report, progress message or status update, the header and list
+  follow that update. Opening the live list at the end of chat keeps it
+  above the composer. If the list is open when the turn ends, Worked
+  stays open and inherits focus from the live controls. A command
+  waiting for approval stays ahead of later steps.
   A steer stays between the steps it separates and keeps the same turn and elapsed time. The launch opens the thread,
   shows its current status and offers Stop for active delegates. A delegate's
   completion notice stays where it arrived. A standalone thread has no such

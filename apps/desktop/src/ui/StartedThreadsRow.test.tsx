@@ -6,7 +6,7 @@ import { useApp } from "../state/store";
 import { emptyThread, type ToolItem } from "../state/thread";
 import { type ThreadAction, threadActions } from "../state/transcriptDelegates";
 import { DelegatePreview, DelegateTree } from "./DelegateTree";
-import { StartedThreadsRow } from "./StartedThreadsRow";
+import { launchOrder, StartedThreadsRow } from "./StartedThreadsRow";
 import type { Row } from "./Transcript";
 import { insertThreadStatus } from "./transcriptRequests";
 
@@ -343,4 +343,20 @@ test("a matching result quiets its launch until a newer failure or retry", () =>
   expect(label({ settledAt: 5 })).toContain("1 failed");
   expect(label({ error: "Disk full" })).toContain("1 failed");
   expect(label({ state: "working", resumedAt: 5 })).toContain("1 working");
+});
+
+test("opening launches brings late questions and failures into the first six in a stable order", () => {
+  const states = ["done", "done", "done", "done", "done", "done", "failed", "needs_user", "working"] as const;
+  const entries = states.map((state, index) => ({ id: String(index), state }));
+  const order = launchOrder(entries);
+  expect([...order.keys()]).toEqual(["7", "6", "8", "0", "1", "2", "3", "4", "5"]);
+  expect(entries[0]?.id).toBe("0");
+});
+
+test("a partially reported launch labels the total separately from remaining work", () => {
+  const row = render([
+    { id: "done", link: { ...link, state: "done" }, outcome: "done" },
+    { id: "active", link: { ...link, id: "parent/2", target: "second", state: "working" } },
+  ]);
+  expect(row.replace(/<[^>]+>/g, "")).toBe("Started 2 delegates · 1 working");
 });

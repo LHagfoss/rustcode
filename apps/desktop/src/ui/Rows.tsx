@@ -1095,14 +1095,21 @@ export function NoticeRow({
     const summary = summarizeNotice(item.text);
     const defaultKind = /^(?:Pull request|PR)\s+#\d+/i.test(item.text) ? "pull" : "issue";
     const segments = splitGitHubRefs(summary, defaultKind);
-    const size = compact ? 12 : 16;
+    const size = compact ? 14 : 16;
     const icon = item.progress ? <Spinner size={size} /> : <NoticeIcon event={resolvedEvent} size={size} />;
     const content = (
       <>
         <Tooltip label={item.text}>
-          <span className={cx("flex min-w-0 max-w-[48ch] items-center", compact ? "gap-1.5" : "gap-2")}>
+          <span className={cx("flex min-w-0 items-center", compact ? "gap-1.5" : "gap-2")}>
             {compact ? icon : <RowMark>{icon}</RowMark>}
-            <span className="min-w-0 truncate">
+            <span
+              className={cx(
+                "min-w-0",
+                compact || segments.some((seg) => seg.kind !== "text")
+                  ? "[overflow-wrap:anywhere]"
+                  : "truncate",
+              )}
+            >
               {segments.map((seg, i) =>
                 seg.kind === "text" ? (
                   <Fragment key={i}>{seg.text}</Fragment>

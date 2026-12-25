@@ -341,15 +341,15 @@ function TranscriptInner({
     () => transcriptBaseModel(thread.items),
     [thread.items],
   );
-  const settlingId = useTurnSettle(thread.id, running, latestEndId);
 
   // Finished turns fold into one summary row each (state/fold.ts); find opens them all so it can reach every step.
   const [open, setOpen] = useState<ReadonlySet<string>>(() => openFolds.get(thread.id) ?? NO_FOLDS);
   const toggleFold = useCallback(
-    (key: string) =>
+    (key: string, previous?: string) =>
       setOpen((prev) => {
         const next = new Set(prev);
-        if (!next.delete(key)) next.add(key);
+        if (previous) next.delete(previous);
+        if (previous || !next.delete(key)) next.add(key);
         openFolds.set(thread.id, next);
         return next;
       }),
@@ -364,6 +364,23 @@ function TranscriptInner({
   );
   const searching = !!find?.query;
   const detail = useApp((s) => s.activityDetail);
+  // The rows the last render drew: an unchanged row keeps its object, so its memoised component
+  // skips a streamed chunk (state/fold.ts keepUnchangedRows).
+  const drawnRows = useRef<Row[]>([]);
+  const activityFocus = useRef(false);
+  const liveKey = useRef<string | undefined>(undefined);
+  const settlingId = useTurnSettle(thread.id, running, latestEndId, (id) => {
+    const key = turnFoldKey(id);
+    const step = liveKey.current;
+    if (!step || detail !== "compact" || searching) return false;
+    const index = drawnRows.current.findLastIndex((row) => row.fold?.key === key && row.fold.steps);
+    if (index < 0) return false;
+    const expanded = open.has(step);
+    if (expanded) toggleFold(key, step);
+    if (!activityFocus.current || !active) return expanded;
+    scrollRef.current?.querySelector<HTMLButtonElement>(`[data-index="${index}"] button`)?.focus();
+    return true;
+  });
   const shown = useMemo(
     () => (searching ? ALL_OPEN : detail === "detailed" ? turnsOpenByDefault(open) : open),
     [searching, detail, open],
@@ -399,9 +416,6 @@ function TranscriptInner({
       ),
     [visible, links, thread.id, running],
   );
-  // The rows the last render drew: an unchanged row keeps its object, so its memoised component
-  // skips a streamed chunk (state/fold.ts keepUnchangedRows).
-  const drawnRows = useRef<Row[]>([]);
   const recapOpen = useApp((s) => !peek && s.chatRecaps && !!s.recaps[thread.id]);
   const rows = useMemo<Row[]>(() => {
     const baseGrouped = cachedFoldedRows<Row>(
@@ -474,8 +488,9 @@ function TranscriptInner({
       const stepKey = `activity-${out[at - 1]?.key ?? thread.turn?.startedAt}`;
       const compact = running && !searching && detail === "compact";
       const expanded = compact ? shown.has(stepKey) : !shown.has(stepKey);
-      const header = compact ? at : liveHeaderIndex(out, running ? liveActivityStart(out, at) : at);
-      const { count, failed } = compact ? compactTurn(out, at, expanded) : { count: 0, failed: 0 };
+      const { count, failed, header } = compact
+        ? compactTurn(out, at, expanded)
+        : { count: 0, failed: 0, header: liveHeaderIndex(out, running ? liveActivityStart(out, at) : at) };
       const steps = running && !searching && detail === "hidden" ? compactLiveSteps(out, header) : [];
       if (expanded && steps.length) out.splice(header, 0, { key: "live-steps", activity: steps });
       out.splice(header, 0, {
@@ -528,6 +543,9 @@ function TranscriptInner({
     shown,
     recapOpen,
   ]);
+  useLayoutEffect(() => {
+    liveKey.current = running ? rows.findLast((row) => row.working)?.working?.stepKey : undefined;
+  }, [running, rows]);
   // Footers of folded turns: their time is in the summary row, not repeated. The turn that just
   // finished still counts as folded while its live header holds the place of that summary row.
   const foldedEnds = useMemo(() => {
@@ -1143,7 +1161,11 @@ function TranscriptInner({
           scrollPaddingBottom: bottomInset + 32,
           scrollPaddingTop: topInset,
         }}
+        onBlur={() => {
+          activityFocus.current = false;
+        }}
         onFocus={(e) => {
+          activityFocus.current = !!e.target.closest("[data-live-activity]");
           focusInset.current = bottomInset;
           revealKeyboardFocus(e.currentTarget);
         }}
@@ -1152,7 +1174,7 @@ function TranscriptInner({
         onClickCapture={(event) => {
           if (event.target instanceof Element && event.target.closest('button[aria-expanded="false"]')) {
             if (event.detail === 0) focusInset.current = null;
-            pinned.current = false;
+            if (!event.target.closest("[data-live-activity]")) pinned.current = false;
           }
         }}
         onPointerDown={cancelJump}
@@ -1185,7 +1207,8 @@ function TranscriptInner({
                 if (item?.kind === "turnEnd" && footerless.has(item.id)) return null;
                 const inFold = !!row.inFold;
                 const nested = row.inFold?.startsWith("tools-");
-                const lastInFold = inFold && rows[v.index + 1]?.inFold !== row.inFold;
+                const nextFold = rows[v.index + 1]?.inFold;
+                const rail = "pointer-events-none absolute top-0 w-px bg-border";
                 return (
                   <div
                     key={v.key}
@@ -1194,6 +1217,7 @@ function TranscriptInner({
                     className={hidden ? "w-full invisible" : "w-full"}
                   >
                     <div
+                      data-live-activity={row.working || row.activity ? "" : undefined}
                       data-rc-row={row.key === sentRow?.key ? row.key : undefined}
                       className={cx(
                         "mx-auto w-full max-w-[var(--rc-chat-content-max-width)]",
@@ -1208,11 +1232,13 @@ function TranscriptInner({
                       {inFold && (
                         <span
                           aria-hidden
-                          className={cx(
-                            "pointer-events-none absolute top-0 w-px bg-border",
-                            nested ? "left-11" : "left-3",
-                            lastInFold ? "bottom-2" : "bottom-0",
-                          )}
+                          className={cx(rail, "left-3", nextFold ? "bottom-0" : "bottom-2")}
+                        />
+                      )}
+                      {nested && (
+                        <span
+                          aria-hidden
+                          className={cx(rail, "left-11", nextFold === row.inFold ? "bottom-0" : "bottom-2")}
                         />
                       )}
                       {row.fold ? (

@@ -10,6 +10,8 @@ export const compactRow = "w-fit max-w-[min(100%,36rem)]";
 export const activityButton =
   "group -mx-1.5 flex min-h-6 w-fit min-w-0 max-w-[min(calc(100%+0.75rem),36rem)] items-center gap-2 rounded-chip px-1.5 text-left text-callout leading-chat-sub hover:bg-fill-subtle focus-visible:bg-fill-subtle";
 
+export const delegateGroup = "@container w-full min-w-0 max-w-2xl";
+export const delegateLimit = 6;
 export const stepDetail = "mt-0.5 mb-1 ml-3 border-border border-l pl-5";
 
 const markTone = {

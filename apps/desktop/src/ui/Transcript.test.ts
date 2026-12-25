@@ -211,22 +211,22 @@ test("one compact turn keeps the conversation and the latest progress in place",
     tool("next"),
   ];
   const expanded = [...rows];
-  expect(compactTurn(rows, 2, false)).toEqual({ count: 5, failed: 1 });
+  expect(compactTurn(rows, 2, false)).toEqual({ count: 5, failed: 1, header: 2 });
   expect(rows.map((row) => row.key)).toEqual(["previous", "start", "question", "latest"]);
-  expect(compactTurn(expanded, 2, true)).toEqual({ count: 5, failed: 1 });
+  expect(compactTurn(expanded, 2, true)).toEqual({ count: 5, failed: 1, header: 2 });
   expect(expanded.map((row) => row.key)).toEqual([
     "previous",
     "start",
     "live-steps",
     "commands",
-    "live-steps-check",
     "question",
+    "live-steps-check",
     "latest",
   ]);
   expect(expanded[2]?.activity?.map((item) => item.id)).toEqual(["early"]);
-  expect(expanded[4]?.activity?.map((item) => item.id)).toEqual(["check", "next"]);
+  expect(expanded[5]?.activity?.map((item) => item.id)).toEqual(["check", "next"]);
   const uninterrupted = [user("u"), tool("first"), update("progress"), tool("second")];
-  compactTurn(uninterrupted, 1, false);
+  expect(compactTurn(uninterrupted, 1, false).header).toBe(2);
   expect(uninterrupted.map((row) => row.key)).toEqual(["u", "progress"]);
 });
 
@@ -236,11 +236,11 @@ test("a steer stays between the live steps before and after the change of direct
     item: { kind: "user", id: "steer", text: "Change scope", steered: true },
   };
   const rows = [user("start"), tool("one"), steer, tool("two")];
-  expect(compactTurn(rows, 1, true)).toEqual({ count: 2, failed: 0 });
+  expect(compactTurn(rows, 1, true)).toEqual({ count: 2, failed: 0, header: 1 });
   expect(rows.map((row) => row.key)).toEqual(["start", "live-steps", "steer", "live-steps-two"]);
 });
 
-test("compact activity opens at the header before intervening statuses, prose and Smart UI", () => {
+test("compact activity follows a progress report when work resumes after it", () => {
   const rows: Row[] = [
     user("start"),
     tool("first"),
@@ -259,9 +259,12 @@ test("compact activity opens at the header before intervening statuses, prose an
     },
     tool("next"),
   ];
-  expect(compactTurn(rows, 1, true)).toEqual({ count: 2, failed: 0 });
-  expect(rows.map((row) => row.key)).toEqual(["start", "live-steps", "statuses", "progress", "report"]);
-  expect(rows[1]?.activity?.map((item) => item.id)).toEqual(["first", "next"]);
+  const closed = [...rows];
+  expect(compactTurn(closed, 1, false).header).toBe(4);
+  expect(closed.map((row) => row.key)).toEqual(["start", "statuses", "progress", "report"]);
+  expect(compactTurn(rows, 1, true)).toEqual({ count: 2, failed: 0, header: 4 });
+  expect(rows.map((row) => row.key)).toEqual(["start", "statuses", "progress", "report", "live-steps"]);
+  expect(rows[4]?.activity?.map((item) => item.id)).toEqual(["first", "next"]);
 });
 
 const thought = (id: string, text: string, done: boolean): Row => ({
@@ -311,6 +314,7 @@ describe("the air above a transcript row", () => {
     expect(rowGap([reply, end, wake], 2)).toBe(4);
     const fold = { key: "f", fold: { key: "f" } } as Row;
     expect(rowGap([fold, tool("c1")], 1)).toBe(4);
+    expect(rowGap([{ key: "w", working: {} } as Row, { key: "steps", activity: [] }], 1)).toBe(4);
     expect(rowGap([fold, reply], 1)).toBe(8);
     const steered: Row = { key: "s", item: { kind: "user", id: "s", text: "pivot", steered: true } };
     expect(rowGap([fold, steered], 1)).toBe(16);

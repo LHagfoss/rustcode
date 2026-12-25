@@ -15,17 +15,22 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
   let count = 0;
   let failed = 0;
   let write = start;
+  let leading = 0;
+  let anchored = false;
   const conversation: Row[] = [];
   let steps: LiveActivity[] | undefined;
   for (let i = start; i < rows.length; i++) {
     const row = rows[i]!;
     const item = row.item;
-    if (row.approval || item?.kind === "user") {
+    if (row.approval || item?.kind === "user" || item?.kind === "question") {
+      anchored = true;
+      leading = 0;
       steps = undefined;
       for (const before of conversation) rows[write++] = before;
       conversation.length = 0;
       rows[write++] = row;
     } else if (row.group || row.inFold) {
+      if (!anchored) leading = conversation.length;
       if (row.group) {
         count += row.group.count;
         failed += row.group.failed;
@@ -33,6 +38,7 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
       steps = undefined;
       if (expanded) rows[write++] = row;
     } else if (item && isActivity(item, i !== latest, false)) {
+      if (!anchored) leading = conversation.length;
       count++;
       if (item.kind === "tool" && item.status === "failed") failed++;
       if (!expanded) continue;
@@ -46,7 +52,13 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
       conversation.push(row);
     }
   }
-  for (const row of conversation) rows[write++] = row;
+  const header = start + leading;
+  if (leading) {
+    rows.copyWithin(header, start, write);
+    write += leading;
+    for (let i = 0; i < leading; i++) rows[start + i] = conversation[i]!;
+  }
+  for (let i = leading; i < conversation.length; i++) rows[write++] = conversation[i]!;
   rows.length = write;
-  return { count, failed };
+  return { count, failed, header };
 }

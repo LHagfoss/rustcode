@@ -43,7 +43,7 @@ export function StatusGroupRow({
       {group.open && (
         <div className={cx(stepDetail, "flex min-w-0 flex-col gap-1")}>
           {group.items.map((item) => (
-            <div key={item.id} className="flex min-w-0 items-center gap-2 py-1 text-caption text-fg-muted">
+            <div key={item.id} className="flex min-w-0 items-center gap-2 py-1 text-callout text-fg-muted">
               <StatusGroupItem item={item} cwd={cwd} compact />
             </div>
           ))}

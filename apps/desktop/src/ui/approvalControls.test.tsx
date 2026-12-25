@@ -216,7 +216,7 @@ describe("pending decisions and chat history", () => {
     for (const expanded of [true, false]) {
       const rows = [command, next];
       prepareRequestHistory(rows, { permissions: [install] });
-      expect(compactTurn(rows, 0, expanded)).toEqual({ count: 1, failed: 0 });
+      expect(compactTurn(rows, 0, expanded)).toEqual({ count: 1, failed: 0, header: 0 });
       expect(rows[0]?.key).toBe("command");
       expect(rows.some((r) => r.key.startsWith("request-"))).toBe(false);
       expect(rows[1]?.activity?.map((item) => item.id)).toEqual(expanded ? ["next"] : undefined);
