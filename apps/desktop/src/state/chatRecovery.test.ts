@@ -2,10 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import type { JsonObject } from "../acp/jsonrpc";
 import { MockTransport } from "../acp/mock";
 import { Method, parseSessionUpdate } from "../acp/types";
+import { commandSubmission } from "./compose";
 import { composerText, setComposerText } from "./composerInsert";
 import {
   answerPermission,
   cancelEdit,
+  commandsFor,
   connect,
   editMessage,
   resetForTests,
@@ -71,6 +73,41 @@ test("a rejected rewind keeps the edit and its attachments", async () => {
   expect(transport.prompts).toHaveLength(1);
   expect(useApp.getState().editing[id]).toBe(edit);
 });
+
+for (const mode of ["typed", "picker", "token", "busy"]) {
+  test(`a ${mode} report leaves the sent edit and private extras intact`, async () => {
+    const transport = await start(true);
+    await submit("fail this turn");
+    await until(() => !!selected()?.error);
+    const { id, items } = selected()!;
+    const name = mode === "typed" ? "/status" : "/context";
+    const command = commandsFor(useApp.getState(), id).find((c) => c.name === name && c.report)!;
+    editMessage(id, items.find((item) => item.kind === "user")!.id);
+    const extras = {
+      links: ["https://private.example"],
+      attachments: [{ kind: "file" as const, id: "f", name: "private.txt", text: "secret" }],
+    };
+    const message =
+      mode === "picker"
+        ? commandSubmission(command, extras)
+        : mode === "token"
+          ? { text: "private", extras: { ...extras, command } }
+          : { text: name, extras };
+    const edit = { ...useApp.getState().editing[id]!, ...message };
+    useApp.setState({ editing: { [id]: edit }, drafts: { [id]: "draft" } });
+    if (mode === "busy") updateThread(id, (t) => beginTurn(t, "scheduled"));
+    expect(await submitEdit(id)).toBe(mode !== "busy");
+    if (mode !== "busy") {
+      await until(() => !!useApp.getState().report);
+      expect(transport.prompts[1]).toEqual([{ type: "text", text: name }]);
+    }
+    expect(transport.prompts).toHaveLength(mode === "busy" ? 1 : 2);
+    expect(transport.rewinds).toBe(0);
+    expect(selected()!.queue).toHaveLength(0);
+    expect(useApp.getState().editing[id]).toBe(edit);
+    expect(useApp.getState().drafts[id]).toBe("draft");
+  });
+}
 
 test("local actions keep attached edits out of rewind and submission", async () => {
   const transport = await start(true);

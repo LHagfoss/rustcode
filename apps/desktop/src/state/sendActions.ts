@@ -163,6 +163,15 @@ export async function submitEdit(id: string, confirmed = false) {
   if (!edit || get().selectedId !== id || sendingEdits.has(id)) return false;
   const { command, attachments, links } = edit.extras;
   const action = command?.name ?? edit.text.trim();
+  if (action.startsWith("/") && isReportCommand(id, action, emptyExtras)) {
+    const thread = get().threads[id];
+    if (!thread) return false;
+    if (isRunning(thread)) {
+      toast("Wait for the turn to finish before opening a report.");
+      return false;
+    }
+    return submit(action.split(/\s/)[0]!);
+  }
   if ((attachments.length || links.length) && action.startsWith("/") && runCommandAction(action, id)) {
     const editing = get().editing;
     const kept = command ? { extras: { ...edit.extras, command: undefined } } : { text: "" };
