@@ -1,3 +1,5 @@
+import { motionAllowed } from "./sendFlight";
+
 export const REPORT_EXPAND = "rustcode:report-expand";
 
 const NEAR = 48;
@@ -13,7 +15,11 @@ export type ScrollPlace = { top: number; end: number };
 export function followsEnd(following: boolean, last: ScrollPlace, now: ScrollPlace): boolean {
   if (Math.abs(now.top - now.end) < NEAR) return true;
   const movedByLayout = now.top === last.top || (now.end < last.end && now.top < last.top);
-  return following && movedByLayout;
+  return following && (movedByLayout || (now.top > last.top && now.top <= now.end));
+}
+
+export function smoothLatest(distance: number, viewport: number): boolean {
+  return Math.abs(distance) <= viewport && motionAllowed();
 }
 
 export function hasNewTurn(previous: readonly { id: string }[], current: readonly { id: string }[]): boolean {

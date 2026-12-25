@@ -20,7 +20,7 @@ import {
 } from "react";
 import { modelName, type PermissionRequest } from "../acp/types";
 import { type Checkpoint, checkpointsByTurn } from "../acp/v2";
-import { followsEnd, hasNewTurn, REPORT_EXPAND, type ScrollPlace } from "../lib/followEnd";
+import { followsEnd, hasNewTurn, REPORT_EXPAND, type ScrollPlace, smoothLatest } from "../lib/followEnd";
 import { observeSize } from "../lib/resize";
 import { flyInFromComposer, takesFlight } from "../lib/sendFlight";
 import { hasTimeline } from "../lib/trace";
@@ -731,13 +731,27 @@ function TranscriptInner({
     lastPlace.current = { top: attemptCount ? el.scrollTop : end, end };
   }, [attemptCount, threadEnd]);
 
+  const followLatest = useCallback(
+    (animate = false) => {
+      pinned.current = true;
+      setShowLatest(false);
+      const el = scrollRef.current;
+      if (animate && el && smoothLatest(threadEnd(el) - el.scrollTop, el.clientHeight)) {
+        el.scrollTo({ top: threadEnd(el), behavior: "smooth" });
+        return;
+      }
+      virtualizer.scrollToIndex(Math.max(0, rows.length - 1), { align: "end" });
+      requestAnimationFrame(() => {
+        if (pinned.current) toBottom();
+      });
+    },
+    [rows.length, setShowLatest, threadEnd, toBottom, virtualizer],
+  );
+
   // Opening a thread starts at its end.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the thread changes
   useLayoutEffect(() => {
-    pinned.current = true;
-    setShowLatest(false);
-    virtualizer.scrollToIndex(Math.max(0, rows.length - 1), { align: "end" });
-    requestAnimationFrame(toBottom);
+    followLatest();
   }, [thread.id]);
 
   const itemsWhileHidden = useRef<readonly TranscriptItem[] | null>(null);
@@ -827,11 +841,8 @@ function TranscriptInner({
     const before = sentTurns.current;
     sentTurns.current = { thread: thread.id, turns };
     if (before.thread !== thread.id || !hasNewTurn(before.turns, turns)) return;
-    pinned.current = true;
-    setShowLatest(false);
-    virtualizer.scrollToIndex(Math.max(0, rows.length - 1), { align: "end" });
-    requestAnimationFrame(toBottom);
-  }, [turns, thread.id, rows.length, toBottom, virtualizer, setShowLatest]);
+    followLatest();
+  }, [turns, thread.id, followLatest]);
   const [readTurn, setReadTurn] = useSettledState(0);
   const [lastOnScreen, setLastOnScreen] = useSettledState(0);
   // How a turn was answered, read when the minimap asks: the rail does not redraw as a reply streams.
@@ -1367,12 +1378,7 @@ function TranscriptInner({
       />
       <button
         type="button"
-        onClick={() => {
-          pinned.current = true;
-          setShowLatest(false);
-          const el = scrollRef.current;
-          el?.scrollTo({ top: threadEnd(el), behavior: "smooth" });
-        }}
+        onClick={() => followLatest(true)}
         aria-hidden={!showLatest}
         tabIndex={showLatest ? 0 : -1}
         className={cx(

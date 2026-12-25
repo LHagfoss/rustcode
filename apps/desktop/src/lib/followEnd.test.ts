@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { followsEnd, hasNewTurn } from "./followEnd";
+import { followsEnd, hasNewTurn, smoothLatest } from "./followEnd";
 
 describe("following the end of the transcript", () => {
   test("opening or closing earlier updates does not count as a new message", () => {
@@ -16,6 +16,17 @@ describe("following the end of the transcript", () => {
       ),
     ).toBe(false);
     expect(hasNewTurn(open, [{ id: "u" }, { id: "v" }])).toBe(false);
+  });
+
+  test("Latest skips smooth scrolling across unmeasured screens", () => {
+    expect(smoothLatest(12000, 720)).toBe(false);
+    expect(smoothLatest(365, 720)).toBe(true);
+  });
+
+  test("Latest stays pinned on the way down until the reader scrolls back", () => {
+    const moving = { top: 500, end: 12500 };
+    expect(followsEnd(true, { top: 0, end: 12000 }, moving)).toBe(true);
+    expect(followsEnd(true, moving, { top: 400, end: 12500 })).toBe(false);
   });
 
   test("content that shrinks while it is measured again keeps the follow", () => {
