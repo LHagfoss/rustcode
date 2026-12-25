@@ -55,6 +55,14 @@ test("the live timer rounds elapsed time like the thread total", () => {
   expect(header).toContain("6m 15s");
 });
 
+test("the disclosure announces only the phase and retains elapsed time and counts", () => {
+  const header = renderToStaticMarkup(
+    createElement(WorkingRow, { awaitingApproval: true, steps: 19, failed: 1, now: 0, elapsedMs: 8580000 }),
+  );
+  expect(header).toContain('aria-live="polite">Waiting for approval</span>');
+  expect(header).toMatch(/<button.*2h 23m.*19 steps.*1 failed.*<\/button>/);
+});
+
 test("a stopped turn shows its duration once even when the footer has changes", () => {
   const fold = {
     key: "fold-e",
@@ -80,6 +88,7 @@ test("a stopped turn shows its duration once even when the footer has changes", 
   );
   expect(header).toMatch(/stopped/i);
   expect(header).toContain("Edited 1 file");
+  expect(header).toContain("1 step");
   expect(footer).toContain("Changes");
   expect(footer).not.toContain("Copy reply");
   expect(footer).not.toMatch(/stopped/i);

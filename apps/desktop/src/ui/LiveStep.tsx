@@ -274,42 +274,46 @@ export function WorkingRow({
       <RowMark tone={done ? "neutral" : awaitingApproval || awaitingAnswer ? "warning" : "accent"}>
         <Icon size={16} className={failedTurn ? "text-danger" : undefined} />
       </RowMark>
-      <span
-        ref={labelRef}
-        role={done ? undefined : "status"}
-        className={cx("truncate", (stopped || failedTurn) && "shrink-0")}
-      >
-        {done ? (
-          stopped ? (
-            "Stopped by you"
-          ) : failedTurn ? (
-            "Failed"
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+        <span ref={labelRef} aria-live={done ? undefined : "polite"}>
+          {done ? (
+            stopped ? (
+              "Stopped by you"
+            ) : failedTurn ? (
+              "Failed"
+            ) : (
+              "Worked"
+            )
+          ) : awaitingAnswer ? (
+            "Waiting for you"
+          ) : awaitingApproval ? (
+            "Waiting for approval"
           ) : (
-            "Worked"
-          )
-        ) : awaitingAnswer ? (
-          "Waiting for you"
-        ) : awaitingApproval ? (
-          "Waiting for approval"
-        ) : (
-          <span className="rc-shimmer">Working…</span>
+            <span className="rc-shimmer">Working…</span>
+          )}
+        </span>
+        <span className="flex flex-wrap items-center gap-x-2 text-sub font-normal tabular">
+          {time && done && <span className="sr-only">{stopped || failedTurn ? " after " : " for "}</span>}
+          {time && <span className="text-fg-faint">{time}</span>}
+          {!!steps && (
+            <span className={done ? "sr-only" : undefined}>
+              {time && "· "}
+              {steps} {steps === 1 ? "step" : "steps"}
+            </span>
+          )}
+          {!!failed && <span className="text-danger">{failed} failed</span>}
+        </span>
+        {(summary || timestamp) && (
+          <span className="flex min-w-0 items-center gap-2 font-normal">
+            {summary && <span className="truncate">{summary}</span>}
+            {timestamp && <span className="shrink-0 text-sub tabular">· {timestamp}</span>}
+          </span>
         )}
       </span>
-      {time && done && <span className="sr-only">{stopped || failedTurn ? " after " : " for "}</span>}
-      {time && <span className="shrink-0 font-normal text-fg-faint text-sub tabular">{time}</span>}
-      {!!steps && !done && (
-        <span className="shrink-0 text-sub font-normal tabular">
-          {time && "· "}
-          {steps} {steps === 1 ? "step" : "steps"}
-        </span>
-      )}
-      {!!failed && <span className="shrink-0 text-sub font-normal text-danger">{failed} failed</span>}
-      {summary && <span className="min-w-0 truncate text-callout font-normal">{summary}</span>}
-      {timestamp && <span className="shrink-0 text-sub font-normal tabular">· {timestamp}</span>}
       {!!steps && <RowChevron end open={!!expanded} />}
     </>
   );
-  const style = "h-7 font-medium text-fg-muted";
+  const style = "min-h-7 font-medium text-fg-muted";
   return steps ? (
     <button
       ref={rowRef as React.RefObject<HTMLButtonElement | null>}
