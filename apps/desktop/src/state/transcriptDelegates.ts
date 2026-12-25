@@ -3,6 +3,18 @@ import type { ToolItem, TranscriptItem } from "./thread";
 import { failureReason, linkIdOf, orchestrationTool, sessionIdOf } from "./toolNames";
 import { recordedWake } from "./wakeNotice";
 
+function argsOf({ input }: ToolItem) {
+  return input && typeof input === "object" && !Array.isArray(input) ? input : {};
+}
+
+function messageTarget(item: ToolItem) {
+  const input = argsOf(item);
+  return (
+    sessionIdOf(item.output) ??
+    [input.thread_id, input.session_id].find((v): v is string => typeof v === "string")
+  );
+}
+
 /**
  * The thread each `start_session` call started, by call id. A call that has not
  * answered yet is matched by the prompt it asked for: the link exists before
@@ -29,19 +41,32 @@ export function startedLinks(items: readonly TranscriptItem[], links: readonly L
     out.set(item.id, link);
     claimed.add(link);
   }
-  for (const item of starts) {
+  const pending = starts.filter(
+    (item) =>
+      (item.status === "pending" || item.status === "in_progress") &&
+      !sessionIdOf(item.output) &&
+      !linkIdOf(item.output),
+  );
+  for (const item of pending) {
+    const { prompt, harness } = argsOf(item);
+    if (!prompt) continue;
+    const candidates = links.filter(
+      (l) =>
+        l.started &&
+        !l.fanOut &&
+        l.message === prompt &&
+        (!harness || !l.harness || l.harness === harness) &&
+        !claimed.has(l),
+    );
     if (
-      out.has(item.id) ||
-      (item.status !== "pending" && item.status !== "in_progress") ||
-      sessionIdOf(item.output) ||
-      linkIdOf(item.output)
+      candidates.length > 1 &&
+      (harness ||
+        candidates.some((l) => l.harness) ||
+        pending.filter((call) => !out.has(call.id) && argsOf(call).prompt === prompt).length !==
+          candidates.length)
     )
       continue;
-    const input =
-      item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input : {};
-    const prompt = typeof input.prompt === "string" ? input.prompt : "";
-    if (!prompt) continue;
-    const link = [...links].reverse().find((l) => l.started && l.message === prompt && !claimed.has(l));
+    const link = candidates.pop();
     if (!link) continue;
     out.set(item.id, link);
     claimed.add(link);
@@ -54,17 +79,12 @@ export function startedLinks(items: readonly TranscriptItem[], links: readonly L
     )
       continue;
     const id = linkIdOf(item.output);
-    const input =
-      item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input : {};
-    const target =
-      sessionIdOf(item.output) ??
-      [input.session_id, input.thread_id].find((v): v is string => typeof v === "string");
-    const message = typeof input.message === "string" ? input.message : "";
+    if (!id && item.status === "completed") continue;
+    const { message } = argsOf(item);
+    const target = messageTarget(item);
     const link = id
       ? links.find((l) => matchesLink(l, id, target) && !claimed.has(l))
-      : [...links]
-          .reverse()
-          .find((l) => !l.started && l.target === target && l.message === message && !claimed.has(l));
+      : links.findLast((l) => !l.started && l.target === target && l.message === message && !claimed.has(l));
     if (!link) continue;
     out.set(item.id, link);
     claimed.add(link);
@@ -158,11 +178,11 @@ export function threadActions(items: readonly TranscriptItem[], links: readonly 
     const link = linked.get(item.id);
     const tool = orchestrationTool(item.title);
     if (!link && tool !== "start_session" && tool !== "message_session") continue;
-    const args = item.input && typeof item.input === "object" && !Array.isArray(item.input) ? item.input : {};
+    const args = argsOf(item);
     const field = (key: string) => (typeof args[key] === "string" ? args[key].trim() : undefined);
     const machine = field("machine");
-    if (tool === "start_session" && item.status === "completed" && completed.size) {
-      const target = sessionIdOf(item.output);
+    const target = tool === "message_session" ? messageTarget(item) : sessionIdOf(item.output);
+    if (item.status === "completed" && completed.size) {
       const id = linkIdOf(item.output);
       const wake =
         target && id && (link ? deliveredDone(link, items) : completed.get(JSON.stringify([id, target])));
@@ -195,9 +215,7 @@ export function threadActions(items: readonly TranscriptItem[], links: readonly 
       });
       continue;
     }
-    if (item.status !== "completed") continue;
-    const target = field("thread_id") || field("session_id");
-    if (!target) continue;
+    if (item.status !== "completed" || !target) continue;
     const detail = field("message")?.split("\n")[0];
     actions.set(item.id, {
       id: item.id,

@@ -169,3 +169,48 @@ test("a failed start without a child supplies the inline launch reason", () => {
     check: failed,
   });
 });
+
+test("a pending launch cannot control a fan-out, another harness or an ambiguous child", () => {
+  const pending = {
+    ...start("call"),
+    status: "in_progress" as const,
+    output: undefined,
+    input: { prompt: "Review", harness: "gemini" },
+  };
+  const child = { ...link("a"), harness: "gemini" };
+  const legacy = { ...pending, input: { prompt: "Review" } };
+  expect(startedLinks([legacy], [link("a"), link("b")]).size).toBe(0);
+  const fan = { ...child, fanOut: "group" };
+  const other = { ...child, harness: "codex" };
+  for (const links of [[fan], [other], [child, { ...child, target: "b" }]]) {
+    expect(threadActions([pending], links, true).get("call")?.launch).toBe("starting");
+  }
+  expect(startedLinks([pending], [child, fan, other]).get("call")).toBe(child);
+  expect(startedLinks([pending], [link("legacy")]).get("call")?.target).toBe("legacy");
+});
+
+test("removed follow-ups recover only their own later result from receipt and target", () => {
+  const message = {
+    ...start("a"),
+    title: "message_thread",
+    input: { thread_id: "a", message: "Review" },
+    output: '{"link_id":"p/1"}',
+  };
+  const failed = wake("- link_id p/1 · failed · “A” · session a\n  answer: Offline");
+  const live = { ...link("a"), started: false, state: "working" as const };
+  for (const call of [message, { ...message, input: {}, output: start("a").output }]) {
+    expect(threadActions([call, failed], []).get("a")).toMatchObject({
+      target: "a",
+      outcome: "failed",
+      detail: "Offline",
+    });
+    expect(threadActions([call, failed], [live]).get("a")?.link).toBe(live);
+  }
+  expect(threadActions([failed, message], []).get("a")?.outcome).toBeUndefined();
+  for (const output of ['{"link_id":"p/2"}', start("b").output, "ok"]) {
+    const other = { ...message, id: "other", output };
+    expect(threadActions([other, message, failed], []).get("other")?.outcome).toBeUndefined();
+  }
+  const earlier = { ...message, id: "earlier", output: "ok" };
+  expect(startedLinks([earlier, message], [live]).get("a")).toBe(live);
+});
