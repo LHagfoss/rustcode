@@ -1,7 +1,20 @@
 import { composerField } from "../lib/composerField";
 import { appendToDraft } from "../lib/reviewFeedback";
 import { composerKey } from "./setupDrafts";
-import { setDraft, useApp } from "./store";
+import { type AppState, setDraft, setQueuedEditText, useApp } from "./store";
+
+export function composerText(s: AppState, key = composerKey(s.selectedId ?? undefined, s.pendingSetup)) {
+  return s.queuedEdits[key]?.text ?? s.editing[key]?.text ?? s.drafts[key] ?? "";
+}
+
+export function setComposerText(key: string, text: string) {
+  const { queuedEdits, editing } = useApp.getState();
+  const queued = queuedEdits[key];
+  const edit = editing[key];
+  if (queued) setQueuedEditText(key, queued.queuedId, text);
+  else if (edit) useApp.setState({ editing: { ...editing, [key]: { ...edit, text } } });
+  else setDraft(key, text);
+}
 
 /**
  * Puts `addition` into the open thread's composer, after what it already holds, and puts the
@@ -9,9 +22,9 @@ import { setDraft, useApp } from "./store";
  */
 export function appendToComposer(addition: string): void {
   if (!addition) return;
-  const { selectedId, pendingSetup } = useApp.getState();
-  const key = composerKey(selectedId ?? undefined, pendingSetup);
-  setDraft(key, appendToDraft(useApp.getState().drafts[key] ?? "", addition));
+  const s = useApp.getState();
+  const key = composerKey(s.selectedId ?? undefined, s.pendingSetup);
+  setComposerText(key, appendToDraft(composerText(s, key), addition));
   requestAnimationFrame(() => {
     const field = composerField();
     if (!field) return;

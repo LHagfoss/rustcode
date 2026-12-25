@@ -66,6 +66,7 @@ import {
   slashToken,
   trackPastes,
 } from "../state/compose";
+import { composerText, setComposerText } from "../state/composerInsert";
 import { atToken, insertKeyword, insertRef, type MentionScope, rankFiles } from "../state/fileRefs";
 import { controlDisabledReason } from "../state/harness";
 import { useMachineReconnecting } from "../state/machines";
@@ -89,7 +90,6 @@ import {
   setDraft,
   setExtras,
   setQueuedEditExtras,
-  setQueuedEditText,
   startQueuedEdit,
   steerOrSubmit,
   submit,
@@ -188,7 +188,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
   const key = useApp((s) => composerKey(thread?.id, s.pendingSetup));
   const queuedEdit = useApp((s) => s.queuedEdits[key]?.queuedId);
   const editing = useApp((s) => s.editing[key]);
-  const draft = useApp((s) => s.queuedEdits[key]?.text ?? editing?.text ?? s.drafts[key] ?? "");
+  const draft = useApp((s) => composerText(s, key));
   const extras = useApp((s) => s.queuedEdits[key]?.extras ?? editing?.extras ?? s.extras[key] ?? emptyExtras);
   const queueEditMissing = !!queuedEdit && isLoaded(thread) && !thread.queue.some((q) => q.id === queuedEdit);
   // This thread's own session list, or else the menu of its harness (the engine's catalog for a new thread).
@@ -394,7 +394,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
   useEffect(() => {
     history.current = null;
     if (inChat) field.current?.focus();
-  }, [key]);
+  }, [key, queuedEdit, editing?.itemId]);
   useEffect(() => {
     if (inChat) focusReturn();
   }, [inChat]);
@@ -433,7 +433,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     const state = useApp.getState();
     const edit = state.queuedEdits[key];
     if (edit?.queuedId !== queuedEdit || state.editing[key]?.itemId !== editing?.itemId) return;
-    const before = edit?.text ?? state.editing[key]?.text ?? state.drafts[key] ?? "";
+    const before = composerText(state, key);
     const currentExtras = edit?.extras ?? state.editing[key]?.extras ?? state.extras[key] ?? emptyExtras;
     const attachments = currentExtras.attachments;
     const tracked = trackPastes(attachments, before, text);
@@ -447,16 +447,14 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
         attachments: tracked === attachments ? e.attachments : [...tracked],
         mentions: kept,
       }));
-    if (queuedEdit) setQueuedEditText(key, queuedEdit, text);
-    else if (editing) patchEdit({ text });
-    else setDraft(key, text);
+    setComposerText(key, text);
   };
   // A transcript lands at the caret (replacing a selection) and never sends on its own.
   const dictation = useDictation(
     (text) => {
       const el = field.current;
       const state = useApp.getState();
-      const current = state.queuedEdits[key]?.text ?? state.editing[key]?.text ?? state.drafts[key] ?? "";
+      const current = composerText(state, key);
       const { value, caret } = insertTranscript(
         current,
         text,
@@ -667,11 +665,12 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
         startTriage();
       } else if (
         run &&
+        !queuedEdit &&
         !offline &&
         command.action !== "skill" &&
         (!command.takesArguments || command.action !== "execute")
       ) {
-        const message = commandSubmission(command);
+        const message = commandSubmission(command, editing?.extras);
         if (editing) {
           patchEdit(message);
           void submitEdit(key);

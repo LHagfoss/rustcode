@@ -115,6 +115,8 @@ describe("compose", () => {
         }),
       ).toEqual([{ type: "text", text: harness === "rustcode" ? "/state" : "Use the state skill." }]);
     }
+    const extras = { links: [], attachments: [{ id: "1", kind: "file" as const, name: "n.txt", text: "x" }] };
+    expect(commandSubmission({ ...skill, action: "execute" }, extras).extras).toEqual(extras);
     const native = commandSubmission({ ...skill, action: "execute" });
     expect(promptBlocks(native.text, native.extras, { images: false, cwd: "/p", builtin: false })).toEqual([
       { type: "text", text: "/state" },

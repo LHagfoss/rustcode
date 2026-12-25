@@ -533,10 +533,13 @@ export function sentMessages(
 }
 
 /** Preserve skill metadata when a drawer row sends immediately, just as a command chip does. */
-export function commandSubmission(command: SlashCommand): { text: string; extras: ComposeExtras } {
+export function commandSubmission(
+  command: SlashCommand,
+  extras = emptyExtras,
+): { text: string; extras: ComposeExtras } {
   return command.action === "skill"
-    ? { text: "", extras: { ...emptyExtras, command } }
-    : { text: command.name, extras: emptyExtras };
+    ? { text: "", extras: { ...extras, command } }
+    : { text: command.name, extras };
 }
 
 export interface BlockOptions {

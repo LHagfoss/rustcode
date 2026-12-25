@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import type { JsonObject } from "../acp/jsonrpc";
 import { MockTransport } from "../acp/mock";
 import { Method, parseSessionUpdate } from "../acp/types";
+import { composerText, setComposerText } from "./composerInsert";
 import {
   answerPermission,
   cancelEdit,
@@ -84,6 +85,15 @@ for (const rewind of [true, false]) {
     };
     useApp.setState({ drafts: { [id]: "later" }, extras: { [id]: extras } });
     editMessage(id, item.id);
+    expect(composerText(useApp.getState())).toBe(item.text);
+    setComposerText(id, "");
+    expect(composerText(useApp.getState())).toBe("");
+    useApp.setState({ queuedEdits: { [id]: { queuedId: "q", text: "queued", extras } } });
+    expect(composerText(useApp.getState())).toBe("queued");
+    setComposerText(id, "changed");
+    expect(useApp.getState().queuedEdits[id]?.text).toBe("changed");
+    useApp.setState({ queuedEdits: {} });
+    expect(composerText(useApp.getState())).toBe("");
     cancelEdit(id);
     expect(useApp.getState().drafts[id]).toBe("later");
     expect(useApp.getState().extras[id]).toBe(extras);
