@@ -1178,12 +1178,13 @@ export const TurnFoldRow = memo(function TurnFoldRow({
   /** The hairline beside it: dropped when the row above is already a divider. */
   rule?: boolean;
 }) {
-  if (fold.stopped || (fold.answered && !fold.failedTurn)) {
+  if (fold.stopped || fold.answered || fold.failedTurn) {
     return (
       <WorkingRow
         now={0}
         done
         stopped={fold.stopped}
+        failedTurn={fold.failedTurn}
         summary={fold.summary}
         timestamp={!fold.answered && fold.time !== undefined ? messageTime(fold.time) : undefined}
         steps={fold.steps}
@@ -1193,10 +1194,18 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       />
     );
   }
-  const mark = !fold.failedTurn && (
-    <RowMark>
-      <CircleCheck size={16} />
-    </RowMark>
+  const divider = rule && "after:ml-1 after:h-px after:w-10 after:bg-border";
+  const content = (
+    <>
+      <RowMark>
+        <CircleCheck size={16} />
+      </RowMark>
+      <span className="truncate font-medium tabular">{foldLabel(fold, formatDuration)}</span>
+      {!!fold.steps && fold.summary && <span className="min-w-0 truncate">· {fold.summary}</span>}
+      {fold.time !== undefined && (
+        <span className="shrink-0 text-caption tabular">· {messageTime(fold.time)}</span>
+      )}
+    </>
   );
   // A turn that only replied has nothing to open: the time alone, over its answer.
   if (!fold.steps)
@@ -1204,19 +1213,11 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       <div
         className={cx(
           compactRow,
-          "flex items-center pt-1 text-callout leading-chat-sub text-fg-muted",
-          fold.failedTurn ? "gap-1.5" : "gap-2",
-          rule && "after:ml-1 after:h-px after:w-10 after:bg-border",
+          "flex items-center gap-2 pt-1 text-callout leading-chat-sub text-fg-muted",
+          divider,
         )}
       >
-        {mark}
-        <span className="truncate font-medium tabular">{foldLabel(fold, formatDuration)}</span>
-        {!fold.answered && fold.time !== undefined && (
-          <span className="shrink-0 text-caption text-fg-muted tabular">· {messageTime(fold.time)}</span>
-        )}
-        {fold.failedTurn && (
-          <CircleX size={12} className="shrink-0 text-danger" aria-label="The turn failed" />
-        )}
+        {content}
       </div>
     );
   return (
@@ -1224,20 +1225,9 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       type="button"
       aria-expanded={fold.open}
       onClick={() => onToggle(fold.key)}
-      className={cx(
-        compactRow,
-        "group flex items-center pt-1 text-left text-callout leading-chat-sub text-fg-muted hover:text-fg",
-        fold.failedTurn ? "gap-1.5" : "gap-2",
-        rule && "after:ml-1 after:h-px after:w-10 after:bg-border",
-      )}
+      className={cx(activityButton, "pt-1 text-fg-muted hover:text-fg", divider)}
     >
-      {mark}
-      <span className="shrink-0 font-medium tabular">{foldLabel(fold, formatDuration)}</span>
-      {fold.summary && <span className="min-w-0 truncate text-fg-muted">· {fold.summary}</span>}
-      {!fold.answered && fold.time !== undefined && (
-        <span className="shrink-0 text-caption text-fg-muted tabular">· {messageTime(fold.time)}</span>
-      )}
-      {fold.failedTurn && <CircleX size={12} className="shrink-0 text-danger" aria-label="The turn failed" />}
+      {content}
       <RowChevron open={fold.open} />
     </button>
   );
@@ -1337,7 +1327,7 @@ export function TurnEndRow({
   const parts = [
     item.outcome === "cancelled" && !folded
       ? `Stopped by you${item.elapsedMs ? ` · after ${formatDuration(item.elapsedMs)}` : ""}`
-      : item.outcome === "failed"
+      : item.outcome === "failed" && !folded
         ? "The turn failed"
         : undefined,
     ...(timeInFold ? [] : [messageTime(item.at)]),

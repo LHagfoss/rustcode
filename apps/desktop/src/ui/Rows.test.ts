@@ -9,7 +9,7 @@ import { parseSessionUpdate } from "../acp/types";
 import type { Link } from "../state/orchestration";
 import { useApp } from "../state/store";
 import { applyUpdate, beginTurn, emptyThread, finishTurn, type TranscriptItem } from "../state/thread";
-import { ToolDetail, ToolRow, WakeRow } from "./Rows";
+import { ToolDetail, ToolRow, TurnEndRow, TurnFoldRow, WakeRow } from "./Rows";
 
 type ToolItem = Extract<TranscriptItem, { kind: "tool" }>;
 
@@ -274,4 +274,26 @@ test("cancelled and interrupted delegates are stopped, and stalled delegates kee
   expect(asking).toContain("Review");
   expect(asking).toContain("Needs you");
   expect(asking).not.toContain("<button");
+});
+
+test("a failed fold announces the failure once and keeps footer content", () => {
+  const fold = {
+    key: "e",
+    open: false,
+    elapsedMs: 57000,
+    steps: 1,
+    tools: 1,
+    failed: 1,
+    files: 0,
+    answered: false,
+    failedTurn: true,
+  };
+  const header = render(createElement(TurnFoldRow, { fold, onToggle: () => {} }));
+  expect(header).toMatch(/text-danger.*>Failed<.*> after <.*>57s</);
+  expect(header).toContain('aria-expanded="false"');
+  const item = { kind: "turnEnd", id: "e", at: 123456789, outcome: "failed" } as const;
+  expect(render(createElement(TurnEndRow, { item }))).toContain("The turn failed");
+  const footer = render(createElement(TurnEndRow, { item, folded: true, changes: "Changes" }));
+  expect(footer).toContain("Changes");
+  expect(footer).not.toContain("The turn failed");
 });

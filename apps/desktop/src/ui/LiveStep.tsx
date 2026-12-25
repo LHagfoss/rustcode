@@ -18,7 +18,7 @@ import { Check, CircleCheck, CircleX, Sparkles } from "./icons";
 import { SquareStop } from "./iconsExtra";
 import { cx } from "./primitives";
 import { targetSummary, useThreadTargets } from "./ThreadToolTarget";
-import { compactRow, RowChevron, RowMark } from "./TranscriptParts";
+import { activityButton, compactRow, RowChevron, RowMark } from "./TranscriptParts";
 
 function ToolLabel({ item, cwd }: { cwd?: string; item: Extract<LiveActivity, { kind: "tool" }> }) {
   const targets = useThreadTargets(item.title, item.input);
@@ -214,6 +214,7 @@ export function WorkingRow({
   now,
   done,
   stopped,
+  failedTurn,
   summary,
   timestamp,
   elapsedMs,
@@ -229,6 +230,7 @@ export function WorkingRow({
   /** The turn finished: the line settles on a check for a moment instead of vanishing. */
   done?: boolean;
   stopped?: boolean;
+  failedTurn?: boolean;
   summary?: string;
   timestamp?: string;
   /** The finished turn's own duration, once `turnStartedAt` is gone. */
@@ -241,7 +243,9 @@ export function WorkingRow({
   const phase = done
     ? stopped
       ? "stopped"
-      : "done"
+      : failedTurn
+        ? "failed"
+        : "done"
     : awaitingAnswer
       ? "answer"
       : awaitingApproval
@@ -264,20 +268,22 @@ export function WorkingRow({
 
   const elapsed = elapsedMs ?? (startedAt ? Math.max(0, now - startedAt) : undefined);
   const time = elapsed !== undefined ? formatDuration(elapsed) : undefined;
-  const Icon = stopped ? SquareStop : done ? CircleCheck : Sparkles;
+  const Icon = stopped ? SquareStop : failedTurn ? CircleX : done ? CircleCheck : Sparkles;
   const content = (
     <>
       <RowMark tone={done ? "neutral" : awaitingApproval || awaitingAnswer ? "warning" : "accent"}>
-        <Icon size={16} />
+        <Icon size={16} className={failedTurn ? "text-danger" : undefined} />
       </RowMark>
       <span
         ref={labelRef}
         role={done ? undefined : "status"}
-        className={cx("truncate", stopped && "shrink-0")}
+        className={cx("truncate", (stopped || failedTurn) && "shrink-0")}
       >
         {done ? (
           stopped ? (
             "Stopped by you"
+          ) : failedTurn ? (
+            "Failed"
           ) : (
             "Worked"
           )
@@ -289,7 +295,7 @@ export function WorkingRow({
           <span className="rc-shimmer">Working…</span>
         )}
       </span>
-      {time && done && <span className="sr-only">{stopped ? " after " : " for "}</span>}
+      {time && done && <span className="sr-only">{stopped || failedTurn ? " after " : " for "}</span>}
       {time && <span className="shrink-0 font-normal text-fg-faint text-sub tabular">{time}</span>}
       {!!steps && !done && (
         <span className="shrink-0 text-sub font-normal tabular">
@@ -303,19 +309,22 @@ export function WorkingRow({
       {!!steps && <RowChevron end open={!!expanded} />}
     </>
   );
-  const style = "flex h-7 w-fit min-w-0 max-w-full items-center gap-2 font-medium text-callout text-fg-muted";
+  const style = "h-7 font-medium text-fg-muted";
   return steps ? (
     <button
       ref={rowRef as React.RefObject<HTMLButtonElement | null>}
       type="button"
-      className={cx(style, "group rounded-sm text-left hover:text-fg", expanded && "text-fg")}
+      className={cx(activityButton, style, "hover:text-fg", expanded && "text-fg")}
       aria-expanded={expanded}
       onClick={onToggle}
     >
       {content}
     </button>
   ) : (
-    <div ref={rowRef as React.RefObject<HTMLDivElement | null>} className={style}>
+    <div
+      ref={rowRef as React.RefObject<HTMLDivElement | null>}
+      className={cx(style, "flex w-fit min-w-0 max-w-full items-center gap-2 text-callout")}
+    >
       {content}
     </div>
   );

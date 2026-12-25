@@ -61,7 +61,6 @@ export function turnFooterHidden({
   completion,
   changes,
   trace,
-  outcome,
 }: {
   /** The turn's work is one summary row above. */
   folded?: boolean;
@@ -75,5 +74,5 @@ export function turnFooterHidden({
   trace?: boolean;
   outcome: TurnOutcome;
 }): boolean {
-  return !!folded && !reply?.trim() && !completion && !changes && !trace && outcome !== "failed";
+  return !!folded && !reply?.trim() && !completion && !changes && !trace;
 }
