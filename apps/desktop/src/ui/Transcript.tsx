@@ -856,13 +856,15 @@ function TranscriptInner({
   const keepsAttempts = useApp((s) => !!s.agent?.checkpointAttempts);
 
   // Sending a message follows it down, even from a view scrolled up to read.
-  const sentTurns = useRef({ thread: thread.id, turns });
+  const reportOpen = !!report && !peek;
+  const sentTurns = useRef({ thread: thread.id, turns, active, reportOpen });
   useLayoutEffect(() => {
     const before = sentTurns.current;
-    sentTurns.current = { thread: thread.id, turns };
-    if (before.thread !== thread.id || !hasNewTurn(before.turns, turns)) return;
-    followLatest();
-  }, [turns, thread.id, followLatest]);
+    sentTurns.current = { thread: thread.id, turns, active, reportOpen };
+    if (before.thread !== thread.id) return;
+    const opened = before.active && reportOpen && !before.reportOpen;
+    if (opened || hasNewTurn(before.turns, turns)) followLatest();
+  }, [turns, thread.id, active, reportOpen, followLatest]);
   const [readTurn, setReadTurn] = useSettledState(0);
   const [lastOnScreen, setLastOnScreen] = useSettledState(0);
   // How a turn was answered, read when the minimap asks: the rail does not redraw as a reply streams.

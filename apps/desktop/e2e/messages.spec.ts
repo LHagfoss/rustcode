@@ -48,7 +48,15 @@ for (const action of ["Send from a draft", "Enter while editing"] as const) {
     if (editing) await box.press("Enter");
     else await main.getByRole("button", { name: "Send", exact: true }).click();
 
-    await expect(main.getByRole("region", { name: "Status", exact: true })).toBeVisible();
+    const body = main.getByRole("region", { name: "Status", exact: true }).locator("header + div");
+    await expect
+      .poll(() =>
+        body.evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        }),
+      )
+      .toBe(true);
     await expect(attachment).toBeVisible();
     await expect(log.getByText(LAST)).toBeVisible();
     await expect(log.getByText("Each setting carries a few keywords now")).toBeVisible();
