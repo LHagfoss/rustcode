@@ -23,11 +23,16 @@ function outcomeLabel(state: string) {
   return state;
 }
 
-function summaryLabel(notice: WakeNotice) {
-  const count = notice.finished.filter((entry) => stopped(entry.state)).length;
-  if (!count) return notice.label;
-  if (count === notice.finished.length) return notice.label.replace("finished", "stopped");
-  return `${notice.label} · ${count} stopped`;
+function summaryLabel({ finished, label, stalls, stalled }: WakeNotice, open: boolean) {
+  if (open && stalled?.includes("Delegate stalled:") && stalls) {
+    label =
+      label.slice(0, -stalled.length) +
+      (stalls.length === 1 ? "1 delegate stalled" : `${stalls.length} delegates stalled`);
+  }
+  const count = finished.filter((entry) => stopped(entry.state)).length;
+  if (!count) return label;
+  if (count === finished.length) return label.replace("finished", "stopped");
+  return `${label} · ${count} stopped`;
 }
 
 const columns = "grid grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-x-2";
@@ -102,11 +107,12 @@ export function WakeOutcomes({
   open: boolean;
   onToggle: () => void;
 }) {
-  const [all, setAll] = useState(false);
-  const entries = [...notice.finished, ...notice.asking];
+  const stalls = notice.stalls ?? [];
+  const entries = [...notice.finished, ...notice.asking, ...stalls];
+  const loneStall = entries.length === 1 && notice.label.startsWith("Delegate stalled:");
   if (
     entries.length === 1 &&
-    !notice.stalled &&
+    (!notice.stalled || (loneStall && entries[0]?.linkId)) &&
     (!notice.needsUser || notice.asking.length) &&
     entries[0]?.title
   ) {
@@ -116,16 +122,7 @@ export function WakeOutcomes({
       </div>
     );
   }
-  const primary: WakeDelegate[] = [];
-  const other: WakeDelegate[] = [];
-  const compact = entries.length > 6 && (notice.failed || notice.needsUser);
-  for (const entry of entries) {
-    (compact && (entry.state === "done" || stopped(entry.state)) ? other : primary).push(entry);
-  }
-  const detail = (entry: WakeDelegate, i: number) => (
-    <DelegateDetail key={`${i}-${entry.linkId}`} entry={entry} />
-  );
-  const label = summaryLabel(notice);
+  const label = summaryLabel(notice, open && !loneStall);
   const mixed = /^(\d+ delegates · )(\d+ failed)(.*)$/.exec(label);
   const summary = (
     <>
@@ -159,7 +156,7 @@ export function WakeOutcomes({
       {!open && notice.worked && <span className="shrink-0 text-caption tabular">{notice.worked}</span>}
     </>
   );
-  if (!entries.length)
+  if (!entries.length || loneStall)
     return <div className="flex items-center gap-2 text-callout text-fg-muted">{summary}</div>;
   return (
     <div className="@container w-full min-w-0 max-w-md">
@@ -172,23 +169,39 @@ export function WakeOutcomes({
         {summary}
         <RowChevron open={open} />
       </button>
-      {open && (
-        <div className={cx(stepDetail, columns, "text-fg-muted")}>
-          {primary.map(detail)}
-          {other.length > 0 && (
-            <button
-              type="button"
-              className={cx(activityButton, "col-span-full")}
-              aria-expanded={all}
-              onClick={() => setAll(!all)}
-            >
-              {all ? "Hide" : "Show"} {other.length} more {other.length === 1 ? "outcome" : "outcomes"}
-              <RowChevron open={all} />
-            </button>
-          )}
-          {all && other.map(detail)}
-        </div>
+      {open && <Details entries={entries} notice={notice} />}
+    </div>
+  );
+}
+
+function Details({ entries, notice }: { entries: WakeDelegate[]; notice: WakeNotice }) {
+  const [all, setAll] = useState(false);
+  const primary: WakeDelegate[] = [];
+  const other: WakeDelegate[] = [];
+  const compact = entries.length > 6 && (notice.failed || notice.needsUser || notice.stalled);
+  for (const entry of entries) {
+    (compact && (entry.state === "done" || stopped(entry.state)) ? other : primary).push(entry);
+  }
+  const detail = (entry: WakeDelegate, i: number) => (
+    <DelegateDetail key={`${i}-${entry.linkId}`} entry={entry} />
+  );
+  return (
+    <div className={cx(stepDetail, columns, "text-fg-muted")}>
+      {primary.map(detail)}
+      {other.length > 0 && (
+        <button
+          type="button"
+          className={cx(activityButton, "col-span-3 col-start-2")}
+          aria-expanded={all}
+          onClick={() => setAll(!all)}
+        >
+          {all
+            ? "Show fewer outcomes"
+            : `Show ${other.length} more ${other.length === 1 ? "outcome" : "outcomes"}`}
+          <RowChevron open={all} />
+        </button>
       )}
+      {all && other.map((entry, i) => detail(entry, primary.length + i))}
     </div>
   );
 }

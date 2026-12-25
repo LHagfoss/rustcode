@@ -187,6 +187,7 @@ test("large wakes keep failures and questions visible above a counted disclosure
   ].join("");
   for (const [text, expected] of [
     [batch, "Offline"],
+    [[...done, "Delegate stalled: Build"], "Build"],
     [[...done, failed], "Offline"],
     [[...done, "Delegate asks: Review"], "Review"],
   ] as const) {
@@ -196,6 +197,21 @@ test("large wakes keep failures and questions visible above a counted disclosure
     expect(markup).toContain('aria-expanded="false"');
     expect(markup).toContain("Show 23 more outcomes");
     expect(markup).not.toContain("Task 0");
+  }
+});
+
+test("expanded wakes list each named stall once without inventing thread links", () => {
+  const stalls =
+    "2 delegates stalled\n- Delegate “Build” has made no progress for 12m\n- Delegate “Ship” has made no progress for 8m";
+  for (const text of [
+    stalls,
+    ["Delegate asks: Review", stalls],
+    ["Delegate stalled: Build", "Delegate stalled: Ship"],
+  ]) {
+    const markup = render(createElement(WakeRow, { text, expanded: true }));
+    expect(markup).toContain("2 delegates stalled");
+    expect(markup.match(/Build|Ship/g)).toEqual(["Build", "Ship"]);
+    expect(markup.match(/<button/g)).toHaveLength(1);
   }
 });
 
