@@ -13,8 +13,23 @@ import {
 import { ActivityList, shouldFollowActivity, WorkingRow } from "./LiveStep";
 import { compactTurn } from "./liveTurn";
 import { ActivityDetail, TurnEndRow, TurnFoldRow, UserRow } from "./Rows";
-import { estimatedRowHeight, queueRows, type Row, rowGap, turnFoldHasRule } from "./Transcript";
+import {
+  estimatedRowHeight,
+  queueRows,
+  type Row,
+  rowGap,
+  shouldRevealFocus,
+  turnFoldHasRule,
+} from "./Transcript";
 import { measuredRowHeight } from "./transcriptHeight";
+
+test("approval resizes respect manual reading until focus or keyboard expansion resumes", () => {
+  expect(shouldRevealFocus("reading", 240)).toBe(false);
+  expect(shouldRevealFocus("reading", 80)).toBe(false);
+  expect(shouldRevealFocus(80, 240)).toBe(true);
+  expect(shouldRevealFocus(80, 80)).toBe(false);
+  expect(shouldRevealFocus(null, 80)).toBe(true);
+});
 
 test("arrivals respect keyboard focus even after scrolling to the bottom", () => {
   let focused = true;

@@ -141,6 +141,12 @@ import { UpdatesRow } from "./UpdatesRow";
 export { queueRows } from "./queueRows";
 export { estimatedRowHeight, rowGap, turnFoldHasRule } from "./transcriptHeight";
 
+type FocusInset = number | null | "reading";
+
+export function shouldRevealFocus(previous: FocusInset, inset: number) {
+  return previous !== "reading" && previous !== inset;
+}
+
 export type Row = {
   key: string;
   item?: TranscriptItem;
@@ -808,7 +814,7 @@ function TranscriptInner({
   }, [toBottom, threadEnd, setShowLatest]);
 
   const totalSize = virtualizer.getTotalSize();
-  const focusInset = useRef<number | null>(bottomInset);
+  const focusInset = useRef<FocusInset>(bottomInset);
   const mountedPin = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new rows and a taller composer re-pin
   useLayoutEffect(() => {
@@ -817,7 +823,7 @@ function TranscriptInner({
       return;
     }
     if (activeRef.current && pinned.current && !selecting()) toBottom();
-    if (focusInset.current !== bottomInset) {
+    if (shouldRevealFocus(focusInset.current, bottomInset)) {
       focusInset.current = bottomInset;
       if (scrollRef.current) revealKeyboardFocus(scrollRef.current);
     }
@@ -918,6 +924,7 @@ function TranscriptInner({
   const jumpTicket = useRef(0);
   const jumpFrame = useRef<number | null>(null);
   const cancelJump = useCallback(() => {
+    focusInset.current = "reading";
     jumpTicket.current += 1;
     if (jumpFrame.current !== null) {
       cancelAnimationFrame(jumpFrame.current);
@@ -963,7 +970,6 @@ function TranscriptInner({
   const railCurrent = showLatest ? Math.min(readTurn, turns.length - 1) : turns.length - 1;
 
   const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    focusInset.current = bottomInset;
     cancelJump();
     // Scrolling up during a stream unpins at once, before the next chunk pulls the view down.
     if (e.deltaY < 0) {
@@ -1135,7 +1141,10 @@ function TranscriptInner({
           scrollPaddingBottom: bottomInset + 32,
           scrollPaddingTop: topInset,
         }}
-        onFocus={(e) => revealKeyboardFocus(e.currentTarget)}
+        onFocus={(e) => {
+          focusInset.current = bottomInset;
+          revealKeyboardFocus(e.currentTarget);
+        }}
         onScroll={onScroll}
         onWheel={onWheel}
         onClickCapture={(event) => {
