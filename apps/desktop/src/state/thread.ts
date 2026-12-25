@@ -1328,6 +1328,8 @@ export function appendSteer(
   id = localId("user"),
   steering = false,
 ): ThreadState {
+  const wake = isWakeMessage(text) || undefined;
+  const continued = isContinueMessage(text) || undefined;
   return {
     ...state,
     items: [
@@ -1338,11 +1340,16 @@ export function appendSteer(
         text,
         at: now,
         steered: true,
+        wake,
+        continued,
         steering: steering || undefined,
         attachments: attachments?.length ? attachments : undefined,
       },
     ],
-    steers: [...state.steers, { id, text, at: now, step: activeStep(state.plan) }],
+    steers:
+      wake || continued
+        ? state.steers
+        : [...state.steers, { id, text, at: now, step: activeStep(state.plan) }],
   };
 }
 
@@ -1395,7 +1402,10 @@ export function requeueSteers(state: ThreadState, unused: string[]): ThreadState
     items,
     // A note whose message went back to the queue took effect nowhere: it goes with it.
     steers: state.steers.filter((note) => !dropped.includes(note.id)),
-    queue: [...unused.map((text) => ({ id: newQueuedPromptId(), text })), ...state.queue],
+    queue: [
+      ...unused.map((text) => ({ id: newQueuedPromptId(), text, wake: isWakeMessage(text) || undefined })),
+      ...state.queue,
+    ],
   };
 }
 

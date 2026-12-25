@@ -2,7 +2,19 @@
 
 import { describe, expect, test } from "bun:test";
 import type { PlanEntry } from "../acp/types";
+import { queueView } from "./queue";
 import { activeStep, advancePlanClocks, planClock, stepElapsed } from "./steer";
+import {
+  appendSteer,
+  applyUpdate,
+  beginTurn,
+  confirmSteer,
+  emptyThread,
+  requeueSteers,
+  withContinueMark,
+  withdrawSteer,
+  withWakeMark,
+} from "./thread";
 
 const step = (content: string, status: PlanEntry["status"] = "pending"): PlanEntry => ({ content, status });
 
@@ -65,5 +77,38 @@ describe("plan step clocks", () => {
     expect(advancePlanClocks({ a: { startedAt: 10 } }, [step("a")], 4000, true)).toEqual({
       a: { startedAt: 10 },
     });
+  });
+});
+
+describe("steered app notices", () => {
+  const running = beginTurn(emptyThread("s", "/p"), "go", 1);
+  const summary = "1 delegate asks";
+  const wake = withWakeMark(`${summary}\n\nDelegate asks:\n- link_id a/b`);
+
+  test("delivery and replay keep notices out of manual steering notes", () => {
+    for (const [text, origin] of [
+      [wake, "wake"],
+      [withContinueMark("Continued"), "continued"],
+    ] as const) {
+      const pending = appendSteer(running, text, 2, undefined, "s1", true);
+      const notice = { text, steered: true, [origin]: true };
+      expect(pending.items.at(-1)).toMatchObject(notice);
+      expect(withdrawSteer(pending, "s1").items).toEqual(running.items);
+      const confirmed = confirmSteer(pending, "s1");
+      const replay = applyUpdate(running, { kind: "user", text, steered: true });
+      for (const state of [confirmed, replay]) {
+        expect(state.items.at(-1)).toMatchObject({ ...notice, steering: undefined });
+        expect(state.steers).toEqual([]);
+        expect(state.turn).toBe(running.turn);
+      }
+    }
+  });
+
+  test("an unread wake stays out of editable messages and leaves a manual steer intact", () => {
+    const manual = appendSteer(running, summary);
+    const state = requeueSteers(appendSteer(manual, wake), [wake]);
+    expect(state.items).toEqual(manual.items);
+    expect(state.steers).toHaveLength(1);
+    expect(queueView(state)).toMatchObject({ messages: [], wake: summary });
   });
 });
