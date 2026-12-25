@@ -1194,11 +1194,15 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   A single result opens the child directly when available. Consecutive results
   share one disclosure with individual titles, harnesses and times. A group
   with failures opens by default and keeps the failed count when collapsed.
-  Requests for input stay visible.
+  Groups of more than six outcomes also open for questions or stalls.
+  In groups over six with failures, questions or stalls, show those first and
+  put completed and stopped work under “Show N more outcomes”.
   A message another thread sent says `From “…”` and cannot be edited here.
 - **Jump to latest.** Scrolling up pauses following the live turn. Press
-  Latest to follow it again. Reading earlier messages keeps pending
-  decisions and drafts within reach. Opening earlier updates keeps the control in place.
+  Latest to follow it again. Animate only within one screen when motion
+  is allowed. Jump directly across longer distances. Reading earlier
+  messages keeps pending decisions and drafts within reach.
+  Opening earlier updates keeps the control in place.
 - **Transcript rows.** Use the shared parts in `ui/TranscriptParts.tsx`.
   Thinking, tools and questions have a 24px icon slot followed by an
   8px gap. Align previews and expanded details with the label. Fold controls
@@ -1206,6 +1210,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   waiting or success color while the label still names the state. An
   answered question appears with a sent bubble below it. Forks, side chats, switches,
   and handoffs use the centered divider (`ui/NoticeShell.tsx`). Informational notices align with activity.
+  Pull request notices use a check for passing checks, a merge icon for
+  merges, a speech bubble for reviews or comments and a red X for failures
+  or conflicts. Keep failures outside grouped updates. Restored GitHub
+  access alone says nothing about check results.
 - **Tool group.** In Compact, consecutive finished calls can share a row
   such as `Read 4 files and ran 2 commands`. Its icon represents the most
   common action. Failures keep a visible count. In Detailed, individual
