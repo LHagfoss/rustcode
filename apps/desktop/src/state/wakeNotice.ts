@@ -9,6 +9,7 @@ import { failureSummary } from "./failureText";
 /** One delegate a wake message names, as its own line writes it. */
 export interface WakeDelegate {
   linkId?: string;
+  wakeId?: string;
   target?: string;
   /** The link's state word: done, failed, needs_user, stalled. */
   state: string;
@@ -201,7 +202,7 @@ function parseWake(text: string) {
   return { finished, asking, count, asks, failures, stalled, stalls };
 }
 
-export function wakeNotice(text: string | readonly string[]): WakeNotice | null {
+export function wakeNotice(text: string | readonly string[], wakeId?: string): WakeNotice | null {
   const messages = typeof text === "string" ? [text] : text;
   if (!messages.length) return null;
   const finished: WakeDelegate[] = [];
@@ -215,6 +216,7 @@ export function wakeNotice(text: string | readonly string[]): WakeNotice | null 
     const wake = parseWake(message);
     if (!wake) return null;
     finished.push(...wake.finished);
+    if (wakeId) for (const ask of wake.asking) ask.wakeId = wakeId;
     asking.push(...wake.asking);
     count += wake.count;
     asks += wake.asks;

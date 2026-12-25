@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { stateOf } from "../state/host";
-import { isActive, LINK_LABEL, matchesLink } from "../state/orchestration";
+import { isActive, LINK_LABEL, type Link, matchesLink } from "../state/orchestration";
 import { selectThread, useApp } from "../state/store";
+import type { ThreadState } from "../state/thread";
 import { useAvailableThread } from "../state/threadMachines";
-import { harnessId, type WakeDelegate, type WakeNotice } from "../state/wakeNotice";
+import { harnessId, recordedWake, type WakeDelegate, type WakeNotice } from "../state/wakeNotice";
 import { HarnessIcon } from "./HarnessIcon";
 import { Check, CircleAlert, CircleX, Layers, MessageCircleQuestion, PauseCircle } from "./icons";
 import { LinkStateIcon } from "./Links";
@@ -72,6 +73,26 @@ function Outcome({ entry, single }: { entry: WakeDelegate; single: boolean }) {
   );
 }
 
+const latestAsk = new WeakMap<ThreadState["items"], Map<Link, string>>();
+
+function superseded(parent: ThreadState | undefined, link: Link, id?: string) {
+  if (!parent || !id) return false;
+  const asks = (item: { text: string }) =>
+    recordedWake(item)?.asking.some((a) => a.linkId && matchesLink(link, a.linkId, a.target ?? link.target));
+  if (parent.queue.some((q) => q.wake && asks(q))) return true;
+  const { items } = parent;
+  let latest = latestAsk.get(items);
+  if (!latest) {
+    latest = new Map();
+    latestAsk.set(items, latest);
+  }
+  if (!latest.has(link)) {
+    const wake = items.findLast((item) => item.kind === "user" && item.wake && asks(item));
+    if (wake) latest.set(link, wake.id);
+  }
+  return latest.get(link) !== id;
+}
+
 function DelegateDetail({ entry, single = false }: { entry: WakeDelegate; single?: boolean }) {
   const { linkId } = entry;
   const link = useApp((s) => {
@@ -86,7 +107,10 @@ function DelegateDetail({ entry, single = false }: { entry: WakeDelegate; single
     (s) =>
       entry.state === "needs_user" &&
       linkId &&
-      (!link || !isActive(link.state) || stateOf(s, link) !== "needs_user"),
+      (!link ||
+        !isActive(link.state) ||
+        stateOf(s, link) !== "needs_user" ||
+        superseded(s.threads[link.orchestrator], link, entry.wakeId)),
   );
   const body = <Outcome entry={asked ? { ...entry, state: "asked" } : entry} single={single} />;
   if (!available) return <div className={row}>{body}</div>;

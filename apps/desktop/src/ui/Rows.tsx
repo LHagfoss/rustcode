@@ -216,7 +216,7 @@ export const UserRow = memo(function UserRow({
   const storedPictures = useStoredImages(threadId ?? "", stored);
   // A turn the app woke the thread for (a delegate finished, or asks): a
   // quiet activity row, never a message that reads as the user's.
-  if (item.wake) return <WakeRow text={item.text} flat />;
+  if (item.wake) return <WakeRow wakeId={item.id} text={item.text} flat />;
   // The app carrying the thread on after it compacted it: the same kind of divider.
   if (item.continued) {
     return (
@@ -1012,6 +1012,7 @@ export function SwitchRow({ item, compact }: { item: Item<"switch">; compact?: b
 export { CompletionCard };
 
 export function WakeRow({
+  wakeId,
   text,
   flat,
   cwd,
@@ -1020,11 +1021,12 @@ export function WakeRow({
 }: {
   expanded?: boolean;
   onToggle?: () => void;
+  wakeId?: string;
   text: string | readonly string[];
   flat?: boolean;
   cwd?: string;
 }) {
-  const notice = useMemo(() => wakeNotice(text), [text]);
+  const notice = useMemo(() => wakeNotice(text, wakeId), [text, wakeId]);
   const [localOpen, setOpen] = useState<boolean>();
   if (!notice) {
     if (typeof text !== "string") {

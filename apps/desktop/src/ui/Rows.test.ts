@@ -9,7 +9,7 @@ import { parseSessionUpdate } from "../acp/types";
 import type { Link } from "../state/orchestration";
 import { useApp } from "../state/store";
 import { applyUpdate, beginTurn, emptyThread, finishTurn, type TranscriptItem } from "../state/thread";
-import { ToolDetail, ToolRow, TurnEndRow, TurnFoldRow, WakeRow } from "./Rows";
+import { ToolDetail, ToolRow, TurnEndRow, TurnFoldRow, UserRow, WakeRow } from "./Rows";
 
 type ToolItem = Extract<TranscriptItem, { kind: "tool" }>;
 
@@ -302,6 +302,36 @@ test("single wakes open known sessions or unique links directly and keep unavail
     expect(ask()).toContain("Needs you");
     link.state = "needs_user";
     expect(ask()).toContain("Needs you");
+    const { threads, sessions: activeSessions } = state;
+    const first = {
+      kind: "user",
+      id: "first",
+      text: "Delegate asks: Review\n- link_id p/1 · needs_user · “Review” · session child",
+      wake: true,
+    } as const;
+    const second = { ...first, id: "second", steered: true };
+    const parent = emptyThread("p", "/p");
+    const row = (item: typeof first | typeof second) => render(createElement(UserRow, { item }));
+    try {
+      state.threads = { ...threads, p: parent };
+      parent.items = [first];
+      expect(row(first)).toContain("Needs you");
+      parent.items = [first, second, { ...first, id: "third", text: first.text.replace("child", "other") }];
+      expect(row(first)).toContain("Asked for input");
+      expect(row(second)).toContain("Needs you");
+      parent.queue = [{ id: "queued", text: first.text, wake: true }];
+      expect(row(second)).toContain("Asked for input");
+      expect(ask()).toContain("Needs you");
+      parent.queue = [];
+      link.state = "working";
+      state.sessions = sessions;
+      expect(row(first)).toContain("Asked for input");
+      expect(row(second)).toContain("Asked for input");
+      link.state = "needs_user";
+    } finally {
+      state.sessions = activeSessions;
+      state.threads = threads;
+    }
     const group = render(
       createElement(WakeRow, { text: [message("p/1"), "Delegate asks: Help"], expanded: true }),
     );
