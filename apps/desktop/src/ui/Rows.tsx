@@ -221,6 +221,7 @@ export const UserRow = memo(function UserRow({
   if (item.continued) {
     return (
       <NoticeRow
+        sourceText={item.text}
         item={{ ...compaction, kind: "notice", id: item.id, text: noticeLine(item.text), tone: "info" }}
       />
     );
@@ -1153,6 +1154,7 @@ export function NoticeRow({
 }
 
 function NoticeIcon({ event, size }: { event?: PullRequestEvent; size: number }) {
+  if (event === "passed") return <CircleCheck size={size} className="shrink-0 text-success" />;
   if (event === "merged") return <GitMerge size={size} className="shrink-0 text-success" />;
   if (event === "failed") return <CircleX size={size} className="shrink-0 text-danger" />;
   if (event === "comment") return <MessageSquare size={size} className="shrink-0 text-fg-faint" />;

@@ -52,6 +52,19 @@ describe("transcript divider rows", () => {
     expect(html).not.toContain("desktop-linux-build");
   });
 
+  test("distinguishes GitHub recovery from passing checks", () => {
+    const notice = (text: string) =>
+      render(
+        <NoticeRow item={{ kind: "notice", id: "n", tone: "info", text: `Pull request #12: ${text}` }} />,
+      );
+    const recovery = notice("GitHub reads work again after 1 failed check");
+    expect(recovery).toContain("GitHub reads restored");
+    expect(recovery).toContain('data-icon="Info"');
+    const passed = notice("All checks passed");
+    expect(passed).toContain('data-icon="CircleCheck"');
+    expect(passed).toContain("text-success");
+  });
+
   test("StatusGroupRow is a single control that reports whether it is open", () => {
     const closed = render(
       <StatusGroupRow group={{ count: 3, open: false, items: [] }} onToggle={() => {}} />,
