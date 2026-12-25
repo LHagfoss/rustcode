@@ -22,7 +22,6 @@ import {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -43,7 +42,6 @@ import {
   suggestionKeyAction,
 } from "../lib/nextPrompt";
 import { isLongPaste, pastedImages } from "../lib/paste";
-import { observeSize } from "../lib/resize";
 import { fadeClearedField } from "../lib/sendFlight";
 import { escapeStop, STOP_CONFIRM_MS } from "../lib/stopConfirm";
 import { withComposerAppCommands } from "../state/commands";
@@ -105,7 +103,6 @@ import { splitThreadKey } from "../state/threadKeys";
 import { doublesTokenSpace } from "../state/tokenSpace";
 import { triageIssueWithAgent } from "../state/triage";
 import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./Attachments";
-import { ComposerDrawer } from "./ComposerDrawer";
 import { ComposerField } from "./ComposerField";
 import { LimitWaitRow, PlusMenu, ThreadPermissionChip } from "./ComposerFooter";
 import { ComposerPrimaryActions, primaryAction } from "./ComposerPrimaryActions";
@@ -130,6 +127,7 @@ import { useMachineMentions } from "./machineMentions";
 import { cx, Pill, Tooltip } from "./primitives";
 import { QueuedAnnouncer } from "./QueuedAnnouncer";
 
+const ComposerDrawer = lazy(() => import("./ComposerDrawer"));
 const SendLaterDialog = lazy(() => import("./SendLaterDialog").then((m) => ({ default: m.SendLaterDialog })));
 
 import { useMentionSources } from "./useMentionSources";
@@ -378,8 +376,6 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
   const stopping = useStops((s) => !!thread?.id && !!s.pending[thread.id]);
   const cwd = thread?.cwd ?? projectCwd;
   const canSend = !!draft.trim() || hasExtras(extras);
-  const shell = useRef<HTMLDivElement>(null);
-  const drawerRef = useRef<HTMLDivElement>(null);
   // Where the field is in what ↑/↓ walks (`sentMessages`), and the draft the walk started from.
   const history = useRef<{ draft: string; index: number } | null>(null);
   const tokenEnd = useRef<number | null>(null);
@@ -994,41 +990,12 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
             ? "No matching files or folders."
             : "No agents, threads or files match.";
 
-  // The drawer reaches up over the transcript, under the box's top edge. It tells the chat column how
-  // far it does (`--rc-composer-float`, from the foot of the pane), so the jump-to-latest pill sits
-  // above it instead of over it (ui/Transcript.tsx). Nothing floats above the pane otherwise.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measured when the drawer opens and closes
-  useLayoutEffect(() => {
-    const main = shell.current?.closest<HTMLElement>('main[aria-label="Chat"]');
-    if (!main) return;
-    const publish = () => {
-      const el = drawerRef.current;
-      const parent = el?.offsetParent as HTMLElement | null | undefined;
-      // `offsetTop`, not the drawer's own rect: the drawer rises in with `rc-in`, and a rect read
-      // mid-animation leaves the pill a few px short of the drawer's settled top.
-      const top =
-        el && parent
-          ? main.getBoundingClientRect().bottom - parent.getBoundingClientRect().top - el.offsetTop
-          : 0;
-      main.style.setProperty("--rc-composer-float", `${Math.max(0, Math.round(top))}px`);
-    };
-    publish();
-    const stop = drawerRef.current ? observeSize(drawerRef.current, publish) : undefined;
-    window.addEventListener("resize", publish);
-    return () => {
-      stop?.();
-      window.removeEventListener("resize", publish);
-      main.style.removeProperty("--rc-composer-float");
-    };
-  }, [drawer]);
-
   const stackedTokens =
     (extras.links.length > 0 || draft.includes("\n") || draft.length > 48) &&
     (!!extras.command || extras.links.length > 0);
 
   return (
     <div
-      ref={shell}
       role="region"
       aria-label="Message input"
       data-focus-area="composer"
@@ -1042,21 +1009,22 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
           foot, so the three read as one floating surface over the transcript. */}
       <div className="relative">
         {drawer && (
-          <ComposerDrawer
-            drawerRef={drawerRef}
-            drawerLabel={drawerLabel}
-            anyRows={anyRows}
-            emptyText={emptyText}
-            drawerRows={drawerRows}
-            drawerQuery={drawerQuery}
-            selected={selected}
-            setSelected={setSelected}
-            expand={expand}
-            collapse={collapse}
-            complete={complete}
-            reference={reference}
-            accept={accept}
-          />
+          <Suspense fallback={null}>
+            <ComposerDrawer
+              drawerLabel={drawerLabel}
+              anyRows={anyRows}
+              emptyText={emptyText}
+              drawerRows={drawerRows}
+              drawerQuery={drawerQuery}
+              selected={selected}
+              setSelected={setSelected}
+              expand={expand}
+              collapse={collapse}
+              complete={complete}
+              reference={reference}
+              accept={accept}
+            />
+          </Suspense>
         )}
         <div
           className={cx(

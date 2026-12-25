@@ -2,20 +2,9 @@
 // agents and files `@` is. Split out of ui/Composer.tsx, which owns what the drawer lists and what a
 // picked row does.
 
-// The composer, after ContentView.swift's Composer: one glass box floating over
-// the transcript, holding the attachments, the field (with a slash-command token
-// in front of it; pasted links stay inline as text) and its foot: + on the left,
-// the model pill and send/queue/stop on the right. What the thread works in and
-// what it may do hang off that box's bottom edge as a strip of their own (the
-// folder, the worktree, access, the meter), because they describe the thread and
-// not the message. What waits for the thread is not here: queued messages are rows at the end of the transcript
-// (ui/QueuedMessages.tsx), and one of them is edited in this field. Keys follow
-// the SwiftUI app: ⏎ send (or queue while running), ⇧⏎ newline, ⌘⏎ steer, Esc
-// closes suggestions, then leaves a queued edit, then clears the draft, then
-// stops the turn.
-
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { SlashCommand } from "../acp/types";
+import { observeSize } from "../lib/resize";
 import type { MentionState } from "../state/compose";
 import { SCOPES } from "../state/fileRefs";
 import type { MentionSection } from "../state/mentionDrawer";
@@ -44,8 +33,7 @@ const MENTION_TINT: Record<MentionState, string> = {
 // The drawer's row, shared by all four kinds: one line, the mark first, what it is last.
 const DRAWER_ROW = "flex w-full items-center gap-2 rounded-menu-item px-3 py-1.5 text-left";
 
-export function ComposerDrawer({
-  drawerRef,
+export default function ComposerDrawer({
   drawerLabel,
   anyRows,
   emptyText,
@@ -59,7 +47,6 @@ export function ComposerDrawer({
   reference,
   accept,
 }: {
-  drawerRef: React.RefObject<HTMLDivElement | null>;
   drawerLabel: string;
   anyRows: boolean;
   emptyText: string;
@@ -73,6 +60,34 @@ export function ComposerDrawer({
   reference: (path: string) => void;
   accept: (entry: DrawerEntry, run: boolean) => void;
 }) {
+  // The drawer reaches up over the transcript, under the box's top edge. It tells the chat column how
+  // far it does (`--rc-composer-float`, from the foot of the pane), so the jump-to-latest pill sits
+  // above it instead of over it (ui/Transcript.tsx). Nothing floats above the pane otherwise.
+  const drawerRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = drawerRef.current;
+    if (!el) return;
+    const main = el.closest<HTMLElement>('main[aria-label="Chat"]');
+    if (!main) return;
+    const publish = () => {
+      const parent = el.offsetParent;
+      // `offsetTop`, not the drawer's own rect: the drawer rises in with `rc-in`, and a rect read
+      // mid-animation leaves the pill a few px short of the drawer's settled top.
+      const top = parent
+        ? main.getBoundingClientRect().bottom - parent.getBoundingClientRect().top - el.offsetTop
+        : 0;
+      main.style.setProperty("--rc-composer-float", `${Math.max(0, Math.round(top))}px`);
+    };
+    publish();
+    const stop = observeSize(el, publish);
+    window.addEventListener("resize", publish);
+    return () => {
+      stop();
+      window.removeEventListener("resize", publish);
+      main.style.removeProperty("--rc-composer-float");
+    };
+  }, []);
+
   // The scroll follows the arrow keys: the list runs past the drawer's height, the row it is on
   // stays in view.
   const selectedRow = useRef<HTMLButtonElement>(null);
