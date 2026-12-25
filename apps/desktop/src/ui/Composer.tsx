@@ -140,9 +140,7 @@ const IssueReportDialog = lazy(() =>
   import("./IssueReportDialog").then((m) => ({ default: m.IssueReportDialog })),
 );
 
-const ScheduledCards = lazy(() =>
-  import("./ScheduledMessages").then((m) => ({ default: m.ScheduledCards })),
-);
+const ScheduledCards = lazy(() => import("./ScheduledMessages").then((m) => ({ default: m.ScheduledCards })));
 
 function ScheduledMessages({ threadId }: { threadId: string }) {
   const rows = useApp((s) => s.scheduled[threadId]);
