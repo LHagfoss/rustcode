@@ -284,8 +284,12 @@ The contract is in [orchestrator.md](orchestrator.md); the requests are:
   `session/list` (an empty object when there is no mark) and sent as a
   `session_info_update` when it changes. Threads access over the relay.
 - `_rustcode/checkpoints/list` (`{"session_id"}`),
-  `_rustcode/checkpoints/diff` (`{"session_id", "turn"}`) and
-  `_rustcode/checkpoints/restore` (`{"session_id", "turn", "rewind"?}`).
+  `_rustcode/checkpoints/diff` (`{"session_id", "turn", "preview"?}`) and
+  `_rustcode/checkpoints/restore` (`{"session_id", "turn", "rewind"?, "keep"?, "expected_tree"?}`).
+  With `preview: true`, diff returns patches from the current worktree back to
+  the checkpoint and a `preview_tree` id. Pass it as `expected_tree` to reject
+  a restore if the worktree changed before confirmation. Older engines omit
+  the id and return the normal single-turn diff.
 
 `session/new` with `_meta.rustcode.worktree` starts the thread in a new
 worktree. `session/new`, `session/load` and `session/list` carry

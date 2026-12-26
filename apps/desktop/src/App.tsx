@@ -201,6 +201,7 @@ function ConfirmDialog() {
               <Dialog.Description className="mt-1.5 text-callout text-fg-muted">
                 {confirm.message}
               </Dialog.Description>
+              {confirm.preview}
               <div className="mt-4 flex justify-end gap-2">
                 <Dialog.Close asChild>
                   <Pill>Cancel</Pill>

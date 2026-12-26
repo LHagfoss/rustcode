@@ -496,8 +496,10 @@ Part of [docs/desktop.md](../desktop.md).
   *Keep this* marks the others done
   and the kept one for review.
 - **Checkpoints and Review.** A finished turn has a *Changes* chip from its
-  checkpoint (`_rustcode/checkpoints/list|diff`) with *Rewind to before turn N*:
-  the files go back to before that turn and, when the harness rewinds, the
+  checkpoint (`_rustcode/checkpoints/list|diff`) with *Rewind to before turn N*.
+  Review the affected files, expand a path for its patch and confirm or cancel.
+  The preview includes later edits. Older servers show a warning instead.
+  On confirmation the files go back to before that turn and, when the harness rewinds, the
   conversation with them; the turns it leaves stay below as a faded earlier
   attempt whose *Go back to this attempt* restores the state the rewind
   abandoned (`_rustcode/checkpoints/restore` with `keep`). A turn with nothing
