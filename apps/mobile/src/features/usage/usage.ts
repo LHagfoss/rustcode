@@ -11,20 +11,13 @@
 import type { UsageDay, UsageResult, UsageTotals } from '@/remote/protocol';
 
 /**
- * The tokens a group reported: the sum of the four token fields that are
- * present, or `undefined` when it reported none of them. A turn can carry a
- * cost without token counts, so this is not derived from `turns`.
+ * Sum reported input and output as the host does for group ordering. Input
+ * can already include cache reads and writes, so show those separately.
  */
 export function reportedTokens(totals: UsageTotals | undefined): number | undefined {
-  if (!totals) return undefined;
-  const fields = [
-    totals.inputTokens,
-    totals.outputTokens,
-    totals.cachedTokens,
-    totals.cacheWriteTokens,
-  ].filter((value): value is number => value !== undefined);
-  if (fields.length === 0) return undefined;
-  return fields.reduce((sum, value) => sum + value, 0);
+  const { inputTokens, outputTokens } = totals ?? {};
+  if (inputTokens === undefined && outputTokens === undefined) return undefined;
+  return (inputTokens ?? 0) + (outputTokens ?? 0);
 }
 
 /** A token count in the short form a phone row can hold: `980`, `12.4K`, `1.2M`. */

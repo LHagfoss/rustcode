@@ -229,7 +229,12 @@ describe('usage as the screen reads it', () => {
     ],
   };
 
-  it('adds up only the token fields that were reported', () => {
+  it('counts reported input and output without adding cache counters again', () => {
+    const cached = { turns: 1, inputTokens: 1_000, outputTokens: 100, cachedTokens: 700 };
+    expect(reportedTokens(cached)).toBe(1_100);
+    expect(reportedTokens({ ...cached, cacheWriteTokens: 50 })).toBe(1_100);
+    expect(reportedTokens({ turns: 1, cachedTokens: 700 })).toBeUndefined();
+    expect(reportedTokens({ turns: 1, outputTokens: 100 })).toBe(100);
     expect(reportedTokens(usage.totals)).toBe(1_200);
     expect(reportedTokens({ turns: 2 })).toBeUndefined();
     expect(reportedTokens({ turns: 1, inputTokens: 0 })).toBe(0);
