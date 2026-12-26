@@ -53,7 +53,9 @@ test("a secret request stays masked and out of chat", async ({ page }) => {
 test("opens a thread from the sidebar", async ({ page }) => {
   await page.locator("aside").getByText("Bump the bun lockfile").click();
   const main = page.locator("main");
-  await expect(main.getByText("Worked for 9s")).toBeVisible();
+  const log = main.getByRole("log", { name: "Bump the bun lockfile" });
+  await expect(log.getByText(/ · 9s$/)).toBeVisible();
+  await expect(log.getByText(/^Worked/)).toHaveCount(0);
   await expect(main.getByRole("heading", { name: /\(change folder\)/ })).toHaveCount(0);
 });
 
@@ -154,3 +156,22 @@ for (const via of ["keyboard", "mouse"]) {
     await expect(move).toBeHidden();
   });
 }
+
+test("compact activity stays expanded after the approved turn finishes", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("rustcode.activityDetail", "compact"));
+  await page.reload();
+  await send(page, "Run the checks and edit the greeting");
+  const log = page.getByRole("log");
+  const working = log.getByRole("button", { name: /^Waiting for approval/ });
+  await working.press("Enter");
+  await expect(log.getByRole("list", { name: "Activity history" })).toBeVisible();
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: /^Allow once(?:\s+⏎)?$/ })
+    .click();
+  await expect(log.getByText("Done. I updated the greeting in src/app.ts")).toBeVisible();
+  const worked = log.getByRole("button", { name: /^Worked/ });
+  await expect(worked).toHaveAttribute("aria-expanded", "true");
+  await worked.press("Enter");
+  await expect(worked).toHaveAttribute("aria-expanded", "false");
+});

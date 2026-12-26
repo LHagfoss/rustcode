@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   cardBox,
   nearestTickSlot,
@@ -10,11 +12,30 @@ import {
   railScale,
   rewindOffer,
   sampleTicks,
+  TimelineRail,
   timelineTurns,
   turnTitle,
 } from "./TimelineRail";
 
 describe("the timeline minimap", () => {
+  test("the strip is the single turn selector in the tab order, even with both chevrons enabled", () => {
+    const html = renderToStaticMarkup(
+      createElement(TimelineRail, {
+        turns: ["First", "Middle", "Last"].map((title, row) => ({ title, row, id: title })),
+        current: 1,
+        last: 1,
+        width: 1000,
+        visible: 600,
+        onJump: () => {},
+        replyOf: () => undefined,
+      }),
+    );
+    const buttons = html.match(/<button\b[^>]*>/g) ?? [];
+    expect(buttons).toHaveLength(3);
+    const stops = buttons.filter((button) => !button.includes('tabindex="-1"'));
+    expect(stops).toEqual([expect.stringContaining('aria-label="Jump to message: Middle"')]);
+  });
+
   test("refreshes replayed messages at the same positions and reuses streamed titles", () => {
     const rows = (id: string, text: string) => [{ item: { kind: "user" as const, id, text } }, {}];
     const original = timelineTurns(rows("old", "first"), []);
@@ -24,6 +45,52 @@ describe("the timeline minimap", () => {
     expect(renamed).toEqual([{ row: 0, id: "new", title: "second" }]);
     expect(timelineTurns(rows("new", "second"), renamed)).toBe(renamed);
     expect(timelineTurns([], renamed)).toEqual([]);
+  });
+
+  test("only shortens automatic notices", () => {
+    const item = { kind: "user" as const, id: "a", text: "Continue\nmetadata\n<!-- rustcode:continued -->" };
+    const turns = timelineTurns(
+      [
+        { item },
+        { item: { ...item, id: "b", continued: true } },
+        {
+          item: {
+            ...item,
+            id: "c",
+            wake: true,
+            text: "Pull request #12: checks failed\nlog\n<!-- rustcode:wake -->",
+          },
+        },
+      ],
+      [],
+    );
+    expect(turns.map((t) => t.title)).toEqual([
+      "Continue metadata <!-- rustcode:continued -->",
+      "Continue",
+      "PR #12 · Checks failed",
+    ]);
+  });
+
+  test("keeps a metadata-only wake out of the rail", () => {
+    const item = { kind: "user" as const, id: "wake", wake: true, text: "- link_id parent/1 · done" };
+    expect(timelineTurns([{ item }], [])[0]?.title).toBe("Delegate update");
+  });
+
+  test("grouped wakes keep the jump target without sharing its single title", () => {
+    const delegate = (id: string) => ({
+      kind: "user" as const,
+      id,
+      wake: true,
+      text: `Delegate finished: ${id}\n- link_id parent/1 · done · “${id}” · Pi · session s-1\n<!-- rustcode:wake -->`,
+    });
+    const item = delegate("Last");
+    const rows = [{}, { item, statusGroup: { count: 2, open: false, items: [delegate("First"), item] } }];
+    const single = timelineTurns([{}, { item }], []);
+    expect(single[0]?.title).toBe("Delegate finished: Last");
+    const grouped = timelineTurns(rows, single);
+    expect(grouped).toEqual([{ row: 1, id: "Last", title: "2 delegates finished" }]);
+    expect(timelineTurns(rows, grouped)).toBe(grouped);
+    expect(timelineTurns([{}, { item }], grouped)).toEqual(single);
   });
 
   test("spaces strips naturally, then squeezes them into the view", () => {

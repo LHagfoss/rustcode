@@ -1,3 +1,7 @@
+import { motionAllowed } from "./sendFlight";
+
+export const REPORT_EXPAND = "rustcode:report-expand";
+
 const NEAR = 48;
 
 /** Where a scroller stands, and the position its content ends at. */
@@ -11,5 +15,30 @@ export type ScrollPlace = { top: number; end: number };
 export function followsEnd(following: boolean, last: ScrollPlace, now: ScrollPlace): boolean {
   if (Math.abs(now.top - now.end) < NEAR) return true;
   const movedByLayout = now.top === last.top || (now.end < last.end && now.top < last.top);
-  return following && movedByLayout;
+  return following && (movedByLayout || (now.top > last.top && now.top <= now.end));
+}
+
+export function latestBehavior(distance: number, viewport: number, motion = motionAllowed()) {
+  if (Math.abs(distance) > viewport) return;
+  return motion ? "smooth" : "instant";
+}
+
+export function hasNewTurn(previous: readonly { id: string }[], current: readonly { id: string }[]): boolean {
+  const latest = current.at(-1)?.id;
+  if (!latest || latest === previous.at(-1)?.id || previous.some((turn) => turn.id === latest)) return false;
+  if (current.length > previous.length) return true;
+  const before = new Set(previous.map((turn) => turn.id));
+  return current.some((turn) => before.has(turn.id));
+}
+
+export function revealKeyboardFocus(container: {
+  querySelector(selector: string): Pick<Element, "scrollIntoView"> | null;
+}) {
+  container
+    .querySelector("[data-keyboard-nav] :focus")
+    ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+export function stopLatest(el: Pick<HTMLElement, "scrollTop" | "scrollTo">) {
+  el.scrollTo({ top: el.scrollTop, behavior: "instant" });
 }

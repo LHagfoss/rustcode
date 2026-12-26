@@ -1,3 +1,4 @@
+import "./Markdown.css";
 // Reply Markdown, laid out after T3 Code's `ChatMarkdown` (MIT). The prose rules are in `markdown.css`.
 
 import { DropdownMenu } from "radix-ui";

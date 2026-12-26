@@ -1,10 +1,10 @@
 import type { StatusGroup } from "../state/fold";
 import type { TranscriptItem } from "../state/thread";
 import { HandoffRow } from "./HandoffRow";
-import { NoticeShell } from "./NoticeShell";
+import { Layers } from "./icons";
 import { cx } from "./primitives";
-import { NoticeRow, SwitchRow } from "./Rows";
-import { RowChevron } from "./TranscriptParts";
+import { NoticeRow, SwitchRow, WakeRow } from "./Rows";
+import { activityButton, RowChevron, RowMark, stepDetail } from "./TranscriptParts";
 
 function StatusGroupItem({ item, cwd, compact }: { item: TranscriptItem; cwd?: string; compact?: boolean }) {
   if (item.kind === "handoff") return <HandoffRow item={item} compact={compact} />;
@@ -22,37 +22,33 @@ export function StatusGroupRow({
   onToggle: () => void;
   cwd?: string;
 }) {
-  const header = (
-    <NoticeShell>
+  if (group.items[0]?.kind === "user") {
+    const messages = group.items.flatMap((item) => (item.kind === "user" ? [item.text] : []));
+    return <WakeRow text={messages} flat cwd={cwd} expanded={group.open} onToggle={onToggle} />;
+  }
+  return (
+    <>
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={group.open}
-        className="flex min-w-0 items-center gap-1 rounded-xs hover:text-fg"
+        className={cx(activityButton, "text-fg-muted hover:text-fg")}
       >
-        <RowChevron open={group.open} />
+        <RowMark>
+          <Layers size={16} />
+        </RowMark>
         <span className="truncate">{group.count} status updates</span>
+        <RowChevron open={group.open} />
       </button>
-    </NoticeShell>
-  );
-  if (!group.open) return header;
-
-  return (
-    <>
-      {header}
-      <div className="mx-auto mt-1.5 w-full max-w-md overflow-hidden rounded-lg border border-border bg-fill-subtle">
-        {group.items.map((item, i) => (
-          <div
-            key={item.id}
-            className={cx(
-              "flex min-w-0 items-center gap-2 px-3 py-1.5 text-caption text-fg-muted",
-              i > 0 && "border-border border-t",
-            )}
-          >
-            <StatusGroupItem item={item} cwd={cwd} compact />
-          </div>
-        ))}
-      </div>
+      {group.open && (
+        <div className={cx(stepDetail, "flex min-w-0 flex-col gap-1")}>
+          {group.items.map((item) => (
+            <div key={item.id} className="flex min-w-0 items-center gap-2 py-1 text-callout text-fg-muted">
+              <StatusGroupItem item={item} cwd={cwd} compact />
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }

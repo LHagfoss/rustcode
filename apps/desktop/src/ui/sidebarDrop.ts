@@ -13,6 +13,25 @@ export function dropSlot(rows: Box[], y: number, fallback: number, afterPrevious
   return last ? { index: last.index + 1, edge: last.top + last.height } : { index: 0, edge: fallback };
 }
 
+export function folderGap(slot: DropSlot, last: Box, sourceTop: number, height: number, gap: number) {
+  const down = slot.edge > sourceTop;
+  const room = height + gap;
+  const top = slot.edge + (slot.index > last.index ? gap : 0) - (down ? room : 0);
+  return { top, start: down ? -room : 0, end: down ? 0 : -room };
+}
+
+export function folderGhost(
+  pointerX: number,
+  row: Pick<DOMRect, "left" | "right" | "top" | "bottom">,
+  width: number,
+  height: number,
+  bottom: number,
+) {
+  const x = Math.max(row.left, Math.min(pointerX + 8, row.right - width));
+  const below = row.bottom + 6;
+  return { x, y: below + height <= bottom ? below : row.top - height - 6 };
+}
+
 export function sectionDrop(home: string, section: string, grouped: boolean) {
   if (home.split(":")[0] === section) return;
   if (section === "settled") return "drop-settled";

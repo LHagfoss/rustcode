@@ -235,7 +235,7 @@ export interface AppState {
    */
   messaged: Record<string, number>;
   /** A sent message being edited in the composer: sending rewinds the thread to it first. */
-  editing: Record<string, { itemId: string; userIndex: number; original: string }>;
+  editing: Record<string, { itemId: string; original?: string; text: string; extras: ComposeExtras }>;
   /** An independently saved edit per thread, separate from the normal composer draft. */
   queuedEdits: QueuedEdits;
   /** Smart UI blocks run in the transcript (Settings › Chat). */

@@ -5,7 +5,7 @@ import type { ProjectGroup } from "../state/sidebarGroups";
 import { AlarmClock, CircleCheck, CornerUpLeft, FolderPlus, Pin, PinOff } from "./icons";
 import { Tooltip } from "./primitives";
 import { ThreadsHeading } from "./SidebarTitlebar";
-import { FilterMenu, SortMenu, TOOL_BUTTON } from "./SidebarToolbar";
+import { TOOL_BUTTON } from "./SidebarToolbar";
 
 export type GroupRequest = { ids: string[]; group?: ProjectGroup };
 const useGroupEditor = create<{ request: GroupRequest | null }>(() => ({ request: null }));
@@ -25,20 +25,13 @@ export function GroupDialog() {
   );
 }
 
-export function FolderHeading({ actions }: { actions: React.ReactNode }) {
+export function FolderHeading() {
   return (
-    <div data-drag-part>
-      <div className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub">
-        Folders
-        {actions}
-      </div>
-    </div>
-  );
-}
-
-export function FolderActions({ toolbar, filtering }: { toolbar: boolean; filtering: boolean }) {
-  return (
-    <div className="flex items-center gap-1">
+    <div
+      data-drag-part
+      className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub"
+    >
+      Folders
       <Tooltip label="New folder">
         <button
           type="button"
@@ -49,12 +42,6 @@ export function FolderActions({ toolbar, filtering }: { toolbar: boolean; filter
           <FolderPlus size={16} />
         </button>
       </Tooltip>
-      {toolbar && (
-        <>
-          <SortMenu />
-          <FilterMenu filtering={filtering} />
-        </>
-      )}
     </div>
   );
 }
@@ -76,11 +63,7 @@ export function LooseThreads({
       data-drop-label="Loose"
       className="min-h-8 rounded-lg data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40"
     >
-      {(active || (mixed && group.items.length > 0)) && (
-        <div className={mixed ? "mt-2 border-border border-t pt-1" : undefined}>
-          <ThreadsHeading create={active} />
-        </div>
-      )}
+      {(active || (mixed && group.items.length > 0)) && <ThreadsHeading create={active} mixed={mixed} />}
       {children}
     </div>
   );

@@ -50,6 +50,7 @@ import { connection, updateThread, useApp } from "./store";
 import { onThemesChanged } from "./themeActions";
 import {
   applyUpdate,
+  beginEnginePhase,
   finishTurn,
   isLoaded,
   isRunning,
@@ -139,7 +140,7 @@ function onTurnPhase(params: unknown) {
       const startedAt = age !== undefined ? Date.now() - age : (t.enginePhase?.startedAt ?? Date.now());
       // Rounding drift between notifications would make the timer jitter; keep the first start.
       if (t.enginePhase && Math.abs(t.enginePhase.startedAt - startedAt) < 2_000) return t;
-      return { ...t, enginePhase: { startedAt } };
+      return beginEnginePhase(t, startedAt);
     });
   } else if (get().threads[id]?.enginePhase) {
     turnPhaseEnded(id);

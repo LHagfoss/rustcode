@@ -1,8 +1,10 @@
 import { refreshMachineThreads } from "../state/machines";
-import { setSwitcher, toggleSidebar, useShortcutHint } from "../state/store";
+import { PREF, usePref } from "../state/sidebarPrefs";
+import { setSwitcher, toggleSidebar, useApp, useShortcutHint } from "../state/store";
 import { startNewThreadFromContext } from "../state/threadOpen";
 import { PanelLeft, Search, SquarePen } from "./icons";
 import { ChromeButton, ClusterButton } from "./primitives";
+import { FilterMenu, SortMenu } from "./SidebarToolbar";
 import { TitlebarRow } from "./Titlebar";
 
 export function SidebarTitlebar({
@@ -25,12 +27,7 @@ export function SidebarTitlebar({
   return (
     <TitlebarRow className="mt-2 mb-1 @min-[260px]:gap-1 pr-3">
       {!mac && toggle}
-      <div
-        data-tauri-drag-region
-        className="min-w-0 flex-1 truncate font-semibold text-callout leading-tight"
-      >
-        RustCode
-      </div>
+      <div data-tauri-drag-region className="flex-1 self-stretch" />
       {toolbar && (
         <ClusterButton
           size="lg"
@@ -50,23 +47,33 @@ export function SidebarTitlebar({
   );
 }
 
-export function ThreadsHeading({ create = true }: { create?: boolean }) {
+export function ThreadsHeading({ create = true, mixed }: { create?: boolean; mixed?: boolean }) {
+  const [toolbar] = usePref(PREF.toolbar, true);
+  const [onlyProject] = usePref(PREF.onlyProject, false);
+  const hasProject = useApp((s) => !!s.projectCwd);
   const newKey = useShortcutHint("new-thread");
   return (
-    <div
-      data-drag-part
-      className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub"
-    >
-      Threads
-      {create && (
-        <ChromeButton
-          label="New thread"
-          tooltip={newKey ? `New thread (${newKey})` : undefined}
-          onClick={() => startNewThreadFromContext()}
-        >
-          <SquarePen size={16} />
-        </ChromeButton>
-      )}
+    <div data-drag-part className={mixed ? "mt-2 border-border border-t pt-1" : undefined}>
+      <div className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub">
+        Threads
+        {create && (
+          <div className="flex items-center gap-1">
+            {toolbar && (
+              <>
+                <SortMenu />
+                <FilterMenu filtering={onlyProject && hasProject} />
+              </>
+            )}
+            <ChromeButton
+              label="New thread"
+              tooltip={newKey ? `New thread (${newKey})` : undefined}
+              onClick={() => startNewThreadFromContext()}
+            >
+              <SquarePen size={16} />
+            </ChromeButton>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,7 +1,24 @@
 import type { ComponentType } from "react";
+import { KEYBOARD_NAV } from "../lib/focusModality";
 import type { SettingsSection } from "../state/appState";
 import { GlideHighlight } from "./GlideHighlight";
 import { cx, Tooltip } from "./primitives";
+
+export function moveSettingsFocus(event: KeyboardEvent, nav: HTMLElement) {
+  const { key, target } = event;
+  if (event.defaultPrevented || !["ArrowUp", "ArrowDown", "Home", "End"].includes(key)) return;
+  if (!(target instanceof HTMLElement) || !nav.contains(target)) return;
+  const rows = [...nav.querySelectorAll<HTMLElement>("button[data-section]")];
+  const current = rows.indexOf(target);
+  if (!rows.length || (target !== nav && current < 0)) return;
+  event.preventDefault();
+  let next = current + (key === "ArrowDown" ? 1 : -1);
+  if (key === "Home") next = 0;
+  else if (key === "End") next = rows.length - 1;
+  else if (current < 0) next = rows.findIndex((row) => row.ariaCurrent === "page");
+  document.documentElement.setAttribute(KEYBOARD_NAV, "");
+  rows[Math.max(0, Math.min(next, rows.length - 1))]?.focus();
+}
 
 export interface SettingsNavPage {
   id: SettingsSection;
@@ -54,7 +71,10 @@ export function SettingsSectionList({
                   data-glide-current={current ? "" : undefined}
                   aria-current={current ? "page" : undefined}
                   aria-description={attention[s.id]}
-                  onClick={() => onOpen(s.id)}
+                  onClick={(event) => {
+                    onOpen(s.id);
+                    if (event.detail === 0) document.documentElement.setAttribute(KEYBOARD_NAV, "");
+                  }}
                   className={cx(
                     "rc-nav-item group/nav relative flex min-h-9 items-center gap-2 rounded-md px-3 text-left text-callout",
                     current ? "font-semibold text-fg" : "text-fg-muted hover:text-fg",

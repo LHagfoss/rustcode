@@ -20,6 +20,7 @@ import { connection, handleInbound, useApp } from "./store";
 import { disconnectTurn, endTurn, isLoaded, isRunning } from "./thread";
 import { isRemoteThread, LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import { loadMachineHarnesses, openThread } from "./threadOpen";
+import { sessionById } from "./threadStatus";
 import { sendWaitingChoices } from "./threadVisibility";
 import { subscribeWorkflows } from "./workflows";
 
@@ -132,6 +133,16 @@ export function useThreadOffline(key: string | null | undefined): boolean {
   if (!key) return false;
   const host = splitThreadKey(key).host;
   return !!host && !hosts.includes(host);
+}
+
+export function useAvailableThread(target: string | undefined) {
+  const known = useApp(
+    (s) =>
+      !!target &&
+      (!!sessionById(s, target) || (Object.hasOwn(s.threads, target) && isLoaded(s.threads[target]))),
+  );
+  const offline = useThreadOffline(target);
+  return known && !offline ? target : undefined;
 }
 
 /**

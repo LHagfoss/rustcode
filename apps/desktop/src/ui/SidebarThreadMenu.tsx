@@ -95,6 +95,7 @@ export function ThreadMenuItems({
   onRename,
   bulk,
   onClear,
+  onFile,
 }: {
   session: SessionSummary;
   Menu: typeof DropdownMenu | typeof ContextMenu;
@@ -104,6 +105,7 @@ export function ThreadMenuItems({
   /** The sidebar's multi-selection, when this row is in it: the menu acts on all of them. */
   bulk?: SessionSummary[];
   onClear?: () => void;
+  onFile?: (key?: string) => void;
 }) {
   const autoCompactOff = useApp((s) => autoCompactOffFor(s, session.id));
   const status = useApp((s) => statusOf(s, session.id));
@@ -197,7 +199,7 @@ export function ThreadMenuItems({
               : []),
           ]}
         />
-        <ThreadGroupMenu Menu={Menu} ids={ids} onClear={onClear} />
+        <ThreadGroupMenu Menu={Menu} onFile={onFile} ids={ids} onClear={onClear} />
         <ShowOnMenu threads={bulk} Menu={Menu} Item={Item} />
       </>
     );
@@ -221,7 +223,7 @@ export function ThreadMenuItems({
       {!session.workspaceUnknown && (worktree?.repo || session.cwd) && (
         <ProjectIconItem Item={Item} project={{ path: worktree?.repo || session.cwd, host }} />
       )}
-      <ThreadGroupMenu Menu={Menu} ids={[session.id]} />
+      <ThreadGroupMenu Menu={Menu} onFile={onFile} ids={[session.id]} />
       <ProjectMoveMenu Menu={Menu} session={session} />
       {machines.length > 0 && (
         <Menu.Sub>

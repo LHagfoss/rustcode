@@ -6,11 +6,14 @@
 
 import {
   CONTAINED_SCROLL_INTO_VIEW,
+  CONTROL_SCRIPT,
+  DROPDOWN,
   ESCAPE_FORWARD_SCRIPT,
   HTML_BASE_CSS,
   injectHtmlDocument,
   isFullHtmlDocument,
   OPEN_IMAGE_SCRIPT,
+  REPORT_HEADING,
 } from "./bootstrap";
 import { GITHUB_CHIP_SCRIPT, ICON_CSS } from "./icons";
 import { INTERACTION_CSS, INTERACTION_SCRIPT } from "./interactions";
@@ -25,6 +28,89 @@ export { type PageTheme, pageTheme, type ThemeMode, varsCss };
 export const PAGE_CSP =
   "default-src 'none'; script-src 'unsafe-inline' https: blob:; style-src 'unsafe-inline' https: blob:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; " +
   "connect-src 'none'; frame-src 'none'; worker-src blob:; object-src 'none'; form-action 'none'; base-uri 'none'";
+
+const REPORT_FOLD =
+  "details:not(.rc-details, .rc-sources, .rc-tree, .rc-tree *):has(> summary:not([data-rc-own-marker]))";
+
+const CONTROL_CSS = `
+@layer rc-controls {
+table { border-collapse: collapse; font-size: var(--rc-text-size-sm); }
+th, td { padding: 5px 8px; border-bottom: 1px solid var(--rc-separator); }
+th { text-align: left; font-weight: 600; color: var(--rc-muted); }
+td { vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+[data-rc-inline] { margin-block-start: 5px; }
+a { color: var(--rc-accent); }
+button, input, textarea { box-sizing: border-box; max-width: 100%; }
+button, textarea, input:not([type=checkbox],[type=radio],[type=range],[type=hidden],[type=color],[type=image]) { min-height: 30px; }
+fieldset { border: 1px solid var(--rc-separator); border-radius: var(--rc-radius-sm); padding: 8px 12px; min-inline-size: 0; }
+select option { background: var(--rc-surface); color: var(--rc-text); }
+button, input, select, textarea {
+  background-color: color-mix(in srgb, currentColor 3%, var(--rc-surface));
+  border: 1px solid color-mix(in srgb, currentColor 19%, var(--rc-surface));
+}
+input, select:where(:not(${DROPDOWN})), textarea { font: inherit; color: inherit;
+  border-radius: var(--rc-radius-sm); padding: 4px 8px; outline: none; }
+input[type=checkbox], input[type=radio], input[type=range], select:where(:not(${DROPDOWN})) { cursor: pointer; }
+input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--rc-accent); }
+button { font: inherit; font-weight: 500; color: var(--rc-text);
+  border-radius: var(--rc-radius-pill); padding: 3px 12px; cursor: pointer; }
+button:where(:enabled):hover { background-color: color-mix(in srgb, currentColor 9%, var(--rc-surface)); }
+button { transition: transform 90ms ease-out, background-color 90ms ease-out; }
+button:active:not(:disabled) { transform: scale(0.97); opacity: 0.85; }
+button.primary, button[data-primary] { background: var(--rc-accent); color: var(--rc-accent-text); border-color: transparent; }
+button:disabled { opacity: 0.45; cursor: default; }
+/* Any fold gets the kit's summary: a bare <details> or a sources fold drew the browser's own
+   triangle with no pointer, and the count ran into its label ("Sources3"). */
+details > summary { display: block; padding: 6px 4px; border-radius: var(--rc-radius-xs); font-weight: 500; cursor: pointer; list-style: none;
+  line-height: 1.5; user-select: none; }
+details > summary[hidden] { display: none; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary[data-rc-own-marker]::before { content: none; }
+details > summary:not([data-rc-own-marker])::before { content: ""; display: inline-block; vertical-align: .13em; box-sizing: border-box; flex: none;
+  width: 6px; height: 6px; margin-inline: 2px 10px;
+  border-right: 1.5px solid var(--rc-muted); border-bottom: 1.5px solid var(--rc-muted);
+  transform: rotate(-45deg); transition: transform 120ms ease-out; }
+details[open] > summary:not([data-rc-own-marker])::before { transform: rotate(45deg); }
+${REPORT_FOLD} { --rc-fold-gutter: 18px; box-sizing: border-box; }
+${REPORT_FOLD}::details-content { padding-inline-start: var(--rc-fold-gutter); }
+@supports not selector(details::details-content) {
+  ${REPORT_FOLD} > :not(summary) { margin-inline-start: var(--rc-fold-gutter); }
+}
+${REPORT_FOLD} > summary {
+  box-sizing: border-box; padding-inline-start: 0;
+  border-inline-start: var(--rc-fold-gutter) solid transparent;
+}
+${REPORT_FOLD} > summary + p { margin-block: 0 .625em; }
+${REPORT_FOLD} > summary::before {
+  float: inline-start; margin-inline-start: calc(2px - var(--rc-fold-gutter)); margin-block-start: calc(.5lh - 3px);
+}
+:is(.rc-details, .rc-sources) > summary { display: flex; align-items: center; gap: 8px; }
+:is(.rc-details, .rc-sources) > summary::before { margin-inline-end: 2px; }
+details > summary:hover { background-color: color-mix(in srgb, currentColor 5%, transparent); }
+details > summary:not([data-rc-own-marker]):hover::before { border-color: var(--rc-text); }
+@media (prefers-reduced-motion: reduce) { details > summary:not([data-rc-own-marker])::before { transition: none; } }
+${DROPDOWN} {
+  box-sizing: border-box; max-width: 100%; min-height: 30px; padding: 4px 10px;
+  font: inherit; color: inherit; border-radius: var(--rc-radius-sm);
+}
+@media (forced-colors: none) {
+  ${DROPDOWN}:dir(ltr)[data-rc-chevron] {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23878787' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 7px center;
+    background-repeat: no-repeat; background-size: 15px; padding-inline-end: 28px;
+  }
+}
+${DROPDOWN}:enabled { cursor: pointer; }
+${DROPDOWN}:enabled:hover { background-color: color-mix(in srgb, currentColor 6%, var(--rc-surface));
+  border-color: color-mix(in srgb, currentColor 26%, var(--rc-surface)); }
+${DROPDOWN}:disabled { opacity: .55; }
+}
+:root[data-keyboard-nav] :is(details > summary, ${DROPDOWN}):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ring) 75%, transparent); outline-offset: -2px;
+}
+`;
 
 export const BASE_CSS = `
 /* Nothing in the page scrolls by itself: the document never does, and the body takes its
@@ -68,25 +154,10 @@ h1, h2, h3, h4 { font-size: var(--rc-text-size); font-weight: 600; line-height: 
 h1 { font-size: var(--rc-text-size-title); }
 p + p { margin-top: 8px; }
 small, .rc-muted { color: var(--rc-muted); }
-a { color: var(--rc-accent); }
-table { border-collapse: collapse; width: 100%; font-size: var(--rc-text-size-sm); }
-th { text-align: left; font-weight: 600; color: var(--rc-muted); padding: 5px 8px;
-  border-bottom: 1px solid var(--rc-separator); }
-td { padding: 5px 8px; border-bottom: 1px solid var(--rc-separator); vertical-align: top; }
-tr:last-child td { border-bottom: 0; }
-input, select, textarea { font: inherit; color: inherit; background: var(--rc-surface);
-  border: 1px solid var(--rc-separator); border-radius: var(--rc-radius-sm); padding: 4px 8px; outline: none; }
-:root[data-keyboard-nav] :is(input, select, textarea):focus-visible { border-color: var(--rc-accent); outline: none;
+table { width: 100%; }
+${CONTROL_CSS}
+:root[data-keyboard-nav] :is(input, select, textarea):focus-visible:where(:not(${DROPDOWN})) { border-color: var(--rc-accent); outline: none;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--rc-accent) 22%, transparent); }
-input[type=checkbox], input[type=radio], input[type=range], select { cursor: pointer; }
-input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--rc-accent); }
-button { font: inherit; font-weight: 500; color: var(--rc-text); background: var(--rc-surface);
-  border: 1px solid var(--rc-separator); border-radius: var(--rc-radius-pill); padding: 3px 12px; cursor: pointer; }
-button:hover { background: color-mix(in srgb, var(--rc-text) 9%, transparent); }
-button { transition: transform 90ms ease-out, background-color 90ms ease-out; }
-button:active:not(:disabled) { transform: scale(0.97); opacity: 0.85; }
-button.primary, button[data-primary] { background: var(--rc-accent); color: var(--rc-accent-text); border-color: transparent; }
-button:disabled { opacity: 0.45; cursor: default; }
 code, kbd, pre { font-family: var(--rc-mono); font-size: var(--rc-text-size-sm); }
 /* Inline code reads as a token, not a run of mono text: a faint pill that keeps its corners when
    wrapped, and breaks at path/identifier boundaries (after / . _ - : via <wbr>) instead of mid-word. */
@@ -298,16 +369,6 @@ ${ICON_CSS}
 
 .rc-details { border-bottom: 1px solid var(--rc-separator); }
 .rc-details:last-child { border-bottom: 0; }
-/* Any fold gets the kit's summary: a bare <details> or a sources fold drew the browser's own
-   triangle with no pointer, and the count ran into its label ("Sources3"). */
-details > summary { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-weight: 500; cursor: pointer; list-style: none;
-  user-select: none; }
-details > summary::-webkit-details-marker { display: none; }
-details > summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 2px;
-  border-right: 1.5px solid var(--rc-muted); border-bottom: 1.5px solid var(--rc-muted);
-  transform: rotate(-45deg); transition: transform 120ms ease-out; }
-details[open] > summary::before { transform: rotate(45deg); }
-details > summary:hover::before { border-color: var(--rc-text); }
 .rc-details > summary > :last-child:not(:first-child, .rc-sources-count) { margin-left: auto; font-weight: 400; }
 :is(.rc-details, .rc-sources) > :not(summary) { margin-bottom: 8px; }
 .rc-tree .rc-details { border-bottom: 0; }
@@ -316,7 +377,7 @@ ${INTERACTION_CSS}
 .rc-sources { border-bottom: 0; font-size: var(--rc-text-size-sm); }
 .rc-sources > summary { width: fit-content; gap: 6px; padding: 3px 10px 3px 8px; font-weight: 500; color: var(--rc-muted);
   background: var(--rc-surface); border-radius: var(--rc-radius-pill); transition: color 120ms ease-out, background-color 120ms ease-out; }
-.rc-sources > summary::before { width: 5px; height: 5px; } details > summary:focus-visible { outline: 2px solid var(--rc-accent); outline-offset: 2px; }
+.rc-sources > summary::before { width: 5px; height: 5px; }
 .rc-sources > summary:hover, .rc-sources[open] > summary { color: var(--rc-text); background: color-mix(in srgb, var(--rc-text) 8%, var(--rc-surface)); }
 .rc-sources > summary > .rc-sources-count { min-width: 18px; padding: 0 5px; font-size: var(--rc-text-size-xs); font-weight: 600; line-height: 18px;
   text-align: center; color: var(--rc-muted); font-variant-numeric: tabular-nums; border-radius: var(--rc-radius-pill);
@@ -461,7 +522,7 @@ pre.rc-term { white-space: pre-wrap; }
 pre[data-lang] { position: relative; }
 pre[data-lang]::before { content: attr(data-lang); position: absolute; top: 6px; right: 10px; font: var(--rc-text-size-xs)/1 var(--rc-font);
   color: var(--rc-faint); }
-@media (prefers-reduced-motion: reduce) { details > summary::before, .rc-bar[data-rc-tip]::after, button, [data-rc-send], [data-rc-copy] { transition: none; }
+@media (prefers-reduced-motion: reduce) { .rc-bar[data-rc-tip]::after, button, [data-rc-send], [data-rc-copy] { transition: none; }
   :is(button, [data-rc-send], [data-rc-copy]):active { transform: none; } }
 `;
 
@@ -593,14 +654,17 @@ export function runtimeScript(token: string, theme: PageTheme): string {
     post({ type: "focus-modality", keyboard: active });
   };
   // The app's "Tab moves focus between controls" (lib/focusModality.ts), sent with the modality.
-  // A bare Tab is cancelled with it off, except inside a form, as in the app.
+  // With it off, cancel a bare Tab only when the page itself has focus.
   let tabFocus = false;
   window.addEventListener("keydown", (event) => {
-    if (event.key !== "Tab") return;
+    if (event.key !== "Tab") {
+      if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End") setKeyboardNav(true);
+      return;
+    }
     const bare = !event.ctrlKey && !event.metaKey && !event.altKey;
     const target = event.target;
-    const inForm = target instanceof Element && !!target.closest("form");
-    if (!tabFocus && bare && !inForm) {
+    const pageFocused = target === document.body || target === document.documentElement;
+    if (!tabFocus && bare && pageFocused) {
       event.preventDefault();
       setKeyboardNav(false);
       return;
@@ -632,16 +696,18 @@ export function runtimeScript(token: string, theme: PageTheme): string {
     const doc = document.documentElement;
     return Math.ceil(doc.scrollHeight > doc.clientHeight ? doc.scrollHeight : doc.getBoundingClientRect().height);
   };
+  ${REPORT_HEADING}
   let parsed = false;
   let last = "";
   const report = () => {
     if (!parsed) return;
     const height = contentHeight();
     const elements = document.getElementsByTagName("*").length;
-    const next = height + ":" + elements;
+    const heading = spaceForActions();
+    const next = height + ":" + elements + ":" + heading;
     if (next !== last) {
       last = next;
-      post({ type: "size", height, elements, interacted: performance.now() - gestureAt < 1000 });
+      post({ type: "size", height, elements, heading: !!heading, titled: heading === "title", interacted: performance.now() - gestureAt < 1000 });
     }
   };
   if (window.parent !== window) {
@@ -848,11 +914,13 @@ ${KIT_SCRIPT}${GITHUB_CHIP_SCRIPT}${INTERACTION_SCRIPT}
     event.preventDefault();
     selectTab(group, tabs[(to + tabs.length) % tabs.length].getAttribute("data-rc-tab"), true);
   });
+  ${CONTROL_SCRIPT}
   // The parts of the kit that need the document: the first tab of each group, a box
   // around a wide table so it scrolls by itself on a narrow window (one in .rc-scroll already does),
   // a sortable table's headings, and an inline sparkline for data-values.
   // Idempotent, so a streamed fragment can be set up again as it grows.
   const kit = () => {
+    normalizeControls([document]);
     rcInteractions();
     for (const group of document.querySelectorAll(".rc-tabs")) {
       const first = own(group, "[data-rc-tab]")[0];
@@ -1083,6 +1151,7 @@ ${KIT_SCRIPT}${GITHUB_CHIP_SCRIPT}${INTERACTION_SCRIPT}
     kit();
     parsed = true;
     if (streamHtml !== null) applyStream(streamHtml);
+    if (!document.getElementById("rc-stream")) observeControls();
     report();
     const observer = new ResizeObserver(report);
     observer.observe(document.documentElement);
@@ -1093,6 +1162,7 @@ ${KIT_SCRIPT}${GITHUB_CHIP_SCRIPT}${INTERACTION_SCRIPT}
     post({ type: "stream-ready" });
   });
   window.addEventListener("load", report);
+  document.fonts?.addEventListener("loadingdone", report);
   window.addEventListener("error", (e) => post({ type: "error", message: String(e.message || "Script error") }));
   window.addEventListener("unhandledrejection", (e) => post({ type: "error", message: String(e.reason) }));
 })();`;
@@ -1397,7 +1467,7 @@ export function buildPage(source: string, token: string, theme: PageTheme, chart
     const head = [
       `<meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}">`,
       `<style id="rc-vars">${varsCss(theme)}</style>`,
-      `<style>${HTML_BASE_CSS}${ICON_CSS}</style>`,
+      `<style>${HTML_BASE_CSS}${CONTROL_CSS}${ICON_CSS}</style>`,
       `<script>${runtimeScript(token, theme)}</script>`,
     ].join("");
     return injectHtmlDocument(stripEmptyTags(expandChart(source)), head);

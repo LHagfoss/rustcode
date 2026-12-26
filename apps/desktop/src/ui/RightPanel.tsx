@@ -190,6 +190,7 @@ function headerToggle(): HTMLElement | null {
 
 export const RightPanel = memo(function RightPanel() {
   const panel = useApp((s) => s.panel);
+  const settings = useApp((s) => s.settings !== null);
   const detailsDocked = useApp((s) => s.detailsDocked);
   const hasHeaderToggle = useApp((s) => s.headerButtons.includes("details"));
   // A side chat opened beside this thread gives its tab that name.
@@ -216,6 +217,7 @@ export const RightPanel = memo(function RightPanel() {
   const collapsed = useApp((s) => infoCollapsed(s, sheet));
   const open = !collapsed && isDockedPanel(panel, detailsDocked, sheet);
   const kind = open ? panel : shown;
+  const sheetActive = sheet && open && !settings;
 
   useEffect(() => {
     if (open && panel) {
@@ -301,8 +303,8 @@ export const RightPanel = memo(function RightPanel() {
   // shortcut opens it with nothing focused, a card closing takes the focus with
   // it. Closing hands the focus back to the header's toggle when nothing else
   // was there before.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `kind` swaps the view inside the surface while the panel stays open, and the card's own focusable content comes and goes with it
   useLayoutEffect(() => {
+    if (settings || (!kind && !restoreTo.current)) return;
     const el = surface.current;
     const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const lost = !active || active === document.body;
@@ -324,7 +326,7 @@ export const RightPanel = memo(function RightPanel() {
     const back = restoreTo.current?.isConnected ? restoreTo.current : headerToggle();
     if (inside || lost) back?.focus();
     restoreTo.current = null;
-  }, [open, kind, sheet]);
+  }, [open, kind, sheet, settings]);
 
   function publish(width: number) {
     dock.current?.style.setProperty("--rc-panel-width", `${width}px`);
@@ -398,7 +400,7 @@ export const RightPanel = memo(function RightPanel() {
   // already keeps the chat behind it out of reach. A field inside it still owns
   // the key, the way it does in the docked card.
   useEffect(() => {
-    if (!open || !sheet) return;
+    if (!sheetActive) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || isImeEvent(e)) return;
       const target = e.target instanceof Node ? e.target : null;
@@ -409,7 +411,7 @@ export const RightPanel = memo(function RightPanel() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, sheet]);
+  }, [sheetActive]);
 
   // Every view has a tab, Thread info first; a thread opened beside this one gets one while it shows.
   const tabs: PanelTab[] = [
@@ -454,7 +456,7 @@ export const RightPanel = memo(function RightPanel() {
                 </button>
               </Tooltip>
             )}
-            {(sheet || !hasHeaderToggle) && <PanelToggle />}
+            {(sheet || !hasHeaderToggle) && <PanelToggle dismiss />}
           </div>
         }
       />
@@ -478,9 +480,11 @@ export const RightPanel = memo(function RightPanel() {
 
   if (floating && !open) {
     return createPortal(
-      <Suspense fallback={null}>
-        <BrowserPreviewPanel key={selected} floating />
-      </Suspense>,
+      <div hidden={settings} inert={settings}>
+        <Suspense fallback={null}>
+          <BrowserPreviewPanel key={selected} floating />
+        </Suspense>
+      </div>,
       document.body,
     );
   }
@@ -489,8 +493,9 @@ export const RightPanel = memo(function RightPanel() {
     return createPortal(
       <div
         className={cx("fixed inset-0 z-40", !open && "pointer-events-none")}
-        aria-hidden={!open}
-        inert={!open}
+        hidden={settings}
+        aria-hidden={!sheetActive}
+        inert={!sheetActive}
       >
         <div
           className={cx(

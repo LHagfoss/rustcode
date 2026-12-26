@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "./markdown.css" layer(components);
 /* Inter, bundled so it is the same face on every OS (Settings › Appearance › Font). */
 @import "@fontsource-variable/inter";
 @import "./assets/nunito/index.css";
@@ -1692,12 +1691,15 @@
    `rc-lane-pad` pads a scroller, `rc-lane-inset` places an absolute box. */
 .rc-lane-pad,
 .rc-lane-inset {
-  --rc-lane-gutter: 0.75rem;
+  --rc-lane-gutter: max(0px, 0.75rem + 50% - 50cqi);
 }
-@media (width >= 40rem) {
+.rc-chat-column {
+  container: chat / inline-size;
+}
+@container chat (width >= 40rem) {
   .rc-lane-pad,
   .rc-lane-inset {
-    --rc-lane-gutter: 3rem;
+    --rc-lane-gutter: calc(3rem + 50% - 50cqi);
   }
 }
 .rc-lane-pad {
@@ -1709,7 +1711,7 @@
   right: calc(var(--rc-lane-gutter) + var(--rc-info-room, 0px));
 }
 .rc-chat-column[data-info-beside] {
-  --rc-info-room: clamp(0px, calc(var(--rc-chat-content-max-width) + 544px - 100%), 224px);
+  --rc-info-room: clamp(0px, calc(var(--rc-chat-content-max-width) + 544px - 100cqi), 224px);
 }
 .rc-peek .rc-lane-pad,
 .rc-peek .rc-lane-inset {
@@ -1834,7 +1836,7 @@
   position: absolute;
   inset: 0 0 -24px 0;
   z-index: -1;
-  background: var(--rc-header-bg, var(--rc-glass-pane));
+  background: var(--rc-glass-pane);
   @apply header-glass-filter;
   /* design-lint: allow (mask alpha, not a colour) */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);

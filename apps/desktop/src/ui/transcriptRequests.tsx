@@ -1,21 +1,54 @@
 import type { PermissionRequest } from "../acp/types";
 import { answerOptions } from "../lib/questionAnswer";
 import { setThreadStatus } from "../state/store";
-import { subagentOf, type ThreadState } from "../state/thread";
+import { subagentOf, type ThreadState, type TranscriptItem } from "../state/thread";
 import { orchestrationTool, runIdOf } from "../state/toolNames";
+import { recordedWake } from "../state/wakeNotice";
 import { CircleCheck, CircleDashed } from "./icons";
 import { JobRunBar, useJobRun } from "./JobRunBar";
 import { Pill } from "./primitives";
 import { useThreadStatus } from "./Status";
 import type { Row } from "./Transcript";
 
-export function insertThreadStatus(rows: Row[]) {
+export function insertThreadStatus(rows: Row[], items?: readonly TranscriptItem[]) {
+  let from = 0;
   const targets = new Set<string>();
   const runs = new Set<string>();
   let anchor = -1;
   for (const [i, row] of rows.entries()) {
     if (row.threads) {
       for (const { link } of row.threads) if (link) targets.add(link.target);
+      const action = row.threads.length === 1 ? row.threads[0] : undefined;
+      const next = rows[i + 1];
+      const item = next?.item;
+      if (
+        items &&
+        action?.link?.started &&
+        action.link.state !== "failed" &&
+        item?.kind === "user" &&
+        item.wake &&
+        !next?.statusGroup &&
+        next?.inFold === row.inFold
+      ) {
+        const wake = recordedWake(item);
+        const ask = wake?.asking[0];
+        const index = items.indexOf(item, from);
+        from = index + 1;
+        const launch = items[index - 1];
+        if (
+          launch?.kind === "tool" &&
+          launch.id === action.id &&
+          orchestrationTool(launch.title) === "start_session" &&
+          wake?.label === "Delegate asks" &&
+          wake.asking.length === 1 &&
+          !wake.stalls &&
+          ask?.linkId === action.link.id &&
+          ask.target === action.link.target
+        ) {
+          row.item = item;
+          rows.splice(i + 1, 1);
+        }
+      }
     }
     const tool = row.item?.kind === "tool" ? row.item : undefined;
     const name = tool && orchestrationTool(tool.title);

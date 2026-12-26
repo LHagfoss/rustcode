@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { foldTurns } from "./fold";
+import { foldTurns, groupStatuses } from "./fold";
 import type { TranscriptItem } from "./thread";
 import { foldUpdateRuns, UPDATE_MAX_MS, updateRunLabel } from "./updateRuns";
 
@@ -43,12 +43,55 @@ describe("runs of short automatic turns", () => {
   test("three or more fold under one row, and the newest stays in view", () => {
     const items = [user("u"), reply("r"), end("e", 60_000), ...news(1), ...news(2), ...news(3)];
     const rows = rowsOf(items);
-    expect(keys(rows)).toEqual(["u", "(fold-e)", "r", "e", "[updates-p1]", "p3", "r3", "e3"]);
+    expect(keys(rows)).toEqual(["u", "r", "e", "[updates-p1]", "p3", "r3", "e3"]);
     const run = rows.find((r) => "updates" in r);
     expect(run && "updates" in run ? updateRunLabel(run.updates) : undefined).toEqual({
       label: "2 earlier updates",
       detail: "#1, #2",
     });
+  });
+
+  test("a long run summarizes distinct pull requests without listing every number", () => {
+    const rows = rowsOf([1, 2, 1, 3, 4, 5].flatMap((n) => news(n)));
+    const run = rows[0]!;
+    expect("updates" in run && updateRunLabel(run.updates)).toEqual({
+      label: "5 earlier updates",
+      detail: "4 pull requests",
+    });
+  });
+
+  test("a successful reply to a failed or blocked delegate does not hide the alert", () => {
+    for (const text of [
+      "Delegate failed: Task",
+      "Delegate asks: Task",
+      "Delegate stalled: Task",
+      "1 child finished · 1 needs you",
+      "2 delegates need you",
+    ]) {
+      const alert: TranscriptItem = { kind: "user", id: "alert", text, wake: true };
+      expect(keys(rowsOf([alert, reply("answer"), end("done"), ...news(1), ...news(2)]))).toContain("alert");
+    }
+  });
+
+  test("PR failures stay visible after a successful reply and adjacent status updates", () => {
+    for (const text of ["Pull request #7: Checks failed\nlog", "Pull request #7: Merge conflict"]) {
+      const notice = { ...wake("pr"), text };
+      for (const start of [
+        [{ ...pull("pr", 7), text }],
+        [{ ...user("pr"), text, wake: true }],
+        [notice, wake("after")],
+        [wake("before"), notice],
+      ]) {
+        const rows = rowsOf([...start, tool("check"), reply("answer"), end("done"), ...news(1), ...news(2)]);
+        const grouped = groupStatuses(rows, new Set());
+        expect(grouped.map((row) => row.key)).toContain(start[0]?.kind === "user" ? "pr" : "wake-pr");
+      }
+    }
+  });
+
+  test("PR comments with failure logs below the headline still group", () => {
+    const comment = { ...wake("pr"), text: "Pull request #7: Review comment\nChecks failed" };
+    expect(keys(rowsOf([comment, end("done"), ...news(1), ...news(2)]))).toContain("[updates-wake-pr]");
   });
 
   test("an opened run shows its turns under its row", () => {

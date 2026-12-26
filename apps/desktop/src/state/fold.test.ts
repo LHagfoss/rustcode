@@ -109,15 +109,13 @@ describe("turn folding", () => {
     expect(rows.filter((r) => "inFold" in r && r.inFold === "fold-e1").length).toBe(5);
   });
 
-  test("errors and warnings stay visible; a turn with no work still says its time", () => {
+  test("errors stay visible and plain replies leave their time to the footer", () => {
     const rows = foldTurns(
       [user("u1"), tool("c1"), error("x1"), reply("r1"), end("e1"), user("u2"), reply("r2"), end("e2")],
       false,
       new Set(),
     );
-    expect(keys(rows)).toEqual(["u1", "[fold-e1]", "x1", "r1", "e1", "u2", "[fold-e2]", "r2", "e2"]);
-    const divider = rows.find((r) => "fold" in r && r.fold.key === "fold-e2");
-    expect(divider && "fold" in divider ? divider.fold.steps : undefined).toBe(0);
+    expect(keys(rows)).toEqual(["u1", "[fold-e1]", "x1", "r1", "e1", "u2", "r2", "e2"]);
   });
 
   test("the divider reads how long it worked, or that you stopped it", () => {
@@ -628,6 +626,27 @@ describe("repeated notices", () => {
   const ids = (rows: readonly NoticeRow[]) =>
     rows.map((row) => (row.item && row.item.kind === "notice" ? row.item.id : row.key));
 
+  test("a finished turn keeps automatic permissions inside Worked, with alerts always visible", () => {
+    const items = [user("u"), tool("read"), notice("allowed").item!, error("alert"), reply("a"), end("e")];
+    expect(keys(foldTurns(items, false, new Set()))).toEqual(["u", "[fold-e]", "alert", "a", "e"]);
+    const open = foldTurns(items, false, new Set(["fold-e"]));
+    expect(open[3]).toMatchObject({ key: "allowed", inFold: "fold-e" });
+    expect(groupTools(open, new Set())).toEqual(open);
+    expect(keys(foldTurns(items, false, new Set(), { showTools: false }))).toContain("allowed");
+  });
+
+  test("Worked keeps the summary for repeated permissions and failed calls", () => {
+    const shown = new Set(["fold-e"]);
+    const grouped = (call: TranscriptItem, permission: TranscriptItem) =>
+      groupTools(foldTurns([user("u"), call, permission, reply("a"), end("e")], false, shown), shown);
+    expect(grouped(tool("read"), notice("allowed-x").item!)[2]).toMatchObject({
+      group: { label: "2 actions allowed by Full access · Read 1 file" },
+    });
+    expect(grouped(tool("read", "failed"), notice("allowed").item!)[2]).toMatchObject({
+      group: { failed: 1 },
+    });
+  });
+
   test("mixed access notices fold together after a turn and between live calls", () => {
     const items = [
       tool("a"),
@@ -739,6 +758,52 @@ describe("status groups", () => {
   const warning = (id: string): TranscriptItem => ({ kind: "notice", id, text: id, tone: "warning" });
   const rowsOf = (...items: TranscriptItem[]) => items.map((item) => ({ key: item.id, item }));
 
+  test("consecutive delegate outcomes open on failure and stop at a request", () => {
+    const wake = (id: string, state = "done"): TranscriptItem => ({
+      kind: "user",
+      id,
+      wake: true,
+      text: `Delegate finished: ${id}\n- link_id parent/${id} · ${state} · “${id}” · session ${id}`,
+    });
+    const successes = rowsOf(wake("a"), wake("b"));
+    expect(groupStatuses(successes, new Set())[0]).toMatchObject({
+      key: "statuses-a",
+      statusGroup: { open: false, count: 2 },
+    });
+    const outcomes = [wake("a"), wake("b"), wake("c", "failed"), wake("d")];
+    const batch = rowsOf(info("n"), ...outcomes, wake("e", "needs_user"), wake("f"));
+    const rows = groupStatuses(batch, new Set(["statuses-a"]));
+    expect(rows.map((r) => r.key)).toEqual(["n", "failed-statuses-a", "e", "f"]);
+    expect(rows[1]).toMatchObject({
+      item: wake("d"),
+      statusGroup: { open: true, count: 4, items: outcomes },
+    });
+    expect(groupStatuses(batch, new Set([rows[1]!.key]))[1]).toMatchObject({
+      statusGroup: { open: false, items: outcomes },
+    });
+    expect(groupStatuses(batch, new Set(), false)).toEqual(batch);
+  });
+
+  test("replayed batches can join an adjacent result without absorbing an action", () => {
+    const wake = (id: string, text: string): TranscriptItem => ({
+      kind: "user",
+      id,
+      wake: true,
+      text: `${text}\n\n<!-- rustcode:wake -->`,
+    });
+    const mixed = wake(
+      "a",
+      "2 delegates finished · 1 failed\n- link_id a · failed · “A”\n  answer: Offline\n- link_id b · done · “B”",
+    );
+    const done = wake("c", "Delegate finished: C");
+    const asks = wake("d", "1 child finished · 1 needs you\n- link_id d · done · “D”");
+    const stalled = wake("e", "Delegate finished: E · Delegate stalled: F");
+    const rows = groupStatuses(rowsOf(mixed, done, asks, stalled), new Set());
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({ statusGroup: { open: true, items: [mixed, done] } });
+    expect(rows.slice(1)).toEqual(rowsOf(asks, stalled));
+  });
+
   test("adjacent status dividers become one bar, opening to the lines they hold", () => {
     const closed = groupStatuses(rowsOf(event("s"), move("h"), info("n")), new Set());
     expect(closed).toHaveLength(1);
@@ -806,11 +871,20 @@ test("a turn under a second reads as 1s", () => {
   expect(fold && "fold" in fold ? foldLabel(fold.fold, (ms) => `${ms / 1000}s`) : "").toBe("Worked for 1s");
 });
 
-test("a quick reply with no work draws no Worked for line", () => {
+test("replies without steps leave the answer next to the question or delegate results", () => {
   const quick = foldTurns([user("u"), reply("r"), end("e", QUICK_REPLY_MS - 1)], false, new Set());
   expect(keys(quick)).toEqual(["u", "r", "e"]);
   const slow = foldTurns([user("u"), reply("r"), end("e", QUICK_REPLY_MS)], false, new Set());
-  expect(keys(slow)).toEqual(["u", "[fold-e]", "r", "e"]);
+  expect(keys(slow)).toEqual(["u", "r", "e"]);
+  const receipt = { kind: "user", id: "result", text: "Delegate finished: Check", wake: true } as const;
+  for (const previous of [receipt, tool("start_thread")]) {
+    expect(keys(foldTurns([previous, reply("r"), end("e")], false, new Set()))).toEqual([
+      previous.id,
+      "r",
+      "e",
+    ]);
+  }
+  expect(keys(foldTurns([user("u"), end("e")], false, new Set()))).toContain("[fold-e]");
 });
 
 test("the harness's ToolSearch plumbing is left out of the transcript", () => {

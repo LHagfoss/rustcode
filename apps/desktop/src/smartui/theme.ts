@@ -4,6 +4,7 @@ export type ThemeMode = "light" | "dark";
 
 export interface PageTheme {
   mode: ThemeMode;
+  face?: { family: "Inter Variable" | "Nunito Variable"; url: string };
   vars: Record<string, string>;
 }
 
@@ -131,6 +132,8 @@ export function pageTheme(
     "--rc-radius-sm": token("--rc-radius-sm") || "8px",
     "--rc-radius-xs": token("--rc-radius-xs") || "6px",
     "--rc-radius-pill": token("--radius-full") || "999px",
+    "--rc-text-size-body": token("--text-body") || "14px",
+    "--rc-text-size-heading": token("--text-title2") || "18px",
     "--rc-text-size": token("--text-callout") || "13px",
     "--rc-text-size-sm": token("--text-sub") || "12px",
     "--rc-text-size-xs": token("--text-caption") || "11px",
@@ -195,5 +198,10 @@ export function varsCss(theme: PageTheme): string {
   const body = Object.entries(theme.vars)
     .map(([k, v]) => `${k}: ${safeValue(v)};`)
     .join(" ");
-  return `:root { color-scheme: ${theme.mode}; ${body} }`;
+  const face = theme.face;
+  const font =
+    face && /^data:font\/woff2;base64,[a-zA-Z0-9+/]+=*$/.test(face.url)
+      ? `@font-face { font-family: "${face.family}"; font-weight: 100 900; src: url("${face.url}") format("woff2"); }`
+      : "";
+  return `${font}:root { color-scheme: ${theme.mode}; ${body} }`;
 }

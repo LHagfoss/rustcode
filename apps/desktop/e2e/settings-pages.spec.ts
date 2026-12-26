@@ -143,6 +143,11 @@ test("search reopens a folded section and focuses the requested setting", async 
   await search.fill("Auto-compact threshold");
   await search.press("Enter");
   await expect(threshold).toBeFocused();
+  await expect(threshold).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Escape");
+  const opener = page.getByRole("button", { name: "Settings", exact: true });
+  await expect(opener).toBeFocused();
+  await expect(opener).toHaveCSS("outline-style", "solid");
 });
 
 test("expands advanced settings inline and closes Settings with one Esc", async ({ page }) => {
@@ -209,4 +214,52 @@ test("the skill location and Create action fit in a narrow window", async ({ pag
   await expect(main.getByRole("button", { name: "Create", exact: true })).toBeEnabled();
   await expect.poll(() => main.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   await main.getByRole("button", { name: "Cancel", exact: true }).click();
+});
+
+test("opens Settings pages by name and moves between them from the keyboard", async ({ page }) => {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const nav = page.getByRole("navigation", { name: "Settings sections" });
+  await expect(nav).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(nav.getByRole("button", { name: "General", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  const chat = nav.getByRole("button", { name: "Chat", exact: true });
+  await expect(chat).toHaveAttribute("aria-current", "page");
+  await expect(chat).toBeFocused();
+  await expect(chat).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("End");
+  await expect(nav.getByRole("button", { name: "About", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(nav.getByRole("button", { name: "Diagnostics", exact: true })).toBeFocused();
+
+  const search = nav.getByRole("textbox", { name: "Search settings" });
+  for (const name of ["Appearance", "Permissions", "Keyboard"]) {
+    await search.fill(name.toLowerCase());
+    await expect(nav.getByRole("option").first()).toHaveAccessibleName(`${name} Settings page`);
+    await search.press("Enter");
+    await expect(page.getByRole("main", { name }).getByRole("heading", { name, level: 1 })).toBeFocused();
+  }
+  await page.keyboard.press("F6");
+  await expect(search).toBeFocused();
+  await search.press("ArrowDown");
+  await expect(nav.getByRole("button", { name: "Keyboard", exact: true })).toBeFocused();
+  await search.fill("Tab moves focus");
+  await search.press("Enter");
+  await expect(page.getByRole("switch", { name: "Tab moves focus between controls" })).toBeFocused();
+});
+
+test("returns to the Settings opener after a long visit and after reopening", async ({ page }) => {
+  const opener = page.getByRole("button", { name: "Settings", exact: true });
+  const nav = page.getByRole("navigation", { name: "Settings sections" });
+  await opener.click();
+  await expect(nav).toBeFocused();
+  await page.keyboard.press("Home");
+  for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(nav).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
 });

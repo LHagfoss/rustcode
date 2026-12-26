@@ -421,8 +421,8 @@
 4 apps/desktop/src/state/themeActions.ts
 41 apps/desktop/src/state/thread.test.ts
 41 apps/desktop/src/state/thread.ts
-27 apps/desktop/src/state/threadActions.ts
-18 apps/desktop/src/state/threadFormat.ts
+25 apps/desktop/src/state/threadActions.ts
+16 apps/desktop/src/state/threadFormat.ts
 8 apps/desktop/src/state/threadKeys.ts
 5 apps/desktop/src/state/threadListGuards.ts
 24 apps/desktop/src/state/threadMachines.ts
@@ -468,8 +468,8 @@
 79 apps/desktop/src/ui/ChatView.tsx
 11 apps/desktop/src/ui/CommandPalette.tsx
 5 apps/desktop/src/ui/Compare.tsx
-147 apps/desktop/src/ui/Composer.tsx
-29 apps/desktop/src/ui/ComposerDrawer.tsx
+142 apps/desktop/src/ui/Composer.tsx
+23 apps/desktop/src/ui/ComposerDrawer.tsx
 23 apps/desktop/src/ui/ComposerFooter.tsx
 1 apps/desktop/src/ui/ComputerUseGroup.tsx
 9 apps/desktop/src/ui/ConnectRequests.tsx

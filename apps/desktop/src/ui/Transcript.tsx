@@ -1,3 +1,4 @@
+import { type ThreadAction, threadActions } from "../state/transcriptDelegates";
 import { ActivityList } from "./LiveStep";
 import { compactTurn } from "./liveTurn";
 import { NoticeShell } from "./NoticeShell";
@@ -19,7 +20,15 @@ import {
 } from "react";
 import { modelName, type PermissionRequest } from "../acp/types";
 import { type Checkpoint, checkpointsByTurn } from "../acp/v2";
-import { followsEnd, type ScrollPlace } from "../lib/followEnd";
+import {
+  followsEnd,
+  hasNewTurn,
+  latestBehavior,
+  REPORT_EXPAND,
+  revealKeyboardFocus,
+  type ScrollPlace,
+  stopLatest,
+} from "../lib/followEnd";
 import { observeSize } from "../lib/resize";
 import { flyInFromComposer, takesFlight } from "../lib/sendFlight";
 import { hasTimeline } from "../lib/trace";
@@ -65,11 +74,9 @@ import {
   isRunning,
   type QueuedPrompt,
   subagentOf,
-  type ThreadAction,
   type ThreadState,
   type TranscriptItem,
   type TurnCompletion,
-  threadActions,
 } from "../state/thread";
 import {
   cachedFoldedRows,
@@ -133,6 +140,12 @@ import { UpdatesRow } from "./UpdatesRow";
 
 export { queueRows } from "./queueRows";
 export { estimatedRowHeight, rowGap, turnFoldHasRule } from "./transcriptHeight";
+
+type FocusInset = number | null | "reading";
+
+export function shouldRevealFocus(previous: FocusInset, inset: number) {
+  return previous !== "reading" && previous !== inset;
+}
 
 export type Row = {
   key: string;
@@ -328,22 +341,46 @@ function TranscriptInner({
     () => transcriptBaseModel(thread.items),
     [thread.items],
   );
-  const settlingId = useTurnSettle(thread.id, running, latestEndId);
 
   // Finished turns fold into one summary row each (state/fold.ts); find opens them all so it can reach every step.
   const [open, setOpen] = useState<ReadonlySet<string>>(() => openFolds.get(thread.id) ?? NO_FOLDS);
   const toggleFold = useCallback(
-    (key: string) =>
+    (key: string, previous?: string) =>
       setOpen((prev) => {
         const next = new Set(prev);
-        if (!next.delete(key)) next.add(key);
+        if (previous) next.delete(previous);
+        if (previous || !next.delete(key)) next.add(key);
         openFolds.set(thread.id, next);
         return next;
       }),
     [thread.id],
   );
+  const toggleUpdates = useCallback(
+    (key: string) => {
+      pinned.current = false;
+      toggleFold(key);
+    },
+    [toggleFold],
+  );
   const searching = !!find?.query;
   const detail = useApp((s) => s.activityDetail);
+  // The rows the last render drew: an unchanged row keeps its object, so its memoised component
+  // skips a streamed chunk (state/fold.ts keepUnchangedRows).
+  const drawnRows = useRef<Row[]>([]);
+  const activityFocus = useRef(false);
+  const liveKey = useRef<string | undefined>(undefined);
+  const settlingId = useTurnSettle(thread.id, running, latestEndId, (id) => {
+    const key = turnFoldKey(id);
+    const step = liveKey.current;
+    if (!step || detail !== "compact" || searching) return false;
+    const index = drawnRows.current.findLastIndex((row) => row.fold?.key === key && row.fold.steps);
+    if (index < 0) return false;
+    const expanded = open.has(step);
+    if (expanded) toggleFold(key, step);
+    if (!activityFocus.current || !active) return expanded;
+    scrollRef.current?.querySelector<HTMLButtonElement>(`[data-index="${index}"] button`)?.focus();
+    return true;
+  });
   const shown = useMemo(
     () => (searching ? ALL_OPEN : detail === "detailed" ? turnsOpenByDefault(open) : open),
     [searching, detail, open],
@@ -379,9 +416,6 @@ function TranscriptInner({
       ),
     [visible, links, thread.id, running],
   );
-  // The rows the last render drew: an unchanged row keeps its object, so its memoised component
-  // skips a streamed chunk (state/fold.ts keepUnchangedRows).
-  const drawnRows = useRef<Row[]>([]);
   const recapOpen = useApp((s) => !peek && s.chatRecaps && !!s.recaps[thread.id]);
   const rows = useMemo<Row[]>(() => {
     const baseGrouped = cachedFoldedRows<Row>(
@@ -454,8 +488,9 @@ function TranscriptInner({
       const stepKey = `activity-${out[at - 1]?.key ?? thread.turn?.startedAt}`;
       const compact = running && !searching && detail === "compact";
       const expanded = compact ? shown.has(stepKey) : !shown.has(stepKey);
-      const header = compact ? at : liveHeaderIndex(out, running ? liveActivityStart(out, at) : at);
-      const { count, failed } = compact ? compactTurn(out, at, expanded) : { count: 0, failed: 0 };
+      const { count, failed, header } = compact
+        ? compactTurn(out, at, expanded)
+        : { count: 0, failed: 0, header: liveHeaderIndex(out, running ? liveActivityStart(out, at) : at) };
       const steps = running && !searching && detail === "hidden" ? compactLiveSteps(out, header) : [];
       if (expanded && steps.length) out.splice(header, 0, { key: "live-steps", activity: steps });
       out.splice(header, 0, {
@@ -480,7 +515,7 @@ function TranscriptInner({
       else if (wait.commands > 0)
         out.push({ key: "waiting", waiting: { links: [], commands: wait.commands } });
     }
-    if (!peek) insertThreadStatus(out);
+    if (!peek) insertThreadStatus(out, searching ? undefined : thread.items);
     // What waits for the thread comes after all of it: its queued messages, the one quiet line a
     // wake turn waits under, and Resume when a stopped or failed turn held them. They scroll with
     // the transcript, and the pinned view follows them like any other row.
@@ -508,6 +543,9 @@ function TranscriptInner({
     shown,
     recapOpen,
   ]);
+  useLayoutEffect(() => {
+    liveKey.current = running ? rows.findLast((row) => row.working)?.working?.stepKey : undefined;
+  }, [running, rows]);
   // Footers of folded turns: their time is in the summary row, not repeated. The turn that just
   // finished still counts as folded while its live header holds the place of that summary row.
   const foldedEnds = useMemo(() => {
@@ -725,13 +763,28 @@ function TranscriptInner({
     lastPlace.current = { top: attemptCount ? el.scrollTop : end, end };
   }, [attemptCount, threadEnd]);
 
+  const followLatest = useCallback(
+    (clicked = false) => {
+      pinned.current = true;
+      setShowLatest(false);
+      const el = scrollRef.current;
+      if (clicked && el) {
+        const top = threadEnd(el);
+        const behavior = latestBehavior(top - el.scrollTop, el.clientHeight);
+        if (behavior) return el.scrollTo({ top, behavior });
+      }
+      virtualizer.scrollToIndex(Math.max(0, rows.length - 1), { align: "end" });
+      requestAnimationFrame(() => {
+        if (pinned.current) toBottom();
+      });
+    },
+    [rows.length, setShowLatest, threadEnd, toBottom, virtualizer],
+  );
+
   // Opening a thread starts at its end.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the thread changes
   useLayoutEffect(() => {
-    pinned.current = true;
-    setShowLatest(false);
-    virtualizer.scrollToIndex(Math.max(0, rows.length - 1), { align: "end" });
-    requestAnimationFrame(toBottom);
+    followLatest();
   }, [thread.id]);
 
   const itemsWhileHidden = useRef<readonly TranscriptItem[] | null>(null);
@@ -767,11 +820,19 @@ function TranscriptInner({
         setShowLatest(!pinned.current);
       }
     });
+    const pauseFollow = () => {
+      pinned.current = false;
+    };
+    inner.addEventListener(REPORT_EXPAND, pauseFollow);
     observer.observe(inner);
-    return () => observer.disconnect();
+    return () => {
+      inner.removeEventListener(REPORT_EXPAND, pauseFollow);
+      observer.disconnect();
+    };
   }, [toBottom, threadEnd, setShowLatest]);
 
   const totalSize = virtualizer.getTotalSize();
+  const focusInset = useRef<FocusInset>(bottomInset);
   const mountedPin = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new rows and a taller composer re-pin
   useLayoutEffect(() => {
@@ -780,6 +841,10 @@ function TranscriptInner({
       return;
     }
     if (activeRef.current && pinned.current && !selecting()) toBottom();
+    if (shouldRevealFocus(focusInset.current, bottomInset)) {
+      focusInset.current = bottomInset;
+      if (scrollRef.current) revealKeyboardFocus(scrollRef.current);
+    }
   }, [totalSize, rows.length, toBottom, bottomInset]);
 
   const drawnTurns = useRef<Turn[]>([]);
@@ -809,16 +874,15 @@ function TranscriptInner({
   const keepsAttempts = useApp((s) => !!s.agent?.checkpointAttempts);
 
   // Sending a message follows it down, even from a view scrolled up to read.
-  const sentTurns = useRef({ thread: thread.id, count: turns.length });
+  const reportOpen = !!report && !peek;
+  const sentTurns = useRef({ thread: thread.id, turns, active, reportOpen });
   useLayoutEffect(() => {
     const before = sentTurns.current;
-    sentTurns.current = { thread: thread.id, count: turns.length };
-    if (before.thread !== thread.id || turns.length <= before.count) return;
-    pinned.current = true;
-    setShowLatest(false);
-    virtualizer.scrollToIndex(Math.max(0, rows.length - 1), { align: "end" });
-    requestAnimationFrame(toBottom);
-  }, [turns.length, thread.id, rows.length, toBottom, virtualizer, setShowLatest]);
+    sentTurns.current = { thread: thread.id, turns, active, reportOpen };
+    if (before.thread !== thread.id) return;
+    const opened = before.active && reportOpen && !before.reportOpen;
+    if (opened || hasNewTurn(before.turns, turns)) followLatest();
+  }, [turns, thread.id, active, reportOpen, followLatest]);
   const [readTurn, setReadTurn] = useSettledState(0);
   const [lastOnScreen, setLastOnScreen] = useSettledState(0);
   // How a turn was answered, read when the minimap asks: the rail does not redraw as a reply streams.
@@ -880,6 +944,7 @@ function TranscriptInner({
   const jumpTicket = useRef(0);
   const jumpFrame = useRef<number | null>(null);
   const cancelJump = useCallback(() => {
+    focusInset.current = "reading";
     jumpTicket.current += 1;
     if (jumpFrame.current !== null) {
       cancelAnimationFrame(jumpFrame.current);
@@ -924,10 +989,14 @@ function TranscriptInner({
 
   const railCurrent = showLatest ? Math.min(readTurn, turns.length - 1) : turns.length - 1;
 
-  const onWheel = (e: React.WheelEvent) => {
+  const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     cancelJump();
     // Scrolling up during a stream unpins at once, before the next chunk pulls the view down.
-    if (e.deltaY < 0) pinned.current = false;
+    if (e.deltaY < 0) {
+      if (pinned.current && e.currentTarget.scrollTop < threadEnd(e.currentTarget))
+        stopLatest(e.currentTarget);
+      pinned.current = false;
+    }
   };
 
   useEffect(() => {
@@ -1087,12 +1156,25 @@ function TranscriptInner({
       )}
       <div
         ref={attachScroll}
-        style={{ overscrollBehavior: "contain none" }}
+        style={{
+          overscrollBehavior: "contain none",
+          scrollPaddingBottom: bottomInset + 32,
+          scrollPaddingTop: topInset,
+        }}
+        onBlur={() => {
+          activityFocus.current = false;
+        }}
+        onFocus={(e) => {
+          activityFocus.current = !!e.target.closest("[data-live-activity]");
+          focusInset.current = bottomInset;
+          revealKeyboardFocus(e.currentTarget);
+        }}
         onScroll={onScroll}
         onWheel={onWheel}
         onClickCapture={(event) => {
           if (event.target instanceof Element && event.target.closest('button[aria-expanded="false"]')) {
-            pinned.current = false;
+            if (event.detail === 0) focusInset.current = null;
+            if (!event.target.closest("[data-live-activity]")) pinned.current = false;
           }
         }}
         onPointerDown={cancelJump}
@@ -1123,8 +1205,10 @@ function TranscriptInner({
                 const hidden = (row.fold || row.group) && stuck.some((s) => s.index === v.index);
                 // A turn whose footer has nothing to add leaves no row, and no gap for one.
                 if (item?.kind === "turnEnd" && footerless.has(item.id)) return null;
-                const inToolGroup = !!row.inFold?.startsWith("tools-");
-                const lastInToolGroup = inToolGroup && rows[v.index + 1]?.inFold !== row.inFold;
+                const inFold = !!row.inFold;
+                const nested = row.inFold?.startsWith("tools-");
+                const nextFold = rows[v.index + 1]?.inFold;
+                const rail = "pointer-events-none absolute top-0 w-px bg-border";
                 return (
                   <div
                     key={v.key}
@@ -1133,24 +1217,28 @@ function TranscriptInner({
                     className={hidden ? "w-full invisible" : "w-full"}
                   >
                     <div
+                      data-live-activity={row.working || row.activity ? "" : undefined}
                       data-rc-row={row.key === sentRow?.key ? row.key : undefined}
                       className={cx(
                         "mx-auto w-full max-w-[var(--rc-chat-content-max-width)]",
                         LANE_MOTION,
-                        inToolGroup && "relative pl-6",
+                        inFold && (nested ? "relative pl-16" : "relative pl-8"),
                         row.inFold
                           ? "rc-expand"
                           : !row.fold && fresh(row.key) && row.key !== sentRow?.key && "rc-row-in",
                       )}
                       style={{ paddingTop: turnGap }}
                     >
-                      {inToolGroup && (
+                      {inFold && (
                         <span
                           aria-hidden
-                          className={cx(
-                            "pointer-events-none absolute top-0 left-[9px] w-px bg-border-strong",
-                            lastInToolGroup ? "bottom-2" : "bottom-0",
-                          )}
+                          className={cx(rail, "left-3", nextFold ? "bottom-0" : "bottom-2")}
+                        />
+                      )}
+                      {nested && (
+                        <span
+                          aria-hidden
+                          className={cx(rail, "left-11", nextFold === row.inFold ? "bottom-0" : "bottom-2")}
                         />
                       )}
                       {row.fold ? (
@@ -1191,7 +1279,7 @@ function TranscriptInner({
                       ) : row.group ? (
                         <ToolGroupRow group={row.group} onToggle={toggleFold} />
                       ) : row.updates ? (
-                        <UpdatesRow run={row.updates} onToggle={toggleFold} />
+                        <UpdatesRow run={row.updates} onToggle={toggleUpdates} />
                       ) : row.branch ? (
                         <BranchRow branch={row.branch} />
                       ) : row.waiting ? (
@@ -1354,12 +1442,7 @@ function TranscriptInner({
       />
       <button
         type="button"
-        onClick={() => {
-          pinned.current = true;
-          setShowLatest(false);
-          const el = scrollRef.current;
-          el?.scrollTo({ top: threadEnd(el), behavior: "smooth" });
-        }}
+        onClick={() => followLatest(true)}
         aria-hidden={!showLatest}
         tabIndex={showLatest ? 0 : -1}
         className={cx(

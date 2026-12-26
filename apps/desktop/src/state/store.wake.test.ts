@@ -15,9 +15,15 @@ import { isLoaded } from "./thread";
 beforeEach(() => resetForTests());
 
 describe("waking a parent with its children's results", () => {
+  test("a late failure from a different child with the same legacy id leaves this turn working", async () => {
+    const { link, linkOf } = await stagedWait();
+    linkFinished(link.id, "another-child", "failed", "Offline", []);
+    expect(linkOf()?.state).toBe("working");
+  });
+
   test("a finished link records its harness and how long its turn worked", async () => {
     const { link, target, linkOf } = await stagedWait();
-    linkStarted(link.id);
+    linkStarted(link.id, target);
     expect(linkOf()?.startedAt).toBeDefined();
     // The turn began 3m 49s before it answered.
     const started = Date.now() - 229_000;

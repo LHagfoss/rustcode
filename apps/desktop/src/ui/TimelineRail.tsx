@@ -17,8 +17,11 @@
 import { type MouseEvent, memo, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Checkpoint } from "../acp/v2";
 import { clip } from "../lib/clip";
-import type { TranscriptItem } from "../state/thread";
+import type { StatusGroup } from "../state/fold";
+import { summarizeNotice } from "../state/noticeSummary";
+import { noticeLine, type TranscriptItem } from "../state/thread";
 import { cachedTurnTitle } from "../state/transcriptModel";
+import { recordedWake, wakeNotice } from "../state/wakeNotice";
 import { ChevronDown, ChevronUp } from "./icons";
 import { History } from "./iconsExtra";
 import { cx, Pill, Tooltip } from "./primitives";
@@ -32,13 +35,34 @@ export interface Turn {
   title: string;
 }
 
-export function timelineTurns(rows: { item?: TranscriptItem }[], previous: Turn[]): Turn[] {
+export function timelineTurns(
+  rows: { item?: TranscriptItem; statusGroup?: StatusGroup }[],
+  previous: Turn[],
+): Turn[] {
   let index = 0;
   let next: Turn[] | undefined;
   for (let row = 0; row < rows.length; row++) {
-    const item = rows[row]!.item;
+    const { item, statusGroup } = rows[row]!;
     if (item?.kind !== "user") continue;
-    const title = cachedTurnTitle(item, turnTitle);
+    const title =
+      item.wake || item.continued
+        ? cachedTurnTitle(
+            item,
+            (text) => {
+              const wake = statusGroup
+                ? wakeNotice(statusGroup.items.flatMap((part) => (part.kind === "user" ? [part.text] : [])))
+                : recordedWake(item);
+              if (!wake) {
+                const line = noticeLine(text);
+                return /^(?:- )?link_id /.test(line) ? "Delegate update" : turnTitle(summarizeNotice(line));
+              }
+              return turnTitle(
+                noticeLine(!statusGroup && wake.titles ? `${wake.label}: ${wake.titles}` : wake.label),
+              );
+            },
+            statusGroup?.items,
+          )
+        : cachedTurnTitle(item, turnTitle);
     const old = previous[index];
     if (next || old?.row !== row || old.id !== item.id || old.title !== title) {
       next ??= previous.slice(0, index);
@@ -215,6 +239,7 @@ function RailStep({
     <Tooltip label={label} side="right">
       <button
         type="button"
+        tabIndex={-1}
         aria-label={label}
         disabled={disabled}
         onClick={onClick}
@@ -358,9 +383,12 @@ export const TimelineRail = memo(function TimelineRail({
           setActive(null);
           focusStrip();
         }}
+        onFocusCapture={keepOpen}
         onBlur={(e) => {
           // Focus moving between the strip, the card and the chevrons keeps the card; leaving ends it.
           if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+          inCard.current = false;
+          if (e.relatedTarget && listRef.current?.contains(e.target)) return closeSoon();
           keepOpen();
           setActive(null);
         }}
@@ -374,6 +402,7 @@ export const TimelineRail = memo(function TimelineRail({
           ref={strip}
           type="button"
           aria-label={ariaLabel}
+          aria-description="Use Up and Down to choose a turn, Home or End to go to the first or last, and Enter to jump."
           className="absolute inset-0 cursor-pointer rounded-xs outline-none keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/50"
           onMouseMove={(e) => {
             if (inCard.current) return;
@@ -405,13 +434,15 @@ export const TimelineRail = memo(function TimelineRail({
             const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
             if (move) {
               e.preventDefault();
+              keepOpen();
               setActive((a) => Math.max(0, Math.min(count - 1, (a ?? current) + move)));
             } else if (e.key === "Home" || e.key === "End") {
               e.preventDefault();
+              keepOpen();
               setActive(e.key === "Home" ? 0 : count - 1);
-            } else if ((e.key === "Enter" || e.key === " ") && shown !== null) {
+            } else if ((e.key === "Enter" || e.key === " ") && targetTurn) {
               e.preventDefault();
-              onJump(turns[shown]!.row);
+              onJump(targetTurn.row);
             }
           }}
         >
@@ -465,6 +496,7 @@ export const TimelineRail = memo(function TimelineRail({
             </div>
             <div
               ref={listRef}
+              tabIndex={-1}
               className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain scroll-py-2 p-2"
             >
               {turns.map((turn, index) => {
@@ -483,6 +515,7 @@ export const TimelineRail = memo(function TimelineRail({
                   <div key={turn.row} data-outline-index={index} className="flex flex-col">
                     <button
                       type="button"
+                      tabIndex={-1}
                       aria-current={inView ? "location" : undefined}
                       onMouseEnter={() => setActive(index)}
                       onClick={() => {

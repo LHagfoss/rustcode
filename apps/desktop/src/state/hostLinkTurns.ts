@@ -8,6 +8,7 @@ import {
   type LinkBook,
   latestReply,
   MAX_DELEGATES_PER_THREAD,
+  matchesLink,
   reopenLinks,
   restateLinks,
   type TurnAnswer,
@@ -52,9 +53,9 @@ export function linkWaitEnded(thread: string, at = Date.now()) {
   setBook((b) => ({ ...b, links }));
 }
 
-export function linkStarted(id: string) {
+export function linkStarted(id: string, target: string) {
   // The turn starts as this link's turn: its notice reports the time from here.
-  setBook((b) => updateLink(b, id, { state: "working", startedAt: Date.now() }));
+  setBook((b) => updateLink(b, id, { state: "working", startedAt: Date.now() }, Date.now(), target));
 }
 
 /**
@@ -82,7 +83,7 @@ export function linkSteered(thread: string, link: string | undefined, text: stri
   if (!link) return;
   // The clock starts at the steer: a steered link has no turn of its own to start it, and without a
   // start time `reconcileLinks` would count it from when it was made.
-  linkStarted(link);
+  linkStarted(link, thread);
   const said = steerText(thread, text);
   const current = useApp.getState().threads[thread];
   if (!isRunning(current)) {
@@ -92,7 +93,7 @@ export function linkSteered(thread: string, link: string | undefined, text: stri
         ...t,
         queue: t.queue.map((q) => (q.id === queued.id ? { ...q, link } : q)),
       }));
-      setBook((b) => updateLink(b, link, { state: "queued" }));
+      setBook((b) => updateLink(b, link, { state: "queued" }, Date.now(), thread));
     } else {
       linksFinished([link], thread, "completed", undefined, []);
     }
@@ -122,7 +123,12 @@ export function requeueUnreadSteers(thread: string, unused: readonly string[]): 
   if (!carried.size) return;
   // Queued behind the turn that will read it: a failed turn that holds the queue fails the link
   // (`failQueuedOn`) instead of leaving it Working beside a thread that runs nothing.
-  setBook((b) => [...carried.keys()].reduce((acc, link) => updateLink(acc, link, { state: "queued" }), b));
+  setBook((b) =>
+    [...carried.keys()].reduce(
+      (acc, link) => updateLink(acc, link, { state: "queued" }, Date.now(), thread),
+      b,
+    ),
+  );
   updateThread(thread, (t) => {
     const waiting = new Map(carried);
     return {
@@ -268,7 +274,7 @@ export function linksFinished(
   setBook((b) => ({
     ...b,
     links: b.links.map((link) => {
-      if (!ids.includes(link.id)) return link;
+      if (!ids.some((id) => matchesLink(link, id, thread))) return link;
       // A link already settled (stopped by the user, or reported by a newer turn of the thread)
       // is not settled again: this turn is not the one it was waiting on.
       if (link.state === "done" || link.state === "failed" || link.state === "cancelled") return link;
@@ -358,10 +364,10 @@ function failQueuedOn(thread: string, failure: string | undefined) {
 }
 
 /** A queued link message was removed from the target's queue. */
-export function queuedLinkDropped(id: string) {
-  const link = book().links.find((l) => l.id === id);
+export function queuedLinkDropped(id: string, target: string) {
+  const link = book().links.find((l) => matchesLink(l, id, target));
   if (link?.state !== "queued") return;
-  setBook((b) => updateLink(b, id, { state: "cancelled", settledAt: Date.now() }));
+  setBook((b) => updateLink(b, id, { state: "cancelled", settledAt: Date.now() }, Date.now(), target));
   // Its siblings can now be the last ones working: look again at once.
   wakeTick();
 }
@@ -381,12 +387,15 @@ function threadIdle(id: string): boolean {
  * nothing has no turn to cancel and would stay Working for good, so stopping it settles it as
  * cancelled and wakes the parent. The user's own turns there go on.
  */
-export async function stopLink(id: string): Promise<boolean> {
-  const link = book().links.find((l) => l.id === id);
+export async function stopLink(id: string, target: string): Promise<boolean> {
+  const link = book().links.find((l) => matchesLink(l, id, target));
   if (!link || !isActive(link.state)) return false;
   if (link.state === "queued") {
-    updateThread(link.target, (t) => ({ ...t, queue: t.queue.filter((q) => q.link !== id) }));
-    setBook((b) => updateLink(b, id, { state: "cancelled" }));
+    updateThread(link.target, (t) => ({
+      ...t,
+      queue: t.queue.filter((q) => !q.link || !matchesLink(link, q.link, target)),
+    }));
+    setBook((b) => updateLink(b, id, { state: "cancelled" }, Date.now(), target));
     return true;
   }
   // Another computer's thread is cancelled on that computer, whatever this window last heard of it.
@@ -429,7 +438,8 @@ export function reconcileLinks(now = Date.now()): void {
     const idleFor = link.startedAt === undefined ? now - link.createdAt : now - link.startedAt;
     if (idleFor < (link.startedAt === undefined ? UNSTARTED_LINK_MS : STALE_LINK_MS)) return false;
     const thread = state.threads[link.target];
-    if (isLoading(thread) || thread?.queue.some((q) => q.link === link.id)) return false;
+    if (isLoading(thread) || thread?.queue.some((q) => q.link && matchesLink(link, q.link, link.target)))
+      return false;
     if (!thread && !sessionById(state, link.target)) return false;
     // A thread held for a usage limit, the internet or background commands carries on by itself.
     if (state.limitWaits[link.target] || state.internetWaits[link.target] || thread?.waiting) return false;
@@ -460,7 +470,7 @@ export async function stopDelegate(orchestrator: string, target: string): Promis
   let stopped = 0;
   for (const link of book().links) {
     if (link.orchestrator !== orchestrator || link.target !== target || !isActive(link.state)) continue;
-    if (await stopLink(link.id)) stopped += 1;
+    if (await stopLink(link.id, link.target)) stopped += 1;
   }
   return stopped;
 }
@@ -486,7 +496,7 @@ export async function stopLinksFrom(orchestrator: string): Promise<number> {
     let stopped = 0;
     for (const link of book().links) {
       if (link.orchestrator !== orchestrator || !isActive(link.state)) continue;
-      if (await stopLink(link.id)) stopped += 1;
+      if (await stopLink(link.id, link.target)) stopped += 1;
     }
     stopped += releaseLimitWaitsFrom(orchestrator);
     return stopped;
@@ -511,11 +521,11 @@ export function releaseLimitWaitsFrom(orchestrator: string): number {
   );
   if (!held.length) return 0;
   const now = Date.now();
-  const ids = new Set(held.map((l) => l.id));
+  const waiting = new Set(held);
   setBook((b) => ({
     ...b,
     links: b.links.map((l) =>
-      ids.has(l.id) ? advanceLink(l, { state: "cancelled", settledAt: now }, now) : l,
+      waiting.has(l) ? advanceLink(l, { state: "cancelled", settledAt: now }, now) : l,
     ),
   }));
   for (const link of held) releaseLimitWaitLink(link.target, link.id);
@@ -523,8 +533,11 @@ export function releaseLimitWaitsFrom(orchestrator: string): number {
 }
 
 /** Forget a finished link's chip. */
-export function dismissLink(id: string) {
-  setBook((b) => ({ ...b, links: b.links.filter((l) => l.id !== id || isActive(l.state)) }));
+export function dismissLink(id: string, target: string) {
+  setBook((b) => ({
+    ...b,
+    links: b.links.filter((l) => !matchesLink(l, id, target) || isActive(l.state)),
+  }));
 }
 
 /** "Keep this": the fan-out's other threads are done, and the kept one goes to review. */

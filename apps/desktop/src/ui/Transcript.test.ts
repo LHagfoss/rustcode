@@ -10,11 +10,36 @@ import {
   withPullMark,
   withWorkflowMark,
 } from "../state/thread";
-import { ActivityList, WorkingRow } from "./LiveStep";
+import { ActivityList, shouldFollowActivity, WorkingRow } from "./LiveStep";
 import { compactTurn } from "./liveTurn";
 import { ActivityDetail, TurnEndRow, TurnFoldRow, UserRow } from "./Rows";
-import { estimatedRowHeight, queueRows, type Row, rowGap, turnFoldHasRule } from "./Transcript";
+import {
+  estimatedRowHeight,
+  queueRows,
+  type Row,
+  rowGap,
+  shouldRevealFocus,
+  turnFoldHasRule,
+} from "./Transcript";
 import { measuredRowHeight } from "./transcriptHeight";
+
+test("approval resizes respect manual reading until focus or keyboard expansion resumes", () => {
+  expect(shouldRevealFocus("reading", 240)).toBe(false);
+  expect(shouldRevealFocus("reading", 80)).toBe(false);
+  expect(shouldRevealFocus(80, 240)).toBe(true);
+  expect(shouldRevealFocus(80, 80)).toBe(false);
+  expect(shouldRevealFocus(null, 80)).toBe(true);
+});
+
+test("arrivals respect keyboard focus even after scrolling to the bottom", () => {
+  let focused = true;
+  const list = { matches: (selector: string) => focused && selector === "[data-keyboard-nav] :focus-within" };
+  expect(shouldFollowActivity(list, true, false)).toBe(false);
+  focused = false;
+  expect(shouldFollowActivity(list, true, false)).toBe(true);
+  expect(shouldFollowActivity(list, false, false)).toBe(false);
+  expect(shouldFollowActivity(list, true, true)).toBe(false);
+});
 
 test("opening a live step shows its detail inside that step only", () => {
   const steps = ["first", "second"].map((id) => ({
@@ -55,6 +80,24 @@ test("the live timer rounds elapsed time like the thread total", () => {
   expect(header).toContain("6m 15s");
 });
 
+test("only the live phase has status when there are no steps", () => {
+  const props = { awaitingApproval: true, steps: 0, now: 0, elapsedMs: 12000 };
+  const header = renderToStaticMarkup(createElement(WorkingRow, props));
+  expect(header).toContain('role="status" aria-live="polite">Waiting for approval</span>');
+  expect(header).not.toContain("<button");
+  const done = renderToStaticMarkup(createElement(WorkingRow, { ...props, done: true }));
+  expect(done).not.toMatch(/role="status"|aria-live/);
+});
+
+test("the disclosure announces only the phase and retains elapsed time and counts", () => {
+  const header = renderToStaticMarkup(
+    createElement(WorkingRow, { awaitingApproval: true, steps: 19, failed: 1, now: 0, elapsedMs: 8580000 }),
+  );
+  expect(header).not.toContain('role="status"');
+  expect(header).toContain('aria-live="polite">Waiting for approval</span>');
+  expect(header).toMatch(/<button.*2h 23m.*19 steps.*1 failed.*<\/button>/);
+});
+
 test("a stopped turn shows its duration once even when the footer has changes", () => {
   const fold = {
     key: "fold-e",
@@ -80,6 +123,7 @@ test("a stopped turn shows its duration once even when the footer has changes", 
   );
   expect(header).toMatch(/stopped/i);
   expect(header).toContain("Edited 1 file");
+  expect(header).toContain("1 step");
   expect(footer).toContain("Changes");
   expect(footer).not.toContain("Copy reply");
   expect(footer).not.toMatch(/stopped/i);
@@ -167,23 +211,60 @@ test("one compact turn keeps the conversation and the latest progress in place",
     tool("next"),
   ];
   const expanded = [...rows];
-  expect(compactTurn(rows, 2, false)).toEqual({ count: 5, failed: 1 });
+  expect(compactTurn(rows, 2, false)).toEqual({ count: 5, failed: 1, header: 2 });
   expect(rows.map((row) => row.key)).toEqual(["previous", "start", "question", "latest"]);
-  expect(compactTurn(expanded, 2, true)).toEqual({ count: 5, failed: 1 });
+  expect(compactTurn(expanded, 2, true)).toEqual({ count: 5, failed: 1, header: 2 });
   expect(expanded.map((row) => row.key)).toEqual([
     "previous",
     "start",
-    "early",
+    "live-steps",
     "commands",
     "question",
-    "check",
+    "live-steps-check",
     "latest",
-    "live-steps",
   ]);
-  expect(expanded.at(-1)?.activity?.map((item) => item.id)).toEqual(["next"]);
+  expect(expanded[2]?.activity?.map((item) => item.id)).toEqual(["early"]);
+  expect(expanded[5]?.activity?.map((item) => item.id)).toEqual(["check", "next"]);
   const uninterrupted = [user("u"), tool("first"), update("progress"), tool("second")];
-  compactTurn(uninterrupted, 1, false);
+  expect(compactTurn(uninterrupted, 1, false).header).toBe(2);
   expect(uninterrupted.map((row) => row.key)).toEqual(["u", "progress"]);
+});
+
+test("a steer stays between the live steps before and after the change of direction", () => {
+  const steer: Row = {
+    key: "steer",
+    item: { kind: "user", id: "steer", text: "Change scope", steered: true },
+  };
+  const rows = [user("start"), tool("one"), steer, tool("two")];
+  expect(compactTurn(rows, 1, true)).toEqual({ count: 2, failed: 0, header: 1 });
+  expect(rows.map((row) => row.key)).toEqual(["start", "live-steps", "steer", "live-steps-two"]);
+});
+
+test("compact activity follows a progress report when work resumes after it", () => {
+  const rows: Row[] = [
+    user("start"),
+    tool("first"),
+    { key: "statuses", statusGroup: { count: 3, open: false, items: [] } },
+    { key: "progress", item: { kind: "assistant", id: "progress", text: "Here is the report" } },
+    {
+      key: "report",
+      item: {
+        kind: "tool",
+        id: "report",
+        title: "html_render",
+        status: "completed",
+        input: { html: "<p>Report</p>" },
+        diffs: [],
+      },
+    },
+    tool("next"),
+  ];
+  const closed = [...rows];
+  expect(compactTurn(closed, 1, false).header).toBe(4);
+  expect(closed.map((row) => row.key)).toEqual(["start", "statuses", "progress", "report"]);
+  expect(compactTurn(rows, 1, true)).toEqual({ count: 2, failed: 0, header: 4 });
+  expect(rows.map((row) => row.key)).toEqual(["start", "statuses", "progress", "report", "live-steps"]);
+  expect(rows[4]?.activity?.map((item) => item.id)).toEqual(["first", "next"]);
 });
 
 const thought = (id: string, text: string, done: boolean): Row => ({
@@ -225,8 +306,15 @@ describe("the air above a transcript row", () => {
     const reply: Row = { key: "r", item: { kind: "assistant", id: "r", text: "Done." } };
     const end: Row = { key: "e", item: { kind: "turnEnd", id: "e", outcome: "completed" } };
     expect(rowGap([reply, end], 1)).toBe(16);
+    const wake: Row = {
+      key: "wake",
+      item: { kind: "user", id: "wake", wake: true, text: "Delegate finished: Review" },
+    };
+    expect(rowGap([reply, end, wake], 1)).toBe(4);
+    expect(rowGap([reply, end, wake], 2)).toBe(4);
     const fold = { key: "f", fold: { key: "f" } } as Row;
     expect(rowGap([fold, tool("c1")], 1)).toBe(4);
+    expect(rowGap([{ key: "w", working: {} } as Row, { key: "steps", activity: [] }], 1)).toBe(4);
     expect(rowGap([fold, reply], 1)).toBe(8);
     const steered: Row = { key: "s", item: { kind: "user", id: "s", text: "pivot", steered: true } };
     expect(rowGap([fold, steered], 1)).toBe(16);

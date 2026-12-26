@@ -764,11 +764,17 @@ export async function wait(
         if (!link) continue;
         if (isActive(link.state) && vanished(s, link.target)) {
           setBook((b) =>
-            updateLink(b, id, {
-              state: "failed",
-              answer: REASON_THREAD_GONE,
-              error: REASON_THREAD_GONE,
-            }),
+            updateLink(
+              b,
+              id,
+              {
+                state: "failed",
+                answer: REASON_THREAD_GONE,
+                error: REASON_THREAD_GONE,
+              },
+              Date.now(),
+              link.target,
+            ),
           );
           // Failed now: the next look hands it over with the rest.
           pending = true;

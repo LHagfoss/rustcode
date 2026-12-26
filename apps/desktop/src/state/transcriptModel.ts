@@ -49,7 +49,7 @@ export interface FoldedBaseModel<TRow> {
 const baseCache = new WeakMap<readonly TranscriptItem[], TranscriptBaseModel>();
 const idleTurnItemsCache = new WeakMap<readonly TranscriptItem[], Record<string, TranscriptItem[]>>();
 const foldedCache = new WeakMap<readonly TranscriptItem[], Map<string, unknown[]>>();
-const turnTitleCache = new WeakMap<TranscriptItem, string>();
+const turnTitleCache = new WeakMap<TranscriptItem | TranscriptItem[], string>();
 const completionCache = new WeakMap<TranscriptItem, TurnCompletion | null>();
 
 const MAX_FOLDED_VARIANTS = 4;
@@ -179,6 +179,7 @@ export function cachedFoldedRows<TRow extends { key: string; item?: TranscriptIt
         ) as TRow[],
       ),
       shown,
+      !searching,
     ) as TRow[],
     (item) => item.kind === "user" && item.text === resumeText,
   );
@@ -194,14 +195,15 @@ export function cachedFoldedRows<TRow extends { key: string; item?: TranscriptIt
   return grouped;
 }
 
-/** Caches `turnTitle(item.text)` per immutable user `TranscriptItem`. */
+/** Caches a title per immutable user item or status group. */
 export function cachedTurnTitle(
   item: Extract<TranscriptItem, { kind: "user" }>,
   format: (text: string) => string,
+  key: TranscriptItem | TranscriptItem[] = item,
 ): string {
-  const hit = turnTitleCache.get(item);
+  const hit = turnTitleCache.get(key);
   if (hit !== undefined) return hit;
   const title = format(item.text);
-  turnTitleCache.set(item, title);
+  turnTitleCache.set(key, title);
   return title;
 }

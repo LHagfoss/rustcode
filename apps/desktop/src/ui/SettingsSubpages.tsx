@@ -1,4 +1,13 @@
-import { type ComponentType, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type ComponentType,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { fieldFade } from "../lib/fade";
 import { isImeEvent } from "../lib/ime";
 import { useApp } from "../state/store";
 import { ResetRegion, SectionTitle, SettingsSummary } from "./settingsKit";
@@ -29,7 +38,10 @@ const FOCUSABLE =
 
 /** Puts the keyboard on a landed row: its first control, or the row itself when it has none. */
 export function focusSetting(target: HTMLElement) {
-  const control = target.matches(FOCUSABLE) ? target : target.querySelector<HTMLElement>(FOCUSABLE);
+  const control = target.matches(FOCUSABLE)
+    ? target
+    : (target.querySelector<HTMLElement>(`:is(${FOCUSABLE}):not([data-setting-hint])`) ??
+      target.querySelector<HTMLElement>("[data-setting-hint]"));
   if (control) {
     control.focus({ preventScroll: true });
     return;
@@ -69,6 +81,65 @@ export function useSettingsBackShortcut(active: boolean, onBack: () => void) {
   }, [active, onBack]);
 }
 
+export function jumpFade({
+  scrollLeft,
+  scrollWidth,
+  clientWidth,
+}: Pick<HTMLElement, "scrollLeft" | "scrollWidth" | "clientWidth">) {
+  return { none: "", top: "fade-left", bottom: "fade-right", both: "fade-x" }[
+    fieldFade(scrollLeft, scrollWidth, clientWidth)
+  ];
+}
+
+export function handleJumpWheel(
+  el: Pick<HTMLElement, "scrollLeft" | "scrollWidth" | "clientWidth">,
+  event: Pick<WheelEvent, "ctrlKey" | "deltaMode" | "deltaX" | "deltaY" | "preventDefault">,
+) {
+  const { deltaMode, deltaX, deltaY } = event;
+  if (event.ctrlKey || Math.abs(deltaX) >= Math.abs(deltaY)) return;
+  const edges = fieldFade(el.scrollLeft, el.scrollWidth, el.clientWidth);
+  if (edges !== "both" && edges !== (deltaY > 0 ? "bottom" : "top")) return;
+  const unit = deltaMode === 1 ? 16 : deltaMode === 2 ? el.clientWidth : 1;
+  el.scrollLeft += deltaY * unit;
+  event.preventDefault();
+}
+
+function SettingsJumps({ children }: { children: ReactNode }) {
+  const nav = useRef<HTMLElement>(null);
+  const [fade, setFade] = useState("");
+  useLayoutEffect(() => {
+    const el = nav.current;
+    if (!el) return;
+    const sync = () => setFade(jumpFade(el));
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    const onWheel = (event: WheelEvent) => handleJumpWheel(el, event);
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      observer.disconnect();
+    };
+  }, []);
+
+  return (
+    <nav
+      ref={nav}
+      aria-label="On this page"
+      className={`rc-settings-jumps ${fade}`}
+      onScroll={(event) => setFade(jumpFade(event.currentTarget))}
+      onFocus={({ target }) => {
+        if (target.matches(":focus-visible")) {
+          target.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+      }}
+    >
+      <div className="flex w-max gap-1.5 p-1">{children}</div>
+    </nav>
+  );
+}
+
 export function SettingsSubpages({
   children,
   pages,
@@ -101,19 +172,19 @@ export function SettingsSubpages({
     <div ref={root}>
       <ResetRegion active>
         {pages.length > 2 && pages.every((page) => page.icon) && (
-          <nav aria-label="On this page" className="rc-settings-jumps">
+          <SettingsJumps>
             {pages.map(({ title, icon: Icon }) => (
               <button type="button" key={title} onClick={() => jump(title, true)}>
                 {Icon && <Icon size={14} />}
                 {title}
               </button>
             ))}
-          </nav>
+          </SettingsJumps>
         )}
         {children}
         {pages.map((page) =>
           page.preview ? (
-            <details key={page.title} data-settings-subpage={page.title} className="scroll-mt-16">
+            <details key={page.title} data-settings-subpage={page.title}>
               <SettingsSummary className="gap-3 px-4 py-3 hover:bg-fill-subtle">
                 <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1">
                   <span className="block font-medium text-body text-fg">{page.title}</span>
@@ -128,7 +199,6 @@ export function SettingsSubpages({
               data-settings-subpage={page.title}
               tabIndex={-1}
               aria-label={page.title}
-              className="scroll-mt-16"
             >
               {!page.headed && <SectionTitle title={page.title} />}
               {page.content}

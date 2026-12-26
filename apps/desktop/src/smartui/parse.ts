@@ -2,6 +2,7 @@
 // ```rustcode-ui v1``` (Smart UI, docs/smart-ui.md) and ```rustcode-viz```
 // (docs/visualizations.md). Only `rustcode-ui`, `v1` or not, runs; any other fence stays Markdown.
 
+import { decodeString } from "micromark-util-decode-string";
 import { expandShorthand } from "./shorthand";
 
 export { type Segment, splitReply } from "./splitReply";
@@ -123,10 +124,11 @@ export function blockProblem(source: string): string | null {
 
 /** The page's `<title>`, for the hover label and accessibility; never drawn as chrome. */
 export function blockTitle(source: string): string {
-  const direct = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(source);
-  if (direct?.[1]?.trim()) return direct[1].trim();
-  const expanded = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(expandShorthand(source));
-  return expanded?.[1]?.trim() || "Interactive view";
+  const title = (html: string) => {
+    const text = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(html)?.[1];
+    return text && decodeString(text.replaceAll("\\", "\\\\")).trim();
+  };
+  return title(source) || title(expandShorthand(source)) || "Interactive view";
 }
 
 /** A view takes its content's full height; only a title row's minimum keeps it readable. */

@@ -1,14 +1,70 @@
 /**
  * Minimal overridable base stylesheet for full/custom HTML views (adapted from T3 Code's htmlRender).
- * Leaves layout, cards, buttons, tables, and visual design completely up to the page while
+ * Leaves layout and visual design up to the page while
  * inheriting the app's background, text color, typography, focus outlines, and image zoom cursor.
  */
 export const HTML_BASE_CSS =
-  "html{box-sizing:border-box;overflow:hidden;padding:8px;background:transparent;color:var(--foreground);font-family:var(--font-sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;scrollbar-width:none}" +
+  "html{box-sizing:border-box;overflow:hidden;padding-block:8px;background:transparent;color:var(--foreground);font-family:var(--font-sans);font-size:var(--rc-text-size-body,14px);line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;scrollbar-width:none}" +
   "html::-webkit-scrollbar{display:none}body{margin:0;background:transparent}code,kbd,pre,samp{font-family:var(--font-mono)}" +
+  "@layer rc-report {" +
+  "pre,table{max-width:100%;overflow-x:auto}table{display:block;width:fit-content}" +
+  "body > :where(h1,h2,h3){font-weight:600;line-height:1.3;margin-block:1em .375em}" +
+  "body > h1{font-size:var(--rc-text-size-heading)}body > h2{font-size:var(--rc-text-size-title)}body > h3{font-size:inherit}" +
+  "body > :where(h1,h2,h3):first-child,body > :where(h1,h2,h3) + p{margin-block-start:0}" +
+  "body > p{margin-block-end:.625em}}" +
   "::selection{background:var(--rc-knob);color:var(--rc-knob-fg);text-shadow:none}" +
   ":focus{outline:none}:root[data-keyboard-nav] :focus-visible{outline:2px solid var(--ring);outline-offset:-2px}" +
   ":where(img:not(a[href] img,button img)){cursor:zoom-in}";
+
+export const DROPDOWN = 'select:not([multiple]):is(:not([size]), [size="1"]):not([role="listbox"])';
+
+export const CONTROL_SCRIPT = `
+  const controlsIn = (roots, selector) => {
+    const controls = new Set();
+    for (const root of roots) {
+      if (root !== document && root.matches(selector)) controls.add(root);
+      for (const el of root.querySelectorAll(selector)) controls.add(el);
+    }
+    return controls;
+  };
+  const spaceControls = (roots) => {
+    const field = ":is(button,select,input:not([type=hidden],[type=checkbox],[type=radio],[type=range],[type=color],[type=image]))";
+    const item = ":is(label," + field + ")";
+    const labeled = item + " ~ label > " + field;
+    for (const control of controlsIn(roots, item + " ~ " + field + "," + labeled)) {
+      const el = control.matches(labeled) ? control.parentElement : control;
+      const inline = getComputedStyle(el).display.startsWith("inline") && getComputedStyle(control).display === "inline-block";
+      control.toggleAttribute("data-rc-inline", inline);
+    }
+  };
+  window.addEventListener("resize", () => spaceControls([document]));
+  const normalizeControls = (roots) => {
+    spaceControls(roots);
+    const dropdowns = controlsIn(roots, '${DROPDOWN}');
+    for (const select of dropdowns) select.toggleAttribute("data-rc-chevron", true);
+    for (const select of dropdowns) {
+      const css = getComputedStyle(select);
+      if (css.appearance !== "none" || !css.backgroundImage.includes("data:image/svg+xml,%3Csvg") ||
+          parseFloat(css.paddingInlineEnd) < 26) select.removeAttribute("data-rc-chevron");
+    }
+    for (const summary of controlsIn(roots, "details > summary")) {
+      const before = getComputedStyle(summary, "::before").content;
+      const after = getComputedStyle(summary, "::after").content;
+      summary.toggleAttribute("data-rc-own-marker", before !== '""' || (!!after && after !== "none" && after !== "normal"));
+    }
+  };
+  const observeControls = () => {
+    new MutationObserver((records) => {
+      const roots = new Set();
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType === 1 && node.isConnected) roots.add(node);
+        }
+      }
+      if (roots.size) normalizeControls(roots);
+    }).observe(document.body, { childList: true, subtree: true });
+  };
+`;
 
 /**
  * Contained `scrollIntoView` (adapted from T3 Code) so interactive controls inside an inline
@@ -105,3 +161,24 @@ export function injectHtmlDocument(html: string, headInjection: string): string 
   }
   return `<!doctype html><head>${meta}</head>${html}`;
 }
+
+export const REPORT_HEADING = `
+  const spaceForActions = () => {
+    const root = document.getElementById("rc-root") || document.body;
+    const first = root.querySelector(":scope > :not(title, style, script, link, meta, template)");
+    if (!first?.matches("h1, h2, h3") || first.childElementCount || !first.textContent.trim()) return false;
+    const box = first.getBoundingClientRect();
+    if (box.top < 0 || box.top > 10 || box.bottom < 18 || getComputedStyle(first).direction !== "ltr") return false;
+    const title = document.createRange();
+    title.selectNodeContents(first);
+    const edge = document.documentElement.clientWidth;
+    if (title.getBoundingClientRect().right > edge - 72) return false;
+    for (const x of [edge - 48, edge - 16]) {
+      for (const y of [6, 22]) {
+        const node = document.elementFromPoint(x, y);
+        if (node && node !== first && !node.contains(first)) return false;
+      }
+    }
+    return first.textContent.trim() === document.title ? "title" : "heading";
+  };
+`;

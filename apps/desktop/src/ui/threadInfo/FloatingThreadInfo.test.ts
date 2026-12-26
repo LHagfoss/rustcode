@@ -1,11 +1,18 @@
 import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { infoCollapsed, isDockedPanel, isFloatingDetails } from "../../state/viewActions";
 import {
+  branchTip,
+  CompactGitRows,
+  CompactRow,
+  CompactUsage,
   compactLimitLabel,
   compactThreadStats,
   compactTodos,
   isCompactNewThread,
 } from "./FloatingThreadInfo";
+import { activeScreen } from "./ThreadInfoNavigation";
 
 describe("floating vs docked Thread info mode", () => {
   test("Thread info floats on wide windows until explicitly docked", () => {
@@ -39,6 +46,18 @@ describe("floating vs docked Thread info mode", () => {
 
 describe("Thread info without room beside the chat", () => {
   const card = { panel: "details", detailsDocked: false, infoFits: false, infoOverlay: false } as const;
+
+  test("the compact Delegates link targets only the current thread's open details panel", () => {
+    const target = { id: "a", screen: "delegates" } as const;
+    const docked = { ...card, selectedId: "a", detailsDocked: true };
+    expect(activeScreen(target, docked, false)?.screen).toBe("delegates");
+    expect(activeScreen(null, docked, false)).toBeNull();
+    expect(activeScreen(target, { ...docked, selectedId: "b" }, false)).toBeNull();
+    expect(activeScreen(target, { ...docked, panel: "changes" }, false)).toBeNull();
+    expect(activeScreen(target, { ...docked, panel: null }, false)).toBeNull();
+    expect(activeScreen(target, { ...docked, detailsDocked: false }, false)).toBeNull();
+    expect(activeScreen(target, { ...docked, detailsDocked: false }, true)).toBeNull();
+  });
 
   test("folds into its button until it is opened there or has room", () => {
     expect(infoCollapsed(card, false)).toBe(true);
@@ -93,8 +112,80 @@ describe("compact new-thread card detection", () => {
   });
 });
 
+describe("compact Git rows", () => {
+  test("only a clipped branch value needs a tooltip", () => {
+    const branch = "feat/align-compact-thread-information";
+    expect(branchTip(branch, { clientWidth: 140, scrollWidth: 141 })).toBe(branch);
+    expect(branchTip(branch, { clientWidth: 141, scrollWidth: 141 })).toBeUndefined();
+  });
+
+  test("only clipped static values enter the tab order and only actions get chevrons", () => {
+    const row = (tip?: string) =>
+      renderToStaticMarkup(createElement(CompactRow, { label: "Branch", tip }, "main"));
+    expect(row()).not.toContain("tabindex");
+    const clipped = row("main");
+    expect(clipped).toContain('tabindex="0"');
+    expect(clipped).not.toContain("Chevron");
+    expect(clipped).not.toContain("<button");
+    const picker = renderToStaticMarkup(
+      createElement(CompactRow, { label: "Project", wrap: (trigger) => trigger }, "repo"),
+    );
+    expect(picker).toContain('data-icon="ChevronDown"');
+  });
+
+  test("Branch stays static and Changes has one action, even without line counts or a branch", () => {
+    const rows = (files: number, branch?: string) =>
+      renderToStaticMarkup(createElement(CompactGitRows, { branch, files, added: 0, removed: 0 }));
+    expect(rows(0, "main")).not.toContain("<button");
+    expect(rows(0)).toBe("");
+    const both = rows(1, "main");
+    expect(both).toMatch(/Branch.*main.*<button.*Changes.*1 file</);
+    expect(both).toContain('data-icon="ChevronRight"');
+    expect(both.match(/<button/g)).toHaveLength(1);
+    const detached = rows(2);
+    expect(detached).not.toContain("Branch");
+    expect(detached).toContain("2 files");
+    expect(detached.match(/<button/g)).toHaveLength(1);
+  });
+});
+
 describe("compact thread stats and active to-do label", () => {
-  test("builds boxed stat entries for cost, worked duration and tokens, omitting missing pieces", () => {
+  test("each usage tip has one native button, sharing a stop for paired stats and context", () => {
+    const stats = [
+      { label: "Cost", value: "$2" },
+      { label: "Tokens", value: "10k" },
+    ];
+    const buttons = (count: number) => {
+      const html = renderToStaticMarkup(
+        createElement(CompactUsage, {
+          stats: stats.slice(0, count),
+          ctx: { used: 100, size: 200, fraction: 0.5, estimated: false, compactAt: undefined },
+          windows: [
+            { label: "5-hour", usedPercent: 20 },
+            { label: "Weekly", usedPercent: 30 },
+          ],
+        }),
+      );
+      expect(html.match(/data-floating-thread-stats/g)).toHaveLength(1);
+      expect(html).not.toContain("tabindex");
+      const actions = html.match(/<button\b.*?<\/button>/g) ?? [];
+      for (const action of actions) {
+        expect(action.match(/<button/g)).toHaveLength(1);
+        expect(action).toContain('type="button"');
+      }
+      return actions.map((action) => action.match(/aria-label="([^"]+)"/)?.[1]);
+    };
+    const limits = [
+      "5-hour, 80% left. Open full usage and limits",
+      "Weekly, 70% left. Open full usage and limits",
+    ];
+    const context = "Context, 100 / 200. Open full usage and limits";
+    expect(buttons(0)).toEqual([context, ...limits]);
+    expect(buttons(1)).toEqual(["Cost, $2. Context, 100 / 200. Open full usage and limits", ...limits]);
+    expect(buttons(2)).toEqual(["Cost, $2. Tokens, 10k. Open full usage and limits", context, ...limits]);
+  });
+
+  test("builds stat entries for cost, worked duration and tokens, omitting missing pieces", () => {
     expect(
       compactThreadStats({
         totals: { usd: 2.2, estimated: false, workedMs: 522_000, tokens: 288_000 },

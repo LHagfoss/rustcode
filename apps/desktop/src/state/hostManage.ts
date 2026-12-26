@@ -1056,7 +1056,7 @@ export async function manageQueue(caller: RuleThread, call: ManageQueueCall): Pr
       );
       // The link card says what was sent, so it says the new text now.
       const link = again.link;
-      if (link) setBook((b) => updateLink(b, link, { message: text }));
+      if (link) setBook((b) => updateLink(b, link, { message: text }, Date.now(), target.id));
       return { session_id: target.id, queue_id: again.id, preview: text.slice(0, QUEUE_PREVIEW_CHARS) };
     }
     case "cancel": {

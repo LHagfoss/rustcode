@@ -14,6 +14,7 @@ import {
   syncCrashReporting,
 } from "./lib/crashReport";
 import { rememberFocus } from "./lib/focusAreas";
+import { KEYBOARD_NAV } from "./lib/focusModality";
 import { installFocusReturn } from "./lib/focusReturn";
 import { isImeEvent } from "./lib/ime";
 import { restoreZoom } from "./lib/zoom";
@@ -163,6 +164,7 @@ function useShortcuts() {
       ) {
         e.preventDefault();
         openSettings(null);
+        document.documentElement.setAttribute(KEYBOARD_NAV, "");
       }
     };
     const onMouse = (e: MouseEvent) => {

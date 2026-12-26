@@ -13,6 +13,8 @@ import { htmlRenderOf } from "../smartui/htmlRender";
 import { CONTINUE_AFTER_COMPACTION_LINE } from "./autoCompact";
 import { noticeLine, subagentOf, type TranscriptItem, type TurnCompletion } from "./thread";
 import { orchestrationTool, runToolIdent, splitToolName } from "./toolNames";
+import { failedPull } from "./updateRuns";
+import { recordedWake } from "./wakeNotice";
 
 export interface TurnFold {
   /** Stable per turn: its footer's id, else its first step's. */
@@ -249,27 +251,31 @@ function pushTurn(
     else if (staysVisible(item) && item.kind !== "user") continue;
     else break;
   }
+  const end = items[to - 1]?.kind === "turnEnd" ? items[to - 1] : undefined;
+  const folds = (item: TranscriptItem) =>
+    !staysVisible(item) || (showTools && !!end && item.kind === "notice" && accessNotice(item));
   const work: number[] = [];
   for (let i = from; i < to; i++) {
     const item = items[i]!;
-    if (!staysVisible(item) && i < answerFrom) work.push(i);
+    if (folds(item) && i < answerFrom) work.push(i);
   }
   if (live) {
     pushLiveTurn(items, from, to, rows, showTools);
     return;
   }
-  const end = items.slice(from, to).find((x) => x.kind === "turnEnd");
   if (!work.length) {
-    // A turn that only replied still says how long it took, over its answer: a divider with
-    // nothing to open (`steps: 0`).
+    // A plain reply keeps its duration in the footer. An empty or unsuccessful turn
+    // still has a divider, even without steps to open.
     const timed =
       end?.kind === "turnEnd" && end.elapsedMs !== undefined && end.elapsedMs >= QUICK_REPLY_MS
         ? end
         : undefined;
     const at = answerFrom < to ? answerFrom : items.indexOf(end as TranscriptItem, from);
     for (let i = from; i < to; i++) {
-      if (timed && i === at)
-        rows.push({ key: turnFoldKey(timed.id), fold: replyFold(timed, items, answerFrom, to) });
+      if (timed && i === at) {
+        const fold = replyFold(timed, items, answerFrom, to);
+        if (!fold.answered || fold.stopped || fold.failedTurn) rows.push({ key: fold.key, fold });
+      }
       rows.push({ key: items[i]!.id, item: items[i]! });
     }
     return;
@@ -304,7 +310,7 @@ function pushTurn(
   for (let i = from; i < to; i++) {
     const item = items[i]!;
     if (i === firstWork) rows.push({ key, fold });
-    const folded = i < answerFrom && !staysVisible(item);
+    const folded = i < answerFrom && folds(item);
     if (!folded) rows.push({ key: item.id, item });
     else if (fold.open) rows.push({ key: item.id, item, inFold: key });
   }
@@ -431,12 +437,15 @@ type GroupRow = {
   inFold?: string;
 };
 
+function accessNotice(item: NoticeItem): boolean {
+  return item.tone === "info" && !item.progress && / · allowed by (Full access|Auto-edit)$/.test(item.text);
+}
+
 /** A finished tool call that can fold into its neighbours; a subagent keeps its own row. */
 function groupable(row: FoldRow, live = false): row is GroupRow {
   if (!("item" in row)) return false;
   const item = row.item;
-  if (item.kind === "notice")
-    return item.tone === "info" && !item.progress && / · allowed by (Full access|Auto-edit)$/.test(item.text);
+  if (item.kind === "notice") return accessNotice(item);
   return (
     item.kind === "tool" &&
     item.title !== "spawn_agent" &&
@@ -616,8 +625,14 @@ export function groupTools(rows: FoldRow[], open: ReadonlySet<string>, live = fa
     const calls = run.filter((r) => r.item.kind === "tool").length;
     const notices = run.flatMap(({ item }) => (item.kind === "notice" ? [item] : []));
     const mixed = notices.some((item) => item.text !== notices[0]?.text);
+    const singlePermission =
+      row.inFold &&
+      calls === 1 &&
+      notices.length === 1 &&
+      (notices[0]!.count ?? 1) === 1 &&
+      run.some(({ item }) => item.kind === "tool" && item.status === "completed");
     const accessRun = mixed || (notices.length > 0 && calls > 0);
-    if (!accessRun && (run.length < GROUP_MIN || calls === 0)) {
+    if (singlePermission || (!accessRun && (run.length < GROUP_MIN || calls === 0))) {
       out.push(...run);
     } else {
       const key = `tools-${run[0]!.key}`;
@@ -717,11 +732,23 @@ export interface StatusGroupRowShape {
 }
 
 /** Whether a row is one of the quiet status dividers a reader can skip over. */
-function statusDivider(row: { item?: TranscriptItem; inFold?: string }): boolean {
+function statusDivider(row: { item?: TranscriptItem; inFold?: string }, groupWakes: boolean) {
   if (row.inFold || !row.item) return false;
   const item = row.item;
-  if (item.kind === "switch" || item.kind === "handoff") return true;
-  return item.kind === "notice" && item.tone === "info" && !item.progress;
+  if (groupWakes && item.kind === "user" && item.wake) {
+    const notice = recordedWake(item);
+    return notice &&
+      !notice.stalled &&
+      !notice.needsUser &&
+      notice.finished.length &&
+      notice.finished.every((d) => d.state === "done" || d.state === "failed")
+      ? "delegate"
+      : false;
+  }
+  if (item.kind === "switch" || item.kind === "handoff") return "status";
+  return item.kind === "notice" && item.tone === "info" && !item.progress && !failedPull(item.text)
+    ? "status"
+    : false;
 }
 
 /**
@@ -732,27 +759,32 @@ function statusDivider(row: { item?: TranscriptItem; inFold?: string }): boolean
 export function groupStatuses<T extends { key: string; item?: TranscriptItem; inFold?: string }>(
   rows: readonly T[],
   open: ReadonlySet<string>,
+  groupWakes = true,
 ): (T | StatusGroupRowShape)[] {
   const out: (T | StatusGroupRowShape)[] = [];
   for (let i = 0; i < rows.length; ) {
     const first = rows[i]!;
-    if (!statusDivider(first)) {
+    const kind = statusDivider(first, groupWakes);
+    if (!kind) {
       out.push(first);
       i++;
       continue;
     }
     let j = i + 1;
-    while (j < rows.length && statusDivider(rows[j]!)) j++;
+    while (j < rows.length && statusDivider(rows[j]!, groupWakes) === kind) j++;
     const run = rows.slice(i, j);
     if (run.length < 2) {
       out.push(first);
       i = j;
       continue;
     }
-    const key = `statuses-${first.key}`;
-    const expanded = open.has(key);
+    const failed =
+      kind === "delegate" && run.some(({ item }) => item?.kind === "user" && recordedWake(item)?.failed);
+    const key = `${failed ? "failed-" : ""}statuses-${first.key}`;
+    const expanded = failed ? !open.has(key) : open.has(key);
     out.push({
       key,
+      ...(kind === "delegate" && { item: run.at(-1)!.item }),
       statusGroup: {
         count: run.length,
         open: expanded,

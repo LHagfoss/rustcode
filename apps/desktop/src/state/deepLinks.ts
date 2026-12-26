@@ -2,10 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "../acp/transport";
 import { parseDeepLink, promptLink, threadLink, threadReference } from "../lib/deepLinks";
+import { composerText } from "./composerInsert";
 import { sessionsListed } from "./engine";
 import { setAddMachineOpen, useMachines } from "./machines";
 import { projectsOn, remoteRepository } from "./projects";
-import { composerKey } from "./setupDrafts";
 import {
   harnessesOn,
   newThreadChoice,
@@ -60,8 +60,7 @@ export function openDeepLink(raw: string): void {
 }
 
 export function copyPromptLink(): void {
-  const s = useApp.getState();
-  copyLink(promptLink(s.drafts[composerKey(s.selectedId ?? undefined, s.pendingSetup)] ?? ""));
+  copyLink(promptLink(composerText(useApp.getState())));
 }
 export function copyThreadLink(id: string): void {
   copyLink(threadLink(threadReference(id)));

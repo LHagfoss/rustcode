@@ -36,10 +36,15 @@ export function folderGroups(folders: Folder[], items: SessionSummary[], manual 
   }
   return groups;
 }
+function withUnassigned(folders: Folder[]) {
+  return folders.some((f) => f.key === "unassigned") ? folders : [...folders, ...initial];
+}
+
 export function fileThreads(folders: Folder[], key: string, ids: string[], index = 0, keepLoose = ids) {
-  if (!folders.some((f) => f.key === key)) return folders;
+  if (key !== "unassigned" && !folders.some((f) => f.key === key)) return folders;
+  const groups = key === "unassigned" ? withUnassigned(folders) : folders;
   const moved = new Set(ids);
-  return folders.map((f) => {
+  return groups.map((f) => {
     const rest = f.ids.filter((id) => !moved.has(id));
     if (f.key === key) rest.splice(index, 0, ...moved);
     if (f.key !== "unassigned") return { ...f, ids: rest };
@@ -53,7 +58,7 @@ export function saveFolders(folders: Folder[]) {
   writePref(storage, folders);
 }
 export function changeFolder(action: string, name: string, ids: string[] = [], position = 1) {
-  const folders = readFolders();
+  const folders = withUnassigned(readFolders());
   const label = name.trim();
   const folder = folders.find((f) => f.label.toLowerCase() === label.toLowerCase());
   let next = folders.filter((f) => f !== folder);
@@ -127,13 +132,13 @@ export function groupSections(
 }
 
 export function dropInGroup(folders: Folder[], key: string, id: string, visible: string[], index: number) {
-  const target = folders.find((f) => f.key === key);
-  if (!target) return folders;
   if (key === "unassigned") {
     const ids = visible.filter((x) => x !== id);
     ids.splice(index, 0, id);
     return fileThreads(folders, key, ids, 0, [id]);
   }
+  const target = folders.find((f) => f.key === key);
+  if (!target) return folders;
   const before = visible[index];
   const at = before ? target.ids.indexOf(before) : target.ids.length;
   return fileThreads(folders, key, [id], Math.max(0, at));

@@ -6,7 +6,7 @@
 // the thread, the reply button shows its last answer in place, and a Board card
 // reads the same tree as one summary line (state/delegates.ts has the rules).
 
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { parseUsageReport } from "../acp/rustcode";
 import { Method } from "../acp/types";
 import type { ThreadStatus } from "../acp/v2";
@@ -27,6 +27,8 @@ import {
 import { type CostTotals, costOf } from "../state/pricing";
 import { selectThread, useApp } from "../state/store";
 import { isRunning, stripHarnessMarkup } from "../state/thread";
+import { useAvailableThread } from "../state/threadMachines";
+import { deliveredDone } from "../state/transcriptDelegates";
 import { AgentAvatar, AgentTip } from "./AgentViews";
 import { ChevronRight } from "./icons";
 import { ListTree, MessageSquareText } from "./iconsExtra";
@@ -60,6 +62,7 @@ interface Reading {
   /** When the approval it waits on was asked. */
   askedAt?: number;
   running: boolean;
+  completed: boolean;
   /** The status the engine listed for it, which outlives a restart of this app. */
   listed?: ThreadStatus;
 }
@@ -76,14 +79,17 @@ function useDelegateViews(threadId: string, costs: ReadonlyMap<string, CostTotal
   const links = useApp((s) => s.links.links);
   const sessions = useApp((s) => s.sessions);
   const nodes = useMemo(() => delegateTree(threadId, links), [threadId, links]);
-  const ids = useMemo(() => delegateIds(nodes), [nodes]);
+  const flat = useMemo(() => flattenNodes(nodes), [nodes]);
   // The list's own answer, which changes rarely, stays out of the selector below.
   const listed = useMemo(() => new Map(sessions.map((session) => [session.id, session.status])), [sessions]);
   const activity = useApp((s) =>
-    ids
-      .map((id) => {
+    flat
+      .map(({ id, link }) => {
         const thread = s.threads[id];
-        return [id, thread?.permissions[0]?.at ?? "", isRunning(thread) ? 1 : 0].join(FIELD_SEP);
+        const completed = deliveredDone(link, s.threads[link.orchestrator]?.items);
+        return [id, thread?.permissions[0]?.at ?? "", isRunning(thread) ? 1 : 0, completed ? 1 : 0].join(
+          FIELD_SEP,
+        );
       })
       .join(ACTIVITY_SEP),
   );
@@ -91,11 +97,12 @@ function useDelegateViews(threadId: string, costs: ReadonlyMap<string, CostTotal
     const map = new Map<string, Reading>();
     for (const entry of activity.split(ACTIVITY_SEP)) {
       if (!entry) continue;
-      const [id, asked, running] = entry.split(FIELD_SEP);
+      const [id, asked, running, completed] = entry.split(FIELD_SEP);
       if (!id) continue;
       map.set(id, {
         askedAt: asked ? Number(asked) : undefined,
         running: running === "1",
+        completed: completed === "1",
         listed: listed.get(id),
       });
     }
@@ -105,7 +112,7 @@ function useDelegateViews(threadId: string, costs: ReadonlyMap<string, CostTotal
   // finished branch has nothing to count.
   const ticking = useMemo(
     () =>
-      flattenNodes(nodes).some((node) => {
+      flat.some((node) => {
         const reading = readings.get(node.id);
         return (
           node.link.state === "working" ||
@@ -114,7 +121,7 @@ function useDelegateViews(threadId: string, costs: ReadonlyMap<string, CostTotal
           reading?.listed === "running"
         );
       }),
-    [nodes, readings],
+    [flat, readings],
   );
   const now = useNow(ticking);
   const byId = useMemo(() => new Map(sessions.map((session) => [session.id, session])), [sessions]);
@@ -122,6 +129,7 @@ function useDelegateViews(threadId: string, costs: ReadonlyMap<string, CostTotal
     now,
     title: (id, link) => byId.get(id)?.title ?? link.targetTitle,
     harness: (id, link) => byId.get(id)?.harness ?? link.harness,
+    completed: (id) => readings.get(id)?.completed,
     activity: (id) => {
       const reading = readings.get(id);
       if (reading?.askedAt !== undefined) return "needs_input";
@@ -134,10 +142,6 @@ function useDelegateViews(threadId: string, costs: ReadonlyMap<string, CostTotal
   return delegateViews(nodes, read);
 }
 
-function delegateIds(nodes: ReturnType<typeof delegateTree>): string[] {
-  return flattenNodes(nodes).map((node) => node.id);
-}
-
 function flattenNodes(nodes: ReturnType<typeof delegateTree>): ReturnType<typeof delegateTree> {
   return nodes.flatMap((node) => [node, ...flattenNodes(node.children)]);
 }
@@ -147,6 +151,38 @@ const STATE_TINT: Partial<Record<AgentState, string>> = {
   needs: "text-warning",
   failed: "text-danger",
 };
+
+function DelegateLink({
+  view,
+  label,
+  ariaLabel,
+  className,
+  children,
+}: {
+  view: DelegateView;
+  label: ReactNode;
+  ariaLabel?: string;
+  className: string;
+  children: ReactNode;
+}) {
+  const target = useAvailableThread(view.id);
+  return (
+    <Tooltip label={target ? label : `Thread unavailable · ${view.title}`}>
+      {target ? (
+        <button
+          type="button"
+          className={className}
+          aria-label={ariaLabel}
+          onClick={() => selectThread(target)}
+        >
+          {children}
+        </button>
+      ) : (
+        <span className={className}>{children}</span>
+      )}
+    </Tooltip>
+  );
+}
 
 /** One node's line, and the rows of what it started when it is open, under a tree line. */
 function DelegateRow({
@@ -180,7 +216,10 @@ function DelegateRow({
       <div className="group relative flex min-w-0 items-center gap-2 rounded-md py-1 pr-0.5 pl-2 hover:bg-fill-subtle">
         {depth > 0 && <span aria-hidden className="absolute top-1/2 -left-2 h-px w-2 bg-border" />}
         <AgentAvatar harness={view.harness} state={view.state} />
-        <Tooltip
+        <DelegateLink
+          view={view}
+          ariaLabel={`Open ${view.title}`}
+          className="min-w-0 flex-1 truncate text-left font-medium text-fg text-sub"
           label={
             <AgentTip
               title={view.title}
@@ -191,15 +230,8 @@ function DelegateRow({
             />
           }
         >
-          <button
-            type="button"
-            onClick={() => selectThread(view.id)}
-            aria-label={`Open ${view.title}`}
-            className="min-w-0 flex-1 truncate text-left font-medium text-fg text-sub"
-          >
-            {view.title}
-          </button>
-        </Tooltip>
+          {view.title}
+        </DelegateLink>
         {/* A fixed width as well as fixed time and cost columns: "Done" is not "Needs you",
             and the numbers after it must not move with the word. */}
         <span
@@ -383,18 +415,19 @@ export function DelegatePreview({ threadId }: { threadId: string }) {
     .filter((view) => view.state === "needs" || view.state === "working")
     .sort((a, b) => Number(b.state === "needs") - Number(a.state === "needs"));
   const previous = agents.filter((view) => view.state !== "needs" && view.state !== "working");
-  const row =
-    "flex min-h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-callout hover:bg-fill-subtle";
   const renderAgent = (view: DelegateView) => (
-    <Tooltip key={view.id} label={view.title}>
-      <button type="button" className={row} onClick={() => selectThread(view.id)}>
-        <AgentAvatar harness={view.harness} state={view.state} className="size-5" />
-        <span className="min-w-0 flex-1 truncate">{view.title}</span>
-        <span className={cx("shrink-0 text-caption", STATE_TINT[view.state] ?? "text-fg-muted")}>
-          {AGENT_WORD[view.state]}
-        </span>
-      </button>
-    </Tooltip>
+    <DelegateLink
+      key={view.id}
+      view={view}
+      label={view.title}
+      className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-callout enabled:hover:bg-fill-subtle"
+    >
+      <AgentAvatar harness={view.harness} state={view.state} className="size-5" />
+      <span className="min-w-0 flex-1 truncate">{view.title}</span>
+      <span className={cx("shrink-0 text-caption", STATE_TINT[view.state] ?? "text-fg-muted")}>
+        {AGENT_WORD[view.state]}
+      </span>
+    </DelegateLink>
   );
   const heading = "px-2 pt-1 font-medium text-caption text-fg-muted";
   return (

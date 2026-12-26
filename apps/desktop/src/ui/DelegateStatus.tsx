@@ -5,7 +5,6 @@ import {
   finished,
   idleText,
   panelLabelParts,
-  panelMarks,
   pullText,
   runsOn,
   settledStatus,
@@ -17,11 +16,10 @@ import { AGENT_WORD, type AgentState } from "../state/delegates";
 import { delegateStatusInputs, readDelegatePull, stopDelegate } from "../state/host";
 import { selectThread, useApp } from "../state/store";
 import { liveRuns, loadWorkflowRuns, useThreadRuns } from "../state/workflows";
-import { AgentMarks } from "./AgentStack";
 import { HarnessIcon } from "./HarnessIcon";
 import { Bot, Check, Layers, X } from "./icons";
 import { cx, Spinner, Tooltip } from "./primitives";
-import { agentCard, RowChevron, RowMark } from "./TranscriptParts";
+import { activityButton, agentCard, RowChevron, RowMark, stepDetail } from "./TranscriptParts";
 
 const WorkflowStatusRow = lazy(() =>
   import("./WorkflowRuns").then((m) => ({ default: m.WorkflowStatusRow })),
@@ -53,7 +51,7 @@ function detailOf(row: DelegateStatusRow): string {
 }
 
 const PANEL_ROW =
-  "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 text-left hover:bg-fill-subtle active:bg-fill-strong";
+  "flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-chip text-left hover:bg-fill-subtle active:bg-fill-strong";
 
 /**
  * One delegate in the panel: whose it is, what it does and where it stands. Its Stop shows over the
@@ -66,12 +64,10 @@ function PanelRow({ row, stop }: { row: DelegateStatusRow; stop: (row: DelegateS
   return (
     <div className="group relative flex min-w-0 shrink-0">
       <button type="button" onClick={() => selectThread(row.id)} className={PANEL_ROW}>
-        <span aria-hidden className="flex size-4 shrink-0 items-center justify-center text-fg-muted">
+        <RowMark>
           {row.harness ? <HarnessIcon id={row.harness} name={harnessName} size={14} /> : <Bot size={14} />}
-        </span>
-        <span className={cx("min-w-0 truncate text-callout", finished(row) ? "text-fg-muted" : "text-fg")}>
-          {row.title}
-        </span>
+        </RowMark>
+        <span className="min-w-0 truncate text-callout text-fg-muted">{row.title}</span>
         {detail && (
           <span className="hidden min-w-0 shrink-[2] truncate text-caption text-fg-faint group-focus-within:block group-hover:block">
             {detail}
@@ -87,7 +83,7 @@ function PanelRow({ row, stop }: { row: DelegateStatusRow; stop: (row: DelegateS
         </span>
       </button>
       {stoppable && (
-        <span className="absolute top-1 right-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+        <span className="absolute top-0.5 right-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
           <StopButton row={row} stop={stop} />
         </span>
       )}
@@ -169,7 +165,7 @@ function StopButton({ row, stop }: { row: DelegateStatusRow; stop: (row: Delegat
 /**
  * Extra activity without a dedicated transcript card (including a workflow run:
  * its row comes first, always shown, with its own Stop), and folded to one line
- * until opened: the harness icons of what is live, how many delegates there are, and what needs the
+ * until opened: how many delegates there are and what needs the
  * reader in its own tint. Opened, it lists a row per delegate (state, idle time, account and model,
  * branch, pull request and checks) with Open and Stop, scrolled inside a bounded height; Escape folds
  * it again. Read off the app's own state every couple of seconds, and the pull requests every
@@ -241,7 +237,7 @@ export function DelegateStatusPanel({
         setFolded(true);
         header.current?.focus();
       }}
-      className={cx("flex flex-col gap-0.5", live && agentCard)}
+      className={cx("flex flex-col gap-0.5", live && "w-full min-w-0 max-w-md")}
     >
       {active.map((run) => (
         <Suspense key={run.id} fallback={null}>
@@ -258,10 +254,12 @@ export function DelegateStatusPanel({
               aria-expanded={!folded}
               aria-controls={folded ? undefined : rowsId}
               onClick={() => setFolded(!folded)}
-              className={cx(PANEL_ROW, "text-caption text-fg-muted")}
+              className={cx(activityButton, "text-fg-muted hover:text-fg")}
             >
-              {folded && <AgentMarks agents={panelMarks(rows)} size="sidebar" tone="surface" live={false} />}
-              <span className="min-w-0 truncate">
+              <RowMark>
+                <Layers size={16} />
+              </RowMark>
+              <span className="min-w-0">
                 {panelLabelParts(rows).map((part, i) => (
                   <span
                     key={part.text}
@@ -281,7 +279,7 @@ export function DelegateStatusPanel({
           {!folded && (
             <div
               id={rowsId}
-              className="flex max-h-[min(264px,35vh)] min-w-[min(100%,26rem)] flex-col overflow-y-auto"
+              className={cx(stepDetail, "flex max-h-[min(264px,35vh)] min-w-0 flex-col overflow-y-auto")}
             >
               {shown.map((row) => (
                 <PanelRow key={row.id} row={row} stop={stop} />

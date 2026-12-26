@@ -90,6 +90,7 @@ import { Callout, cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { RollingNumber } from "./RollingNumber";
 import { ThreadTitle } from "./ThreadTitle";
+import { ThreadInfoNavigation } from "./threadInfo/ThreadInfoNavigation";
 import { ThreadQuota } from "./threadInfo/ThreadQuota";
 
 const loadTranscript = () => import("./Transcript");
@@ -156,7 +157,7 @@ function PlanHeaderButton({ thread }: { thread?: ThreadState }) {
 
 export const HEADER_BUTTONS: Record<HeaderButtonId, HeaderButtonEntry> = {
   plan: { label: "Plan", icon: ListChecks, Button: PlanHeaderButton },
-  details: { label: PANEL_TOGGLE_LABEL, icon: PanelRight, Button: PanelToggle },
+  details: { label: PANEL_TOGGLE_LABEL, icon: PanelRight, Button: () => <PanelToggle /> },
 };
 
 function HeaderPullBadge({
@@ -659,6 +660,14 @@ function useActiveThreadShell(selectedId: string | null): ThreadState | undefine
 }
 
 export function ChatView() {
+  return (
+    <ThreadInfoNavigation>
+      <ChatContent />
+    </ThreadInfoNavigation>
+  );
+}
+
+function ChatContent() {
   const selectedId = useApp((s) => s.selectedId);
   const stalled = useApp((s) => !!s.selectedId && statusOf(s, s.selectedId) === "stalled");
   const projectCwd = useApp((s) => s.projectCwd);

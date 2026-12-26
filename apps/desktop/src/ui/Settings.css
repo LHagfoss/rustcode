@@ -9,7 +9,7 @@
 @media (prefers-reduced-motion: reduce) {
   .rc-setting-hit {
     animation: none;
-    background-color: transparent;
+    background-color: var(--rc-fill);
   }
 }
 
@@ -142,11 +142,30 @@
     padding: 0;
   }
 }
+.rc-settings-content {
+  scroll-padding-top: calc(var(--rc-settings-header-height) + 24px);
+}
+.rc-settings-content:has(.rc-shortcut-filter) {
+  scroll-padding-top: calc(var(--rc-settings-header-height) + 84px);
+}
+.rc-shortcut-filter {
+  top: var(--rc-settings-header-height);
+}
+.rc-settings-titlebar {
+  background: color-mix(
+    in srgb,
+    var(--rc-bg) max(var(--rc-glass-alpha-strong), var(--rc-window-tint)),
+    transparent
+  );
+}
+.rc-settings-page {
+  margin-inline-start: max(0px, (100% - 960px) / 2);
+}
 .rc-settings-jumps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 24px;
+  --rc-fg: var(--rc-text);
+  margin: -4px -4px 20px;
+  overflow-x: auto;
+  scroll-padding-inline: 32px;
 }
 .rc-settings-jumps button {
   display: inline-flex;

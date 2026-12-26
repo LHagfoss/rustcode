@@ -264,13 +264,17 @@ export function GeneralPage() {
             icon: MessageSquare,
             headed: true,
             content: (
-              <Group title="Returning to chat">
+              <Group title="Chat recaps">
                 <Row
-                  title="Chat recaps"
+                  title="Show recaps when returning to chat"
                   subtitle="Catch up with a local summary after time away."
                   reset={recap ? undefined : () => setChatRecaps(SETTINGS_DEFAULTS.chatRecaps)}
                 >
-                  <Switch label="Chat recaps" checked={recap} onChange={setChatRecaps} />
+                  <Switch
+                    label="Show recaps when returning to chat"
+                    checked={recap}
+                    onChange={setChatRecaps}
+                  />
                 </Row>
                 {recap && (
                   <Row

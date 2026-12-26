@@ -37,7 +37,8 @@ even when all the threads belong to one project.
 
 ## Thread folders
 
-Choose **New folder** beside Search or right-click threads and choose **Add to folder**.
+Choose **New folder** beside **Folders** or right-click threads and choose **Add to folder**.
+**Sort threads** and **Filter threads** sit beside **Threads**.
 Folders live on this desktop and can include threads from different machines.
 Right-click a folder heading or click its three-dot button to set a default
 directory, pin or unpin its threads, rename the folder or delete it.
@@ -52,9 +53,12 @@ and opening message can place a new thread when exactly one folder name
 matches as whole words. Other threads stay under **Threads**.
 
 Drag threads between folders or choose **Remove from folder** to keep them
-loose. Folders stay above **Threads** in every sort order. Opening a loose
+loose. A closed folder highlights its name and shows a compact preview near
+the pointer. Open folders and **Threads** show a gap where the thread will land.
+Inside a folder the gap lines up with its indented threads. Press Escape to cancel.
+Folders stay above **Threads** in every sort order. Opening a loose
 thread collapses the folders. Drag a folder by its heading to move it with its
-visible threads. The line shows where it will land. Press Escape to cancel.
+visible threads. The line shows where it will land.
 
 Drop a thread into Pinned, Threads or Settled to change its status. Dropping
 a snoozed or settled thread into a folder also brings it back. The actions

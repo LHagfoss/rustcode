@@ -154,9 +154,12 @@ Use both models, with one tool vocabulary.
   always return both, and the engine re-validates the pair on every call so a
   stale or forged id cannot cross projects.
 - **Link**: one orchestrating session driving one target session. `link_id`
-  is `"<orchestrator>/<n>"`, stable for the orchestrator's lifetime, so the
-  model never has to juggle raw session ids. A target may have at most one
-  active link at a time.
+  is an opaque, stable identifier. The engine assigns `<orchestrator>/<n>`
+  transactionally. Desktop writers append a UUID to that counter so two
+  independent windows can start from the same snapshot. If older links share
+  an ID, the desktop keeps each target under a distinct key and retains the
+  original ID for queued messages and transcript history. A target may have
+  at most one active link at a time.
 - **Turn attribution**: every turn the orchestrator starts in a target carries
   `origin = { link_id, orchestrator_session_id, orchestrator_turn_id }` in the
   target's turn metadata and history, and every operational event carries both

@@ -1,6 +1,7 @@
 import "./Settings.css";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { create } from "zustand";
+import { KEYBOARD_NAV } from "../lib/focusModality";
 import { appPlatform } from "../lib/platform";
 import { ComputerUseGroup } from "./ComputerUseGroup";
 import { CustomModels } from "./CustomModels";
@@ -26,6 +27,7 @@ import { onTitleRowDoubleClick, windowControlsCardInset } from "./WindowControls
 
 import {
   lazy,
+  type ReactNode,
   Suspense,
   useCallback,
   useEffect,
@@ -120,7 +122,18 @@ const OutsideAgentsPage = lazy(() =>
 const PermissionsPage = lazy(() => import("./PermissionsPage").then((m) => ({ default: m.PermissionsPage })));
 
 import { HarnessSetup } from "./Onboarding";
-import { cx, Kbd, MenuSearchField, noTextHelpers, Pill, Segments, Spinner, Switch } from "./primitives";
+import {
+  ClusterButton,
+  cx,
+  Kbd,
+  MenuSearchField,
+  noTextHelpers,
+  Pill,
+  Segments,
+  Spinner,
+  Switch,
+  Tooltip,
+} from "./primitives";
 import { RemoteAccessPage } from "./RemoteAccessPage";
 import { ScopedHarnessList } from "./ScopedHarnesses";
 import { MixedChip, SettingsScopePill, SourceChip } from "./SettingsScope";
@@ -130,7 +143,7 @@ const StatisticsPage = lazy(() => import("./StatisticsPage").then((m) => ({ defa
 
 import { refreshServerService, useMachines } from "../state/machines";
 import { useSettingsAttention } from "../state/settingsAttention";
-import { type SettingsNavPage, SettingsSectionList } from "./SettingsSectionList";
+import { moveSettingsFocus, type SettingsNavPage, SettingsSectionList } from "./SettingsSectionList";
 import { SETTINGS_INDEX, type SettingEntry, searchSettings, settingTarget } from "./settingsIndex";
 import {
   Action,
@@ -295,6 +308,13 @@ const NAV: { heading?: string; pages: Page[] }[] = [
 ];
 
 const PAGES: Page[] = NAV.flatMap((group) => group.pages);
+
+const SEARCH_ENTRIES: SettingEntry[] = [
+  ...PAGES.filter((p) => !SETTINGS_INDEX.some((e) => e.section === p.id && e.title === p.label)).map(
+    ({ id, label }) => ({ section: id, title: label }),
+  ),
+  ...SETTINGS_INDEX,
+];
 
 const pageLabel = (id: SettingsSection) => PAGES.find((p) => p.id === id)?.label ?? id;
 
@@ -709,7 +729,7 @@ function SettingsNav() {
   const { query, active } = useSettingsSearch();
   useEffect(() => clearSearch, []);
   const field = useRef<HTMLInputElement>(null);
-  const results = useMemo(() => searchSettings(query), [query]);
+  const results = useMemo(() => searchSettings(query, SEARCH_ENTRIES), [query]);
   const resultsScroll = useRef<HTMLDivElement>(null);
   const [navFade, setNavFade] = useState({ top: false, bottom: true });
   const syncNavFade = useCallback((el: HTMLDivElement | null) => {
@@ -754,10 +774,13 @@ function SettingsNav() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isImeEvent(e)) return;
-      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (nav.current) moveSettingsFocus(e, nav.current);
+      if (e.key !== "/") return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
       e.preventDefault();
+      document.documentElement.setAttribute(KEYBOARD_NAV, "");
       field.current?.focus();
     };
     window.addEventListener("keydown", onKey);
@@ -769,18 +792,29 @@ function SettingsNav() {
   const onFieldKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
+      if (!query.trim()) {
+        document.documentElement.setAttribute(KEYBOARD_NAV, "");
+        nav.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+        return;
+      }
       if (!results.length) return;
       const step = e.key === "ArrowDown" ? 1 : -1;
       useSettingsSearch.setState({ active: (active + step + results.length) % results.length });
     } else if (e.key === "Enter") {
       e.preventDefault();
       const entry = results[active];
-      if (entry) pick(entry);
+      if (entry) {
+        pick(entry);
+        document.documentElement.setAttribute(KEYBOARD_NAV, "");
+      }
     } else if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
       if (query) clearSearch();
-      else openSettings(null);
+      else {
+        openSettings(null);
+        document.documentElement.setAttribute(KEYBOARD_NAV, "");
+      }
     }
   };
 
@@ -790,7 +824,7 @@ function SettingsNav() {
       tabIndex={-1}
       aria-label="Settings sections"
       data-focus-area="sections"
-      className="relative flex h-full min-h-0 flex-col gap-3 px-3 pb-3 outline-none"
+      className="relative flex h-full min-h-0 flex-col gap-3 px-3 pb-5 outline-none"
     >
       <div className="gutter-stable shrink-0">
         <div className="flex h-8 items-center gap-2 rounded-md border border-border bg-fill-subtle px-2 text-callout focus-within:border-border-strong focus-within:bg-fill keyboard:focus-within:ring-2 keyboard:focus-within:ring-focus/40 keyboard:focus-within:ring-inset">
@@ -829,7 +863,7 @@ function SettingsNav() {
         ref={resultsScroll}
         onScroll={(event) => syncNavFade(event.currentTarget)}
         className={cx(
-          "scroll-stable flex min-h-0 flex-1 scroll-py-4 flex-col pb-7",
+          "scroll-stable -mx-1 -mt-1 flex min-h-0 flex-1 scroll-py-4 flex-col px-1 pt-1 pb-7",
           navFade.top && navFade.bottom
             ? "fade-y [--rc-fade-top:16px] [--rc-fade:24px]"
             : navFade.top
@@ -850,6 +884,7 @@ function SettingsNav() {
               {virtualResults.getVirtualItems().map((item) => {
                 const i = item.index;
                 const r = results[i]!;
+                const label = pageLabel(r.section);
                 return (
                   <button
                     key={`${r.section}:${r.title}`}
@@ -873,7 +908,7 @@ function SettingsNav() {
                   >
                     <span className="w-full truncate font-medium text-body">{r.title}</span>
                     <span className="w-full truncate text-caption text-fg-muted">
-                      {r.subpage ? `${pageLabel(r.section)} › ${r.subpage}` : pageLabel(r.section)}
+                      {r.title === label ? "Settings page" : r.subpage ? `${label} › ${r.subpage}` : label}
                     </span>
                   </button>
                 );
@@ -895,31 +930,63 @@ function SettingsNav() {
         <ChevronDown
           aria-hidden
           size={14}
-          className="pointer-events-none absolute bottom-0 self-center text-fg-muted"
+          className="pointer-events-none absolute bottom-1.5 self-center text-fg-muted"
         />
       )}
     </nav>
   );
 }
 
+function SettingsTitlebar({ children }: { children: ReactNode }) {
+  const platform = appPlatform();
+  return (
+    <header
+      ref={observeSettingsHeader}
+      data-tauri-drag-region
+      onDoubleClick={platform === "windows" ? onTitleRowDoubleClick : undefined}
+      style={{
+        minHeight: TITLEBAR_HEIGHT,
+        paddingRight: windowControlsCardInset(platform) || undefined,
+      }}
+      className="rc-header-glass rc-settings-titlebar sticky top-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 pr-2 pl-4 @max-[38rem]:gap-x-1 @max-[38rem]:pl-6"
+    >
+      {children}
+    </header>
+  );
+}
+
 function SearchPreview() {
   const { query, active } = useSettingsSearch();
-  const matches = searchSettings(query);
+  const matches = searchSettings(query, SEARCH_ENTRIES);
   const match = matches[active];
   const page = PAGES.find((p) => p.id === match?.section);
   const related = SETTINGS_INDEX.filter((e) => e.section === match?.section && e !== match).slice(0, 5);
   return (
-    <div className="absolute inset-0 z-20 overflow-auto px-5 pt-16">
-      <div className="mx-auto max-w-[808px]">
+    <div className="@container scroll-stable absolute inset-0 z-20">
+      <SettingsTitlebar>
+        <div data-tauri-drag-region className="flex min-w-0 items-center gap-2 text-body text-fg-muted">
+          <Search size={16} className="pointer-events-none" />
+          <span className="pointer-events-none @max-[36rem]:hidden">Settings</span>
+          <span aria-hidden className="pointer-events-none text-fg-faint @max-[36rem]:hidden">
+            /
+          </span>
+          <h1 className="pointer-events-none truncate font-semibold text-fg">
+            {match ? "Search results" : "No results"}
+          </h1>
+        </div>
+      </SettingsTitlebar>
+      <div className="rc-settings-page max-w-[808px] px-6 pt-6">
         {match && page ? (
           <>
             <p className="mb-3 text-callout text-fg-muted">
-              {page.label}
+              {match.title === page.label ? "Settings page" : page.label}
               {match.subpage && match.subpage !== match.title && ` › ${match.subpage}`}
             </p>
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-surface p-5">
-              <h1 className="min-w-0 font-semibold text-title text-fg">{match.title}</h1>
-              <Action onClick={() => chooseResult(match)}>Open setting</Action>
+              <h2 className="min-w-0 font-semibold text-title text-fg">{match.title}</h2>
+              <Action onClick={() => chooseResult(match)}>
+                {match.title === page.label ? "Open page" : "Open setting"}
+              </Action>
             </div>
             {related.length > 0 && (
               <>
@@ -960,19 +1027,20 @@ export function SettingsPage({ sidebarWidth }: { sidebarWidth: number }) {
       data-tab-free
       className="fixed inset-0 z-30 flex overflow-hidden text-fg"
     >
-      <div className="rc-settings-rail z-1 flex min-h-0 shrink-0 flex-col" style={{ width: sidebarWidth }}>
-        <TitlebarRow className="mt-2 mb-1 gap-2 pr-3">
-          <span data-tauri-drag-region className="flex-1 truncate font-semibold text-callout">
-            Settings
-          </span>
-          <button
-            type="button"
-            aria-label="Close Settings"
-            className="rc-icon-button flex size-8 shrink-0 text-fg-muted hover:text-fg"
+      <div
+        className="rc-settings-rail z-1 flex min-h-0 shrink-0 flex-col max-[960px]:max-w-[min(232px,32vw)]"
+        style={{ width: sidebarWidth }}
+      >
+        <TitlebarRow className={cx("mt-2 mb-1 pr-3", appPlatform() === "mac" && "justify-end")}>
+          <ClusterButton
+            size="lg"
+            label="Close Settings"
+            tooltip="Close Settings (Esc)"
+            className="shrink-0 text-fg-muted hover:text-fg"
             onClick={() => openSettings(null)}
           >
             <X size={16} />
-          </button>
+          </ClusterButton>
         </TitlebarRow>
         <SettingsNav />
       </div>
@@ -981,8 +1049,19 @@ export function SettingsPage({ sidebarWidth }: { sidebarWidth: number }) {
   );
 }
 
+function observeSettingsHeader(header: HTMLElement | null) {
+  const scroller = header?.parentElement;
+  if (!header || !scroller) return;
+  const sync = () => {
+    scroller.style.setProperty("--rc-settings-header-height", `${header.offsetHeight}px`);
+  };
+  sync();
+  const observer = new ResizeObserver(sync);
+  observer.observe(header);
+  return () => observer.disconnect();
+}
+
 function SettingsContent() {
-  const platform = appPlatform();
   const searching = useSettingsSearch((s) => Boolean(s.query.trim()));
   const section = useApp((s) => s.settings) ?? "general";
   const machine = useApp((s) => s.settingsMachine);
@@ -993,6 +1072,7 @@ function SettingsContent() {
   const [metaSlot, setMetaSlot] = useState<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const displayTitle = pageMeta?.title ?? fallbackLabel;
+  const description = pageMeta?.description ?? current.description;
 
   const pageAriaLabel = typeof displayTitle === "string" ? displayTitle : fallbackLabel;
   // The row to land on, set when a result is picked (in the nav or in ⌘K) and cleared once it is lit.
@@ -1026,7 +1106,7 @@ function SettingsContent() {
       }
       settingLanded();
       const target = row ?? main?.querySelector<HTMLElement>("h1");
-      if (!target) return;
+      if (!main || !target) return;
       for (
         let details = target.closest("details");
         details;
@@ -1034,7 +1114,8 @@ function SettingsContent() {
       ) {
         details.open = true;
       }
-      target.scrollIntoView({ block: "center" });
+      if (target.matches("h1")) main.scrollTop = 0;
+      else target.scrollIntoView({ block: "center" });
       focusSetting(target);
       if (!row) return;
       row.classList.add("rc-setting-hit");
@@ -1061,58 +1142,55 @@ function SettingsContent() {
               ref={mainRef}
               aria-label={pageAriaLabel}
               data-focus-area="section"
-              className="rc-settings-content scroll-stable min-h-0 flex-1"
+              className="rc-settings-content @container scroll-stable min-h-0 flex-1"
             >
-              <header
-                data-tauri-drag-region
-                onDoubleClick={platform === "windows" ? onTitleRowDoubleClick : undefined}
-                style={{
-                  minHeight: TITLEBAR_HEIGHT,
-                  paddingRight: windowControlsCardInset(platform) || undefined,
-                }}
-                className="rc-header-glass sticky top-0 z-10 flex flex-wrap items-center gap-2 px-2 py-0.5"
-              >
-                <div className="flex min-w-0 flex-1 basis-40 items-center gap-1.5 text-callout text-fg-muted">
+              <SettingsTitlebar>
+                <div
+                  data-tauri-drag-region
+                  style={{ minHeight: TITLEBAR_HEIGHT - 4 }}
+                  className="flex min-w-0 flex-auto items-center gap-1.5 text-body text-fg-muted @max-[38rem]:gap-1 @max-[32rem]:basis-full"
+                >
                   {pageMeta?.back ? (
                     <ParentCrumb back={pageMeta.back} />
                   ) : (
-                    <>
-                      <current.icon size={14} className="shrink-0" />
-                      <span>Settings</span>
-                      <span aria-hidden className="text-fg-faint">
-                        ›
-                      </span>
-                    </>
+                    <span
+                      data-tauri-drag-region
+                      className="flex h-7 shrink-0 items-center gap-2 pr-2 @max-[38rem]:pr-0"
+                    >
+                      <current.icon size={16} className="pointer-events-none" />
+                      <span className="pointer-events-none @max-[36rem]:hidden">Settings</span>
+                    </span>
                   )}
-                  <span className="min-w-0 truncate font-medium text-fg">{displayTitle}</span>
-                </div>
-                <div ref={setMetaSlot} className="flex min-w-0 max-w-full items-center gap-2 empty:hidden" />
-                <PageActions slotRef={setHeaderSlot} />
-              </header>
-              <div
-                key={pageKey}
-                className={cx(
-                  "@container mx-auto w-full px-6 pt-8 pb-24",
-                  section === "usage" ? "max-w-[960px]" : "max-w-[808px]",
-                )}
-              >
-                <div className="mb-6">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    aria-hidden
+                    data-tauri-drag-region
+                    className={cx("shrink-0 text-fg-faint", !pageMeta?.back && "@max-[36rem]:hidden")}
+                  >
+                    /
+                  </span>
+                  <Tooltip label={pageMeta?.title} side="bottom">
                     <h1
                       tabIndex={-1}
                       data-setting={pageAriaLabel}
-                      className="min-w-0 font-semibold text-title2 text-fg outline-none"
+                      data-tauri-drag-region
+                      className="min-w-0 truncate rounded-sm px-2 font-semibold text-fg outline-offset-0 @max-[38rem]:px-1"
                     >
                       {displayTitle}
                     </h1>
-                    {pageMeta?.badge}
-                  </div>
-                  {(pageMeta?.description ?? current.description) && (
-                    <p className="mt-1 text-callout text-fg-muted">
-                      {pageMeta?.description ?? current.description}
-                    </p>
-                  )}
+                  </Tooltip>
+                  {pageMeta?.badge}
                 </div>
+                <div ref={setMetaSlot} className="flex min-w-0 max-w-full items-center gap-2 empty:hidden" />
+                <PageActions slotRef={setHeaderSlot} />
+              </SettingsTitlebar>
+              <div
+                key={pageKey}
+                className={cx(
+                  "rc-settings-page @container w-full px-6 pt-6 pb-24",
+                  section === "usage" ? "max-w-[960px]" : "max-w-[808px]",
+                )}
+              >
+                {description && <p className="mb-5 text-body text-fg-muted">{description}</p>}
                 <ConfigIssueNotice />
                 <Suspense fallback={<Loading error={null} />}>
                   {section === "general" && <GeneralPage />}
@@ -1156,7 +1234,7 @@ function PageActions({ slotRef }: { slotRef: (el: HTMLDivElement | null) => void
         ? "Saved"
         : "";
   return (
-    <div className="flex min-w-0 items-center gap-2 @max-[32rem]:flex-wrap">
+    <div className="ml-auto flex min-w-0 items-center gap-2 @max-[32rem]:flex-wrap">
       <span role="status" className={statusText ? "text-caption text-fg-muted" : "sr-only"}>
         {statusText}
       </span>
@@ -1174,14 +1252,11 @@ type ParentLink = { label: string; onClick: () => void };
 
 function ParentCrumb({ back }: { back: ParentLink }) {
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className="-ml-2 flex shrink-0">
       <Pill onClick={back.onClick} className="min-w-0 max-w-full pl-2">
         <ChevronLeft size={16} className="shrink-0" />
         <span className="min-w-0 max-w-40 truncate">{back.label}</span>
       </Pill>
-      <span aria-hidden className="text-body text-fg-faint" data-tauri-drag-region>
-        /
-      </span>
     </div>
   );
 }

@@ -33,7 +33,8 @@ Part of [docs/desktop.md](../desktop.md).
   reply (`runCommandAction`). `/fork` leaves you in the thread, as the
   engine does, and a toast offers *Open* on the fork. A report command
   (`_meta.rustcode.report`: `/status`, `/stats`, `/context`…) answers in
-  a dismissible transcript row (`ReportPanel`). Its
+  a dismissible transcript row (`ReportPanel`). A bare report command leaves files in
+  the composer and keeps the original turn intact during edits. Its
   bold first line is the title, `Label: value` lines (with `###` or bold
   headings) become rows, anything else stays Markdown
   (`state/report.ts`). It scrolls past 360px, has Copy and Close, and
@@ -84,10 +85,12 @@ Part of [docs/desktop.md](../desktop.md).
   has the method; pins kept by an older build move there once, and
   without the method they stay in app storage. Archive is gone: the Settled
   shelf holds exactly the settled threads, and threads an older build
-  archived are settled once. ⌘F finds in the thread (CSS highlights, ⏎/⇧⏎ step). A sent
-  message has Edit (back to the composer; sending takes the thread back to
-  it) and Retry, both with `_rustcode/rewind`, asking first when later
-  messages go too. A finished turn shows a summary card: files changed with
+  archived are settled once. ⌘F finds in the thread (CSS highlights, ⏎/⇧⏎ step). Edit opens
+  a sent message and its attachments in the composer. Cancel or send to
+  return to your draft. With `_rustcode/rewind`, sending the edit or choosing
+  Retry rewinds first, asking before removing later messages. A rejected
+  rewind keeps the edit intact. Without rewind, both send a new message.
+  A finished turn shows a summary card: files changed with
   +/−, and whether the checks it ran (test, lint, build, …) passed on their
   last run, from its tool calls only.
 - **Subagents.** Every harness's subagents take one row:
@@ -310,7 +313,8 @@ Part of [docs/desktop.md](../desktop.md).
   thread*: the side panel's Thread tab reads it live, and *Open* goes there
   (`src/ui/ThreadPeek.tsx`). It does not write; a full pane layout is not built.
 - **Timeline minimap.** The gutter left of the chat shows a strip for each
-  message you sent. Strips start 8 px apart and tighten to 5 px as the thread
+  turn. The outline summarizes automatic updates and gives grouped delegate
+  results one jump target under the group summary. Strips start 8 px apart and tighten to 5 px as the thread
   grows. After that, neighboring turns share a strip. Strips for turns on
   screen read brighter. Hover to open the full outline and preview a message
   and its answer. Click to jump there. Chevrons step a turn, and
@@ -339,11 +343,12 @@ Part of [docs/desktop.md](../desktop.md).
   harness's first.
 - **Turn folding.** A finished turn's work (thoughts, tool calls,
   subagents, the replies between steps) folds into one row above its final
-  answer. Select “Worked” or “Stopped by you” to review the steps.
+  answer. Select “Worked”, “Failed” or “Stopped by you” to review the steps.
   In Compact mode, one “Working…” row below the opening message shows
   elapsed time, step count and any failed steps. The latest update, questions,
   answers and approvals stay visible. Open the row to inspect earlier work
-  in order, or search the thread to reveal matching steps. If the assistant
+  in order, or search the thread to reveal matching steps. New steps leave
+  the expanded list in place while it has keyboard focus. If the assistant
   repeats a question and its options verbatim, only the question card or
   answered exchange appears. Expand a database command to see its SQL and
   output. A completed

@@ -29,6 +29,7 @@ import { ContextBreakdown, contextCategories } from "./ContextBreakdown";
 import { MachineProperty, ProjectProperty } from "./PlaceRows";
 import { contextOf, costOf, fmt, percent, Ring, TextAction, usePlan } from "./parts";
 import { type SubScreen, type SubScreenRow, shownScreen, subScreenRows } from "./subScreens";
+import { useInfoNavigation } from "./ThreadInfoNavigation";
 import { TodosSection } from "./TodosSection";
 import type { ThreadInfo } from "./useThreadInfo";
 import { useThreadRates } from "./useThreadRates";
@@ -95,8 +96,8 @@ function useFolded(onReveal: () => void) {
  * as a screen of its own in the panel, its title the way back.
  */
 export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
-  const [open, setOpen] = useState<SubScreen | null>(null);
-  const showOverview = useCallback(() => setOpen(null), []);
+  const [target, setTarget] = useInfoNavigation();
+  const showOverview = useCallback(() => setTarget(null), [setTarget]);
   const { isFolded, toggle } = useFolded(showOverview);
   const pulls = useBranchPulls(info.host, info.repo, info.branch, info.pullsOn);
   const rows = subScreenRows({
@@ -107,8 +108,8 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
     pulls: pulls.rows.length,
     turns: info.turns.length,
   });
-  const screen = shownScreen(rows, open);
-  if (screen) return <SubScreenView info={info} screen={screen} onBack={() => setOpen(null)} />;
+  const screen = shownScreen(rows, target?.screen ?? null);
+  if (screen) return <SubScreenView info={info} screen={screen} onBack={showOverview} />;
   const local = !info.host;
   return (
     <>
@@ -136,9 +137,16 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
           </Property>
         )}
       </div>
-      {info.isWorktree && <WorktreeReview key={info.id} host={info.host} repo={info.repo} cwd={info.cwd} />}
+      {info.isWorktree && (
+        <WorktreeReview key={`worktree:${info.id}`} host={info.host} repo={info.repo} cwd={info.cwd} />
+      )}
       {info.plan.length > 0 && <TodosSection info={info} folded={isFolded("todos")} onToggle={toggle} />}
-      <SubScreenLinks rows={rows} info={info} pull={pulls.rows[0]} onOpen={setOpen} />
+      <SubScreenLinks
+        rows={rows}
+        info={info}
+        pull={pulls.rows[0]}
+        onOpen={(screen) => setTarget({ id: info.id, screen })}
+      />
       <ActivitySection key={info.id} info={info} folded={isFolded("activity")} onToggle={toggle} />
       <PlanLimitsSection threadId={info.id} folded={isFolded("limits")} onToggle={toggle} />
       <WorktreeScriptsSection cwd={local ? info.cwd : undefined} />

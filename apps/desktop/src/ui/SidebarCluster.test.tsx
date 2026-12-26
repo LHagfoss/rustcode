@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { Tooltip } from "radix-ui";
 import { renderToStaticMarkup } from "react-dom/server";
+import { FolderHeading, LooseThreads } from "./FolderControls";
 import { SidebarCluster } from "./MainHeader";
+import { SidebarTitlebar, ThreadsHeading } from "./SidebarTitlebar";
 
 function render(): string {
   return renderToStaticMarkup(
@@ -26,5 +28,41 @@ describe("the header's standing controls", () => {
     expect(html).not.toContain("bg-fill-subtle");
     expect(html).toContain('width="18"');
     expect(html).not.toContain('width="14"');
+  });
+});
+
+describe("sidebar navigation", () => {
+  test("keeps the toggle and honors the search toolbar preference", () => {
+    for (const toolbar of [true, false]) {
+      const html = renderToStaticMarkup(
+        <Tooltip.Provider>
+          <SidebarTitlebar mac hidden={false} toolbar={toolbar} />
+        </Tooltip.Provider>,
+      );
+      expect(html).toContain('aria-label="Hide sidebar"');
+      expect(html.includes('aria-label="Search threads"')).toBe(toolbar);
+      expect(html).not.toContain("RustCode");
+    }
+  });
+
+  test("offers sort and filter once beside Threads with or without folders", () => {
+    const loose = (key: string) => (
+      <LooseThreads mixed group={{ key, label: key, items: [{ id: "thread", cwd: "/repo" }] }}>
+        Thread
+      </LooseThreads>
+    );
+    for (const heading of [<ThreadsHeading key="flat" />, loose("unassigned")]) {
+      const html = renderToStaticMarkup(
+        <Tooltip.Provider>
+          {loose("loose-pinned")}
+          <FolderHeading />
+          {heading}
+        </Tooltip.Provider>,
+      );
+      for (const label of ["Sort threads", "Filter threads", "New thread"]) {
+        expect(html.split(`aria-label="${label}"`)).toHaveLength(2);
+        expect(html.indexOf(`aria-label="${label}"`)).toBeGreaterThan(html.lastIndexOf("Threads"));
+      }
+    }
   });
 });

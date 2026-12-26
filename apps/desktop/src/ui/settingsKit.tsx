@@ -416,6 +416,7 @@ export function HintTip({ label, children }: { label: string; children: ReactNod
     <Tooltip label={children}>
       <button
         type="button"
+        data-setting-hint
         aria-label={`More about ${label}`}
         className="flex size-4 shrink-0 items-center justify-center rounded-full text-fg-muted hover:text-fg focus-visible:text-fg"
       >

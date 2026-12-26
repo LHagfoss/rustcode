@@ -31,7 +31,7 @@ export function draftOf(composer: Locator): Promise<string> {
 export async function send(page: Page, text: string) {
   const composer = page.getByRole("textbox", { name: "Message" });
   await composer.fill(text);
-  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
   await expect(async () => {
     if ((await draftOf(composer)) === text) await composer.press("Enter");
     await expect.poll(() => draftOf(composer), { timeout: 1_000 }).not.toBe(text);

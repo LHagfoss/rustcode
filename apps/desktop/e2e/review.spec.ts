@@ -46,14 +46,42 @@ test("shows compact Thread info beside the chat and docks from the header toggle
     })
     .toBe(true);
 
+  const duplicateKeys: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("two children with the same key")) duplicateKeys.push(message.text());
+  });
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(panel(page)).toBeVisible();
   await expect(floatingInfo(page)).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: "Project worktrees" })).toHaveCount(1);
+  expect(duplicateKeys).toEqual([]);
 
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect(floatingInfo(page)).toBeVisible();
+});
+
+test("Escape dismisses the compact usage tooltip before releasing focus", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("rustcode.tabMovesFocus", "1"));
+  const pull = floatingInfo(page).getByRole("button", { name: /Checks failing/ });
+  const usage = floatingInfo(page).locator("[data-floating-thread-stats]");
+  const tip = page.getByRole("tooltip");
+
+  await pull.press("Tab");
+  await expect(usage).toBeFocused();
+  await expect(tip).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  await expect(usage).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(usage).not.toBeFocused();
+
+  await pull.press("Tab");
+  await expect(tip).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Enter");
+  await expect(panel(page)).toBeVisible();
 });
 
 test("reviews the command and queued diff above the composer while reading earlier messages", async ({

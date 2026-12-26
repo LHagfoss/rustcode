@@ -1,0 +1,58 @@
+[data-drop-section],
+[data-drop-preview] {
+  --folder-indent: 14px;
+}
+
+[data-indented] > [data-fold] {
+  --home-indent: var(--folder-indent);
+  margin-inline-start: var(--home-indent);
+}
+
+[data-drop-into][data-indented] > [data-fold]:not(:has([data-row-id])) {
+  visibility: hidden;
+}
+
+[data-project-id="unassigned"] > [data-drag-part] > div > div {
+  transition: opacity 100ms;
+
+  nav:has([data-drop-into] [data-project-handle][aria-expanded="false"]) & {
+    opacity: 0;
+  }
+}
+
+[data-drop-into][data-project-id]:is([data-gap], :has([data-project-handle])) {
+  position: relative;
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-drop-into][data-project-id]:is([data-gap], :has([data-project-handle]))::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: var(--drop-start, 0) 0 var(--drop-end, 0);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--rc-accent) 10%, transparent);
+}
+
+[data-drop-into][data-project-id]:has([data-project-handle]):not([data-gap])::before {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rc-accent) 65%, transparent);
+}
+
+[data-drop-preview][data-gap] {
+  inset-inline: calc(0.75rem + 2px);
+  z-index: 30;
+  translate: none;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--rc-accent) 8%, transparent);
+  box-shadow: inset 0 0 0 1px var(--rc-accent);
+}
+
+[data-drop-preview][data-gap] > span {
+  display: none;
+}
+
+[data-folder-ghost] {
+  max-width: 11rem;
+  padding: 0.25rem 0.5rem;
+}

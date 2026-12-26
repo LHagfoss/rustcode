@@ -60,6 +60,67 @@ test("renders a lazy-loaded Smart UI table view in a sandboxed frame and switche
   }).toPass();
 });
 
+test("opening a report disclosure keeps its heading in place until Latest is pressed", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await sendAndApprove(page, "show kit");
+  const group = page.getByRole("group", { name: "Release 1.11 readiness" });
+  const owners = group.frameLocator("iframe").locator("summary").filter({ hasText: "Owners" });
+  const latest = page.getByRole("button", { name: "Latest", exact: true });
+  await expect(group.getByRole("button", { name: "Enlarge" })).toBeVisible();
+  const log = page.getByRole("log", { name: "show kit" });
+  await expect(log).toHaveAttribute("aria-busy", "false");
+  await expect(log.getByLabel("Answer sent")).toHaveCount(0);
+  await owners.evaluate(async (el) => {
+    await el.ownerDocument.fonts.ready;
+  });
+  await expect
+    .poll(() =>
+      owners.evaluate((el) => {
+        const doc = el.ownerDocument;
+        return Math.abs(doc.documentElement.clientHeight - doc.body.getBoundingClientRect().height);
+      }),
+    )
+    .toBeLessThan(2);
+  await owners.hover();
+  await expect(owners).toBeInViewport();
+  await expect(latest).toBeHidden();
+  const top = (await owners.boundingBox())!.y;
+  await owners.click();
+  await expect(latest).toBeVisible();
+  expect(Math.abs((await owners.boundingBox())!.y - top)).toBeLessThan(2);
+  await latest.click();
+  await expect(latest).toBeHidden();
+  await expect.poll(async () => (await owners.boundingBox())!.y).toBeLessThan(top - 20);
+});
+
+test("a stopped report must be run again before it can be enlarged", async ({ page }) => {
+  await sendAndApprove(page, "show table");
+  const group = page.getByRole("group", { name: "Open gaps" });
+  const enlarge = group.getByRole("button", { name: "Enlarge" });
+  await expect(enlarge).toBeVisible();
+  await group.getByRole("button", { name: "More view actions" }).click();
+  await page.getByRole("menuitem", { name: "Stop" }).click();
+  await expect(group.locator("iframe")).toHaveCount(0);
+  await expect(enlarge).toHaveCount(0);
+  await group.getByRole("button", { name: "Run interactive view" }).click();
+  await enlarge.click();
+  const dialog = page.getByRole("dialog", { name: "Open gaps" });
+  const zoom = dialog.getByRole("button", { name: "Zoom in" });
+  const actions = dialog.getByRole("button", { name: "More view actions" });
+  await zoom.click();
+  await expect(actions).toBeVisible();
+  expect((await actions.boundingBox())!.y).toBeCloseTo((await zoom.boundingBox())!.y, 0);
+  await actions.click();
+  const stop = page.getByRole("menuitem", { name: "Stop" });
+  await expect(stop).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(stop).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(group.locator("iframe")).toBeVisible();
+});
+
 test("adds Smart UI form answers to the existing draft for editing", async ({ page }) => {
   await sendAndApprove(page, "catalog form");
   const log = page.getByRole("log", { name: "catalog form" });
@@ -120,12 +181,13 @@ test("renders Markdown code blocks and GFM tables in replies", async ({ page }) 
 test("dismisses the command palette with Escape without changing the open thread", async ({ page }) => {
   await page.locator("aside").getByText("Bump the bun lockfile").click();
   const main = page.locator("main");
-  await expect(main.getByText("Worked for 9s")).toBeVisible();
+  const log = main.getByRole("log", { name: "Bump the bun lockfile" });
+  await expect(log.getByText(/ · 9s$/)).toBeVisible();
 
   await page.keyboard.press("Meta+k");
   const palette = page.getByRole("dialog");
   await expect(palette).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(palette).toHaveCount(0);
-  await expect(main.getByText("Worked for 9s")).toBeVisible();
+  await expect(log.getByText(/ · 9s$/)).toBeVisible();
 });

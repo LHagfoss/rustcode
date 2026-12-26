@@ -4,14 +4,11 @@
 // this has a time of its own and never runs until then (state/schedule.ts).
 
 import { useState } from "react";
-import { useShallow } from "zustand/react/shallow";
 import { useNow } from "../lib/useNow";
 import { countdown, type ScheduledMessage, scheduledSummary, whenText } from "../state/schedule";
 import { removeScheduled, sendScheduledNow, useApp } from "../state/store";
 import { ChevronDown, Clock, X } from "./icons";
 import { cx, Pill, Tooltip } from "./primitives";
-
-const EMPTY: ScheduledMessage[] = [];
 
 function ScheduledCard({
   threadId,
@@ -58,14 +55,11 @@ function ScheduledCard({
   );
 }
 
-/** Every message this thread is holding for a time, soonest first; nothing at all when there are none. */
-export function ScheduledMessages({ threadId }: { threadId: string }) {
-  const rows = useApp(useShallow((s) => s.scheduled[threadId] ?? EMPTY));
+export function ScheduledCards({ threadId, rows }: { threadId: string; rows: ScheduledMessage[] }) {
   const ready = useApp((s) => s.engine.phase === "ready");
   const [open, setOpen] = useState(false);
   // The countdown is the only thing that changes while the card waits: one tick a second.
-  const now = useNow(rows.length > 0);
-  if (!rows.length) return null;
+  const now = useNow(true);
   if (rows.length === 1) {
     return (
       <div className="mb-1.5">

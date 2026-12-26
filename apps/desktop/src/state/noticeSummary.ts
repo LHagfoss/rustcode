@@ -1,4 +1,5 @@
 import { pullList, pullSummary } from "./pullQueries";
+import { summarizeRecovery } from "./pullRequestEvent";
 import { cachedPulls } from "./pulls";
 
 export type GitHubRefKind = "pull" | "issue";
@@ -14,13 +15,13 @@ function summarizePullClause(raw: string): string {
   const clause = raw.trim();
   const lower = clause.toLowerCase();
   if (/already merged/.test(lower)) return "Already merged";
-  if (/squash-merged|merged/.test(lower) && !/nothing was merged|without merging/.test(lower)) {
+  if (/merged/.test(lower) && !/nothing was merged|without merging/.test(lower)) {
     return "Merged";
   }
   if (/closed without merging/.test(lower)) return "Closed";
   if (/merge conflicts?/.test(lower)) return "Merge conflicts";
-  if (/checks? failed|check failed|failed ci|ci failed/.test(lower)) return "Checks failed";
-  if (/all checks passed|checks passed/.test(lower)) return "Checks passed";
+  if (/checks? failed|failed ci|ci failed/.test(lower)) return "Checks failed";
+  if (/checks passed/.test(lower)) return "Checks passed";
   if (/merge failed/.test(lower)) return "Merge failed";
   if (/review requested/.test(lower)) return "Review requested";
   const commentMatch = /^(\d+)\s+new\s+(?:review|comment)/i.exec(clause);
@@ -29,7 +30,7 @@ function summarizePullClause(raw: string): string {
     return n === 1 ? "New comment" : `${n} new comments`;
   }
   if (/new review|new comment/.test(lower)) return "New comment";
-  return clause;
+  return summarizeRecovery(clause);
 }
 
 /**

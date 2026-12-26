@@ -1,13 +1,17 @@
 // A Smart UI block in the transcript: the agent's HTML in a sandboxed frame
-// with no chrome, so it reads like the rest of the reply. Copy, Save as HTML, Show source
-// and Stop/Run are small icons that appear on hover or focus. See
+// with Enlarge and a menu above it. Copy, Save as HTML, Show source
+// and Stop/Run stay outside the page's hit area. See
 // docs/smart-ui.md for the format, limits and security model.
 
-import { Dialog } from "radix-ui";
+import inter from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?inline";
+import { Dialog, DropdownMenu } from "radix-ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { JsonObject } from "../acp/jsonrpc";
 import { isTauri } from "../acp/transport";
+import nunito from "../assets/nunito/nunito-latin-wght-normal.woff2?inline";
 import { KEYBOARD_NAV, TAB_FOCUS_EVENT, tabMovesFocus } from "../lib/focusModality";
+import { REPORT_EXPAND } from "../lib/followEnd";
 import { openExternal, saveText } from "../lib/native";
 import { shellCall } from "../lib/shell";
 import { cssVar, isDark, onAppThemeChange } from "../lib/theme";
@@ -52,11 +56,11 @@ import { expandShorthand } from "../smartui/shorthand";
 import { appendToComposer } from "../state/composerInsert";
 import { sendFromView, setSmartUi, toast, useApp } from "../state/store";
 import { connectionForThread } from "../state/threadMachines";
-import { Check, Code, Copy, Minus, Plus, Square, X } from "./icons";
+import { Code, Copy, Ellipsis, Minus, Plus, Square, X } from "./icons";
 import { Download, Maximize2, Play } from "./iconsExtra";
 import { type LightboxImage, openLightbox } from "./Lightbox";
 import { CodeBlock } from "./Markdown";
-import { copyText, cx, Pill, Tooltip } from "./primitives";
+import { copyText, cx, MenuContent, menuItem, Pill, Tooltip } from "./primitives";
 
 const LOAD_TIMEOUT = 5000;
 const BUSY_TIMEOUT = 3500;
@@ -100,13 +104,17 @@ function parseOpenImages(data: Record<string, unknown>): { images: LightboxImage
     : { images: [clicked], index: 0 };
 }
 
-function currentTheme() {
+function currentTheme(embed = true) {
   // The app's fonts on every platform, macOS included: a theme that sets one is
   // the theme the view's text follows (issue 3304).
-  return pageTheme(isDark() ? "dark" : "light", cssVar, {
-    sans: cssVar("--font-sans"),
+  const sans = cssVar("--font-sans");
+  const theme = pageTheme(isDark() ? "dark" : "light", cssVar, {
+    sans,
     mono: cssVar("--font-mono"),
   });
+  if (embed && sans.startsWith('"Inter Variable"')) theme.face = { family: "Inter Variable", url: inter };
+  if (embed && sans.startsWith('"Nunito Variable"')) theme.face = { family: "Nunito Variable", url: nunito };
+  return theme;
 }
 
 const LIVE_TICK = 250;
@@ -141,35 +149,13 @@ function scrollParent(el: Element): Element | null {
   return null;
 }
 
-function IconButton({
-  label,
-  onClick,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <Tooltip label={label}>
-      <button
-        type="button"
-        aria-label={label}
-        onClick={onClick}
-        className="flex size-[22px] items-center justify-center rounded-full bg-bg/80 text-fg-muted hover:bg-fill hover:text-fg"
-      >
-        {children}
-      </button>
-    </Tooltip>
-  );
-}
-
 export function SmartUIView({
   source,
   complete,
   streaming,
   threadId,
-  enlarged = false,
+  dialogActions,
+  onTitleShown,
   onUnhandledEscape,
 }: {
   source: string;
@@ -178,17 +164,20 @@ export function SmartUIView({
   streaming: boolean;
   threadId?: string;
   /** Drawn in the wide dialog: its own height and stop state, and no Enlarge button. */
-  enlarged?: boolean;
+  dialogActions?: HTMLDivElement | null;
+  onTitleShown?: (shown: boolean) => void;
   /** Called when the user presses Escape inside the frame and the page does not consume it. */
   onUnhandledEscape?: () => void;
 }) {
   const enabled = useApp((s) => s.smartUi);
   // The dialog lays the view out wider, so it keeps a height of its own.
+  const enlarged = dialogActions !== undefined;
   const heightKey = enlarged ? `\u0000wide\n${source}` : source;
   const [height, setHeight] = useState(() => rememberedHeight(heightKey) ?? MIN_HEIGHT);
+  const expansion = useRef<number | null>(null);
+  const [heading, setHeading] = useState(false);
   const [large, setLarge] = useState(false);
   const [showSource, setShowSource] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [page, setPage] = useState<{
     token: string;
     src?: string;
@@ -217,11 +206,11 @@ export function SmartUIView({
         rc: page.token,
         type: "focus-modality",
         keyboard: document.documentElement.hasAttribute(KEYBOARD_NAV),
-        tabFocus: tabMovesFocus(),
+        tabFocus: enlarged || tabMovesFocus(),
       },
       "*",
     );
-  }, [page]);
+  }, [page, enlarged]);
 
   useEffect(() => {
     if (!page) return;
@@ -267,6 +256,7 @@ export function SmartUIView({
     pump.current = null;
     releaseLive(instance.current);
     setPage(null);
+    setHeading(false);
   }, []);
 
   /** Stop and failure stay after the row unmounts: only pressing Run brings the view back. */
@@ -431,6 +421,13 @@ export function SmartUIView({
   );
 
   useLayoutEffect(() => {
+    if (expansion.current === height) {
+      frame.current?.dispatchEvent(new Event(REPORT_EXPAND, { bubbles: true }));
+    }
+    expansion.current = null;
+  }, [height]);
+
+  useLayoutEffect(() => {
     if (!page) return;
     const gate = new SendGate();
     const links = new SendGate(1000);
@@ -476,6 +473,10 @@ export function SmartUIView({
           break;
         }
         case "size": {
+          if (!page.stream) {
+            setHeading(data.heading === true);
+            onTitleShown?.(data.titled === true);
+          }
           const elements = Number(data.elements);
           const measured = clampHeight(Number(data.height) || MIN_HEIGHT);
           if (page.stream) {
@@ -489,8 +490,13 @@ export function SmartUIView({
             // A hover overlay may have moved the content; a click or key may open a panel.
             // The page says when it was pressed: an arrow key on a tab grants the app no activation.
             const interacted = data.interacted === true || (navigator.userActivation?.isActive ?? false);
-            const next = sizeGate().measure(measured, interacted);
+            const sizes = sizeGate();
+            const growing = measured > sizes.value;
+            const next = sizes.measure(measured, interacted);
             if (next !== null) {
+              if (growing && data.interacted === true && document.activeElement === frame.current) {
+                expansion.current = next;
+              }
               rememberHeight(heightKey, next);
               setHeight(next);
             }
@@ -604,7 +610,7 @@ export function SmartUIView({
       if (liveFeed.current === feed) liveFeed.current = null;
       unTheme();
     };
-  }, [page, threadId, heightKey, haltWith, sizeGate, onUnhandledEscape]);
+  }, [page, threadId, heightKey, haltWith, sizeGate, onTitleShown, onUnhandledEscape]);
 
   useEffect(() => {
     liveFeed.current?.setActive(liveActive, Date.now());
@@ -617,17 +623,11 @@ export function SmartUIView({
     return () => clearTimeout(timer);
   }, [page, inView, tearDown]);
 
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(t);
-  }, [copied]);
-
   if (!complete) {
     if (!streaming) return <Fallback source={source} reason="The view is unfinished." />;
     // The fragment is drawn as it arrives; when the fence closes the finished page replaces it.
     return (
-      <div ref={box} className="group/ui relative" aria-label={title} role="group">
+      <div ref={box} aria-label={title} role="group">
         {page?.stream ? (
           <iframe
             key={page.token}
@@ -665,8 +665,67 @@ export function SmartUIView({
     );
   }
 
+  const actions = (
+    <div
+      className={cx(
+        "flex items-center justify-end gap-1",
+        !enlarged && page && heading && "absolute top-0 right-0",
+      )}
+    >
+      {!enlarged && page && (
+        <Tooltip label="Enlarge">
+          <button
+            type="button"
+            aria-label="Enlarge"
+            onClick={() => setLarge(true)}
+            className="inline-flex size-7 rc-icon-button"
+          >
+            <Maximize2 size={14} />
+          </button>
+        </Tooltip>
+      )}
+      <DropdownMenu.Root modal={false}>
+        <DropdownMenu.Trigger asChild>
+          <button
+            type="button"
+            aria-label="More view actions"
+            className="inline-flex size-7 rc-icon-button data-[state=open]:bg-fill"
+          >
+            <Ellipsis size={14} />
+          </button>
+        </DropdownMenu.Trigger>
+        <MenuContent align="end">
+          <DropdownMenu.Item className={menuItem} onSelect={() => void copyText(source)}>
+            <Copy size={13} /> Copy source
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={menuItem} onSelect={() => void saveView(source, title)}>
+            <Download size={13} /> Save as HTML
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            className={menuItem}
+            onSelect={() => {
+              if (!showSource) box.current?.dispatchEvent(new Event(REPORT_EXPAND, { bubbles: true }));
+              setShowSource(!showSource);
+            }}
+          >
+            <Code size={13} /> {showSource ? "Hide source" : "Show source"}
+          </DropdownMenu.Item>
+          {page ? (
+            <DropdownMenu.Item className={menuItem} onSelect={() => haltWith()}>
+              <Square size={13} /> Stop
+            </DropdownMenu.Item>
+          ) : (
+            <DropdownMenu.Item className={menuItem} disabled={!threadId} onSelect={pressRun}>
+              <Play size={13} /> Run
+            </DropdownMenu.Item>
+          )}
+        </MenuContent>
+      </DropdownMenu.Root>
+    </div>
+  );
   return (
-    <div ref={box} className="group/ui relative" aria-label={title} role="group">
+    <div ref={box} className="relative" aria-label={title} role="group">
+      {enlarged ? dialogActions && createPortal(actions, dialogActions) : actions}
       {page ? (
         <iframe
           key={page.token}
@@ -695,41 +754,6 @@ export function SmartUIView({
         </div>
       )}
       {halt?.kind === "failed" && <p className="mt-1 text-caption text-danger">{halt.reason}</p>}
-      <div
-        className={cx(
-          "absolute top-0 right-0 flex gap-1 opacity-0 group-focus-within/ui:opacity-100 group-hover/ui:opacity-100",
-        )}
-      >
-        <IconButton
-          label={copied ? "Copied" : "Copy source"}
-          onClick={() => void copyText(source).then(() => setCopied(true))}
-        >
-          {copied ? <Check size={12} className="text-success" /> : <Copy size={12} />}
-        </IconButton>
-        <IconButton label="Save as HTML" onClick={() => void saveView(source, title)}>
-          <Download size={12} />
-        </IconButton>
-        {!enlarged && complete && !problem && (
-          <IconButton label="Enlarge" onClick={() => setLarge(true)}>
-            <Maximize2 size={12} />
-          </IconButton>
-        )}
-        <IconButton
-          label={showSource ? "Hide source" : "Show source"}
-          onClick={() => setShowSource(!showSource)}
-        >
-          <Code size={12} />
-        </IconButton>
-        {page ? (
-          <IconButton label="Stop" onClick={() => haltWith()}>
-            <Square size={10} />
-          </IconButton>
-        ) : (
-          <IconButton label="Run" onClick={pressRun}>
-            <Play size={12} />
-          </IconButton>
-        )}
-      </div>
       {(showSource || halt?.kind === "failed") && (
         <div className="mt-2">
           <CodeBlock code={source} lang="html" />
@@ -759,6 +783,8 @@ function EnlargedView({
   onClose: () => void;
 }) {
   const [zoom, setZoom] = useState(1);
+  const [titleShown, setTitleShown] = useState(false);
+  const [actions, setActions] = useState<HTMLDivElement | null>(null);
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
@@ -769,8 +795,12 @@ function EnlargedView({
             className="elevated pointer-events-auto flex max-h-full w-[min(1176px,100%)] flex-col overflow-hidden"
           >
             <div className="flex items-center gap-2 px-5 pt-4 pb-2">
-              <Dialog.Title className="min-w-0 flex-1 truncate font-semibold text-body">{title}</Dialog.Title>
-              <div className="flex shrink-0 items-center gap-1">
+              <Dialog.Title
+                className={titleShown ? "sr-only" : "min-w-0 flex-1 truncate font-semibold text-body"}
+              >
+                {title}
+              </Dialog.Title>
+              <div className="ml-auto flex shrink-0 items-center gap-1">
                 <button
                   type="button"
                   aria-label="Zoom out"
@@ -798,6 +828,7 @@ function EnlargedView({
                   <Plus size={13} />
                 </button>
               </div>
+              <div ref={setActions} className="empty:hidden" />
               <Dialog.Close asChild>
                 <button type="button" aria-label="Close" className="flex size-7 rc-icon-button">
                   <X size={14} />
@@ -811,7 +842,8 @@ function EnlargedView({
                   complete
                   streaming={false}
                   threadId={threadId}
-                  enlarged
+                  dialogActions={actions}
+                  onTitleShown={setTitleShown}
                   onUnhandledEscape={onClose}
                 />
               </div>
@@ -830,7 +862,7 @@ function EnlargedView({
 async function saveView(source: string, title: string) {
   try {
     const chart = usesChart(source) ? await chartSource() : undefined;
-    const html = buildPage(source, frameToken(), currentTheme(), chart);
+    const html = buildPage(source, frameToken(), currentTheme(false), chart);
     const saved = await saveText(viewFileName(title), html);
     if (saved) toast(`Saved ${saved.split(/[\\/]/).pop()}`);
   } catch (error) {

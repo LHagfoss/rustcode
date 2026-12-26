@@ -367,14 +367,15 @@ all start on the same 16px line, so the surfaces agree at their edges:
 
 The chat lane is **736px**
 (`--rc-chat-content-max-width`, 46rem) for the transcript's rows and the
-composer alike, inset by a 12px gutter, 48px from the `sm` breakpoint. The
-gutter sits outside the cap, on the transcript's scroller (with
-`scrollbar-gutter: stable both-edges`, so a classic scrollbar does not move the
-lane) and on the composer's wrapper, so activity and the composer share a left edge.
+composer alike. Use a 12px gutter until the chat pane reaches 40rem, then
+48px. Count the space reserved by classic scrollbars toward that gutter on
+both sides. Measure the room for Thread info against the whole pane so
+activity and the composer share both edges.
 
 Short activity headers, alerts and file summaries fit their content up to
-36rem. The chevron follows the label. Agent cards share a 28rem cap so their
-status columns line up. Requests have up to 36rem for controls. A narrower
+36rem. The chevron follows the label. Agent cards share a 28rem cap.
+Delegate starts and results use up to 42rem, with the status under the
+title below 28rem. Requests have up to 36rem for controls. A narrower
 lane takes precedence. Event dividers have short rules on each side.
 Replies, code, diffs and interactive output can use the whole lane.
 
@@ -410,7 +411,8 @@ and `leading-chat-sub` (callout + 7px, 20px) for a row's secondary line. Its
 rhythm is tight, then airy (`ui/transcriptHeight.ts`): the steps of the work
 (tool rows, thoughts, groups) sit 4px apart, 4px below `Worked for …` for a step or 8px for prose,
 other items of a turn 12px apart, a reply's blocks 10px apart, the footer 16px
-under the answer and turns 28px apart. Sent messages, steers and answers use `px-4 py-3` on
+under the answer and turns 28px apart. A footer between an answer and
+an automatic update keeps 4px on either side, with room for its controls. Sent messages, steers and answers use `px-4 py-3` on
 `rounded-block`, at most 80% of the lane. A sent message’s actions fade in to the left
 of its metadata, keeping the timestamp aligned with the bubble’s right edge.
 A tool row is its 16px icon, a `text-callout` title, a 2px dot and a `text-callout` summary
@@ -800,12 +802,14 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   action), not to repeat what the screen already shows (no pin, archive,
   theme, harness-switch or steering notice); an error about a thread's turn
   stays an error card over the composer. No banners.
-- **Title row** — The sidebar shows RustCode, Search and the sidebar toggle
+- **Title row** — The sidebar shows Search and the sidebar toggle
   on one line (48px on macOS, 36px elsewhere). On macOS the row starts 8px down
   to align with the main header and leaves room for the traffic lights.
   The toggle is a 32px round button with an 18px icon, on the right on macOS
   and the left elsewhere. Search opens the command palette (⌘K or Ctrl+K).
-  When the sidebar is hidden, the main header shows the toggle and Settings.
+  Sort and filter sit beside Threads. The Settings rail keeps its close button.
+  Neither rail repeats the page title. When the sidebar is hidden, the main header
+  shows the toggle and Settings.
   The Settings gear shows an amber dot while a paired machine is disconnected.
   The sidebar footer holds Settings, Pull requests, Issues, Statistics and
   the installed app version beside the update button (`ui/SidebarFooter.tsx`).
@@ -837,9 +841,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   names this computer only when the filtered rows span several machines
   (docs/desktop.md › Several machines). The sidebar toolbar is on by default.
   Turn it off in Settings › Appearance or the command palette to hide Search
-  and the **Sort** and **Filter** menus. The first **Folders** heading
-  groups **New folder** with those menus
-  (sort by Title, Activity or Last updated; Only this project, Create folders from repositories, Working at the top, Compact rows). **New thread** sits beside the first **Threads** heading. With the toolbar
+  and the **Sort** and **Filter** menus. **New folder** sits beside **Folders**.
+  **Sort**, **Filter** and **New thread** sit beside **Threads**. With the toolbar
   visible, the "Only <project>" chip above the list has its own clear button.
   The menu button carries an accent dot while a filter is active. Manual is the default sort, so rows stay put
   while threads work and finish; Activity is the only one that moves rows as
@@ -965,7 +968,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   spinner with "Loading…". A container of skeletons has `role="status"`
   and a label. Long waits on something that is not content (the engine
   starting) get a toast after 2s instead.
-- **Header:** `MainHeader`, the sidebar's 52px title row's height, so the two
+- **Header:** `MainHeader` matches the sidebar title row’s height so the two
   are one line through the traffic lights, `.rc-header-glass` floating over its
   view (`absolute`, z 10): the view starts its content `HEADER_HEIGHT`
   down and scrolls under it, and the glass fades out over 24px below the
@@ -974,9 +977,19 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   panel brings its own. On Windows it keeps the window's own controls
   (`ui/WindowControls.tsx`) their room at the window's right edge.
 - **Settings** fills the window with an independent search and navigation
-  rail. The rail, pane and cards follow Window transparency. The breadcrumb,
+  rail. Up and Down move focus between pages, Home and End reach the first and
+  last page, and Enter opens the focused page. Search matches page names too.
+  Enter on a result highlights the destination. Escape returns focus to the
+  control that opened Settings.
+  The rail, pane and cards follow Window transparency. The breadcrumb,
   scope and actions stay pinned over the same fading glass as the thread header.
-  Center the content in an 808px column (960px for Usage).
+  The breadcrumb contains the page heading. The titlebar uses the strong glass
+  opacity floor to keep scrolled content from obscuring the title. In narrow panes
+  the actions wrap and the Settings prefix drops away. A side panel that turns into a sheet
+  during a resize waits until Settings closes before taking focus.
+  Keep the same left edge within a centered 960px region. Content uses up to
+  808px, or the full 960px for Usage. Scroll section shortcuts horizontally
+  with the wheel. At either end the wheel returns to scrolling the page.
 - **Settings subpages** expand inline. Search opens the matching section and
   highlights the setting with `rc-setting-hit`. Esc closes Settings.
 - **Settings section and row:** a section is its name in `text-base
@@ -1179,21 +1192,34 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   keeps the stack's place while it glides up toward the transcript and fades
   (`rc-steer-away`, 240ms, `transform` and `opacity` only), and the message it
   became lands where the turn read it. A held queue ends with Resume, which
-  starts its first message. A wake turn the app sends is one quiet line in the
-  notice divider's style (`Delegate finished · Fix composer focus · Pi · 3m 49s`
-  for one, the working delegate's harness marks and the longest time for
-  several), never a bubble; a message another thread sent says `From “…”` and is
-  not the user's to edit.
+  starts its first message. A delegate update sits on the left with its outcome and elapsed time.
+  A single result opens the child directly when available. Consecutive results
+  share one disclosure with individual titles, harnesses and times. A group
+  with failures opens by default and keeps the failed count when collapsed.
+  Groups of more than six outcomes also open for questions or stalls.
+  Count all listed results, questions and stalls in the expanded heading.
+  Put requests for input first, followed by failures with a reason when
+  available, then stalled work. In a mixed group, the count of other finished
+  delegates opens their individual rows. An all-success group opens to six
+  rows with Show more for the rest.
+  A message another thread sent says `From “…”` and cannot be edited here.
 - **Jump to latest.** Scrolling up pauses following the live turn. Press
-  Latest to follow it again. Reading earlier messages keeps pending
-  decisions and drafts within reach.
+  Latest to follow it again. Animate only within one screen when motion
+  is allowed. Jump directly across longer distances. Reading earlier
+  messages keeps pending decisions and drafts within reach.
+  Opening earlier updates keeps the control in place.
 - **Transcript rows.** Use the shared parts in `ui/TranscriptParts.tsx`.
   Thinking, tools and questions have a 24px icon slot followed by an
   8px gap. Align previews and expanded details with the label. Fold controls
   point right when closed and down when open. The icon can carry accent,
   waiting or success color while the label still names the state. An
   answered question appears with a sent bubble below it. Forks, side chats, switches,
-  handoffs and notices use the same centered divider (`ui/NoticeShell.tsx`).
+  and handoffs use the centered divider (`ui/NoticeShell.tsx`). Informational notices align with activity.
+  Pull request notices use a check for passing checks, a merge icon for
+  merges, a speech bubble for reviews or comments and a red X for failures
+  or conflicts. Keep failures outside grouped updates. Restored GitHub
+  access alone says nothing about check results. Wrap notices with issue and
+  pull request links so every link stays visible.
 - **Tool group.** In Compact, consecutive finished calls can share a row
   such as `Read 4 files and ran 2 commands`. Its icon represents the most
   common action. Failures keep a visible count. In Detailed, individual
@@ -1202,36 +1228,43 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   waiting line tracks its ongoing work.
 - **Subagent row.** A subagent has a harness avatar, state badge and name.
   Open its row to see its steps and answer. Consecutive subagents share
-  one card, with a stack of avatars and the group’s status. Thread actions
-  and delegate status use the same surface and inset.
-- **Thread activity.** Consecutive starts and messages share one line. Each
-  distinct thread gets one icon. The latest title opens its thread. Press the
-  overlapping icons to pick an earlier thread without expanding the transcript.
-  The group shows Working while anyone runs and calls out failures or requests
-  for input. Hover for individual details, including the machine. Press a launch
-  without a target to inspect it. Status checks stay under Worked.
+  one card, with a stack of avatars and the group’s status.
+- **Thread activity.** Consecutive starts and messages show the number of
+  distinct threads. Keep active work and launch errors on the start row.
+  Once a matching result reports the same outcome, keep the launch as a
+  quiet receipt, such as `Started 2 delegates`. A later retry or a different
+  error stays visible. Open the group for up to six titles, harnesses and
+  statuses. On opening, put questions and failures first. Keep that order
+  while the list is open so incoming updates leave controls in place.
+  Use Show more to see the rest or Show fewer to go back.
+  Each entry can open its thread or stop running work when available. A launch
+  without a target opens its details. Status checks stay under Worked.
 - **Turn fold:** a shimmering `Working…` label and elapsed time head the
   running turn. Compact starts collapsed, with one toggle for the entire
   turn, a step count and a failed count when needed. The latest update
   remains visible. Open the toggle to follow new calls and thoughts. Progress replies
   remain readable as text and thoughts stay separate from tool groups. Select a step to read its details directly beneath it. The list grows
   and pauses automatic scrolling while details are open. Press the header to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
-  Earlier steps stay above questions, steering messages, thread launches
-  and status changes. Later commands follow the event and any progress reply.
-  A steer keeps the same turn and elapsed time. The launch opens the thread,
+  Compact keeps the ordered step list under Working. When work resumes
+  after a report, progress message or status update, the header and list
+  follow that update. Opening the live list at the end of chat keeps it
+  above the composer. If the list is open when the turn ends, Worked
+  stays open and inherits focus from the live controls. A command
+  waiting for approval stays ahead of later steps.
+  A steer stays between the steps it separates and keeps the same turn and elapsed time. The launch opens the thread,
   shows its current status and offers Stop for active delegates. A delegate's
   completion notice stays where it arrived. A standalone thread has no such
   return message.
   Command previews omit shell wrappers and redundant changes to the current
   folder. Open a step to see the command and output.
-  A tool awaiting approval and the latest reply stay visible. A completed answer keeps a `Worked`
-  header with the time above it. Open it to review the turn. A stopped turn
+  A tool awaiting approval and the latest reply stay visible. A turn with steps keeps a `Worked`
+  header with its duration. Open it to review the steps along an indented rule. A stopped turn
   shows “Stopped by you” and its duration once, in the header when present.
   Failed turns retain their divider and outcome. A turn that wrote no answer keeps its time in
   the header (`Worked for 4s · 09:55 PM`) and has no footer, since there is
-  nothing under it to copy or fork. A turn with no steps folds nothing and
-  so has no header, and its duration goes with it: a short direct answer
-  needs no `Worked for 2s`, and its footer says only the time.
+  nothing under it to copy or fork. A direct answer with no steps keeps the
+  timestamp in its footer. From five seconds onward, the footer includes
+  the duration too. This keeps a delegate result next to the reply it prompted.
   What stays visible: the message sent (a `rounded-block bg-message` bubble at
   most 80% wide, `px-4 py-3`; consecutive messages soften the corners they share,
   `rounded-tr-md` / `rounded-br-md`; a link in it keeps the words that were
@@ -1244,15 +1277,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   ran over several days shows where each began; the row under a bubble takes the narrow gap, since
   that time line is already its air), the final answer (the replies after the last
   step), warnings and errors, and the footer, which says only the time: no
-  duration, so a folded turn never states it twice. A quiet notice the app
-  appends for what it did on the thread's behalf (a call an access mode let
-  through, a compaction) is one divider line; the same notice back to back is
-  one line that says how many (`Cleaned up a delegate's worktree · allowed by
-  Full access ×6`), and any other notice keeps its own line and the order it
-  came in (`state/fold.ts` `collapseNotices`). Adjacent quiet status dividers
-  (a switch, a handoff, an info notice) fold into one `N status updates` bar
-  that opens to a compact panel of updates; any other row between them keeps them apart
-  (`state/fold.ts` `groupStatuses`).
+  duration, so a folded turn never states it twice. Automatic access records appear inside
+  Worked when it can expand. Repeated notices show their count. Adjacent
+  quiet status updates share a disclosure that opens to the individual events
+  (`state/fold.ts` `collapseNotices` and `groupStatuses`).
   Nothing else in a turn draws actions: an intermediate reply, a thought and a
   tool row only narrate what the turn does, and none of them holds room for a
   hover it would answer. A finished turn's footer is its one action row, always
@@ -1409,7 +1437,12 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   In a wide window Thread info always shows as a compact card at the chat's right edge and never covers
   the transcript by default: with a chat column of 1056px or more (`INFO_BESIDE_MIN`) the lane moves left
   just enough to clear it (`--rc-info-room`), and below that the card folds into the header's toggle
-  until there is room again. The Thread info toggle in the chat header docks the full panel.
+  until there is room again. The card aligns Machine, Project, Access and Branch values
+  on the right. Only a clipped branch name gets a tooltip. Changes opens the file list.
+  Delegates opens its list directly. Back returns to the Thread info overview.
+  The headline stats share one hover target and separators between values.
+  Context and each usage limit have their own focusable rows when shown separately.
+  The Thread info toggle in the chat header docks the full panel.
   When the toggle is hidden in Settings, the compact card adds a title row with an expand button.
   The panel's float button or the toggle returns it to the compact card. A view the thread cannot show when it comes
   back (Pull requests in a project without them, the Thread tab with nothing

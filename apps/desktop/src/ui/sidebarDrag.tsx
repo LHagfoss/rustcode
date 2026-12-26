@@ -16,7 +16,16 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { advanceDrag, type DragPhase, startDrag, swallowsClick } from "../state/sidebarOrder";
 import { SIDEBAR_ROW_GAP } from "../state/sidebarVirtual";
-import { type DropSlot, dropSlot, groupEdge, layoutTop, sectionDrop } from "./sidebarDrop";
+import {
+  type DropSlot,
+  dropSlot,
+  folderGap,
+  folderGhost,
+  groupEdge,
+  layoutTop,
+  sectionDrop,
+} from "./sidebarDrop";
+import "./sidebarDrag.css";
 
 /** What the row being dragged belongs to: the section key it arranges, and the rows drawn there. */
 export interface DragHome {
@@ -54,6 +63,7 @@ interface Press {
   };
   drop?: { key?: string; index: number };
   edge?: number;
+  gapOwner?: HTMLElement;
   shifted: Set<HTMLElement>;
   /** Where the dragged row sits among the rows drawn in its section. */
   from: number;
@@ -166,6 +176,13 @@ export function useThreadDrag({
       }
     };
 
+    const clearZone = (zone?: HTMLElement) => {
+      zone?.removeAttribute(DROP_INTO_ATTR);
+      zone?.removeAttribute("data-gap");
+      zone?.style.removeProperty("--drop-start");
+      zone?.style.removeProperty("--drop-end");
+    };
+
     const aim = (p: Press) => {
       const { list, homeOf, rowAttribute } = opts.current;
       const listEl = list.current;
@@ -175,18 +192,33 @@ export function useThreadDrag({
       const folder = rowAttribute === "data-project-id";
       const outside =
         p.lastX < bounds.left || p.lastX > bounds.right || p.lastY < bounds.top || p.lastY > bounds.bottom;
-      const ghost = ghostRef.current;
-      if (ghost) {
-        ghost.hidden = !outside;
-        p.el.style.visibility = outside ? "hidden" : "visible";
-      }
       const y = p.lastY - bounds.top + listEl.scrollTop;
       let zone: HTMLElement | undefined;
       let key: string | undefined;
       let canReorder = !outside && !p.home.fixed;
+      const hits = folder ? [] : document.elementsFromPoint(p.lastX, p.lastY);
+      const room = p.room + SIDEBAR_ROW_GAP;
+      let displacement = 0;
       if (!folder) {
-        const under = document.elementsFromPoint(p.lastX, p.lastY).find((el) => !p.el.contains(el));
-        zone = under?.closest<HTMLElement>("[data-project-id], [data-drop-section]") ?? undefined;
+        zone = hits.find((el): el is HTMLElement => el.matches("[data-project-id], [data-drop-section]"));
+        const owner = p.gapOwner;
+        const fromLoose = owner?.dataset.projectId === "unassigned";
+        const neighbor = fromLoose ? owner.previousElementSibling : owner?.nextElementSibling;
+        if (!outside && owner && neighbor instanceof HTMLElement && neighbor.hasAttribute("data-indented")) {
+          const box = owner.getBoundingClientRect();
+          const top = layoutTop(neighbor, listEl);
+          const between = fromLoose ? top > p.top && p.lastY < box.top : top < p.top && p.lastY >= box.bottom;
+          if (between && p.lastX >= box.left && p.lastX <= box.right) {
+            const shift = fromLoose ? -room : room;
+            const start = top + shift;
+            const end = start + neighbor.offsetHeight;
+            if (fromLoose ? y >= end : y < start) zone = owner;
+            else if (y >= start && y < end) {
+              zone = neighbor;
+              displacement = shift;
+            }
+          }
+        }
         const section = zone?.dataset.dropSection;
         if (zone && section) {
           canReorder &&= p.home.key === section;
@@ -201,7 +233,7 @@ export function useThreadDrag({
         }
       }
       if (zone !== p.zone) {
-        p.zone?.removeAttribute(DROP_INTO_ATTR);
+        clearZone(p.zone);
         p.zone = zone;
         zone?.setAttribute(DROP_INTO_ATTR, "");
         if (zone?.dataset.projectId?.startsWith("drop-") && !p.reduced)
@@ -209,8 +241,11 @@ export function useThreadDrag({
       }
       const action = key?.startsWith("drop-");
       const fixed = zone?.closest("[data-fixed]");
+      const handle = zone?.dataset.projectId && !action ? zone.querySelector("[data-project-handle]") : null;
+      const gapZone = handle || key === "unassigned" ? zone : undefined;
       let slot: DropSlot | undefined;
-      if (zone ? !action && !fixed : canReorder) {
+      let gap: ReturnType<typeof folderGap> | undefined;
+      if (zone ? !action && !fixed && !handle?.matches('[aria-expanded="false"]') : canReorder) {
         const container = zone ?? listEl;
         if (p.measured?.container !== container || p.measured.scroll !== listEl.scrollTop) {
           const rows = [];
@@ -229,37 +264,77 @@ export function useThreadDrag({
           p.measured = { container, scroll: listEl.scrollTop, rows };
         }
         const { rows } = p.measured;
-        const probe = folder
-          ? groupEdge(p.top, p.room, y - p.origin)
-          : zone
-            ? y
-            : p.top + p.room / 2 + y - p.origin;
+        const probe = folder ? groupEdge(p.top, p.room, y - p.origin) : y - displacement;
         const fallback = zone ? layoutTop(zone, listEl) + zone.offsetHeight : p.top;
         slot = dropSlot(rows, probe, fallback, folder && probe > p.top);
-        if (!zone && (slot.index === p.from || !rows.length)) slot = undefined;
+        const last = rows.at(-1);
+        if (gapZone && last) {
+          gap = folderGap(slot, last, p.top, p.room, SIDEBAR_ROW_GAP);
+        } else if (handle || (!zone && (slot.index === p.from || !last))) slot = undefined;
+      }
+      const hold = handle && !slot ? displacement : 0;
+      if (!hold) p.gapOwner = gap && (gap.end < 0 ? handle : key === "unassigned") ? zone : undefined;
+      if (gapZone) {
+        gapZone.toggleAttribute("data-gap", !!gap);
+        gapZone.style.setProperty("--drop-start", gap ? `${gap.start}px` : hold ? `${hold}px` : "");
+        gapZone.style.setProperty("--drop-end", gap ? `${gap.end}px` : hold ? `${-hold}px` : "");
       }
       p.drop = key ? { key, index: slot?.index ?? 0 } : slot && { index: slot.index };
-      if (preview) preview.hidden = !slot || (!zone && !folder);
+      const indent = gap && zone?.hasAttribute("data-indented") ? "var(--folder-indent)" : "";
+      p.el.style.marginInlineStart = gap ? `calc(${indent || "0px"} - var(--home-indent, 0px))` : "";
+      if (preview) {
+        preview.style.marginInlineStart = indent;
+        preview.hidden = !slot || (!zone && !folder);
+        preview.toggleAttribute("data-gap", !!gap);
+        preview.style.height = gap ? `${p.room}px` : "";
+      }
       if (slot) {
         const edge = slot.edge > p.top ? slot.edge - p.room : slot.edge;
         if (preview && (zone || folder)) {
-          preview.style.top = `${edge}px`;
+          preview.style.top = `${gap?.top ?? edge}px`;
         }
-        if (p.edge !== slot.edge) project(p, listEl, slot.edge, folder);
-      } else if (p.edge !== undefined) clearProjection(p, true);
-      p.edge = slot?.edge;
+      }
+      const projected =
+        hold && zone ? layoutTop(zone, listEl) + (hold < 0 ? zone.offsetHeight : 0) : slot?.edge;
+      if (projected !== p.edge) {
+        if (projected === undefined) clearProjection(p, !handle);
+        else project(p, listEl, projected, folder);
+        p.edge = projected;
+      }
+      const target =
+        handle && !slot
+          ? (hits.find((el) => el.hasAttribute("data-drag-part") && zone?.contains(el)) ??
+            handle.closest("[data-drag-part]"))
+          : null;
+      return { outside, target, listBottom: bounds.bottom, gapTop: gap?.top };
     };
 
     const follow = (p: Press) => {
-      aim(p);
+      const placement = aim(p);
+      if (!placement) return;
+      const { outside, target, listBottom, gapTop } = placement;
       const ghost = ghostRef.current;
+      if (ghost) {
+        ghost.hidden = !outside && !target;
+        ghost.toggleAttribute("data-folder-ghost", !!target);
+        p.el.style.visibility = ghost.hidden ? "visible" : "hidden";
+      }
       if (ghost && !ghost.hidden) {
-        const x = Math.min(p.lastX + 16, window.innerWidth - ghost.offsetWidth - 8);
-        const y =
-          p.lastY + 16 + ghost.offsetHeight > window.innerHeight
-            ? p.lastY - ghost.offsetHeight - 16
-            : p.lastY + 16;
-        ghost.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        ghost.style.width = "";
+        const { width, height } = ghost.getBoundingClientRect();
+        const row = target?.getBoundingClientRect();
+        const { x, y } = row
+          ? folderGhost(p.lastX, row, width, height, listBottom)
+          : {
+              x: Math.min(p.lastX + 16, window.innerWidth - width - 8),
+              y: p.lastY + 16 + height > window.innerHeight ? p.lastY - height - 16 : p.lastY + 16,
+            };
+        const neighbor =
+          target && document.elementFromPoint(x + 1, y + height / 2)?.closest("[data-project-handle]");
+        const label = neighbor?.querySelector("[dir=auto]");
+        const left = label ? Math.max(x, label.getBoundingClientRect().right + 6) : x;
+        if (row && left + width > row.right) ghost.style.width = `${row.right - left}px`;
+        ghost.style.transform = `translate3d(${left}px, ${y}px, 0)`;
         return;
       }
       const list = opts.current.list.current;
@@ -269,7 +344,10 @@ export function useThreadDrag({
       const last = peers?.at(-1);
       const minTop = Math.min(peers?.[0]?.top ?? 0, p.top);
       const bottom = last ? last.top + last.height : p.contentHeight;
-      const dy = Math.max(minTop - p.top, Math.min(delta, Math.max(0, bottom - p.top - p.room)));
+      const dy =
+        gapTop !== undefined
+          ? gapTop - p.top
+          : Math.max(minTop - p.top, Math.min(delta, Math.max(0, bottom - p.top - p.room)));
       const offset = p.top - layoutTop(p.el, list);
       p.el.style.transform = `translate3d(0, ${dy + offset}px, 0)`;
     };
@@ -341,13 +419,19 @@ export function useThreadDrag({
       window.removeEventListener("blur", abort);
       p.capture.removeEventListener("lostpointercapture", abort);
       if (p.frame !== undefined) cancelAnimationFrame(p.frame);
-      p.zone?.removeAttribute(DROP_INTO_ATTR);
+      clearZone(p.zone);
       const preview = opts.current.list.current?.querySelector<HTMLElement>("[data-drop-preview]");
-      if (preview) preview.hidden = true;
+      if (preview) {
+        preview.hidden = true;
+        preview.style.marginInlineStart = "";
+        preview.removeAttribute("data-gap");
+        preview.style.removeProperty("height");
+      }
       clearProjection(p, false);
       if (p.capture.hasPointerCapture(p.pointerId)) p.capture.releasePointerCapture(p.pointerId);
       const { style } = p.el;
       style.visibility = "";
+      style.marginInlineStart = "";
       style.transform = "";
       style.zIndex = "";
       style.willChange = "";

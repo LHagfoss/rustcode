@@ -1,4 +1,5 @@
 import { sessionById } from "../state/threadStatus";
+import { threadActions } from "../state/transcriptDelegates";
 import { activityButton, compactRow, RowChevron, RowMark, sentBubble, stepDetail } from "./TranscriptParts";
 // Transcript rows, after TranscriptRows.swift: user bubbles on the right,
 // replies full width without a bubble, quiet thought disclosures, one-line
@@ -24,7 +25,14 @@ import { openExternal, openPath } from "../lib/native";
 import { observeSize } from "../lib/resize";
 import { type ArgRow, type ToolBody, toolBody } from "../lib/toolBody";
 import { messageCollapses, splitImageMarkers, splitSlashCommand } from "../state/compose";
-import { foldLabel, inferToolKind, type LiveActivity, type ToolGroup, type TurnFold } from "../state/fold";
+import {
+  foldLabel,
+  inferToolKind,
+  type LiveActivity,
+  QUICK_REPLY_MS,
+  type ToolGroup,
+  type TurnFold,
+} from "../state/fold";
 import { mentionLinks } from "../state/mentionLinks";
 import { resolveGitHubRefUrl, splitGitHubRefs, summarizeNotice } from "../state/noticeSummary";
 import { parseDelivered } from "../state/orchestration";
@@ -51,7 +59,6 @@ import {
   type TranscriptItem,
   type TurnCompletion,
   thoughtPreview,
-  threadActions,
   toolInFlight,
   wakeLine,
 } from "../state/thread";
@@ -67,7 +74,7 @@ import {
 import { databaseCommandLabel, formatToolRow } from "../state/toolRowFormat";
 import { showPanel } from "../state/viewActions";
 import { type Waiting, waitingLabel, waitingNext, waitingTitle } from "../state/waiting";
-import { harnessId, wakeNotice } from "../state/wakeNotice";
+import { wakeNotice } from "../state/wakeNotice";
 import { CompletionCard, CompletionChip, CompletionFiles } from "./CompletionCard";
 import { DiffView } from "./DiffView";
 import { Fold } from "./Fold";
@@ -75,15 +82,16 @@ import { Fold } from "./Fold";
 export { HandoffRow } from "./HandoffRow";
 
 import { mayHaveApp } from "../lib/mcpApp";
-import { HarnessIcon } from "./HarnessIcon";
 import {
   ChevronDown,
   ChevronUp,
+  CircleCheck,
   CircleX,
   FileText,
   GitFork,
   GitMerge,
   Globe,
+  Info,
   Layers,
   ListChecks,
   MessageCircleQuestion,
@@ -125,6 +133,7 @@ import { ThreadTargetMark, targetSummary, useThreadTargets } from "./ThreadToolT
 import { ToolImages } from "./ToolImages";
 import { ToolPreview } from "./ToolPreview";
 import { outputExcerpt } from "./transcriptFind";
+import { WakeOutcomes } from "./WakeOutcomes";
 
 const McpAppSlot = lazy(() => import("./McpAppView").then((m) => ({ default: m.McpAppSlot })));
 const WorkflowCard = lazy(() => import("./WorkflowRuns").then((m) => ({ default: m.WorkflowCard })));
@@ -213,12 +222,13 @@ export const UserRow = memo(function UserRow({
   );
   const storedPictures = useStoredImages(threadId ?? "", stored);
   // A turn the app woke the thread for (a delegate finished, or asks): a
-  // divider row like a compaction, never a message that reads as the user's.
-  if (item.wake) return <WakeRow text={item.text} flat />;
+  // quiet activity row, never a message that reads as the user's.
+  if (item.wake) return <WakeRow wakeId={item.id} text={item.text} flat />;
   // The app carrying the thread on after it compacted it: the same kind of divider.
   if (item.continued) {
     return (
       <NoticeRow
+        sourceText={item.text}
         item={{ ...compaction, kind: "notice", id: item.id, text: noticeLine(item.text), tone: "info" }}
       />
     );
@@ -941,7 +951,7 @@ export const ToolRow = memo(function ToolRow({
           <WorkflowCard threadId={threadId} runId={startedRun} />
         </Suspense>
       )}
-      {(excerpt || (detailed && !open)) && (
+      {(excerpt || (detailed && !open && (!reason || reason !== item.output?.trim()))) && (
         <ToolPreview excerpt={excerpt} item={item} kind={kind} onOpen={() => setOpen(!open)} />
       )}
       {item.images && <ToolImages images={item.images} threadId={threadId ?? ""} />}
@@ -1006,51 +1016,35 @@ export function SwitchRow({ item, compact }: { item: Item<"switch">; compact?: b
   return compact ? body : <NoticeShell role="separator">{body}</NoticeShell>;
 }
 
-/**
- * A turn the app woke the thread for: a delegate finished (or a few did), which
- * ones, on which harness and for how long. The same flat divider as a notice, one
- * line that never wraps: the title gives way, the harness and the time stay.
- * The whole wake message is the hover title, so the rest of it is a tip away.
- * Its words come from the text alone (`state/wakeNotice.ts`), so a thread
- * reloaded from history shows the row it showed live.
- */
-const WAKE_TIP_LIMIT = 5;
-
 export { CompletionCard };
 
-function WakeTip({ notice }: { notice: NonNullable<ReturnType<typeof wakeNotice>> }) {
-  const entries = [...notice.finished, ...notice.asking];
-  const shown = entries.slice(0, WAKE_TIP_LIMIT);
-  const hidden = entries.length - shown.length;
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="font-medium">{notice.label}</span>
-      {shown.length > 0 ? (
-        shown.map((d, i) => (
-          <span key={d.linkId ?? i} className="flex min-w-0 items-center gap-1.5 text-fg-muted">
-            <span className={cx("shrink-0", d.state === "failed" && "text-danger")}>
-              {d.state === "needs_user" ? "Needs you" : d.state === "failed" ? "Failed" : "Done"}
-            </span>
-            {d.title && (
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                {d.title}
-                {d.reason && <span className="block text-fg-muted">{d.reason}</span>}
-              </span>
-            )}
-            {d.worked && <span className="ml-auto shrink-0 text-fg-muted tabular">{d.worked}</span>}
-          </span>
-        ))
-      ) : notice.titles ? (
-        <span className="text-fg-muted [overflow-wrap:anywhere]">{notice.titles}</span>
-      ) : null}
-      {hidden > 0 && <span className="text-caption text-fg-muted">+{hidden} more</span>}
-    </div>
-  );
-}
-
-export function WakeRow({ text, flat, cwd }: { text: string; flat?: boolean; cwd?: string }) {
-  const notice = useMemo(() => wakeNotice(text), [text]);
+export function WakeRow({
+  wakeId,
+  text,
+  flat,
+  cwd,
+  expanded,
+  onToggle,
+}: {
+  expanded?: boolean;
+  onToggle?: () => void;
+  wakeId?: string;
+  text: string | readonly string[];
+  flat?: boolean;
+  cwd?: string;
+}) {
+  const notice = useMemo(() => wakeNotice(text, wakeId), [text, wakeId]);
+  const [localOpen, setOpen] = useState<boolean>();
   if (!notice) {
+    if (typeof text !== "string") {
+      return (
+        <>
+          {text.map((message, i) => (
+            <WakeRow key={i} text={message} flat={flat} cwd={cwd} />
+          ))}
+        </>
+      );
+    }
     const line = wakeLine(text);
     return (
       <NoticeRow
@@ -1062,60 +1056,12 @@ export function WakeRow({ text, flat, cwd }: { text: string; flat?: boolean; cwd
       />
     );
   }
-  const marks = notice.finished.filter((d) => d.harness).slice(0, 3);
-  const askingMarks = notice.asking.filter((d) => d.harness).slice(0, 3);
-  const icons = marks.length ? marks : askingMarks;
-  return (
-    <Tooltip label={<WakeTip notice={notice} />}>
-      <NoticeShell label={notice.label} flat={flat} tabIndex={0}>
-        <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-          {icons.length ? (
-            icons.map((d, i) => (
-              <HarnessIcon key={d.linkId ?? i} id={harnessId(d.harness ?? "")} name={d.harness} size={13} />
-            ))
-          ) : notice.asking.length && !notice.finished.length ? (
-            <MessageCircleQuestion size={12} className="shrink-0 text-fg-faint" aria-hidden />
-          ) : (
-            <Layers size={12} className="shrink-0 text-fg-faint" aria-hidden />
-          )}
-          {notice.failed && <CircleX size={12} className="shrink-0 text-danger" aria-hidden />}
-          <span className="shrink-0">{notice.label}</span>
-          {notice.titles && (
-            <>
-              <span aria-hidden className="text-fg-faint">
-                ·
-              </span>
-              <span className="min-w-0 truncate">{notice.titles}</span>
-            </>
-          )}
-          {notice.reason && (
-            <>
-              <span aria-hidden className="text-fg-faint">
-                ·
-              </span>
-              <span className="min-w-0 truncate">{notice.reason}</span>
-            </>
-          )}
-          {notice.harness && !notice.reason && (
-            <>
-              <span aria-hidden className="text-fg-faint">
-                ·
-              </span>
-              <span className="shrink-0">{notice.harness}</span>
-            </>
-          )}
-          {notice.worked && (
-            <>
-              <span aria-hidden className="text-fg-faint">
-                ·
-              </span>
-              <span className="shrink-0 tabular">{notice.worked}</span>
-            </>
-          )}
-        </span>
-      </NoticeShell>
-    </Tooltip>
-  );
+  const count = notice.finished.length + notice.asking.length + (notice.stalls?.length ?? 0);
+  const open =
+    expanded ??
+    localOpen ??
+    ((notice.failed && count > 1) || (count > 6 && !!(notice.needsUser || notice.stalled)));
+  return <WakeOutcomes notice={notice} open={open} onToggle={onToggle ?? (() => setOpen(!open))} />;
 }
 
 export function NoticeRow({
@@ -1149,12 +1095,21 @@ export function NoticeRow({
     const summary = summarizeNotice(item.text);
     const defaultKind = /^(?:Pull request|PR)\s+#\d+/i.test(item.text) ? "pull" : "issue";
     const segments = splitGitHubRefs(summary, defaultKind);
+    const size = compact ? 14 : 16;
+    const icon = item.progress ? <Spinner size={size} /> : <NoticeIcon event={resolvedEvent} size={size} />;
     const content = (
       <>
         <Tooltip label={item.text}>
-          <span className="flex min-w-0 max-w-[48ch] items-center gap-1.5">
-            {item.progress ? <Spinner size={12} /> : <NoticeIcon event={resolvedEvent} />}
-            <span className="min-w-0 truncate">
+          <span className={cx("flex min-w-0 items-center", compact ? "gap-1.5" : "gap-2")}>
+            {compact ? icon : <RowMark>{icon}</RowMark>}
+            <span
+              className={cx(
+                "min-w-0",
+                compact || segments.some((seg) => seg.kind !== "text")
+                  ? "[overflow-wrap:anywhere]"
+                  : "truncate",
+              )}
+            >
               {segments.map((seg, i) =>
                 seg.kind === "text" ? (
                   <Fragment key={i}>{seg.text}</Fragment>
@@ -1200,9 +1155,15 @@ export function NoticeRow({
     );
     if (compact) return <span className="flex min-w-0 items-center gap-1.5">{content}</span>;
     return (
-      <NoticeShell flat={flat} strong={resolvedEvent === "failed"}>
+      <div
+        className={cx(
+          "flex min-w-0 items-center gap-1.5 text-sub",
+          !flat && "py-1",
+          resolvedEvent === "failed" ? "text-fg" : "text-fg-muted",
+        )}
+      >
         {content}
-      </NoticeShell>
+      </div>
     );
   }
   return (
@@ -1212,11 +1173,12 @@ export function NoticeRow({
   );
 }
 
-function NoticeIcon({ event }: { event?: PullRequestEvent }) {
-  if (event === "merged") return <GitMerge size={12} className="shrink-0 text-success" />;
-  if (event === "failed") return <CircleX size={12} className="shrink-0 text-danger" />;
-  if (event === "comment") return <MessageSquare size={12} className="shrink-0 text-fg-faint" />;
-  return <Layers size={12} className="shrink-0 text-fg-muted" />;
+function NoticeIcon({ event, size }: { event?: PullRequestEvent; size: number }) {
+  if (event === "passed") return <CircleCheck size={size} className="shrink-0 text-success" />;
+  if (event === "merged") return <GitMerge size={size} className="shrink-0 text-success" />;
+  if (event === "failed") return <CircleX size={size} className="shrink-0 text-danger" />;
+  if (event === "comment") return <MessageSquare size={size} className="shrink-0 text-fg-faint" />;
+  return <Info size={size} className="shrink-0 text-fg-faint" />;
 }
 
 /**
@@ -1236,12 +1198,13 @@ export const TurnFoldRow = memo(function TurnFoldRow({
   /** The hairline beside it: dropped when the row above is already a divider. */
   rule?: boolean;
 }) {
-  if (fold.stopped || (fold.answered && !fold.failedTurn)) {
+  if (fold.stopped || fold.answered || fold.failedTurn) {
     return (
       <WorkingRow
         now={0}
         done
         stopped={fold.stopped}
+        failedTurn={fold.failedTurn}
         summary={fold.summary}
         timestamp={!fold.answered && fold.time !== undefined ? messageTime(fold.time) : undefined}
         steps={fold.steps}
@@ -1251,23 +1214,30 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       />
     );
   }
+  const divider = rule && "after:ml-1 after:h-px after:w-10 after:bg-border";
+  const content = (
+    <>
+      <RowMark>
+        <CircleCheck size={16} />
+      </RowMark>
+      <span className="truncate font-medium tabular">{foldLabel(fold, formatDuration)}</span>
+      {!!fold.steps && fold.summary && <span className="min-w-0 truncate">· {fold.summary}</span>}
+      {fold.time !== undefined && (
+        <span className="shrink-0 text-caption tabular">· {messageTime(fold.time)}</span>
+      )}
+    </>
+  );
   // A turn that only replied has nothing to open: the time alone, over its answer.
   if (!fold.steps)
     return (
       <div
         className={cx(
           compactRow,
-          "flex items-center gap-1.5 pt-1 text-callout leading-chat-sub text-fg-muted",
-          rule && "after:ml-1 after:h-px after:w-10 after:bg-border",
+          "flex items-center gap-2 pt-1 text-callout leading-chat-sub text-fg-muted",
+          divider,
         )}
       >
-        <span className="truncate font-medium tabular">{foldLabel(fold, formatDuration)}</span>
-        {!fold.answered && fold.time !== undefined && (
-          <span className="shrink-0 text-caption text-fg-muted tabular">· {messageTime(fold.time)}</span>
-        )}
-        {fold.failedTurn && (
-          <CircleX size={12} className="shrink-0 text-danger" aria-label="The turn failed" />
-        )}
+        {content}
       </div>
     );
   return (
@@ -1275,18 +1245,9 @@ export const TurnFoldRow = memo(function TurnFoldRow({
       type="button"
       aria-expanded={fold.open}
       onClick={() => onToggle(fold.key)}
-      className={cx(
-        compactRow,
-        "group flex items-center gap-1.5 pt-1 text-left text-callout leading-chat-sub text-fg-muted hover:text-fg",
-        rule && "after:ml-1 after:h-px after:w-10 after:bg-border",
-      )}
+      className={cx(activityButton, "pt-1 text-fg-muted hover:text-fg", divider)}
     >
-      <span className="shrink-0 font-medium tabular">{foldLabel(fold, formatDuration)}</span>
-      {fold.summary && <span className="min-w-0 truncate text-fg-muted">· {fold.summary}</span>}
-      {!fold.answered && fold.time !== undefined && (
-        <span className="shrink-0 text-caption text-fg-muted tabular">· {messageTime(fold.time)}</span>
-      )}
-      {fold.failedTurn && <CircleX size={12} className="shrink-0 text-danger" aria-label="The turn failed" />}
+      {content}
       <RowChevron open={fold.open} />
     </button>
   );
@@ -1386,10 +1347,17 @@ export function TurnEndRow({
   const parts = [
     item.outcome === "cancelled" && !folded
       ? `Stopped by you${item.elapsedMs ? ` · after ${formatDuration(item.elapsedMs)}` : ""}`
-      : item.outcome === "failed"
+      : item.outcome === "failed" && !folded
         ? "The turn failed"
         : undefined,
     ...(timeInFold ? [] : [messageTime(item.at)]),
+    !folded &&
+    reply &&
+    item.outcome === "completed" &&
+    item.elapsedMs !== undefined &&
+    item.elapsedMs >= QUICK_REPLY_MS
+      ? formatDuration(item.elapsedMs)
+      : undefined,
   ].filter(Boolean);
   return (
     <div>

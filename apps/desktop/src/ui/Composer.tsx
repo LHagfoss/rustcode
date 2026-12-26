@@ -15,18 +15,7 @@ import { primaryModifier } from "../lib/platform";
 // closes suggestions, then leaves a queued edit, then clears the draft, then twice
 // stops the turn.
 
-import {
-  lazy,
-  memo,
-  Suspense,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { SlashCommand } from "../acp/types";
 import { fieldBeat } from "../lib/backdrop/events";
@@ -43,7 +32,6 @@ import {
   suggestionKeyAction,
 } from "../lib/nextPrompt";
 import { isLongPaste, pastedImages } from "../lib/paste";
-import { observeSize } from "../lib/resize";
 import { fadeClearedField } from "../lib/sendFlight";
 import { escapeStop, STOP_CONFIRM_MS } from "../lib/stopConfirm";
 import { withComposerAppCommands } from "../state/commands";
@@ -66,12 +54,14 @@ import {
   slashToken,
   trackPastes,
 } from "../state/compose";
+import { composerText, setComposerText } from "../state/composerInsert";
 import { atToken, insertKeyword, insertRef, type MentionScope, rankFiles } from "../state/fileRefs";
 import { controlDisabledReason } from "../state/harness";
 import { useMachineReconnecting } from "../state/machines";
 import { type MentionNode, type MentionSection, mentionNodes, rankMachines } from "../state/mentionDrawer";
 import { noteRecentFile, recentFiles, recentFirst } from "../state/recentFiles";
 import { scheduledSummary, scheduleRefusalText } from "../state/schedule";
+import { draftAction } from "../state/sendActions";
 import { setupInProgress } from "../state/setup";
 import { composerKey } from "../state/setupDrafts";
 import { useStops } from "../state/stopTrace";
@@ -89,10 +79,10 @@ import {
   setDraft,
   setExtras,
   setQueuedEditExtras,
-  setQueuedEditText,
   startQueuedEdit,
   steerOrSubmit,
   submit,
+  submitEdit,
   threadHarness,
   toast,
   useApp,
@@ -104,7 +94,6 @@ import { splitThreadKey } from "../state/threadKeys";
 import { doublesTokenSpace } from "../state/tokenSpace";
 import { triageIssueWithAgent } from "../state/triage";
 import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./Attachments";
-import { ComposerDrawer } from "./ComposerDrawer";
 import { ComposerField } from "./ComposerField";
 import { LimitWaitRow, PlusMenu, ThreadPermissionChip } from "./ComposerFooter";
 import { ComposerPrimaryActions, primaryAction } from "./ComposerPrimaryActions";
@@ -128,8 +117,8 @@ import { ModelPicker } from "./ModelPicker";
 import { useMachineMentions } from "./machineMentions";
 import { cx, Pill, Tooltip } from "./primitives";
 import { QueuedAnnouncer } from "./QueuedAnnouncer";
-import { ScheduledMessages } from "./ScheduledMessages";
 
+const ComposerDrawer = lazy(() => import("./ComposerDrawer"));
 const SendLaterDialog = lazy(() => import("./SendLaterDialog").then((m) => ({ default: m.SendLaterDialog })));
 
 import { useMentionSources } from "./useMentionSources";
@@ -139,6 +128,18 @@ export { PermissionMenu } from "./ComposerFooter";
 const IssueReportDialog = lazy(() =>
   import("./IssueReportDialog").then((m) => ({ default: m.IssueReportDialog })),
 );
+
+const ScheduledCards = lazy(() => import("./ScheduledMessages").then((m) => ({ default: m.ScheduledCards })));
+
+function ScheduledMessages({ threadId }: { threadId: string }) {
+  const rows = useApp((s) => s.scheduled[threadId]);
+  if (!rows?.length) return null;
+  return (
+    <Suspense fallback={null}>
+      <ScheduledCards threadId={threadId} rows={rows} />
+    </Suspense>
+  );
+}
 
 // How much of a folder's path the picker shows: its ends, not the whole of a deep path.
 
@@ -175,10 +176,10 @@ interface ComposerProps {
 export const Composer = memo(function Composer({ thread, compact, className }: ComposerProps) {
   const key = useApp((s) => composerKey(thread?.id, s.pendingSetup));
   const queuedEdit = useApp((s) => s.queuedEdits[key]?.queuedId);
-  const draft = useApp((s) => s.queuedEdits[key]?.text ?? s.drafts[key] ?? "");
-  const extras = useApp((s) => s.queuedEdits[key]?.extras ?? s.extras[key] ?? emptyExtras);
-  const queueEditMissing = !!queuedEdit && isLoaded(thread) && !thread.queue.some((q) => q.id === queuedEdit);
   const editing = useApp((s) => s.editing[key]);
+  const draft = useApp((s) => composerText(s, key));
+  const extras = useApp((s) => s.queuedEdits[key]?.extras ?? editing?.extras ?? s.extras[key] ?? emptyExtras);
+  const queueEditMissing = !!queuedEdit && isLoaded(thread) && !thread.queue.some((q) => q.id === queuedEdit);
   // This thread's own session list, or else the menu of its harness (the engine's catalog for a new thread).
   const commands = useApp(useShallow((s) => commandsFor(s, thread?.id ?? null)));
   const projectCwd = useApp((s) => s.projectCwd);
@@ -191,6 +192,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
   const status = useApp((s) => s.engine.phase);
   const field = useRef<ComposerFieldElement | null>(null);
   // The field's own box: what fades when the message leaves it.
+  const drawerRef = useRef<HTMLDivElement>(null);
   const fieldBox = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState(0);
@@ -365,9 +367,8 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
   // A Stop in flight (state/stopTrace.ts): the button says so until the turn ends or the Stop fails.
   const stopping = useStops((s) => !!thread?.id && !!s.pending[thread.id]);
   const cwd = thread?.cwd ?? projectCwd;
-  const canSend = !!draft.trim() || hasExtras(extras);
-  const shell = useRef<HTMLDivElement>(null);
-  const drawerRef = useRef<HTMLDivElement>(null);
+  const waiting = running && editing?.original !== undefined;
+  const canSend = !waiting && (!!draft.trim() || hasExtras(extras));
   // Where the field is in what ↑/↓ walks (`sentMessages`), and the draft the walk started from.
   const history = useRef<{ draft: string; index: number } | null>(null);
   const tokenEnd = useRef<number | null>(null);
@@ -382,7 +383,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
   useEffect(() => {
     history.current = null;
     if (inChat) field.current?.focus();
-  }, [key]);
+  }, [key, queuedEdit, editing?.itemId]);
   useEffect(() => {
     if (inChat) focusReturn();
   }, [inChat]);
@@ -409,14 +410,20 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     setExpanded(NOT_EXPANDED);
   }, [drawer, drawerQuery]);
 
+  const patchEdit = (patch: { text?: string; extras?: ComposeExtras }) => {
+    const edits = useApp.getState().editing;
+    const edit = edits[key];
+    if (edit && edit.itemId === editing?.itemId)
+      useApp.setState({ editing: { ...edits, [key]: { ...edit, ...patch } } });
+  };
   const update = (text: string) => {
     // A paste is a chip above the field, not text in it: its offset moves with every edit before it,
     // so the message can put it back where it was pasted (`state/compose.ts` `trackPastes`).
     const state = useApp.getState();
     const edit = state.queuedEdits[key];
-    if (edit?.queuedId !== queuedEdit) return;
-    const before = edit?.text ?? state.drafts[key] ?? "";
-    const currentExtras = edit?.extras ?? state.extras[key] ?? emptyExtras;
+    if (edit?.queuedId !== queuedEdit || state.editing[key]?.itemId !== editing?.itemId) return;
+    const before = composerText(state, key);
+    const currentExtras = edit?.extras ?? state.editing[key]?.extras ?? state.extras[key] ?? emptyExtras;
     const attachments = currentExtras.attachments;
     const tracked = trackPastes(attachments, before, text);
     const mentions = currentExtras.mentions;
@@ -429,15 +436,14 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
         attachments: tracked === attachments ? e.attachments : [...tracked],
         mentions: kept,
       }));
-    if (queuedEdit) setQueuedEditText(key, queuedEdit, text);
-    else setDraft(key, text);
+    setComposerText(key, text);
   };
   // A transcript lands at the caret (replacing a selection) and never sends on its own.
   const dictation = useDictation(
     (text) => {
       const el = field.current;
       const state = useApp.getState();
-      const current = state.queuedEdits[key]?.text ?? state.drafts[key] ?? "";
+      const current = composerText(state, key);
       const { value, caret } = insertTranscript(
         current,
         text,
@@ -465,7 +471,8 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
   };
   const change = (fn: (e: ComposeExtras) => ComposeExtras) => {
     if (queuedEdit) setQueuedEditExtras(key, queuedEdit, fn);
-    else setExtras(key, fn);
+    else if (editing) patchEdit({ extras: fn(useApp.getState().editing[key]?.extras ?? emptyExtras) });
+    else if (!useApp.getState().editing[key]) setExtras(key, fn);
   };
   const attach = (more: Attachment[]) => {
     if (more.length) change((e) => ({ ...e, attachments: [...e.attachments, ...more] }));
@@ -544,15 +551,20 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     setDismissedNext((n) => n + 1);
   };
   const openIssueReport = () => {
-    update("");
+    if (editing) cancelEdit(key);
+    else update("");
     setReportOpen(true);
   };
   const startTriage = () => {
-    if (thread) update("");
+    if (editing) cancelEdit(key);
+    else if (thread) update("");
     void triageIssueWithAgent(thread?.id);
   };
   const [actionPulse, setActionPulse] = useState(0);
   const pulseAction = () => setActionPulse((n) => n + 1);
+  const sendEdit = async (text: string, report?: boolean) => {
+    if ((await submitEdit(key)) && report) setDismissed(text);
+  };
   const send = (steer: boolean) => {
     if (!queuedEdit && !extras.command && draft.trim().toLowerCase() === "/report") {
       openIssueReport();
@@ -570,9 +582,22 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
       return;
     }
     const live = useApp.getState();
+    const edit = live.editing[key];
+    if (edit?.itemId !== editing?.itemId || live.queuedEdits[key]) return;
+    if (edit) {
+      void sendEdit(edit.text, draftAction(edit.text, edit.extras)?.report);
+      return;
+    }
     const text = live.drafts[key] ?? "";
     const sentExtras = live.extras[key] ?? emptyExtras;
     if (!text.trim() && !hasExtras(sentExtras) && !(steer && running)) return;
+    const action = draftAction(text, sentExtras);
+    if (action) {
+      if (sentExtras.command) change((e) => ({ ...e, command: undefined }));
+      else update("");
+      void submit(action.name);
+      return;
+    }
     // A message sent while an approval waits declines it: the message says what to do instead.
     if (redirect && (text.trim() || hasExtras(sentExtras)))
       answerPermission(redirect.request, redirect.decline);
@@ -639,13 +664,19 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
         startTriage();
       } else if (
         run &&
+        !queuedEdit &&
         !offline &&
         command.action !== "skill" &&
         (!command.takesArguments || command.action !== "execute")
       ) {
-        update("");
-        const message = commandSubmission(command);
-        void submit(message.text, message.extras);
+        const message = commandSubmission(command, editing?.extras);
+        if (editing) {
+          patchEdit(message);
+          void sendEdit(message.text, command.report);
+        } else {
+          update("");
+          void submit(message.text, message.extras);
+        }
       } else {
         change((e) => ({ ...e, command }));
         update("");
@@ -802,7 +833,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
       }
       if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !primaryModifier(e))) {
         e.preventDefault();
-        if (e.key === "Enter" && e.repeat) return;
+        if (!drawerRef.current || (e.key === "Enter" && e.repeat)) return;
         const pick = picks[selected] ?? picks[0];
         if (!pick) return;
         if (pick.kind === "more") expand(pick.section);
@@ -962,41 +993,12 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
             ? "No matching files or folders."
             : "No agents, threads or files match.";
 
-  // The drawer reaches up over the transcript, under the box's top edge. It tells the chat column how
-  // far it does (`--rc-composer-float`, from the foot of the pane), so the jump-to-latest pill sits
-  // above it instead of over it (ui/Transcript.tsx). Nothing floats above the pane otherwise.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measured when the drawer opens and closes
-  useLayoutEffect(() => {
-    const main = shell.current?.closest<HTMLElement>('main[aria-label="Chat"]');
-    if (!main) return;
-    const publish = () => {
-      const el = drawerRef.current;
-      const parent = el?.offsetParent as HTMLElement | null | undefined;
-      // `offsetTop`, not the drawer's own rect: the drawer rises in with `rc-in`, and a rect read
-      // mid-animation leaves the pill a few px short of the drawer's settled top.
-      const top =
-        el && parent
-          ? main.getBoundingClientRect().bottom - parent.getBoundingClientRect().top - el.offsetTop
-          : 0;
-      main.style.setProperty("--rc-composer-float", `${Math.max(0, Math.round(top))}px`);
-    };
-    publish();
-    const stop = drawerRef.current ? observeSize(drawerRef.current, publish) : undefined;
-    window.addEventListener("resize", publish);
-    return () => {
-      stop?.();
-      window.removeEventListener("resize", publish);
-      main.style.removeProperty("--rc-composer-float");
-    };
-  }, [drawer]);
-
   const stackedTokens =
     (extras.links.length > 0 || draft.includes("\n") || draft.length > 48) &&
     (!!extras.command || extras.links.length > 0);
 
   return (
     <div
-      ref={shell}
       role="region"
       aria-label="Message input"
       data-focus-area="composer"
@@ -1010,21 +1012,23 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
           foot, so the three read as one floating surface over the transcript. */}
       <div className="relative">
         {drawer && (
-          <ComposerDrawer
-            drawerRef={drawerRef}
-            drawerLabel={drawerLabel}
-            anyRows={anyRows}
-            emptyText={emptyText}
-            drawerRows={drawerRows}
-            drawerQuery={drawerQuery}
-            selected={selected}
-            setSelected={setSelected}
-            expand={expand}
-            collapse={collapse}
-            complete={complete}
-            reference={reference}
-            accept={accept}
-          />
+          <Suspense fallback={null}>
+            <ComposerDrawer
+              drawerRef={drawerRef}
+              drawerLabel={drawerLabel}
+              anyRows={anyRows}
+              emptyText={emptyText}
+              drawerRows={drawerRows}
+              drawerQuery={drawerQuery}
+              selected={selected}
+              setSelected={setSelected}
+              expand={expand}
+              collapse={collapse}
+              complete={complete}
+              reference={reference}
+              accept={accept}
+            />
+          </Suspense>
         )}
         <div
           className={cx(
@@ -1090,16 +1094,10 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
             <div className="flex h-7 items-center gap-1.5 px-4 pt-1 text-caption text-accent">
               <Pencil size={12} className="shrink-0" />
               <b className="font-medium">Editing message</b>
-              <span className="truncate text-fg-muted">· ⏎ resend</span>
-              <Pill
-                quiet
-                size="sm"
-                className="ml-auto shrink-0"
-                onClick={() => {
-                  cancelEdit(key);
-                  update("");
-                }}
-              >
+              <span className="truncate text-fg-muted" role="status">
+                · {waiting ? "Resend when this turn ends" : "⏎ resend"}
+              </span>
+              <Pill quiet size="sm" className="ml-auto shrink-0" onClick={() => cancelEdit(key)}>
                 Cancel
               </Pill>
             </div>
@@ -1179,7 +1177,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
             >
               <ComposerField
                 field={field}
-                draftKey={`${key}\n${queuedEdit ?? ""}`}
+                draftKey={`${key}\n${queuedEdit ?? editing?.itemId ?? ""}`}
                 value={draft}
                 mentions={extras.mentions}
                 readOnly={offline || standaloneCommand}

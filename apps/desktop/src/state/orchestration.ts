@@ -394,8 +394,9 @@ export function linkThreads(links: readonly Link[], states?: readonly LinkState[
 export interface Link {
   /** PR outcome retained independently of the removed checkout. */
   cleanup?: { at: number; branch?: string; pull?: { [K in keyof DelegatePull]: DelegatePull[K] } };
-  /** `<orchestrator>/<n>`. */
+  /** `<orchestrator>/<counter>`, with a unique suffix for independent desktop writers. */
   id: string;
+  legacyId?: string;
   orchestrator: string;
   target: string;
   orchestratorTitle: string;
@@ -775,7 +776,10 @@ export function capped(text: string, max = MAX_BYTES): { text: string; truncated
 
 export function nextId(book: LinkBook, orchestrator: string): { book: LinkBook; id: string } {
   const n = (book.counters[orchestrator] ?? 0) + 1;
-  return { book: { ...book, counters: { ...book.counters, [orchestrator]: n } }, id: `${orchestrator}/${n}` };
+  return {
+    book: { ...book, counters: { ...book.counters, [orchestrator]: n } },
+    id: `${orchestrator}/${n}-${crypto.randomUUID()}`,
+  };
 }
 
 export const hasGrant = (book: LinkBook, caller: string, key: string) =>
@@ -817,8 +821,23 @@ export function grant(book: LinkBook, caller: string, key: string): LinkBook {
   return { ...book, grants: { ...book.grants, [caller]: [...(book.grants[caller] ?? []), key] } };
 }
 
-export function updateLink(book: LinkBook, id: string, change: Partial<Link>, at = Date.now()): LinkBook {
-  return { ...book, links: book.links.map((l) => (l.id === id ? advanceLink(l, change, at) : l)) };
+export function matchesLink(link: Link, id: string, target: string | undefined) {
+  return link.target === target && (link.id === id || link.legacyId === id);
+}
+
+export function updateLink(
+  book: LinkBook,
+  id: string,
+  change: Partial<Link>,
+  at = Date.now(),
+  target?: string,
+): LinkBook {
+  return {
+    ...book,
+    links: book.links.map((l) =>
+      (target === undefined ? l.id === id : matchesLink(l, id, target)) ? advanceLink(l, change, at) : l,
+    ),
+  };
 }
 
 /**
@@ -991,11 +1010,24 @@ function mergedLink(shared: Link, mine: Link): Link {
  * merged rather than lost, so nothing is opened twice under the same id.
  */
 export function mergeBooks(shared: LinkBook, mine: LinkBook): LinkBook {
-  const links = new Map(shared.links.map((link) => [link.id, link] as const));
-  for (const link of mine.links) {
-    const seen = links.get(link.id);
-    if (!seen) links.set(link.id, link);
-    else links.set(link.id, mergedLink(seen, link));
+  const links = new Map<string, Link>();
+  const ids = new Set<string>();
+  for (const link of [...shared.links, ...mine.links]) {
+    const legacyId = link.legacyId ?? link.id;
+    const key = JSON.stringify([legacyId, link.orchestrator, link.target]);
+    const seen = links.get(key);
+    if (seen) {
+      links.set(key, { ...mergedLink(seen, link), id: seen.id, legacyId: seen.legacyId });
+      continue;
+    }
+    let unique = link;
+    if (ids.has(link.id)) {
+      let id = `${legacyId}~${encodeURIComponent(link.target)}`;
+      while (ids.has(id)) id += "~";
+      unique = { ...link, legacyId, id };
+    }
+    links.set(key, unique);
+    ids.add(unique.id);
   }
   const grants: Record<string, string[]> = { ...shared.grants };
   for (const [who, keys] of Object.entries(mine.grants)) {
@@ -1008,6 +1040,13 @@ export function mergeBooks(shared: LinkBook, mine: LinkBook): LinkBook {
   const fanOuts = [...shared.fanOuts];
   const known = new Set(fanOuts.map((group) => group.id));
   for (const group of mine.fanOuts) if (!known.has(group.id)) fanOuts.push(group);
+  for (const link of links.values()) {
+    if (!link.legacyId || !link.fanOut) continue;
+    const index = fanOuts.findIndex((f) => f.id === link.fanOut);
+    const group = fanOuts[index];
+    if (group)
+      fanOuts[index] = { ...group, links: group.links.map((id) => (id === link.legacyId ? link.id : id)) };
+  }
   return { links: [...links.values()], grants, counters, fanOuts };
 }
 

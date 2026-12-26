@@ -7,6 +7,7 @@ import {
   isFreshTimestamp,
 } from "../lib/chatMotion";
 import { displayCommand, stripLeadingCd } from "../lib/command";
+import { revealKeyboardFocus } from "../lib/followEnd";
 import { motionAllowed } from "../lib/sendFlight";
 import { commandOf } from "../lib/toolBody";
 import { inferToolKind, type LiveActivity } from "../state/fold";
@@ -18,7 +19,7 @@ import { Check, CircleCheck, CircleX, Sparkles } from "./icons";
 import { SquareStop } from "./iconsExtra";
 import { cx } from "./primitives";
 import { targetSummary, useThreadTargets } from "./ThreadToolTarget";
-import { compactRow, RowChevron } from "./TranscriptParts";
+import { activityButton, compactRow, RowChevron, RowMark } from "./TranscriptParts";
 
 function ToolLabel({ item, cwd }: { cwd?: string; item: Extract<LiveActivity, { kind: "tool" }> }) {
   const targets = useThreadTargets(item.title, item.input);
@@ -100,7 +101,7 @@ const ActivityStepRow = memo(function ActivityStepRow({
         onClick={() => onToggle(key)}
         className={cx(
           compactRow,
-          "flex h-8 items-center gap-2 rounded-chip text-left text-callout hover:bg-fill-subtle hover:text-fg",
+          "flex h-8 items-center gap-2 rounded-chip text-left text-callout -outline-offset-2 hover:bg-fill-subtle hover:text-fg",
           active ? "text-fg" : "text-fg-muted",
         )}
       >
@@ -129,6 +130,14 @@ const ActivityStepRow = memo(function ActivityStepRow({
   );
 });
 
+export function shouldFollowActivity(
+  el: { matches(selector: string): boolean },
+  follow: boolean,
+  inspecting: boolean,
+) {
+  return follow && !inspecting && !el.matches("[data-keyboard-nav] :focus-within");
+}
+
 export const ActivityList = memo(function ActivityList({
   Detail,
   cwd,
@@ -151,6 +160,9 @@ export const ActivityList = memo(function ActivityList({
     else rowNodes.current.delete(id);
   }, []);
   const inspecting = steps.some((item) => open.has(`detail-${item.id}`));
+  useLayoutEffect(() => {
+    if (!inspecting && ref.current) revealKeyboardFocus(ref.current);
+  }, [inspecting]);
   const last = steps.at(-1)?.id;
   useLayoutEffect(() => {
     const { nextSeen, arrived } = diffArrivals(
@@ -164,7 +176,7 @@ export const ActivityList = memo(function ActivityList({
   }, [steps]);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || !follow.current || inspecting || !last) return;
+    if (!el || !last || !shouldFollowActivity(el, follow.current, inspecting)) return;
     el.scrollTo({
       top: el.scrollHeight,
       behavior: (el.scrollTop === 0 && steps.length > 4) || !motionAllowed() ? "instant" : "smooth",
@@ -214,6 +226,7 @@ export function WorkingRow({
   now,
   done,
   stopped,
+  failedTurn,
   summary,
   timestamp,
   elapsedMs,
@@ -229,6 +242,7 @@ export function WorkingRow({
   /** The turn finished: the line settles on a check for a moment instead of vanishing. */
   done?: boolean;
   stopped?: boolean;
+  failedTurn?: boolean;
   summary?: string;
   timestamp?: string;
   /** The finished turn's own duration, once `turnStartedAt` is gone. */
@@ -241,7 +255,9 @@ export function WorkingRow({
   const phase = done
     ? stopped
       ? "stopped"
-      : "done"
+      : failedTurn
+        ? "failed"
+        : "done"
     : awaitingAnswer
       ? "answer"
       : awaitingApproval
@@ -264,64 +280,71 @@ export function WorkingRow({
 
   const elapsed = elapsedMs ?? (startedAt ? Math.max(0, now - startedAt) : undefined);
   const time = elapsed !== undefined ? formatDuration(elapsed) : undefined;
-  const Icon = stopped ? SquareStop : done ? CircleCheck : Sparkles;
+  const Icon = stopped ? SquareStop : failedTurn ? CircleX : done ? CircleCheck : Sparkles;
   const content = (
     <>
-      <Icon
-        aria-hidden
-        size={16}
-        className={cx(
-          "shrink-0",
-          !stopped && !done && (awaitingApproval || awaitingAnswer ? "text-warning" : "text-accent"),
-        )}
-      />
-      <span
-        ref={labelRef}
-        role={done ? undefined : "status"}
-        className={cx("truncate", stopped && "shrink-0")}
-      >
-        {done ? (
-          stopped ? (
-            "Stopped by you"
+      <RowMark tone={done ? "neutral" : awaitingApproval || awaitingAnswer ? "warning" : "accent"}>
+        <Icon size={16} className={failedTurn ? "text-danger" : undefined} />
+      </RowMark>
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+        <span
+          ref={labelRef}
+          role={!steps && !done ? "status" : undefined}
+          aria-live={done ? undefined : "polite"}
+        >
+          {done ? (
+            stopped ? (
+              "Stopped by you"
+            ) : failedTurn ? (
+              "Failed"
+            ) : (
+              "Worked"
+            )
+          ) : awaitingAnswer ? (
+            "Waiting for you"
+          ) : awaitingApproval ? (
+            "Waiting for approval"
           ) : (
-            "Worked"
-          )
-        ) : awaitingAnswer ? (
-          "Waiting for you"
-        ) : awaitingApproval ? (
-          "Waiting for approval"
-        ) : (
-          <span className="rc-shimmer">Working…</span>
+            <span className="rc-shimmer">Working…</span>
+          )}
+        </span>
+        <span className="flex flex-wrap items-center gap-x-2 text-sub font-normal tabular">
+          {time && done && <span className="sr-only">{stopped || failedTurn ? " after " : " for "}</span>}
+          {time && <span className="text-fg-faint">{time}</span>}
+          {!!steps && (
+            <span className={done ? "sr-only" : undefined}>
+              {time && "· "}
+              {steps} {steps === 1 ? "step" : "steps"}
+            </span>
+          )}
+          {!!failed && <span className="text-danger">{failed} failed</span>}
+        </span>
+        {(summary || timestamp) && (
+          <span className="flex min-w-0 items-center gap-2 font-normal">
+            {summary && <span className="truncate">{summary}</span>}
+            {timestamp && <span className="shrink-0 text-sub tabular">· {timestamp}</span>}
+          </span>
         )}
       </span>
-      {time && done && <span className="sr-only">{stopped ? " after " : " for "}</span>}
-      {time && <span className="shrink-0 font-normal text-fg-faint text-sub tabular">{time}</span>}
-      {!!steps && !done && (
-        <span className="shrink-0 text-sub font-normal tabular">
-          {time && "· "}
-          {steps} {steps === 1 ? "step" : "steps"}
-        </span>
-      )}
-      {!!failed && <span className="shrink-0 text-sub font-normal text-danger">{failed} failed</span>}
-      {summary && <span className="min-w-0 truncate text-callout font-normal">{summary}</span>}
-      {timestamp && <span className="shrink-0 text-sub font-normal tabular">· {timestamp}</span>}
       {!!steps && <RowChevron end open={!!expanded} />}
     </>
   );
-  const style =
-    "flex h-7 w-fit min-w-0 max-w-full items-center gap-1.5 font-medium text-callout text-fg-muted";
+  const style = "min-h-7 font-medium text-fg-muted";
   return steps ? (
     <button
       ref={rowRef as React.RefObject<HTMLButtonElement | null>}
       type="button"
-      className={cx(style, "group rounded-sm text-left hover:text-fg", expanded && "text-fg")}
+      className={cx(activityButton, style, "hover:text-fg", expanded && "text-fg")}
       aria-expanded={expanded}
       onClick={onToggle}
     >
       {content}
     </button>
   ) : (
-    <div ref={rowRef as React.RefObject<HTMLDivElement | null>} className={style}>
+    <div
+      ref={rowRef as React.RefObject<HTMLDivElement | null>}
+      className={cx(style, "flex w-fit min-w-0 max-w-full items-center gap-2 text-callout")}
+    >
       {content}
     </div>
   );

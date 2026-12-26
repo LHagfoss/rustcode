@@ -289,6 +289,7 @@ export {
   steeringOf,
   steerOrSubmit,
   submit,
+  submitEdit,
   threadHarness,
   turnState,
   updateQueued,

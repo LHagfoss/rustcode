@@ -60,11 +60,12 @@ test("a thread reopened after a crash shows its transcript once", async ({ page 
   const thread = page.locator("aside").getByText("Bump the bun lockfile");
   await thread.click();
   const main = page.locator("main");
-  await expect(main.getByText("Worked for 9s")).toHaveCount(1);
+  const log = main.getByRole("log", { name: "Bump the bun lockfile" });
+  await expect(log.getByText(/ · 9s$/)).toHaveCount(1);
 
   await crashEngine(page);
   await page.locator("aside").getByText("Tidy the pricing page copy").click();
   await thread.click();
 
-  await expect(main.getByText("Worked for 9s")).toHaveCount(1);
+  await expect(log.getByText(/ · 9s$/)).toHaveCount(1);
 });

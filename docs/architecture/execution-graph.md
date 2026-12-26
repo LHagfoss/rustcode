@@ -51,7 +51,7 @@ is a wording problem: each one needs a state model the session cannot hold.
 | Approval | ACP `session/request_permission`, answered by the user or a grant; not a row of its own. |
 | Compaction | `SessionCompaction` in `metadata.json` (`rustcode/core/rustcode-session/src/lib.rs`). |
 | Subagent | `spawn_agent` inside one thread (`rustcode/engine/src/tools/mod.rs`): its own conversation, not a thread, not in the sidebar, ends with its parent. |
-| Delegate | A thread another thread started or messaged: `start_session`, `fan_out`, `message_session`. A *link* (`<orchestrator>/<n>`) in the app's book and in `thread_links`; the parent is recorded in the child's `metadata.json` as `SessionParent` so pruning links never loses it (`rustcode/engine/src/threads/parent.rs`). |
+| Delegate | A thread another thread started or messaged: `start_session`, `fan_out`, `message_session`. A *link* (opaque `link_id`) in the app's book and in `thread_links`; the parent is recorded in the child's `metadata.json` as `SessionParent` so pruning links never loses it (`rustcode/engine/src/threads/parent.rs`). |
 | Checkpoint | `refs/rustcode/checkpoints/<session_id>/<turn>`, one per turn (`rustcode/engine/src/checkpoints.rs`). |
 
 So the graph is already half there, held in three places that do not know

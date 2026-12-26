@@ -171,9 +171,15 @@ describe("settings search landings", () => {
     expect(html.slice(start, end)).toContain('data-setting="Merge pull requests when checks pass"');
   });
 
-  test("keeps the page heading ahead of the first setting", async () => {
+  test("keeps one page heading in the sticky header and the description above the settings", async () => {
     const html = await pageHtml("general");
-    expect(html).toContain(">General</h1>");
-    expect(html.indexOf("<h1")).toBeLessThan(html.indexOf('data-setting="Default project folder"'));
+    const main = html.slice(html.indexOf("<main"));
+    const headerEnd = main.indexOf("</header>");
+    expect(main.slice(0, headerEnd)).toContain(">General</h1>");
+    expect(main.match(/>General</g)).toHaveLength(1);
+    const firstSetting = main.indexOf('data-setting="', headerEnd);
+    expect(firstSetting).toBeGreaterThan(headerEnd);
+    expect(main.slice(firstSetting)).toContain('data-setting="Default project folder"');
+    expect(main.slice(headerEnd, firstSetting)).toContain("Folders, recovery, notifications, and system.");
   });
 });
