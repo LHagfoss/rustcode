@@ -8,18 +8,27 @@ import { gitChangeSummary } from "../lib/native";
 import { keepFanOut, stateOf } from "../state/host";
 import { accountLabelOf } from "../state/logins";
 import { LINK_LABEL, type Link } from "../state/orchestration";
+import { formatCost } from "../state/pricing";
 import { selectThread, setView, statusOf, useApp, worktreeOf } from "../state/store";
+import { formatDuration, formatTokens } from "../state/thread";
+import { verification } from "../state/verification";
+import { compareMetrics, testPath } from "./compareMetrics";
 import { Check, ExternalLink, FileDiff, GitBranch } from "./icons";
 import { ViewHeader } from "./MainHeader";
 import { Markdown } from "./Markdown";
-import { Pill, Spinner } from "./primitives";
+import { turnEntries } from "./overview";
+import { Pill, Spinner, Tooltip } from "./primitives";
 import { DiffCount } from "./Rows";
 import { StatusChip } from "./Status";
+import { useStoredTurns } from "./storedTurns";
+import { costTotal, threadBilling } from "./threadTotals";
 
 function useBranchStat(threadId: string, running: boolean) {
   const wt = useApp((s) => worktreeOf(s, threadId));
   const cwd = useApp((s) => s.threads[threadId]?.cwd);
-  const [stat, setStat] = useState<{ files: number; added: number; removed: number } | null>(null);
+  const [stat, setStat] = useState<{ tests: number; files: number; added: number; removed: number } | null>(
+    null,
+  );
   useEffect(() => {
     if (running) return;
     const folder = wt?.path ?? cwd;
@@ -30,6 +39,7 @@ function useBranchStat(threadId: string, running: boolean) {
         if (!live || !c) return;
         setStat({
           files: c.files.length,
+          tests: c.files.filter((f) => testPath(f.path)).length,
           added: c.files.reduce((n, f) => n + f.added, 0),
           removed: c.files.reduce((n, f) => n + f.removed, 0),
         });
@@ -39,7 +49,45 @@ function useBranchStat(threadId: string, running: boolean) {
       live = false;
     };
   }, [wt?.path, wt?.base, cwd, running]);
-  return stat;
+  return running ? null : stat;
+}
+
+function Evidence({ link, running }: { link: Link; running: boolean }) {
+  const thread = useApp((s) => s.threads[link.target]);
+  const harness = useApp((s) => s.harnesses?.harnesses.find((h) => h.id === link.harness));
+  const stored = useStoredTurns(link.target, running ? 0 : 1);
+  const result = verification(thread?.items);
+  const metrics = compareMetrics(link, turnEntries(thread?.items ?? [], running), stored, thread?.usage);
+  const cost = costTotal(metrics, threadBilling(harness, link.account), formatCost);
+  return (
+    <>
+      <dl className="grid grid-cols-3 gap-2 rounded-lg bg-fill-subtle px-3 py-2 text-caption text-fg-muted">
+        <div>
+          <dt>Work time</dt>
+          <dd className="font-medium tabular text-fg">
+            {metrics.duration === undefined ? "–" : formatDuration(metrics.duration)}
+          </dd>
+        </div>
+        <Tooltip label={cost.tip}>
+          <div>
+            <dt>{cost.label}</dt>
+            <dd className="font-medium tabular text-fg">{cost.value}</dd>
+          </div>
+        </Tooltip>
+        <div>
+          <dt>Tokens</dt>
+          <dd className="font-medium tabular text-fg">
+            {metrics.tokens === undefined ? "–" : formatTokens(metrics.tokens)}
+          </dd>
+        </div>
+      </dl>
+      <Tooltip label={result.tip}>
+        <span className={result.warning ? "text-callout text-warning" : "text-callout text-fg-muted"}>
+          {thread?.items.length ? result.label : "Test history unavailable"}
+        </span>
+      </Tooltip>
+    </>
+  );
 }
 
 function CompareCard({ link, fanOut, kept }: { link: Link; fanOut: string; kept?: string }) {
@@ -75,13 +123,15 @@ function CompareCard({ link, fanOut, kept }: { link: Link; fanOut: string; kept?
           {LINK_LABEL[state]}
         </span>
       </header>
+      {link.model && <span className="truncate text-caption text-fg-muted">{link.model}</span>}
+      <Evidence link={link} running={running} />
       {wt && (
         <span className="flex items-center gap-1 truncate font-mono text-caption text-fg-muted">
           <GitBranch size={12} className="shrink-0" />
           {wt.branch}
         </span>
       )}
-      <div className="flex items-center gap-2 text-callout">
+      <div className="flex flex-wrap items-center gap-2 text-callout">
         <FileDiff size={13} className="text-fg-muted" />
         {stat ? (
           <>
@@ -89,6 +139,9 @@ function CompareCard({ link, fanOut, kept }: { link: Link; fanOut: string; kept?
               {stat.files} file{stat.files === 1 ? "" : "s"} changed
             </span>
             <DiffCount added={stat.added} removed={stat.removed} />
+            <span className="text-caption text-fg-muted">
+              {stat.tests} test {stat.tests === 1 ? "file" : "files"}
+            </span>
           </>
         ) : link.filesChanged !== undefined ? (
           <span>
