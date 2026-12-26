@@ -118,7 +118,7 @@ export function ThreadDetails({ className }: { className?: string } = {}) {
   const info = useThreadInfo();
   return (
     <div
-      className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto gap-3 px-1 pb-5 [&>*]:shrink-0", className)}
+      className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto gap-3 px-1 pb-2 [&>*]:shrink-0", className)}
     >
       {info ? (
         <ThreadInfoBody key={info.id} info={info} />
@@ -462,7 +462,7 @@ export function Property({
   wrap?: (body: ReactElement) => ReactNode;
 }) {
   const value =
-    "flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-full px-2 text-left text-callout text-fg";
+    "flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-full px-2 text-left text-callout text-fg";
   const body =
     onClick || wrap ? (
       <button type="button" onClick={onClick} className={cx(value, "hover:bg-fill")}>
@@ -474,7 +474,7 @@ export function Property({
     );
   return (
     <div className="flex items-center gap-2">
-      <span className="w-20 shrink-0 px-2 text-caption text-fg-muted">{label}</span>
+      <span className="w-24 shrink-0 px-2 text-callout text-fg-muted">{label}</span>
       {wrap ? wrap(body) : tip ? <Tooltip label={tip}>{body}</Tooltip> : body}
     </div>
   );
@@ -509,7 +509,13 @@ export function Section({
 }) {
   const folded = !onBack && foldedIn;
   return (
-    <section className={cx("px-2 pt-1", grow && !folded && "flex min-h-40 flex-1 flex-col")}>
+    <section
+      className={cx(
+        "px-2 pt-1",
+        grow && !folded && "flex min-h-40 flex-1 flex-col",
+        id === "todos" && !folded && "flex min-h-36 max-h-max flex-1 flex-col",
+      )}
+    >
       <div className="mb-1 flex min-h-7 items-center gap-1 px-1">
         {onBack ? (
           <Tooltip label="Back to Thread info">
@@ -542,7 +548,11 @@ export function Section({
         <span className="flex-1" />
         <div className="flex shrink-0 items-center gap-1.5">{action}</div>
       </div>
-      {!folded && <div className={cx("pb-1", grow && "flex min-h-0 flex-1 flex-col")}>{children}</div>}
+      {!folded && (
+        <div className={cx("pb-1", (grow || id === "todos") && "flex min-h-0 flex-1 flex-col")}>
+          {children}
+        </div>
+      )}
     </section>
   );
 }

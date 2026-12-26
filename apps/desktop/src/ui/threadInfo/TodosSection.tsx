@@ -36,13 +36,13 @@ export function TodosSection({ info, folded, onToggle }: SectionProps) {
       folded={folded}
       onToggle={onToggle}
     >
-      <div className="px-2">
+      <div className="flex min-h-0 flex-col px-2">
         <div
           role="progressbar"
           aria-label="Completed to-dos"
           aria-valuenow={done}
           aria-valuemax={plan.length}
-          className="mt-1 mb-2 h-1.5 overflow-hidden rounded-full bg-fill"
+          className="mt-1 mb-2 h-1.5 shrink-0 overflow-hidden rounded-full bg-fill"
         >
           <div
             className={cx(
@@ -52,19 +52,22 @@ export function TodosSection({ info, folded, onToggle }: SectionProps) {
             style={{ width: `${(done / plan.length) * 100}%` }}
           />
         </div>
-        <ul className="flex flex-col gap-1">
+        <ul className="flex min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain">
           {plan.map((entry, i) => {
             const finished = entry.status === "completed";
             const elapsed = stepElapsed(entry, planClock(info.planClocks, entry.content), now, running);
             const tick = finished ? "Mark as not done" : "Mark as done";
             return (
-              <li key={`${i}-${entry.content}`} className="group/todo flex items-start gap-2 text-callout">
+              <li
+                key={`${i}-${entry.content}`}
+                className="group/todo flex items-start gap-2 text-callout leading-5"
+              >
                 <Tooltip label={tick}>
                   <button
                     type="button"
                     aria-label={`${tick}: ${entry.content}`}
                     onClick={() => void setTodos(id, toggled(plan, i))}
-                    className="mt-px rounded-full"
+                    className="mt-0.5 shrink-0 rounded-full"
                   >
                     <PlanStepIcon status={entry.status} live={running} />
                   </button>
@@ -102,7 +105,7 @@ export function TodosSection({ info, folded, onToggle }: SectionProps) {
           })}
         </ul>
         {!running && !complete && (
-          <div className="mt-2 flex">
+          <div className="mt-2 flex shrink-0">
             <Pill
               prominent
               size="sm"
