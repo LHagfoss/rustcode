@@ -122,6 +122,11 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
         )}
         <MachineProperty info={info} />
         <ProjectProperty info={info} />
+        <Property label="Verification" tip={info.verification.tip}>
+          <span className={info.verification.warning ? "text-warning" : undefined}>
+            {info.verification.label}
+          </span>
+        </Property>
         <Property label="Access">
           <PermissionMenu threadId={info.id} className="-mx-2" />
         </Property>

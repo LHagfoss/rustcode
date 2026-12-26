@@ -11,6 +11,7 @@ import { useApp, worktreeOf } from "../../state/store";
 import { isLoading, isRunning } from "../../state/thread";
 import { splitThreadKey } from "../../state/threadKeys";
 import { sessionById, statusOf } from "../../state/threadStatus";
+import { verification } from "../../state/verification";
 import { delegateBranchCount } from "../DelegateTree";
 import { useStoredTurns, withStoredTurns } from "../storedTurns";
 import { itemFacts, useChanges } from "../ThreadDetails";
@@ -59,11 +60,13 @@ export function useThreadInfo() {
     !!thread && (thread.running || thread.loading || !!thread.enginePhase || engineBusy(status));
   const changes = useChanges(host, thread?.cwd, !!thread?.running);
   const derived = useRef<Facts>(EMPTY);
-  const { counts, entries } = useApp(
+  const evidence = useRef(verification());
+  const { counts, entries, label, warning, tip } = useApp(
     useShallow((s) => {
       const items = s.selectedId ? s.threads[s.selectedId]?.items : undefined;
+      if (items !== derived.current.items) evidence.current = verification(items);
       derived.current = itemFacts(derived.current, items, running);
-      return { counts: derived.current.counts, entries: derived.current.entries };
+      return { counts: derived.current.counts, entries: derived.current.entries, ...evidence.current };
     }),
   );
   const stored = useStoredTurns(id ?? undefined, entries.length);
@@ -93,6 +96,7 @@ export function useThreadInfo() {
     repo: worktree?.repo || thread.cwd,
     title: summary?.title ?? thread.title ?? "Untitled thread",
     status,
+    verification: { label, warning, tip },
     statusLabel: STATUS_LABEL[status],
     running,
     harnessId,

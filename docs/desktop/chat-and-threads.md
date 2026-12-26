@@ -4,6 +4,10 @@ Part of [docs/desktop.md](../desktop.md).
 
 ## Chat, composer, and thread features
 
+- **Verification.** Open Thread info and hover over the verification result to
+  see the latest recognized test command. Later observed edits flag the result
+  until another test runs. This uses loaded tool history. External edits,
+  custom scripts and compound shell commands can go undetected.
 - **Context usage.** Open Thread info and select **Context** under **This thread**
   to see estimated token counts when the harness reports categories. Each bar
   shows that category’s share of the listed estimates. Expand a category to
