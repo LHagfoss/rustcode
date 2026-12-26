@@ -9,6 +9,7 @@ import {
   MAX_SCHEDULED_EXTRAS,
   MAX_SCHEDULED_ROWS,
   MAX_SCHEDULED_TEXT,
+  MAX_SCHEDULED_THREADS,
   parseScheduleBook,
   persistableSchedule,
   presetTime,
@@ -150,6 +151,18 @@ describe("the book as it is kept", () => {
     for (let i = 0; i < MAX_SCHEDULED_ROWS; i++) book = added(book, "t1", message(`m${i}`, now + 10 + i));
     expect(addScheduled(book, "t1", message("soonest", now))).toEqual({ refused: "full" });
     expect(book.t1).toHaveLength(MAX_SCHEDULED_ROWS);
+  });
+
+  test("a full schedule keeps every accepted message and frees a slot when a thread empties", () => {
+    let book = empty;
+    for (let i = 0; i < MAX_SCHEDULED_THREADS; i++) book = added(book, `t${i}`, message(`m${i}`, now));
+    const next = message("next", now + 1);
+    expect(addScheduled(book, "new", next)).toEqual({ refused: "threads" });
+    book = added(book, "t0", next);
+    const restored = parseScheduleBook(JSON.stringify(persistableSchedule(book)));
+    expect(restored).toEqual(book);
+    const freed = withoutScheduled(restored, "t1", "m1");
+    expect(added(freed, "new", message("replacement", now)).new).toHaveLength(1);
   });
 
   test("the stored book is bounded per thread, keeping the soonest", () => {
