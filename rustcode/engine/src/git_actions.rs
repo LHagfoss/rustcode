@@ -6,6 +6,7 @@
 //! the user's own `git` (hooks and signing apply) and `gh`; nothing is
 //! stashed, reset or forced.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -359,6 +360,34 @@ fn commit(path: &Path, request: &RunRequest) -> Result<String, GitError> {
             "Choose at least one file to commit",
         ));
     }
+    let selected: HashSet<_> = files.iter().copied().collect();
+    let staged: HashSet<_> = current
+        .files
+        .iter()
+        .filter(|f| f.staged)
+        .map(|f| f.path.as_str())
+        .collect();
+    let use_index = request.staged_only
+        || current
+            .files
+            .iter()
+            .any(|f| f.staged && f.unstaged && selected.contains(f.path.as_str()));
+    if request.staged_only && !selected.is_empty() && selected != staged {
+        return Err(GitError::new(
+            "invalid",
+            "The staged files changed. Reopen the commit sheet to review them.",
+        ));
+    }
+    if use_index && !selected.is_empty() && !staged.is_subset(&selected) {
+        return Err(GitError::new(
+            "invalid",
+            "To commit a partially staged file, select all staged files or unstage the ones you want to leave out.",
+        ));
+    }
+    let mut to_add = files.clone();
+    if use_index {
+        to_add.retain(|file| !staged.contains(file));
+    }
     let mut output = String::new();
     if let Some(branch) = non_empty(request.new_branch.as_deref()) {
         if branch.starts_with('-') || git(path, &["check-ref-format", "--branch", branch]).is_err()
@@ -382,18 +411,18 @@ fn commit(path: &Path, request: &RunRequest) -> Result<String, GitError> {
             ),
         ));
     }
-    let out = if request.staged_only {
-        git_timed(path, &["commit", "-m", message], COMMIT_TIMEOUT)
-            .map_err(|error| GitError::new("hook_failed", error))?
-    } else {
-        let mut add = vec!["add", "-A", "--"];
-        add.extend(files.iter().copied());
+    if !to_add.is_empty() {
+        let mut add = vec!["--literal-pathspecs", "add", "-A", "--"];
+        add.extend(to_add);
         git(path, &add).map_err(|error| GitError::new("failed", error))?;
-        let mut commit = vec!["commit", "-m", message, "--"];
-        commit.extend(files.iter().copied());
-        git_timed(path, &commit, COMMIT_TIMEOUT)
-            .map_err(|error| GitError::new("hook_failed", error))?
-    };
+    }
+    let mut commit = vec!["--literal-pathspecs", "commit", "-m", message];
+    if !use_index {
+        commit.push("--");
+        commit.extend(files);
+    }
+    let out = git_timed(path, &commit, COMMIT_TIMEOUT)
+        .map_err(|error| GitError::new("hook_failed", error))?;
     output.push_str(&out);
     Ok(output)
 }
@@ -487,13 +516,13 @@ pub(crate) async fn run(request: RunRequest) -> Result<Value, GitError> {
             tokio::task::spawn_blocking(move || -> Result<String, GitError> {
                 let path = request.path.as_path();
                 match action.as_str() {
-                    "commit" => commit(path, &request),
+                    "commit" => commit(&top, &request),
                     "push" => push(path),
                     "pull" => pull(path),
                     "stage" => stage(path, &request),
                     "unstage" => unstage(path, &request),
                     _ => {
-                        let mut out = commit(path, &request)?;
+                        let mut out = commit(&top, &request)?;
                         out.push('\n');
                         out.push_str(&push(path)?);
                         Ok(out)
@@ -748,6 +777,44 @@ mod tests {
             answer["state"]["files"],
             json!([{ "path": "c.txt", "status": "?", "staged": false, "unstaged": true }])
         );
+    }
+
+    #[tokio::test]
+    async fn adding_a_file_to_a_partial_commit_preserves_unstaged_edits() {
+        let dir = repo();
+        let path = dir.path();
+        std::fs::write(path.join("a.txt"), "selected").unwrap();
+        std::fs::write(path.join("b.txt"), "also selected").unwrap();
+        std::fs::write(path.join("c.txt"), "excluded").unwrap();
+        git(path, &["add", "a.txt", "c.txt"]).unwrap();
+        std::fs::write(path.join("a.txt"), "private").unwrap();
+        let request = RunRequest {
+            path: path.to_owned(),
+            action: "commit".into(),
+            files: vec!["a.txt".into(), "b.txt".into()],
+            message: Some("selected changes".into()),
+            new_branch: Some("feat/mixed".into()),
+            ..RunRequest::default()
+        };
+        let stale = RunRequest {
+            staged_only: true,
+            files: vec!["a.txt".into()],
+            ..request.clone()
+        };
+        assert_eq!(run(stale).await.unwrap_err().reason, "invalid");
+        assert_eq!(run(request.clone()).await.unwrap_err().reason, "invalid");
+        assert_eq!(status(path).unwrap().branch.as_deref(), Some("main"));
+        assert_eq!(git(path, &["show", ":a.txt"]).unwrap(), "selected");
+        git(path, &["restore", "--staged", "c.txt"]).unwrap();
+        run(request).await.unwrap();
+        assert_eq!(git(path, &["show", "HEAD:a.txt"]).unwrap(), "selected");
+        assert_eq!(git(path, &["show", "HEAD:b.txt"]).unwrap(), "also selected");
+        assert!(git(path, &["show", "HEAD:c.txt"]).is_err());
+        assert_eq!(
+            std::fs::read_to_string(path.join("a.txt")).unwrap(),
+            "private"
+        );
+        assert!(git(path, &["diff", "--cached", "--quiet"]).is_ok());
     }
 
     #[tokio::test]

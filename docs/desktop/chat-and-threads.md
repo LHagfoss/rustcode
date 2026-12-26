@@ -190,8 +190,10 @@ Part of [docs/desktop.md](../desktop.md).
   that list is still read, or cannot be (`gh` not signed in), it is not
   offered. Creating one reads the open list again at once. Its menu adds *Commit & Push*,
   the open pull request and *Refresh*. *Commit* opens a sheet with a drafted
-  message (the thread's title, else the files) and a checkbox per file; on the
-  default branch it warns and offers *Commit to new branch*, and the engine
+  message (the thread's title, else the files) and a checkbox per file. Selecting extra
+  files keeps partially staged files at their staged versions. To leave out
+  another staged file in that case, unstage it first. On the default branch
+  the sheet warns and offers *Commit to new branch*, and the engine
   refuses a default-branch commit the app did not confirm. The engine runs
   git itself (`_rustcode/git/state`, `_rustcode/git/run`,
   `engine/src/git_actions.rs`), so hooks and signing apply and a failure shows
