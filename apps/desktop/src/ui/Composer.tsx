@@ -628,6 +628,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     if (!thread) return;
     const scheduled = scheduleMessage(thread.id, draft, extras, due);
     if ("refused" in scheduled) {
+      if (scheduled.refused === "threads") setSendLater(false);
       // The field keeps the message and its attachments: nothing is scheduled without them.
       toast(
         scheduled.refused === "offline"

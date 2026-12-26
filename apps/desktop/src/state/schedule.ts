@@ -15,7 +15,7 @@ export const MAX_SCHEDULED_TEXT = 100 * 1024;
 export const MAX_SCHEDULED_EXTRAS = 64 * 1024;
 /** At most this many scheduled messages per thread: one more is refused, nothing is evicted. */
 export const MAX_SCHEDULED_ROWS = 20;
-/** At most this many threads keep a scheduled message; the oldest go first. */
+/** At most this many threads keep a scheduled message; new threads are refused at the limit. */
 export const MAX_SCHEDULED_THREADS = 100;
 
 /** The one-tap times the popover offers, after the issue's own list. */
@@ -198,7 +198,7 @@ export function persistableSchedule(book: ScheduleBook): ScheduleBook {
 }
 
 /** Why a message could not be scheduled; each has its own words in {@link scheduleRefusalText}. */
-export type ScheduleRefusal = "empty" | "text" | "extras" | "full" | "time";
+export type ScheduleRefusal = "empty" | "text" | "extras" | "full" | "threads" | "time";
 
 /** What the composer tells the user when a message cannot be scheduled. */
 export function scheduleRefusalText(reason: ScheduleRefusal): string {
@@ -211,6 +211,8 @@ export function scheduleRefusalText(reason: ScheduleRefusal): string {
       return "Its attachments are too big to schedule: send it now, or schedule it without them.";
     case "full":
       return `This thread already has ${MAX_SCHEDULED_ROWS} scheduled messages.`;
+    case "threads":
+      return `Already scheduled in ${MAX_SCHEDULED_THREADS} threads. Send or cancel all scheduled messages in one thread first.`;
     case "time":
       return "Pick a time that has not passed.";
   }
@@ -234,6 +236,7 @@ export function addScheduled(
   if (!threadId || (!item.text.length && !extras)) return { refused: "empty" };
   const held = book[threadId] ?? [];
   if (held.length >= MAX_SCHEDULED_ROWS) return { refused: "full" };
+  if (!held.length && Object.keys(book).length >= MAX_SCHEDULED_THREADS) return { refused: "threads" };
   const row: ScheduledMessage = extras
     ? { id: item.id, text: item.text, due: item.due, extras }
     : { id: item.id, text: item.text, due: item.due };
