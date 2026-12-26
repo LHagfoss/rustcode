@@ -13,14 +13,14 @@ export type WorkflowBudgetKey = keyof typeof WORKFLOW_BUDGETS;
  * range, and `null` when it is not a number the engine takes.
  */
 export function parseBudget(key: WorkflowBudgetKey, text: string): number | null {
-  const trimmed = text
-    .trim()
-    .replace(/[\s,_]/g, "")
-    .replace(/^\$/, "");
+  const trimmed = text.trim();
   if (!trimmed) return 0;
   const spec = WORKFLOW_BUDGETS[key];
-  if (!(spec.decimal ? /^\d+(\.\d+)?$/ : /^\d+$/).test(trimmed)) return null;
-  const value = Number(trimmed);
+  const amount = spec.decimal
+    ? trimmed.replace(/^\$\s*/, "").replace(",", ".")
+    : trimmed.replace(/[\s,_]/g, "").replace(/^\$/, "");
+  if (!(spec.decimal ? /^\d+(\.\d+)?$/ : /^\d+$/).test(amount)) return null;
+  const value = Number(amount);
   if (!Number.isFinite(value) || value < 0 || value > spec.max) return null;
   return value;
 }

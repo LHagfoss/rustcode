@@ -7,7 +7,11 @@ test("a budget field saves an empty value as no limit and refuses what the engin
   expect(parseBudget("workflow-token-budget", "2.5")).toBeNull();
   expect(parseBudget("workflow-token-budget", "99999999999")).toBeNull();
   expect(parseBudget("workflow-cost-budget-usd", "$20.50")).toBe(20.5);
-  expect(parseBudget("workflow-cost-budget-usd", "abc")).toBeNull();
+  expect(parseBudget("workflow-cost-budget-usd", "0,50")).toBe(0.5);
+  expect(parseBudget("workflow-cost-budget-usd", "$ 12,75")).toBe(12.75);
+  for (const invalid of ["abc", "$", ",", "1,2,3", "1,234.50", "1.234,50", "100000,01"]) {
+    expect(parseBudget("workflow-cost-budget-usd", invalid)).toBeNull();
+  }
 });
 
 test("a run's usage reads from its status and names the budget it reached", () => {
