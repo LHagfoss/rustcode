@@ -12,6 +12,7 @@ type TransferMockThread = MockThread & { origins?: Record<string, JsonObject> };
 
 export function isMockTransferMethod(method: string): boolean {
   return (
+    method === "_rustcode/session/handoffPreview" ||
     method === "_rustcode/session/export" ||
     method === "_rustcode/session/import" ||
     method === "_rustcode/session/remove" ||
@@ -32,6 +33,18 @@ export function handleMockTransfer(
     notify: (msg: JsonObject) => void;
   },
 ): JsonObject {
+  if (method === "_rustcode/session/handoffPreview") {
+    const t = state.getThread(params.sessionId);
+    const lines = t.history.flatMap((item) => {
+      const u = obj(item.update);
+      const role = u?.sessionUpdate;
+      const text = str(obj(u?.content)?.text);
+      return text && (role === "user_message_chunk" || role === "agent_message_chunk")
+        ? [`[${role === "user_message_chunk" ? "user" : "assistant"}]\n${text}`]
+        : [];
+    });
+    return { context: lines.join("\n\n") || null, pinned: t.handoffPins ?? "" };
+  }
   if (method === "_rustcode/session/harness") {
     const thread = state.getThread(params.sessionId);
     const id = str(params.harness) ?? "";
@@ -47,6 +60,7 @@ export function handleMockTransfer(
     )?.name;
     const fromModel = thread.model;
     const fromEffort = thread.effort;
+    thread.handoffPins = str(params.pinned) ?? thread.handoffPins;
     thread.harness = id;
     thread.account = account ?? undefined;
     thread.model = str(params.model) ?? h.models[0]?.id ?? thread.model;

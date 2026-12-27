@@ -50,7 +50,6 @@ import {
   setConfigOption,
   shownPlan,
   switchThreadAccount,
-  switchThreadHarness,
   toast,
   useApp,
 } from "../state/store";
@@ -710,12 +709,17 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
       // brings the level it was last left on once the switch lands. That harness never keeps
       // this one's effort, so the level is clamped from nothing.
       const account = newThreadAccountOn(group.harness, lastAccountFor(group.harness.id), signedOut);
-      const writes = modelThreadWrites(entry, value, null, remembered, false);
-      const nextEffort = writes.find((write) => write.configId === "effort")?.value;
-      void switchThreadHarness(thread.id, group.harness.id, account, {
-        model: value,
-        ...(nextEffort ? { effort: nextEffort } : {}),
-      });
+      const nextEffort = clampEffort(entry, levels, null, remembered);
+      void loadModelPickerBody().then(({ previewSwitch }) =>
+        previewSwitch(
+          thread.id,
+          group.harness.id,
+          group.harness.name,
+          account,
+          value,
+          nextEffort || undefined,
+        ),
+      );
     }
   };
 

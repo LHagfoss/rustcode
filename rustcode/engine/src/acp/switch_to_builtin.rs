@@ -85,6 +85,7 @@ pub(super) async fn switch(
             harness: &from,
             account: from_account.as_deref(),
             label: &from_label,
+            pinned: request.pinned.as_deref(),
         },
         from_model.as_deref(),
         model.as_deref(),
@@ -115,6 +116,7 @@ struct Origin<'a> {
     harness: &'a str,
     account: Option<&'a str>,
     label: &'a str,
+    pinned: Option<&'a str>,
 }
 
 /// Record the switch in `history.json`, its marker carrying the conversation
@@ -128,8 +130,6 @@ fn hand_over(
     from_effort: Option<&str>,
     effort: Option<&str>,
 ) {
-    let context =
-        harness::handoff::context_for(&history, from.label, harness::BUILTIN_ID, Some(session_id));
     let marker = harness::handoff::marker_with_choice(
         from.harness,
         from.account,
@@ -140,7 +140,12 @@ fn hand_over(
         from_effort,
         effort,
     );
-    history.push(harness::handoff::builtin::with_context(marker, context));
+    history.push(harness::handoff::with_pins(marker, from.pinned));
+    let context =
+        harness::handoff::context_for(&history, from.label, harness::BUILTIN_ID, Some(session_id));
+    if let Some(last) = history.last_mut() {
+        *last = harness::handoff::builtin::with_context(last.clone(), context);
+    }
     crate::sessions::save_session_history(session_id, &history);
     crate::sessions::flush_history();
     store::remove(session_id);
@@ -173,6 +178,7 @@ mod tests {
                 harness: "claude-code",
                 account: None,
                 label: "Claude Code",
+                pinned: None,
             },
             None,
             None,
@@ -200,6 +206,7 @@ mod tests {
             model: None,
             effort: None,
             reason: None,
+            pinned: None,
         };
         assert!(wanted(&request(" rustcode ")));
         assert!(!wanted(&request("codex")));

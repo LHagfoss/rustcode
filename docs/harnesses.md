@@ -673,7 +673,15 @@ messages, so neither grows with this.
 
 ## Switching a thread's harness
 
-`_rustcode/session/harness` `{ "sessionId", "harness", "model"?, "effort"? }`
+`_rustcode/session/handoffPreview` accepts `sessionId` and the target `harness`.
+It returns the current conversation preamble as `context` (null if empty)
+and `pinned` instructions separately. The desktop model picker shows both
+before a cross-harness switch. Pins are saved in thread history on confirmation
+and appended inside the context after the conversation budget is applied.
+Omitting `pinned` retains existing pins. Pass an empty string to clear them
+for future switches. Past handoffs remain in history.
+
+`_rustcode/session/harness` `{ "sessionId", "harness", "model"?, "effort"?, "pinned"? }`
 → `{ "configOptions", "_meta" }` moves a thread to another external harness
 (`harness/handoff.rs`). The old harness
 stops; `harness.json` names the new one, without a native session, with

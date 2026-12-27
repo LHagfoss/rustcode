@@ -185,6 +185,16 @@ pub(crate) fn context_for(
     to: &str,
     thread: Option<&str>,
 ) -> Option<String> {
+    context_with_pins(history, from, to, thread, &pinned(history))
+}
+
+pub(crate) fn context_with_pins(
+    history: &[ChatMessage],
+    from: &str,
+    to: &str,
+    thread: Option<&str>,
+    pins: &str,
+) -> Option<String> {
     let history = super::transcript::without_startup_banner(history);
     let rendered: Vec<(usize, String)> = history
         .iter()
@@ -223,7 +233,7 @@ pub(crate) fn context_for(
         used += line.len();
         kept.push((*index, line.clone()));
     }
-    if kept.is_empty() {
+    if kept.is_empty() && pins.is_empty() {
         return None;
     }
     kept.sort_by_key(|(index, _)| *index);
@@ -247,8 +257,34 @@ pub(crate) fn context_for(
     out.push_str(". Tool results are shortened.\n\n");
     let lines: Vec<String> = kept.into_iter().map(|(_, line)| line).collect();
     out.push_str(&lines.join("\n\n"));
+    if !pins.is_empty() {
+        out.push_str("\n\n[Pinned instructions]\n");
+        out.push_str(pins);
+    }
     out.push_str("\n</context>\n\nUser message:\n");
     Some(out)
+}
+
+pub(crate) fn pinned(history: &[ChatMessage]) -> String {
+    history
+        .iter()
+        .rev()
+        .filter(|m| m.role == ROLE)
+        .find_map(|m| {
+            let fields: Value = serde_json::from_str(&m.content).ok()?;
+            fields.get("pinned")?.as_str().map(str::to_owned)
+        })
+        .unwrap_or_default()
+}
+
+pub(crate) fn with_pins(mut marker: ChatMessage, pins: Option<&str>) -> ChatMessage {
+    if let Some(text) = pins
+        && let Ok(mut fields) = serde_json::from_str::<Value>(&marker.content)
+    {
+        fields["pinned"] = json!(text.trim());
+        marker.content = fields.to_string();
+    }
+    marker
 }
 
 fn render(message: &ChatMessage) -> Option<String> {
@@ -291,6 +327,28 @@ fn cut(text: &str, limit: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pinned_instructions_survive_budget_and_can_be_cleared() {
+        let marker = || super::marker_with("codex", None, "pi", None, None);
+        let mut history = vec![
+            super::with_pins(marker(), Some("Keep drafts")),
+            rustcode_core::ChatMessage::new("user", "a".repeat(super::BUDGET)),
+        ];
+        let preview = super::context_for(&history, "codex", "pi", None).unwrap();
+        history.push(marker());
+        assert_eq!(
+            super::context_for(&history, "codex", "pi", None).unwrap(),
+            preview
+        );
+        assert!(preview.contains("[Pinned instructions]\nKeep drafts"));
+        history.push(super::with_pins(marker(), Some("")));
+        assert!(
+            !super::context_for(&history, "codex", "pi", None)
+                .unwrap()
+                .contains("Keep drafts")
+        );
+    }
+
     use super::*;
 
     #[test]
