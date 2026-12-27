@@ -30,6 +30,8 @@ env:
     # linking them for ephemeral checks and test binaries.
     CARGO_PROFILE_DEV_DEBUG: "0"
     CARGO_PROFILE_TEST_DEBUG: "0"
+    CARGO_PROFILE_DEV_CODEGEN_UNITS: "64"
+    CARGO_PROFILE_TEST_CODEGEN_UNITS: "64"
     CARGO_INCREMENTAL: "0"
     # No sccache: it stores each object through the Actions cache API, which
     # throttled about 80% of its writes and then rust-cache's own save.
@@ -285,6 +287,15 @@ jobs:
                   fi
                   cargo nextest run --locked "${packages[@]}" -E "$filter"
 
+            - name: Warm engine/CLI feature-set cache on main
+              if: github.ref == 'refs/heads/main' && env.AFFECTED_PACKAGES == '--workspace' && steps.plan.outputs.skip != 'true'
+              # PRs touching rustcode/engine or rustcode/cli exclude rustcode-harness,
+              # which changes feature unification on rustix, time, derive_more and
+              # agent-client-protocol. Prebuilding that subset on main keeps both
+              # feature-set hashes in the same rust-cache so PRs recompile zero
+              # external dependencies.
+              run: cargo nextest run --no-run --locked -p rustcode -p rustcode-cli -p rustcode-client
+
             - name: Benchmark the data store
               if: needs.changes.outputs.data_store == 'true' && steps.plan.outputs.skip != 'true'
               shell: bash
@@ -385,6 +396,10 @@ jobs:
               if: needs.changes.outputs.scripts == 'true'
               run: bash scripts/test-ci-version-only.sh
 
+            - name: Check cache pruning script
+              if: needs.changes.outputs.scripts == 'true'
+              run: python3 scripts/ci-prune-caches.py --self-test
+
             - name: Clippy correctness gate
               if: env.AFFECTED_PACKAGES != '' && steps.plan.outputs.skip != 'true'
               # The codebase has an established clippy warning baseline. Keep
@@ -395,6 +410,10 @@ jobs:
               run: |
                   read -ra packages <<< "$AFFECTED_PACKAGES"
                   cargo clippy --locked "${packages[@]}" --all-targets -- -A warnings -D clippy::correctness -D dead_code -D unused_imports -D deprecated
+
+            - name: Warm engine/CLI clippy feature-set cache on main
+              if: github.ref == 'refs/heads/main' && env.AFFECTED_PACKAGES == '--workspace' && steps.plan.outputs.skip != 'true'
+              run: cargo clippy --locked -p rustcode -p rustcode-cli -p rustcode-client --all-targets -- -A warnings
 
             - name: Check terminal isolation and offline ACP comparison
               if: needs.changes.outputs.code == 'true'
@@ -525,6 +544,28 @@ jobs:
                   read -ra packages <<< "$AFFECTED_PACKAGES"
                   cargo check --locked "${packages[@]}"
 
+            - name: Warm engine/CLI portability feature-set cache on main
+              if: github.ref == 'refs/heads/main' && needs.changes.outputs.packages == '--workspace' && steps.plan.outputs.skip != 'true'
+              run: cargo check --locked -p rustcode -p rustcode-cli -p rustcode-client
+
             - name: Test Windows engine integration targets
               if: steps.plan.outputs.skip != 'true' && runner.os == 'Windows' && (contains(needs.changes.outputs.packages, '--workspace') || contains(needs.changes.outputs.packages, '-p rustcode '))
               run: cargo test --locked --test storage_migrations_fresh_profile --test private_files_windows --test daemon_windows
+
+    prune-caches:
+        name: prune superseded caches
+        needs: [test, lint, portability]
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && !cancelled()
+        runs-on: ubuntu-24.04
+        permissions:
+            actions: write
+            contents: read
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 1
+                  sparse-checkout: scripts
+            - name: Prune superseded main caches
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: python3 scripts/ci-prune-caches.py --repo "$GITHUB_REPOSITORY" || echo "::warning::Cache pruning failed"
