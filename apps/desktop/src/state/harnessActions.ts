@@ -654,7 +654,7 @@ export async function switchThreadHarness(
   id: string,
   harness: string,
   account?: string | null,
-  choice: { model?: string; effort?: string; reason?: "limit"; quiet?: boolean } = {},
+  choice: { model?: string; effort?: string; reason?: "limit"; quiet?: boolean; pinned?: string } = {},
 ): Promise<boolean> {
   const thread = get().threads[id];
   if (!thread || isRunning(thread)) return false;
@@ -672,6 +672,7 @@ export async function switchThreadHarness(
         model: choice.model ?? last?.model ?? null,
         effort: choice.effort ?? last?.effort ?? null,
         // The engine records why in the thread's activity (`thread.limit_switch`).
+        ...(choice.pinned !== undefined ? { pinned: choice.pinned } : {}),
         ...(choice.reason ? { reason: choice.reason } : {}),
       },
       30_000,

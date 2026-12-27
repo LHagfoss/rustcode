@@ -84,12 +84,56 @@ pub(crate) struct RememberHarnessRequest {
     pub effort: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, agent_client_protocol::JsonRpcRequest)]
+#[request(method = "_rustcode/session/handoffPreview", response = serde_json::Value)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HandoffPreviewRequest {
+    pub session_id: String,
+    pub harness: String,
+}
+
+pub(crate) async fn preview_handoff(
+    sessions: &ExternalSessions,
+    request: HandoffPreviewRequest,
+) -> Result<Value, agent_client_protocol::Error> {
+    let id = &request.session_id;
+    if let Some(reason) = switch_refusal(id) {
+        return Err(failure(reason.to_owned()));
+    }
+    let current = get(sessions, id).await;
+    let (record, history) = match current {
+        Some(session) => (Some(session.record()), session.recorded_history()),
+        None => (store::load(id), handoff_history(id)?),
+    };
+    let from = if let Some(record) = record {
+        let dir = harness::config::config_dir().map_err(failure)?;
+        let accounts = harness::config::load_accounts_in(&dir);
+        let account = accounts
+            .iter()
+            .find(|a| a.harness == record.harness && Some(&a.id) == record.account.as_ref());
+        record.handoff_from.unwrap_or_else(|| {
+            harness::handoff::label(
+                &record.harness,
+                account.map(harness::config::HarnessAccount::display_name),
+            )
+        })
+    } else {
+        harness::handoff::label(harness::BUILTIN_ID, None)
+    };
+    let pinned = harness::handoff::pinned(&history);
+    let context =
+        harness::handoff::context_with_pins(&history, &from, request.harness.trim(), Some(id), "");
+    Ok(serde_json::json!({"context":context,"pinned":pinned}))
+}
+
 /// Move a thread to another harness (`harness/handoff.rs`). The new harness
 /// starts with the thread's next prompt, which carries the conversation so far.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, agent_client_protocol::JsonRpcRequest)]
 #[request(method = "_rustcode/session/harness", response = serde_json::Value)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SwitchHarnessRequest {
+    #[serde(default)]
+    pub pinned: Option<String>,
     pub session_id: String,
     pub harness: String,
     /// The named account to run on; omitted is the harness's default login.
@@ -916,6 +960,7 @@ pub(crate) async fn switch(
         from_effort.as_deref(),
         record.effort.as_deref(),
     );
+    let marker = harness::handoff::with_pins(marker, request.pinned.as_deref());
     let divider = harness::handoff::divider(&marker);
     history.push(marker);
     if reason.as_deref() == Some("limit") {

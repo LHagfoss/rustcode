@@ -242,6 +242,7 @@ const EXACT_METHODS: &[&str] = &[
     // chunks under the frame limit (`acp/attachments.rs`), confined to the
     // attachment stores.
     "_rustcode/session/harness",
+    "_rustcode/session/handoffPreview",
     // Moving a closed thread to another project folder on this machine
     // ("Change Project Folder"): the folder is checked as `session/new`'s is,
     // so it reaches no further than starting a thread there.
@@ -979,6 +980,7 @@ mod tests {
                 "_rustcode/machine/update",
                 "_rustcode/machine/stats",
                 "_rustcode/session/harness",
+                "_rustcode/session/handoffPreview",
                 "_rustcode/session/move",
                 "_rustcode/session/export",
                 "_rustcode/session/import",
@@ -1058,6 +1060,7 @@ mod tests {
             "_rustcode/git/changes",
             "_rustcode/issues",
             "_rustcode/session/harness",
+            "_rustcode/session/handoffPreview",
             "_rustcode/session/move",
             "_rustcode/session/export",
             "_rustcode/session/import",

@@ -1115,9 +1115,30 @@ pub(super) async fn dispatch_request(
                 Ok(())
             })
         }
+        "_rustcode/session/handoffPreview" => {
+            let server = server.clone();
+            let request: harnesses::HandoffPreviewRequest = parse_params(params)?;
+            connection.spawn(async move {
+                match harnesses::preview_handoff(&server.external, request).await {
+                    Ok(value) => responder.respond(value)?,
+                    Err(error) => responder.respond_with_error(error)?,
+                }
+                Ok(())
+            })
+        }
         "_rustcode/session/harness" => {
             let server = server.clone();
             let request: harnesses::SwitchHarnessRequest = parse_params(params)?;
+            if request
+                .pinned
+                .as_ref()
+                .is_some_and(|s| s.chars().count() > 4096)
+            {
+                return responder.respond_with_error(
+                    agent_client_protocol::Error::invalid_params()
+                        .data("Pinned instructions exceed 4096 characters"),
+                );
+            }
             let peer = server.clients.peer(client_id, &connection);
             connection.spawn(async move {
                 if switch_to_builtin::wanted(&request) {
