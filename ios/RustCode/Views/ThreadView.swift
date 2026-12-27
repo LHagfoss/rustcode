@@ -68,8 +68,9 @@ struct ThreadView: View {
                 .onChange(of: fleet.connectionState(id.gatewayID)) {
                     if owner() == nil { reviewing = false }
                 }
-                .onAppear {
-                    if fleet.owner(of: id) != nil { store.select(id.session.sessionID) }
+                .task(id: ObjectIdentifier(store)) {
+                    reviewing = false
+                    if fleet.owner(of: id) === store { store.select(id.session.sessionID) }
                 }
                 .onDisappear {
                     if store.attached?.session == id.session || store.selectedSession?.ref == id.session {

@@ -35,6 +35,7 @@
 //! [`Connector::connect`] callers save as learned routes, so pairing once is
 //! enough to reach the machine on another network.
 
+pub mod mesh;
 use crate::connect_code::ConnectCode;
 use crate::device_key::DeviceKey;
 use crate::protocol::{
@@ -885,13 +886,7 @@ impl Connector {
         Ok((connected.session, connected.route))
     }
 
-    /// The same connection, with what the race learned: the routes that did
-    /// not answer and the addresses the machine reports it answers on now.
-    ///
-    /// The race ([`crate::routes`]) starts every LAN route at once, starts
-    /// the overlay routes after a second if none answered, and takes the
-    /// first that authenticates as this machine.
-    pub async fn connect_raced(&self, machine: &Machine, tokens: &TokenStore) -> Result<Connected> {
+    async fn direct(&self, machine: &Machine, tokens: &TokenStore) -> Result<Connected> {
         ensure!(
             !machine.routes.is_empty(),
             "{} has no route to try; add one",

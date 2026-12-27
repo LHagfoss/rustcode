@@ -33,7 +33,10 @@ public enum SendMode: Sendable, Equatable {
 @MainActor
 @Observable
 public final class RemoteStore {
-    public private(set) var connection: ConnectionState = .unpaired
+    @ObservationIgnored var routeChanged: (() -> Void)?
+    public private(set) var connection: ConnectionState = .unpaired {
+        didSet { if oldValue != connection { routeChanged?() } }
+    }
     public private(set) var pairing: PairingStatus = .idle
     public private(set) var host: PairedHost?
     public private(set) var isDemo = false

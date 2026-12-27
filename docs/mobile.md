@@ -1,8 +1,7 @@
 # Mobile (remote only)
 
 The [native iPhone app](../ios/README.md) connects to a sealed gateway
-and can open [explicitly authorized hub members](../ios/SECURITY.md#fleet-enrollment)
-through that same pairing. Its simulator and package checks run in iOS CI.
+and can switch between [authorized fleet routes](remote/fleet-mesh.md). Its simulator and package checks run in iOS CI.
 
 There are also two web and cross-platform clients. The web app a **hub** serves needs
 nothing installed and reaches every machine in the fleet

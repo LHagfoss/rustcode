@@ -112,6 +112,103 @@ struct RemoteFleetTests {
         #expect(fleet.gatewayIDs.isEmpty)
     }
 
+    @Test func twoEntriesShareOneDestinationOnlyAfterApproval() async throws {
+        defer {
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: url.appendingPathExtension("entry"))
+        }
+        let vault = Vault()
+        let fleet = try RemoteFleet(indexURL: url, credentials: vault.slot) { FleetClient() }
+        for entry in ["a", "b"] { try await fleet.add(.scanned(entry), deviceName: "phone") }
+        await until { fleet.threads.count == 2 }
+        let target = String(repeating: "c", count: 32)
+        let id = "a/" + target
+        let live = HubMember(id: target, name: "Mac", online: true, seen: 1)
+        fleet.reconcile([live], hub: "a")
+        await until { fleet.threads.count == 3 }
+        let thread = try #require(fleet.threads.first(where: { $0.id.gatewayID == id }))
+        let original = try #require(fleet.owner(of: thread.id))
+        fleet.reconcile([live], hub: "b")
+        try fleet.prefer("b")
+        #expect(fleet.owner(of: thread.id) === original)
+        #expect(fleet.gatewayIDs == ["a", "b", id])
+        try fleet.trust("b", for: id, enabled: true)
+        await until { fleet.hub(id) == "b" && fleet.owner(of: thread.id) != nil }
+        #expect(fleet.threads.count == 3)
+        fleet.store(for: "b")?.fleetUpdate?(nil)
+        await until { fleet.hub(id) == "a" && fleet.owner(of: thread.id) != nil }
+        fleet.reconcile([live], hub: "b")
+        await until { fleet.hub(id) == "b" && fleet.owner(of: thread.id) != nil }
+        fleet.reconcile([], hub: "a")
+        #expect(fleet.owner(of: thread.id) != nil)
+        fleet.suspend()
+        for _ in 0..<2 {
+            let restored = try RemoteFleet(indexURL: url, credentials: vault.slot) { FleetClient() }
+            await until { restored.threads.count == 2 }
+            #expect(restored.preferredEntry == "b")
+            restored.reconcile([live], hub: "b")
+            await until { restored.owner(of: thread.id) != nil }
+            #expect(restored.hub(id) == "b")
+            restored.suspend()
+        }
+        #expect(vault.slots.count == 2)
+        fleet.resume()
+        await until { fleet.threads.count == 2 }
+        fleet.reconcile([live], hub: "b")
+        await until { fleet.owner(of: thread.id) != nil }
+        try fleet.trust("b", for: id, enabled: false)
+        #expect(fleet.owner(of: thread.id) == nil)
+        fleet.suspend()
+    }
+
+    @Test func aBrokenMemberStreamFailsOverWhileItsRosterStillSaysOnline() async throws {
+        defer { try? FileManager.default.removeItem(at: url) }
+        let vault = Vault()
+        var clients: [FleetClient] = []
+        let fleet = try RemoteFleet(indexURL: url, credentials: vault.slot) {
+            let client = FleetClient()
+            clients.append(client)
+            return client
+        }
+        for entry in ["a", "b"] { try await fleet.add(.scanned(entry), deviceName: "phone") }
+        await until { fleet.threads.count == 2 }
+        let target = String(repeating: "d", count: 32)
+        let id = "a/" + target
+        let live = HubMember(id: target, name: "Mac", online: true, seen: 1)
+        fleet.reconcile([live], hub: "a")
+        await until { fleet.threads.count == 3 }
+        let original = try #require(clients.last)
+        fleet.reconcile([live], hub: "b")
+        try fleet.trust("b", for: id, enabled: true)
+        await original.disconnect()
+        await until { fleet.hub(id) == "b" && fleet.threads.count == 3 }
+        fleet.reconcile([live], hub: "a")
+        #expect(fleet.hub(id) == "b")
+        let replacement = try #require(clients.last)
+        let connections = await replacement.connections
+        let grant = try #require(connections.last)
+        #expect(grant.routingHub == "b")
+        #expect(grant.routingMember == target)
+        #expect(grant.host.gatewayID == id)
+        fleet.suspend()
+    }
+
+    @Test func aRosterCannotReplaceAnIndependentlyPairedMachine() async throws {
+        defer { try? FileManager.default.removeItem(at: url) }
+        let vault = Vault()
+        let fleet = try RemoteFleet(indexURL: url, credentials: vault.slot) { FleetClient() }
+        let target = String(repeating: "d", count: 32)
+        for id in ["a", target] { try await fleet.add(.scanned(id), deviceName: "phone") }
+        await until { fleet.threads.count == 2 }
+        let direct = try #require(fleet.connectedStore(target))
+        fleet.reconcile([HubMember(id: target, name: "Spoof", online: true, seen: 1)], hub: "a")
+        #expect(fleet.gatewayIDs.count == 2)
+        #expect(!fleet.isTrusted("a", for: target))
+        #expect(fleet.connectedStore(target) === direct)
+        #expect(fleet.hub(target) == nil)
+        fleet.suspend()
+    }
+
     @Test func invalidFleetIdentitiesFailClosed() throws {
         let member = HubMember(id: String(repeating: "a", count: 32), name: "Mac", online: true, seen: 1)
         for entries in [[member, member], [member], [HubMember(id: "hub/other", name: "Bad", online: true, seen: 1)]] {

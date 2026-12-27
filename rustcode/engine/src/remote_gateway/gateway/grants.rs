@@ -11,6 +11,24 @@ fn permissions(record: &DeviceRecord) -> PeerPermissions {
 }
 
 impl Shared {
+    pub(in crate::remote_gateway) fn mesh_allowed(&self, id: &str, target: &str) -> bool {
+        target != self.gateway_id
+            && self.state().devices.select(id).is_ok_and(|record| {
+                record.id == id
+                    && record.has_key()
+                    && !record.is_expired(chrono::Utc::now())
+                    && record.access_level() == Access::Full
+                    && matches!(
+                        record.kind,
+                        super::DeviceKind::Desktop | super::DeviceKind::Cli
+                    )
+                    && record
+                        .host_id
+                        .as_deref()
+                        .is_some_and(|host| host != target && host != self.gateway_id)
+            })
+    }
+
     pub(in crate::remote_gateway) fn configure_peer(
         &self,
         id: &str,

@@ -15,6 +15,9 @@
 //! engine's HTTP listener, which relays `/ws` to the gateway: TLS runs to the
 //! tunnel's edge, verified against the operating system's trust store.
 
+mod mesh;
+pub use mesh::{MESH_ALPN, mesh_target};
+
 use crate::protocol::{
     AcpClientFrame, AcpServerFrame, ErrorCode, HandshakeRequest, HandshakeResponse,
     MAX_HANDSHAKE_FRAME_BYTES,
@@ -209,6 +212,12 @@ pub fn is_fingerprint(fingerprint: &str) -> bool {
 }
 
 fn pinned_connector(fingerprint: &str) -> Result<tokio_rustls::TlsConnector> {
+    Ok(tokio_rustls::TlsConnector::from(Arc::new(pinned_config(
+        fingerprint,
+    )?)))
+}
+
+fn pinned_config(fingerprint: &str) -> Result<tokio_rustls::rustls::ClientConfig> {
     use tokio_rustls::rustls;
     ensure!(
         is_fingerprint(fingerprint),
@@ -225,7 +234,7 @@ fn pinned_connector(fingerprint: &str) -> Result<tokio_rustls::TlsConnector> {
         .dangerous()
         .with_custom_certificate_verifier(verifier)
         .with_no_client_auth();
-    Ok(tokio_rustls::TlsConnector::from(Arc::new(config)))
+    Ok(config)
 }
 
 /// The name a pinned dial presents. The gateway serves one certificate
@@ -357,6 +366,16 @@ impl Connection {
             .with_context(|| format!("could not connect to {address}"))?;
         // A prompt's worth of output is small; do not wait on Nagle for it.
         let _ = socket.set_nodelay(true);
+        Self::upgrade(socket, address, url, timeout, security).await
+    }
+
+    async fn upgrade(
+        socket: impl Stream + 'static,
+        address: &str,
+        url: String,
+        timeout: Duration,
+        security: Security<'_>,
+    ) -> Result<Self> {
         let (connector, name) = match security {
             Security::Plain => (None, None),
             Security::Platform => {
@@ -499,8 +518,12 @@ impl Connection {
     /// `error` frame when it is not the fleet's hub or this device is not
     /// another computer.
     pub async fn hub_open(self, access: &str, ask: bool) -> Result<AcpChannel> {
+        self.join_link(serde_json::json!({"type":"hub_join","access":access,"ask":ask}))
+            .await
+    }
+
+    pub(crate) async fn join_link(self, join: Value) -> Result<AcpChannel> {
         let mut connection = self;
-        let join = serde_json::json!({"type": "hub_join", "access": access, "ask": ask});
         connection.send_json(&join).await.context("send hub_join")?;
         let answer = connection.next_text(Some(CONNECT_TIMEOUT)).await?;
         let joined = serde_json::from_str::<Value>(&answer)

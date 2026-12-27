@@ -1415,13 +1415,13 @@ upload. Completed images remain alongside session history for replay.
 
 ## Optional sealed fleet routing
 
-A hub advertises `mobile_fleet` in the gateway description. After sealed
+A hub or enrolled entry advertises `mobile_fleet` in the gateway description. After sealed
 authentication a client can send `{"type":"mobile_watch"}` as its first
 application frame. Its local protocol stays v1. The gateway also sends
 `{"type":"mobile_fleet","members":[{"id":"…","name":"…","online":true,"seen":0}]}`
 immediately and every 15 seconds. The roster replaces the previous one.
 IDs are full gateway IDs and seen is Unix time in seconds. Invalidate this
-roster on disconnect. The server filters by [explicit grants](../../ios/SECURITY.md#fleet-enrollment).
+roster on disconnect. The server filters by [explicit grants](../remote/fleet-mesh.md).
 
 For each online target open a separate sealed connection to the same hub and
 authenticate with the same device key. Send `{"type":"mobile_open","machine":"…"}`
@@ -1432,3 +1432,17 @@ retry a mutation against the hub. The member runs the ordinary thread router
 under a hub-and-phone-specific identity. Closing the socket releases its
 bounded stream. No offline mailbox applies. A client without these controls
 continues to use the gateway directly.
+
+A member with a separate phone grant sends `{"type":"mobile_join"}` over a
+pinned authenticated link. It uses the hub stream framing with no hosted
+calls, ACP opens, relay registration or mailbox. It may keep multiple links.
+Each entry's roster is independent. A client must verify consent before
+merging an advertised ID with another pairing.
+
+Machine clients may send `{"type":"mesh_open","machine":"…"}` first on an
+authenticated TLS connection. After `mesh_opened`, text messages carry
+base64 chunks of up to 32 KiB of a new TLS session. The entry connects to
+a saved target using TLS with ALPN `rustcode-mesh/1`. The target accepts
+one inner gateway TLS handshake and requires signed authentication.
+An unsupported response or missing ALPN ends this path. See
+[limits and migration](../remote/fleet-mesh.md).
