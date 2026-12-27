@@ -2142,10 +2142,14 @@ describe("a message sent from the new-thread screen", () => {
       else send(line);
     };
     await ready(transport);
+    const { startNewThreadFromContext } = await import("./threadOpen");
+    startNewThread("/rapid", "", "notes");
     setPermissionMode(undefined, "full");
     const first = submit("first message", { ...emptyExtras, attachments: [picture] });
     const firstId = useApp.getState().pendingSetup!.id;
-    startNewThread();
+    startNewThreadFromContext();
+    expect(useApp.getState().projectCwd).toBe("/rapid");
+    expect(useApp.getState().newThreadFolderKey).toBe("notes");
     expect(useApp.getState().pendingSetup).toBeNull();
     expect(useApp.getState().backgroundSetups[firstId]?.text).toBe("first message");
     setPermissionMode(undefined, "edits");
