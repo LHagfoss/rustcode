@@ -76,7 +76,7 @@ const Dashboard = lazy(() => import("./ui/Dashboard").then((m) => ({ default: m.
 const Loops = lazy(() => import("./ui/Loops").then((m) => ({ default: m.Loops })));
 const MachinesView = lazy(() => import("./ui/MachinesView").then((m) => ({ default: m.MachinesView })));
 const Review = lazy(() => import("./ui/Review").then((m) => ({ default: m.Review })));
-const Compare = lazy(() => import("./ui/Compare").then((m) => ({ default: m.Compare })));
+const Compare = lazy(() => import("./ui/Compare"));
 const ProjectIconEditor = lazy(() => import("./ui/ProjectIconEditor"));
 const NewProjectDialogHost = lazy(() =>
   import("./ui/NewProjectDialog").then((m) => ({ default: m.NewProjectDialogHost })),

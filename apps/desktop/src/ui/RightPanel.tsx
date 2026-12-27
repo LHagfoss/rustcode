@@ -48,7 +48,7 @@ import { ThreadPeek } from "./ThreadPeek";
 import { windowControlsCardInset, windowControlsInset } from "./WindowControls";
 
 const ChangesPanel = lazy(() => import("./ChangesPanel").then((m) => ({ default: m.ChangesPanel })));
-const ThreadDetails = lazy(() => import("./ThreadDetails").then((m) => ({ default: m.ThreadDetails })));
+const ThreadDetails = lazy(() => import("./ThreadDetails"));
 const PullsPanel = lazy(() => import("./PullRequests").then((m) => ({ default: m.PullsPanel })));
 const IssuesPanel = lazy(() => import("./IssuesPanel").then((m) => ({ default: m.IssuesPanel })));
 const BrowserPreviewPanel = lazy(() =>
