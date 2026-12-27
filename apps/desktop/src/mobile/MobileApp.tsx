@@ -83,6 +83,7 @@ function MobileConfirmDialog() {
               <Drawer.Description className="mt-2 text-callout text-fg-muted">
                 {confirm.message}
               </Drawer.Description>
+              {confirm.preview}
               <div className="mt-5 flex flex-col gap-2">
                 <Pill
                   prominent={!confirm.destructive}

@@ -111,8 +111,7 @@ export function TurnChanges({
 
 /**
  * What the rewind does, said above its button so the outcome is not a surprise: the conversation goes
- * too or it does not, and whether the state it abandons can be come back to. An engine that keeps
- * that state rewinds on one click; the other two put a confirm in front of it.
+ * too or it does not, and whether the state it abandons can be come back to. Every rewind asks for confirmation.
  */
 export function rewindNote(rewind: boolean, keep: boolean, turn: number): string {
   if (!rewind)

@@ -556,11 +556,16 @@ fn status_word(code: &str) -> &'static str {
 
 /// What turn `turn` changed: its checkpoint against the next one, or the
 /// work tree for the latest turn.
-pub(crate) fn diff(cwd: &Path, session_id: &str, turn: u64) -> Result<Vec<Value>, String> {
+fn diff(
+    cwd: &Path,
+    session_id: &str,
+    turn: u64,
+    preview: bool,
+) -> Result<(Vec<Value>, String), String> {
     let (repo, turns) = find(cwd, session_id, turn)?;
     let deadline = Instant::now() + REQUEST_BUDGET;
     let from = ref_name(session_id, turn);
-    let (to, to_head) = match turns.iter().find(|later| **later > turn) {
+    let (to, to_head) = match turns.iter().find(|later| !preview && **later > turn) {
         Some(next) => {
             let next = ref_name(session_id, *next);
             let head = head_of_checkpoint(&repo.top, &next, deadline);
@@ -578,10 +583,20 @@ pub(crate) fn diff(cwd: &Path, session_id: &str, turn: u64) -> Result<Vec<Value>
         to_head,
     };
     let moved = moved_with_head(&repo.top, &span, deadline);
-    let base = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "-M"];
+    let rename = if preview { "--no-renames" } else { "-M" };
+    let base = [
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        rename,
+    ];
     let with = |extra: &[&str]| {
         let mut args = base.to_vec();
         args.extend_from_slice(extra);
+        if preview {
+            args.push("-R");
+        }
         args.extend([from.as_str(), to.as_str()]);
         run(&repo.top, &args, deadline)
     };
@@ -652,7 +667,7 @@ pub(crate) fn diff(cwd: &Path, session_id: &str, turn: u64) -> Result<Vec<Value>
         }
         files.push(file);
     }
-    Ok(files)
+    Ok((files, to))
 }
 
 /// A path git reported, joined to the top only when it stays inside it.
@@ -783,6 +798,8 @@ pub(crate) struct ListRequest {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, agent_client_protocol::JsonRpcRequest)]
 #[request(method = "_rustcode/checkpoints/diff", response = serde_json::Value)]
 pub(crate) struct DiffRequest {
+    #[serde(default)]
+    pub preview: bool,
     #[serde(alias = "sessionId")]
     pub session_id: String,
     pub turn: u64,
@@ -791,6 +808,8 @@ pub(crate) struct DiffRequest {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, agent_client_protocol::JsonRpcRequest)]
 #[request(method = "_rustcode/checkpoints/restore", response = serde_json::Value)]
 pub(crate) struct RestoreRequest {
+    #[serde(default)]
+    pub expected_tree: Option<String>,
     #[serde(alias = "sessionId")]
     pub session_id: String,
     pub turn: u64,
@@ -818,7 +837,13 @@ pub(crate) fn answer_list(request: &ListRequest) -> Result<Value, agent_client_p
 
 pub(crate) fn answer_diff(request: &DiffRequest) -> Result<Value, agent_client_protocol::Error> {
     let cwd = cwd_of(&request.session_id)?;
-    Ok(json!({ "files": diff(&cwd, &request.session_id, request.turn).map_err(invalid)? }))
+    let (files, tree) =
+        diff(&cwd, &request.session_id, request.turn, request.preview).map_err(invalid)?;
+    if request.preview {
+        Ok(json!({ "files": files, "preview_tree": tree }))
+    } else {
+        Ok(json!({ "files": files }))
+    }
 }
 
 /// Restore the files, then rewind the chat when asked and `rewind` can:
@@ -833,6 +858,15 @@ pub(crate) async fn answer_restore(
         return Err(invalid("the thread is busy; restore once its turn ends"));
     }
     let cwd = cwd_of(&request.session_id)?;
+    if let Some(expected) = &request.expected_tree {
+        let deadline = Instant::now() + REQUEST_BUDGET;
+        let repo = repo(&cwd, deadline).ok_or_else(|| invalid("repository unavailable"))?;
+        if work_tree(&repo, deadline).map_err(invalid)? != *expected {
+            return Err(invalid(
+                "Files changed since the preview. Preview Rewind again.",
+            ));
+        }
+    }
     let checkpoint = list(&cwd, &request.session_id)
         .map_err(invalid)?
         .into_iter()
@@ -938,7 +972,15 @@ mod tests {
         assert_eq!(listed[1].files_changed, 1);
         assert_eq!(listed[1].deletions, 1);
 
-        let files = diff(&repo, "cp-a", 1).unwrap();
+        let preview = diff(&repo, "cp-a", 1, true).unwrap().0;
+        assert_eq!(preview.len(), 3);
+        assert!(preview[0]["patch"].as_str().unwrap().contains("-world"));
+        assert_eq!(preview[1]["path"], "added.txt");
+        assert_eq!(preview[1]["status"], "deleted");
+        assert_eq!(preview[2]["path"], "untracked.txt");
+        assert_eq!(preview[2]["status"], "added");
+        assert_eq!(index_bytes(&repo), index_before);
+        let files = diff(&repo, "cp-a", 1, false).unwrap().0;
         let paths: Vec<_> = files
             .iter()
             .map(|file| file["path"].as_str().unwrap())
@@ -961,7 +1003,7 @@ mod tests {
         .unwrap();
         assert!(tree.contains("untracked.txt") && tree.contains("staged.txt"));
         assert!(!tree.contains("ignored.txt"));
-        assert!(diff(&repo, "cp-a", 9).is_err());
+        assert!(diff(&repo, "cp-a", 9, false).is_err());
     }
 
     #[test]
@@ -1074,7 +1116,7 @@ mod tests {
         assert_eq!(take(&repo, "cp-h", "pull only"), 1);
         git(&repo, &["merge", "-q", "--ff-only", "upstream"]).unwrap();
 
-        assert!(diff(&repo, "cp-h", 1).unwrap().is_empty());
+        assert!(diff(&repo, "cp-h", 1, false).unwrap().0.is_empty());
         let listed = list(&repo, "cp-h").unwrap();
         assert_eq!(listed[0].files_changed, 0);
         assert_eq!(listed[0].insertions, 0);
@@ -1086,7 +1128,7 @@ mod tests {
         std::fs::write(repo.join("README.md"), "hello\nedited\n").unwrap();
         std::fs::write(repo.join("pulled.txt"), "one\ntwo\nthree\nfour\n").unwrap();
 
-        let files = diff(&repo, "cp-h", 3).unwrap();
+        let files = diff(&repo, "cp-h", 3, false).unwrap().0;
         let paths: Vec<_> = files
             .iter()
             .map(|file| file["path"].as_str().unwrap())

@@ -279,6 +279,7 @@ export interface AppState {
     title: string;
     message: string;
     action: string;
+    preview?: React.ReactNode;
     destructive?: boolean;
     run: () => void;
     /** A second, less prominent action (e.g. "Files and conversation"). */

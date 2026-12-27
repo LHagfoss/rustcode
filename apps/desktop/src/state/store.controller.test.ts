@@ -1563,9 +1563,12 @@ describe("engine controller with the mock engine", () => {
     await until(() => (useApp.getState().checkpoints[id]?.length ?? 0) === 3);
     const second = useApp.getState().checkpoints[id]!.find((c) => c.turn === 2)!;
 
-    // The engine keeps the abandoned state, so this rewinds without asking first.
     await rewindCheckpoint(id, second);
-    expect(useApp.getState().confirm).toBeNull();
+    const preview = useApp.getState().confirm;
+    expect(preview?.preview).toBeTruthy();
+    expect(useApp.getState().attempts[id] ?? []).toHaveLength(0);
+    useApp.setState({ confirm: null });
+    preview!.run();
     await until(() => (useApp.getState().attempts[id]?.length ?? 0) === 1);
     await until(() => isLoaded(useApp.getState().threads[id]) === true);
 

@@ -351,6 +351,7 @@ export interface PatchFile {
   insertions: number;
   deletions: number;
   patch: string;
+  truncated?: boolean;
   oldPath?: string;
 }
 
@@ -367,6 +368,7 @@ export function parseTurnDiff(result: Json | undefined): PatchFile[] {
         insertions: num(o.insertions) ?? 0,
         deletions: num(o.deletions) ?? 0,
         patch: str(o.patch) ?? "",
+        truncated: bool(o.truncated),
         oldPath: str(o.old_path),
       },
     ];
