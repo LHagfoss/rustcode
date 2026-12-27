@@ -114,7 +114,7 @@ export function itemFacts(
 }
 
 /** The selected thread's details: what it is, its to-dos and usage, then its work (`ui/threadInfo/`). */
-export function ThreadDetails({ className }: { className?: string } = {}) {
+export default function ThreadDetails({ className }: { className?: string } = {}) {
   const info = useThreadInfo();
   return (
     <div
@@ -470,7 +470,9 @@ export function Property({
         <ChevronDown size={12} className="ml-auto shrink-0 text-fg-muted" />
       </button>
     ) : (
-      <div className={value}>{children}</div>
+      <div className={value} tabIndex={tip ? 0 : undefined} aria-description={tip}>
+        {children}
+      </div>
     );
   return (
     <div className="flex items-center gap-2">

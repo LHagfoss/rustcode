@@ -13,7 +13,16 @@ import { selectThread, setView, statusOf, useApp, worktreeOf } from "../state/st
 import { formatDuration, formatTokens } from "../state/thread";
 import { verification } from "../state/verification";
 import { compareMetrics, testPath } from "./compareMetrics";
-import { Check, ExternalLink, FileDiff, GitBranch } from "./icons";
+import {
+  Check,
+  CircleAlert,
+  CircleCheck,
+  CircleX,
+  ExternalLink,
+  FileDiff,
+  GitBranch,
+  ListChecks,
+} from "./icons";
 import { ViewHeader } from "./MainHeader";
 import { Markdown } from "./Markdown";
 import { turnEntries } from "./overview";
@@ -57,24 +66,36 @@ function Evidence({ link, running }: { link: Link; running: boolean }) {
   const harness = useApp((s) => s.harnesses?.harnesses.find((h) => h.id === link.harness));
   const stored = useStoredTurns(link.target, running ? 0 : 1);
   const result = verification(thread?.items);
+  const failed = result.label === "Test command failed";
+  const Icon = failed
+    ? CircleX
+    : result.warning
+      ? CircleAlert
+      : result.label === "Test command passed"
+        ? CircleCheck
+        : ListChecks;
   const metrics = compareMetrics(link, turnEntries(thread?.items ?? [], running), stored, thread?.usage);
   const cost = costTotal(metrics, threadBilling(harness, link.account), formatCost);
   return (
     <>
       <dl className="grid grid-cols-3 gap-2 rounded-lg bg-fill-subtle px-3 py-2 text-caption text-fg-muted">
-        <div>
+        <div className="flex flex-col-reverse">
           <dt>Work time</dt>
           <dd className="font-medium tabular text-fg">
             {metrics.duration === undefined ? "–" : formatDuration(metrics.duration)}
           </dd>
         </div>
         <Tooltip label={cost.tip}>
-          <div>
+          <div
+            className="flex flex-col-reverse"
+            aria-description={cost.tip}
+            tabIndex={cost.tip ? 0 : undefined}
+          >
             <dt>{cost.label}</dt>
             <dd className="font-medium tabular text-fg">{cost.value}</dd>
           </div>
         </Tooltip>
-        <div>
+        <div className="flex flex-col-reverse">
           <dt>Tokens</dt>
           <dd className="font-medium tabular text-fg">
             {metrics.tokens === undefined ? "–" : formatTokens(metrics.tokens)}
@@ -82,7 +103,12 @@ function Evidence({ link, running }: { link: Link; running: boolean }) {
         </div>
       </dl>
       <Tooltip label={result.tip}>
-        <span className={result.warning ? "text-callout text-warning" : "text-callout text-fg-muted"}>
+        <span
+          tabIndex={result.tip ? 0 : undefined}
+          aria-description={result.tip}
+          className={`flex items-center gap-1.5 self-start text-callout ${failed ? "text-danger" : result.warning ? "text-warning" : "text-fg-muted"}`}
+        >
+          <Icon size={14} aria-hidden="true" />
           {thread?.items.length ? result.label : "Test history unavailable"}
         </span>
       </Tooltip>
@@ -123,7 +149,7 @@ function CompareCard({ link, fanOut, kept }: { link: Link; fanOut: string; kept?
           {LINK_LABEL[state]}
         </span>
       </header>
-      {link.model && <span className="truncate text-caption text-fg-muted">{link.model}</span>}
+      {link.model && <span className="-mt-1 truncate text-caption text-fg-muted">{link.model}</span>}
       <Evidence link={link} running={running} />
       {wt && (
         <span className="flex items-center gap-1 truncate font-mono text-caption text-fg-muted">
@@ -140,7 +166,7 @@ function CompareCard({ link, fanOut, kept }: { link: Link; fanOut: string; kept?
             </span>
             <DiffCount added={stat.added} removed={stat.removed} />
             <span className="text-caption text-fg-muted">
-              {stat.tests} test {stat.tests === 1 ? "file" : "files"}
+              · {stat.tests} test {stat.tests === 1 ? "file" : "files"}
             </span>
           </>
         ) : link.filesChanged !== undefined ? (
@@ -180,7 +206,7 @@ function CompareCard({ link, fanOut, kept }: { link: Link; fanOut: string; kept?
   );
 }
 
-export function Compare({ fanOut }: { fanOut: string }) {
+export default function Compare({ fanOut }: { fanOut: string }) {
   const group = useApp((s) => s.links.fanOuts.find((f) => f.id === fanOut));
   const links = useApp((s) => s.links.links);
   if (!group) {
