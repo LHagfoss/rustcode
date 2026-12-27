@@ -44,6 +44,8 @@ env:
     CARGO_TERM_COLOR: always
     CARGO_PROFILE_DEV_DEBUG: "0"
     CARGO_PROFILE_TEST_DEBUG: "0"
+    CARGO_PROFILE_DEV_CODEGEN_UNITS: "64"
+    CARGO_PROFILE_TEST_CODEGEN_UNITS: "64"
     CARGO_INCREMENTAL: "0"
 
 defaults:
@@ -248,7 +250,7 @@ jobs:
     # runs beside `ui` and adds no wall time. It uses the runner's preinstalled
     # Chrome, so it downloads no browser.
     e2e:
-        name: Desktop UI end-to-end (${{ matrix.shard }}/4)
+        name: Desktop UI end-to-end (${{ matrix.shard }}/6)
         needs: [changes, build-e2e]
         if: github.event_name != 'push' && needs.changes.outputs.release != 'true'
         runs-on: ubuntu-24.04
@@ -256,7 +258,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                shard: [1, 2, 3, 4]
+                shard: [1, 2, 3, 4, 5, 6]
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -299,7 +301,7 @@ jobs:
     # WebKitGTK), so run the same end-to-end flows on Playwright's WebKit build
     # alongside Chromium to catch engine-specific CSS, focus and iframe bugs.
     e2e-webkit:
-        name: Desktop UI end-to-end (WebKit ${{ matrix.shard }}/4)
+        name: Desktop UI end-to-end (WebKit ${{ matrix.shard }}/6)
         needs: [changes, build-e2e]
         if: ${{ !failure() && !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.release != 'true' && (github.event_name != 'push' && needs.build-e2e.result == 'success' || github.event_name == 'push') }}
         runs-on: ubuntu-24.04
@@ -307,7 +309,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                shard: ${{ fromJSON(github.event_name == 'push' && '[1]' || '[1, 2, 3, 4]') }}
+                shard: ${{ fromJSON(github.event_name == 'push' && '[1]' || '[1, 2, 3, 4, 5, 6]') }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

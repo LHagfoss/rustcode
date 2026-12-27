@@ -453,6 +453,7 @@ async fn esc_and_finalized_batch_race_through_the_state_mutex_exactly_once() {
 async fn cancelled_native_batch_closes_calls_before_steers_and_persists_them() {
     let temp = tempfile::tempdir().expect("temporary workspace");
     let mut app_state = AppState::new();
+    app_state.workspace_root = Some(temp.path().to_path_buf());
     let session_id = app_state.active_session_id.clone();
     app_state
         .history
@@ -600,8 +601,9 @@ fn one_mutation_per_response(app_state: &mut AppState) {
     }
 }
 
-fn approving_state() -> (Arc<Mutex<AppState>>, String) {
+fn approving_state(workspace: &std::path::Path) -> (Arc<Mutex<AppState>>, String) {
     let mut app_state = AppState::new();
+    app_state.workspace_root = Some(workspace.to_path_buf());
     one_mutation_per_response(&mut app_state);
     let session_id = app_state.active_session_id.clone();
     app_state
@@ -654,7 +656,7 @@ async fn run_round(
 #[tokio::test]
 async fn over_budget_calls_are_queued_and_executed_without_a_model_reissue() {
     let temp = tempfile::tempdir().expect("temporary workspace");
-    let (state, session_id) = approving_state();
+    let (state, session_id) = approving_state(temp.path());
     let policy = Arc::new(ApproveAll);
     let cancel_token = tokio_util::sync::CancellationToken::new();
     let mut ctx = TurnContext::new();
@@ -770,6 +772,7 @@ async fn over_budget_calls_are_queued_and_executed_without_a_model_reissue() {
 async fn default_profile_runs_several_mutations_from_one_response_in_order() {
     let temp = tempfile::tempdir().expect("temporary workspace");
     let mut app_state = AppState::new();
+    app_state.workspace_root = Some(temp.path().to_path_buf());
     let session_id = app_state.active_session_id.clone();
     app_state
         .history
@@ -807,7 +810,7 @@ async fn default_profile_runs_several_mutations_from_one_response_in_order() {
 #[tokio::test]
 async fn held_calls_run_when_the_model_answers_without_another_call() {
     let temp = tempfile::tempdir().expect("temporary workspace");
-    let (state, session_id) = approving_state();
+    let (state, session_id) = approving_state(temp.path());
     let policy = Arc::new(ApproveAll);
     let mut ctx = TurnContext::new();
     let first = write_call(&temp.path().join("first.txt"), "one");
@@ -848,7 +851,7 @@ async fn held_calls_run_when_the_model_answers_without_another_call() {
 #[tokio::test]
 async fn a_turn_that_stops_releases_the_calls_it_was_holding() {
     let temp = tempfile::tempdir().expect("temporary workspace");
-    let (state, _session_id) = approving_state();
+    let (state, _session_id) = approving_state(temp.path());
     let held = || write_call(&temp.path().join("held.txt"), "never written");
 
     state.lock().await.deferred_tool_calls.push(held());
