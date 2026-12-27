@@ -36,6 +36,7 @@ use super::transport;
 mod admission;
 mod grants;
 mod hub_relay;
+pub mod mobile;
 mod relay_link;
 
 use crate::daemon::private_files::remove_if_exists;
@@ -1329,6 +1330,7 @@ impl Shared {
             platform: Some(host_platform().to_owned()),
             capabilities: GATEWAY_CAPABILITIES
                 .iter()
+                .chain(self.members.is_hub().then_some(&"mobile_fleet"))
                 .map(|capability| (*capability).to_owned())
                 .collect(),
             challenge: Some(challenge.to_owned()),

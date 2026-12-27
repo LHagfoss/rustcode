@@ -321,6 +321,25 @@ private final class DelayLog: Sendable {
         )
     }
 
+    @Test func failedPinRollsBackAndUnsupportedCreationNeverRuns() async {
+        let client = StubClient()
+        await client.set(capabilities: ["thread_pin"])
+        let store = makeStore(client)
+        store.bootstrap()
+        #expect(await waitUntil { store.sessions.first?.id == "s1" })
+        do {
+            try await store.organize("s1", action: .pin)
+            Issue.record("The stub does not support pinning")
+        } catch {
+            #expect(store.flags("s1") == ThreadFlags())
+            #expect(store.changesInFlight.isEmpty)
+        }
+        let created = await store.createSession(directory: "/work", harness: "codex")
+        #expect(!created)
+        #expect(await client.creationCalls.isEmpty)
+        await store.suspend()
+    }
+
     @Test func oldCreationCannotSelectSessionAfterRepairingSameGateway() async {
         let client = StubClient()
         await client.set(creationDelay: .milliseconds(100))

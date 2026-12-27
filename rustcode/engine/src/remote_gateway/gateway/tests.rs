@@ -2245,6 +2245,124 @@ mod sealed {
     }
 
     #[tokio::test]
+    async fn sealed_phone_routes_only_to_the_granted_member_until_revoked() {
+        use crate::daemon::private_files::publish_private_json;
+        use crate::remote_gateway::device_key::test_keys::TestKey;
+        use crate::remote_gateway::hub_link::{HubConfig, MemberFrame, Membership, Scope};
+        use tokio::sync::mpsc;
+
+        let hub = Harness::start().await;
+        let member = Harness::start_with(
+            Limits::default(),
+            RecordingRouter {
+                broadcast: true,
+                ..Default::default()
+            },
+        )
+        .await;
+        let hub_dir = hub.lifecycle.config_directory();
+        let member_dir = member.lifecycle.config_directory();
+        let hub_id = hub.shared.gateway_id.clone();
+        let member_id = member.shared.gateway_id.clone();
+        HubConfig {
+            hub: true,
+            ..Default::default()
+        }
+        .save(&hub_dir)
+        .unwrap();
+        HubConfig {
+            member: Some(Membership {
+                machine: hub_id.clone(),
+                name: "hub".into(),
+                access: Scope::Delegate,
+                ask: true,
+            }),
+            ..Default::default()
+        }
+        .save(&member_dir)
+        .unwrap();
+
+        let mut link = Client::connect(hub.addr).await;
+        let offer = hub.offer().await;
+        link.send(json!({
+            "type":"pair", "protocol_version":1, "method":"credential", "secret":offer.credential.expose(),
+            "device_name":"studio", "device_kind":"desktop", "host_id":member_id, "platform":"linux"
+        })).await;
+        let link_id = link.next_json().await["device_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        link.send(json!({"type":"hub_join","access":"delegate","ask":true}))
+            .await;
+        assert_eq!(link.next_json().await["type"], "hub_joined");
+        assert_eq!(link.next_json().await["type"], "hub_relay");
+
+        let offer = hub.offer().await;
+        let qr: QrPayload = serde_json::from_str(offer.qr_payload.expose()).unwrap();
+        let (mut client, mut cipher) = sealed_client(hub.addr, &qr.sealed_key.unwrap()).await;
+        send_sealed(&mut client, &mut cipher, json!({
+            "type":"pair","protocol_version":1,"method":"credential","secret":offer.credential.expose(),
+            "device_name":"phone","device_kind":"phone","public_key":TestKey::new().public_key()
+        })).await;
+        let phone = next_sealed(&mut client, &mut cipher).await["device_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(hub.shared.phone_grants(&phone).is_empty());
+        let grants = json!([{"hub":hub_id,"member":member_id,"link":link_id,"phone":phone}]);
+        for dir in [&hub_dir, &member_dir] {
+            publish_private_json(&dir.join("remote/mobile.json"), &grants).unwrap();
+        }
+        assert!(hub.shared.phone_grants(&link_id).is_empty());
+        let roster: Value = serde_json::from_str(&hub.shared.mobile_list(&phone)).unwrap();
+        assert_eq!(roster["members"][0]["id"], member_id);
+        assert_eq!(roster["members"][0]["online"], true);
+
+        send_sealed(
+            &mut client,
+            &mut cipher,
+            json!({"type":"mobile_open","machine":member_id}),
+        )
+        .await;
+        let open = link.next_json().await;
+        assert_eq!(open["type"], "mobile_open");
+        assert_eq!(open["phone"], phone);
+        let id = open["stream_id"].as_u64().unwrap();
+        let (input, rx) = mpsc::channel(4);
+        let (tx, mut output) = mpsc::channel(4);
+        let router = super::super::mobile::MobileRouter(member.shared.clone());
+        let task = tokio::spawn(router.serve(hub_id, link_id, phone, id, rx, tx));
+        for _ in 0..2 {
+            let frame = bounded(output.recv()).await.unwrap();
+            link.send(serde_json::to_value(frame).unwrap()).await;
+        }
+        let ready = next_sealed(&mut client, &mut cipher).await;
+        assert_eq!(ready["type"], "mobile_opened");
+        assert_eq!(ready["machine"], member_id);
+        let start = json!({"protocol_version":1,"request_id":"new","operation":{"type":"create_session","path":"/project"}});
+        send_sealed(&mut client, &mut cipher, start.clone()).await;
+        let request = link.next_json().await;
+        assert_eq!(request["stream_id"], id);
+        input.send(request["payload"].clone()).await.unwrap();
+        let frame = bounded(output.recv()).await.unwrap();
+        link.send(serde_json::to_value(frame).unwrap()).await;
+        assert_eq!(next_sealed(&mut client, &mut cipher).await, start);
+        publish_private_json(&member_dir.join("remote/mobile.json"), &json!([])).unwrap();
+        let _ = input.send(start).await;
+        assert!(matches!(
+            bounded(output.recv()).await,
+            Some(MemberFrame::AcpClosed { .. })
+        ));
+        bounded(task).await.unwrap();
+        assert_eq!(member.router.frames.lock().unwrap().len(), 1);
+        assert!(hub.router.frames.lock().unwrap().is_empty());
+        drop(link);
+        drop(client);
+        member.stop().await;
+        hub.stop().await;
+    }
+
+    #[tokio::test]
     async fn a_device_pairs_over_a_connection_sealed_to_the_qr_codes_key() {
         let harness = Harness::start().await;
         let offer = harness.offer().await;

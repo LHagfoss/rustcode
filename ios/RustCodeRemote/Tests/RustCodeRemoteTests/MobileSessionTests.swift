@@ -20,6 +20,21 @@ import Testing
         }
     }
 
+    @Test func creationAndOrganizationRespectTargetAndReceipt() throws {
+        let start = RemoteCommand.createSession(path: "/project", harness: "codex", model: "model")
+        let raw = try WireCodec().encode(start, requestID: RequestID("start"))
+        let request = try JSONDecoder().decode(WireRequest.self, from: Data(raw.utf8))
+        guard case .createSession(let args) = request.operation else { Issue.record("Missing start"); return }
+        #expect(args.path == "/project" && args.harness == "codex" && args.model == "model")
+        for receipt in ["applied", "unknown", "received"] {
+            let frame = #"{"kind":"response","protocol_version":1,"request_id":"pin","receipt":"\#(receipt)","result":{"type":"thread_pinned","session_id":"a","pinned":true}}"#
+            guard case .reply(_, let reply) = try WireCodec().decode(frame) else { Issue.record("No reply"); return }
+            #expect(ThreadAction.pin.confirms(reply, id: "a") == (receipt == "applied"))
+            #expect(!ThreadAction.unpin.confirms(reply, id: "a"))
+            #expect(!ThreadAction.pin.confirms(reply, id: "b"))
+        }
+    }
+
     @Test func creationRequiresFinalAppliedReceipt() throws {
         let session = #"{"session_id":"created","registration_epoch":1,"title":"","model":"model","activity":"idle","attention":{"approval":false,"question":false},"health":"live"}"#
         func frame(_ receipt: String) -> String {

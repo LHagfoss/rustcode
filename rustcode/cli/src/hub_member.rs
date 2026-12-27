@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
+use rustcode::remote_gateway::gateway::mobile::MobileRouter;
 use rustcode::remote_gateway::handshake::HandshakeResponse;
 use rustcode::remote_gateway::hub_acp::relay_member_stream;
 use rustcode::remote_gateway::hub_link::{
@@ -36,7 +37,7 @@ const LAST_RETRY: Duration = Duration::from_secs(300);
 
 /// Keep this machine linked to its hub until `stop` is cancelled. A machine
 /// in no hub only rereads its role file now and then.
-pub async fn run(config_dir: PathBuf, stop: CancellationToken) {
+pub async fn run(config_dir: PathBuf, stop: CancellationToken, router: MobileRouter) {
     let mut retry = FIRST_RETRY;
     loop {
         let ours = RemoteLifecycle::new(&config_dir).running_pid() == Some(std::process::id());
@@ -48,7 +49,15 @@ pub async fn run(config_dir: PathBuf, stop: CancellationToken) {
                 CHECK
             }
             Some(_) if !ours => FIRST_RETRY,
-            Some(membership) => match link_once(&config_dir, &membership, &stop, answer).await {
+            Some(membership) => match link_once(
+                &config_dir,
+                &membership,
+                &stop,
+                answer,
+                Some(router.clone()),
+            )
+            .await
+            {
                 Ok(()) => {
                     retry = FIRST_RETRY;
                     Duration::ZERO
@@ -103,6 +112,7 @@ pub async fn link_once<F, Fut>(
     membership: &Membership,
     stop: &CancellationToken,
     answer: F,
+    mobile: Option<MobileRouter>,
 ) -> Result<()>
 where
     F: Fn(String, Value, String) -> Fut + Clone + Send + 'static,
@@ -118,6 +128,11 @@ where
     let tokens = TokenStore::open(config_dir)?;
     let connector = Connector::new(config_dir, ClientKind::Desktop)?;
     let connected = connector.connect_raced(machine, &tokens).await?;
+    let link_device = connected.session.welcome().device_id.clone();
+    let mobile = mobile.filter(|_| {
+        machine.tls_fingerprint.is_some()
+            && connected.session.welcome().tls_fingerprint == machine.tls_fingerprint
+    });
     let channel = connected
         .session
         .hub_join(membership.access.as_str(), membership.ask)
@@ -127,7 +142,15 @@ where
         membership.name,
         connected.route.address
     );
-    serve(channel, config_dir, membership, stop, answer).await
+    serve(
+        channel,
+        config_dir,
+        membership,
+        stop,
+        answer,
+        mobile.map(|r| (r, link_device)),
+    )
+    .await
 }
 
 /// Answer the hub's calls on `channel`, each on its own task, until the link
@@ -138,6 +161,7 @@ pub async fn serve<F, Fut>(
     membership: &Membership,
     stop: &CancellationToken,
     answer: F,
+    mobile: Option<(MobileRouter, String)>,
 ) -> Result<()>
 where
     F: Fn(String, Value, String) -> Fut + Clone + Send + 'static,
@@ -162,6 +186,23 @@ where
                             let frame = result_frame(call_id, success, content);
                             let _ = results.send(frame).await;
                         });
+                    }
+                    Ok(HubFrame::MobileOpen { stream_id, phone }) => {
+                        if let Some((router, link)) = &mobile
+                            && acp_streams.len() < MAX_ACP_STREAMS
+                            && !acp_streams.contains_key(&stream_id)
+                        {
+                            let (tx, rx) = mpsc::channel(32);
+                            acp_streams.insert(stream_id, tx);
+                            tokio::spawn(router.clone().serve(
+                                membership.machine.clone(), link.clone(), phone, stream_id, rx, results.clone(),
+                            ));
+                        } else {
+                            let _ = results.try_send(MemberFrame::AcpClosed {
+                                stream_id,
+                                reason: Some("mobile access requires pinned TLS and a free stream".into()),
+                            });
+                        }
                     }
                     Ok(HubFrame::AcpOpen { stream_id }) => {
                         if acp_streams.len() >= MAX_ACP_STREAMS {
@@ -374,7 +415,7 @@ mod tests {
                     .session
                     .hub_join(membership.access.as_str(), membership.ask)
                     .await?;
-                serve(channel, &dir, &membership, &stop, answer).await
+                serve(channel, &dir, &membership, &stop, answer, None).await
             })
         };
         drop(tokens);

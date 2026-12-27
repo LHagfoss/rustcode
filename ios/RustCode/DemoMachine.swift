@@ -52,6 +52,30 @@ actor DemoMachine: RemoteClient {
         throw RemoteError.connectionClosed
     }
 
+    func createSession(directory: String?, requestID: RequestID) async throws -> SessionSummary {
+        try await client.createSession(directory: directory, requestID: requestID)
+    }
+
+    func hostCapabilities() async -> Set<String> { await client.hostCapabilities() }
+
+    func browseDirectories(path: String?) async throws -> DirectoryListing { try await client.browseDirectories(path: path) }
+
+    func listSavedSessions(cursor: String?, limit: Int, query: String?) async throws -> SavedSessionPage {
+        try await client.listSavedSessions(cursor: cursor, limit: limit, query: query)
+    }
+
+    func resumeSession(_ sessionID: String, requestID: RequestID) async throws -> SessionSummary {
+        try await client.resumeSession(sessionID, requestID: requestID)
+    }
+
+    func uploadImage(_ chunk: ImageUploadChunk, in session: SessionRef, requestID: RequestID) async throws -> ImageUploadProgress {
+        try await client.uploadImage(chunk, in: session, requestID: requestID)
+    }
+
+    func setSessionSettings(model: String, reasoningEffort: String, in session: SessionRef, requestID: RequestID) async throws -> RequestReceipt {
+        try await client.setSessionSettings(model: model, reasoningEffort: reasoningEffort, in: session, requestID: requestID)
+    }
+
     func disconnect() async {
         await client.disconnect()
     }

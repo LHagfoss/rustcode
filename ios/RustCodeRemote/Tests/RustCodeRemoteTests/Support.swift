@@ -68,6 +68,8 @@ struct LineCodec: RemoteCodec {
         case .authenticate: "authenticate"
         case .subscribeSessions: "subscribe"
         case .listDirectories: "directories"
+        case .projects: "projects"
+        case .organize(let id, let action): "\(action.rawValue):\(id)"
         case .createSession: "create-session"
         case .attachSession(_, let resume):
             resume.map { "attach:\($0.origin.gatewayID)/\($0.origin.instanceID ?? "-")@\($0.lastSequence)" } ?? "attach"

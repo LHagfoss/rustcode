@@ -5,9 +5,8 @@ struct ThreadView: View {
     let fleet: RemoteFleet
     let id: FleetThread.ID
     @Binding var draft: String
-    @State private var sending = false
+    @Binding var images: [PromptImage]
     @State private var reviewing = false
-    @State private var failed = false
 
     private func owner() -> RemoteStore? {
         guard let store = fleet.owner(of: id), store.attached?.session == id.session else { return nil }
@@ -18,7 +17,7 @@ struct ThreadView: View {
         if let store = fleet.owner(of: id) { return store }
         guard let store = fleet.store(for: id.gatewayID), store.host?.gatewayID == id.gatewayID,
               store.attached?.session == id.session else { return nil }
-        switch store.connection {
+        switch fleet.connectionState(id.gatewayID) {
         case .suspended, .connecting, .waitingToRetry, .offline: return store
         case .connected, .unauthorized, .unpaired: return nil
         }
@@ -32,11 +31,11 @@ struct ThreadView: View {
                         transcript(snapshot, store: store)
                             .floatingBottomBar {
                                 VStack(spacing: 8) {
-                                    if store.connection == .connected {
+                                    if owner() != nil {
                                         composer(snapshot)
                                     } else {
                                         HStack {
-                                            MachineStatus(name: fleet.displayName(id.gatewayID), state: store.connection)
+                                            MachineStatus(name: fleet.displayName(id.gatewayID), state: fleet.connectionState(id.gatewayID))
                                             if store.canRetry {
                                                 Button("Retry") { fleet.retry(id.gatewayID) }
                                             }
@@ -66,8 +65,8 @@ struct ThreadView: View {
                         ProgressView()
                     }
                 }
-                .onChange(of: store.connection) {
-                    if store.connection != .connected { reviewing = false }
+                .onChange(of: fleet.connectionState(id.gatewayID)) {
+                    if owner() == nil { reviewing = false }
                 }
                 .onAppear {
                     if fleet.owner(of: id) != nil { store.select(id.session.sessionID) }
@@ -142,38 +141,8 @@ struct ThreadView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                if failed { Text("Message not confirmed. Check the thread before retrying.").font(.caption).foregroundStyle(.red) }
-                HStack(alignment: .bottom) {
-                    TextField(snapshot.isRunning ? "Queue a message" : "Message RustCode", text: $draft, axis: .vertical)
-                        .lineLimit(1...6)
-                        .accessibilityIdentifier("reply-draft")
-                        .textFieldStyle(.plain)
-                        .padding(.leading, 14)
-                        .padding(.vertical, 11)
-                    Button("Send", systemImage: "arrow.up.circle.fill") {
-                        sending = true
-                        let text = draft
-                        Task {
-                            defer { sending = false }
-                            guard let store = owner(), await store.send(text) else {
-                                failed = true
-                                return
-                            }
-                            failed = false
-                            if draft == text { draft = "" }
-                        }
-                    }
-                    .labelStyle(.iconOnly)
-                    .accessibilityIdentifier("send-reply")
-                    .font(.system(size: 34))
-                    .frame(width: 44, height: 44)
-                    .opacity(sending ? 0.3 : 1)
-                    .overlay { if sending { ProgressView() } }
-                    .disabled(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                .padding(4)
-                .glassSurface(in: RoundedRectangle(cornerRadius: 26))
+            if let store = owner() {
+                ComposerBar(store: store, snapshot: snapshot, owner: owner, draft: $draft, images: $images)
             }
         }
     }

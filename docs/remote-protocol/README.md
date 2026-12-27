@@ -1411,3 +1411,24 @@ sessions/devices, or arbitrary host files are rejected. A prompt may contain at
 most eight images. Each session reserves at most 64 MiB and 256 attachments;
 abandoned partial uploads expire after one hour and are removed on the next
 upload. Completed images remain alongside session history for replay.
+
+
+## Optional sealed fleet routing
+
+A hub advertises `mobile_fleet` in the gateway description. After sealed
+authentication a client can send `{"type":"mobile_watch"}` as its first
+application frame. Its local protocol stays v1. The gateway also sends
+`{"type":"mobile_fleet","members":[{"id":"…","name":"…","online":true,"seen":0}]}`
+immediately and every 15 seconds. The roster replaces the previous one.
+IDs are full gateway IDs and seen is Unix time in seconds. Invalidate this
+roster on disconnect. The server filters by [explicit grants](../../ios/SECURITY.md#fleet-enrollment).
+
+For each online target open a separate sealed connection to the same hub and
+authenticate with the same device key. Send `{"type":"mobile_open","machine":"…"}`
+first. Wait for `{"type":"mobile_opened","machine":"…","instance":"…"}` with
+the exact requested machine before sending v1 frames. Missing capability,
+`mobile_unavailable`, a mismatch, error or closure ends the attempt. Never
+retry a mutation against the hub. The member runs the ordinary thread router
+under a hub-and-phone-specific identity. Closing the socket releases its
+bounded stream. No offline mailbox applies. A client without these controls
+continues to use the gateway directly.

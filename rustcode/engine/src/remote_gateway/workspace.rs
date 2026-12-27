@@ -1328,6 +1328,20 @@ impl FrameRouter for WorkspaceRouter {
                         }
                     }
                 }
+                if let RemoteOperation::CreateSession { harness, model, .. } = &request.operation
+                    && (harness.is_some() || model.is_some())
+                {
+                    let mut response = RemoteResponse::error(
+                        request.request_id,
+                        RemoteError::new(
+                            RemoteErrorCode::UnsupportedOperation,
+                            "The desktop is no longer hosting threads. Reconnect it or use the host default.",
+                        ),
+                    );
+                    response.receipt = Some(ReceiptState::Rejected);
+                    send(sink, response);
+                    return;
+                }
                 if let Ok(stored) = read_private_json::<Creation>(
                     &Self::receipt_path(&self.config, &device.device_id, &request.request_id),
                     64 * 1024,
@@ -1898,18 +1912,22 @@ mod tests {
             Path::new("/bin/sh").to_path_buf(),
         );
         let mut phone = super::super::session_registry::tests::Device::connect(&hub, 1, "phone");
-        let request = RemoteRequest {
-            authenticated_device_id: None,
-            protocol_version: REMOTE_PROTOCOL_VERSION,
-            request_id: "create-1".into(),
-            session_id: None,
-            registration_epoch: None,
-            operation: RemoteOperation::CreateSession {
-                path: Some(directory.path().to_str().unwrap().into()),
-                harness: Some("claude-code".into()),
-                model: None,
-            },
-        };
+        let mut selected = creation_request("explicit", directory.path());
+        if let RemoteOperation::CreateSession { harness, .. } = &mut selected.operation {
+            *harness = Some("claude-code".into());
+        }
+        FrameRouter::frame(
+            &router,
+            &phone.context,
+            &serde_json::to_string(&selected).unwrap(),
+            &phone.sink,
+        );
+        let refused = phone.answer("explicit");
+        assert_eq!(refused["receipt"], "rejected");
+        assert_eq!(refused["result"]["code"], "unsupported_operation");
+        assert!(!config.path().join("remote/owners").exists());
+
+        let request = creation_request("create-1", directory.path());
         FrameRouter::frame(
             &router,
             &phone.context,

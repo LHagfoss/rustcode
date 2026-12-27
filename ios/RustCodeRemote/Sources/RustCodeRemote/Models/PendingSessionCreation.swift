@@ -10,6 +10,8 @@ public struct PendingSessionCreation: Equatable, Sendable {
     /// What the host, or the connection, last said about the request. `nil` while the first
     /// answer is still awaited.
     public var hostMessage: String?
+    public var harness: String?
+    public var model: String?
 
     public init(directory: String?, requestID: RequestID, startedAt: Date, hostMessage: String? = nil) {
         self.directory = directory

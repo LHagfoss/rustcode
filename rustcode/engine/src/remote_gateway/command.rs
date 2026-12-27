@@ -67,6 +67,7 @@ pub async fn serve(
     port: u16,
     advertise: Option<&str>,
     prefer_interface: Option<&str>,
+    ready: impl FnOnce(super::gateway::mobile::MobileRouter),
 ) -> Result<()> {
     let plan =
         plan_listen_with_preference(bind, advertise, &candidate_addresses(), prefer_interface)?;
@@ -105,6 +106,7 @@ pub async fn serve(
         },
     )
     .await?;
+    ready(gateway.mobile_router());
     let port = gateway.local_addr().port();
     // This gateway won the owner lock: it is the one that keeps the server it
     // relays to running (`server/supervise.rs`), so a server that died with

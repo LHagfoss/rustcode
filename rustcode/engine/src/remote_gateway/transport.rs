@@ -597,6 +597,7 @@ async fn session(
     mut queue: FrameQueue,
     thread_names: bool,
 ) {
+    let sealed = socket.is_sealed();
     let (mut writer, mut reader) = socket.split();
     shared.router.connected(&connection.context, &sink);
     // Cancellation (revocation, overflow, shutdown) wins over whatever the
@@ -604,7 +605,7 @@ async fn session(
     let ended = tokio::select! {
         biased;
         _ = connection.control.cancel.cancelled() => Some(connection.control.reason()),
-        ended = pump(shared, &connection, &sink, &mut writer, &mut reader, &mut queue, thread_names) => ended,
+        ended = pump(shared, &connection, &sink, &mut writer, &mut reader, &mut queue, (thread_names, sealed)) => ended,
     };
     shared.router.disconnected(&connection.context);
     // Leave the live registry before the goodbye so status never lists a
@@ -632,14 +633,22 @@ async fn pump(
     writer: &mut SplitSink<Socket, Message>,
     reader: &mut SplitStream<Socket>,
     queue: &mut FrameQueue,
-    thread_names: bool,
+    (thread_names, sealed): (bool, bool),
 ) -> Option<ErrorCode> {
+    let mut watch = false;
+    let mut first = true;
+    let mut roster = tokio::time::interval(Duration::from_secs(15));
+    let phone = &connection.context.device_id;
     let limits = shared.limits;
     let mut ping =
         tokio::time::interval_at(Instant::now() + limits.ping_interval, limits.ping_interval);
     let mut last_heard = Instant::now();
     loop {
         tokio::select! {
+            _ = roster.tick(), if watch => {
+                let frame = shared.mobile_list(phone);
+                write(writer, Message::text(frame), limits.write_timeout).await?;
+            }
             outbound = queue.recv() => {
                 let frame = outbound?;
                 let frame = if thread_names { wire_names::to_thread_names(&frame) } else { frame };
@@ -676,6 +685,27 @@ async fn pump(
                         }
                         SessionControl::Malformed => return Some(ErrorCode::InvalidFrame),
                     }
+                    if std::mem::take(&mut first) && sealed
+                        && let Ok(start) = serde_json::from_str::<MobileStart>(&text)
+                    {
+                        match start {
+                            MobileStart::MobileWatch => {
+                                watch = true;
+                                continue;
+                            }
+                            MobileStart::MobileOpen { machine } => {
+                                let grant = shared.phone_grants(phone).into_iter().find(|g| g.member == machine);
+                                let Some(grant) = grant else { return Some(ErrorCode::UnauthorizedAccess) };
+                                let target = shared.members.open_stream(&machine, Some((&grant.link, phone)));
+                                let Ok(stream) = target.await else {
+                                    let unavailable = Message::text(r#"{"type":"mobile_unavailable"}"#);
+                                    write(writer, unavailable, limits.write_timeout).await?;
+                                    return None;
+                                };
+                                return mobile_stream(shared, grant, stream, writer, reader, thread_names).await;
+                            }
+                        }
+                    }
                     if let Some((access, ask)) = super::hub_link::MemberFrame::parse_join(&text) {
                         let (host_id, name) = match shared.hub_member(&connection.context.device_id) {
                             Ok(member) => member,
@@ -687,7 +717,7 @@ async fn pump(
                         };
                         // The link carries the hub's frames from here on.
                         shared.router.disconnected(&connection.context);
-                        let joined = super::hub_link::Joined { host_id, name, access, ask };
+                        let joined = super::hub_link::Joined { host_id, name, access, ask, device: phone.clone() };
                         let times = super::hub_link::LinkTimes {
                             write_timeout: limits.write_timeout,
                             ping_interval: limits.ping_interval,
@@ -748,6 +778,55 @@ fn close_message(code: ErrorCode) -> &'static str {
         ErrorCode::Internal => "the relay to this machine's engine could not be opened",
         ErrorCode::ShuttingDown => "the gateway is shutting down",
         _ => "connection closed",
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+enum MobileStart {
+    MobileWatch,
+    MobileOpen { machine: String },
+}
+
+async fn mobile_stream(
+    shared: &Shared,
+    grant: super::gateway::mobile::Grant,
+    mut stream: super::hub_link::HubAcpStream,
+    writer: &mut SplitSink<Socket, Message>,
+    reader: &mut SplitStream<Socket>,
+    thread_names: bool,
+) -> Option<ErrorCode> {
+    use super::hub_link::HubAcpEvent;
+    let limits = shared.limits;
+    let mut check = tokio::time::interval(limits.ping_interval);
+    let mut heard = Instant::now();
+    loop {
+        tokio::select! {
+            _ = check.tick() => {
+                if heard.elapsed() >= limits.idle_timeout { return Some(ErrorCode::IdleTimeout) }
+                if !shared.phone_grants(&grant.phone).contains(&grant) { return Some(ErrorCode::UnauthorizedAccess) }
+                write(writer, Message::Ping(Default::default()), limits.write_timeout).await?;
+            }
+            output = stream.recv() => {
+                let Some(HubAcpEvent::Frame(payload)) = output else { return None };
+                let mut frame = payload.to_string();
+                if thread_names { frame = wire_names::to_thread_names(&frame) }
+                write(writer, Message::text(frame), limits.write_timeout).await?;
+            }
+            input = reader.next() => {
+                heard = Instant::now();
+                match input {
+                    Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+                    Some(Ok(Message::Text(text))) => {
+                        if !shared.phone_grants(&grant.phone).contains(&grant) { return Some(ErrorCode::UnauthorizedAccess) }
+                        let frame = if thread_names { wire_names::to_session_names(&text) } else { text.to_string() };
+                        let payload = serde_json::from_str(&frame).ok()?;
+                        tokio::time::timeout(limits.write_timeout, stream.send(payload)).await.ok()?.ok()?;
+                    }
+                    _ => return None,
+                }
+            }
+        }
     }
 }
 

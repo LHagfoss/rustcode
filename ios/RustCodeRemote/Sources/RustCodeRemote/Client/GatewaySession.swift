@@ -12,6 +12,8 @@ struct GatewaySession: Sendable {
     var inbound: GatewayCipher
     let gatewayID: String
     let pin: String
+    var supportsFleet = false
+    var watchingFleet = false
     var challenge = ""
     var instanceID = ""
 
@@ -36,6 +38,7 @@ struct GatewaySession: Sendable {
                   let challenge = host.challenge, try Data(gatewayText: challenge).count == 32 else {
                 throw RemoteError.hostIdentityChanged
             }
+            session.supportsFleet = host.capabilities?.contains("mobile_fleet") == true
             session.challenge = challenge
             session.instanceID = host.instanceID
             return session
@@ -104,5 +107,26 @@ struct GatewaySession: Sendable {
             throw RemoteError.hostIdentityChanged
         }
         return reply
+    }
+}
+
+extension GatewaySession {
+    mutating func startMobile(member: String?) async throws -> String? {
+        guard supportsFleet else {
+            if member != nil { throw RemoteError.incompatibleProtocol }
+            return nil
+        }
+        let request = member.map { ["type": "mobile_open", "machine": $0] } ?? ["type": "mobile_watch"]
+        try await socket.send(outbound.seal(Data(try WireCodec.text(request).utf8)).gatewayText)
+        guard let member else { watchingFleet = true; return nil }
+        let frame = try await Self.next(socket)
+        let bytes = try inbound.open(Data(gatewayText: frame))
+        let reply = try JSONSerialization.jsonObject(with: bytes) as? [String: Any]
+        guard reply?["type"] as? String == "mobile_opened" else {
+            throw RemoteError.transport("Couldn’t open this machine. Check its hub link, TLS pin and mobile permissions.")
+        }
+        guard reply?["machine"] as? String == member, let instance = reply?["instance"] as? String,
+              !instance.isEmpty else { throw RemoteError.hostIdentityChanged }
+        return instance
     }
 }
