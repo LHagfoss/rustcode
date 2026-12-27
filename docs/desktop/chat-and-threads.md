@@ -489,12 +489,17 @@ Part of [docs/desktop.md](../desktop.md).
   back, or a thread of yours). Don't Start, Start, and Start, and Allow for
   This Thread answer it. Nothing starts on a timer: a start is an approval.
 - **Fan-out compare.** A `fan_out` adds *Compare* to the chips: one card per
-  harness with its status, branch, files changed and diff stat of the
-  branch, its answer, Open and Review. *Keep this* marks the others done
+  implementation with model, work time, thread cost or API value,
+  tokens, and test evidence from loaded history. Hover for the command.
+  A dash means unavailable. Test file counts use common path conventions.
+  Compare answers and use Review to inspect the branch changes.
+  *Keep this* marks the others done
   and the kept one for review.
 - **Checkpoints and Review.** A finished turn has a *Changes* chip from its
-  checkpoint (`_rustcode/checkpoints/list|diff`) with *Rewind to before turn N*:
-  the files go back to before that turn and, when the harness rewinds, the
+  checkpoint (`_rustcode/checkpoints/list|diff`) with *Rewind to before turn N*.
+  Review the affected files, expand a path for its patch and confirm or cancel.
+  The preview includes later edits. Older servers show a warning instead.
+  On confirmation the files go back to before that turn and, when the harness rewinds, the
   conversation with them; the turns it leaves stay below as a faded earlier
   attempt whose *Go back to this attempt* restores the state the rewind
   abandoned (`_rustcode/checkpoints/restore` with `keep`). A turn with nothing

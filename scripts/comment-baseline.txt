@@ -213,7 +213,7 @@
 1 apps/desktop/src/state/branches.test.ts
 5 apps/desktop/src/state/branches.ts
 2 apps/desktop/src/state/checkoutBranch.ts
-7 apps/desktop/src/state/checkpointActions.ts
+6 apps/desktop/src/state/checkpointActions.ts
 3 apps/desktop/src/state/children.ts
 6 apps/desktop/src/state/commands.test.ts
 6 apps/desktop/src/state/commands.ts
@@ -410,7 +410,7 @@
 16 apps/desktop/src/state/steerLinks.test.ts
 8 apps/desktop/src/state/stopTrace.store.test.ts
 7 apps/desktop/src/state/stopTrace.ts
-147 apps/desktop/src/state/store.controller.test.ts
+146 apps/desktop/src/state/store.controller.test.ts
 20 apps/desktop/src/state/store.merge.test.ts
 35 apps/desktop/src/state/store.restart.test.ts
 162 apps/desktop/src/state/store.test.ts

@@ -282,7 +282,7 @@ export const TimelineRail = memo(function TimelineRail({
   nodes?: RailNode[];
   /** Rewind to a checkpoint: the card's button, when the thread can go back. */
   onRewind?: (checkpoint: Checkpoint) => void;
-  /** The engine keeps the state a rewind abandons, so a rewind here needs no confirm. */
+  /** The engine keeps the state a rewind abandons, so the attempt can be restored. */
   keepsAttempts?: boolean;
   /** The thread is running, so a rewind waits for it to stop. */
   busy?: boolean;

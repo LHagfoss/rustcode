@@ -7,6 +7,12 @@ fn is_read_only_git(tokens: &[&str]) -> bool {
     let Some((subcommand, subcommand_index)) = git_subcommand(tokens) else {
         return false;
     };
+    if !tokens[1..subcommand_index]
+        .iter()
+        .all(|option| matches!(*option, "--no-pager" | "-P" | "--no-optional-locks"))
+    {
+        return false;
+    }
     if destructive_git_scope(&tokens.join(" ")).is_some() {
         return false;
     }

@@ -447,6 +447,32 @@ mod shell_dialect_tests {
     use rustcode_command::ShellKind::{Cmd, Posix, Pwsh, WindowsPowerShell};
 
     #[test]
+    fn git_read_only_requires_known_safe_global_options() {
+        for shell in [Posix, Pwsh, WindowsPowerShell] {
+            for command in [
+                "git -c color.ui=always status",
+                "git -ccolor.ui=always diff",
+                "git --config-env=color.ui=COLOR status",
+                "git --no-pager -c color.ui=always log",
+                "git -C . status",
+                "git --unknown status",
+            ] {
+                assert!(
+                    command_confirmation_scope_in(shell, command).is_some(),
+                    "{command}"
+                );
+            }
+            for command in ["git -P diff", "git --no-pager --no-optional-locks status"] {
+                assert_eq!(
+                    command_confirmation_scope_in(shell, command),
+                    None,
+                    "{command}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn posix_classification_is_unchanged() {
         for command in [
             "git status --short",

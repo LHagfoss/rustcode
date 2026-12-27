@@ -204,6 +204,31 @@ export class MockWorktrees {
         const thread = host.thread(params.session_id);
         const c = thread.checkpoints.find((x) => x.turn === params.turn);
         if (!c) throw Object.assign(new Error("No such checkpoint"), { code: -32602 });
+        if (params.preview) {
+          const files = thread.checkpoints.filter((x) => x.turn >= c.turn).flatMap((x) => x.files);
+          const paths = [...new Set(files.map((f) => f.path))];
+          return {
+            preview_tree: "mock-tree",
+            files: paths.map((path) => {
+              const changes = files.filter((f) => f.path === path);
+              const first = changes[0]!;
+              const removed = first.status === "added";
+              const addedLines = changes.reduce((n, f) => n + f.insertions, 0);
+              const deletedLines = changes.reduce((n, f) => n + f.deletions, 0);
+              return {
+                path,
+                status:
+                  first.status === "added" ? "deleted" : first.status === "deleted" ? "added" : "modified",
+                insertions: removed ? 0 : deletedLines,
+                deletions: removed ? addedLines - deletedLines : addedLines,
+                patch: changes
+                  .reverse()
+                  .map((f) => f.patch.replace(/^[+-]/gm, (sign) => (sign === "+" ? "-" : "+")))
+                  .join("\n"),
+              };
+            }),
+          };
+        }
         return { files: c.files as unknown as Json };
       }
       case "_rustcode/checkpoints/restore": {
