@@ -240,7 +240,7 @@ function decorate(view: EditorView, mentions: readonly Mention[] | undefined): D
     for (const span of inline) {
       const start = body + span.from;
       const end = body + span.to;
-      const marker = touched(start, end) ? Decoration.mark({ class: "rc-md-marker" }) : hiddenMarker;
+      const marker = touched(start + 1, end - 1) ? Decoration.mark({ class: "rc-md-marker" }) : hiddenMarker;
       out.push(
         Decoration.mark({ class: `rc-md-${span.mark}` }).range(start, end),
         marker.range(start, start + span.open),
