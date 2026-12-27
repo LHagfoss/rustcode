@@ -1,3 +1,22 @@
+## [v1.71.20](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.20) - 2026-12-27
+
+### Features
+- Right-click a sidebar folder to open its three-dot menu. Project icons stay on threads, and folder headings always show a folder. (#5658)
+- Restored translucent floating glass and border styling on the composer and compact Thread info panel in Nightly Black. (#5661)
+- Desktop groups delegate updates, keeps activity and keyboard focus in view, protects drafts during edits and improves report controls, Thread info, Settings and folder drops. (#5660)
+- Workflow cost limits now accept decimal commas, so entering 0,50 sets a 50-cent limit. (#5663)
+- Selecting extra files in the commit sheet keeps unstaged edits in partially staged files out of the commit. (#5665)
+- Send Later now warns when 100 threads have scheduled messages and keeps your draft and existing schedules intact. (#5667)
+- Phone usage totals and charts no longer count cached input twice. (#5669)
+- Thread info shows the last observed test result and warns when the agent edited files afterward. (#5671)
+- Compare agent results side by side with test status, work time, costs, token usage and changed test file counts. (#5673)
+- RustCode now asks for approval when Git inspection commands override configuration or change repository context. (#5675)
+- Preview affected files and expand their patches before confirming Rewind. (#5677)
+- Docked Thread info keeps Continue in reach while you scroll long to-do lists and aligns thread details for easier reading. (#5674)
+- Thread info includes waits before automatic continuations in Total time. (#5679)
+- Preview conversation context and pin instructions when switching agents from the desktop model picker. (#5680)
+- Needs you puts requests that hold up more agents first and shows how many are waiting. (#5681)
+- Compare highlights failed tests and makes cost and verification details accessible from the keyboard. (#5682)
 ## [v1.71.19](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.19) - 2026-12-24
 
 ### Features
