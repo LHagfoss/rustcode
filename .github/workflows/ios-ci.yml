@@ -53,7 +53,6 @@ jobs:
                      if ".iOS-" in runtime for d in devices[runtime] if d["name"].startswith("iPhone")))
           ' < diagnostics/devices.json)
           echo "DEVICE=$device" >> "$GITHUB_ENV"
-          xcrun simctl boot "$device" || true
       - name: Build app and UI tests
         timeout-minutes: 8
         shell: bash

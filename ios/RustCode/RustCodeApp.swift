@@ -1,20 +1,9 @@
 import Network
 import RustCodeRemote
 import SwiftUI
-#if canImport(UIKit)
-import UIKit
-#endif
 
 @main
 struct RustCodeApp: App {
-    init() {
-        #if canImport(UIKit)
-        if ProcessInfo.processInfo.arguments.contains("-ui-testing") {
-            UIView.setAnimationsEnabled(false)
-        }
-        #endif
-    }
-
     var body: some Scene {
         WindowGroup {
             Inbox(demo: ProcessInfo.processInfo.arguments.contains("-demo"))

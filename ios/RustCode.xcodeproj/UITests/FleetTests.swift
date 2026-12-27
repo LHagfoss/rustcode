@@ -5,7 +5,7 @@ final class FleetTests: XCTestCase {
     func testNewThreadKeepsDraftForReview() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "-ui-testing"]
+        app.launchArguments = ["-demo"]
         app.launch()
         XCTAssertTrue(app.buttons["MacBook-demo-backoff"].waitForExistence(timeout: 20))
         app.buttons["New Thread"].tap()
@@ -24,7 +24,7 @@ final class FleetTests: XCTestCase {
     func testApprovalStaysOnItsMachine() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "-ui-testing"]
+        app.launchArguments = ["-demo"]
         app.launch()
 
         let mac = app.buttons["MacBook-demo-backoff"]
@@ -68,7 +68,7 @@ final class FleetTests: XCTestCase {
     func testEmptyDemoCanAddAndForget() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "-empty", "-ui-testing"]
+        app.launchArguments = ["-demo", "-empty"]
         app.launch()
         let machines = app.buttons["manage-machines"]
         XCTAssertTrue(machines.waitForExistence(timeout: 20))
