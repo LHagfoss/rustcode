@@ -15,7 +15,7 @@ import { verification } from "../../state/verification";
 import { delegateBranchCount } from "../DelegateTree";
 import { useStoredTurns, withStoredTurns } from "../storedTurns";
 import { itemFacts, useChanges } from "../ThreadDetails";
-import { threadBilling, threadTotals } from "../threadTotals";
+import { automaticWaitMs, threadBilling, threadTotals } from "../threadTotals";
 
 type Facts = Parameters<typeof itemFacts>[0];
 const NO_PLAN: PlanEntry[] = [];
@@ -72,6 +72,8 @@ export function useThreadInfo() {
   const stored = useStoredTurns(id ?? undefined, entries.length);
   const turns = useMemo(() => withStoredTurns(entries, stored), [entries, stored]);
   const liveStart = thread?.turnStartedAt ?? thread?.enginePhase?.startedAt;
+  const items = derived.current.items;
+  const waits = useMemo(() => automaticWaitMs(items ?? [], liveStart), [items, liveStart]);
   const now = useNow(liveStart !== undefined);
   const totals = useMemo(
     () =>
@@ -80,9 +82,9 @@ export function useThreadInfo() {
         thread?.usage,
         harnessId,
         summary?.model,
-        liveStart === undefined ? 0 : Math.max(0, now - liveStart),
+        waits + (liveStart === undefined ? 0 : Math.max(0, now - liveStart)),
       ),
-    [turns, thread?.usage, harnessId, summary?.model, liveStart, now],
+    [turns, thread?.usage, harnessId, summary?.model, liveStart, now, waits],
   );
   const delegates = useMemo(() => (id ? delegateBranchCount(id, links) : 0), [id, links]);
 
