@@ -1,4 +1,4 @@
-import { type ComponentType, memo, useCallback, useLayoutEffect, useRef } from "react";
+import { type ComponentType, memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
   animateArrival,
   animateStateChange,
@@ -17,9 +17,88 @@ import { displayTool } from "../state/toolNames";
 import { databaseCommandLabel } from "../state/toolRowFormat";
 import { Check, CircleCheck, CircleX, Sparkles } from "./icons";
 import { SquareStop } from "./iconsExtra";
+import { Markdown } from "./Markdown";
 import { cx } from "./primitives";
 import { targetSummary, useThreadTargets } from "./ThreadToolTarget";
-import { activityButton, compactRow, RowChevron, RowMark } from "./TranscriptParts";
+import { activityButton, compactRow, RowChevron, RowMark, stepDetail } from "./TranscriptParts";
+
+export const LIVE_LIST_CAP = 10;
+
+const THOUGHT_FOLD_CHARS = 600;
+const THOUGHT_FOLD_LINES = 6;
+
+function thoughtNeedsFold(text: string): boolean {
+  if (text.length > THOUGHT_FOLD_CHARS) return true;
+  let breaks = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "\n" && ++breaks >= THOUGHT_FOLD_LINES) return true;
+  }
+  return false;
+}
+
+export const LiveThoughtRow = memo(function LiveThoughtRow({
+  item,
+  live,
+}: {
+  item: Extract<LiveActivity, { kind: "thought" }>;
+  live: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const folds = thoughtNeedsFold(item.text);
+
+  useLayoutEffect(() => {
+    if (live && isFreshTimestamp(item.startedAt) && chatArrivals.claim(`live-thought:${item.id}`)) {
+      animateArrival(rowRef.current);
+    }
+  }, [live, item.id, item.startedAt]);
+
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!el || expanded || !live || !follow.current || !item.text) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: motionAllowed() ? "smooth" : "instant" });
+  }, [item.text, expanded, live]);
+
+  return (
+    <div ref={rowRef} className={cx(stepDetail, "selectable py-0.5")}>
+      <div className="mb-1 flex items-center gap-1.5 text-caption font-medium text-fg-faint">
+        <Sparkles
+          size={12}
+          aria-hidden
+          className={cx("shrink-0", live && "text-accent motion-safe:animate-pulse")}
+        />
+        <span>{live ? "Thinking…" : "Thought"}</span>
+      </div>
+      <div
+        ref={bodyRef}
+        className={cx(!expanded && folds && "max-h-56 overflow-y-auto [overflow-anchor:none]")}
+        onWheel={(e) => {
+          follow.current =
+            e.deltaY > 0 &&
+            e.currentTarget.scrollHeight - e.currentTarget.scrollTop <= e.currentTarget.clientHeight + 4;
+        }}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          if (el.scrollTop + el.clientHeight >= el.scrollHeight - 1) follow.current = true;
+        }}
+      >
+        <Markdown text={item.text} streaming={live} className="gap-1.5 text-callout text-fg-muted" />
+      </div>
+      {folds && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((prev) => !prev)}
+          className="mt-1 text-caption text-accent hover:underline"
+        >
+          {expanded ? "Show less" : "Show full thought"}
+        </button>
+      )}
+    </div>
+  );
+});
 
 function ToolLabel({ item, cwd }: { cwd?: string; item: Extract<LiveActivity, { kind: "tool" }> }) {
   const targets = useThreadTargets(item.title, item.input);
@@ -179,7 +258,8 @@ export const ActivityList = memo(function ActivityList({
     if (!el || !last || !shouldFollowActivity(el, follow.current, inspecting)) return;
     el.scrollTo({
       top: el.scrollHeight,
-      behavior: (el.scrollTop === 0 && steps.length > 4) || !motionAllowed() ? "instant" : "smooth",
+      behavior:
+        (el.scrollTop === 0 && steps.length > LIVE_LIST_CAP) || !motionAllowed() ? "instant" : "smooth",
     });
   }, [last, steps.length, inspecting]);
   if (!steps.length) return null;
@@ -187,9 +267,11 @@ export const ActivityList = memo(function ActivityList({
     <ol
       ref={ref}
       aria-label="Activity history"
-      className={cx("overflow-y-auto [overflow-anchor:none]", inspecting ? "max-h-96" : "max-h-32")}
+      className={cx("overflow-y-auto [overflow-anchor:none]", inspecting ? "max-h-[32rem]" : "max-h-80")}
       onWheel={(e) => {
-        follow.current = e.deltaY > 0 && e.currentTarget.scrollHeight - e.currentTarget.scrollTop <= 132;
+        follow.current =
+          e.deltaY > 0 &&
+          e.currentTarget.scrollHeight - e.currentTarget.scrollTop <= e.currentTarget.clientHeight + 4;
       }}
       onTouchMove={() => {
         follow.current = false;
