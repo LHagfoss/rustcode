@@ -1,6 +1,6 @@
 // The needs-you inbox, across every thread: the approvals and questions that wait,
 // the turns that failed while you looked elsewhere, and the delegates that ask for
-// you — one row each, newest first. Pure, so the sidebar's badge, the inbox view,
+// you — upstream dependencies first. Pure, so the sidebar's badge, the inbox view,
 // the palette and their tests read the same list (ui/Inbox.tsx).
 //
 // Answered rows do not vanish from the view: the row a click or a key answered is
@@ -12,7 +12,7 @@
 import type { PermissionRequest, SessionSummary } from "../acp/types";
 import { approvalSubject, assessApproval, commandOf } from "../lib/approval";
 import { type InboxDismissals, isDismissed } from "./inboxDismissed";
-import type { Link } from "./orchestration";
+import { ancestorsOf, type Link } from "./orchestration";
 
 /** What a row is. `delegate` is a link that asks for the user without a request in the app yet. */
 export type InboxKind = "approval" | "question" | "failed" | "delegate";
@@ -21,6 +21,7 @@ export interface InboxItem {
   /** Stable within a view: the request's rpc id, the failure's thread, or the link's id. */
   key: string;
   kind: InboxKind;
+  dependents?: number;
   threadId: string;
   /** The thread's title, or a stand-in when the app never read one. */
   title: string;
@@ -28,7 +29,7 @@ export interface InboxItem {
   project: string;
   /** What it wants, in one line: a command, a question, a failure, a delegate. */
   detail: string;
-  /** When it arrived, newest first in the list. */
+  /** When it arrived, newest first among ties. */
   at: number;
   /** The pending request, for the row's actions. */
   request?: PermissionRequest;
@@ -124,7 +125,7 @@ function requestItem(
 }
 
 /**
- * Every row the inbox shows, newest first. A pending request names its thread;
+ * Every row the inbox shows, blockers first. A pending request names its thread;
  * a failed turn names the failure; a delegate that asks is a row of its own only
  * when the app does not already hold the request it asks with, so one question is
  * never listed twice.
@@ -205,9 +206,20 @@ export function deriveInbox(read: InboxRead, now = Date.now()): InboxItem[] {
   // user snoozed is not one either: it waits until the snooze ends, then takes its place again.
   const dismissed = read.dismissed ?? {};
   const asleep = read.snoozed ?? {};
-  return items
-    .filter((item) => !(item.threadId in asleep) && !isDismissed(dismissed, item))
-    .sort((a, b) => b.at - a.at);
+  const visible = items.filter((item) => !(item.threadId in asleep) && !isDismissed(dismissed, item));
+  const counts = new Map<string, number>();
+  for (const item of visible) {
+    if (item.kind === "failed") continue;
+    let count = counts.get(item.threadId);
+    if (count === undefined) {
+      const parents = ancestorsOf(read, item.threadId);
+      parents.delete(item.threadId);
+      count = parents.size;
+      counts.set(item.threadId, count);
+    }
+    if (count) item.dependents = count;
+  }
+  return visible.sort((a, b) => (b.dependents ?? 0) - (a.dependents ?? 0) || b.at - a.at);
 }
 
 /** All pending rows from one thread, under the header that names it once. */
@@ -220,7 +232,7 @@ export interface InboxGroup {
 
 /**
  * The list as it is drawn: all rows from the same thread share one header
- * ("Add the login form · 2 requests"), ordered by each thread's newest item so
+ * ("Add the login form · 2 requests"), ordered by each thread's first item so
  * interleaved arrivals never split one thread under repeated headers.
  */
 export function groupInbox(items: readonly InboxItem[]): InboxGroup[] {

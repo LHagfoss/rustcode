@@ -1104,7 +1104,7 @@ export const linksLeft = (
   );
 
 /** The thread working for `id` right now, if any (a target has at most one). */
-const parentLink = (book: LinkBook, id: string) =>
+const parentLink = (book: { links: readonly Link[] }, id: string) =>
   book.links.find((l) => l.target === id && isActive(l.state));
 
 /**
@@ -1112,7 +1112,7 @@ const parentLink = (book: LinkBook, id: string) =>
  * against a cycle in the book, which a broken record or an older release
  * could leave: the walk stops at a thread it has already seen.
  */
-export function ancestorsOf(book: LinkBook, id: string): Set<string> {
+export function ancestorsOf(book: { links: readonly Link[] }, id: string): Set<string> {
   const above = new Set<string>();
   let at = id;
   for (;;) {
