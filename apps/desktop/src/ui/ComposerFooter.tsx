@@ -279,7 +279,7 @@ export function PermissionMenu({
         >
           <Icon size={dense ? 12 : 14} />
           {!compact && <span className="@max-md/composer:hidden">{current.label}</span>}
-          <ChevronDown size={dense ? 11 : 12} className="text-fg-muted" />
+          <ChevronDown size={dense ? 11 : 12} className={cx("text-fg-muted", !dense && "ml-auto")} />
         </button>
       }
     >

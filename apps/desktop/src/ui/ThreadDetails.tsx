@@ -118,7 +118,7 @@ export function ThreadDetails({ className }: { className?: string } = {}) {
   const info = useThreadInfo();
   return (
     <div
-      className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto gap-3 px-1 pb-5 [&>*]:shrink-0", className)}
+      className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto gap-3 px-1 pb-2 [&>*]:shrink-0", className)}
     >
       {info ? (
         <ThreadInfoBody key={info.id} info={info} />
@@ -281,7 +281,7 @@ export function TurnsSection({
       onBack={onBack}
       grow
     >
-      <TurnScroll>
+      <PanelScroll label="Turn history">
         {turns.length === 0 && (
           <p className="flex min-h-7 items-center px-2 text-callout text-fg-muted">No turns yet.</p>
         )}
@@ -320,7 +320,7 @@ export function TurnsSection({
             </button>
           );
         })}
-      </TurnScroll>
+      </PanelScroll>
       {log && (
         <TurnEvents
           open
@@ -391,7 +391,7 @@ function TurnChecks({ checks }: { checks: Checks }) {
   );
 }
 
-function TurnScroll({ children }: { children: ReactNode }) {
+export function PanelScroll({ children, label }: { children: ReactNode; label: string }) {
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
 
@@ -419,7 +419,7 @@ function TurnScroll({ children }: { children: ReactNode }) {
     <div
       ref={viewport}
       role="region"
-      aria-label="Turn history"
+      aria-label={label}
       className="turn-history min-h-0 flex-1 overflow-y-auto overscroll-y-contain scroll-py-5"
     >
       <div ref={content} className="py-1">
@@ -467,7 +467,7 @@ export function Property({
     onClick || wrap ? (
       <button type="button" onClick={onClick} className={cx(value, "hover:bg-fill")}>
         {children}
-        <ChevronDown size={12} className="shrink-0 text-fg-faint" />
+        <ChevronDown size={12} className="ml-auto shrink-0 text-fg-muted" />
       </button>
     ) : (
       <div className={value}>{children}</div>
@@ -509,7 +509,14 @@ export function Section({
 }) {
   const folded = !onBack && foldedIn;
   return (
-    <section className={cx("px-2 pt-1", grow && !folded && "flex min-h-40 flex-1 flex-col")}>
+    <section
+      style={id === "todos" ? { maxHeight: "max-content" } : undefined}
+      className={cx(
+        "px-2 pt-1",
+        grow && !folded && "flex min-h-40 flex-1 flex-col",
+        id === "todos" && !folded && "flex min-h-36 flex-1 flex-col",
+      )}
+    >
       <div className="mb-1 flex min-h-7 items-center gap-1 px-1">
         {onBack ? (
           <Tooltip label="Back to Thread info">
@@ -542,7 +549,11 @@ export function Section({
         <span className="flex-1" />
         <div className="flex shrink-0 items-center gap-1.5">{action}</div>
       </div>
-      {!folded && <div className={cx("pb-1", grow && "flex min-h-0 flex-1 flex-col")}>{children}</div>}
+      {!folded && (
+        <div className={cx("pb-1", (grow || id === "todos") && "flex min-h-0 flex-1 flex-col")}>
+          {children}
+        </div>
+      )}
     </section>
   );
 }

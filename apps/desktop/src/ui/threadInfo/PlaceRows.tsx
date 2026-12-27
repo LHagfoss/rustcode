@@ -92,7 +92,7 @@ export function ProjectProperty({ info }: { info: ThreadInfo }) {
   const local = !info.host;
   const body = (
     <>
-      <ProjectMark name={info.project} project={{ path: info.repo, host: info.host }} />
+      <ProjectMark size={12} name={info.project} project={{ path: info.repo, host: info.host }} />
       <span className="truncate">{info.project}</span>
     </>
   );
