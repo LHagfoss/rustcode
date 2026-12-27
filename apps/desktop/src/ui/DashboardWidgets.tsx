@@ -549,11 +549,14 @@ function NeedsYouCard({ project }: { project: string }) {
             <CardRow
               key={item.key}
               onClick={() => selectThread(item.threadId)}
-              title={`${item.title}: ${item.detail}`}
+              title={`${item.title}: ${item.detail}${item.dependents ? ` · ${item.dependents} dependent ${item.dependents === 1 ? "agent" : "agents"}` : ""}`}
               detail={twoLines ? item.detail : undefined}
               mark={<span className="size-1.5 shrink-0 rounded-full bg-warning" />}
             >
               <span className="min-w-0 flex-1 truncate text-fg">{item.title}</span>
+              {item.dependents && (
+                <span className="shrink-0 text-caption text-warning tabular">{item.dependents} waiting</span>
+              )}
             </CardRow>
           ))}
         </CardList>

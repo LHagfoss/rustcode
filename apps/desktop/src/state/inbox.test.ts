@@ -58,6 +58,29 @@ const sessions = [
 ];
 
 describe("the needs-you inbox", () => {
+  test("ranks requests by distinct active ancestors, then recency", () => {
+    const items = deriveInbox({
+      sessions,
+      threads: {
+        one: { permissions: [request("one", 1, NOW)] },
+        child: { permissions: [request("child", 2, NOW - 5000)] },
+      },
+      failed: {},
+      links: [
+        link(),
+        link({ id: "parent/2" }),
+        link({ id: "root/1", orchestrator: "root", target: "parent", state: "working" }),
+        link({ id: "old/1", target: "one", state: "done" }),
+        link({ id: "other/1", orchestrator: "other", target: "two", createdAt: NOW - 1000 }),
+      ],
+    });
+    expect(items.map((i) => [i.threadId, i.dependents])).toEqual([
+      ["child", 2],
+      ["two", 1],
+      ["one", undefined],
+    ]);
+  });
+
   test("lists approvals and questions newest first, with their thread and folder", () => {
     const items = deriveInbox(
       {

@@ -22,7 +22,7 @@ function threadSignature(
     .join("\u0000");
 }
 
-/** Every pending request, failed turn and delegate across the app, newest first. */
+/** Every pending request, failed turn and delegate across the app, blockers first. */
 export function useInboxItems(): InboxItem[] {
   const sessions = useApp((s) => s.sessions);
   const failed = useApp((s) => s.failed);
