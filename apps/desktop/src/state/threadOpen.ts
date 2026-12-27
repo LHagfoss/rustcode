@@ -197,33 +197,34 @@ export { HOME_FOLDER };
 /** Start beside the current thread. From a new draft, return to the machine’s default folder. */
 export function startNewThreadFromContext(folderKey?: string) {
   const s = get();
+  const { selectedId, sessions, newThreadHost, pendingSetup } = s;
   const folders = readFolders();
   if (folderKey) {
-    const folder = projectFoldersForThreads(folders, s.sessions).find((f) => f.key === folderKey);
+    const folder = projectFoldersForThreads(folders, sessions).find((f) => f.key === folderKey);
     const ids = new Set(folder?.ids);
     const cwd = folder?.defaultCwd;
-    const candidates = cwd
-      ? s.sessions
-      : s.sessions.filter((t) => ids.has(t.id) && !t.workspaceUnknown && t.cwd);
+    const candidates = cwd ? sessions : sessions.filter((t) => ids.has(t.id) && !t.workspaceUnknown && t.cwd);
     if (cwd || candidates.length) return startFromLatest(candidates, cwd, folderKey);
   }
-  if (!folderKey && !s.selectedId && s.view.kind === "chat" && !s.settings) {
-    const folder = s.newThreadHost === LOCAL_HOST ? s.defaultCwd : undefined;
-    startNewThread(
-      folder || HOME_FOLDER,
-      s.newThreadHost,
+  if (!selectedId && !folderKey && s.view.kind === "chat" && !s.settings && !pendingSetup) {
+    return startNewThread(
+      (newThreadHost === LOCAL_HOST && s.defaultCwd) || HOME_FOLDER,
+      newThreadHost,
       folders.some((f) => f.key !== "unassigned") ? "unassigned" : undefined,
     );
-    return;
   }
-  const selected = s.selectedId
-    ? (s.threads[s.selectedId] ?? s.sessions.find((thread) => thread.id === s.selectedId))
-    : undefined;
+  if (!selectedId) {
+    return startNewThread(
+      pendingSetup?.cwd || s.projectCwd || undefined,
+      pendingSetup?.host ?? newThreadHost,
+      folderKey ?? pendingSetup?.folderKey,
+    );
+  }
+  const selected = s.threads[selectedId] ?? sessions.find((t) => t.id === selectedId);
   startNewThread(
     selected?.cwd || s.projectCwd || undefined,
-    selected ? splitThreadKey(selected.id).host : s.newThreadHost,
-    folderKey ??
-      folders.find((f) => f.key !== "unassigned" && s.selectedId && f.ids.includes(s.selectedId))?.key,
+    splitThreadKey(selectedId).host,
+    folderKey ?? folders.find((f) => f.key !== "unassigned" && f.ids.includes(selectedId))?.key,
   );
 }
 
