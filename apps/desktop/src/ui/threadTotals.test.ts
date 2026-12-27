@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Harness } from "../acp/types";
 import type { TurnEntry } from "./overview";
-import { costTotal, threadBilling, threadTotals } from "./threadTotals";
+import { automaticWaitMs, costTotal, threadBilling, threadTotals } from "./threadTotals";
 
 const turn = (over: Partial<TurnEntry>): TurnEntry => ({
   id: "t",
@@ -90,4 +90,16 @@ describe("billing", () => {
     );
     expect(costTotal({ estimated: false }, "subscription", usd).value).toBe("–");
   });
+});
+
+test("counts waits before automatic turns once, excluding time before human replies", () => {
+  const end = { kind: "turnEnd", id: "a", outcome: "completed", at: 300000, elapsedMs: 300000 } as const;
+  const message = { kind: "user", id: "b", text: "Checks passed" } as const;
+  const items = [end, { ...message, continued: true }] as const;
+  expect(automaticWaitMs(items)).toBe(0);
+  expect(automaticWaitMs(items, 7380000)).toBe(7080000);
+  const done = [...items, { ...end, at: 7500000, elapsedMs: 120000 }] as const;
+  expect(automaticWaitMs(done)).toBe(7080000);
+  expect(automaticWaitMs([...done, message], 9000000)).toBe(7080000);
+  expect(automaticWaitMs([...done, { ...message, wake: true }], 9000000)).toBe(8580000);
 });

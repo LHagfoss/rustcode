@@ -1,5 +1,6 @@
 import type { Billing, Harness, SessionUsage } from "../acp/types";
 import { estimateUsd } from "../state/pricing";
+import type { TranscriptItem } from "../state/thread";
 import { logTotals, type TurnEntry } from "./overview";
 
 /** The thread's headline numbers in the side panel: what it cost, how long it worked, its tokens. */
@@ -109,4 +110,26 @@ export function costTotal(
     value,
     tip: totals.estimated ? "Partly estimated from tokens at list price" : "As the harness reported it",
   };
+}
+
+export function automaticWaitMs(items: readonly TranscriptItem[], liveStart?: number): number {
+  let total = 0;
+  let previousEnd: number | undefined;
+  let automatic = false;
+  for (const item of items) {
+    if (item.kind === "user" && !item.steered) {
+      automatic = !!(item.wake || item.continued);
+    } else if (item.kind === "turnEnd") {
+      const start =
+        item.startedAt ??
+        (item.at !== undefined && item.elapsedMs !== undefined ? item.at - item.elapsedMs : undefined);
+      if (automatic && previousEnd !== undefined && start !== undefined)
+        total += Math.max(0, start - previousEnd);
+      previousEnd = item.at;
+      automatic = false;
+    }
+  }
+  if (automatic && previousEnd !== undefined && liveStart !== undefined)
+    total += Math.max(0, liveStart - previousEnd);
+  return total;
 }

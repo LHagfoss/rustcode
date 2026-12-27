@@ -346,7 +346,11 @@ function ActivitySection({ info, folded, onToggle }: SectionProps) {
   const speed = rateValue(rates?.perSecond);
   const totals: Stat[] = [
     [cost.label, cost.value, cost.tip],
-    ["Total time", fmt.duration(info.totals.workedMs), "Time spent working across all turns in this thread"],
+    [
+      "Total time",
+      fmt.duration(info.totals.workedMs),
+      "Time in turns plus waits before automatic continuations",
+    ],
     [
       "Tokens",
       info.totals.tokens === undefined ? "–" : fmt.tokens(info.totals.tokens),
