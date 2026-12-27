@@ -1242,7 +1242,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
 - **Turn fold:** a shimmering `Working…` label and elapsed time head the
   running turn. Compact starts collapsed, with one toggle for the entire
   turn, a step count and a failed count when needed. The latest update
-  remains visible. Open the toggle to follow new calls and thoughts. Progress replies
+  remains visible: the newest assistant reply, or when no reply follows
+  the latest thought, readable live thought prose and any currently
+  running tool call underneath `Working…`. Open the toggle to follow up
+  to ten recent steps at a glance without cramped scrolling; progress replies
   remain readable as text and thoughts stay separate from tool groups. Select a step to read its details directly beneath it. The list grows
   and pauses automatic scrolling while details are open. Press the header to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
   Compact keeps the ordered step list under Working. When work resumes

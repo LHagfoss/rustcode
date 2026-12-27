@@ -10,7 +10,7 @@ import {
   withPullMark,
   withWorkflowMark,
 } from "../state/thread";
-import { ActivityList, shouldFollowActivity, WorkingRow } from "./LiveStep";
+import { ActivityList, LIVE_LIST_CAP, LiveThoughtRow, shouldFollowActivity, WorkingRow } from "./LiveStep";
 import { compactTurn } from "./liveTurn";
 import { ActivityDetail, TurnEndRow, TurnFoldRow, UserRow } from "./Rows";
 import {
@@ -267,6 +267,71 @@ test("compact activity follows a progress report when work resumes after it", ()
   expect(rows[4]?.activity?.map((item) => item.id)).toEqual(["first", "next"]);
 });
 
+test("compact mode keeps the latest thought and running tool visible when no reply follows", () => {
+  const runningTool: Row = {
+    key: "live",
+    item: { kind: "tool", id: "live", title: "bash", status: "in_progress", diffs: [] },
+  };
+  const rows: Row[] = [
+    user("start"),
+    thought("t1", "Earlier note", true),
+    tool("read"),
+    thought("t2", "Found a complete cache miss in the release job.", true),
+    tool("done-after"),
+    runningTool,
+  ];
+  const closed = [...rows];
+  expect(compactTurn(closed, 1, false)).toEqual({ count: 4, failed: 0, header: 1 });
+  expect(closed.map((row) => row.key)).toEqual(["start", "t2", "live-active-live"]);
+  expect(closed[1]?.liveThought).toBe(true);
+  expect(closed[2]?.activity?.map((item) => item.id)).toEqual(["live"]);
+
+  const expanded = [...rows];
+  expect(compactTurn(expanded, 1, true)).toEqual({ count: 4, failed: 0, header: 1 });
+  expect(expanded.map((row) => row.key)).toEqual(["start", "live-steps", "t2", "live-steps-done-after"]);
+  expect(expanded[1]?.activity?.map((item) => item.id)).toEqual(["t1", "read"]);
+  expect(expanded[2]?.liveThought).toBe(true);
+  expect(expanded[3]?.activity?.map((item) => item.id)).toEqual(["done-after", "live"]);
+
+  const replied: Row[] = [
+    user("start"),
+    thought("t2", "Found a complete cache miss.", true),
+    tool("read"),
+    { key: "reply", item: { kind: "assistant", id: "reply", text: "Here is the fix." } },
+  ];
+  expect(compactTurn(replied, 1, false)).toEqual({ count: 2, failed: 0, header: 1 });
+  expect(replied.map((row) => row.key)).toEqual(["start", "reply"]);
+  expect(replied.some((row) => row.liveThought)).toBe(false);
+});
+
+test("live thought renders readable prose and folds only when long", () => {
+  const shortHtml = renderToStaticMarkup(
+    createElement(LiveThoughtRow, {
+      item: {
+        kind: "thought",
+        id: "t1",
+        text: "Checking cache keys.",
+        summary: false,
+        startedAt: 0,
+        done: false,
+      },
+      live: true,
+    }),
+  );
+  expect(shortHtml).toContain("Thinking…");
+  expect(shortHtml).toContain("Checking cache keys.");
+  expect(shortHtml).not.toContain("Show full thought");
+
+  const longHtml = renderToStaticMarkup(
+    createElement(LiveThoughtRow, {
+      item: { kind: "thought", id: "t2", text: "x ".repeat(400), summary: false, startedAt: 0, done: true },
+      live: false,
+    }),
+  );
+  expect(longHtml).toContain("Thought");
+  expect(longHtml).toContain("Show full thought");
+});
+
 const thought = (id: string, text: string, done: boolean): Row => ({
   key: id,
   item: { kind: "thought", id, text, summary: false, startedAt: 0, done },
@@ -354,14 +419,16 @@ describe("the height a row is reserved at", () => {
     ).toBe(28);
   });
 
-  test("the live list reserves each row up to its four-line scroll cap", () => {
-    for (const count of [1, 3, 500]) {
+  test("the live list reserves each row up to its scroll cap", () => {
+    for (const count of [1, 3, LIVE_LIST_CAP, 500]) {
       const steps = Array.from({ length: count }, (_, i) => ({
         kind: "assistant" as const,
         id: String(i),
         text: "Progress",
       }));
-      expect(estimatedRowHeight({ key: "live-steps", activity: steps })).toBe(Math.min(count, 4) * 32);
+      expect(estimatedRowHeight({ key: "live-steps", activity: steps })).toBe(
+        Math.min(count, LIVE_LIST_CAP) * 32,
+      );
     }
   });
 
@@ -369,6 +436,18 @@ describe("the height a row is reserved at", () => {
     expect(estimatedRowHeight(thought("t", "one line", false))).toBe(24);
     expect(estimatedRowHeight(thought("t", "x".repeat(2_000), false))).toBe(24);
     expect(estimatedRowHeight(thought("t", "x".repeat(2_000), true))).toBe(24);
+    expect(estimatedRowHeight({ ...thought("t", "Checking cache keys.", false), liveThought: true })).toBe(
+      48,
+    );
+    expect(
+      rowGap(
+        [
+          { key: "w", working: {} } as Row,
+          { ...thought("t", "Checking cache keys.", false), liveThought: true },
+        ],
+        1,
+      ),
+    ).toBe(4);
   });
 
   test("a row's estimate and its gap are the whole size it mounts at", () => {
