@@ -405,6 +405,7 @@ pub struct Members {
     dir: PathBuf,
     relay_link: Mutex<Option<String>>,
     inner: Mutex<Inner>,
+    phones: bool,
 }
 
 impl Members {
@@ -413,7 +414,22 @@ impl Members {
             dir: config_dir.to_owned(),
             relay_link: Mutex::new(None),
             inner: Mutex::new(Inner::default()),
+            phones: false,
         }
+    }
+
+    pub(super) fn phone_links(dir: &Path) -> Self {
+        Self {
+            phones: true,
+            ..Self::new(dir)
+        }
+    }
+
+    pub(super) fn linked(&self, machine: &str, device: &str) -> bool {
+        self.inner()
+            .links
+            .get(machine)
+            .is_some_and(|link| link.device == device && !link.commands.is_closed())
     }
 
     /// The join link of the relay this hub runs now, if it runs one.
@@ -622,13 +638,26 @@ impl Members {
         selector: &str,
         mobile: Option<(&str, &str)>,
     ) -> Result<HubAcpStream, String> {
-        if !self.is_hub() {
-            return Err("this machine is not the fleet's hub".to_owned());
-        }
-        let member = match self.resolve(selector) {
-            Ok(Some(member)) => member,
-            Ok(None) => return Err(format!("{selector} is not a member of this hub")),
-            Err(message) => return Err(message),
+        let member = if self.phones {
+            if mobile.is_none() {
+                return Err("only phone streams are supported".into());
+            }
+            KnownMember {
+                host_id: selector.into(),
+                name: selector.into(),
+                access: Scope::ReadOnly,
+                ask: true,
+                last_seen_at: Utc::now(),
+            }
+        } else {
+            if !self.is_hub() {
+                return Err("this machine is not the fleet's hub".to_owned());
+            }
+            match self.resolve(selector) {
+                Ok(Some(member)) => member,
+                Ok(None) => return Err(format!("{selector} is not a member of this hub")),
+                Err(message) => return Err(message),
+            }
         };
         let commands = self
             .inner()
@@ -781,7 +810,9 @@ impl Members {
         mpsc::Receiver<LinkCommand>,
         CancellationToken,
     ) {
-        self.remember(host_id, name, access, ask);
+        if !self.phones {
+            self.remember(host_id, name, access, ask);
+        }
         let (commands, receiver) = mpsc::channel(256);
         let superseded = CancellationToken::new();
         let mut inner = self.inner();
@@ -812,7 +843,9 @@ impl Members {
         {
             inner.links.remove(host_id);
             drop(inner);
-            self.seen(host_id);
+            if !self.phones {
+                self.seen(host_id);
+            }
         }
     }
 
@@ -918,6 +951,13 @@ pub(super) async fn serve<W, R>(
         joined.access,
         joined.ask,
     );
+    struct Active<'a>(&'a Members, &'a str, u64);
+    impl Drop for Active<'_> {
+        fn drop(&mut self) {
+            self.0.leave(self.1, self.2)
+        }
+    }
+    let _active = Active(members, &joined.host_id, epoch);
     crate::dbg_log!(
         "hub: {} joined at {} access",
         joined.name,
@@ -945,7 +985,11 @@ pub(super) async fn serve<W, R>(
         {
             break 'link;
         }
-        for item in members.take_mail(&joined.host_id, epoch) {
+        for item in if members.phones {
+            Vec::new()
+        } else {
+            members.take_mail(&joined.host_id, epoch)
+        } {
             next_call += 1;
             waiting.insert(next_call, Waiting::Mail(item.id));
             let frame = HubFrame::HubCall {
@@ -1044,7 +1088,7 @@ pub(super) async fn serve<W, R>(
                     }
                 }
                 _ = ping.tick() => {
-                    if last_heard.elapsed() >= times.idle_timeout || !members.is_hub() {
+                    if last_heard.elapsed() >= times.idle_timeout || (!members.phones && !members.is_hub()) {
                         break 'link;
                     }
                     if write(writer, Message::Ping(Default::default()), times.write_timeout).await.is_none() {
@@ -1147,7 +1191,6 @@ pub(super) async fn serve<W, R>(
             }
         }
     }
-    members.leave(&joined.host_id, epoch);
     crate::dbg_log!("hub: {} left", joined.name);
 }
 

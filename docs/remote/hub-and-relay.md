@@ -2,6 +2,8 @@
 
 Part of [docs/remote.md](../remote.md).
 
+For desktop, CLI and iPhone failover, see [authorized peer routes](fleet-mesh.md).
+
 ## The hub
 
 A hub is an ordinary machine that stays on (a VPS, a desktop that never

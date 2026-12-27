@@ -2246,6 +2246,15 @@ mod sealed {
 
     #[tokio::test]
     async fn sealed_phone_routes_only_to_the_granted_member_until_revoked() {
+        check_phone_route(false).await;
+    }
+
+    #[tokio::test]
+    async fn phone_only_route_rechecks_grants_without_a_hub_or_mailbox() {
+        check_phone_route(true).await;
+    }
+
+    async fn check_phone_route(peer: bool) {
         use crate::daemon::private_files::publish_private_json;
         use crate::remote_gateway::device_key::test_keys::TestKey;
         use crate::remote_gateway::hub_link::{HubConfig, MemberFrame, Membership, Scope};
@@ -2264,39 +2273,41 @@ mod sealed {
         let member_dir = member.lifecycle.config_directory();
         let hub_id = hub.shared.gateway_id.clone();
         let member_id = member.shared.gateway_id.clone();
-        HubConfig {
-            hub: true,
-            ..Default::default()
+        if !peer {
+            HubConfig {
+                hub: true,
+                ..Default::default()
+            }
+            .save(&hub_dir)
+            .unwrap();
+            HubConfig {
+                member: Some(Membership {
+                    machine: hub_id.clone(),
+                    name: "hub".into(),
+                    access: Scope::Delegate,
+                    ask: true,
+                }),
+                ..Default::default()
+            }
+            .save(&member_dir)
+            .unwrap();
         }
-        .save(&hub_dir)
-        .unwrap();
-        HubConfig {
-            member: Some(Membership {
-                machine: hub_id.clone(),
-                name: "hub".into(),
-                access: Scope::Delegate,
-                ask: true,
-            }),
-            ..Default::default()
-        }
-        .save(&member_dir)
-        .unwrap();
 
-        let mut link = Client::connect(hub.addr).await;
         let offer = hub.offer().await;
-        link.send(json!({
+        let qr: QrPayload = serde_json::from_str(offer.qr_payload.expose()).unwrap();
+        let (mut link, mut keys) = sealed_client(hub.addr, &qr.sealed_key.unwrap()).await;
+        let mut pairing = json!({
             "type":"pair", "protocol_version":1, "method":"credential", "secret":offer.credential.expose(),
             "device_name":"studio", "device_kind":"desktop", "host_id":member_id, "platform":"linux"
-        })).await;
-        let link_id = link.next_json().await["device_id"]
+        });
+        if peer {
+            pairing["public_key"] = json!(TestKey::new().public_key());
+        }
+        send_sealed(&mut link, &mut keys, pairing).await;
+        let link_id = next_sealed(&mut link, &mut keys).await["device_id"]
             .as_str()
             .unwrap()
             .to_owned();
-        link.send(json!({"type":"hub_join","access":"delegate","ask":true}))
-            .await;
-        assert_eq!(link.next_json().await["type"], "hub_joined");
-        assert_eq!(link.next_json().await["type"], "hub_relay");
-
         let offer = hub.offer().await;
         let qr: QrPayload = serde_json::from_str(offer.qr_payload.expose()).unwrap();
         let (mut client, mut cipher) = sealed_client(hub.addr, &qr.sealed_key.unwrap()).await;
@@ -2310,8 +2321,36 @@ mod sealed {
             .to_owned();
         assert!(hub.shared.phone_grants(&phone).is_empty());
         let grants = json!([{"hub":hub_id,"member":member_id,"link":link_id,"phone":phone}]);
+        let grant =
+            serde_json::from_value::<super::super::mobile::Grant>(grants[0].clone()).unwrap();
         for dir in [&hub_dir, &member_dir] {
-            publish_private_json(&dir.join("remote/mobile.json"), &grants).unwrap();
+            if peer {
+                for _ in 0..2 {
+                    super::super::mobile::configure(dir, grant.clone(), false).unwrap();
+                    assert_eq!(super::super::mobile::peers(dir).unwrap().len(), 1);
+                }
+                assert_eq!(HubConfig::load(dir), HubConfig::default());
+            } else {
+                publish_private_json(&dir.join("remote/mobile.json"), &grants).unwrap();
+            }
+        }
+        if peer {
+            send_sealed(&mut link, &mut keys, json!({"type":"mobile_join"})).await;
+        } else {
+            send_sealed(
+                &mut link,
+                &mut keys,
+                json!({"type":"hub_join","access":"delegate","ask":true}),
+            )
+            .await;
+        }
+        assert_eq!(
+            next_sealed(&mut link, &mut keys).await["type"],
+            "hub_joined"
+        );
+        assert_eq!(next_sealed(&mut link, &mut keys).await["type"], "hub_relay");
+        if peer {
+            assert!(hub.shared.members.list().is_empty());
         }
         assert!(hub.shared.phone_grants(&link_id).is_empty());
         let roster: Value = serde_json::from_str(&hub.shared.mobile_list(&phone)).unwrap();
@@ -2324,30 +2363,34 @@ mod sealed {
             json!({"type":"mobile_open","machine":member_id}),
         )
         .await;
-        let open = link.next_json().await;
+        let open = next_sealed(&mut link, &mut keys).await;
         assert_eq!(open["type"], "mobile_open");
         assert_eq!(open["phone"], phone);
         let id = open["stream_id"].as_u64().unwrap();
         let (input, rx) = mpsc::channel(4);
         let (tx, mut output) = mpsc::channel(4);
         let router = super::super::mobile::MobileRouter(member.shared.clone());
-        let task = tokio::spawn(router.serve(hub_id, link_id, phone, id, rx, tx));
+        let task = tokio::spawn(router.serve(hub_id, link_id, phone, id, peer, rx, tx));
         for _ in 0..2 {
             let frame = bounded(output.recv()).await.unwrap();
-            link.send(serde_json::to_value(frame).unwrap()).await;
+            send_sealed(&mut link, &mut keys, serde_json::to_value(frame).unwrap()).await;
         }
         let ready = next_sealed(&mut client, &mut cipher).await;
         assert_eq!(ready["type"], "mobile_opened");
         assert_eq!(ready["machine"], member_id);
         let start = json!({"protocol_version":1,"request_id":"new","operation":{"type":"create_session","path":"/project"}});
         send_sealed(&mut client, &mut cipher, start.clone()).await;
-        let request = link.next_json().await;
+        let request = next_sealed(&mut link, &mut keys).await;
         assert_eq!(request["stream_id"], id);
         input.send(request["payload"].clone()).await.unwrap();
         let frame = bounded(output.recv()).await.unwrap();
-        link.send(serde_json::to_value(frame).unwrap()).await;
+        send_sealed(&mut link, &mut keys, serde_json::to_value(frame).unwrap()).await;
         assert_eq!(next_sealed(&mut client, &mut cipher).await, start);
-        publish_private_json(&member_dir.join("remote/mobile.json"), &json!([])).unwrap();
+        if peer {
+            super::super::mobile::configure(&member_dir, grant, true).unwrap();
+        } else {
+            publish_private_json(&member_dir.join("remote/mobile.json"), &json!([])).unwrap();
+        }
         let _ = input.send(start).await;
         assert!(matches!(
             bounded(output.recv()).await,

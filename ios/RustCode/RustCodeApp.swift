@@ -14,8 +14,9 @@ struct RustCodeApp: App {
 extension RemoteFleet {
     func displayName(_ id: String) -> String {
         if let member = member(id), let hub = hub(id) {
-            return member.name + " via " + (store(for: hub)?.host?.name ?? "hub")
+            return member.name + " via " + entryName(hub)
         }
+        if let member = member(id) { return member.name }
         if let host = store(for: id)?.host {
             return host.name.isEmpty ? host.address.host : host.name
         }
@@ -222,11 +223,32 @@ private struct Machines: View {
                     if pairing { ProgressView("Connecting…") }
                     if let failure { Text(failure).foregroundStyle(.red) }
                 }
+                if fleet.entries.count > 1 {
+                    Section {
+                        Picker("Preferred Entry", selection: Binding(
+                            get: { fleet.preferredEntry ?? "" },
+                            set: { entry in
+                                do { try fleet.prefer(entry.isEmpty ? nil : entry) }
+                                catch { failure = "Couldn’t save the preferred entry." }
+                            }
+                        )) {
+                            Text("Automatic").tag("")
+                            ForEach(fleet.entries, id: \.self) { entry in
+                                Text(fleet.entryName(entry)).tag(entry)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .accessibilityIdentifier("preferred-entry")
+                        .accessibilityValue(Text(fleet.preferredEntry.map { fleet.entryName($0) } ?? "Automatic"))
+                    } footer: {
+                        Text("Automatic uses a direct connection first. If an entry disconnects, RustCode tries another trusted route.")
+                    }
+                }
                 ForEach(fleet.gatewayIDs, id: \.self) { id in
                     Section {
                         let state = fleet.connectionState(id)
                         MachineStatus(name: fleet.displayName(id), state: state)
-                        if let member = fleet.member(id), !member.online {
+                        if let member = fleet.member(id), !member.online, member.seen > 0 {
                             Text("Last linked " + Date(timeIntervalSince1970: member.seen).formatted())
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
@@ -239,11 +261,28 @@ private struct Machines: View {
                             Button("Retry") { fleet.retry(id) }
                                 .disabled(!canRetry(id))
                             Spacer()
-                            if fleet.hub(id) == nil {
+                            if fleet.entries.contains(id) {
                                 Button("Forget", role: .destructive) { forgetting = id }
                             }
                         }
                         .buttonStyle(.borderless)
+                        let alternatives = fleet.routes(to: id).filter { !fleet.isPrimary($0, for: id) }
+                        if !alternatives.isEmpty {
+                            Text("Only trust an entry you control. It can read messages and forward approvals for this machine.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                            ForEach(alternatives, id: \.self) { entry in
+                                Toggle(isOn: Binding(
+                                    get: { fleet.isTrusted(entry, for: id) },
+                                    set: { enabled in
+                                        do { try fleet.trust(entry, for: id, enabled: enabled) }
+                                        catch { failure = "Unlock your device and retry saving the route." }
+                                    }
+                                )) {
+                                    Text("Trust via " + fleet.entryName(entry))
+                                    Text(entry).font(.caption.monospaced())
+                                }
+                            }
+                        }
                     }
                 }
             }

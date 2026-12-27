@@ -65,6 +65,23 @@ final class FleetTests: XCTestCase {
     }
 
     @MainActor
+    func testChooseAnEntry() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+        let machines = app.buttons["manage-machines"]
+        XCTAssertTrue(machines.waitForExistence(timeout: 20))
+        machines.tap()
+        let picker = app.buttons["preferred-entry"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        capture("Demo Entry Routes")
+        picker.tap()
+        app.buttons["Studio"].firstMatch.tap()
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        XCTAssertEqual(picker.value as? String, "Studio")
+    }
+
+    @MainActor
     func testEmptyDemoCanAddAndForget() {
         continueAfterFailure = false
         let app = XCUIApplication()

@@ -38,6 +38,13 @@ const LAST_RETRY: Duration = Duration::from_secs(300);
 /// Keep this machine linked to its hub until `stop` is cancelled. A machine
 /// in no hub only rereads its role file now and then.
 pub async fn run(config_dir: PathBuf, stop: CancellationToken, router: MobileRouter) {
+    tokio::join!(
+        run_hub(config_dir.clone(), stop.clone(), router.clone()),
+        run_entries(config_dir, stop, router)
+    );
+}
+
+async fn run_hub(config_dir: PathBuf, stop: CancellationToken, router: MobileRouter) {
     let mut retry = FIRST_RETRY;
     loop {
         let ours = RemoteLifecycle::new(&config_dir).running_pid() == Some(std::process::id());
@@ -55,6 +62,7 @@ pub async fn run(config_dir: PathBuf, stop: CancellationToken, router: MobileRou
                 &stop,
                 answer,
                 Some(router.clone()),
+                false,
             )
             .await
             {
@@ -78,6 +86,75 @@ pub async fn run(config_dir: PathBuf, stop: CancellationToken, router: MobileRou
             _ = stop.cancelled() => return,
             _ = tokio::time::sleep(wait) => {}
         }
+    }
+}
+
+async fn run_entries(dir: PathBuf, stop: CancellationToken, router: MobileRouter) {
+    let mut active = HashMap::<String, tokio::task::JoinHandle<()>>::new();
+    loop {
+        let entries = if RemoteLifecycle::new(&dir).running_pid() == Some(std::process::id()) {
+            router.entries()
+        } else {
+            Vec::new()
+        };
+        let registry = if entries.is_empty() {
+            None
+        } else {
+            MachineRegistry::load(&dir).ok()
+        };
+        active.retain(|id, task| {
+            if entries.contains(id)
+                && registry
+                    .as_ref()
+                    .and_then(|r| r.get(id))
+                    .is_some_and(|m| !m.paused && m.signs && m.tls_fingerprint.is_some())
+                && !task.is_finished()
+            {
+                return true;
+            }
+            task.abort();
+            false
+        });
+        for id in entries {
+            if active.contains_key(&id) {
+                continue;
+            }
+            let Some(machine) = registry.as_ref().and_then(|r| r.get(&id)) else {
+                continue;
+            };
+            if machine.paused || !machine.signs || machine.tls_fingerprint.is_none() {
+                continue;
+            }
+            let membership = Membership {
+                machine: id.clone(),
+                name: machine.name.clone(),
+                access: rustcode::remote_gateway::hub_link::Scope::ReadOnly,
+                ask: true,
+            };
+            let (dir, stop, router) = (dir.clone(), stop.clone(), router.clone());
+            active.insert(id,tokio::spawn(async move {
+                let mut retry = FIRST_RETRY;
+                loop {
+                    tokio::select! {
+                        _ = stop.cancelled()=>return,
+                        result = link_once(&dir,&membership,&stop,answer,Some(router.clone()),true) => {
+                            if let Err(error) = result {rustcode::dbg_log!("mobile link to {}: {error:#}",membership.name);}
+                        }
+                    }
+                    tokio::select! {
+                        _ = stop.cancelled()=>return,
+                        _ = tokio::time::sleep(retry)=>retry=(retry*2).min(Duration::from_secs(60))
+                    }
+                }
+            }));
+        }
+        tokio::select! {
+            _ = stop.cancelled()=>break,
+            _ = tokio::time::sleep(Duration::from_secs(10))=>{}
+        }
+    }
+    for task in active.into_values() {
+        task.abort()
     }
 }
 
@@ -113,6 +190,7 @@ pub async fn link_once<F, Fut>(
     stop: &CancellationToken,
     answer: F,
     mobile: Option<MobileRouter>,
+    peer: bool,
 ) -> Result<()>
 where
     F: Fn(String, Value, String) -> Fut + Clone + Send + 'static,
@@ -125,6 +203,19 @@ where
             membership.name
         )
     })?;
+    if peer && (machine.paused || !machine.signs || machine.tls_fingerprint.is_none()) {
+        bail!("mobile route needs an active pinned pairing");
+    }
+    let mut pinned;
+    let machine = if peer {
+        pinned = machine.clone();
+        pinned
+            .routes
+            .retain(|route| !route.is_tls() && route.ssh.is_none());
+        &pinned
+    } else {
+        machine
+    };
     let tokens = TokenStore::open(config_dir)?;
     let connector = Connector::new(config_dir, ClientKind::Desktop)?;
     let connected = connector.connect_raced(machine, &tokens).await?;
@@ -133,10 +224,17 @@ where
         machine.tls_fingerprint.is_some()
             && connected.session.welcome().tls_fingerprint == machine.tls_fingerprint
     });
-    let channel = connected
-        .session
-        .hub_join(membership.access.as_str(), membership.ask)
-        .await?;
+    let channel = if peer {
+        if mobile.is_none() {
+            bail!("entry did not prove its saved pin")
+        }
+        connected.session.mobile_join().await?
+    } else {
+        connected
+            .session
+            .hub_join(membership.access.as_str(), membership.ask)
+            .await?
+    };
     rustcode::dbg_log!(
         "hub link to {} up over {}",
         membership.name,
@@ -148,7 +246,7 @@ where
         membership,
         stop,
         answer,
-        mobile.map(|r| (r, link_device)),
+        mobile.map(|r| (r, link_device, peer)),
     )
     .await
 }
@@ -161,12 +259,13 @@ pub async fn serve<F, Fut>(
     membership: &Membership,
     stop: &CancellationToken,
     answer: F,
-    mobile: Option<(MobileRouter, String)>,
+    mobile: Option<(MobileRouter, String, bool)>,
 ) -> Result<()>
 where
     F: Fn(String, Value, String) -> Fut + Clone + Send + 'static,
     Fut: Future<Output = (bool, String)> + Send + 'static,
 {
+    let peer = mobile.as_ref().is_some_and(|(_, _, peer)| *peer);
     let (results, mut finished) = mpsc::channel::<MemberFrame>(256);
     let mut acp_streams: HashMap<u64, mpsc::Sender<Value>> = HashMap::new();
     let mut check = tokio::time::interval_at(tokio::time::Instant::now() + CHECK, CHECK);
@@ -178,6 +277,8 @@ where
                     bail!("the hub closed the link");
                 };
                 match serde_json::from_value::<HubFrame>(frame.clone()) {
+                    Ok(HubFrame::HubCall { .. } | HubFrame::AcpOpen { .. }) if peer => bail!("non-mobile request on phone link"),
+                    Ok(HubFrame::HubRelay { .. }) if peer => continue,
                     Ok(HubFrame::HubCall { call_id, tool, arguments, caller }) => {
                         let answer = answer.clone();
                         let results = results.clone();
@@ -188,14 +289,14 @@ where
                         });
                     }
                     Ok(HubFrame::MobileOpen { stream_id, phone }) => {
-                        if let Some((router, link)) = &mobile
+                        if let Some((router, link, _)) = &mobile
                             && acp_streams.len() < MAX_ACP_STREAMS
                             && !acp_streams.contains_key(&stream_id)
                         {
                             let (tx, rx) = mpsc::channel(32);
                             acp_streams.insert(stream_id, tx);
                             tokio::spawn(router.clone().serve(
-                                membership.machine.clone(), link.clone(), phone, stream_id, rx, results.clone(),
+                                membership.machine.clone(), link.clone(), phone, stream_id, peer, rx, results.clone(),
                             ));
                         } else {
                             let _ = results.try_send(MemberFrame::AcpClosed {
@@ -255,7 +356,7 @@ where
                 }
             }
             _ = check.tick() => {
-                if HubConfig::load(config_dir).member.as_ref() != Some(membership) {
+                if !peer && HubConfig::load(config_dir).member.as_ref() != Some(membership) {
                     return Ok(());
                 }
                 if channel.last_heard().elapsed() >= SILENCE {

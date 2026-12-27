@@ -1760,3 +1760,108 @@ async fn removing_a_machine_ends_this_computers_pairing_there() {
         rustcode_client::Unpaired::AlreadyEnded
     );
 }
+
+#[tokio::test]
+async fn paired_mesh_uses_the_targets_pin_and_key_after_losing_an_entry() {
+    use rustcode::remote_gateway::access::Access as PeerAccess;
+    use rustcode_client::machine::mesh::{prefer_peer, preferred_peer};
+
+    async fn save(dir: &Path, host: &Host) -> Machine {
+        let connector = Connector::new(dir, ClientKind::Desktop).unwrap();
+        let (machine, tokens, paired) = pair(host, &connector, dir).await;
+        drop(paired);
+        MachineRegistry::load(dir)
+            .unwrap()
+            .insert(machine.clone())
+            .unwrap();
+        drop(connector.connect(&machine, &tokens).await.unwrap());
+        let signed = MachineRegistry::load(dir)
+            .unwrap()
+            .get(&machine.host_id)
+            .unwrap()
+            .clone();
+        assert!(signed.signs);
+        signed
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path();
+    let target = Host::start().await;
+    let first = Host::start().await;
+    let second = Host::start().await;
+    let mut machine = save(config, &target).await;
+    let a = save(config, &first).await;
+    let b = save(config, &second).await;
+    save(first.config_dir(), &target).await;
+    save(second.config_dir(), &target).await;
+
+    let tokens = TokenStore::in_file(config).unwrap();
+    let connector = Connector::new(config, ClientKind::Desktop).unwrap();
+    let unavailable = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    machine.routes = vec![Route::new(unavailable.local_addr().unwrap().to_string())];
+    drop(unavailable);
+    for _ in 0..2 {
+        prefer_peer(config, Some(&a.host_id)).unwrap();
+        assert_eq!(preferred_peer(config).as_ref(), Some(&a.host_id));
+    }
+    let old = Host::start().await;
+    let legacy = Connector::new(config, ClientKind::Desktop)
+        .unwrap()
+        .without_key();
+    let (old_machine, old_tokens, paired) = pair(&old, &legacy, config).await;
+    drop(paired);
+    let direct = legacy
+        .connect_raced(&old_machine, &old_tokens)
+        .await
+        .unwrap();
+    assert_eq!(direct.route.address, old.address());
+    assert!(!old_tokens.signs(&old_machine.host_id).unwrap());
+    drop(direct);
+    old.stop().await;
+    let via = connector.connect_raced(&machine, &tokens).await.unwrap();
+    assert!(via.route.address.contains(&a.host_id));
+    assert_eq!(via.session.welcome().device_id, machine.device_id);
+    assert_eq!(
+        via.session.welcome().tls_fingerprint,
+        machine.tls_fingerprint
+    );
+    first.stop().await;
+    drop(via);
+    let fallback = connector.connect_raced(&machine, &tokens).await.unwrap();
+    assert!(fallback.route.address.contains(&b.host_id));
+    assert_eq!(fallback.session.welcome().gateway_id, machine.host_id);
+    #[cfg(unix)]
+    {
+        let server = acp_stub(target.config_dir()).await;
+        let mut channel = fallback.session.acp().await.unwrap();
+        let reply = channel
+            .request(1, "initialize", serde_json::json!({"protocolVersion": 1}))
+            .await
+            .unwrap();
+        assert_eq!(reply["result"]["protocolVersion"], 1);
+        drop(channel);
+        tokio::time::timeout(WAIT, server).await.unwrap().unwrap();
+    }
+    #[cfg(not(unix))]
+    drop(fallback);
+    prefer_peer(config, None).unwrap();
+    assert!(preferred_peer(config).is_none());
+    second
+        .lifecycle
+        .set_access(&b.device_id, PeerAccess::Read)
+        .await
+        .unwrap();
+    assert!(connector.connect(&machine, &tokens).await.is_err());
+    second
+        .lifecycle
+        .set_access(&b.device_id, PeerAccess::Full)
+        .await
+        .unwrap();
+    let mut stale = machine.clone();
+    stale.tls_fingerprint = b.tls_fingerprint.clone();
+    assert!(connector.connect(&stale, &tokens).await.is_err());
+    target.lifecycle.revoke(&machine.device_id).await.unwrap();
+    assert!(connector.connect(&machine, &tokens).await.is_err());
+    second.stop().await;
+    target.stop().await;
+}

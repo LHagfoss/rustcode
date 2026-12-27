@@ -208,6 +208,7 @@ public struct StoredCredential: Hashable, Sendable, Codable {
     public internal(set) var alternates: [HostAddress]?
     public internal(set) var relay: String?
     var signingKey: Data?
+    var trustedRoutes: [String: String]?
     var routingHub: String?
     var routingMember: String?
     public var host: PairedHost

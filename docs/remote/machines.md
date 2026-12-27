@@ -319,6 +319,17 @@ when available, takes a separate path.
 If the pairing used file storage, run these commands as the account running
 the standard Linux user service. A shell export or a wrapper used by the
 pairing command does not configure an independently started service.
+Confirm the original account, profile and backend first. If you have verified
+that the pairing uses file storage, check authentication and the selected
+route in one process before changing the service. Do not copy credentials
+or select a backend based only on the presence of a file.
+
+```sh
+RUSTCODE_MACHINE_TOKEN_STORE=file rc machines stats <machine>
+RUSTCODE_MACHINE_TOKEN_STORE=file rc machines list
+```
+
+If those succeed, set the same backend for the service.
 
 ```sh
 systemctl --user edit rustcode-server.service
@@ -333,8 +344,18 @@ Environment="RUSTCODE_MACHINE_TOKEN_STORE=file"
 
 ```sh
 systemctl --user daemon-reload
-systemctl --user restart rustcode-server.service
 ```
+
+This stages the selection for the next start. When it is safe to disconnect
+clients, use `rc server restart --when-idle`. Verify with the original MCP
+read. To undo the change remove only the added drop-in setting, reload and
+restart when idle.
+
+A server upgrade preserves a standalone `Environment=` assignment to
+`RUSTCODE_MACHINE_TOKEN_STORE` in the managed unit for either `file` or
+`keychain`. Complex overrides can block a rewrite. Move them to a drop-in
+before reinstalling. Drop-ins survive a downgrade to releases that regenerate
+the main unit. An unset choice still defaults to the OS store.
 
 For a custom MCP unit, use the unit that runs the initiating engine instead.
 Use the same account, configuration directory (including any

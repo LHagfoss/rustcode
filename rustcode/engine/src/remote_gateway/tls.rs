@@ -85,13 +85,17 @@ impl TlsIdentity {
         }
         let fingerprint = fingerprint(&certificate);
         let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        let config = rustls::ServerConfig::builder_with_provider(provider)
+        let mut config = rustls::ServerConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()?
             .with_no_client_auth()
             .with_single_cert(
                 vec![CertificateDer::from(certificate)],
                 PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(private_key)),
             )?;
+        config
+            .alpn_protocols
+            .push(rustcode_client::transport::MESH_ALPN.to_vec());
+        config.alpn_protocols.push(b"http/1.1".to_vec());
         Ok(Self {
             acceptor: TlsAcceptor::from(Arc::new(config)),
             fingerprint,

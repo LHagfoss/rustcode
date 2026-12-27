@@ -1109,6 +1109,17 @@ pub enum RouteCommands {
 
 #[derive(clap::Subcommand, Debug)]
 pub enum HubCommands {
+    /// Prefer a paired entry peer on reconnect, or restore automatic routing
+    Prefer { machine: String },
+    /// Approve one interactive phone route on both endpoints, or remove it
+    Mobile {
+        entry: String,
+        member: String,
+        link: String,
+        phone: String,
+        #[arg(long)]
+        remove: bool,
+    },
     /// Make this machine the fleet's hub: machines that join it keep a link
     /// to its remote gateway
     On,

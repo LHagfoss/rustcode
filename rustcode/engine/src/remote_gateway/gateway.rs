@@ -344,6 +344,7 @@ pub(super) struct Shared {
     reached_since_challenge: AtomicBool,
     /// The members linked to this machine while it is the fleet's hub.
     pub(super) members: super::hub_link::Members,
+    pub(super) phone_links: super::hub_link::Members,
     /// The certificate the gateway port answers TLS with ([`super::tls`]).
     pub(super) tls: super::tls::TlsIdentity,
     /// The relay this machine is registered with now, if any.
@@ -1330,7 +1331,7 @@ impl Shared {
             platform: Some(host_platform().to_owned()),
             capabilities: GATEWAY_CAPABILITIES
                 .iter()
-                .chain(self.members.is_hub().then_some(&"mobile_fleet"))
+                .chain(self.mobile_entry().then_some(&"mobile_fleet"))
                 .map(|capability| (*capability).to_owned())
                 .collect(),
             challenge: Some(challenge.to_owned()),
@@ -1722,6 +1723,7 @@ impl Gateway {
             refusals: Mutex::new(Refusals::default()),
             reached_since_challenge: AtomicBool::new(false),
             members: super::hub_link::Members::new(&lifecycle.config_directory()),
+            phone_links: super::hub_link::Members::phone_links(&lifecycle.config_directory()),
             tls,
             relay: relay_link::RelayRoute::default(),
             sealed,

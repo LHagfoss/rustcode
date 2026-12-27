@@ -15,18 +15,18 @@ Machines to retry or confirm Forget. Forget clears the local pairing and
 drafts for that machine. Drafts stay in memory across reconnection, keyed by
 gateway and thread registration. They do not survive app termination.
 
-## Use an always-on hub
+## Use multiple entries
 
-Pair the phone once to the server. You can start threads there while laptops
-sleep. For other computers, follow [fleet enrollment](SECURITY.md#fleet-enrollment)
-on each trusted member. Existing direct pairings still work. You can forget
-a redundant direct pairing after testing the new route. This removes its local drafts.
+Keep your direct pairings and existing hub grants. Follow the
+[peer enrollment and upgrade guide](../docs/remote/fleet-mesh.md) to add a
+second trusted path. In Machines, check the entry ID before enabling
+**Trust via** for a machine. **Preferred Entry** chooses a route when it is
+available. **Automatic** favors direct connections.
 
-Machines shows each member as **name via hub**, with its last link time when
-offline. Only a fresh roster and an authenticated member connection enable
-actions. Three missed updates (45 seconds) trigger hub reconnection. An offline start is never queued or redirected. Check the hub connection
-first, then the member’s hub status, TLS pin, access and grants. Pull down to
-refresh threads. Retry a failed connection in Machines.
+Machines shows the active entry as **name via entry**. If an entry drops,
+the app can reconnect through another authorized path. An offline machine
+cannot accept a new thread. Check history before retrying an interrupted
+action. Pull down to refresh threads or tap Retry in Machines.
 
 ## Threads and chat
 

@@ -27,6 +27,13 @@ These tests do not exercise a live gateway or iPhone network policies.
 
 ## Fleet enrollment
 
+For multiple entries, independent phone links and rollback, follow the
+[peer route guide](../docs/remote/fleet-mesh.md). The same trust boundary
+applies to each enrolled entry. The following instructions cover existing
+hub deployments.
+
+### Hub grants
+
 Use this only with a server you trust to see and act on the routed thread
 traffic. The phone pins and authenticates the hub. Each member dials the hub
 over its own pinned TLS connection. The hub terminates both encrypted hops
@@ -35,8 +42,8 @@ could exercise that grant. Use a direct pairing for machines outside that
 trust boundary. An ordinary blind relay cannot grant fleet access.
 
 1. Use matching gateway and phone builds. On the server check `rc remote status`.
-   Confirm the advertised private NetBird address is reachable from the phone
-   and members, typically on TCP 17879. Limit access to the authorized VPN
+   Confirm the advertised private network address is reachable from the phone
+   and members, typically on TCP 17879. Limit access to the authorized
    peers. Keep the daemon private. If setting up a new gateway, use
    `rc remote serve --bind <private-VPN-IP>` to select and save the listener
    and `rc remote start` for background operation. Review an existing listener

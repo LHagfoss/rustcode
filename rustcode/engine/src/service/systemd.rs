@@ -48,6 +48,58 @@ WantedBy=default.target\n",
     )
 }
 
+fn render_upgrade(definition: &Definition, existing: &str) -> Result<String> {
+    use rustcode_client::tokens::TOKEN_STORE_ENV;
+    if !existing.contains(TOKEN_STORE_ENV) {
+        return Ok(render(definition));
+    }
+    let repair = "Cannot safely preserve RUSTCODE_MACHINE_TOKEN_STORE. Move the store selection to a systemd user drop-in before reinstalling.";
+    let mut store = None;
+    let mut service = false;
+    for line in existing.lines().map(str::trim) {
+        if line.starts_with(['#', ';']) {
+            continue;
+        }
+        anyhow::ensure!(!line.ends_with('\\'), "{repair}");
+        if line.starts_with('[') {
+            service = line == "[Service]";
+        }
+        if !service {
+            continue;
+        }
+        let Some((directive, value)) = line.split_once('=') else {
+            continue;
+        };
+        let (directive, value) = (directive.trim(), value.trim());
+        anyhow::ensure!(directive != "EnvironmentFile", "{repair}");
+        if directive == "Environment" && value.is_empty() {
+            store = None;
+        }
+        if !value.contains(TOKEN_STORE_ENV)
+            || !matches!(directive, "Environment" | "UnsetEnvironment")
+        {
+            continue;
+        }
+        let assignment = value
+            .strip_prefix('"')
+            .and_then(|v| v.strip_suffix('"'))
+            .or_else(|| value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')))
+            .unwrap_or(value);
+        let Some((TOKEN_STORE_ENV, choice @ ("file" | "keychain"))) = assignment.split_once('=')
+        else {
+            anyhow::bail!("{repair}")
+        };
+        anyhow::ensure!(directive == "Environment", "{repair}");
+        store = Some(choice);
+    }
+    let Some(choice) = store else {
+        return Ok(render(definition));
+    };
+    let mut upgraded = definition.clone();
+    upgraded.env.push((TOKEN_STORE_ENV.into(), choice.into()));
+    Ok(render(&upgraded))
+}
+
 /// The program an installed unit runs: the first word of `ExecStart=`.
 pub fn program_of(unit: &str) -> Option<PathBuf> {
     let command = unit
@@ -152,6 +204,19 @@ impl Systemd {
         })
     }
 
+    fn upgrade(&self, definition: &Definition) -> Result<(String, bool)> {
+        let existing = match std::fs::read_to_string(&self.path) {
+            Ok(unit) => unit,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => {
+                return Err(error).with_context(|| format!("read {}", self.path.display()));
+            }
+        };
+        let unit = render_upgrade(definition, &existing)?;
+        let changed = existing != unit;
+        Ok((unit, changed))
+    }
+
     fn systemctl(&self, args: &[&str]) -> Result<std::process::Output> {
         let mut all = vec!["--user"];
         all.extend_from_slice(args);
@@ -220,6 +285,10 @@ impl Manager for Systemd {
             .and_then(program_of))
     }
 
+    fn check(&self, definition: &Definition) -> Result<()> {
+        self.upgrade(definition).map(drop)
+    }
+
     fn install(&self, definition: &Definition) -> Result<Installed> {
         if let Some(parent) = definition.log.parent() {
             std::fs::create_dir_all(parent)
@@ -229,9 +298,7 @@ impl Manager for Systemd {
         // it holds prompts: make it first, private to this user.
         crate::logger::open_private_log(&definition.log)
             .with_context(|| format!("could not create {}", definition.log.display()))?;
-        let unit = render(definition);
-        let existing = std::fs::read_to_string(&self.path).ok();
-        let changed = existing.as_deref() != Some(unit.as_str());
+        let (unit, changed) = self.upgrade(definition)?;
         if changed {
             write_private(&self.path, unit.as_bytes())?;
             self.checked(&["daemon-reload"])?;
@@ -368,6 +435,35 @@ ExecStart=/home/lucas/.local/bin/rustcode server run --service\nRestart=on-failu
         assert!(unit.contains("ExecStart=/home/lucas/.local/bin/rc server run --service\n"));
         assert!(!unit.contains("bin/rustcode"));
         assert_eq!(program_of(&unit), Some(current));
+    }
+
+    #[test]
+    fn upgrading_preserves_only_an_explicit_machine_store() {
+        let server = definition("/usr/bin/rc");
+        let plain = render(&server);
+        assert_eq!(render_upgrade(&server, "").unwrap(), plain);
+        for choice in ["file", "keychain"] {
+            let assignment = format!("RUSTCODE_MACHINE_TOKEN_STORE={choice}");
+            let old = format!(
+                "[Service]\nExecStart=/usr/bin/rustcode server run --service\nEnvironment=\"{assignment}\"\nEnvironment=OTHER=private\n"
+            );
+            let upgraded = render_upgrade(&server, &old).unwrap();
+            assert!(upgraded.contains(&format!("Environment={assignment}\n")));
+            assert!(!upgraded.contains("private"));
+            assert_eq!(render_upgrade(&server, &upgraded).unwrap(), upgraded);
+            assert_eq!(
+                render_upgrade(&server, &format!("{old}Environment=\n")).unwrap(),
+                plain
+            );
+        }
+        for line in [
+            "Environment=RUSTCODE_MACHINE_TOKEN_STORE=unknown",
+            "Environment=RUSTCODE_MACHINE_TOKEN_STORE=file OTHER=private",
+            "UnsetEnvironment=RUSTCODE_MACHINE_TOKEN_STORE",
+        ] {
+            let err = render_upgrade(&server, &format!("[Service]\n{line}")).unwrap_err();
+            assert!(!err.to_string().contains("private"));
+        }
     }
 
     #[test]

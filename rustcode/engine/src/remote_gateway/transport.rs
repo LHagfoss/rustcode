@@ -12,6 +12,8 @@
 //! `connect_approved` it may send exactly one more frame, a `pair` request
 //! with the code the owner reads off the host.
 
+mod mesh;
+
 use super::address::{candidate_addresses, connection_route, tunnel_route};
 use super::connect::Outcome;
 use super::control::RefusalReason;
@@ -45,7 +47,8 @@ use tokio_tungstenite::{
 use tokio_util::either::Either;
 
 /// Plain TCP, or the gateway's own TLS ([`super::tls`]) over it.
-pub(super) type Stream = Either<TcpStream, TlsStream<TcpStream>>;
+pub(super) type Stream =
+    Either<TcpStream, Either<TlsStream<TcpStream>, Box<TlsStream<TlsStream<TcpStream>>>>>;
 
 pub(super) type Socket = Sealed<WebSocketStream<Stream>>;
 
@@ -73,7 +76,7 @@ pub(super) async fn serve_connection(
             upgrade(&shared, socket, &slot, config),
         ) => upgraded,
     };
-    let (mut socket, tls) = match upgraded {
+    let (mut socket, tls, nested) = match upgraded {
         Ok(Some(upgraded)) => upgraded,
         _ => return,
     };
@@ -93,6 +96,12 @@ pub(super) async fn serve_connection(
         Ok(Err(None)) => return,
         Ok(Err(Some(rejection))) => Err(rejection),
         Ok(Ok((text, issued))) => match HandshakeRequest::parse(&text) {
+            Ok(request) if nested && request.signature().is_none() => {
+                Err(HandshakeResponse::error(
+                    ErrorCode::UnauthorizedAccess,
+                    "peer routes require device key authentication",
+                ))
+            }
             Ok(HandshakeRequest::ConnectRequest {
                 device_name,
                 platform,
@@ -146,9 +155,14 @@ pub(super) async fn serve_connection(
         }
     };
     drop(slot);
+    let arrival = if nested { Arrival::Relay } else { arrival };
     match (arrival, local) {
         (Arrival::Relay, _) => {
-            let mut route = super::address::relay_route(shared.relay.address());
+            let mut route = super::address::relay_route(if nested {
+                "peer mesh".into()
+            } else {
+                shared.relay.address()
+            });
             if tls || socket.is_sealed() {
                 route.set_tls();
             }
@@ -179,7 +193,16 @@ pub(super) async fn serve_connection(
         }
         return;
     }
-    session(&shared, socket, connection, sink, queue, thread_names).await;
+    session(
+        &shared,
+        socket,
+        connection,
+        sink,
+        queue,
+        thread_names,
+        (tls, nested),
+    )
+    .await;
 }
 
 /// Upgrade a TCP connection to a WebSocket, over the gateway's TLS when the
@@ -190,7 +213,7 @@ async fn upgrade(
     socket: TcpStream,
     slot: &UnauthenticatedSlot,
     config: WebSocketConfig,
-) -> Option<(Socket, bool)> {
+) -> Option<(Socket, bool, bool)> {
     // A TLS record starts with the handshake content type, which no HTTP
     // request line does, so one port serves both. A TLS handshake that fails
     // is a device that does not trust this certificate (one pinned to the
@@ -199,9 +222,18 @@ async fn upgrade(
     // connection that went nowhere, and its owner has no way to learn that.
     let mut first = [0u8; 1];
     let tls = matches!(socket.peek(&mut first).await, Ok(1)) && first[0] == TLS_HANDSHAKE_RECORD;
+    let mut nested = false;
     let stream = if tls {
         match shared.tls.acceptor().accept(socket).await {
-            Ok(stream) => Either::Right(stream),
+            Ok(stream)
+                if stream.get_ref().1.alpn_protocol()
+                    == Some(rustcode_client::transport::MESH_ALPN) =>
+            {
+                nested = true;
+                let inner = shared.tls.acceptor().accept(stream).await.ok()?;
+                Either::Right(Either::Right(Box::new(inner)))
+            }
+            Ok(stream) => Either::Right(Either::Left(stream)),
             Err(_) => {
                 shared.record_refusal(
                     slot.ip(),
@@ -227,7 +259,7 @@ async fn upgrade(
         Ok(response)
     };
     match accept_hdr_async_with_config(stream, accept, Some(config)).await {
-        Ok(socket) => Some((Sealed::with_deflate(socket, deflate), tls)),
+        Ok(socket) => Some((Sealed::with_deflate(socket, deflate), tls, nested)),
         Err(WsError::Http(response)) => {
             // The upgrade is refused before any frame, so the device is told
             // nothing. A native app built before it sent the native app origin
@@ -596,6 +628,7 @@ async fn session(
     sink: FrameSink,
     mut queue: FrameQueue,
     thread_names: bool,
+    (tls, nested): (bool, bool),
 ) {
     let sealed = socket.is_sealed();
     let (mut writer, mut reader) = socket.split();
@@ -605,7 +638,7 @@ async fn session(
     let ended = tokio::select! {
         biased;
         _ = connection.control.cancel.cancelled() => Some(connection.control.reason()),
-        ended = pump(shared, &connection, &sink, &mut writer, &mut reader, &mut queue, (thread_names, sealed)) => ended,
+        ended = pump(shared, &connection, &sink, &mut writer, &mut reader, &mut queue, (thread_names, sealed, tls, nested)) => ended,
     };
     shared.router.disconnected(&connection.context);
     // Leave the live registry before the goodbye so status never lists a
@@ -633,7 +666,7 @@ async fn pump(
     writer: &mut SplitSink<Socket, Message>,
     reader: &mut SplitStream<Socket>,
     queue: &mut FrameQueue,
-    (thread_names, sealed): (bool, bool),
+    (thread_names, sealed, tls, nested): (bool, bool, bool, bool),
 ) -> Option<ErrorCode> {
     let mut watch = false;
     let mut first = true;
@@ -685,6 +718,20 @@ async fn pump(
                         }
                         SessionControl::Malformed => return Some(ErrorCode::InvalidFrame),
                     }
+                    if first && let Ok(start) = serde_json::from_str::<mesh::Request>(&text) {
+                        match start {
+                            mesh::Request::MeshOpen { machine } if tls && !nested && !sealed => return mesh::forward(shared, phone, &machine, writer, reader).await,
+                            mesh::Request::MobileJoin if tls || sealed => {
+                                let (host_id,name) = shared.mobile_link(phone)?;
+                                let joined = super::hub_link::Joined {host_id,name,device:phone.clone(),access:super::hub_link::Scope::ReadOnly,ask:true};
+                                let times = super::hub_link::LinkTimes {write_timeout:limits.write_timeout,ping_interval:limits.ping_interval,idle_timeout:limits.idle_timeout};
+                                shared.router.disconnected(&connection.context);
+                                super::hub_link::serve(&shared.phone_links,joined,writer,reader,times).await;
+                                return None;
+                            }
+                            _ => return Some(ErrorCode::UnauthorizedAccess),
+                        }
+                    }
                     if std::mem::take(&mut first) && sealed
                         && let Ok(start) = serde_json::from_str::<MobileStart>(&text)
                     {
@@ -694,15 +741,17 @@ async fn pump(
                                 continue;
                             }
                             MobileStart::MobileOpen { machine } => {
-                                let grant = shared.phone_grants(phone).into_iter().find(|g| g.member == machine);
-                                let Some(grant) = grant else { return Some(ErrorCode::UnauthorizedAccess) };
-                                let target = shared.members.open_stream(&machine, Some((&grant.link, phone)));
-                                let Ok(stream) = target.await else {
+                                let selected = shared.phone_grants(phone).into_iter().find(|(g,path)|g.member == machine && path.linked(&machine, &g.link));
+                                let Some((grant,path)) = selected else {
+                                    write(writer, Message::text(r#"{"type":"mobile_unavailable"}"#), limits.write_timeout).await?;
+                                    return None;
+                                };
+                                let Ok(stream) = path.open_stream(&machine, Some((&grant.link, phone))).await else {
                                     let unavailable = Message::text(r#"{"type":"mobile_unavailable"}"#);
                                     write(writer, unavailable, limits.write_timeout).await?;
                                     return None;
                                 };
-                                return mobile_stream(shared, grant, stream, writer, reader, thread_names).await;
+                                return mobile_stream(shared, (grant,path), stream, writer, reader, thread_names).await;
                             }
                         }
                     }
@@ -790,7 +839,7 @@ enum MobileStart {
 
 async fn mobile_stream(
     shared: &Shared,
-    grant: super::gateway::mobile::Grant,
+    (grant, path): (super::gateway::mobile::Grant, &super::hub_link::Members),
     mut stream: super::hub_link::HubAcpStream,
     writer: &mut SplitSink<Socket, Message>,
     reader: &mut SplitStream<Socket>,
@@ -804,7 +853,7 @@ async fn mobile_stream(
         tokio::select! {
             _ = check.tick() => {
                 if heard.elapsed() >= limits.idle_timeout { return Some(ErrorCode::IdleTimeout) }
-                if !shared.phone_grants(&grant.phone).contains(&grant) { return Some(ErrorCode::UnauthorizedAccess) }
+                if !shared.phone_grants(&grant.phone).iter().any(|(g,p)| *g == grant && std::ptr::eq(*p,path)) { return Some(ErrorCode::UnauthorizedAccess) }
                 write(writer, Message::Ping(Default::default()), limits.write_timeout).await?;
             }
             output = stream.recv() => {
@@ -818,7 +867,7 @@ async fn mobile_stream(
                 match input {
                     Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
                     Some(Ok(Message::Text(text))) => {
-                        if !shared.phone_grants(&grant.phone).contains(&grant) { return Some(ErrorCode::UnauthorizedAccess) }
+                        if !shared.phone_grants(&grant.phone).iter().any(|(g,p)| *g == grant && std::ptr::eq(*p,path)) { return Some(ErrorCode::UnauthorizedAccess) }
                         let frame = if thread_names { wire_names::to_session_names(&text) } else { text.to_string() };
                         let payload = serde_json::from_str(&frame).ok()?;
                         tokio::time::timeout(limits.write_timeout, stream.send(payload)).await.ok()?.ok()?;

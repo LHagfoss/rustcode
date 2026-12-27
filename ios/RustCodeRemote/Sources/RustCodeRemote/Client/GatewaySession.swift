@@ -123,7 +123,7 @@ extension GatewaySession {
         let bytes = try inbound.open(Data(gatewayText: frame))
         let reply = try JSONSerialization.jsonObject(with: bytes) as? [String: Any]
         guard reply?["type"] as? String == "mobile_opened" else {
-            throw RemoteError.transport("Couldn’t open this machine. Check its hub link, TLS pin and mobile permissions.")
+            throw RemoteError.transport("Couldn’t open this machine. Check the entry connection, TLS pin and phone permissions.")
         }
         guard reply?["machine"] as? String == member, let instance = reply?["instance"] as? String,
               !instance.isEmpty else { throw RemoteError.hostIdentityChanged }

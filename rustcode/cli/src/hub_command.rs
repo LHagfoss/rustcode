@@ -11,10 +11,89 @@ use rustcode::remote_relay::member::RelayLink;
 use rustcode_client::{MachineRegistry, TokenStore};
 
 use crate::cli::HubCommands;
+use rustcode::remote_gateway::gateway::mobile;
+use rustcode_client::machine::mesh;
 
 pub async fn run(config_dir: &Path, command: &HubCommands) -> Result<()> {
     let mut config = HubConfig::load(config_dir);
     match command {
+        HubCommands::Prefer { machine } => {
+            let registry = MachineRegistry::load(config_dir)?;
+            let id = if machine == "auto" {
+                None
+            } else {
+                let peer = registry.select(machine)?;
+                if peer.paused || !peer.signs || peer.tls_fingerprint.is_none() {
+                    bail!("connect to the peer first to verify TLS and register the device key")
+                }
+                Some(peer.host_id.as_str())
+            };
+            mesh::prefer_peer(config_dir, id)?;
+            println!(
+                "Preferred entry on reconnect is {}",
+                id.unwrap_or("automatic")
+            );
+        }
+        HubCommands::Mobile {
+            entry,
+            member,
+            link,
+            phone,
+            remove,
+        } => {
+            let identity: serde_json::Value = serde_json::from_slice(&std::fs::read(
+                RemoteLifecycle::new(config_dir).identity_path(),
+            )?)?;
+            let local = identity["gateway_id"]
+                .as_str()
+                .context("start the gateway first")?;
+            if !*remove && local != entry && local != member {
+                bail!("run on the entry and member with their exact gateway IDs")
+            }
+            if !*remove && local == entry {
+                use rustcode::remote_gateway::devices::DeviceKind;
+                let devices = RemoteLifecycle::new(config_dir).devices()?;
+                if !devices
+                    .iter()
+                    .any(|d| d.id == *phone && d.has_key() && d.kind == DeviceKind::Phone)
+                    || !devices.iter().any(|d| {
+                        d.id == *link
+                            && d.has_key()
+                            && d.host_id.as_ref() == Some(member)
+                            && matches!(d.kind, DeviceKind::Cli | DeviceKind::Desktop)
+                    })
+                {
+                    bail!("verify the signed phone and paired member with rc remote devices --json")
+                }
+            }
+            if !*remove && local == member {
+                let registry = MachineRegistry::load(config_dir)?;
+                let peer = registry
+                    .get(entry)
+                    .context("pair this member to the entry first")?;
+                if peer.device_id != *link
+                    || !peer.signs
+                    || peer.paused
+                    || peer.tls_fingerprint.is_none()
+                {
+                    bail!("check the link device ID and connect to the entry over pinned TLS first")
+                }
+            }
+            mobile::configure(
+                config_dir,
+                mobile::Grant {
+                    hub: entry.clone(),
+                    member: member.clone(),
+                    link: link.clone(),
+                    phone: phone.clone(),
+                },
+                *remove,
+            )?;
+            println!(
+                "Mobile route {} here. Matching grants on both machines allow interactive threads, including approvals.",
+                if *remove { "removed" } else { "saved" }
+            );
+        }
         HubCommands::On => {
             config.hub = true;
             config.save(config_dir)?;
@@ -122,10 +201,14 @@ pub async fn run(config_dir: &Path, command: &HubCommands) -> Result<()> {
             } else {
                 None
             };
+            let preference = mesh::preferred_peer(config_dir);
+            let mobile_routes = mobile::peers(config_dir)?;
             if *json {
                 println!(
                     "{}",
                     serde_json::to_string_pretty(&serde_json::json!({
+                        "preferred_peer": preference,
+                        "mobile_routes": mobile_routes,
                         "hub": config.hub,
                         "relay": config.relay,
                         "relay_host": config.relay_host,
@@ -135,6 +218,11 @@ pub async fn run(config_dir: &Path, command: &HubCommands) -> Result<()> {
                 );
                 return Ok(());
             }
+            println!(
+                "Preferred entry is {}. {} mobile peer grants (see --json).",
+                preference.as_deref().unwrap_or("automatic"),
+                mobile_routes.len()
+            );
             print!("{}", format_status(&config, members.as_deref()));
         }
     }
