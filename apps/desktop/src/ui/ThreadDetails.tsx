@@ -281,7 +281,7 @@ export function TurnsSection({
       onBack={onBack}
       grow
     >
-      <TurnScroll>
+      <PanelScroll label="Turn history">
         {turns.length === 0 && (
           <p className="flex min-h-7 items-center px-2 text-callout text-fg-muted">No turns yet.</p>
         )}
@@ -320,7 +320,7 @@ export function TurnsSection({
             </button>
           );
         })}
-      </TurnScroll>
+      </PanelScroll>
       {log && (
         <TurnEvents
           open
@@ -391,7 +391,7 @@ function TurnChecks({ checks }: { checks: Checks }) {
   );
 }
 
-function TurnScroll({ children }: { children: ReactNode }) {
+export function PanelScroll({ children, label }: { children: ReactNode; label: string }) {
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
 
@@ -419,7 +419,7 @@ function TurnScroll({ children }: { children: ReactNode }) {
     <div
       ref={viewport}
       role="region"
-      aria-label="Turn history"
+      aria-label={label}
       className="turn-history min-h-0 flex-1 overflow-y-auto overscroll-y-contain scroll-py-5"
     >
       <div ref={content} className="py-1">
@@ -462,19 +462,19 @@ export function Property({
   wrap?: (body: ReactElement) => ReactNode;
 }) {
   const value =
-    "flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-full px-2 text-left text-callout text-fg";
+    "flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-full px-2 text-left text-callout text-fg";
   const body =
     onClick || wrap ? (
       <button type="button" onClick={onClick} className={cx(value, "hover:bg-fill")}>
         {children}
-        <ChevronDown size={12} className="shrink-0 text-fg-faint" />
+        <ChevronDown size={12} className="ml-auto shrink-0 text-fg-muted" />
       </button>
     ) : (
       <div className={value}>{children}</div>
     );
   return (
     <div className="flex items-center gap-2">
-      <span className="w-24 shrink-0 px-2 text-callout text-fg-muted">{label}</span>
+      <span className="w-20 shrink-0 px-2 text-caption text-fg-muted">{label}</span>
       {wrap ? wrap(body) : tip ? <Tooltip label={tip}>{body}</Tooltip> : body}
     </div>
   );
@@ -510,10 +510,11 @@ export function Section({
   const folded = !onBack && foldedIn;
   return (
     <section
+      style={id === "todos" ? { maxHeight: "max-content" } : undefined}
       className={cx(
         "px-2 pt-1",
         grow && !folded && "flex min-h-40 flex-1 flex-col",
-        id === "todos" && !folded && "flex min-h-36 max-h-max flex-1 flex-col",
+        id === "todos" && !folded && "flex min-h-36 flex-1 flex-col",
       )}
     >
       <div className="mb-1 flex min-h-7 items-center gap-1 px-1">

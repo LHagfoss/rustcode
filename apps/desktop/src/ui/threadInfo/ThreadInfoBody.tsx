@@ -108,6 +108,26 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
   const [target, setTarget] = useInfoNavigation();
   const showOverview = useCallback(() => setTarget(null), [setTarget]);
   const { isFolded, toggle } = useFolded(showOverview);
+  const [short, setShort] = useState(false);
+  const measure = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setShort(entry.contentRect.height < 940);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const [open, setOpen] = useState<OverviewSection | null | undefined>();
+  const active =
+    open === undefined
+      ? info.plan.length && !isFolded("todos")
+        ? "todos"
+        : isFolded("activity")
+          ? null
+          : "activity"
+      : open;
+  const collapsed = (id: OverviewSection) => (short ? active !== id : isFolded(id));
+  const change = (id: OverviewSection) => (short ? setOpen(active === id ? null : id) : toggle(id));
   const pulls = useBranchPulls(info.host, info.repo, info.branch, info.pullsOn);
   const rows = subScreenRows({
     delegates: info.delegates,
@@ -121,8 +141,8 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
   if (screen) return <SubScreenView info={info} screen={screen} onBack={showOverview} />;
   const local = !info.host;
   return (
-    <div className="flex h-full flex-col gap-2">
-      <div className="flex max-h-[42%] shrink-0 flex-col gap-2 overflow-y-auto">
+    <div ref={measure} className={cx("flex h-full flex-col", short ? "gap-1" : "gap-2")}>
+      <div style={{ maxHeight: "48%" }} className="flex shrink-0 flex-col gap-2 overflow-y-auto">
         <Header info={info} />
         <div className="mx-3 flex shrink-0 flex-col rounded-lg bg-fill-subtle p-1">
           {info.account && (
@@ -135,17 +155,29 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
           <ProjectProperty info={info} />
           <Property label="Verification" tip={info.verification.tip}>
             <ListChecks size={14} className="shrink-0 text-fg-muted" />
-            <span className={info.verification.warning ? "text-warning" : undefined}>
+            <span
+              className={cx(
+                "truncate",
+                info.verification.label === "Test command failed"
+                  ? "text-danger"
+                  : info.verification.warning && "text-warning",
+              )}
+            >
               {info.verification.label}
             </span>
           </Property>
           <Property label="Access">
-            <PermissionMenu threadId={info.id} className="-mx-2 gap-2!" />
+            <PermissionMenu
+              threadId={info.id}
+              className="-mx-2 flex-1 gap-2! [&:not(.text-warning)>span]:text-fg"
+            />
           </Property>
           {info.workflow && (
             <Property label="After merge">
               <GitMerge size={14} className="shrink-0 text-fg-muted" />
-              {info.workflow === "full-stop" ? "Keep worktree" : "Clean up when safe"}
+              <span className="truncate">
+                {info.workflow === "full-stop" ? "Keep worktree" : "Clean up when safe"}
+              </span>
             </Property>
           )}
           {info.branch && (
@@ -159,16 +191,16 @@ export function ThreadInfoBody({ info }: { info: ThreadInfo }) {
           <WorktreeReview key={`worktree:${info.id}`} host={info.host} repo={info.repo} cwd={info.cwd} />
         )}
       </div>
-      {info.plan.length > 0 && <TodosSection info={info} folded={isFolded("todos")} onToggle={toggle} />}
-      <div className="flex min-h-0 flex-col gap-1 overflow-y-auto [&>*]:shrink-0">
+      {info.plan.length > 0 && <TodosSection info={info} folded={collapsed("todos")} onToggle={change} />}
+      <div className="flex min-h-0 flex-col gap-1 overflow-y-auto pb-2 [&>*]:shrink-0">
         <SubScreenLinks
           rows={rows}
           info={info}
           pull={pulls.rows[0]}
           onOpen={(screen) => setTarget({ id: info.id, screen })}
         />
-        <ActivitySection key={info.id} info={info} folded={isFolded("activity")} onToggle={toggle} />
-        <PlanLimitsSection threadId={info.id} folded={isFolded("limits")} onToggle={toggle} />
+        <ActivitySection key={info.id} info={info} folded={collapsed("activity")} onToggle={change} />
+        <PlanLimitsSection threadId={info.id} folded={collapsed("limits")} onToggle={change} />
         <WorktreeScriptsSection cwd={local ? info.cwd : undefined} />
         <ThreadPortsSection cwd={local ? info.cwd : undefined} />
       </div>
