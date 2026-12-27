@@ -531,7 +531,7 @@
     outline-offset: 2px;
   }
 
-  /* Fields whose container shows focus draw no ring of their own. */
+  /* Composer fields and fields whose container shows focus draw no ring of their own. */
   :root[data-keyboard-nav]
     :is([data-no-ring], .rc-composer textarea, .rc-composer-card textarea):focus-visible {
     outline: none;
@@ -1666,10 +1666,6 @@
 [data-prominent] kbd {
   background: color-mix(in srgb, var(--rc-bg) 18%, transparent);
   color: var(--rc-bg);
-}
-:root[data-keyboard-nav] :is(.rc-composer, .rc-composer-card):focus-within {
-  outline: 2px solid color-mix(in srgb, var(--rc-focus) 75%, transparent);
-  outline-offset: 1px;
 }
 /*
  * A new thread draws its picture behind the whole screen, so the field there takes a step more of

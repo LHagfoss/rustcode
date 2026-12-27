@@ -216,10 +216,9 @@ Knobs answer the press, not just the release:
   press never draws a ring or a border. Tab navigation is off by default outside forms, menus, listboxes and modal dialogs. A component's own focus
   mark uses the `keyboard:` variant (`keyboard:focus-visible:ring-2`); fills and reveals on
   `focus-visible` (a menu row's `bg-accent/12`, a row's hidden button) need no gate.
-- Clicking into the composer leaves its fill as it is; tabbing into it
-  draws the ring on its card. Its text field has no separate outline.
-- `outline-none` is allowed only on a text field whose container already
-  shows focus (the composer, a search capsule).
+- The composer keeps its fill and has no outline. The caret shows where typing goes.
+  Individual controls retain their keyboard focus indicators.
+- Other text fields may use `outline-none` when their container shows focus.
 
 ## Elevation
 
@@ -320,8 +319,7 @@ The composer takes the shared glass in the sidebar's own hue: `--rc-glass-alpha`
 `--rc-sidebar` behind the shared filter, a step denser over a
 new thread's picture, so what it floats over shows through instead of stopping
 at a slab. It has no edge of its own: the lift under it
-(`0 3px 12px -4px` of `--rc-shadow-soft`) says it floats, and the only rim it
-ever draws is the keyboard's focus-within ring, `focus` at 75%. The strip under
+(`0 3px 12px -4px` of `--rc-shadow-soft`) says it floats. The strip under
 a new thread's card has no fill and no ring. The new thread's picture cards
 stay the see-through step (`.rc-glass-faint`) and everything becomes solid under
 Reduce transparency.
@@ -1060,8 +1058,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   is inset `px-4` (16px) and the message row is `px-4 pt-2`, `pt-1.5` under
   pictures. The field itself carries 6px (`py-1.5`) above and below its text inside the
   scroller. The control row at the bottom of the card is `px-2 pb-2`. The fill is a 3% lift of the
-  pane at `--rc-glass-alpha` behind the shared filter, with a 1px inner border, a faint top
-  highlight and a quiet focus-within ring for the keyboard. The card clips to its own corner. The editor reads at
+  pane at `--rc-glass-alpha` behind the shared filter, with a 1px inner border and a faint top
+  highlight. The card clips to its own corner. The editor reads at
   `text-body leading-relaxed` (1.625), two lines at rest above the control row and 208px
   at most, then it scrolls; its text carries 6px
   above and below inside the scroller, so the padding scrolls with it and
