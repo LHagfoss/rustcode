@@ -193,6 +193,11 @@ function ConfirmDialog() {
         <Dialog.Overlay className="rc-overlay fixed inset-0 z-50 bg-bg/60" />
         <Dialog.Content
           role="alertdialog"
+          style={
+            confirm?.preview
+              ? { width: "min(760px, calc(100vw - 48px))", maxHeight: "90vh", overflowY: "auto" }
+              : undefined
+          }
           className="elevated fixed top-1/2 left-1/2 z-50 w-[min(420px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 p-5 outline-none"
         >
           {confirm && (

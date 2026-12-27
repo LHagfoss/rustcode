@@ -93,7 +93,7 @@ export async function rewindCheckpoint(id: string, checkpoint: Checkpoint): Prom
         : keep
           ? "Files and conversation go back. Later turns stay available as an earlier attempt."
           : "Files and conversation go back. This server cannot keep the current state.",
-      preview: expectedTree ? rewindPreview(files) : "This server cannot preview file changes.",
+      preview: rewindPreview(expectedTree ? files : undefined),
       action: rewind ? "Rewind" : "Files Only",
       destructive: true,
       run: () => void runRewind(id, turn, { rewind, keep, expectedTree }),
