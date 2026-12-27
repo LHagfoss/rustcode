@@ -376,7 +376,8 @@ describe("design system", () => {
     expect(new Set(filters)).toEqual(new Set([FILTER, HEADER_FILTER, "none"]));
     const winPlatform = block(css.indexOf(':root[data-platform="windows"] {'));
     expect(winPlatform).toContain("--rc-separator: var(--rc-fill);");
-    expect(css).toContain("--rc-composer-alpha: max(52%, var(--rc-glass-alpha) * 0.78);");
+    expect(css).toContain("--rc-composer-alpha: calc(var(--rc-glass-alpha) * 0.78);");
+    expect(winPlatform).toContain("--rc-composer-alpha: max(52%, var(--rc-glass-alpha) * 0.78);");
     expect(css).toContain(
       "--rc-glass-alpha-strong: max(84%, var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26);",
     );
