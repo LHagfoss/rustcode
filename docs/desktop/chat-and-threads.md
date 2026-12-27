@@ -352,8 +352,11 @@ Part of [docs/desktop.md](../desktop.md).
   answer. Select “Worked”, “Failed” or “Stopped by you” to review the steps.
   In Compact mode, one “Working…” row below the opening message shows
   elapsed time, step count and any failed steps. The latest update, questions,
-  answers and approvals stay visible. Open the row to inspect earlier work
-  in order, or search the thread to reveal matching steps. New steps leave
+  answers and approvals stay visible; when no assistant reply follows the
+  latest thought, that thought stays readable below “Working…” along with
+  any currently running tool call. Open the row to inspect earlier work
+  in order (up to ten steps visible before scrolling), or search the thread
+  to reveal matching steps. New steps leave
   the expanded list in place while it has keyboard focus. If the assistant
   repeats a question and its options verbatim, only the question card or
   answered exchange appears. Expand a database command to see its SQL and
