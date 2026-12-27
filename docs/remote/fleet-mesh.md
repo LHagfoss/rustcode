@@ -12,6 +12,9 @@ server, VPN, new port or background service is required.
 - Keep your existing machine registry, credentials, phone pairings, device IDs,
   TLS pins, permissions and settings. There is no import, rewrite or one-time
   migration to rerun. Restart upgraded gateways and reconnect clients.
+  If a headless client can reach an address but cannot open its credential
+  store, [verify the initiating service’s backend](machines.md#headless-mcp-reads-from-a-paired-computer)
+  before changing routes or pairing again. No store switches automatically.
 - The desktop and CLI discover routes to **saved destinations** on demand.
   They try the existing addresses, SSH and relay options as before. After a
   transport failure they ask eligible paired entries about that exact ID.
