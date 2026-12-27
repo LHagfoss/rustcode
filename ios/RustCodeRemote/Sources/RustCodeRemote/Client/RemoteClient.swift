@@ -46,6 +46,9 @@ public protocol RemoteClient: Sendable {
     /// returned.
     func browseDirectories(path: String?) async throws -> DirectoryListing
     func createSession(directory: String?, requestID: RequestID) async throws -> SessionSummary
+    func createSession(directory: String?, harness: String?, model: String?, requestID: RequestID) async throws -> SessionSummary
+    func projects() async throws -> WireProjects
+    func organize(_ id: String, action: ThreadAction) async throws
 
     /// Optional host-wide operations the host listed with its sessions, such as
     /// `HostCapability.savedSessions`. Empty until the session list has been received.
@@ -106,6 +109,12 @@ public protocol RemoteClient: Sendable {
 }
 
 public extension RemoteClient {
+    func createSession(directory: String?, harness: String?, model: String?, requestID: RequestID) async throws -> SessionSummary {
+        guard harness == nil && model == nil else { throw RemoteError.rejected(.unsupportedOperation) }
+        return try await createSession(directory: directory, requestID: requestID)
+    }
+    func projects() async throws -> WireProjects { throw RemoteError.rejected(.unsupportedOperation) }
+    func organize(_ id: String, action: ThreadAction) async throws { throw RemoteError.rejected(.unsupportedOperation) }
     func uploadImage(_ chunk: ImageUploadChunk, in session: SessionRef, requestID: RequestID) async throws -> ImageUploadProgress { throw RemoteError.rejected(.unsupportedOperation) }
     func browseDirectories(path: String?) async throws -> DirectoryListing { throw RemoteError.rejected(.unsupportedOperation) }
     func createSession(directory: String?, requestID: RequestID) async throws -> SessionSummary { throw RemoteError.rejected(.unsupportedOperation) }

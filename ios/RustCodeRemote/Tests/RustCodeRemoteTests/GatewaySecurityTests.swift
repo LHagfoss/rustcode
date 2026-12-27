@@ -36,13 +36,14 @@ import Testing
         #expect(throws: (any Error).self) { try keys.receive.open(fourth) }
     }
 
-    private func script(_ response: String, gateway: String = "gw") async throws -> ScriptedTransport {
+    private func script(_ response: String, gateway: String = "gw", mobile: String? = nil) async throws -> ScriptedTransport {
         let socket = ScriptedTransport()
         try await socket.connect(to: WireCodec().endpoint(for: .init(host: "localhost", port: 1234)).url, headers: [:])
         await socket.push(#"{"type":"sealed","message":"Xf7dO2vUf2-ijuFdlp1bsOpTd01Ii9r53xxuASSz7yKYbvLAF7SOElxKLK7G2ozc"}"#)
         var cipher = GatewayCipher(SymmetricKey(data: try Data(gatewayText: "78HMXGgA2_OtIkvZv36BNbnRqZRWSIgTQ12wnmbFT18")))
-        let describe = #"{"type":"described","protocol_version":1,"gateway_id":"\#(gateway)","instance_id":"i","sealed_key":"\#(pin)","challenge":"\#(challenge)","capabilities":["key_auth","sealed"]}"#
-        for text in [describe, response] {
+        let extra = mobile == nil ? "" : #","mobile_fleet""#
+        let describe = #"{"type":"described","protocol_version":1,"gateway_id":"\#(gateway)","instance_id":"i","sealed_key":"\#(pin)","challenge":"\#(challenge)","capabilities":["key_auth","sealed"\#(extra)]}"#
+        for text in [describe, response] + (mobile.map { [$0] } ?? []) {
             await socket.push(try cipher.seal(Data(text.utf8)).gatewayText)
         }
         return socket
@@ -60,6 +61,23 @@ import Testing
         _ = try cipher.open(Data(gatewayText: sent[1]))
         let bytes = try cipher.open(Data(gatewayText: sent[2]))
         return try JSONDecoder().decode(WireHandshakeRequest.self, from: bytes)
+    }
+
+    @Test func memberRequiresExplicitSealedAcknowledgement() async throws {
+        let authenticated = #"{"type":"authenticated","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone"}"#
+        for target in ["mac", "different", "legacy"] {
+            let ack = #"{"type":"mobile_opened","machine":"\#(target)","instance":"member-instance"}"#
+            let socket = try await script(authenticated, mobile: target == "legacy" ? nil : ack)
+            var route = try await session(socket, key: pin)
+            _ = try await route.authenticate(deviceID: "d", key: Data(repeating: 3, count: 32))
+            do {
+                let instance = try await route.startMobile(member: "mac")
+                #expect(target == "mac" && instance == "member-instance")
+            } catch let error as RemoteError {
+                #expect(target != "mac")
+                #expect(error == (target == "legacy" ? .incompatibleProtocol : .hostIdentityChanged))
+            }
+        }
     }
 
     @Test func pairAndSignAfterCredentialRoundTrip() async throws {

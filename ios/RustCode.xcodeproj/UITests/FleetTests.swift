@@ -2,6 +2,25 @@ import XCTest
 
 final class FleetTests: XCTestCase {
     @MainActor
+    func testNewThreadKeepsDraftForReview() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+        XCTAssertTrue(app.buttons["MacBook-demo-backoff"].waitForExistence(timeout: 20))
+        app.buttons["New Thread"].tap()
+        let prompt = app.descendants(matching: .any)["first-message"].firstMatch
+        XCTAssertTrue(prompt.waitForExistence(timeout: 10))
+        prompt.tap()
+        prompt.typeText("Review before sending")
+        capture("Demo New Thread")
+        app.buttons["create-thread"].tap()
+        let draft = app.descendants(matching: .any)["reply-draft"].firstMatch
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        XCTAssertEqual(draft.value as? String, "Review before sending")
+    }
+
+    @MainActor
     func testApprovalStaysOnItsMachine() {
         continueAfterFailure = false
         let app = XCUIApplication()

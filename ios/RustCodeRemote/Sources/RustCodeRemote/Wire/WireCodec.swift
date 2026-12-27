@@ -103,8 +103,12 @@ public struct WireCodec: RemoteCodec {
             preconditionFailure("handshake frames are not protocol requests")
         case .listDirectories(let path):
             return WireRequest(requestID: requestID.rawValue, operation: .listDirectories(.init(path: path)))
-        case .createSession(let path):
-            return WireRequest(requestID: requestID.rawValue, operation: .createSession(.init(path: path)))
+        case .createSession(let path, let harness, let model):
+            return WireRequest(requestID: requestID.rawValue, operation: .createSession(.init(path: path, harness: harness, model: model)))
+        case .projects:
+            return WireRequest(requestID: requestID.rawValue, operation: .listProjects)
+        case .organize(let id, let action):
+            return WireRequest(requestID: requestID.rawValue, operation: action.operation(id))
         case .subscribeSessions:
             return WireRequest(requestID: requestID.rawValue, operation: .subscribeSessions)
         case .attachSession(let session, let resume):
@@ -314,8 +318,8 @@ public struct WireCodec: RemoteCodec {
             return receipt == .applied ? .sessionResumed(summary(resumed.session)) : .receipt(receipt == .received ? .received : .unknown)
         case .usage(let payload): return .usage(payload)
         case .settings(let payload): return .settings(payload)
-        case .threadPinned(let payload): return .threadPinned(payload)
-        case .threadSettled(let payload): return .threadSettled(payload)
+        case .threadPinned(let payload): return receipt == .applied ? .threadPinned(payload) : .receipt(.unknown)
+        case .threadSettled(let payload): return receipt == .applied ? .threadSettled(payload) : .receipt(.unknown)
         case .projects(let payload): return .projects(payload)
         case .savedSessionsSubscribed: return .savedSessionsSubscribed
         case .savedSessions(let page):
@@ -552,7 +556,8 @@ public struct WireCodec: RemoteCodec {
             updatedAt: wire.updatedAt.flatMap(TimingPresentation.date),
             messageCount: Int(clamping: wire.messageCount),
             state: state,
-            openIn: openIn
+            openIn: openIn, project: wire.project, flags: ThreadFlags(pinned: wire.pinned ?? false, settled: wire.status == "done"),
+            harness: wire.harness, model: wire.model
         )
     }
 

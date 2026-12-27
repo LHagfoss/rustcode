@@ -43,7 +43,7 @@ public final class RemoteFleet {
         self.makeClient = makeClient
         if FileManager.default.fileExists(atPath: indexURL.path) {
             let saved = try JSONDecoder().decode([String: UUID].self, from: Data(contentsOf: indexURL))
-            guard Set(saved.values).count == saved.count, !saved.keys.contains("") else {
+            guard Set(saved.values).count == saved.count, !saved.keys.contains(where: { $0.isEmpty || $0.contains("/") }) else {
                 throw Failure.invalidIndex
             }
             accounts = saved
@@ -55,14 +55,68 @@ public final class RemoteFleet {
         }
     }
 
-    public var gatewayIDs: [String] { accounts.keys.sorted() }
+    private var routed: [String: HubMember] = [:]
+    private var fresh = Set<String>()
+    private var hubs: [String: String] = [:]
+    public var gatewayIDs: [String] { accounts.keys.sorted() + routed.keys.sorted() }
+    public func member(_ id: String) -> HubMember? { routed[id] }
+    public func hub(_ id: String) -> String? { hubs[id] }
+
+    func reconcile(_ members: [HubMember], hub: String) {
+        guard !suspended, let slot = slots[hub] else { return }
+        fresh.insert(hub)
+        let retained = Set(members.map { hub + "/" + $0.id })
+        discardMembers(of: hub, keeping: retained)
+        for member in members {
+            let id = hub + "/" + member.id
+            let previous = routed[id]
+            routed[id] = member
+            hubs[id] = hub
+            if !member.online {
+                if let store = stores[id], previous?.online == true {
+                    Task { if routed[id]?.online == false { await store.suspend() } }
+                }
+            } else if let store = stores[id] {
+                if previous?.online != true || store.connection == .suspended {
+                    store.resume()
+                    if store.canRetry { store.retryNow() }
+                }
+            } else if var grant = try? slot.load() {
+                grant.routingHub = hub
+                grant.routingMember = member.id
+                grant.host.gatewayID = id
+                grant.host.name = member.name
+                let store = RemoteStore(client: makeClient(), credentials: InMemoryCredentialStore(grant))
+                stores[id] = store
+                store.bootstrap()
+            }
+        }
+    }
+
+    private func available(_ id: String) -> Bool {
+        guard let hub = hubs[id] else { return true }
+        return fresh.contains(hub) && routed[id]?.online == true && stores[hub]?.connection == .connected
+    }
+
+    public func connectedStore(_ id: String) -> RemoteStore? {
+        guard available(id), let store = stores[id], store.connection == .connected, store.host?.gatewayID == id else { return nil }
+        return store
+    }
+
+    public func connectionState(_ id: String) -> ConnectionState {
+        if let hub = hubs[id], !fresh.contains(hub) || stores[hub]?.connection != .connected {
+            return .offline(reason: "Hub disconnected. Reconnect it to refresh this machine.")
+        }
+        if routed[id]?.online == false { return .offline(reason: "Wake the machine and reconnect its hub link.") }
+        return stores[id]?.connection ?? .unpaired
+    }
 
     public func store(for gatewayID: String) -> RemoteStore? { stores[gatewayID] }
 
     public var threads: [FleetThread] {
         var result: [FleetThread] = []
         for (id, store) in stores {
-            guard store.connection == .connected, let host = store.host, host.gatewayID == id else { continue }
+            guard available(id), store.connection == .connected, let host = store.host, host.gatewayID == id else { continue }
             for summary in store.sessions {
                 result.append(FleetThread(id: .init(gatewayID: id, session: summary.ref), host: host, summary: summary))
             }
@@ -81,7 +135,7 @@ public final class RemoteFleet {
     }
 
     public func owner(of id: FleetThread.ID) -> RemoteStore? {
-        guard let store = stores[id.gatewayID], store.host?.gatewayID == id.gatewayID,
+        guard available(id.gatewayID), let store = stores[id.gatewayID], store.host?.gatewayID == id.gatewayID,
               store.connection == .connected, store.sessions.contains(where: { $0.ref == id.session })
         else { return nil }
         return store
@@ -98,7 +152,7 @@ public final class RemoteFleet {
             try Task.checkCancellation()
             guard generation == attempt else { throw CancellationError() }
             let id = grant.host.gatewayID
-            guard grant.hasCompleteAuthentication else { throw RemoteError.unauthorized }
+            guard !id.contains("/"), grant.routingHub == nil, grant.routingMember == nil, grant.hasCompleteAuthentication else { throw RemoteError.unauthorized }
             if let expiry = grant.host.expiresAt, expiry <= Date() { throw RemoteError.linkExpired }
             if let store = stores[id], store.connection != .unauthorized && store.connection != .unpaired {
                 throw Failure.duplicateGateway
@@ -134,6 +188,8 @@ public final class RemoteFleet {
             try persist(previous)
             throw error
         }
+        discardMembers(of: gatewayID)
+        fresh.remove(gatewayID)
         slots[gatewayID] = nil
         if let store = stores.removeValue(forKey: gatewayID) {
             store.cancelProbe()
@@ -142,7 +198,7 @@ public final class RemoteFleet {
     }
 
     public func retry(_ gatewayID: String) {
-        guard !suspended, let store = stores[gatewayID] else { return }
+        guard !suspended, available(gatewayID), let store = stores[gatewayID] else { return }
         if store.connection == .unpaired { store.bootstrap() }
         else { store.retryNow() }
     }
@@ -153,6 +209,7 @@ public final class RemoteFleet {
     }
 
     public func suspend() {
+        fresh.removeAll()
         suspended = true
         generation = UUID()
         for store in stores.values {
@@ -166,7 +223,7 @@ public final class RemoteFleet {
 
     public func resume() {
         suspended = false
-        for store in stores.values { store.resume() }
+        for (id, store) in stores where available(id) { store.resume() }
     }
 
     private func persist(_ next: [String: UUID]) throws {
@@ -174,9 +231,27 @@ public final class RemoteFleet {
         accounts = next
     }
 
+    private func discardMembers(of hub: String, keeping retained: Set<String> = []) {
+        for id in hubs.keys.filter({ hubs[$0] == hub && !retained.contains($0) }) {
+            hubs[id] = nil
+            routed[id] = nil
+            if let store = stores.removeValue(forKey: id) {
+                store.cancelProbe()
+                Task { await store.suspend() }
+            }
+        }
+    }
+
     private func install(_ id: String, account: UUID, client: any RemoteClient) {
         let storage = FleetCredentials(id: id, base: credentials(account))
         let store = RemoteStore(client: client, credentials: storage)
+        discardMembers(of: id)
+        fresh.remove(id)
+        store.fleetUpdate = { [weak self, weak store] members in
+            guard let self, self.stores[id] === store else { return }
+            if let members { self.reconcile(members, hub: id) }
+            else { self.fresh.remove(id) }
+        }
         slots[id] = storage
         stores[id] = store
         store.bootstrap()
@@ -204,14 +279,14 @@ private final class FleetCredentials: CredentialStore {
     func load() throws -> StoredCredential? {
         guard let grant = try base.load() else { return nil }
         guard grant.host.gatewayID == id else { throw RemoteError.hostIdentityChanged }
-        guard grant.hasCompleteAuthentication else { throw RemoteError.unauthorized }
+        guard !id.contains("/"), grant.routingHub == nil, grant.routingMember == nil, grant.hasCompleteAuthentication else { throw RemoteError.unauthorized }
         if let expiry = grant.host.expiresAt, expiry <= Date() { throw RemoteError.linkExpired }
         return grant
     }
 
     func save(_ credential: StoredCredential) throws {
         guard credential.host.gatewayID == id else { throw RemoteError.hostIdentityChanged }
-        guard credential.hasCompleteAuthentication else { throw RemoteError.unauthorized }
+        guard credential.routingHub == nil, credential.routingMember == nil, credential.hasCompleteAuthentication else { throw RemoteError.unauthorized }
         try retired.withLock {
             guard !$0 else { throw CancellationError() }
             try base.save(credential)

@@ -13,6 +13,9 @@ struct RustCodeApp: App {
 
 extension RemoteFleet {
     func displayName(_ id: String) -> String {
+        if let member = member(id), let hub = hub(id) {
+            return member.name + " via " + (store(for: hub)?.host?.name ?? "hub")
+        }
         if let host = store(for: id)?.host {
             return host.name.isEmpty ? host.address.host : host.name
         }
@@ -22,6 +25,8 @@ extension RemoteFleet {
 
 private struct Inbox: View {
     let demo: Bool
+    @State private var newThread: StartLocation?
+    @State private var images: [FleetThread.ID: [PromptImage]] = [:]
     @State private var drafts: [FleetThread.ID: String] = [:]
     @Environment(\.scenePhase) private var phase
     @State private var fleet: RemoteFleet?
@@ -35,7 +40,7 @@ private struct Inbox: View {
         Group {
             if let fleet {
                 ThreadDrawer(open: $open) {
-                    ThreadSidebar(fleet: fleet, selection: selection, filter: $filter, managing: $managing) { id in
+                    ThreadSidebar(fleet: fleet, selection: selection, filter: $filter, managing: $managing, newThread: $newThread) { id in
                         selection = id
                         open = false
                     }
@@ -46,6 +51,9 @@ private struct Inbox: View {
                                 ThreadView(fleet: fleet, id: id, draft: Binding(
                                     get: { drafts[id] ?? "" },
                                     set: { drafts[id] = $0.isEmpty ? nil : $0 }
+                                ), images: Binding(
+                                    get: { images[id] ?? [] },
+                                    set: { images[id] = $0.isEmpty ? nil : $0 }
                                 ))
                                 .id(id)
                             } else {
@@ -66,10 +74,18 @@ private struct Inbox: View {
                         }
                     }
                 }
+                .sheet(item: $newThread) { location in
+                    NewThread(fleet: fleet, location: location) { id, prompt in
+                        drafts[id] = prompt
+                        selection = id
+                        open = false
+                    }
+                }
                 .sheet(isPresented: $managing) {
                     Machines(fleet: fleet, demo: demo)
                 }
                 .onChange(of: fleet.gatewayIDs) {
+                    images = images.filter { fleet.gatewayIDs.contains($0.key.gatewayID) }
                     drafts = drafts.filter { fleet.gatewayIDs.contains($0.key.gatewayID) }
                     if let filter, !fleet.gatewayIDs.contains(filter) { self.filter = nil }
                     if let selection, !fleet.gatewayIDs.contains(selection.gatewayID) {
@@ -208,12 +224,24 @@ private struct Machines: View {
                 }
                 ForEach(fleet.gatewayIDs, id: \.self) { id in
                     Section {
-                        MachineStatus(name: fleet.displayName(id), state: fleet.store(for: id)?.connection ?? .unpaired)
+                        let state = fleet.connectionState(id)
+                        MachineStatus(name: fleet.displayName(id), state: state)
+                        if let member = fleet.member(id), !member.online {
+                            Text("Last linked " + Date(timeIntervalSince1970: member.seen).formatted())
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        switch state {
+                        case .offline(let reason), .waitingToRetry(_, _, let reason):
+                            Text(reason).font(.footnote).foregroundStyle(.secondary)
+                        default: EmptyView()
+                        }
                         HStack {
                             Button("Retry") { fleet.retry(id) }
                                 .disabled(!canRetry(id))
                             Spacer()
-                            Button("Forget", role: .destructive) { forgetting = id }
+                            if fleet.hub(id) == nil {
+                                Button("Forget", role: .destructive) { forgetting = id }
+                            }
                         }
                         .buttonStyle(.borderless)
                     }

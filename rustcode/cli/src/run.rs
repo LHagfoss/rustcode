@@ -118,14 +118,16 @@ async fn run_remote_command(
             prefer_interface,
         } => {
             let stop = tokio_util::sync::CancellationToken::new();
-            tokio::spawn(crate::hub_member::run(config_dir.clone(), stop.clone()));
-            let _stop_link = stop.drop_guard();
+            let _stop_link = stop.clone().drop_guard();
             remote::serve(
                 &config_dir,
                 bind,
                 *port,
                 advertise.as_deref(),
                 prefer_interface.as_deref(),
+                |router| {
+                    tokio::spawn(crate::hub_member::run(config_dir.clone(), stop, router));
+                },
             )
             .await?
         }

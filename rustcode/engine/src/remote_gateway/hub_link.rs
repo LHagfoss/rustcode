@@ -190,6 +190,10 @@ pub enum HubFrame {
         /// Who asked on the hub, for the member's audit log and approval card.
         caller: String,
     },
+    MobileOpen {
+        stream_id: u64,
+        phone: String,
+    },
     AcpOpen {
         stream_id: u64,
     },
@@ -344,6 +348,7 @@ struct Outgoing {
 enum LinkCommand {
     Call(Outgoing),
     OpenAcp {
+        phone: Option<String>,
         reply: oneshot::Sender<Result<HubAcpStream, String>>,
     },
     SendAcp {
@@ -356,6 +361,7 @@ enum LinkCommand {
 }
 
 struct Link {
+    device: String,
     epoch: u64,
     commands: mpsc::Sender<LinkCommand>,
     /// Cancelled when a newer link from the same machine replaces this one,
@@ -608,6 +614,14 @@ impl Members {
 
     /// Open a multiplexed ACP stream to the connected member `selector` names.
     pub async fn open_acp(&self, selector: &str) -> Result<HubAcpStream, String> {
+        self.open_stream(selector, None).await
+    }
+
+    pub(super) async fn open_stream(
+        &self,
+        selector: &str,
+        mobile: Option<(&str, &str)>,
+    ) -> Result<HubAcpStream, String> {
         if !self.is_hub() {
             return Err("this machine is not the fleet's hub".to_owned());
         }
@@ -620,11 +634,17 @@ impl Members {
             .inner()
             .links
             .get(&member.host_id)
+            .filter(|link| {
+                mobile.is_none_or(|(device, _)| member.host_id == selector && device == link.device)
+            })
             .map(|link| link.commands.clone())
             .ok_or_else(|| format!("{} is offline", member.name))?;
         let (reply, opened) = oneshot::channel();
         commands
-            .send(LinkCommand::OpenAcp { reply })
+            .send(LinkCommand::OpenAcp {
+                reply,
+                phone: mobile.map(|(_, phone)| phone.to_owned()),
+            })
             .await
             .map_err(|_| format!("{} went offline", member.name))?;
         match tokio::time::timeout(HUB_ACP_OPEN_TIMEOUT, opened).await {
@@ -722,7 +742,7 @@ impl Members {
         dir: PathBuf,
         runner: std::sync::Arc<dyn crate::orchestration::outside::Runner>,
     ) -> tokio::task::JoinHandle<()> {
-        let (_, _, mut calls, _) = self.join("mac-id", "Mac", Scope::ReadOnly, false);
+        let (_, _, mut calls, _) = self.join("mac-id", "device", "Mac", Scope::ReadOnly, false);
         tokio::spawn(async move {
             let settings = crate::orchestration::outside::Settings {
                 grants: dir.join("outside-agents.json"),
@@ -751,6 +771,7 @@ impl Members {
     fn join(
         &self,
         host_id: &str,
+        device: &str,
         name: &str,
         access: Scope,
         ask: bool,
@@ -770,6 +791,7 @@ impl Members {
         if let Some(old) = inner.links.insert(
             host_id.to_owned(),
             Link {
+                device: device.to_owned(),
                 epoch,
                 commands: commands.clone(),
                 superseded: superseded.clone(),
@@ -858,6 +880,7 @@ impl Members {
 /// Who joined: the device record's identity, never the frame's.
 pub(super) struct Joined {
     pub host_id: String,
+    pub device: String,
     pub name: String,
     pub access: Scope,
     pub ask: bool,
@@ -888,8 +911,13 @@ pub(super) async fn serve<W, R>(
     W: Sink<Message, Error = WsError> + Unpin,
     R: Stream<Item = Result<Message, WsError>> + Unpin,
 {
-    let (epoch, link_commands, mut commands, superseded) =
-        members.join(&joined.host_id, &joined.name, joined.access, joined.ask);
+    let (epoch, link_commands, mut commands, superseded) = members.join(
+        &joined.host_id,
+        &joined.device,
+        &joined.name,
+        joined.access,
+        joined.ask,
+    );
     crate::dbg_log!(
         "hub: {} joined at {} access",
         joined.name,
@@ -958,7 +986,7 @@ pub(super) async fn serve<W, R>(
                                 break 'link;
                             }
                         }
-                        LinkCommand::OpenAcp { reply } => {
+                        LinkCommand::OpenAcp { reply, phone } => {
                             if acp_opening.len() + acp_streams.len() >= MAX_ACP_STREAMS {
                                 let _ = reply.send(Err(format!(
                                     "too many open ACP streams to {}",
@@ -968,8 +996,9 @@ pub(super) async fn serve<W, R>(
                             }
                             next_stream += 1;
                             acp_opening.insert(next_stream, reply);
-                            let frame = HubFrame::AcpOpen {
-                                stream_id: next_stream,
+                            let frame = match phone {
+                                Some(phone) => HubFrame::MobileOpen { stream_id: next_stream, phone },
+                                None => HubFrame::AcpOpen { stream_id: next_stream },
                             };
                             if write(writer, send(&frame), times.write_timeout).await.is_none() {
                                 break 'link;
@@ -1159,6 +1188,7 @@ mod tests {
     fn joined(name: &str, access: Scope) -> Joined {
         Joined {
             host_id: format!("host-{name}"),
+            device: "device".into(),
             name: name.to_owned(),
             access,
             ask: false,
@@ -1419,18 +1449,19 @@ mod tests {
             answer,
             HubCallAnswer::Answered { success: true, .. }
         ));
-        let (old, _, _old_calls, _superseded) = members.join("h", "laptop", Scope::Delegate, false);
+        let (old, _, _old_calls, _superseded) =
+            members.join("h", "device", "laptop", Scope::Delegate, false);
         let sent = members.take_mail("h", old);
         assert_eq!(sent.len(), 1);
         let (new, _, _new_calls, _superseded_by_new) =
-            members.join("h", "laptop", Scope::Delegate, false);
+            members.join("h", "device", "laptop", Scope::Delegate, false);
         assert!(
             members.take_mail("h", new).is_empty(),
             "the old link still delivers it"
         );
         members.leave("h", old);
         let (newer, _, _newer_calls, _superseded_last) =
-            members.join("h", "laptop", Scope::Delegate, false);
+            members.join("h", "device", "laptop", Scope::Delegate, false);
         assert_eq!(
             members.take_mail("h", newer).len(),
             1,
@@ -1578,6 +1609,15 @@ mod tests {
         let (mut wire, _task) = link(members.clone(), joined("studio", Scope::Delegate));
         assert_eq!(wire.frame().await, HubFrame::HubJoined);
         assert_eq!(wire.frame().await, HubFrame::HubRelay { link: None });
+
+        for (selector, device) in [("studio", "device"), ("host-studio", "other")] {
+            assert!(
+                members
+                    .open_stream(selector, Some((device, "phone")))
+                    .await
+                    .is_err()
+            );
+        }
 
         let opener = {
             let members = members.clone();

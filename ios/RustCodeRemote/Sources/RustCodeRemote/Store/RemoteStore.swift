@@ -38,6 +38,7 @@ public final class RemoteStore {
     public private(set) var host: PairedHost?
     public private(set) var isDemo = false
 
+    @ObservationIgnored var fleetUpdate: (([HubMember]?) -> Void)?
     public private(set) var sessions: [SessionSummary] = []
     public private(set) var selectedSessionID: String?
     /// Snapshot of the selected session, kept current by applying its updates.
@@ -299,6 +300,39 @@ public final class RemoteStore {
 
     // MARK: Sessions
 
+    public private(set) var changesInFlight = Set<String>()
+    private var overrides: [String: ThreadFlags] = [:]
+
+    public func flags(_ id: String) -> ThreadFlags {
+        overrides[id] ?? savedSessions.first { $0.id == id }?.flags ?? ThreadFlags()
+    }
+
+    public func organize(_ id: String, action: ThreadAction) async throws {
+        guard connection == .connected, hostCapabilities.contains(action.rawValue),
+              sessions.contains(where: { $0.id == id }) || savedSessions.contains(where: { $0.id == id }),
+              changesInFlight.insert(id).inserted else { throw RemoteError.rejected(.unsupportedOperation) }
+        let generation = hostGeneration
+        let previous = overrides[id]
+        var next = flags(id)
+        next.apply(action)
+        overrides[id] = next
+        defer { if generation == hostGeneration { changesInFlight.remove(id) } }
+        do {
+            try await client.organize(id, action: action)
+        } catch {
+            if generation == hostGeneration { overrides[id] = previous }
+            throw error
+        }
+    }
+
+    public func projects() async throws -> WireProjects {
+        guard connection == .connected, hostCapabilities.contains("projects") else { throw RemoteError.rejected(.unsupportedOperation) }
+        let generation = hostGeneration
+        let result = try await client.projects()
+        guard hostGeneration == generation, connection == .connected else { throw RemoteError.notConnected }
+        return result
+    }
+
     public func browseDirectories(path: String? = nil) async throws -> DirectoryListing {
         guard connection == .connected else { throw RemoteError.notConnected }
         let generation = hostGeneration
@@ -310,12 +344,18 @@ public final class RemoteStore {
     /// An uncertain creation keeps its request ID, so retrying the same folder cannot create
     /// twice. Starting in a different folder abandons the earlier request: it gets a new
     /// identity and a late answer to the old one is ignored.
-    public func createSession(directory: String? = nil) async -> Bool {
+    public func createSession(directory: String? = nil, harness: String? = nil, model: String? = nil) async -> Bool {
         guard connection == .connected else { return false }
-        let retried = pendingCreation.flatMap { $0.directory == directory ? $0 : nil }
+        guard (harness == nil && model == nil) || (harness != nil && hostCapabilities.contains(HostCapability.threadCreateOptions)) else {
+            notice = "This host no longer supports that harness choice."
+            return false
+        }
+        let retried = pendingCreation.flatMap { $0.directory == directory && $0.harness == harness && $0.model == model ? $0 : nil }
         // Only a second submit of the folder already being started is debounced.
         if isCreatingSession, retried != nil { return false }
         var pending = retried ?? PendingSessionCreation(directory: directory, requestID: RequestID(), startedAt: Date())
+        pending.harness = harness
+        pending.model = model
         pending.hostMessage = nil
         pendingCreation = pending
         let creationGeneration = hostGeneration
@@ -325,7 +365,7 @@ public final class RemoteStore {
         var isCurrent: Bool { hostGeneration == creationGeneration && creationAttempt == attempt }
         defer { if isCurrent { isCreatingSession = false } }
         do {
-            let session = try await client.createSession(directory: directory, requestID: pending.requestID)
+            let session = try await client.createSession(directory: directory, harness: harness, model: model, requestID: pending.requestID)
             guard isCurrent else { return false }
             pendingCreation = nil
             if !sessions.contains(where: { $0.id == session.id }) { sessions.insert(session, at: 0) }
@@ -340,7 +380,7 @@ public final class RemoteStore {
             // The host's own words say more than a generic notice can; keep them verbatim.
             let message = (error as? RemoteError)?.errorDescription ?? error.localizedDescription
             pendingCreation?.hostMessage = message
-            notice = "The Mac has not confirmed the thread: \(message)"
+            notice = "The machine has not confirmed the thread: \(message)"
         }
         return false
     }
@@ -388,6 +428,9 @@ public final class RemoteStore {
             } else {
                 let known = Set(savedSessions.map(\.id))
                 savedSessions += page.sessions.filter { !known.contains($0.id) }
+            }
+            for session in page.sessions where !changesInFlight.contains(session.id) {
+                overrides[session.id] = nil
             }
             savedSessionsCursor = page.nextCursor
         } catch {
@@ -441,7 +484,7 @@ public final class RemoteStore {
         } catch {
             guard host == hostGeneration else { return false }
             let message = (error as? RemoteError)?.errorDescription ?? error.localizedDescription
-            notice = "The Mac has not confirmed the thread: \(message)"
+            notice = "The machine has not confirmed the thread: \(message)"
         }
         return false
     }
@@ -824,6 +867,8 @@ public final class RemoteStore {
         isDemo = false
         hostCapabilities = []
         changes = .idle
+        changesInFlight = []
+        overrides = [:]
         savedSessions = []
         savedSessionsQuery = ""
         savedSessionsCursor = nil
@@ -980,6 +1025,14 @@ public final class RemoteStore {
                 try Task.checkCancellation()
                 connection = .connected
                 reconnect.registerSuccess()
+                let watch = Task { [weak self] in
+                    guard let live = client as? LiveRemoteClient, self?.fleetUpdate != nil else { return }
+                    for await members in await live.memberUpdates() {
+                        guard !Task.isCancelled, self?.connection == .connected else { return }
+                        self?.fleetUpdate?(members)
+                    }
+                }
+                defer { watch.cancel(); if !Task.isCancelled { fleetUpdate?(nil) } }
 
                 var isFirst = true
                 for try await list in lists {
@@ -1074,6 +1127,7 @@ public final class RemoteStore {
         }
         // A pairing that ran out is routine, not a revocation; say which one it was.
         let expired = host?.expiresAt.map { $0 <= now() } ?? false
+        fleetUpdate?([])
         resetHostState()
         connection = .unauthorized
         pairing = .failed((expired ? RemoteError.linkExpired : .unauthorized).localizedDescription)

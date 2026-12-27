@@ -15,7 +15,9 @@ public enum RemoteCommand: Sendable, Equatable {
     case authenticate(device: DeviceIdentity, deviceToken: String)
     case subscribeSessions
     case listDirectories(path: String?)
-    case createSession(path: String?)
+    case createSession(path: String?, harness: String? = nil, model: String? = nil)
+    case projects
+    case organize(String, ThreadAction)
     case attachSession(SessionRef, resume: ResumeCursor?)
     case detachSession(SessionRef)
     case getHistory(SessionRef, before: HistoryCursor, limit: Int)

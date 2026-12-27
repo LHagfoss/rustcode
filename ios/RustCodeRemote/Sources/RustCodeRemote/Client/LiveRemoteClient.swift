@@ -45,6 +45,10 @@ public actor LiveRemoteClient: RemoteClient {
 
     private let protected: Bool
     private var sealed: GatewaySession?
+    private var rosterDeadline: Task<Void, Never>?
+    private var roster = AsyncStream<[HubMember]>.makeStream(bufferingPolicy: .bufferingNewest(1))
+
+    func memberUpdates() -> AsyncStream<[HubMember]> { roster.stream }
     private var pending: (any RemoteTransport)?
     private var attempt = 0
     enum Route: Equatable, Sendable {
@@ -160,18 +164,23 @@ public actor LiveRemoteClient: RemoteClient {
             guard credential.hasCompleteAuthentication, let pin = credential.sealedKey,
                   let key = credential.signingKey else { throw RemoteError.unauthorized }
             let host = credential.host
+            guard (credential.routingHub == nil) == (credential.routingMember == nil) else {
+                throw RemoteError.hostIdentityChanged
+            }
             var addresses = [host.address] + (credential.alternates ?? []).prefix(4)
             if let lastDirect, lastDirect.gatewayID == host.gatewayID,
                let index = addresses.firstIndex(of: lastDirect.address) {
                 addresses.insert(addresses.remove(at: index), at: 0)
             }
             return try await withGateway(addresses,
-                                         gatewayID: host.gatewayID, pin: pin,
+                                         gatewayID: credential.routingHub ?? host.gatewayID, pin: pin,
                                          relay: credential.relay.map { RelayDial(address: $0, key: key) }) { session, _ in
                 var session = session
                 let reply = try await session.authenticate(deviceID: host.device.id, key: key)
-                let identity = ConnectionIdentity(gatewayID: reply.gatewayID, instanceID: reply.instanceID,
-                                                  hostName: reply.hostName, linkExpiresAt: WireCodec.linkExpiry(reply.expiresAt))
+                let instance = try await session.startMobile(member: credential.routingMember)
+                let identity = ConnectionIdentity(gatewayID: host.gatewayID, instanceID: instance ?? reply.instanceID,
+                                                  hostName: instance == nil ? reply.hostName : host.name,
+                                                  linkExpiresAt: WireCodec.linkExpiry(reply.expiresAt))
                 return (identity, (session, reply.wireNames == WireNames.thread))
             }
         }
@@ -240,10 +249,24 @@ public actor LiveRemoteClient: RemoteClient {
         return listing
     }
 
+    public func projects() async throws -> WireProjects {
+        guard case .projects(let list) = try await request(.projects) else { throw RemoteError.invalidFrame("projects") }
+        return list
+    }
+
+    public func organize(_ id: String, action: ThreadAction) async throws {
+        let reply = try await request(.organize(id, action))
+        guard action.confirms(reply, id: id) else { throw RemoteError.outcomeUnknown() }
+    }
+
     public func createSession(directory: String?, requestID: RequestID) async throws -> SessionSummary {
+        try await createSession(directory: directory, harness: nil, model: nil, requestID: requestID)
+    }
+
+    public func createSession(directory: String?, harness: String?, model: String?, requestID: RequestID) async throws -> SessionSummary {
         mutations.insert(requestID)
         defer { mutations.remove(requestID) }
-        let reply = try await request(.createSession(path: directory), id: requestID, timeout: sessionStartTimeout)
+        let reply = try await request(.createSession(path: directory, harness: harness, model: model), id: requestID, timeout: sessionStartTimeout)
         guard case .sessionCreated(let session) = reply else { throw Self.unexpected(reply) }
         return session
     }
@@ -478,11 +501,25 @@ public actor LiveRemoteClient: RemoteClient {
         startReceiving(transport, names: false)
     }
 
+    private func expectRoster() {
+        rosterDeadline?.cancel()
+        rosterDeadline = Task { [weak self, generation] in
+            do { try await Task.sleep(for: .seconds(45)) } catch { return }
+            await self?.rosterExpired(generation)
+        }
+    }
+
+    private func rosterExpired(_ ticket: Int) async {
+        guard generation == ticket, !Task.isCancelled else { return }
+        await teardown(with: .transport("Fleet status is stale. Reconnecting to the hub."))
+    }
+
     private func startReceiving(_ transport: any RemoteTransport, names: Bool) {
         generation += 1
         let generation = generation
         threadNames = names
         self.transport = transport
+        if sealed?.watchingFleet == true { expectRoster() }
         receiveTask = Task { [weak self] in
             var failure: RemoteError?
             do {
@@ -562,6 +599,16 @@ public actor LiveRemoteClient: RemoteClient {
                 return
             }
             frame = text
+            if let sealed, sealed.watchingFleet, text.contains("mobile_fleet"),
+               let update = try? JSONDecoder().decode(HubRoster.self, from: bytes), update.type == "mobile_fleet" {
+                guard let members = try? update.validated(hub: sealed.gatewayID) else {
+                    await teardown(with: .invalidFrame("fleet identity"))
+                    return
+                }
+                expectRoster()
+                roster.continuation.yield(members)
+                return
+            }
         }
         if threadNames {
             frame = WireNames.toSessionNames(frame)
@@ -669,6 +716,10 @@ public actor LiveRemoteClient: RemoteClient {
         activeRoute = nil
         self.transport = nil
         sealed = nil
+        rosterDeadline?.cancel()
+        rosterDeadline = nil
+        roster.continuation.finish()
+        roster = AsyncStream<[HubMember]>.makeStream(bufferingPolicy: .bufferingNewest(1))
         generation += 1
         receiveTask?.cancel()
         receiveTask = nil

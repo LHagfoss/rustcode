@@ -84,6 +84,44 @@ struct RemoteFleetTests {
         await store.suspend()
     }
 
+    @Test func hubLossAndRecoveryKeepSameNamedSessionsSeparate() async throws {
+        defer { try? FileManager.default.removeItem(at: url) }
+        let vault = Vault()
+        let fleet = try RemoteFleet(indexURL: url, credentials: vault.slot) { FleetClient() }
+        try await fleet.add(.scanned("hub"), deviceName: "phone")
+        await until { fleet.threads.count == 1 }
+        let member = String(repeating: "a", count: 32)
+        let id = "hub/" + member
+        let live = HubMember(id: member, name: "Mac", online: true, seen: 1)
+        fleet.reconcile([live], hub: "hub")
+        await until { fleet.threads.count == 2 }
+        let thread = try #require(fleet.threads.first { $0.id.gatewayID == id })
+        #expect(Set(fleet.threads.map(\.id)).count == 2)
+        #expect(vault.slots.count == 1)
+        fleet.reconcile([HubMember(id: member, name: "Mac", online: false, seen: 1)], hub: "hub")
+        #expect(fleet.owner(of: thread.id) == nil)
+        #expect(fleet.threads.map { $0.id.gatewayID } == ["hub"])
+        await until { fleet.store(for: id)?.connection == .suspended }
+        fleet.reconcile([live], hub: "hub")
+        await until { fleet.owner(of: thread.id) != nil }
+        fleet.store(for: "hub")?.fleetUpdate?(nil)
+        #expect(fleet.owner(of: thread.id) == nil)
+        fleet.reconcile([], hub: "hub")
+        #expect(fleet.store(for: id) == nil)
+        try fleet.remove("hub")
+        #expect(fleet.gatewayIDs.isEmpty)
+    }
+
+    @Test func invalidFleetIdentitiesFailClosed() throws {
+        let member = HubMember(id: String(repeating: "a", count: 32), name: "Mac", online: true, seen: 1)
+        for entries in [[member, member], [member], [HubMember(id: "hub/other", name: "Bad", online: true, seen: 1)]] {
+            let roster = HubRoster(type: "mobile_fleet", members: entries)
+            #expect(throws: RemoteError.invalidFrame("fleet identity")) {
+                try roster.validated(hub: entries.count == 1 ? member.id : "hub")
+            }
+        }
+    }
+
     private func signedCredential() -> StoredCredential {
         var grant = makeCredential(token: "")
         grant.sealedKey = Data(repeating: 1, count: 32).gatewayText
