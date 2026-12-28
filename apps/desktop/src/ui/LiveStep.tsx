@@ -5,6 +5,7 @@ import {
   chatArrivals,
   diffArrivals,
   isFreshTimestamp,
+  snappyEasing,
 } from "../lib/chatMotion";
 import { displayCommand, stripLeadingCd } from "../lib/command";
 import { revealKeyboardFocus } from "../lib/followEnd";
@@ -18,9 +19,10 @@ import { databaseCommandLabel } from "../state/toolRowFormat";
 import { Check, CircleCheck, CircleX, Sparkles } from "./icons";
 import { SquareStop } from "./iconsExtra";
 import { Markdown } from "./Markdown";
-import { cx } from "./primitives";
+import { cx, Tooltip } from "./primitives";
 import { targetSummary, useThreadTargets } from "./ThreadToolTarget";
 import { activityButton, compactRow, RowChevron, RowMark, stepDetail } from "./TranscriptParts";
+import { DotMatrix } from "./WorkingIndicator";
 
 export const LIVE_LIST_CAP = 10;
 
@@ -345,6 +347,23 @@ export function WorkingRow({
       : awaitingApproval
         ? "approval"
         : "working";
+  const working = phase === "working";
+  const previousTop = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    const before = previousTop.current;
+    const top = working && row ? row.offsetTop : null;
+    previousTop.current = top;
+    if (!row || top === null || before === null || !motionAllowed()) return;
+    const shift = before - top;
+    if (shift && Math.abs(shift) <= 120) {
+      row.animate([{ translate: `0 ${shift}px` }, { translate: "0 0" }], {
+        duration: 200,
+        easing: snappyEasing(row),
+      });
+    }
+  });
+
   const prevPhase = useRef(phase);
 
   useLayoutEffect(() => {
@@ -366,29 +385,29 @@ export function WorkingRow({
   const content = (
     <>
       <RowMark tone={done ? "neutral" : awaitingApproval || awaitingAnswer ? "warning" : "accent"}>
-        <Icon size={16} className={failedTurn ? "text-danger" : undefined} />
+        {working ? (
+          <DotMatrix pattern="ring" cycle />
+        ) : (
+          <Icon size={16} className={failedTurn ? "text-danger" : undefined} />
+        )}
       </RowMark>
-      <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+      <span className={working ? "sr-only" : "flex min-w-0 flex-wrap items-center gap-x-2"}>
         <span
           ref={labelRef}
           role={!steps && !done ? "status" : undefined}
           aria-live={done ? undefined : "polite"}
         >
-          {done ? (
-            stopped ? (
-              "Stopped by you"
-            ) : failedTurn ? (
-              "Failed"
-            ) : (
-              "Worked"
-            )
-          ) : awaitingAnswer ? (
-            "Waiting for you"
-          ) : awaitingApproval ? (
-            "Waiting for approval"
-          ) : (
-            <span className="rc-shimmer">Working…</span>
-          )}
+          {done
+            ? stopped
+              ? "Stopped by you"
+              : failedTurn
+                ? "Failed"
+                : "Worked"
+            : awaitingAnswer
+              ? "Waiting for you"
+              : awaitingApproval
+                ? "Waiting for approval"
+                : "Working…"}
         </span>
         <span className="flex flex-wrap items-center gap-x-2 text-sub font-normal tabular">
           {time && done && <span className="sr-only">{stopped || failedTurn ? " after " : " for "}</span>}
@@ -408,11 +427,16 @@ export function WorkingRow({
           </span>
         )}
       </span>
-      {!!steps && <RowChevron end open={!!expanded} />}
+      {!working && !!steps && <RowChevron end open={!!expanded} />}
     </>
   );
   const style = "min-h-7 font-medium text-fg-muted";
-  return steps ? (
+  const title = working
+    ? [time, steps && `${steps} ${steps === 1 ? "step" : "steps"}`, failed && `${failed} failed`]
+        .filter(Boolean)
+        .join(" · ")
+    : undefined;
+  const control = steps ? (
     <button
       ref={rowRef as React.RefObject<HTMLButtonElement | null>}
       type="button"
@@ -430,4 +454,5 @@ export function WorkingRow({
       {content}
     </div>
   );
+  return <Tooltip label={title}>{control}</Tooltip>;
 }
