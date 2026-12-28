@@ -1,6 +1,6 @@
 import type { TurnFold } from "./fold";
 import { pullRequestEvent } from "./pullRequestEvent";
-import { type TranscriptItem, wakeLine } from "./thread";
+import { mergeFailure, type TranscriptItem, wakeLine } from "./thread";
 import { recordedWake } from "./wakeNotice";
 
 export const UPDATE_MAX_MS = 30_000;
@@ -35,12 +35,14 @@ function automaticStart(item: TranscriptItem | undefined): boolean {
   );
 }
 
-function quietTurn(rows: readonly UpdateRow[]): boolean {
-  if (!automaticStart(rows[0]?.item)) return false;
+function updateKind(rows: readonly UpdateRow[]): string | undefined {
+  const start = rows[0]?.item;
+  const failure = start?.kind === "user" && start.continued && mergeFailure(start.text);
+  if (!failure && !automaticStart(start)) return;
   const end = rows.at(-1)?.item;
-  if (end?.kind !== "turnEnd" || end.outcome !== "completed") return false;
-  if (end.elapsedMs === undefined || end.elapsedMs >= UPDATE_MAX_MS) return false;
-  return rows.slice(1).every((row) => {
+  if (end?.kind !== "turnEnd" || end.outcome !== "completed") return;
+  if (!failure && (end.elapsedMs === undefined || end.elapsedMs >= UPDATE_MAX_MS)) return;
+  const quiet = rows.slice(1).every((row) => {
     if (row.fold) return row.fold.files === 0;
     if (row.inFold) return true;
     const kind = row.item?.kind;
@@ -50,6 +52,7 @@ function quietTurn(rows: readonly UpdateRow[]): boolean {
       (kind === "notice" && row.item?.tone === "info" && !failedPull(row.item.text))
     );
   });
+  if (quiet) return failure ? JSON.stringify(failure) : "quiet";
 }
 
 function turnsOf<T extends UpdateRow>(rows: readonly T[]): T[][] {
@@ -82,9 +85,10 @@ export function foldUpdateRuns<T extends UpdateRow>(
 ): (T | { key: string; updates: UpdateRun })[] {
   const out: (T | { key: string; updates: UpdateRun })[] = [];
   const turns = turnsOf(rows);
+  const kinds = turns.map(updateKind);
   for (let i = 0; i < turns.length; ) {
-    let j = i;
-    while (j < turns.length && quietTurn(turns[j]!)) j++;
+    let j = i + 1;
+    while (j < turns.length && kinds[i] && kinds[j] === kinds[i]) j++;
     if (j - i < UPDATE_RUN_MIN) {
       out.push(...turns[i]!);
       i++;

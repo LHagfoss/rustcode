@@ -265,7 +265,7 @@
 15 apps/desktop/src/state/headerButtons.ts
 2 apps/desktop/src/state/host.test.ts
 75 apps/desktop/src/state/host.ts
-30 apps/desktop/src/state/hostDelegates.ts
+24 apps/desktop/src/state/hostDelegates.ts
 26 apps/desktop/src/state/hostLinkTurns.ts
 21 apps/desktop/src/state/hostMachines.ts
 64 apps/desktop/src/state/hostManage.ts
