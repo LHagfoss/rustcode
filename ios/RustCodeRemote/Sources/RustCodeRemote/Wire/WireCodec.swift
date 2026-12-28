@@ -557,7 +557,9 @@ public struct WireCodec: RemoteCodec {
             messageCount: Int(clamping: wire.messageCount),
             state: state,
             openIn: openIn, project: wire.project, flags: ThreadFlags(pinned: wire.pinned ?? false, settled: wire.status == "done"),
-            harness: wire.harness, model: wire.model
+            harness: wire.harness, model: wire.model,
+            sidebarFolder: wire.sidebarFolder, sidebarKey: wire.sidebarKey,
+            sidebarOrder: wire.sidebarOrder, sidebarPosition: wire.sidebarPosition
         )
     }
 

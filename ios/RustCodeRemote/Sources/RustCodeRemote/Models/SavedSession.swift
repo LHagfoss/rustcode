@@ -44,6 +44,10 @@ public struct SavedSession: Identifiable, Hashable, Sendable {
     /// What has an `.open` session open, when the host says; `nil` from older hosts.
     public var openIn: SavedSessionHolder?
     public var project: String?
+    public var sidebarFolder: String?
+    public var sidebarKey: String?
+    public var sidebarOrder: Int64?
+    public var sidebarPosition: Int64?
     public var flags: ThreadFlags
     public var harness: String?
     public var model: String?
@@ -55,7 +59,8 @@ public struct SavedSession: Identifiable, Hashable, Sendable {
         updatedAt: Date? = nil,
         messageCount: Int = 0,
         state: SavedSessionState = .saved,
-        openIn: SavedSessionHolder? = nil, project: String? = nil, flags: ThreadFlags = .init(), harness: String? = nil, model: String? = nil
+        openIn: SavedSessionHolder? = nil, project: String? = nil, flags: ThreadFlags = .init(), harness: String? = nil, model: String? = nil,
+        sidebarFolder: String? = nil, sidebarKey: String? = nil, sidebarOrder: Int64? = nil, sidebarPosition: Int64? = nil
     ) {
         self.id = id
         self.title = title
@@ -65,6 +70,10 @@ public struct SavedSession: Identifiable, Hashable, Sendable {
         self.state = state
         self.openIn = openIn
         self.project = project
+        self.sidebarFolder = sidebarFolder
+        self.sidebarKey = sidebarKey
+        self.sidebarOrder = sidebarOrder
+        self.sidebarPosition = sidebarPosition
         self.flags = flags
         self.harness = harness
         self.model = model

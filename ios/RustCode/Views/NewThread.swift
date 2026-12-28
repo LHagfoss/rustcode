@@ -10,14 +10,17 @@ struct StartLocation: Identifiable {
 struct NewThread: View {
     let fleet: RemoteFleet
     let location: StartLocation
+    @Binding var managing: Bool
     let open: (FleetThread.ID, String) -> Void
-    @Environment(\.dismiss) private var dismiss
     @State private var machine = ""
     @State private var path = ""
     @State private var prompt = ""
     @State private var harness = ""
     @State private var model = ""
+    @State private var showingModel = false
     @State private var choosing = false
+    @State private var editingPath = false
+    @State private var manualPath = ""
     @State private var browsing = false
     @State private var customHarness = false
     @State private var customModel = false
@@ -29,70 +32,69 @@ struct NewThread: View {
     private var options: Bool { store?.hostCapabilities.contains(HostCapability.threadCreateOptions) == true }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Picker("Machine", selection: Binding(get: { machine }, set: { choose($0, folder: "") })) {
-                        ForEach(fleet.gatewayIDs, id: \.self) { id in
-                            Text(fleet.displayName(id)).tag(id)
-                        }
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 12) {
+                    if !focused {
+                        Image(systemName: "square.and.pencil")
+                            .font(.system(size: 34, weight: .medium))
+                            .frame(width: 76, height: 76)
+                            .background(.fill.quaternary, in: Circle())
+                        Text("What’s next?").font(.title.bold())
+                        Text("Choose a machine and project. Tap the arrow to send.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .frame(maxWidth: 280)
                     }
-                    Button("Choose Project", systemImage: "folder") { choosing = true }
-                    if let store {
-                        Button("Browse Folders", systemImage: "folder.badge.gearshape") { browsing = true }
-                        TextField("Default folder", text: $path, axis: .vertical)
-                            .accessibilityLabel("Project path")
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        if options {
-                            choice("Harness", value: $harness, choices: harnesses(store), custom: $customHarness)
-                                .onChange(of: harness) { model = ""; customModel = false }
-                            if !harness.isEmpty {
-                                choice("Model", value: $model, choices: models(store), custom: $customModel)
-                            }
-                        }
-                    } else {
-                        Label("Unavailable. Check Machines or choose a connected computer.", systemImage: "wifi.slash")
-                    }
-                } footer: {
-                    Text("Use an existing project or worktree on this machine. Leave the path blank for its default folder.")
                 }
-                Section {
-                    VStack(alignment: .leading) {
-                        TextField("What would you like to do?", text: $prompt, axis: .vertical)
-                            .lineLimit(3...12).focused($focused)
-                            .accessibilityIdentifier("first-message")
-                        HStack {
-                            Spacer()
-                            Button(action: create) {
-                                Image(systemName: "arrow.up.circle.fill")
-                                    .font(.system(size: 34)).frame(width: 44, height: 44)
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.tint)
-                            .disabled(creating || store == nil)
-                            .accessibilityLabel(prompt.isEmpty ? "Create thread" : "Send")
-                            .accessibilityIdentifier("create-thread")
-                        }
-                    }
-                    .padding(12)
-                    .glassSurface(in: RoundedRectangle(cornerRadius: 24))
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                }
-                if let failure { Text(failure).foregroundStyle(.red) }
-                if creating { ProgressView("Creating on " + fleet.displayName(machine)) }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .containerRelativeFrame(.vertical)
+                .contentShape(Rectangle())
+                .onTapGesture { focused = false }
             }
-            .disabled(creating)
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("New Thread")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(creating) }
+            if let failure {
+                Text(failure).font(.footnote).foregroundStyle(.red)
+            } else if store == nil {
+                Button { managing = true } label: {
+                    Label(machine.isEmpty ? "Connect a machine" : fleet.connectionState(machine).label + " · Check connection",
+                          systemImage: machine.isEmpty ? "plus.circle" : "wifi.slash")
+                        .font(.subheadline).frame(minHeight: 44)
+                }
+                .foregroundStyle(.secondary)
             }
+            targets
+            composer
         }
-        .interactiveDismissDisabled(creating)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+        .contentShape(Rectangle())
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
+            if value.translation.height > 36 && value.translation.height > abs(value.translation.width) {
+                focused = false
+            }
+        })
+        .disabled(creating)
+        .sensoryFeedback(.selection, trigger: machine) { previous, _ in !previous.isEmpty }
+        .sensoryFeedback(.selection, trigger: path)
+        .sensoryFeedback(.selection, trigger: showingModel) { _, shown in shown }
+        .sensoryFeedback(.impact(weight: .light), trigger: creating) { _, started in started }
+        .navigationTitle("New Thread")
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if machine.isEmpty { choose(location.machine, folder: location.path ?? "") }
+        }
+        .onChange(of: fleet.gatewayIDs) {
+            if !fleet.gatewayIDs.contains(machine) {
+                choose(fleet.gatewayIDs.first ?? "", folder: machine.isEmpty ? path : "")
+            }
+        }
+        .sheet(isPresented: $showingModel) { launchOptions }
+        .alert("Project Path", isPresented: $editingPath) {
+            TextField("Default folder", text: $manualPath)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+            Button("Use Folder") { path = manualPath.trimmingCharacters(in: .whitespacesAndNewlines) }
+            Button("Cancel", role: .cancel) {}
         }
         .sheet(isPresented: $choosing) {
             FleetProjects(fleet: fleet) { id, folder in
@@ -108,6 +110,192 @@ struct NewThread: View {
                 }
             } else { ContentUnavailableView("Machine Offline", systemImage: "wifi.slash") }
         }
+    }
+
+    private var launchOptions: some View {
+        NavigationStack {
+            Form {
+                if let store, options {
+                    Section {
+                        choice("Harness", value: $harness, choices: harnesses(store), custom: $customHarness)
+                            .onChange(of: harness) { model = ""; customModel = false }
+                        if !harness.isEmpty {
+                            choice("Model", value: $model, choices: models(store), custom: $customModel)
+                        }
+                    } footer: {
+                        Text("Choose a harness to select a model, or use the machine’s default.")
+                    }
+                } else {
+                    Section {
+                        Label("Default model", systemImage: "checkmark")
+                    } footer: {
+                        Text(store == nil ? "Connect a machine to see its model options." :
+                            "This machine starts with its default model. You can change it after creating the thread if supported.")
+                    }
+                }
+            }
+            .navigationTitle("Model")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { showingModel = false } }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var targets: some View {
+        HStack(spacing: 8) {
+            Menu {
+                ForEach(fleet.gatewayIDs, id: \.self) { id in
+                    Button {
+                        if id != machine { choose(id, folder: "") }
+                    } label: {
+                        if id == machine { Label(fleet.displayName(id), systemImage: "checkmark") }
+                        else { Text(fleet.displayName(id)) }
+                    }
+                }
+                Divider()
+                Button("Manage Machines", systemImage: "desktopcomputer") { managing = true }
+            } label: {
+                targetLabel(machine.isEmpty ? "Machine" : fleet.displayName(machine), icon: "desktopcomputer")
+            }
+            .accessibilityLabel("Machine")
+            .accessibilityValue(machine.isEmpty ? "None" : fleet.displayName(machine))
+            .accessibilityIdentifier("start-machine")
+            Menu {
+                Button("Default Folder", systemImage: "house") { path = "" }
+                if let known = fleet.store(for: machine) {
+                    ForEach(knownPaths(known), id: \.self) { folder in
+                        Button { path = folder } label: {
+                            let name = known.projectNames[folder] ?? folder
+                            if folder == path { Label(name, systemImage: "checkmark") }
+                            else { Text(name) }
+                        }
+                    }
+                }
+                Divider()
+                if !fleet.gatewayIDs.isEmpty {
+                    Button("All Projects", systemImage: "magnifyingglass") { choosing = true }
+                }
+                if store != nil {
+                    Button("Browse Folders", systemImage: "folder") { browsing = true }
+                } else {
+                    Button("Manage Machines", systemImage: "desktopcomputer") { managing = true }
+                }
+                Button("Enter Path", systemImage: "keyboard") { manualPath = path; editingPath = true }
+            } label: {
+                targetLabel(path.isEmpty ? "Project" : store?.projectNames[path] ?? URL(fileURLWithPath: path).lastPathComponent, icon: "folder")
+            }
+            .accessibilityLabel("Project")
+            .accessibilityValue(path.isEmpty ? "Default folder" : path)
+            .accessibilityIdentifier("start-project")
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.primary)
+        .padding(.vertical, 10)
+    }
+
+    private struct LaunchChoice: Hashable {
+        let harness: String
+        let model: String
+    }
+
+    private var recentChoices: [LaunchChoice] {
+        guard let store, options else { return [] }
+        var seen = Set<LaunchChoice>()
+        return Array(store.history.compactMap { item -> LaunchChoice? in
+            guard let harness = item.harness, !harness.isEmpty, let model = item.model, !model.isEmpty else { return nil }
+            let choice = LaunchChoice(harness: harness, model: model)
+            return seen.insert(choice).inserted ? choice : nil
+        }.prefix(6))
+    }
+
+    private func use(_ choice: LaunchChoice?) {
+        harness = choice?.harness ?? ""
+        model = choice?.model ?? ""
+        customHarness = false
+        customModel = false
+    }
+
+    private var launchPicker: some View {
+        let title = model.isEmpty ? (harness.isEmpty ? "Default model" : harness + " default") : model
+        let label = HStack(spacing: 5) {
+            Image(systemName: harnessIcon(harness))
+            Text(title).lineLimit(1).truncationMode(.middle)
+            Image(systemName: options ? "chevron.down" : "info.circle").font(.caption).foregroundStyle(.secondary)
+        }
+        .font(.subheadline.weight(.medium))
+        .padding(.leading, 10)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        let choices = recentChoices
+        return Group {
+            if choices.isEmpty {
+                Button { focused = false; showingModel = true } label: { label }
+            } else {
+                Menu {
+                    Button("Default model") { use(nil) }
+                    Section("Recently used") {
+                        ForEach(choices, id: \.self) { choice in
+                            Button { use(choice) } label: {
+                                Label(choice.model, systemImage: harnessIcon(choice.harness))
+                                Text(choice.harness)
+                            }
+                        }
+                    }
+                    Button("More Options…") { focused = false; showingModel = true }
+                } label: { label }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("start-model")
+        .sensoryFeedback(.selection, trigger: model)
+    }
+
+    private var composer: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            TextField("What would you like to do?", text: $prompt, axis: .vertical)
+                .lineLimit(1...5).focused($focused)
+                .padding(.horizontal, 12).padding(.top, 8)
+                .accessibilityIdentifier("first-message")
+            HStack(spacing: 8) {
+                launchPicker
+                Spacer(minLength: 0)
+                Button { create() } label: {
+                    Group {
+                        if creating {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "arrow.up.circle.fill").font(.system(size: 34))
+                        }
+                    }
+                    .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(prompt.isEmpty ? "Create thread" : "Send")
+                .disabled(creating || store == nil)
+                .accessibilityIdentifier("create-thread")
+            }
+        }
+        .padding(8)
+        .glassSurface(in: RoundedRectangle(cornerRadius: 28), interactive: true)
+    }
+
+    private func targetLabel(_ text: String, icon: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+            Text(text).lineLimit(1).truncationMode(.middle)
+            Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
+        }
+        .font(.subheadline.weight(.medium))
+        .padding(.horizontal, 12).frame(minHeight: 44)
+        .background(.fill.quaternary, in: Capsule())
+    }
+
+    private func knownPaths(_ store: RemoteStore) -> [String] {
+        let paths = store.sessions.map { store.savedByID[$0.id]?.project ?? $0.workspace } + store.history.compactMap { $0.project ?? $0.workspace }
+        var seen = Set<String>()
+        return Array(paths.filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(6))
     }
 
     private func choose(_ id: String, folder: String) {
@@ -129,20 +317,13 @@ struct NewThread: View {
             if !choices.isEmpty {
                 Section("Recently Used") {
                     ForEach(choices, id: \.self) { item in
-                        Button {
-                            custom.wrappedValue = false
-                            value.wrappedValue = item
-                        } label: {
-                            Label(item, systemImage: harnessIcon(label == "Harness" ? item : harness))
-                        }
+                        Button(item) { custom.wrappedValue = false; value.wrappedValue = item }
                     }
                 }
             }
             Button("Enter ID…") { custom.wrappedValue = true; value.wrappedValue = "" }
         } label: {
-            LabeledContent(label) {
-                Label(value.wrappedValue.isEmpty ? "Default" : value.wrappedValue, systemImage: harnessIcon(harness))
-            }
+            LabeledContent(label, value: value.wrappedValue.isEmpty ? "Default" : value.wrappedValue)
         }
         if custom.wrappedValue {
             TextField(label + " ID", text: value).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -150,11 +331,11 @@ struct NewThread: View {
     }
 
     private func harnesses(_ store: RemoteStore) -> [String] {
-        Set(store.savedSessions.compactMap(\.harness)).sorted()
+        Set(store.history.compactMap(\.harness)).sorted()
     }
 
     private func models(_ store: RemoteStore) -> [String] {
-        Set(store.savedSessions.filter { $0.harness == harness }.compactMap(\.model)).sorted()
+        Set(store.history.filter { $0.harness == harness }.compactMap(\.model)).sorted()
     }
 
     private func create() {
@@ -177,7 +358,6 @@ struct NewThread: View {
                 return
             }
             open(thread.id, prompt)
-            dismiss()
         }
     }
 }
@@ -221,17 +401,17 @@ private struct ProjectPaths: View {
             if let failure { Text(failure).font(.footnote) }
             if loading { ProgressView() }
             else if paths.isEmpty { Text("No projects").foregroundStyle(.secondary) }
-            ForEach(paths.filter { filter.isEmpty || $0.localizedStandardContains(filter) }, id: \.self) { folder in
+            ForEach(paths.filter { filter.isEmpty || $0.localizedStandardContains(filter) || store.projectNames[$0]?.localizedStandardContains(filter) == true }, id: \.self) { folder in
                 Button { choose(folder) } label: {
                     VStack(alignment: .leading) {
-                        Text(URL(fileURLWithPath: folder).lastPathComponent).font(.headline)
+                        Text(store.projectNames[folder] ?? URL(fileURLWithPath: folder).lastPathComponent).font(.headline)
                         Text(folder).font(.caption).foregroundStyle(.secondary)
                     }.frame(minHeight: 44)
                 }
             }
         }
         .task {
-            var result = store.sessions.map(\.workspace) + store.savedSessions.compactMap(\.workspace)
+            var result = store.sessions.map { store.savedByID[$0.id]?.project ?? $0.workspace } + store.history.compactMap { $0.project ?? $0.workspace }
             if store.hostCapabilities.contains("projects") {
                 do {
                     let page = try await store.projects()
