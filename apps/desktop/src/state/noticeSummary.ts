@@ -13,6 +13,7 @@ const REF_TOKEN_RE = /(?:^|(?<=[\s([]))(?:(Pull request|PR|Issue)\s+)?#(\d+)\b/g
 
 function summarizePullClause(raw: string): string {
   const clause = raw.trim();
+  if (clause.startsWith("Failed check: ")) return clause;
   const lower = clause.toLowerCase();
   if (/already merged/.test(lower)) return "Already merged";
   if (/merged/.test(lower) && !/nothing was merged|without merging/.test(lower)) {
