@@ -17,6 +17,7 @@ on:
         paths:
             - .github/workflows/build.yml
             - .github/workflows/build-rust.yml
+            - scripts/ci-prune-caches.py
             - Cargo.toml
             - Cargo.lock
             - rustcode/**
@@ -101,12 +102,20 @@ jobs:
                       exit 1
                   fi
 
+            - name: Prune superseded main caches
+              if: github.ref == 'refs/heads/main' && steps.release.outputs.running != 'true'
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: python3 scripts/ci-prune-caches.py --repo "$GITHUB_REPOSITORY" || echo "::warning::Cache pruning failed"
+
             - name: Check whether desktop shell inputs changed
               id: desktop
               if: github.ref == 'refs/heads/main'
               shell: bash
               env:
                   BEFORE: ${{ github.event.before }}
+                  GH_TOKEN: ${{ github.token }}
               run: |
                   if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git rev-parse --verify "${BEFORE}^{commit}" >/dev/null 2>&1; then
                       range="${BEFORE}..HEAD"
@@ -118,8 +127,11 @@ jobs:
                   fi
                   if git diff --name-only "$range" | grep -Eq '^(apps/desktop/src-tauri/|apps/desktop/bun\.lock$|apps/desktop/package\.json$|rustcode/client/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain|\.github/workflows/build\.yml$)'; then
                       echo "changed=true" >> "$GITHUB_OUTPUT"
+                  elif ! python3 scripts/ci-prune-caches.py --repo "$GITHUB_REPOSITORY" --check-desktop-stale; then
+                      echo "::notice::Desktop release caches are missing or behind the toolchain; warming desktop-cache."
+                      echo "changed=true" >> "$GITHUB_OUTPUT"
                   else
-                      echo "::notice::Desktop shell inputs did not change; skipping desktop-cache warm-up."
+                      echo "::notice::Desktop shell inputs did not change and caches are fresh; skipping desktop-cache warm-up."
                       echo "changed=false" >> "$GITHUB_OUTPUT"
                   fi
 
@@ -804,3 +816,21 @@ jobs:
                       "RustCode-${TAG#v}-windows-x64-setup.exe" \
                       "RustCode-${TAG#v}-linux-x86_64.AppImage" "RustCode-${TAG#v}-linux-x86_64.deb" \
                       "RustCode-${TAG#v}-linux-x86_64.tar.gz"
+
+    prune-caches:
+        name: prune superseded caches
+        needs: [verify-tag, build-macos, build, desktop-cache]
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.verify-tag.outputs.release-running != 'true' && !cancelled()
+        runs-on: ubuntu-24.04
+        permissions:
+            actions: write
+            contents: read
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 1
+                  sparse-checkout: scripts
+            - name: Prune superseded main caches
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: python3 scripts/ci-prune-caches.py --repo "$GITHUB_REPOSITORY" || echo "::warning::Cache pruning failed"

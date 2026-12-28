@@ -2,6 +2,7 @@
 
 import { htmlRenderOf } from "../smartui/htmlRender";
 import { COLLAPSED_MESSAGE_HEIGHT, messageCollapses, splitImageMarkers } from "../state/compose";
+import { LIVE_LIST_CAP } from "./LiveStep";
 import type { Row } from "./Transcript";
 
 export function measuredRowHeight(entry: Pick<ResizeObserverEntry, "borderBoxSize" | "contentRect">): number {
@@ -38,7 +39,7 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
     return 28;
   if (row.statusGroup) return 28;
   if (row.working) return 28;
-  if (row.activity) return Math.min(128, row.activity.length * 32);
+  if (row.activity) return Math.min(LIVE_LIST_CAP * 32, row.activity.length * 32);
   const item = row.item;
   if (!item) return 24;
   if (htmlRenderOf(item) !== undefined) return 320;
@@ -47,7 +48,7 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
   // The status card: a header line, then two lines a delegate.
   if (item.kind === "status") return 34 + item.rows.length * 44;
   // Thoughts start collapsed; the virtualizer measures the row when expanded.
-  if (item.kind === "thought") return 24;
+  if (item.kind === "thought") return row.liveThought ? Math.min(240, 28 + lines(item.text, 72) * 20) : 24;
   // A sent bubble: its pictures and files above it, 12px of padding each way, its text, and the
   // 24px line under it that holds the time (shown on hover, laid out always). A long one folds at
   // `COLLAPSED_MESSAGE_HEIGHT` and keeps its "Show full message" pill, so its estimate never
@@ -82,7 +83,7 @@ const TURN_GAP = 28;
 /** A step of the work: one line of the turn's process, not its answer. */
 export function flowRow(row: Row | undefined): boolean {
   if (!row) return false;
-  if (row.activity || row.group || row.agents || row.threads) return true;
+  if (row.activity || row.liveThought || row.group || row.agents || row.threads) return true;
   if (row.item && htmlRenderOf(row.item) !== undefined) return false;
   return row.item?.kind === "tool" || row.item?.kind === "thought";
 }
@@ -120,7 +121,7 @@ export function rowGap(rows: readonly Row[], index: number): number {
   if (isWakeRow(rows[index]) && (isWakeRow(rows[index - 1]) || rows[index - 1]?.item?.kind === "turnEnd"))
     return FLOW_GAP;
   if (rows[index]?.item?.kind === "turnEnd" && isWakeRow(rows[index + 1])) return FLOW_GAP;
-  if (rows[index]?.activity && rows[index - 1]?.working) return FLOW_GAP;
+  if ((rows[index]?.activity || rows[index]?.liveThought) && rows[index - 1]?.working) return FLOW_GAP;
   if (rows[index]?.inFold && (rows[index - 1]?.fold || rows[index - 1]?.inFold)) return FLOW_GAP;
   const item = rows[index]?.item;
   const prev = rows[index - 1]?.item;

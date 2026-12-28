@@ -7,6 +7,10 @@ on:
       - '.github/workflows/ios-ci.yml'
       - 'docs/remote-protocol/**'
 
+concurrency:
+  group: ios-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -18,6 +22,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Cache SwiftPM build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ios/RustCodeRemote/.build
+          key: swift-remote-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ios/RustCodeRemote/Package.swift', 'ios/RustCodeRemote/Package.resolved', 'ios/RustCodeRemote/Sources/**') }}
+          restore-keys: |
+            swift-remote-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ios/RustCodeRemote/Package.swift', 'ios/RustCodeRemote/Package.resolved') }}-
+            swift-remote-${{ runner.os }}-${{ runner.arch }}-
       - run: swift test --package-path ios/RustCodeRemote
 
   simulator:

@@ -1,5 +1,5 @@
 import { type ThreadAction, threadActions } from "../state/transcriptDelegates";
-import { ActivityList } from "./LiveStep";
+import { ActivityList, LiveThoughtRow } from "./LiveStep";
 import { compactTurn } from "./liveTurn";
 import { NoticeShell } from "./NoticeShell";
 import { StatusGroupRow } from "./StatusGroupRow";
@@ -165,6 +165,7 @@ export type Row = {
     awaitingAnswer?: boolean;
   };
   activity?: LiveActivity[];
+  liveThought?: boolean;
   /** Two or more subagents in a row, shown as one. */
   agents?: { items: Extract<TranscriptItem, { kind: "tool" }>[]; open: boolean };
   /** Adjacent thread starts and messages. */
@@ -1217,7 +1218,7 @@ function TranscriptInner({
                     className={hidden ? "w-full invisible" : "w-full"}
                   >
                     <div
-                      data-live-activity={row.working || row.activity ? "" : undefined}
+                      data-live-activity={row.working || row.activity || row.liveThought ? "" : undefined}
                       data-rc-row={row.key === sentRow?.key ? row.key : undefined}
                       className={cx(
                         "mx-auto w-full max-w-[var(--rc-chat-content-max-width)]",
@@ -1347,6 +1348,8 @@ function TranscriptInner({
                           streaming={v.index === writingAt}
                           interim={flowRow(rows[v.index + 1])}
                         />
+                      ) : item?.kind === "thought" && row.liveThought ? (
+                        <LiveThoughtRow item={item} live={!item.done && v.index === writingAt} />
                       ) : item?.kind === "thought" ? (
                         <ThoughtRow item={item} live={!item.done && v.index === writingAt} />
                       ) : item?.kind === "tool" && (subagentOf(item) || subagentSteps.has(item.id)) ? (

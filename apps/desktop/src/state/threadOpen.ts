@@ -197,33 +197,34 @@ export { HOME_FOLDER };
 /** Start beside the current thread. From a new draft, return to the machine’s default folder. */
 export function startNewThreadFromContext(folderKey?: string) {
   const s = get();
+  const { selectedId, sessions, newThreadHost, pendingSetup } = s;
   const folders = readFolders();
   if (folderKey) {
-    const folder = projectFoldersForThreads(folders, s.sessions).find((f) => f.key === folderKey);
+    const folder = projectFoldersForThreads(folders, sessions).find((f) => f.key === folderKey);
     const ids = new Set(folder?.ids);
     const cwd = folder?.defaultCwd;
-    const candidates = cwd
-      ? s.sessions
-      : s.sessions.filter((t) => ids.has(t.id) && !t.workspaceUnknown && t.cwd);
+    const candidates = cwd ? sessions : sessions.filter((t) => ids.has(t.id) && !t.workspaceUnknown && t.cwd);
     if (cwd || candidates.length) return startFromLatest(candidates, cwd, folderKey);
   }
-  if (!folderKey && !s.selectedId && s.view.kind === "chat" && !s.settings) {
-    const folder = s.newThreadHost === LOCAL_HOST ? s.defaultCwd : undefined;
-    startNewThread(
-      folder || HOME_FOLDER,
-      s.newThreadHost,
+  if (!selectedId && !folderKey && s.view.kind === "chat" && !s.settings && !pendingSetup) {
+    return startNewThread(
+      (newThreadHost === LOCAL_HOST && s.defaultCwd) || HOME_FOLDER,
+      newThreadHost,
       folders.some((f) => f.key !== "unassigned") ? "unassigned" : undefined,
     );
-    return;
   }
-  const selected = s.selectedId
-    ? (s.threads[s.selectedId] ?? s.sessions.find((thread) => thread.id === s.selectedId))
-    : undefined;
+  if (!selectedId) {
+    return startNewThread(
+      pendingSetup?.cwd || s.projectCwd || undefined,
+      pendingSetup?.host ?? newThreadHost,
+      folderKey ?? pendingSetup?.folderKey,
+    );
+  }
+  const selected = s.threads[selectedId] ?? sessionById(s, selectedId);
   startNewThread(
     selected?.cwd || s.projectCwd || undefined,
-    selected ? splitThreadKey(selected.id).host : s.newThreadHost,
-    folderKey ??
-      folders.find((f) => f.key !== "unassigned" && s.selectedId && f.ids.includes(s.selectedId))?.key,
+    splitThreadKey(selectedId).host,
+    folderKey ?? folders.find((f) => f.key !== "unassigned" && f.ids.includes(selectedId))?.key,
   );
 }
 
@@ -474,7 +475,7 @@ async function applySessionFolder(
   const { host, id: sessionId } = splitThreadKey(id);
   patchKeptUnlisted(id, patch);
   const current = get();
-  const row = current.sessions.find((session) => session.id === id);
+  const row = sessionById(current, id);
   const changed =
     row && Object.entries(patch).some(([key, value]) => !Object.is(row[key as keyof SessionSummary], value));
   const clearThread = options.clearThread && current.threads[id];
@@ -519,7 +520,7 @@ export function guardListedFolder() {
   const versions = new Map(folderVersions);
   return (row: SessionSummary, id = row.id): SessionSummary => {
     if (!folderWrites.has(id) && versions.get(id) === folderVersions.get(id)) return row;
-    const current = get().sessions.find((session) => session.id === id);
+    const current = sessionById(get(), id);
     return current
       ? {
           ...row,
@@ -575,7 +576,7 @@ async function moveToFolder(id: string, cwd: string, confirmed?: string): Promis
     return false;
   }
   const row: SessionSummary | undefined =
-    get().sessions.find((session) => session.id === id) ?? (thread ? { id, cwd: thread.cwd } : undefined);
+    sessionById(get(), id) ?? (thread ? { id, cwd: thread.cwd } : undefined);
   if (!row) return false;
   const tree = row.worktree ?? thread?.worktree;
   if (tree && tree.path !== confirmed) {
@@ -664,7 +665,7 @@ export function openThread(id: string): Promise<string | null> {
   // would draw as a new thread, with this computer's folder and controls.
   if (!conn && threadIsRemote(id)) {
     if (!existing || (!isLoaded(existing) && !existing.items.length)) {
-      const summary = get().sessions.find((x) => x.id === id);
+      const summary = sessionById(get(), id);
       // The last copy this computer read from the machine, if it kept one; it is replaced by the
       // machine's own replay when the machine is back (`watchMachineConnection`).
       const cached = loadTranscript(id);
@@ -699,7 +700,7 @@ export function openThread(id: string): Promise<string | null> {
   // A copy whose open failed is no copy: opening it again tries again, so a thread that could not
   // be opened once (the engine was restarting, its harness was down) is not refused for good.
   if (!conn || isLoaded(existing)) return Promise.resolve(null);
-  const summary = get().sessions.find((x) => x.id === id);
+  const summary = sessionById(get(), id);
   const cwd = existing?.cwd ?? summary?.cwd ?? get().projectCwd;
   let pending: Promise<string | null>;
   const isCurrent = () => opening.get(id) === pending && connectionForThread(id) === conn;

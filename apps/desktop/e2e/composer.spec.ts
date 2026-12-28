@@ -306,6 +306,21 @@ test("formats Markdown as it is typed and keeps the draft's source", async ({ pa
   await expect.poll(() => draftOf(field)).toBe("# Plan for **today**\n- [x] first\n- [ ] second");
 });
 
+test("reveals inline markers only inside the span or across a selection", async ({ page }) => {
+  const field = composer(page);
+  await expect(field).toHaveAttribute("contenteditable", "true");
+  await field.pressSequentially("Review **bold**");
+  const markers = field.locator(".rc-md-marker");
+  await expect(markers).toHaveCount(0);
+  await field.press("ArrowLeft");
+  await expect(markers).toHaveCount(2);
+  await field.press("End");
+  await expect(markers).toHaveCount(0);
+  await field.press("Shift+ArrowLeft");
+  await expect(markers).toHaveCount(2);
+  await expect.poll(() => draftOf(field)).toBe("Review **bold**");
+});
+
 test("moves Home and End outside hidden Markdown markers", async ({ page }) => {
   const field = composer(page);
   await expect(field).toHaveAttribute("contenteditable", "true");

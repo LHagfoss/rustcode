@@ -175,16 +175,12 @@ export const BUILTIN_THEMES: Theme[] = [
     mode: "dark",
     radius: "default",
     tokens: {
+      ...DARK,
       bg: "#000000",
-      sidebar: "#000000",
-      surface: "#111111",
       surface_2: "#141414",
       surface_3: "#1e1e1e",
       border: "#141414",
       border_strong: "#242424",
-      text: "#f5f5f5",
-      text_muted: "#a3a3a3",
-      text_faint: "#8f8f8f",
       accent: "#51a2ff",
       accent_text: "#000000",
       danger: "#ff6467",
@@ -192,12 +188,11 @@ export const BUILTIN_THEMES: Theme[] = [
       warning: "#ffb900",
       focus: "#51a2ff",
       selection: "#343a47",
-      code_bg: "#111111",
       scrollbar: "#222222",
       message: "#1e1e1e",
       message_text: "#f5f5f5",
-      composer_hue: "#070707",
-      composer_border: "#191919",
+      composer_hue: "#111111",
+      composer_border: "#242424",
       send: "#346bf1",
       send_text: "#ffffff",
       sidebar_hover: "#141414",
@@ -301,20 +296,11 @@ export function appliedTheme(root: HTMLElement = document.documentElement): Them
  */
 export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement, persist = true): void {
   const builtin = BUILTIN_THEMES.find((b) => b.name === theme.name && b.source === theme.source);
-  for (const t of TOKENS) {
-    // A built-in theme is index.css itself: no inline values to go stale.
-    if (
-      builtin &&
-      (builtin.name === "rustcode" || builtin.name === "light") &&
-      builtin.tokens[t] === theme.tokens[t]
-    )
-      root.style.removeProperty(cssName(t));
-    else root.style.setProperty(cssName(t), theme.tokens[t]);
-  }
-  for (const role of ROLES) {
-    const value = theme.tokens[role];
-    if (value) root.style.setProperty(cssName(role), value);
-    else root.style.removeProperty(cssName(role));
+  const defaults = builtin?.name === "rustcode" || builtin?.name === "light" ? builtin.tokens : undefined;
+  for (const key of [...TOKENS, ...ROLES]) {
+    const value = theme.tokens[key];
+    if (value && value !== defaults?.[key]) root.style.setProperty(cssName(key), value);
+    else root.style.removeProperty(cssName(key));
   }
   root.dataset.radius = theme.radius;
   appliedThemes.set(root, theme);
