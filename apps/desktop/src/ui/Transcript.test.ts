@@ -70,7 +70,8 @@ test("progress remains readable prose after a tool starts", () => {
 
 test("the live timer rounds elapsed time like the thread total", () => {
   const header = renderToStaticMarkup(createElement(WorkingRow, { startedAt: 1000, now: 375800 }));
-  expect(header).toContain("6m 15s");
+  expect(header).toContain("for 6m 15s");
+  expect(header).toContain("whitespace-nowrap text-fg-muted");
 });
 
 test("only the live phase has status when there are no steps", () => {

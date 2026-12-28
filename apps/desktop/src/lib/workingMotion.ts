@@ -229,9 +229,9 @@ export const WORKING_WORDS = [
 
 export function workingLabel(startedAt: number, elapsedMs: number): string {
   const phase = Math.floor(elapsedMs / 12000);
-  if (phase < 1) return "Working…";
+  if (phase < 1 || phase % 2 === 0) return "Working…";
   const first = Math.floor(hash(startedAt) * WORKING_WORDS.length);
-  return `${WORKING_WORDS[(first + phase - 1) % WORKING_WORDS.length]}…`;
+  return `${WORKING_WORDS[(first + Math.floor(phase / 2)) % WORKING_WORDS.length]}…`;
 }
 
 /** The turn's own word and grid pattern, fixed by its start time so a re-render never reshuffles them. */

@@ -44,7 +44,8 @@ describe("working indicator", () => {
   test("compact status starts with Working and rotates once per interval", () => {
     expect(workingLabel(42, 11999)).toBe("Working…");
     expect(workingLabel(42, 12000)).toBe(workingLabel(42, 23999));
-    expect(workingLabel(42, 24000)).not.toBe(workingLabel(42, 12000));
+    expect(workingLabel(42, 24000)).toBe("Working…");
+    expect(workingLabel(42, 36000)).not.toBe(workingLabel(42, 12000));
   });
 
   test("a turn keeps one word and pattern, and turns differ", () => {
