@@ -67,10 +67,15 @@ const loadSettings = async () => {
   loadedSettings = SettingsPage;
   return { default: SettingsPage };
 };
-const loadCommandPalette = () => import("./ui/CommandPalette");
+let loadedCommandPalette: typeof import("./ui/CommandPalette").CommandPalette | undefined;
+export const loadCommandPalette = async () => {
+  const { CommandPalette } = await import("./ui/CommandPalette");
+  loadedCommandPalette = CommandPalette;
+  return { default: CommandPalette };
+};
 
 const LazySettingsPage = lazy(loadSettings);
-const CommandPalette = lazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPalette })));
+const LazyCommandPalette = lazy(loadCommandPalette);
 const Onboarding = lazy(() => import("./ui/Onboarding").then((m) => ({ default: m.Onboarding })));
 const Dashboard = lazy(() => import("./ui/Dashboard").then((m) => ({ default: m.Dashboard })));
 const Loops = lazy(() => import("./ui/Loops").then((m) => ({ default: m.Loops })));
@@ -352,7 +357,7 @@ export function App() {
   const sidebarWidth = useSidebarWidth();
   const settings = useApp((s) => s.settings !== null);
   const SettingsPage = loadedSettings ?? LazySettingsPage;
-  const switcherOpen = useApp((s) => s.switcherOpen);
+
   const onboarding = useApp((s) => s.onboardingOpen);
   const editingIcon = useIconEditor((s) => !!s.edit);
   const newProjectOpen = useNewProjectDialog((s) => s.request !== null);
@@ -423,7 +428,7 @@ export function App() {
           <ReleasePanel release={release} overlay />
         </Suspense>
       )}
-      {switcherOpen && <PaletteLoader />}
+      <PaletteHost />
       <Suspense fallback={null}>{onboarding && <Onboarding onClose={() => setOnboarding(false)} />}</Suspense>
       <ConfirmDialog />
       {editingIcon && (
@@ -450,7 +455,13 @@ export function App() {
   );
 }
 
-function PaletteLoader() {
+function PaletteHost() {
+  const open = useApp((s) => s.switcherOpen);
+  return open ? <PaletteLoader /> : null;
+}
+
+export function PaletteLoader() {
+  const CommandPalette = loadedCommandPalette ?? LazyCommandPalette;
   const [toggleScope, setToggleScope] = useState(false);
   const [query, setQuery] = useState("");
   return (

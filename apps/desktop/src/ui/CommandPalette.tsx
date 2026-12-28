@@ -628,15 +628,17 @@ export function CommandPalette({
   );
   const allActionLabels = useMemo(() => allActions.map((a) => a.label), [allActions]);
   const runningSet = useMemo(() => new Set(runningIds ? runningIds.split("\u0000") : []), [runningIds]);
+  const searchingThreads = !!q && !actionsOnly && page === null;
   const scopedThreads = useMemo(
     () =>
       sessions
         .filter((s) => scope === "all" || s.cwd === projectCwd || s.worktree?.repo === projectCwd)
         .map((session) => {
+          if (!searchingThreads) return { session, haystack: "" };
           const pull = pullOfThread(session);
           return { session, pull, haystack: threadHaystack(session, pull) };
         }),
-    [sessions, scope, projectCwd],
+    [sessions, scope, projectCwd, searchingThreads],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: actions read live state when the palette opens
@@ -683,6 +685,7 @@ export function CommandPalette({
       )
       .slice(0, q ? 40 : 8)
       .map(({ session: s, pull, haystack }): Result => {
+        const threadPull = q ? pull : pullOfThread(s);
         return {
           kind: "thread",
           id: s.id,
@@ -693,7 +696,7 @@ export function CommandPalette({
               : [
                   projectName(s.worktree?.repo || s.cwd),
                   s.worktree?.branch,
-                  pull && `#${pull.number}`,
+                  threadPull && `#${threadPull.number}`,
                   modelName(s.model),
                   relativeAge(s.updatedAt),
                 ]
@@ -838,7 +841,7 @@ export function CommandPalette({
       <Dialog.Portal>
         <div
           data-state={open ? "open" : "closed"}
-          className="rc-overlay rc-lightbox-scrim fixed inset-0 z-40"
+          className="rc-overlay bg-[var(--rc-lightbox-scrim-bg)] fixed inset-0 z-40"
         />
         <Dialog.Content
           aria-describedby={undefined}
@@ -855,7 +858,7 @@ export function CommandPalette({
             width: "min(640px, 100vw - 32px)",
             maxHeight: "min(34rem, 80vh, 100vh - 48px)",
           }}
-          className="rc-command-palette elevated fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden"
+          className="rc-command-palette rounded-xl shadow-2 fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden"
           onKeyDown={(e) => {
             if (
               !(e.target instanceof HTMLElement) ||
@@ -988,13 +991,13 @@ export function CommandPalette({
                   clip
                   radius="rounded-menu-item"
                   hoverFill="bg-transparent"
-                  currentFill="bg-fill"
+                  currentFill="bg-accent/12"
                 />
                 {grouped.map((section) => (
                   <Command.Group
                     key={section.heading}
                     heading={section.heading}
-                    className="first:[&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-fg-muted"
+                    className="first-of-type:[&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-fg-muted"
                   >
                     {section.items.map((r) => {
                       const itemValue = resultKey(r);
@@ -1009,14 +1012,17 @@ export function CommandPalette({
                           onSelect={() => choose(r)}
                           className={cx(
                             "relative flex w-full cursor-pointer items-center gap-2 rounded-menu-item px-2 text-left outline-none",
-                            r.kind === "thread" ? "min-h-10 py-1" : "min-h-8 py-1",
+                            r.kind === "thread" ? "min-h-10 py-1" : "min-h-9 py-1",
                             disabled && "cursor-default text-fg-muted opacity-60",
                           )}
                         >
                           {r.kind === "thread" ? (
                             <>
                               <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
-                                <MessageSquare size={16} className={selected ? "text-fg" : "text-fg-muted"} />
+                                <MessageSquare
+                                  size={16}
+                                  className={selected ? "text-accent" : "text-fg-muted"}
+                                />
                               </span>
                               <span className="relative z-10 min-w-0 flex-1">
                                 <span className="block truncate text-callout leading-5 text-fg">
@@ -1045,7 +1051,7 @@ export function CommandPalette({
                                 </span>
                               ) : (
                                 <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
-                                  <SunMoon size={16} className={selected ? "text-fg" : "text-fg-muted"} />
+                                  <SunMoon size={16} className={selected ? "text-accent" : "text-fg-muted"} />
                                 </span>
                               )}
                               <span className="relative z-10 min-w-0 flex-1 truncate text-callout leading-5 text-fg">
@@ -1067,7 +1073,7 @@ export function CommandPalette({
                           ) : r.kind === "model" ? (
                             <>
                               <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
-                                <Cpu size={16} className={selected ? "text-fg" : "text-fg-muted"} />
+                                <Cpu size={16} className={selected ? "text-accent" : "text-fg-muted"} />
                               </span>
                               <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
                                 <span className="truncate text-callout leading-5 text-fg">
@@ -1086,7 +1092,10 @@ export function CommandPalette({
                           ) : (
                             <>
                               <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
-                                <r.action.icon size={16} className={selected ? "text-fg" : "text-fg-muted"} />
+                                <r.action.icon
+                                  size={16}
+                                  className={selected ? "text-accent" : "text-fg-muted"}
+                                />
                               </span>
                               <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
                                 <span className="truncate text-callout leading-5 text-fg">
@@ -1131,7 +1140,7 @@ export function CommandPalette({
                 ))}
               </div>
             </Command.List>
-            <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-2 text-caption leading-none text-fg-muted">
+            <div className="flex min-h-10 shrink-0 bg-fg/3 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-2 text-caption leading-none text-fg-muted">
               <span className="inline-flex items-center gap-1.5 leading-none">
                 <Kbd>↑</Kbd>
                 <Kbd>↓</Kbd> Navigate
