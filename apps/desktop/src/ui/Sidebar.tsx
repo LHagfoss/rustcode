@@ -1369,6 +1369,11 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                       <ProjectHeader
                                         label={p.label}
                                         group={p}
+                                        onPickThreads={(ids) => {
+                                          if (!projectOpen) toggle(`project:${p.key}`);
+                                          anchor.current = ids[0] ?? null;
+                                          setPicked(new Set(ids));
+                                        }}
                                         count={p.items.length}
                                         pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
                                         hidden={p.hidden}

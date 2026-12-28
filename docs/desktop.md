@@ -42,6 +42,9 @@ Choose **New folder** beside **Folders** or right-click threads and choose **Add
 Folders live on this desktop and can include threads from different machines.
 Right-click a folder heading or click its three-dot button to set a default
 directory, pin or unpin its threads, rename the folder or delete it.
+Choose **Settle** to move the listed threads to Settled. To pick a subset,
+choose **Select threads**, then Cmd-click (Ctrl-click on Windows or Linux)
+to toggle rows before using the selection bar. Undo restores the previous statuses.
 **Filter threads → Create folders from repositories** imports repository groups
 as editable folders. The same action is in the command palette. If you previously
 enabled grouping by project, the desktop imports your groups once. Repeating

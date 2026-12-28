@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { Tooltip } from "radix-ui";
+import { DropdownMenu, Tooltip } from "radix-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FolderHeading, LooseThreads } from "./FolderControls";
+import FolderMenuItems from "./FolderMenu";
 import { SidebarCluster } from "./MainHeader";
 import { SidebarTitlebar, ThreadsHeading } from "./SidebarTitlebar";
 
@@ -65,4 +66,27 @@ describe("sidebar navigation", () => {
       }
     }
   });
+});
+
+test("folder actions count the threads in this group and disappear for empty folders", () => {
+  const menu = (ids: string[]) =>
+    renderToStaticMarkup(
+      <DropdownMenu.Root>
+        <DropdownMenu.Content forceMount>
+          <FolderMenuItems
+            Item={DropdownMenu.Item}
+            group={{
+              key: "launch",
+              label: "Launch",
+              items: ids.map((id) => ({ id, cwd: "/app", updatedAt: 1 })),
+            }}
+            onPickThreads={() => {}}
+          />
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>,
+    );
+  expect(menu(["a", "b"])).toContain("Settle 2 threads");
+  expect(menu(["a"])).toContain("Select threads");
+  expect(menu([])).not.toContain("Settle");
+  expect(menu([])).not.toContain("Select threads");
 });

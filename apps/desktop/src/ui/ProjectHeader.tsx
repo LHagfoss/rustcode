@@ -74,6 +74,7 @@ export function ProjectHeader({
   hidden,
   onToggle,
   onNew,
+  onPickThreads,
   dragging = false,
 }: {
   label: string;
@@ -84,6 +85,7 @@ export function ProjectHeader({
   containsCurrent?: boolean;
   hidden?: HiddenCounts;
   onToggle: (event: React.MouseEvent) => void;
+  onPickThreads?: (ids: string[]) => void;
   onNew?: () => void;
   /** Being dragged to another place: the shared hover fill lets it go. */
   dragging?: boolean;
@@ -175,7 +177,7 @@ export function ProjectHeader({
               </DropdownMenu.Trigger>
               <MenuContent align="end">
                 <Suspense fallback={null}>
-                  <FolderMenuItems group={group} Item={DropdownMenu.Item} />
+                  <FolderMenuItems group={group} onPickThreads={onPickThreads} Item={DropdownMenu.Item} />
                 </Suspense>
               </MenuContent>
             </DropdownMenu.Root>
@@ -190,7 +192,7 @@ export function ProjectHeader({
       <ContextMenu.Trigger asChild>{header}</ContextMenu.Trigger>
       <ContextMenuSurface>
         <Suspense fallback={null}>
-          <FolderMenuItems group={group} Item={ContextMenu.Item} />
+          <FolderMenuItems group={group} onPickThreads={onPickThreads} Item={ContextMenu.Item} />
         </Suspense>
       </ContextMenuSurface>
     </ContextMenu.Root>

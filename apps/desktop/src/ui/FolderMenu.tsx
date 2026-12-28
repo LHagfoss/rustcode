@@ -3,17 +3,21 @@ import { pickFolder } from "../lib/native";
 import type { ProjectGroup } from "../state/sidebarGroups";
 import { askConfirm, setPinned, useApp } from "../state/store";
 import { changeFolder, readFolders, saveFolders, useFolders } from "../state/threadFolders";
+import { requestSettle } from "../state/threadStatus";
 import { openGroupEditor } from "./FolderControls";
-import { CornerUpLeft, FolderOpen, Pencil, Pin, PinOff, Trash2 } from "./icons";
+import { Check, CornerUpLeft, FolderOpen, ListChecks, Pencil, Pin, PinOff, Trash2 } from "./icons";
 import { menuItem } from "./primitives";
 
 export default function FolderMenuItems({
   group,
   Item,
+  onPickThreads,
 }: {
   group: ProjectGroup;
+  onPickThreads?: (ids: string[]) => void;
   Item: typeof ContextMenu.Item | typeof DropdownMenu.Item;
 }) {
+  const ids = group.items.map((t) => t.id);
   const cwd = useFolders().find((f) => f.key === group.key)?.defaultCwd;
   const pinned = useApp((s) => group.items.some((t) => s.pinned.includes(t.id)));
   function setDefault(defaultCwd?: string) {
@@ -23,6 +27,16 @@ export default function FolderMenuItems({
   }
   return (
     <>
+      {ids.length > 0 && onPickThreads && (
+        <Item className={menuItem} onSelect={() => onPickThreads(ids)}>
+          <ListChecks size={14} /> Select threads
+        </Item>
+      )}
+      {ids.length > 0 && (
+        <Item className={menuItem} onSelect={() => requestSettle(ids)}>
+          <Check size={14} /> Settle {ids.length} {ids.length === 1 ? "thread" : "threads"}
+        </Item>
+      )}
       <Item
         className={menuItem}
         onSelect={async () => {
@@ -48,9 +62,7 @@ export default function FolderMenuItems({
             const folder = readFolders().find((f) => f.key === group.key);
             if (folder)
               setPinned(
-                pinned
-                  ? folder.ids.filter((id) => useApp.getState().pinned.includes(id))
-                  : group.items.map((t) => t.id),
+                pinned ? folder.ids.filter((id) => useApp.getState().pinned.includes(id)) : ids,
                 !pinned,
               );
           }}
