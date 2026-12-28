@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Link } from "./orchestration";
-import { folderKeyOf } from "./sidebarHidden";
+import { availableOffline, folderKeyOf } from "./sidebarHidden";
 import { isShownOn, shownHere, type Visibility } from "./threadVisibility";
 
 const HERE = "gw-here";
@@ -74,4 +74,26 @@ test("another computer defaults to showing a thread unless explicitly hidden", (
 
 test("a worktree is filed under its repository's folder", () => {
   expect(folderKeyOf({ cwd: "/wt/app-feature", worktree: { repo: "/code/app" } as never })).toBe("name:app");
+});
+
+test("offline lists keep copies, never a title alone, and respect local exceptions", () => {
+  const rows = ["open", "disk", "cache", "title", "hidden"].map((id) => ({
+    id: `mac/${id}`,
+    host: "mac",
+    cwd: "/repo",
+  }));
+  const live = { id: "linux/live", host: "linux", cwd: "/repo" };
+  const local = { id: "local", cwd: "/repo" };
+  const list = [...rows, live, local];
+  const visible = (away: Set<string>) =>
+    availableOffline(
+      list,
+      away,
+      { mac: new Set(["mac/disk", "mac/hidden"]) },
+      ["mac/hidden"],
+      new Set(["mac/cache"]),
+      (key) => key === "mac/open",
+    );
+  expect(visible(new Set(["mac"]))).toEqual([...rows.slice(0, 3), live, local]);
+  expect(visible(new Set())).toBe(list);
 });

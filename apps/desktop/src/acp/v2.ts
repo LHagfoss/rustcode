@@ -15,6 +15,7 @@ export const V2Method = {
   sessionTitle: "_rustcode/session/title",
   sessionPin: "_rustcode/session/pin",
   sessionTodos: "_rustcode/session/todos",
+  folderSync: "_rustcode/folders/sync",
   sessionShow: "_rustcode/session/show",
   checkpointList: "_rustcode/checkpoints/list",
   checkpointDiff: "_rustcode/checkpoints/diff",

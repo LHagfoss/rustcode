@@ -1,0 +1,38 @@
+import { useApp } from "../state/store";
+import { useFolders } from "../state/threadFolders";
+import { Select } from "./Select";
+
+export default function DraftFolder() {
+  const folders = useFolders().filter((f) => f.key !== "unassigned");
+  const key = useApp((s) => s.newThreadFolderKey);
+  const current = folders.find((f) => f.key === key);
+  return (
+    <div
+      data-menu-static
+      className="flex items-center justify-between gap-2 px-3 py-1 text-callout text-fg-muted"
+    >
+      <span className="shrink-0">Sidebar folder</span>
+      <Select
+        label="Sidebar folder"
+        size="sm"
+        value={current?.key ?? (key === "unassigned" ? key : "")}
+        options={[
+          { value: "", label: "Automatic" },
+          { value: "unassigned", label: "Keep loose" },
+          ...folders.map((f) => ({
+            value: f.key,
+            label: f.label,
+            detail: f.shelf ? "Reopens on send" : undefined,
+          })),
+        ]}
+        onChange={(value) => {
+          const folder = folders.find((f) => f.key === value);
+          useApp.setState((s) => ({
+            newThreadFolderKey: value || undefined,
+            ...(!s.newThreadHost && folder?.defaultCwd ? { projectCwd: folder.defaultCwd } : {}),
+          }));
+        }}
+      />
+    </div>
+  );
+}

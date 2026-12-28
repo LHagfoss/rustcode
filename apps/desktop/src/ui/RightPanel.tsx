@@ -119,8 +119,9 @@ export function panelWidth(wanted: number, viewport: number, row: number): numbe
   return Math.min(Math.min(MAX, Math.max(MIN, Math.round(wanted))), panelMax(viewport, row));
 }
 
-export function panelDefaultWidth(viewport: number, row: number): number {
+export function panelDefaultWidth(viewport: number, row: number, kind?: Kind | null): number {
   const available = row > 0 ? row : viewport;
+  if (kind === "changes") return panelWidth(Math.min(640, Math.max(360, available * 0.44)), viewport, row);
   return panelWidth(Math.min(520, Math.max(360, available * 0.36)), viewport, row);
 }
 
@@ -268,7 +269,7 @@ export const RightPanel = memo(function RightPanel() {
   const wide = kind === "preview" && previewWide && !sheet;
   const card = wide
     ? panelWideWidth(viewport, row)
-    : panelWidth(width ?? panelDefaultWidth(viewport, row), viewport, row);
+    : panelWidth(width ?? panelDefaultWidth(viewport, row, kind), viewport, row);
   const widest = panelMax(viewport, row);
   const overHeader = useCardOverHeader();
   const top = overHeader ? CARD_GAP : HEADER_HEIGHT + CARD_GAP;

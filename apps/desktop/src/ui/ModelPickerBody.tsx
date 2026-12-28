@@ -244,6 +244,25 @@ function EffortSlider({
             />
           </div>
         </div>
+        <div className="mt-1 flex justify-between gap-1">
+          {levels.map((level, i) => (
+            <button
+              type="button"
+              key={level}
+              tabIndex={-1}
+              className={cx(
+                "min-w-0 truncate py-1 text-caption hover:text-fg",
+                i === activeIdx ? "font-medium text-fg" : "text-fg-muted",
+              )}
+              onClick={() => {
+                track.current?.focus();
+                void commitStep(i);
+              }}
+            >
+              {effortLabel(level)}
+            </button>
+          ))}
+        </div>
       </div>
     </MotionRoot>
   );
@@ -392,7 +411,10 @@ export function EffortPickerBody({
         if (event.target instanceof HTMLElement && event.target.getAttribute("role") === "slider") return;
         menuKeys(event);
       }}
-      style={{ width: showLevels ? "min(244px, calc(100vw - 32px))" : undefined, minWidth: 184 }}
+      style={{
+        width: showLevels ? `min(${Math.max(260, levels.length * 62)}px, calc(100vw - 32px))` : undefined,
+        minWidth: 184,
+      }}
       className="scroll-stable min-h-0 flex-1 overscroll-contain p-2"
     >
       {effortReason && (
@@ -456,7 +478,7 @@ function ModelPanel({
 }: {
   groups: ModelGroup[];
   current?: string | null;
-  onPick: (group: ModelGroup, value: string) => void;
+  onPick: (group: ModelGroup, value: string, preview: boolean) => void;
   fieldRef: RefObject<HTMLInputElement | null>;
   maxHeight?: string;
   onRefresh?: () => void;
@@ -466,11 +488,11 @@ function ModelPanel({
 }) {
   const [filter, setFilter] = useState("");
   const [recents, setRecents] = useState(() => readModelHistory("recents"));
-  const choose = (group: ModelGroup, value: string) => {
+  const choose = (group: ModelGroup, value: string, preview: boolean) => {
     const next = rememberModel(recents, { harness: group.harness.id, model: value });
     writeModelHistory("recents", next);
     setRecents(next);
-    onPick(group, value);
+    onPick(group, value, preview);
   };
   const [picked, setPicked] = useState<{ harness: string; model: string } | null>(null);
   const field = fieldRef;
@@ -550,7 +572,7 @@ function ModelPanel({
             } else if (e.key === "Enter") {
               if (row && !row.group.blocked) {
                 e.preventDefault();
-                choose(row.group, row.model.value);
+                choose(row.group, row.model.value, e.shiftKey);
               }
             }
           }}
@@ -643,9 +665,9 @@ function ModelPanel({
                 onMouseMove={() => {
                   if (keyboard || i !== active) highlight(i);
                 }}
-                onClick={() => {
+                onClick={(event) => {
                   if (item.group.blocked) return;
-                  choose(item.group, item.model.value);
+                  choose(item.group, item.model.value, event.shiftKey);
                 }}
                 className={cx(
                   "flex min-h-8 cursor-pointer items-center gap-2 rounded-menu-item px-2 py-1",
@@ -752,7 +774,7 @@ export function ModelPickerBody({
   providerId: string;
   groups: ModelGroup[];
   model?: string | null;
-  pickModel: (group: ModelGroup, value: string) => void;
+  pickModel: (group: ModelGroup, value: string, preview: boolean) => void;
   field: RefObject<HTMLInputElement | null>;
   refreshModels?: () => void;
   refreshing: boolean;

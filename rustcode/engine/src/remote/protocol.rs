@@ -1005,6 +1005,14 @@ pub struct RemoteChangedFile {
 /// One saved session as `list_saved_sessions` reports it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RemoteSavedSession {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidebar_folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidebar_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidebar_order: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidebar_position: Option<i64>,
     pub session_id: String,
     pub title: String,
     /// The project the thread belongs to: its recorded workspace directory,

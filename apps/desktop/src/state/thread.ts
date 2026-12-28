@@ -401,9 +401,36 @@ export const stripMarks = (text: string) => text.replace(ORIGIN_MARKS, "").trim(
 
 /**
  * A queued app notice (a pull request's news, a workflow's end, a continue or resume prompt) as the
- * line its notice row shows: the first line, with no marker. A queued one reads like the delivered one.
+ * line its notice row shows. A failed merge names the check recorded in its result.
  */
-export const noticeLine = (text: string) => wakeLine(stripMarks(text));
+export function noticeLine(text: string): string {
+  const failure = mergeFailure(text);
+  if (!failure) return wakeLine(stripMarks(text));
+  const [first, ...others] = failure.failing;
+  return `Pull request #${failure.number}: Failed check: ${first}${others.length ? ` +${others.length}` : ""}`;
+}
+
+export function mergeFailure(text: string): { number: number; url?: string; failing: string[] } | undefined {
+  if (!text.startsWith("Pull request #") || !text.endsWith(PULL_MARK)) return;
+  const [line, result, marker] = text.split("\n\n");
+  if (marker !== PULL_MARK || !result) return;
+  const match = /^Pull request #(\d+): /.exec(line!);
+  if (!match) return;
+  try {
+    const { number, url, state, merged, failing } = JSON.parse(result);
+    if (url !== undefined && typeof url !== "string") return;
+    if (number !== Number(match[1]) || state !== "failing" || merged !== false) return;
+    if (
+      !Array.isArray(failing) ||
+      !failing.length ||
+      !failing.every((name) => typeof name === "string" && name.trim())
+    )
+      return;
+    return { number, url, failing };
+  } catch {
+    return;
+  }
+}
 
 /**
  * Whether a tool row's call is still in flight: it has not answered and its turn still runs. A turn

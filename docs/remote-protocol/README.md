@@ -1152,10 +1152,12 @@ written), `message_count` and `state`. Hosts that list `projects` or
 | `harness` | `rustcode` for the built-in harness, else the harness id (`claude-code`, `codex`, `pi`, …). |
 | `model` | The model or model profile recorded for the thread, when known. |
 | `scheduled_job` | The scheduled job this thread is a run of. The desktop app shows these under the job, not in the sidebar; a client that mirrors the sidebar hides them. |
+| `sidebar_key`, `sidebar_folder` | Stable grouping key and display label of a filed thread. `unassigned` means deliberately loose. |
+| `sidebar_order`, `sidebar_position` | Signed integer ranks of the folder and the thread within it. Smaller ranks come first. |
 
-All of them are optional to a client: an older host sends none. Unread marks
-and the sidebar's manual order live only in the desktop app's own storage, so
-no device sees them.
+All of them are optional. Older hosts omit them. Use the workspace for
+project actions even when a sidebar folder is present. Unread marks stay
+local.
 
 `state` says what a client can do with the thread:
 

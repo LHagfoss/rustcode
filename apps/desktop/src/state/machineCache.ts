@@ -157,6 +157,14 @@ function readIndex(): Record<string, IndexEntry> {
   return index;
 }
 
+export function cachedTranscriptKeys(now = Date.now()): Set<string> {
+  return new Set(
+    Object.entries(readIndex())
+      .filter(([, entry]) => now - entry.openedAt <= TRANSCRIPT_MAX_AGE_MS)
+      .map(([key]) => key),
+  );
+}
+
 const cut = (text: string | undefined) =>
   text !== undefined && text.length > MAX_TOOL_TEXT_CHARS ? `${text.slice(0, MAX_TOOL_TEXT_CHARS)}…` : text;
 

@@ -286,7 +286,16 @@ jobs exactly as `scripts/pr-merge.sh` does, needs two
 quiet rounds so a path-filtered job that registers late is still caught, stops
 before anything merges on a failing check, and then runs
 `gh pr merge <n> --squash --delete-branch`. Nothing is forced and no other
-repository is touched. `cleanup_worktree` asks `_rustcode/worktrees/cleanup`
+repository is touched.
+
+When a desktop thread repeats a numbered request for the same pull request
+in the same window, it shares the active wait and its original deadline.
+Once that wait ends, a new request starts a fresh approval check. The chat
+names the failing check from the saved result. For three or more consecutive
+completed replies to the same failures, open **Earlier updates** to read the
+older replies. The newest stays visible. Recorded file changes break the run.
+
+`cleanup_worktree` asks `_rustcode/worktrees/cleanup`
 (`engine/src/worktrees.rs` `cleanup`), on a blocking thread like
 `_rustcode/worktrees/remove`. It sends the recorded branch and the pull
 request's `head_sha`; the engine refuses if the worktree's `HEAD` is on another

@@ -322,7 +322,7 @@ export async function snoozeThread(id: string, at: number | null) {
     });
 }
 
-export function askCustomSnooze(id: string | null) {
+export function askCustomSnooze(id: string | string[] | null) {
   set({ snoozeAsk: id });
 }
 

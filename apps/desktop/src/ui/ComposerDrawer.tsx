@@ -89,6 +89,7 @@ export default function ComposerDrawer({
     };
   }, [drawerRef]);
 
+  const commands = drawerRows[0]?.kind === "row" && drawerRows[0].entry.kind === "command";
   // The scroll follows the arrow keys: the list runs past the drawer's height, the row it is on
   // stays in view.
   const selectedRow = useRef<HTMLButtonElement>(null);
@@ -109,7 +110,7 @@ export default function ComposerDrawer({
       onPointerMove: () => {
         if (!picked) setSelected(i);
       },
-      className: cx(DRAWER_ROW, picked && "bg-fill"),
+      className: cx(DRAWER_ROW, commands && "h-8 shrink-0", picked && "bg-fill"),
     };
   };
 
@@ -283,8 +284,9 @@ export default function ComposerDrawer({
     <div
       ref={drawerRef}
       className={cx(
-        "rc-composer-drawer rc-drawer-in absolute inset-x-2 bottom-[calc(100%-1rem)] z-0 flex max-h-64 flex-col gap-0.5 overflow-y-auto px-2 pt-2 pb-5",
-        drawerRows.length > 6 && "fade-bottom [--rc-fade:20px]",
+        "rc-composer-drawer rc-drawer-in absolute inset-x-2 bottom-[calc(100%-1rem)] z-0 flex flex-col gap-0.5 overflow-y-auto px-2 pt-2 pb-5",
+        commands ? "max-h-[16.5rem] scroll-pb-5" : "max-h-64",
+        !commands && drawerRows.length > 6 && "fade-bottom [--rc-fade:20px]",
       )}
       role="listbox"
       aria-label={drawerLabel}

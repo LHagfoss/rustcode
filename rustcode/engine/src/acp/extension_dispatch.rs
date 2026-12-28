@@ -1367,6 +1367,9 @@ pub(super) async fn dispatch_request(
         "_rustcode/session/todos" => responder.respond_with_result(
             crate::orchestration::thread_todos::set_from_app(parse_params(params)),
         ),
+        "_rustcode/folders/sync" => {
+            responder.respond_with_result(crate::threads::folders::sync(parse_params(params)))
+        }
         "_rustcode/session/show" => {
             responder.respond_with_result(crate::threads::visibility::show(parse_params(params)))
         }

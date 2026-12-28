@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { Tooltip } from "radix-ui";
+import { DropdownMenu, Tooltip } from "radix-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FolderHeading, LooseThreads } from "./FolderControls";
+import FolderMenuItems from "./FolderMenu";
 import { SidebarCluster } from "./MainHeader";
 import { SidebarTitlebar, ThreadsHeading } from "./SidebarTitlebar";
 
@@ -65,4 +66,28 @@ describe("sidebar navigation", () => {
       }
     }
   });
+});
+
+test("empty folders can settle or snooze without offering selection", () => {
+  const menu = (ids: string[]) =>
+    renderToStaticMarkup(
+      <DropdownMenu.Root>
+        <DropdownMenu.Content forceMount>
+          <FolderMenuItems
+            Menu={DropdownMenu}
+            group={{
+              key: "launch",
+              label: "Launch",
+              items: ids.map((id) => ({ id, cwd: "/app", updatedAt: 1 })),
+            }}
+            onPickThreads={() => {}}
+          />
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>,
+    );
+  expect(menu(["a", "b"])).toContain("Settle folder");
+  expect(menu(["a"])).toContain("Select threads");
+  expect(menu([])).toContain("Settle folder");
+  expect(menu([])).toContain("Snooze folder");
+  expect(menu([])).not.toContain("Select threads");
 });
