@@ -18,6 +18,8 @@ export const PREF = {
   hiddenFolders: "rustcode.sidebar.hiddenFoldersByMachine",
   showHidden: "rustcode.sidebar.showHidden",
   shownThreads: "rustcode.sidebar.shownThreads",
+  syncAppearance: "rustcode.sidebar.syncAppearance",
+  hiddenOffline: "rustcode.sidebar.hiddenOffline",
   hiddenMachines: "rustcode.sidebar.hiddenMachines",
   selfHost: "rustcode.sidebar.selfHost",
 } as const;
@@ -44,7 +46,7 @@ export function applySidebarSort(next: SidebarSort) {
 }
 
 export function useSidebarSort() {
-  return [useSyncExternalStore(subscribe, sidebarSort, () => DEFAULT_SIDEBAR_SORT)] as const;
+  return [useSyncExternalStore(subscribeSidebarPrefs, sidebarSort, () => DEFAULT_SIDEBAR_SORT)] as const;
 }
 
 /** How many idle days settle a thread on its own; 0 never does. */
@@ -124,7 +126,7 @@ export function notifySidebarPrefs(): void {
   for (const listener of listeners) listener();
 }
 
-function subscribe(listener: () => void) {
+export function subscribeSidebarPrefs(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -134,7 +136,7 @@ function subscribe(listener: () => void) {
 /** `useState` over a stored preference: every user of the key sees a change at once. */
 export function usePref<T>(key: string, initial: T) {
   const raw = useSyncExternalStore(
-    subscribe,
+    subscribeSidebarPrefs,
     () => rawPref(key),
     () => null,
   );

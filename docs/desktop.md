@@ -139,8 +139,12 @@ project is on. A thread that runs on another machine carries that machine's
 glyph (a laptop for macOS, a monitor for Windows, a terminal for Linux, a
 question mark when it has not said) and its name in muted text on its row
 (hover: `Runs on ‹name›`); a thread on this computer carries nothing. A delegate
-stays under its parent whichever machine it runs on. A machine that is away
-lists the copy this computer last read from it, read-only, and its chat says
+stays under its parent whichever machine it runs on. When a machine is away, the normal lists show only threads with a conversation
+in memory, in the quick cache or in the disk mirror. **Filter threads → Show hidden
+on this computer** also reveals title-only rows. Right-click a remote thread and
+toggle **Show on → Show offline copies here** to hide or restore its offline row
+on this computer. This leaves storage and access unchanged. A copy opens
+read-only and its chat says
 “‹Machine› is offline since HH:MM. This is the last copy this computer saw; it
 updates when the machine is back.”; the Settings gear shows an amber dot while any paired
 machine is not connected. To keep chatting while it is away, the notice's **Continue here**, its machine pill
@@ -181,8 +185,7 @@ A thread key carries its machine (`local` keeps its bare id, another one reads
 that machine's own connection: `connectionFor` in `src/state/store.ts` returns
 the local engine or the machine's `AcpConnection`, open the thread and its
 permission answers travel there, and its `session/update` stream keeps it live.
-A machine that is away keeps its threads listed and read-only, also after the
-app restarted: the app keeps what it last read from each machine in its own
+Copies stay readable across app restarts. The app keeps what it last read from each machine in its own
 storage (`state/machineCache.ts`: the 200 newest threads per machine, and the
 transcript of each thread opened in the last 30 days, capped in size; never a
 token), and a live read replaces it when the machine is back. The same reads also go to this
@@ -193,8 +196,11 @@ the ones opened here (`state/mirrorBackfill.ts`), without the web view's caps, s
 machine that is wiped or removed does not take its threads with it. If the app starts while a machine
 is away, the mirror fills gaps beyond the 200 cached rows using the IDs from
 the last complete list when available. Once that machine has
-sent a complete list, disconnects keep the latest list on screen without adding
-older threads from the mirror. A thread whose transcript the web view no longer
+sent a complete list, disconnects use its latest list and the local transcript
+index. Historical titles absent from that list stay out. **Continue on machine →
+Continue here** can use a disk copy directly without opening the chat first.
+It imports conversation text under a new ID, even if the owner reconnects while
+the action is in progress. Files, attachments and running processes stay behind. A thread whose transcript the web view no longer
 holds still opens from the mirror. It is read-only, never deleted
 and never sent back; Settings › Machines › **Thread copies** switches it off
 and lists projects to leave out. The chat says
@@ -298,7 +304,7 @@ its composer keep that thread's machine and folder.
 **Settings on one machine or all.** Settings is not synced from a main machine
 unless you ask for it (#3202): each paired machine's Settings page has **Use
 <this computer>'s settings**, off by default (`src/state/settingsFollow.ts`),
-and Settings › Machines has **Same settings everywhere**, one switch that turns
+and Settings › Machines › Sync & thread copies has **Use ‹this computer›’s settings on every machine**, one switch that turns
 it on for every paired machine, including ones paired later.
 Turned on, this computer's shared server settings are copied to that machine
 at once, again each time its connection opens, and whenever they change here
@@ -311,9 +317,12 @@ here. A copy replaces the follower's entry of the same name; deleting one here
 removes only the follower's copy of it, and the follower's own entries under
 other names stay. **Fetch from ‹machine›** on the same page copies that
 machine's skills, themes and commands here once without following, like
-`rc config sync from <machine>` (docs/configuration.md). Beyond those, only
-the Shared rows move; credentials, accounts, local paths and app preferences
-stay put. A server-setting page — General's server rows,
+`rc config sync from <machine>` (docs/configuration.md). **Sync appearance** includes theme name and mode, text size, chat width,
+sidebar density and the Working section when settings are shared. Pick one source
+computer. Turn off **Sync appearance** on any desktop to keep those preferences
+local. Turning it back on applies the last shared values it received. Older servers
+without this setting still take the other shared rows. Credentials, accounts,
+local paths, shortcuts, filters and window positions stay on each computer. A server-setting page — General's server rows,
 Harnesses, MCP Servers and Skills — carries a scope pill beside its title
 (`src/ui/SettingsScope.tsx`): This machine (the default), one paired machine, or
 All machines, and the choice persists across pages
@@ -326,8 +335,8 @@ shows **Mixed** with a layers mark; its hover card lists each machine's value.
 Picking a value under All machines writes it to every connected machine, and
 an offline machine is listed as keeping its value rather than being changed.
 Every row's kind is in one registry (`src/state/settingsRegistry.ts`):
-appearance, shortcuts and window state are this app's own and show no
-selector; credentials, accounts, the default project folder, Remote access and
+appearance, shortcuts and window state have no scope selector. Only the appearance preferences above follow shared settings.
+Credentials, accounts, the default project folder, Remote access and
 the machines list are machine-only and shown for one machine at a time —
 credentials are never editable over a remote connection.
 

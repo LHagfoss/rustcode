@@ -7,6 +7,7 @@
  */
 
 import { type CachedTranscript, loadTranscript } from "./machineCache";
+import { useMachines } from "./machines";
 import { connectionFor, useApp } from "./store";
 import type { ThreadState, TranscriptItem } from "./thread";
 import { splitThreadKey } from "./threadKeys";
@@ -29,23 +30,29 @@ export function takeoverCopy(id: string, thread?: ThreadState): CachedTranscript
 }
 
 export function isConversation(item: TranscriptItem): boolean {
-  return (item.kind === "user" || item.kind === "assistant") && !!item.text.trim();
+  return (
+    (item.kind === "assistant" ||
+      (item.kind === "user" && !item.wake && !item.continued && !item.steering)) &&
+    !!item.text.trim()
+  );
 }
 
 /** Whether a thread on an offline machine can be taken over from this computer's copy. */
 export function canTakeOver(id: string): boolean {
   const { host } = splitThreadKey(id);
   if (!host) return false;
-  return !!takeoverCopy(id, useApp.getState().threads[id]);
+  return (
+    !!useMachines.getState().diskCopies[host]?.has(id) || !!takeoverCopy(id, useApp.getState().threads[id])
+  );
 }
 
 /**
  * Move a thread to `toHost`, or take it over from this computer's copy when its own machine is
  * offline: the one entry point the machine pickers use.
  */
-export function moveOrTakeOver(id: string, toHost: string): Promise<string | null> {
+export function moveOrTakeOver(id: string, toHost: string, continueCopy = false): Promise<string | null> {
   const { host } = splitThreadKey(id);
-  if (host && !connectionFor(host))
+  if (host && (continueCopy || !connectionFor(host)))
     return import("./threadTakeoverRun").then((run) => run.takeOverThread(id, toHost));
   return moveThreadToMachine(id, toHost);
 }

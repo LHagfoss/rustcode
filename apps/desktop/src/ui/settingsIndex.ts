@@ -460,7 +460,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   {
     section: "machines",
     title: "Sync & thread copies",
-    keywords: "same settings everywhere share preferences paired machines",
+    keywords:
+      "same settings everywhere share preferences paired machines sync appearance theme sidebar text size",
     subpage: "Sync & thread copies",
     landOn: "Machines",
   },
