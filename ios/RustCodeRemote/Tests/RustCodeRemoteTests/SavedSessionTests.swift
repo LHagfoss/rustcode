@@ -28,6 +28,24 @@ import Testing
         #expect(page.nextCursor == page.sessions.last?.id)
     }
 
+    @Test func sidebarClassifiesHistoryWithoutHidingReviewOrSearchResults() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var row = SavedSession(id: "t", title: "Test", updatedAt: now.addingTimeInterval(-3 * 86400))
+        func section(_ row: SavedSession, search: Bool = false) -> SidebarSection {
+            SidebarSection.placement(live: nil, saved: row, flags: row.flags, selected: false, searching: search, now: now)
+        }
+        #expect(section(row) == .settled)
+        row.status = "review"
+        #expect(section(row) == .active)
+        row.parentID = "parent"
+        #expect(section(row) == .nested)
+        #expect(section(row, search: true) == .active)
+        row.flags.pinned = true
+        #expect(section(row) == .pinned)
+        row.flags.settled = true
+        #expect(section(row) == .settled)
+    }
+
     @Test func whereASavedSessionIsOpenIsOptionalAndOpenEnded() throws {
         func holder(_ field: String) throws -> SavedSessionHolder? {
             let text = #"{"kind":"response","protocol_version":1,"request_id":"r","result":{"type":"saved_sessions","sessions":[{"session_id":"s","title":"T","message_count":1,"state":"open"\#(field)}]}}"#

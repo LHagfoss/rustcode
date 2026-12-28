@@ -48,6 +48,7 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
     public var turnCount: UInt64?
     /// When the newest transcript message was written, if the host says.
     public var lastActiveAt: Date?
+    public var parentID: String?
     public var displayTitle: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Thread \(id.prefix(8))" : title
     }
@@ -64,7 +65,7 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
         attention: SessionAttention = SessionAttention(),
         health: SessionHealth = .healthy,
         turnCount: UInt64? = nil,
-        lastActiveAt: Date? = nil
+        lastActiveAt: Date? = nil, parentID: String? = nil
     ) {
         self.ref = ref
         self.title = title
@@ -75,6 +76,7 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
         self.health = health
         self.turnCount = turnCount
         self.lastActiveAt = lastActiveAt
+        self.parentID = parentID
     }
 }
 

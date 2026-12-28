@@ -33,7 +33,10 @@ action. Pull down to refresh threads or tap Retry in Machines.
 Drag from the left edge of a conversation or tap the sidebar button to show
 Threads. Tap the exposed chat or swipe left to return without leaving the
 thread. Needs You stays above the collapsible projects. The filter menu
-switches between Projects and Recent and limits the list to a machine.
+switches between Folders (default), Projects and Recent and limits the list to a machine.
+Loose threads appear below named folders. Idle threads move to Settled after
+three days unless pinned, selected or awaiting review. Search includes delegated
+threads. The phone does not read desktop-local visibility or idle preferences.
 Live and saved threads appear together. The phone uses project names and
 sidebar folders from the host when available. Tap Settled to expand or hide
 finished threads. Counts reflect the pages loaded. Search queries connected
@@ -58,7 +61,7 @@ Browse Folders shows the selected machine’s allowed
 directories, including existing worktrees. A desktop hosting threads can accept
 a harness and model ID from recent history or manual entry. The host validates
 the selection. A headless gateway uses its default owner. Tap the arrow to create a
-thread and send the prompt. Leave it blank to open an empty thread. When the
+thread and send the prompt. Blank messages cannot start threads. When the
 thread supports model changes, tap the model name below the message field.
 Tap the effort beside it and drag the slider to change reasoning. Each choice takes
 effect immediately. Changing model keeps a compatible effort and otherwise

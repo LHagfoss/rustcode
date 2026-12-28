@@ -157,6 +157,14 @@ private actor StubClient: RemoteClient {
     /// Errors the next attaches throw, in order, before any succeeds.
     var attachErrors: [RemoteError] = []
     func set(attachErrors: [RemoteError]) { self.attachErrors = attachErrors }
+    private var settleReply: CheckedContinuation<Void, Never>?
+    var pendingSettle: Bool { settleReply != nil }
+    func confirmSettle() { settleReply?.resume(); settleReply = nil }
+    func organize(_ id: String, action: ThreadAction) async throws {
+        guard id == "s1", action == .settle else { throw RemoteError.rejected(.unsupportedOperation) }
+        await withCheckedContinuation { settleReply = $0 }
+    }
+
     var capabilities: Set<String> = []
     func set(capabilities: Set<String>) { self.capabilities = capabilities }
     func hostCapabilities() async -> Set<String> { capabilities }
@@ -319,6 +327,21 @@ private final class DelayLog: Sendable {
             sleep: { [delays] delay in delays.append(delay) },
             randomUnit: { 0.5 }
         )
+    }
+
+    @Test func settlementWaitsForTheOwningMachine() async throws {
+        let client = StubClient()
+        await client.set(capabilities: ["thread_settle"])
+        let store = makeStore(client)
+        store.bootstrap()
+        try #require(await waitUntil { store.sessions.first?.id == "s1" })
+        let change = Task { try await store.organize("s1", action: .settle) }
+        try #require(await waitUntil { await client.pendingSettle })
+        #expect(!store.flags("s1").settled)
+        await client.confirmSettle()
+        try await change.value
+        #expect(store.flags("s1").settled)
+        await store.suspend()
     }
 
     @Test func failedPinRollsBackAndUnsupportedCreationNeverRuns() async {

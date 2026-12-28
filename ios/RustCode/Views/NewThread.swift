@@ -272,8 +272,9 @@ struct NewThread: View {
                     .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(prompt.isEmpty ? "Create thread" : "Send")
-                .disabled(creating || store == nil)
+                .accessibilityLabel("Send")
+                .disabled(!canSend)
+                .opacity(canSend ? 1 : 0.35)
                 .accessibilityIdentifier("create-thread")
             }
         }
@@ -338,8 +339,12 @@ struct NewThread: View {
         Set(store.history.filter { $0.harness == harness }.compactMap(\.model)).sorted()
     }
 
+    private var canSend: Bool {
+        !creating && store != nil && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private func create() {
-        guard let store, !creating else { return }
+        guard canSend, let store else { return }
         creating = true
         focused = false
         failure = nil

@@ -327,17 +327,12 @@ public final class RemoteStore {
               sessions.contains(where: { $0.id == id }) || savedSessions.contains(where: { $0.id == id }),
               changesInFlight.insert(id).inserted else { throw RemoteError.rejected(.unsupportedOperation) }
         let generation = hostGeneration
-        let previous = overrides[id]
-        var next = flags(id)
-        next.apply(action)
-        overrides[id] = next
         defer { if generation == hostGeneration { changesInFlight.remove(id) } }
-        do {
-            try await client.organize(id, action: action)
-        } catch {
-            if generation == hostGeneration { overrides[id] = previous }
-            throw error
-        }
+        try await client.organize(id, action: action)
+        guard generation == hostGeneration else { throw RemoteError.notConnected }
+        var confirmed = flags(id)
+        confirmed.apply(action)
+        overrides[id] = confirmed
     }
 
     public func projects() async throws -> WireProjects {

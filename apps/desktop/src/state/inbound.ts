@@ -412,6 +412,12 @@ function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: s
   ) {
     if (isRemoteThread(sessionId) && (status === "running" || status === "needs_input"))
       void openThread(sessionId);
+    const justSettled =
+      status === "done" &&
+      statusVersion !== undefined &&
+      statusVersion > (currentVersion ?? 0) &&
+      get().selectedId === sessionId &&
+      statusOf(get(), sessionId) !== "done";
     if (status === "done") clearSettledNotifications([sessionId]);
     const { [sessionId]: mark, ...marks } = get().statusMarks;
     const keepDoneMark = mark === "done" && engineBusy(status);
@@ -423,7 +429,8 @@ function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: s
     }));
     if (mark !== undefined && !keepDoneMark) store(STORAGE.statusMarks, JSON.stringify(marks));
     if (host) patchMachineSession(host, splitThreadKey(sessionId).id, patch);
-    if (status === "done" && metadata?.selfSettled === true) leaveSettledThreads([sessionId]);
+    if (justSettled || (status === "done" && metadata?.selfSettled === true))
+      leaveSettledThreads([sessionId]);
     // A lost turn on this thread is settled now if the machine says it stopped running there.
     lostTurnStatus(sessionId, status);
     if (status !== "running" && status !== "needs_input") reconcileLinks();

@@ -54,7 +54,7 @@ private struct Inbox: View {
                                 NewThread(fleet: fleet, location: location, managing: $managing) { id, prompt in
                                     drafts[id] = prompt
                                     guard newThread?.id == location.id else { return }
-                                    firstSend = prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : id
+                                    firstSend = id
                                     selection = id
                                     newThread = nil
                                     open = false

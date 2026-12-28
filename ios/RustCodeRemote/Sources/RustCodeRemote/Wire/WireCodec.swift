@@ -532,7 +532,7 @@ public struct WireCodec: RemoteCodec {
             ),
             health: info.health.known == .live ? .healthy : .degraded,
             turnCount: info.turnCount,
-            lastActiveAt: info.lastActiveAt.flatMap(TimingPresentation.date)
+            lastActiveAt: info.lastActiveAt.flatMap(TimingPresentation.date), parentID: info.parent?.sessionID
         )
     }
 
@@ -559,7 +559,9 @@ public struct WireCodec: RemoteCodec {
             openIn: openIn, project: wire.project, flags: ThreadFlags(pinned: wire.pinned ?? false, settled: wire.status == "done"),
             harness: wire.harness, model: wire.model,
             sidebarFolder: wire.sidebarFolder, sidebarKey: wire.sidebarKey,
-            sidebarOrder: wire.sidebarOrder, sidebarPosition: wire.sidebarPosition
+            sidebarOrder: wire.sidebarOrder, sidebarPosition: wire.sidebarPosition,
+            status: wire.status, parentID: wire.parent?.sessionID,
+            snoozedUntil: wire.snoozedUntil.flatMap(TimingPresentation.date)
         )
     }
 

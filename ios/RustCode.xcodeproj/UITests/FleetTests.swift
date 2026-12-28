@@ -108,7 +108,9 @@ final class FleetTests: XCTestCase {
         app.launchArguments = ["-demo"]
         app.launch()
         XCTAssertTrue(app.navigationBars["New Thread"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.buttons["create-thread"].wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        let send = app.buttons["create-thread"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        XCTAssertFalse(send.isEnabled)
         let prompt = app.descendants(matching: .any)["first-message"].firstMatch
         XCTAssertTrue(prompt.waitForExistence(timeout: 10))
         XCTAssertFalse(app.sheets.firstMatch.exists)
@@ -121,7 +123,11 @@ final class FleetTests: XCTestCase {
         app.buttons["~/code/rustcode"].firstMatch.tap()
         XCTAssertEqual(project.value as? String, "~/code/rustcode")
         prompt.tap()
+        prompt.typeText("   ")
+        XCTAssertFalse(send.isEnabled)
+        prompt.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
         prompt.typeText("First message from iPhone")
+        XCTAssertTrue(send.isEnabled)
         machine.tap()
         app.buttons["Studio"].firstMatch.tap()
         XCTAssertEqual(machine.value as? String, "Studio")
