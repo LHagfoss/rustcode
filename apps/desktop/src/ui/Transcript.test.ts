@@ -11,7 +11,7 @@ import {
   withWorkflowMark,
 } from "../state/thread";
 import { ActivityList, LIVE_LIST_CAP, LiveThoughtRow, shouldFollowActivity, WorkingRow } from "./LiveStep";
-import { compactTurn, listToolRuns } from "./liveTurn";
+import { compactTurn, listActivityRuns } from "./liveTurn";
 import { ActivityDetail, TurnEndRow, TurnFoldRow, UserRow } from "./Rows";
 import { estimatedRowHeight, queueRows, type Row, rowGap, shouldRevealFocus } from "./Transcript";
 import { measuredRowHeight } from "./transcriptHeight";
@@ -573,7 +573,20 @@ describe("a steered message (issue 3711)", () => {
 test("detailed history retains every call in order without absorbing text", () => {
   const calls = Array.from({ length: 20 }, (_, i) => tool(String(i)));
   const rows = [...calls, thought("note", "Checking", true), tool("last")];
-  listToolRuns(rows);
+  listActivityRuns(rows, "detailed");
   expect(rows.map((row) => row.key)).toEqual(["calls-0", "note", "calls-last"]);
   expect(rows[0]?.activity?.map((item) => item.id)).toEqual(calls.map((row) => row.key));
+});
+
+test("compact history scrolls mixed steps together and leaves the reply outside", () => {
+  const update: Row = { key: "update", item: { kind: "assistant", id: "update", text: "Checking" } };
+  const folded = [tool("first"), update, thought("t", "Review", true), tool("last")].map((row) => ({
+    ...row,
+    inFold: "fold-end",
+  }));
+  const reply: Row = { key: "reply", item: { kind: "assistant", id: "reply", text: "Done" } };
+  const rows = [...folded, reply, tool("live")];
+  listActivityRuns(rows, "compact");
+  expect(rows.map((row) => row.key)).toEqual(["calls-first", "reply", "live"]);
+  expect(rows[0]?.activity?.map((item) => item.id)).toEqual(["first", "update", "t", "last"]);
 });

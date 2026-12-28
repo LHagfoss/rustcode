@@ -1,13 +1,16 @@
 import { isActivity, type LiveActivity } from "../state/fold";
 import type { Row } from "./Transcript";
 
-export function listToolRuns(rows: Row[]) {
+export function listActivityRuns(rows: Row[], detail: "compact" | "detailed") {
   let write = 0;
   let steps: LiveActivity[] | undefined;
+  let fold: string | undefined;
   for (const row of rows) {
     const item = row.item;
-    if (item?.kind === "tool" && isActivity(item, false, !!row.approval)) {
-      if (!steps) {
+    const eligible = detail === "compact" ? row.inFold?.startsWith("fold-") : item?.kind === "tool";
+    if (eligible && item && isActivity(item, true, !!row.approval)) {
+      if (!steps || fold !== row.inFold) {
+        fold = row.inFold;
         steps = [];
         rows[write++] = { key: `calls-${row.key}`, activity: steps, inFold: row.inFold };
       }

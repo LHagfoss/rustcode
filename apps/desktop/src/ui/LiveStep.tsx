@@ -188,12 +188,14 @@ export const ActivityList = memo(function ActivityList({
   Detail,
   cwd,
   steps,
+  history,
   open,
   onToggle,
 }: {
   Detail: ComponentType<{ item: LiveActivity }>;
   cwd?: string;
   steps: LiveActivity[];
+  history?: boolean;
   open: ReadonlySet<string>;
   onToggle: (key: string) => void;
 }) {
@@ -222,13 +224,13 @@ export const ActivityList = memo(function ActivityList({
   }, [steps]);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || !last || !shouldFollowActivity(el, follow.current, inspecting)) return;
+    if (history || !el || !last || !shouldFollowActivity(el, follow.current, inspecting)) return;
     el.scrollTo({
       top: el.scrollHeight,
       behavior:
         (el.scrollTop === 0 && steps.length > LIVE_LIST_CAP) || !motionAllowed() ? "instant" : "smooth",
     });
-  }, [last, steps.length, inspecting]);
+  }, [last, steps.length, inspecting, history]);
   if (!steps.length) return null;
   return (
     <ol

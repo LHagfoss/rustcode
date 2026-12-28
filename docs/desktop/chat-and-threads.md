@@ -354,7 +354,8 @@ Part of [docs/desktop.md](../desktop.md).
   without adding temporary rows. Open the row to inspect all work
   in order (up to ten steps visible before scrolling), or search the thread
   to reveal matching steps. New steps leave
-  the expanded list in place while it has keyboard focus. If the assistant
+  the expanded list in place while it has keyboard focus. Opening a finished
+  turn starts its scrollable history at the first step and keeps the reply outside. If the assistant
   repeats a question and its options verbatim, only the question card or
   answered exchange appears. Expand a database command to see its SQL and
   output. A completed
