@@ -31,6 +31,8 @@ export function syncRows(entries: readonly SettingEntry[] = SETTINGS_INDEX): Syn
   return entries.map((entry) => ({
     section: entry.section,
     title: entry.title,
-    column: syncColumn(rowKind(entry.section, entry.title)),
+    column: ["Theme", "Light or dark", "Text size", "Chat width"].includes(entry.title)
+      ? "shared"
+      : syncColumn(rowKind(entry.section, entry.title)),
   }));
 }

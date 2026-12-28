@@ -109,7 +109,7 @@ import {
   saveThreadList,
 } from "./machineCache";
 import { type LinkState, LinkTable, linkConnection, linkMachineState } from "./machineLink";
-import { loadMirroredList, mirrorThreadList, withMirroredRows } from "./machineMirror";
+import { loadMirroredEntries, MAX_MIRRORED_ROWS, mirrorThreadList, withMirroredRows } from "./machineMirror";
 import { forgetMachineOutbox, forgetThreadOutbox } from "./machineOutbox";
 import type {
   AskView,
@@ -202,6 +202,7 @@ interface MachinesStore {
   /** Each connected machine's thread count, from its own `session/list`. */
   counts: Record<string, number>;
   listFailed: Record<string, boolean>;
+  diskCopies: Record<string, ReadonlySet<string>>;
   /** Last successfully fetched thread list per machine, retained across disconnects. */
   sessions: Record<string, SessionSummary[]>;
   discovered: DiscoveredMachine[] | null;
@@ -235,6 +236,7 @@ export const useMachines = create<MachinesStore>(() => ({
   offlineSince: {},
   counts: {},
   listFailed: {},
+  diskCopies: {},
   sessions: {},
   discovered: null,
   discovery: { status: "idle" },
@@ -505,20 +507,26 @@ const MIRROR_REFRESH_MS = 60_000;
 
 /** Adds the mirrored rows a machine that is away lacks; a live read still replaces them all. */
 async function drawMirrored(host: string): Promise<void> {
-  if (hasCompleteThreadList(host)) return;
   const now = Date.now();
   const lastRead = mirrorReadAt.get(host);
-  if (lastRead !== undefined && now - lastRead < MIRROR_REFRESH_MS) return;
+  if (lastRead !== undefined && (hasCompleteThreadList(host) || now - lastRead < MIRROR_REFRESH_MS)) return;
   mirrorReadAt.set(host, now);
-  const mirrored = await loadMirroredList(host);
-  if (!mirrored.length || hasCompleteThreadList(host)) return;
+  const entries = await loadMirroredEntries(host);
   useMachines.setState((state) => {
     // The machine came back while the disk was read: its own list is the truth now.
     const machine = state.machines.find((machine) => machine.id === host);
     if (!machine || machine.state === "connected" || mirrorReadAt.get(host) !== now) return {};
+    const ids = new Set(
+      entries.filter((e) => e.transcriptRevision !== undefined).map((e) => threadKey(host, e.session.id)),
+    );
+    const diskCopies = { ...state.diskCopies, [host]: ids };
+    if (hasCompleteThreadList(host)) return { diskCopies };
     const current = state.sessions[host] ?? [];
+    const mirrored = entries.slice(0, MAX_MIRRORED_ROWS).map((e) => e.session);
     const merged = withMirroredRows(current, listedMirrorRows(host, mirrored));
-    return merged.length === current.length ? {} : { sessions: { ...state.sessions, [host]: merged } };
+    return merged.length === current.length
+      ? { diskCopies }
+      : { diskCopies, sessions: { ...state.sessions, [host]: merged } };
   });
 }
 
@@ -749,6 +757,8 @@ function markMachine(id: string, link: LinkState | undefined, detail: string | n
     if (dropped) return { machines, offlineSince: { ...current.offlineSince, [id]: now } };
     return { machines };
   });
+  if (state === "connected") mirrorReadAt.delete(id);
+  else void drawMirrored(id);
 }
 
 /**
@@ -784,6 +794,7 @@ export function resetMachinesForTests(): void {
     offlineSince: {},
     counts: {},
     listFailed: {},
+    diskCopies: {},
     sessions: {},
     discovered: null,
     connect: { status: "idle" },
@@ -819,7 +830,8 @@ function detach(id: string): void {
     const sessions = { ...state.sessions };
     delete counts[id];
     delete sessions[id];
-    return { counts, sessions };
+    const { [id]: _removed, ...diskCopies } = state.diskCopies;
+    return { counts, sessions, diskCopies };
   });
 }
 

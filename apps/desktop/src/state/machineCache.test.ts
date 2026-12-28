@@ -376,8 +376,8 @@ describe("a machine still connecting as the app starts", () => {
   });
 
   test("an offline mirror read cannot repopulate a newer empty live list", async () => {
-    const diskRead = Promise.withResolvers<SessionSummary[]>();
-    const mirror = spyOn(machineMirror, "loadMirroredList").mockReturnValue(diskRead.promise);
+    const diskRead = Promise.withResolvers<machineMirror.MirroredEntry[]>();
+    const mirror = spyOn(machineMirror, "loadMirroredEntries").mockReturnValue(diskRead.promise);
     try {
       setShellTransport(new AwayShell());
       await refreshMachines();
@@ -386,7 +386,7 @@ describe("a machine still connecting as the app starts", () => {
 
       noteThreadList(STUDIO, true);
       useMachines.setState({ sessions: { [STUDIO]: [] } });
-      diskRead.resolve([row("old-release", 50)]);
+      diskRead.resolve([{ session: row("old-release", 50) }]);
       await diskRead.promise;
       expect(useMachines.getState().sessions[STUDIO]).toEqual([]);
     } finally {

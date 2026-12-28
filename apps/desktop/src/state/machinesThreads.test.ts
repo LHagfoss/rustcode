@@ -276,14 +276,15 @@ describe("a machine's threads", () => {
     const connected = shell.machines;
     const listed = useMachines.getState().sessions[LINUX];
     expect(listed).toHaveLength(3);
-    const mirror = spyOn(machineMirror, "loadMirroredList").mockResolvedValue([
-      { id: "old", title: "Old release", cwd: LINUX_CWD },
+    const mirror = spyOn(machineMirror, "loadMirroredEntries").mockResolvedValue([
+      { session: { id: "old", title: "Old release", cwd: LINUX_CWD } },
+      { session: listed![0]!, transcriptRevision: 42 },
     ]);
     try {
       shell.machines = connected.map((m) => (m.id === LINUX ? { ...m, state: "offline" } : m));
       await refreshMachines();
       expect(useMachines.getState().sessions[LINUX]).toEqual(listed);
-      expect(mirror).not.toHaveBeenCalled();
+      expect(useMachines.getState().diskCopies[LINUX]).toEqual(new Set([`${LINUX}/${listed![0]!.id}`]));
       expect(useApp.getState().sessions.some((s) => s.id === LINUX_THREAD)).toBe(true);
     } finally {
       mirror.mockRestore();

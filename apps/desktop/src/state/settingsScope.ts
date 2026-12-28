@@ -18,6 +18,7 @@ import { arr, type Json, type JsonObject, obj } from "../acp/jsonrpc";
 import type { Harness, HarnessSnapshot } from "../acp/types";
 import { Method, parseHarnessSnapshot } from "../acp/types";
 import { readStorage, writeStorage } from "../lib/storage";
+import { APPEARANCE, receiveAppearance } from "./appearanceSync";
 import { parseAutoCompactMode } from "./autoCompact";
 import { setAutoCompactMode, setAutoCompactThreshold } from "./autoCompactRun";
 import { rememberConfigIssues } from "./configIssues";
@@ -364,6 +365,7 @@ export async function loadScopeSettings(machines: ScopeMachine[]): Promise<void>
 
 /** Apply a server's values to the local app, so its behaviour follows them. */
 function applyLocalSettings(values: Record<string, Json | undefined>): void {
+  receiveAppearance(values[APPEARANCE]);
   const text = (key: ServerSettingKey) => {
     const value = values[key];
     return typeof value === "string" ? value : undefined;
