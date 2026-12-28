@@ -862,7 +862,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   or a turn that ended unseen.
   Section and folder headers are one 32px line of `text-body` (`14px`).
   Section labels use `fg-muted`. Folder labels use `fg` with an open or closed
-  folder icon, status pills or a count when folded, then the chevron.
+  folder icon, status pills, a plain count of remaining threads, then the chevron.
+  Both open and folded folders omit zero counts.
   The folder's three-dot button and right-click menu share the same actions.
 - **Sidebar rows:** T3 Code's (MIT), in this app's colours (`ui/SidebarRowLayout.tsx`
   `RowLayout`, `state/sidebarRows.ts` `rowVariant`). Where a row is drawn picks its layout:

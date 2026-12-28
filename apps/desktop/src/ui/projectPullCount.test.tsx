@@ -30,7 +30,7 @@ test("folded projects retain the PR count and mixed titles choose direction", ()
   expect(renderToStaticMarkup(<ThreadTitle title="תיקון UI" />)).toContain('dir="auto"');
 });
 
-test("folded projects show multi-state status pills when active and hide them when open", () => {
+test("projects keep status pills and count remaining threads in either fold state", () => {
   const active = renderToStaticMarkup(
     <ProjectHeader
       label="mobile-app"
@@ -45,17 +45,23 @@ test("folded projects show multi-state status pills when active and hide them wh
   expect(active).toContain("1 thread finished");
   expect(active).toContain("rc-spin");
 
-  const opened = renderToStaticMarkup(
-    <ProjectHeader
-      label="mobile-app"
-      count={4}
-      open
-      hidden={{ needs: 1, working: 2, finished: 1 }}
-      onToggle={() => {}}
-    />,
-  );
-  expect(opened).not.toContain("threads are working");
-  expect(opened).not.toContain("thread finished");
+  expect(active).not.toContain(">0<");
+
+  for (const open of [false, true]) {
+    const mixed = renderToStaticMarkup(
+      <ProjectHeader
+        label="mobile-app"
+        count={5}
+        open={open}
+        hidden={{ needs: 0, working: 2, finished: 2 }}
+        onToggle={() => {}}
+      />,
+    );
+    expect(mixed).toContain("2 threads are working");
+    expect(mixed).toContain("2 threads finished");
+    expect(mixed).toContain(">1<");
+    expect(mixed).not.toContain(">5<");
+  }
 
   const idle = renderToStaticMarkup(
     <ProjectHeader

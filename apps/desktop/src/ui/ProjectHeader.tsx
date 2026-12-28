@@ -25,7 +25,7 @@ const FolderMenuItems = lazy(() => import("./FolderMenu"));
 const STATUS_PILL =
   "inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full px-1.5 font-semibold text-caption leading-none tabular-nums";
 
-/** The status pills a folded group shows for active threads inside it. */
+/** The status pills a group shows for active threads inside it. */
 export function HiddenStatusPills({ counts }: { counts?: HiddenCounts }) {
   if (!hasHiddenStatus(counts)) return null;
   return (
@@ -90,6 +90,7 @@ export function ProjectHeader({
   /** Being dragged to another place: the shared hover fill lets it go. */
   dragging?: boolean;
 }) {
+  const remaining = count - (hidden ? hidden.needs + hidden.working + hidden.finished : 0);
   const header = (
     <div
       className={cx("group relative flex h-8 items-center", SIDEBAR_ROW_RADIUS)}
@@ -130,23 +131,21 @@ export function ProjectHeader({
             </span>
           )}
         </span>
-        {(!open || onNew) && (
+        {(count > 0 || onNew) && (
           <span
             className={cx(
-              "shrink-0 items-center gap-1.5",
-              open ? "hidden group-hover:flex group-focus-within:flex" : "flex",
-              onNew && "group-hover:opacity-0 group-focus-within:opacity-0",
+              "flex shrink-0 items-center gap-1.5",
+              onNew && "group-hover:opacity-0 group-has-[:focus-visible]:opacity-0",
               onNew &&
                 (group
-                  ? "group-hover:min-w-12 group-focus-within:min-w-12"
-                  : "group-hover:min-w-6 group-focus-within:min-w-6"),
+                  ? "group-hover:min-w-12 group-has-[:focus-visible]:min-w-12"
+                  : "group-hover:min-w-6 group-has-[:focus-visible]:min-w-6"),
             )}
           >
-            {open ? null : hasHiddenStatus(hidden) ? (
-              <HiddenStatusPills counts={hidden} />
-            ) : count > 0 ? (
-              <RollingNumber value={count} className="font-normal text-fg-muted text-sub tabular-nums" />
-            ) : null}
+            <HiddenStatusPills counts={hidden} />
+            {remaining > 0 && (
+              <RollingNumber value={remaining} className="font-normal text-fg-muted text-sub tabular-nums" />
+            )}
           </span>
         )}
         <ChevronDown
@@ -161,7 +160,7 @@ export function ProjectHeader({
         <span
           data-row-actions
           className={cx(
-            "pointer-events-none absolute flex items-center opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100",
+            "pointer-events-none absolute flex items-center opacity-0 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100",
             "right-7 gap-0.5",
           )}
         >
