@@ -4,6 +4,7 @@ import type { JsonObject } from "../acp/jsonrpc";
 import { obj, str } from "../acp/jsonrpc";
 import { Method, projectName, type SessionSummary } from "../acp/types";
 import { type CachedTranscript, forgetTranscript } from "./machineCache";
+import { loadMirroredTranscript } from "./machineMirror";
 import { forgetThreadOutbox } from "./machineOutbox";
 import { type Machine, machineName, selfName, useMachines } from "./machines";
 import { registeredProjects } from "./projectBook";
@@ -22,7 +23,7 @@ import {
 import type { TranscriptItem } from "./thread";
 import { splitThreadKey, threadKey } from "./threadKeys";
 import { planMachineMoveDestination, rememberMachineOrigin, resolveTargetHarness } from "./threadMoveMachine";
-import { takeoverCopy } from "./threadTakeover";
+import { isConversation, takeoverCopy } from "./threadTakeover";
 
 /** Raw bytes per import chunk, the same as the engine's own export uses. */
 const CHUNK_BYTES = 384 * 1024;
@@ -39,9 +40,8 @@ export function takeoverHistory(items: readonly TranscriptItem[]): TakeoverMessa
   const history: TakeoverMessage[] = [];
   for (const item of items) {
     if (item.kind !== "user" && item.kind !== "assistant") continue;
-    if (item.kind === "user" && (item.wake || item.continued || item.steering)) continue;
+    if (!isConversation(item)) continue;
     const content = item.text.trim();
-    if (!content) continue;
     const timestamp = item.at ? new Date(item.at).toISOString() : "";
     const last = history[history.length - 1];
     if (item.kind === "assistant" && last?.role === "assistant") {
@@ -102,11 +102,11 @@ export async function takeOverThread(id: string, toHost: string): Promise<string
   const { host: fromHost } = splitThreadKey(id);
   if (fromHost === toHost) return null;
   const s = useApp.getState();
-  const cached = takeoverCopy(id, s.threads[id]);
+  const cached = takeoverCopy(id, s.threads[id]) ?? (await loadMirroredTranscript(id));
   const machines = useMachines.getState().machines;
   const fromName = hostName(fromHost, machines);
   const toName = hostName(toHost, machines);
-  if (!cached) {
+  if (!cached?.items.some(isConversation)) {
     toast(`This computer has no copy of this thread to continue while ${fromName} is offline.`, "error");
     return null;
   }

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { AcpConnection, type Json, type JsonObject, obj, str } from "../acp/jsonrpc";
 import { ACP_CAPS } from "../acp/mockHarnesses";
 import { MockMachine } from "../acp/mockMachine";
@@ -6,6 +6,7 @@ import { MOCK_MACHINE, MOCK_STUDIO } from "../acp/mockMachineFixtures";
 import { MockTransport } from "../acp/mockTransport";
 import type { HarnessSnapshot, SessionSummary } from "../acp/types";
 import { setShellTransport } from "../lib/shell";
+import * as mirror from "./machineMirror";
 import { mergeMachineLists } from "./machineSync";
 import { type Machine, useMachines } from "./machines";
 import { sidebarProjects } from "./sidebarGroups";
@@ -23,6 +24,7 @@ import {
   watchMachineConnection,
 } from "./store";
 import { shownWhileLoading } from "./thread";
+import { readFolders, saveFolders } from "./threadFolders";
 import {
   moveMachineBlockedReason,
   moveThreadToMachine,
@@ -364,6 +366,21 @@ describe("moveThreadToMachine end-to-end", () => {
     ).toBe(source.cwd);
   });
 
+  test("keeps the same sidebar slot on a round trip between machines", async () => {
+    const before = readFolders();
+    const id = useApp.getState().sessions.find((s) => !s.host)!.id;
+    try {
+      saveFolders([{ key: "folder-test", label: "Launch", ids: ["first", id, "last"] }]);
+      const remote = `${STUDIO_ID}/${id}`;
+      expect(await moveThreadToMachine(id, STUDIO_ID)).toBe(remote);
+      expect(readFolders()[0]?.ids).toEqual(["first", remote, "last"]);
+      expect(await moveThreadToMachine(remote, "")).toBe(id);
+      expect(readFolders()[0]?.ids).toEqual(["first", id, "last"]);
+    } finally {
+      saveFolders(before);
+    }
+  });
+
   test("moves a local thread to Studio and right back to this computer, preserving draft, pin, history and folder", async () => {
     const localSession = useApp.getState().sessions.find((s) => !s.host);
     expect(localSession).toBeDefined();
@@ -466,6 +483,26 @@ describe("moveThreadToMachine end-to-end", () => {
     expect(useApp.getState().selectedId).toBe(taken);
     expect(useApp.getState().sessions.some((s) => s.id === taken && !s.host)).toBe(true);
     expect(useApp.getState().sessions.some((s) => s.id === studioKey)).toBe(true);
+  });
+
+  test("continues an unopened disk copy without moving the original on reconnect", async () => {
+    const key = `${STUDIO_ID}/mock-studio-1`;
+    const load = spyOn(mirror, "loadMirroredTranscript").mockResolvedValue({
+      key,
+      cwd: "/remote/rustcode",
+      savedAt: 1,
+      items: [{ kind: "user", id: "u", text: "Disk only" }],
+    });
+    try {
+      expect(useApp.getState().threads[key]?.items.length ?? 0).toBe(0);
+      const continued = await moveOrTakeOver(key, "", true);
+      expect(load).toHaveBeenCalledWith(key);
+      expect(continued).toBeTruthy();
+      expect(continued).not.toBe("mock-studio-1");
+      expect(useApp.getState().sessions.some((row) => row.id === key)).toBe(true);
+    } finally {
+      load.mockRestore();
+    }
   });
 
   test("handles multi-chunk export and import transparently", async () => {

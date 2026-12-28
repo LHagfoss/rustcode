@@ -456,7 +456,7 @@ function ModelPanel({
 }: {
   groups: ModelGroup[];
   current?: string | null;
-  onPick: (group: ModelGroup, value: string) => void;
+  onPick: (group: ModelGroup, value: string, preview: boolean) => void;
   fieldRef: RefObject<HTMLInputElement | null>;
   maxHeight?: string;
   onRefresh?: () => void;
@@ -466,11 +466,11 @@ function ModelPanel({
 }) {
   const [filter, setFilter] = useState("");
   const [recents, setRecents] = useState(() => readModelHistory("recents"));
-  const choose = (group: ModelGroup, value: string) => {
+  const choose = (group: ModelGroup, value: string, preview: boolean) => {
     const next = rememberModel(recents, { harness: group.harness.id, model: value });
     writeModelHistory("recents", next);
     setRecents(next);
-    onPick(group, value);
+    onPick(group, value, preview);
   };
   const [picked, setPicked] = useState<{ harness: string; model: string } | null>(null);
   const field = fieldRef;
@@ -550,7 +550,7 @@ function ModelPanel({
             } else if (e.key === "Enter") {
               if (row && !row.group.blocked) {
                 e.preventDefault();
-                choose(row.group, row.model.value);
+                choose(row.group, row.model.value, e.shiftKey);
               }
             }
           }}
@@ -643,9 +643,9 @@ function ModelPanel({
                 onMouseMove={() => {
                   if (keyboard || i !== active) highlight(i);
                 }}
-                onClick={() => {
+                onClick={(event) => {
                   if (item.group.blocked) return;
-                  choose(item.group, item.model.value);
+                  choose(item.group, item.model.value, event.shiftKey);
                 }}
                 className={cx(
                   "flex min-h-8 cursor-pointer items-center gap-2 rounded-menu-item px-2 py-1",
@@ -752,7 +752,7 @@ export function ModelPickerBody({
   providerId: string;
   groups: ModelGroup[];
   model?: string | null;
-  pickModel: (group: ModelGroup, value: string) => void;
+  pickModel: (group: ModelGroup, value: string, preview: boolean) => void;
   field: RefObject<HTMLInputElement | null>;
   refreshModels?: () => void;
   refreshing: boolean;

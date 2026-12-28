@@ -113,6 +113,7 @@ export class MockMachine {
           ],
     );
     this.settings = {
+      "desktop-appearance": {},
       "default-permission-mode": studio ? "ask" : "edits",
       "resume-after-restart": studio,
       "continue-after-limit": true,

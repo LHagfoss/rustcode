@@ -64,7 +64,7 @@ export function ThreadMirrorGroup() {
     <Group setting="Thread copies">
       <Row
         title="Keep a copy of other machines' threads"
-        subtitle="Read-only copies stay available here, even when the other machine is offline or the original is deleted."
+        subtitle="When a machine is offline, only copied conversations stay in the list. Choose Continue here to start a new thread from a copy."
         status={loaded ? mirrorLine(status) : "Reading…"}
       >
         <Switch

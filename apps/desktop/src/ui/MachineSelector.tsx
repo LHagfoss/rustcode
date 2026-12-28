@@ -278,7 +278,7 @@ export function MachineSelectorView({
                 aria-checked={selected}
                 disabled={!canSelect}
                 onSelect={() => {
-                  if (thread) void moveOrTakeOver(thread.id, choice.id);
+                  if (thread) void moveOrTakeOver(thread.id, choice.id, takeover);
                   else void setNewThreadHost(choice.id);
                 }}
                 className={cx(

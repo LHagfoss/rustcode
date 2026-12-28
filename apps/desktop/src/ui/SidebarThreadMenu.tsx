@@ -127,13 +127,15 @@ export function ThreadMenuItems({
   const threadRunning = useApp(
     (s) => isRunning(s.threads[session.id]) || statusOf(s, session.id) === "running",
   );
+  const diskCopy = useMachines((s) => s.diskCopies[host]?.has(session.id));
+  const away = remote && machineEntry?.state !== "connected";
   const moveBlocked = moveMachineBlockedReason({
     running: threadRunning,
     sourceHost: host,
     sourceConnected: !host || machineEntry?.state === "connected",
     sourceMachineName: machineNameText,
     moving: !!movingTo,
-    hasCopy: remote && machineEntry?.state !== "connected" && canTakeOver(session.id),
+    hasCopy: away && (diskCopy || canTakeOver(session.id)),
   });
   const localProjects = useMemo(() => (machines.length ? registeredProjects() : []), [machines.length]);
   const platform = appPlatform();
@@ -273,11 +275,11 @@ export function ThreadMenuItems({
                       key={target.id || "local"}
                       className={cx(menuItem, "gap-2")}
                       disabled={!!moveBlocked || !target.reachable}
-                      onSelect={() => void moveOrTakeOver(session.id, target.id)}
+                      onSelect={() => void moveOrTakeOver(session.id, target.id, away)}
                     >
                       <DeviceGlyphIcon glyph={target.glyph} tint={target.tint} size={13} />
                       <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate">{target.name}</span>
+                        <span className="truncate">{away && !target.id ? "Continue here" : target.name}</span>
                         <span className="truncate text-caption text-fg-muted">
                           {dest
                             ? dest.returning

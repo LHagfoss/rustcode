@@ -12,6 +12,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  type AccessLevel,
   connectionRouteLabel,
   connectionRouteTone,
   distinctConnectionRoutes,
@@ -22,12 +23,14 @@ import {
 } from "../acp/remote";
 import { encodeQr } from "../lib/qr";
 import { deviceLabel, lastSeenLabel } from "../state/connectRequests";
+import { ACCESS_OPTIONS } from "../state/deviceRows";
 import { installServer, refreshMachines, refreshServerService, useMachines } from "../state/machines";
 import { expiredCodeCopy, refusalAgo, refusalCopy } from "../state/refusals";
 import {
   dismissRemoteChallenge,
   pairRemoteDevice,
   refreshRemote,
+  setDeviceAccess,
   setRemoteAccess,
   tickRemotePairing,
 } from "../state/remoteAccess";
@@ -39,7 +42,7 @@ import { copyText, cx, Spinner, Switch } from "./primitives";
 import { ConnectRequestsGroup, RevokeDeviceAction } from "./RemoteConnect";
 import { ServerProblems } from "./ServerProblems";
 import { SettingsSubpages } from "./SettingsSubpages";
-import { Action, Chip, Group, Row, SettingsHeaderActions } from "./settingsKit";
+import { Action, Chip, Group, Row, Select, SettingsHeaderActions } from "./settingsKit";
 
 /** The page keeps itself current while it is open: pairing counts down in the engine. */
 const POLL_MS = 2500;
@@ -333,7 +336,7 @@ export function RemoteAccessPage() {
 
         <Group
           title={`Paired devices · ${devices.length}`}
-          intro="Revoke a device to disconnect it."
+          intro="Choose what paired computers can do here. Revoke a device to disconnect it."
           hint="A pairing stays until you revoke it here, so a device does not have to pair again. Revoke disconnects it at once."
         >
           {devices.length ? (
@@ -360,6 +363,14 @@ export function RemoteAccessPage() {
                 }
                 subtitle={`${deviceLabel(device.kind, device.platform)} · ${lastSeenLabel(device, now)}`}
               >
+                {device.access && (device.kind === "desktop" || device.kind === "cli") && (
+                  <Select
+                    label={`How much ${device.name} may do here`}
+                    value={device.access}
+                    options={ACCESS_OPTIONS}
+                    onChange={(level) => void setDeviceAccess(device.id, level as AccessLevel)}
+                  />
+                )}
                 <RevokeDeviceAction device={device} />
               </Row>
             ))
