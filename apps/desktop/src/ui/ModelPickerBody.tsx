@@ -251,7 +251,8 @@ function EffortSlider({
               key={level}
               tabIndex={-1}
               className={cx(
-                "min-w-0 truncate py-1 text-caption hover:text-fg",
+                "min-w-0 truncate py-1 hover:text-fg",
+                levels.length > 5 ? "text-[calc(var(--text-caption)-1px)]" : "text-caption",
                 i === activeIdx ? "font-medium text-fg" : "text-fg-muted",
               )}
               onClick={() => {
@@ -412,7 +413,7 @@ export function EffortPickerBody({
         menuKeys(event);
       }}
       style={{
-        width: showLevels ? `min(${Math.max(260, levels.length * 62)}px, calc(100vw - 32px))` : undefined,
+        width: showLevels ? `min(${Math.max(260, levels.length * 50)}px, calc(100vw - 32px))` : undefined,
         minWidth: 184,
       }}
       className="scroll-stable min-h-0 flex-1 overscroll-contain p-2"

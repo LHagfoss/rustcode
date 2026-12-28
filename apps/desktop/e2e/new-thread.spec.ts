@@ -189,3 +189,16 @@ test("project folders stay collapsible after drag, interrupted press, and rapid 
   await first.click();
   await expect(first).toHaveAttribute("aria-expanded", "true");
 });
+
+test("switches directly from the account picker to effort and model", async ({ page }) => {
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Model").click();
+  await page.getByRole("option", { name: "GPT 6 Luna" }).last().click();
+  for (const name of ["Effort", "Model"]) {
+    await button("Account").click();
+    await expect(page.getByRole("menu", { name: "Account" })).toBeVisible();
+    await button(name).click();
+    await expect(page.getByRole("menu", { name: "Account" })).toBeHidden();
+    await expect(page.getByRole("dialog", { name, exact: true })).toBeVisible();
+  }
+});
