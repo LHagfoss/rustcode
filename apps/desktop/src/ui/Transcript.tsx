@@ -767,8 +767,10 @@ function TranscriptInner({
         const top = threadEnd(el);
         const behavior = latestBehavior(top - el.scrollTop, el.clientHeight);
         if (behavior) return el.scrollTo({ top, behavior });
+        virtualizer.scrollToIndex(Math.max(0, rows.length - 1), { align: "end" });
+      } else {
+        toBottom();
       }
-      virtualizer.scrollToIndex(Math.max(0, rows.length - 1), { align: "end" });
       requestAnimationFrame(() => {
         if (pinned.current) toBottom();
       });
