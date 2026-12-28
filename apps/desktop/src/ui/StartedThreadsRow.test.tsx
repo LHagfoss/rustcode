@@ -52,6 +52,10 @@ test("a start stays inspectable until it has a target and never claims a failed 
   expect(render([failed])).toContain("Launch failed · Connection lost");
   const completed = { ...start, status: "completed" as const };
   expect(action(completed).status).toBe("No thread ID returned");
+  expect(threadActions([completed], [link], true).get(completed.id)).toMatchObject({
+    target: "child",
+    link,
+  });
   expect(action({ ...completed, output: '{"thread_id":"child"}' })).toMatchObject({
     target: "child",
     launch: "started",

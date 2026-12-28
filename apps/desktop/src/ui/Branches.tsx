@@ -88,7 +88,7 @@ export function BranchRow({ branch }: { branch: Branch }) {
         <button
           type="button"
           onClick={() => (branch.kind === "fork" ? selectThread(branch.id) : peekThread(branch.id))}
-          className="min-w-0 truncate rounded-sm font-medium text-fg hover:underline"
+          className="min-w-0 truncate rounded-sm font-medium text-fg-muted hover:text-fg hover:underline"
         >
           {line.title}
         </button>

@@ -127,20 +127,13 @@ import { plainPreview, type RailNode, TimelineRail, type Turn, timelineTurns } f
 import { TurnChanges } from "./TurnChanges";
 import { TurnTrace } from "./TurnTrace";
 import { paintMatches, searchable, selecting } from "./transcriptFind";
-import {
-  estimatedRowHeight,
-  flowRow,
-  isUserBubble,
-  measuredRowHeight,
-  rowGap,
-  turnFoldHasRule,
-} from "./transcriptHeight";
+import { estimatedRowHeight, flowRow, isUserBubble, measuredRowHeight, rowGap } from "./transcriptHeight";
 import { insertThreadStatus, prepareRequestHistory, SettledBar } from "./transcriptRequests";
 import { useTurnSettle } from "./transcriptTiming";
 import { UpdatesRow } from "./UpdatesRow";
 
 export { queueRows } from "./queueRows";
-export { estimatedRowHeight, rowGap, turnFoldHasRule } from "./transcriptHeight";
+export { estimatedRowHeight, rowGap } from "./transcriptHeight";
 
 type FocusInset = number | null | "reading";
 
@@ -1251,11 +1244,7 @@ function TranscriptInner({
                         />
                       )}
                       {row.fold ? (
-                        <TurnFoldRow
-                          fold={row.fold}
-                          onToggle={toggleFold}
-                          rule={turnFoldHasRule(rows, v.index)}
-                        />
+                        <TurnFoldRow fold={row.fold} onToggle={toggleFold} />
                       ) : row.statusGroup ? (
                         <StatusGroupRow
                           group={row.statusGroup}
@@ -1359,7 +1348,11 @@ function TranscriptInner({
                       ) : item?.kind === "thought" && row.liveThought ? (
                         <LiveThoughtRow item={item} live={!item.done && v.index === writingAt} />
                       ) : item?.kind === "thought" ? (
-                        <ThoughtRow item={item} live={!item.done && v.index === writingAt} />
+                        <ThoughtRow
+                          item={item}
+                          live={!item.done && v.index === writingAt}
+                          inFold={inFold && !nested}
+                        />
                       ) : item?.kind === "tool" && (subagentOf(item) || subagentSteps.has(item.id)) ? (
                         <SubagentRow
                           item={item}
@@ -1373,6 +1366,7 @@ function TranscriptInner({
                           item={item}
                           cwd={thread.cwd}
                           threadId={thread.id}
+                          foldKey={row.inFold}
                           query={currentRow === v.index ? find?.query.trim() : undefined}
                         />
                       ) : item?.kind === "notice" ? (
@@ -1404,6 +1398,7 @@ function TranscriptInner({
                       <div
                         className={cx(
                           "mx-auto w-full max-w-[var(--rc-chat-content-max-width)]",
+                          inFold && "pl-8",
                           LANE_MOTION,
                           "rc-expand",
                         )}

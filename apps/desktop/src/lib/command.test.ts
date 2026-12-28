@@ -7,6 +7,12 @@ test("drops the login shell wrapper", () => {
   );
   expect(displayCommand(`bash -c "echo \\"hi\\""`)).toBe('echo "hi"');
   expect(displayCommand("/bin/zsh -lc 'echo '\\''quoted'\\'''")).toBe("echo 'quoted'");
+  expect(displayCommand('/bin/zsh -lc "mailctl search-emails --account paral --subject ...')).toBe(
+    "mailctl search-emails --account paral --subject ...",
+  );
+  expect(displayCommand("/bin/zsh -lc 'for i in 2886 2889; do mailctl read-email --acco…")).toBe(
+    "for i in 2886 2889; do mailctl read-email --acco…",
+  );
 });
 
 test("keeps commands it cannot unwrap whole", () => {

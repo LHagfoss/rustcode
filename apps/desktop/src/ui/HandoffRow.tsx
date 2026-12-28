@@ -20,7 +20,7 @@ function Dot() {
 
 function HarnessBadge({ id, name, current }: { id: string; name: string; current?: boolean }) {
   return (
-    <span className={`inline-flex min-w-0 items-center gap-1 ${current ? "text-fg" : ""}`}>
+    <span className={`inline-flex min-w-0 items-center gap-1 ${current ? "font-medium text-fg-muted" : ""}`}>
       <HarnessIcon id={id} size={12} />
       <span className="truncate">{name}</span>
     </span>
@@ -73,7 +73,7 @@ export function HandoffRow({ item, compact }: { item: HandoffItem; compact?: boo
           <>
             <span className="min-w-0 truncate">{item.fromMachine}</span>
             <ArrowRight size={12} className="shrink-0 text-fg-faint" />
-            <span className="min-w-0 truncate text-fg">{item.toMachine}</span>
+            <span className="min-w-0 truncate font-medium text-fg-muted">{item.toMachine}</span>
           </>
         )}
         {movedMachine && (showHarnessTransition || showAccountTransition) && <Dot />}
@@ -96,7 +96,7 @@ export function HandoffRow({ item, compact }: { item: HandoffItem; compact?: boo
             <Dot />
             <span className="min-w-0 truncate">{item.fromAccount ?? "Default"}</span>
             <ArrowRight size={12} className="shrink-0 text-fg-faint" />
-            <span className="min-w-0 truncate text-fg">{item.toAccount ?? "Default"}</span>
+            <span className="min-w-0 truncate font-medium text-fg-muted">{item.toAccount ?? "Default"}</span>
           </>
         )}
         {fromModel && modelAfter ? (
@@ -104,7 +104,7 @@ export function HandoffRow({ item, compact }: { item: HandoffItem; compact?: boo
             <Dot />
             <span className="min-w-0 truncate">{modelName(fromModel)}</span>
             <ArrowRight size={12} className="shrink-0 text-fg-faint" />
-            <span className="min-w-0 truncate text-fg">{modelName(modelAfter)}</span>
+            <span className="min-w-0 truncate font-medium text-fg-muted">{modelName(modelAfter)}</span>
           </>
         ) : (
           !hasModelChoice &&
@@ -120,7 +120,7 @@ export function HandoffRow({ item, compact }: { item: HandoffItem; compact?: boo
             <Dot />
             <span className="shrink-0">{effortLabel(fromEffort)}</span>
             <ArrowRight size={12} className="shrink-0 text-fg-faint" />
-            <span className="shrink-0 text-fg">{effortLabel(effortAfter)}</span>
+            <span className="shrink-0 font-medium text-fg-muted">{effortLabel(effortAfter)}</span>
           </>
         )}
         {item.resumedNative && (
