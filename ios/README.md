@@ -40,9 +40,10 @@ Tap New Thread or hold a project and choose New Thread Here. Choose Project
 groups folders by computer. Browse Folders shows the selected machine’s allowed
 directories, including existing worktrees. A desktop hosting threads can accept
 a harness and model ID from recent history or manual entry. The host validates
-the selection. A headless gateway uses its default owner. Create opens the new
-thread with your draft ready to review. It does not send the prompt. Tap the
-composer to see the attached thread’s model and effort choices when available.
+the selection. A headless gateway uses its default owner. Tap the arrow to create a
+thread and send your first message, or leave the message blank to open an empty
+thread. In a connected thread, tap the model in the composer to pick a model
+or drag the effort slider. The host supplies the available levels.
 
 Hold an idle thread to pin, settle or reopen it when the gateway supports the
 action. Rename on This Device sets a temporary sidebar label. Drag a project
@@ -115,8 +116,8 @@ turn or production configuration is required. It checks the binary on PATH.
 
 SwiftPM currently imports Apple CryptoKit and Security. The existing
 [macOS CI jobs](../.github/workflows/ios-ci.yml) run the package tests, build
-the iOS target and exercise the offline demo, including new-thread draft
-review. Run `swift test --package-path ios/RustCodeRemote --jobs 2` on macOS
+the iOS target and exercise the offline demo, including first-message
+delivery. Run `swift test --package-path ios/RustCodeRemote --jobs 2` on macOS
 and use the workflow’s Xcode commands for simulator reproduction. Check the
 exported demo attachments, keyboard, VoiceOver, project drops, photo picker and
 background recovery on iPhone before distribution. Signing and a two-machine

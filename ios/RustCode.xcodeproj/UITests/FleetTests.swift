@@ -2,7 +2,7 @@ import XCTest
 
 final class FleetTests: XCTestCase {
     @MainActor
-    func testNewThreadKeepsDraftForReview() {
+    func testNewThreadSendsFirstMessage() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-demo"]
@@ -12,12 +12,13 @@ final class FleetTests: XCTestCase {
         let prompt = app.descendants(matching: .any)["first-message"].firstMatch
         XCTAssertTrue(prompt.waitForExistence(timeout: 10))
         prompt.tap()
-        prompt.typeText("Review before sending")
+        prompt.typeText("First message from iPhone")
         capture("Demo New Thread")
         app.buttons["create-thread"].tap()
         let draft = app.descendants(matching: .any)["reply-draft"].firstMatch
         XCTAssertTrue(draft.waitForExistence(timeout: 10))
-        XCTAssertEqual(draft.value as? String, "Review before sending")
+        XCTAssertTrue(app.staticTexts["First message from iPhone"].waitForExistence(timeout: 10))
+        XCTAssertNotEqual(draft.value as? String, "First message from iPhone")
     }
 
     @MainActor

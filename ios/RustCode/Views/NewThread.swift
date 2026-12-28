@@ -57,11 +57,27 @@ struct NewThread: View {
                     Text("Use an existing project or worktree on this machine. Leave the path blank for its default folder.")
                 }
                 Section {
-                    TextField("What would you like to do?", text: $prompt, axis: .vertical)
-                        .lineLimit(4...12).focused($focused)
-                        .accessibilityIdentifier("first-message")
-                } footer: {
-                    Text("Review your draft and choose the thread’s supported model and effort before sending.")
+                    VStack(alignment: .leading) {
+                        TextField("What would you like to do?", text: $prompt, axis: .vertical)
+                            .lineLimit(3...12).focused($focused)
+                            .accessibilityIdentifier("first-message")
+                        HStack {
+                            Spacer()
+                            Button(action: create) {
+                                Image(systemName: "arrow.up.circle.fill")
+                                    .font(.system(size: 34)).frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.tint)
+                            .disabled(creating || store == nil)
+                            .accessibilityLabel(prompt.isEmpty ? "Create thread" : "Send")
+                            .accessibilityIdentifier("create-thread")
+                        }
+                    }
+                    .padding(12)
+                    .glassSurface(in: RoundedRectangle(cornerRadius: 24))
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                 }
                 if let failure { Text(failure).foregroundStyle(.red) }
                 if creating { ProgressView("Creating on " + fleet.displayName(machine)) }
@@ -72,11 +88,6 @@ struct NewThread: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(creating) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Create") { create() }
-                        .disabled(creating || store == nil)
-                        .accessibilityIdentifier("create-thread")
-                }
             }
         }
         .interactiveDismissDisabled(creating)
@@ -118,13 +129,20 @@ struct NewThread: View {
             if !choices.isEmpty {
                 Section("Recently Used") {
                     ForEach(choices, id: \.self) { item in
-                        Button(item) { custom.wrappedValue = false; value.wrappedValue = item }
+                        Button {
+                            custom.wrappedValue = false
+                            value.wrappedValue = item
+                        } label: {
+                            Label(item, systemImage: harnessIcon(label == "Harness" ? item : harness))
+                        }
                     }
                 }
             }
             Button("Enter ID…") { custom.wrappedValue = true; value.wrappedValue = "" }
         } label: {
-            LabeledContent(label, value: value.wrappedValue.isEmpty ? "Default" : value.wrappedValue)
+            LabeledContent(label) {
+                Label(value.wrappedValue.isEmpty ? "Default" : value.wrappedValue, systemImage: harnessIcon(harness))
+            }
         }
         if custom.wrappedValue {
             TextField(label + " ID", text: value).textInputAutocapitalization(.never).autocorrectionDisabled()

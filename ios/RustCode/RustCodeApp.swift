@@ -26,6 +26,7 @@ extension RemoteFleet {
 
 private struct Inbox: View {
     let demo: Bool
+    @State private var firstSend: FleetThread.ID?
     @State private var newThread: StartLocation?
     @State private var images: [FleetThread.ID: [PromptImage]] = [:]
     @State private var drafts: [FleetThread.ID: String] = [:]
@@ -49,7 +50,7 @@ private struct Inbox: View {
                     NavigationStack {
                         Group {
                             if let id = selection {
-                                ThreadView(fleet: fleet, id: id, draft: Binding(
+                                ThreadView(fleet: fleet, id: id, firstSend: $firstSend, draft: Binding(
                                     get: { drafts[id] ?? "" },
                                     set: { drafts[id] = $0.isEmpty ? nil : $0 }
                                 ), images: Binding(
@@ -75,9 +76,13 @@ private struct Inbox: View {
                         }
                     }
                 }
+                .onChange(of: selection) {
+                    if firstSend != selection { firstSend = nil }
+                }
                 .sheet(item: $newThread) { location in
                     NewThread(fleet: fleet, location: location) { id, prompt in
                         drafts[id] = prompt
+                        firstSend = prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : id
                         selection = id
                         open = false
                     }
