@@ -1149,6 +1149,14 @@
   transform-origin: var(--radix-popper-transform-origin);
 }
 
+.rc-model-picker[data-state="open"] {
+  animation: rc-fade 75ms ease-out;
+}
+
+.rc-model-picker[data-state="closed"] {
+  animation: none;
+}
+
 /* Dialog overlays fade. */
 .rc-overlay[data-state="open"] {
   animation: rc-fade 160ms ease-out;
