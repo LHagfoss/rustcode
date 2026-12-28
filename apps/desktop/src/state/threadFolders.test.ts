@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
+import { changeFolder } from "./changeFolder";
 import {
-  changeFolder,
   dropInGroup,
   fileThreads,
   folderGroups,

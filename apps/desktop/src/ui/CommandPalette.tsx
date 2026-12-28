@@ -463,6 +463,14 @@ export function baseActions(): PaletteAction[] {
   ];
 }
 
+function ThreadMarker({ id, open }: { id: string; open: boolean }) {
+  const status = useApp((s) => statusOf(s, id));
+  const label = open ? "Current thread" : status === "done" ? "Settled" : null;
+  return (
+    label && <span className="relative z-10 shrink-0 text-caption font-medium text-fg-muted">{label}</span>
+  );
+}
+
 function highlight(text: string, query: string) {
   const q = query.trim().toLowerCase();
   const at = q ? text.toLowerCase().indexOf(q) : -1;
@@ -707,7 +715,11 @@ export function CommandPalette({
     }
 
     // Direct destinations are useful immediately. Keep keyword-only matches below threads.
-    const destinations = [...actions.slice(0, 12), ...found];
+    let keywordSettings = 0;
+    const destinations = [...actions.slice(0, 12), ...found].filter(
+      ({ action }) =>
+        !threads.length || action.group !== "Settings" || rankOf(action, q) < 3 || ++keywordSettings <= 2,
+    );
     const leads = (result: Hit): boolean =>
       !result.action.disabled &&
       (result.action.group === undefined || result.action.group === "Settings") &&
@@ -1014,11 +1026,7 @@ export function CommandPalette({
                                   {r.detail}
                                 </span>
                               </span>
-                              {r.open && (
-                                <span className="relative z-10 shrink-0 text-caption font-medium text-fg-muted">
-                                  Open
-                                </span>
-                              )}
+                              <ThreadMarker id={r.id} open={r.open} />
                             </>
                           ) : r.kind === "theme" ? (
                             <>

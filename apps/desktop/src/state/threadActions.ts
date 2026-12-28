@@ -312,11 +312,22 @@ export function togglePin(id: string) {
   setPinned([id], !get().pinned.includes(id));
 }
 
+let manualOrder: ((key: string, ids: string[]) => void) | undefined;
+
+export function onManualOrder(listener: typeof manualOrder) {
+  manualOrder = listener;
+}
+
 /**
  * Arrange one sidebar section (`state/sidebarOrder.ts`): the ids in the order the user left them,
  * kept in app storage beside `pinned`, so a drag or ⌥↑/↓ outlives the window.
  */
 export function setSectionOrder(key: string, ids: string[]) {
+  manualOrder?.(key, ids);
+  applySectionOrder(key, ids);
+}
+
+export function applySectionOrder(key: string, ids: string[]) {
   const sidebarOrder = { ...get().sidebarOrder, [key]: ids };
   set({ sidebarOrder });
   store(STORAGE.sidebarOrder, JSON.stringify(sidebarOrder));

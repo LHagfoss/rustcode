@@ -22,6 +22,7 @@ import {
   untombstoneThread,
   useApp,
 } from "./store";
+import { moveFolderMember } from "./threadFolders";
 import { LOCAL_HOST, threadKey } from "./threadKeys";
 import type { PreparedMove } from "./threadMoveMachine";
 import { resolveTargetHarness, stillShownAfterMove } from "./threadMoveMachine";
@@ -176,6 +177,7 @@ export async function transferThread({
     ...(toHost ? { host: toHost } : {}),
   };
   keepUnlisted(newSummary);
+  moveFolderMember(id, newKey);
 
   const before = get();
   const drafts = { ...before.drafts };

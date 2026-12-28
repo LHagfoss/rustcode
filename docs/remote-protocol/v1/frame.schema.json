@@ -1998,6 +1998,32 @@
         "session_id": {
           "type": "string"
         },
+        "sidebar_folder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sidebar_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sidebar_order": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "sidebar_position": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "snoozed_until": {
           "description": "RFC 3339 time a snoozed thread wakes; absent when it is not snoozed.",
           "type": [
