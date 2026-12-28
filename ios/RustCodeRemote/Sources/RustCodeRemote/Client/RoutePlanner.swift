@@ -11,7 +11,7 @@ enum RoutePlanner {
             directStagger: Duration = .milliseconds(250),
             cellularLANStagger: Duration = .milliseconds(150),
             relayStagger: Duration = .milliseconds(400),
-            maxConcurrent: Int = 3
+            maxConcurrent: Int = 2
         ) {
             self.directStagger = directStagger
             self.cellularLANStagger = cellularLANStagger

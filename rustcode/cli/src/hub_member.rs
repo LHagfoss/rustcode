@@ -78,7 +78,7 @@ async fn run_hub(config_dir: PathBuf, stop: CancellationToken, router: MobileRou
             }
             Some(_) if !ours => FIRST_RETRY,
             Some(membership) => {
-                let (established, outcome) = link_once_tracked(
+                let (established, outcome) = link_once(
                     &config_dir,
                     &membership,
                     &stop,
@@ -160,7 +160,7 @@ async fn run_entries(dir: PathBuf, stop: CancellationToken, router: MobileRouter
                     loop {
                         let established = tokio::select! {
                             _ = stop.cancelled() => return,
-                            (linked, result) = link_once_tracked(
+                            (linked, result) = link_once(
                                 &dir,
                                 &membership,
                                 &stop,
@@ -216,32 +216,10 @@ async fn answer(tool: String, arguments: Value, caller: String) -> (bool, String
     (answer.success, answer.content)
 }
 
-/// Connect to the hub once and serve its calls until the link ends. `Ok`
-/// when it ended because the membership changed or `stop` was cancelled.
-pub async fn link_once<F, Fut>(
-    config_dir: &Path,
-    membership: &Membership,
-    stop: &CancellationToken,
-    answer: F,
-    mobile: Option<MobileRouter>,
-    peer: bool,
-) -> Result<()>
-where
-    F: Fn(String, Value, String) -> Fut + Clone + Send + 'static,
-    Fut: Future<Output = (bool, String)> + Send + 'static,
-{
-    link_once_tracked(
-        config_dir,
-        membership,
-        stop,
-        answer,
-        mobile.map(|router| (router, peer)),
-    )
-    .await
-    .1
-}
-
-async fn link_once_tracked<F, Fut>(
+/// Connect to the hub once and serve its calls until the link ends. Returns
+/// whether the link had authenticated before ending, plus `Ok` when it ended
+/// because the membership changed or `stop` was cancelled.
+async fn link_once<F, Fut>(
     config_dir: &Path,
     membership: &Membership,
     stop: &CancellationToken,

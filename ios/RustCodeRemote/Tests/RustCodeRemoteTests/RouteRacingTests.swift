@@ -4,15 +4,62 @@ import Synchronization
 import Testing
 @testable import RustCodeRemote
 
-private final class LockedBox<Value: Sendable>: Sendable {
-    private let storage: Mutex<Value>
+private final class DurationLog: Sendable {
+    private let storage = Mutex<[Duration]>([])
 
-    init(_ value: Value) {
-        storage = Mutex(value)
+    var values: [Duration] { storage.withLock { $0 } }
+
+    func append(_ delay: Duration) {
+        storage.withLock { $0.append(delay) }
+    }
+}
+
+private final class IntBox: Sendable {
+    private let storage = Mutex(0)
+
+    var value: Int { storage.withLock { $0 } }
+
+    @discardableResult
+    func increment() -> Int {
+        storage.withLock { current in
+            current += 1
+            return current
+        }
+    }
+}
+
+private final class FlagBox: Sendable {
+    private let storage = Mutex(false)
+
+    var value: Bool { storage.withLock { $0 } }
+
+    func set() {
+        storage.withLock { $0 = true }
+    }
+}
+
+private final class CipherBox: Sendable {
+    private struct Pair: Sendable {
+        var client: GatewayCipher
+        var host: GatewayCipher
     }
 
-    func withLock<Result>(_ body: (inout Value) -> Result) -> Result {
-        storage.withLock(body)
+    private let storage: Mutex<Pair>
+
+    init(client: GatewayCipher, host: GatewayCipher) {
+        storage = Mutex(Pair(client: client, host: host))
+    }
+
+    func respond(to frame: String) -> [String] {
+        storage.withLock { pair in
+            guard let raw = try? Data(gatewayText: frame),
+                  let plain = try? pair.client.open(raw),
+                  let json = try? JSONSerialization.jsonObject(with: plain) as? [String: Any],
+                  let reqID = json["request_id"] as? String else { return [] }
+            let sessions = #"{"protocol_version":1,"kind":"response","request_id":"\#(reqID)","result":{"type":"sessions","sessions":[]}}"#
+            guard let sealed = try? pair.host.seal(Data(sessions.utf8)) else { return [] }
+            return [sealed.gatewayText]
+        }
     }
 }
 
@@ -65,6 +112,7 @@ private func waitUntilCancelled() async throws {
     }
 
     @Test func plannerOrdersByNetworkAffinityAndAppliesShortStaggers() {
+        #expect(RoutePlanner.Timing.standard.maxConcurrent == 2)
         let lan = HostAddress(host: "192.168.1.20", port: 17879)
         let lan2 = HostAddress(host: "10.0.0.5", port: 17879)
         let overlay = HostAddress(host: "100.90.1.2", port: 17879)
@@ -139,7 +187,7 @@ private func waitUntilCancelled() async throws {
 
         let (lanStartedStream, lanStarted) = AsyncStream<Void>.makeStream()
         let (staggerGateStream, staggerGate) = AsyncStream<Void>.makeStream()
-        let recordedStaggers = LockedBox<[Duration]>([])
+        let recordedStaggers = DurationLog()
 
         let blackholedLAN = ScriptedTransport(onConnect: { _ in
             lanStarted.yield()
@@ -148,15 +196,15 @@ private func waitUntilCancelled() async throws {
         let reply = #"{"type":"authenticated","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone"}"#
         let liveOverlay = try await sealedSocket(response: reply).socket
 
-        let queue = LockedBox([blackholedLAN, liveOverlay])
+        let queue = TransportQueue([blackholedLAN, liveOverlay])
         let client = LiveRemoteClient(
             protected: true,
             codec: WireCodec(),
             requestTimeout: .seconds(20),
-            transport: { queue.withLock { $0.removeFirst() } },
+            transport: { queue.next() },
             ephemeral: { try! .init(rawRepresentation: Data(repeating: 2, count: 32)) },
             staggerSleep: { delay in
-                recordedStaggers.withLock { $0.append(delay) }
+                recordedStaggers.append(delay)
                 for await _ in staggerGateStream { break }
             }
         )
@@ -172,11 +220,66 @@ private func waitUntilCancelled() async throws {
         #expect(await blackholedLAN.isClosed)
         #expect(await blackholedLAN.sent.isEmpty)
 
-        let staggers = recordedStaggers.withLock { $0 }
+        let staggers = recordedStaggers.values
         #expect(staggers == [.milliseconds(250)])
         let legacySerialWait = LiveRemoteClient.openBudget(hasFallback: true, timeout: .seconds(20))
         #expect(legacySerialWait == .seconds(3))
         #expect(legacySerialWait / staggers[0] >= 10)
+        await client.disconnect()
+    }
+
+    @Test func raceBoundsConcurrentAttemptsToTwoAndLaunchesThirdOnSlotRelease() async throws {
+        let lan1 = HostAddress(host: "192.168.1.20", port: 17879)
+        let lan2 = HostAddress(host: "192.168.1.21", port: 17879)
+        let overlay = HostAddress(host: "100.90.1.2", port: 17879)
+        let grant = signedCredential(primary: lan1, alternates: [lan2, overlay])
+
+        let (startedStream, started) = AsyncStream<Void>.makeStream()
+        let (failFirstStream, failFirst) = AsyncStream<Void>.makeStream()
+        let (staggerGateStream, staggerGate) = AsyncStream<Void>.makeStream()
+        let staggerCount = IntBox()
+
+        let first = ScriptedTransport(onConnect: { _ in
+            started.yield()
+            for await _ in failFirstStream { break }
+            throw URLError(.timedOut)
+        })
+        let second = ScriptedTransport(onConnect: { _ in
+            started.yield()
+            try await waitUntilCancelled()
+        })
+        let reply = #"{"type":"authenticated","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone"}"#
+        let third = try await sealedSocket(response: reply).socket
+
+        let queue = TransportQueue([first, second, third])
+        let client = LiveRemoteClient(
+            protected: true,
+            codec: WireCodec(),
+            requestTimeout: .seconds(20),
+            transport: { queue.next() },
+            ephemeral: { try! .init(rawRepresentation: Data(repeating: 2, count: 32)) },
+            staggerSleep: { _ in
+                if staggerCount.increment() == 1 {
+                    for await _ in staggerGateStream { break }
+                }
+            }
+        )
+
+        let connectTask = Task { try await client.connect(using: grant) }
+        var iterator = startedStream.makeAsyncIterator()
+        _ = await iterator.next()
+        staggerGate.yield()
+        _ = await iterator.next()
+        while staggerCount.value < 2 { await Task.yield() }
+        await Task.yield()
+
+        #expect(await third.connectedURL == nil)
+
+        failFirst.yield()
+        let identity = try await connectTask.value
+        #expect(identity.gatewayID == "gw")
+        #expect(await client.activeRoute == .direct(overlay))
+        #expect(await second.isClosed)
         await client.disconnect()
     }
 
@@ -190,11 +293,11 @@ private func waitUntilCancelled() async throws {
         let reply = #"{"type":"authenticated","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone"}"#
         let liveOverlay = try await sealedSocket(response: reply).socket
 
-        let queue = LockedBox([stalledLAN, liveOverlay])
+        let queue = TransportQueue([stalledLAN, liveOverlay])
         let client = LiveRemoteClient(
             protected: true,
             codec: WireCodec(),
-            transport: { queue.withLock { $0.removeFirst() } },
+            transport: { queue.next() },
             ephemeral: { try! .init(rawRepresentation: Data(repeating: 2, count: 32)) },
             staggerSleep: { _ in
                 for await _ in staggerGateStream { break }
@@ -219,11 +322,11 @@ private func waitUntilCancelled() async throws {
 
         let impostor = ScriptedTransport { _ in ["{}"] }
         let untouched = ScriptedTransport()
-        let queue = LockedBox([impostor, untouched])
+        let queue = TransportQueue([impostor, untouched])
         let client = LiveRemoteClient(
             protected: true,
             codec: WireCodec(),
-            transport: { queue.withLock { $0.removeFirst() } },
+            transport: { queue.next() },
             fetchChallenge: { _ in
                 Issue.record("Relay must not be dialed after identity failure")
                 return Data()
@@ -250,11 +353,11 @@ private func waitUntilCancelled() async throws {
         })
         let pairedReply = #"{"type":"paired","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone","key_registered":true}"#
         let live = try await sealedSocket(response: pairedReply).socket
-        let queue = LockedBox([blackholed, live])
+        let queue = TransportQueue([blackholed, live])
         let client = LiveRemoteClient(
             protected: true,
             codec: WireCodec(),
-            transport: { queue.withLock { $0.removeFirst() } },
+            transport: { queue.next() },
             ephemeral: { try! .init(rawRepresentation: Data(repeating: 2, count: 32)) },
             staggerSleep: { _ in
                 for await _ in staggerGateStream { break }
@@ -275,6 +378,100 @@ private func waitUntilCancelled() async throws {
         #expect(await live.isClosed)
     }
 
+    @Test func pairingNeverDuplicatesSingleUseCredentialWhenTwoRoutesEstablish() async throws {
+        let lan = HostAddress(host: "192.168.1.20", port: 17879)
+        let (firstStartedStream, firstStarted) = AsyncStream<Void>.makeStream()
+        let (secondStartedStream, secondStarted) = AsyncStream<Void>.makeStream()
+        let (firstReleaseStream, firstRelease) = AsyncStream<Void>.makeStream()
+        let (staggerGateStream, staggerGate) = AsyncStream<Void>.makeStream()
+
+        let pairedReply = #"{"type":"paired","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone","key_registered":true}"#
+        let first = try await sealedSocket(response: pairedReply, onConnect: { _ in
+            firstStarted.yield()
+            for await _ in firstReleaseStream { break }
+        }).socket
+        let second = try await sealedSocket(response: pairedReply, onConnect: { _ in
+            secondStarted.yield()
+        }).socket
+        let queue = TransportQueue([first, second])
+        let client = LiveRemoteClient(
+            protected: true,
+            codec: WireCodec(),
+            transport: { queue.next() },
+            ephemeral: { try! .init(rawRepresentation: Data(repeating: 2, count: 32)) },
+            staggerSleep: { _ in
+                for await _ in staggerGateStream { break }
+            }
+        )
+
+        let qr = #"{"protocol_version":1,"address":"192.168.1.20:17879","alternates":["100.90.1.2:17879"],"gateway_id":"gw","credential":"one-use","sealed_key":"\#(pin)"}"#
+        let pairTask = Task { try await client.pair(.scanned(qr), deviceName: "Phone") }
+        var firstIt = firstStartedStream.makeAsyncIterator()
+        _ = await firstIt.next()
+        staggerGate.yield()
+        var secondIt = secondStartedStream.makeAsyncIterator()
+        _ = await secondIt.next()
+        firstRelease.yield()
+
+        let stored = try await pairTask.value
+        let winner = stored.host.address == lan ? first : second
+        let loser = stored.host.address == lan ? second : first
+        #expect(await winner.sent.count == 3)
+        #expect(await loser.sent.count <= 2)
+        #expect(await winner.isClosed)
+        #expect(await loser.isClosed)
+    }
+
+    @Test func cancellingSlowLosingRelayFetchDoesNotStallDirectWinner() async throws {
+        let lan = HostAddress(host: "192.168.1.20", port: 17879)
+        let grant = signedCredential(primary: lan, relay: "rustcode-relay://relay.example:17880")
+
+        let (directStartedStream, directStarted) = AsyncStream<Void>.makeStream()
+        let (directReleaseStream, directRelease) = AsyncStream<Void>.makeStream()
+        let (relayFetchStartedStream, relayFetchStarted) = AsyncStream<Void>.makeStream()
+        let relayCancelled = FlagBox()
+
+        let reply = #"{"type":"authenticated","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone"}"#
+        let direct = try await sealedSocket(response: reply, onConnect: { _ in
+            directStarted.yield()
+            for await _ in directReleaseStream { break }
+        }).socket
+        let unusedRelaySocket = ScriptedTransport()
+        let queue = TransportQueue([direct, unusedRelaySocket])
+        let client = LiveRemoteClient(
+            protected: true,
+            codec: WireCodec(),
+            requestTimeout: .seconds(20),
+            transport: { queue.next() },
+            fetchChallenge: { _ in
+                try await withTaskCancellationHandler {
+                    relayFetchStarted.yield()
+                    try await waitUntilCancelled()
+                    return Data()
+                } onCancel: {
+                    relayCancelled.set()
+                }
+            },
+            ephemeral: { try! .init(rawRepresentation: Data(repeating: 2, count: 32)) },
+            staggerSleep: { _ in }
+        )
+
+        let connectTask = Task { try await client.connect(using: grant) }
+        var directIt = directStartedStream.makeAsyncIterator()
+        _ = await directIt.next()
+        var relayIt = relayFetchStartedStream.makeAsyncIterator()
+        _ = await relayIt.next()
+        directRelease.yield()
+
+        let identity = try await connectTask.value
+        #expect(identity.gatewayID == "gw")
+        #expect(await client.activeRoute == .direct(lan))
+        #expect(relayCancelled.value)
+        #expect(await direct.isClosed == false)
+        #expect(await unusedRelaySocket.isClosed)
+        await client.disconnect()
+    }
+
     @MainActor
     @Test func verifyConnectionTearsDownSilentHalfOpenSocketAndReconnects() async throws {
         let first = ScriptedTransport(responder: scriptedResponder([
@@ -286,8 +483,8 @@ private func waitUntilCancelled() async throws {
             "authenticate": ["authenticated"],
             "subscribe": ["sessions|2"],
         ]))
-        let sockets = LockedBox([first, replacement])
-        let client = LiveRemoteClient(codec: LineCodec()) { sockets.withLock { $0.removeFirst() } }
+        let sockets = TransportQueue([first, replacement])
+        let client = LiveRemoteClient(codec: LineCodec()) { sockets.next() }
         let store = RemoteStore(
             client: client,
             credentials: InMemoryCredentialStore(makeCredential()),
@@ -306,26 +503,14 @@ private func waitUntilCancelled() async throws {
 
     @MainActor
     @Test func storePersistsRoutesLearnedFromAuthenticatedGateway() async throws {
-        struct CipherPair: Sendable {
-            var client: GatewayCipher
-            var host: GatewayCipher
-        }
         let lan = HostAddress(host: "192.168.1.20", port: 17879)
         let overlay = HostAddress(host: "100.90.1.2", port: 17879)
         let reply = #"{"type":"authenticated","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone","routes":[{"address":"100.90.1.2:17879","kind":"overlay","provider":"netbird"},{"address":"rustcode-relay://relay.example:17880","kind":"relay"}]}"#
         let (socket, hostCipher) = try await sealedSocket(response: reply)
         let clientCipher = GatewayCipher(SymmetricKey(data: try Data(gatewayText: "tEa2US4UabLw-vTmwvb2hjVJK2ggSjTMHF08s9-6kB0")))
-        let ciphers = LockedBox(CipherPair(client: clientCipher, host: hostCipher))
+        let ciphers = CipherBox(client: clientCipher, host: hostCipher)
         await socket.setResponder { frame in
-            ciphers.withLock { pair in
-                guard let raw = try? Data(gatewayText: frame),
-                      let plain = try? pair.client.open(raw),
-                      let json = try? JSONSerialization.jsonObject(with: plain) as? [String: Any],
-                      let reqID = json["request_id"] as? String else { return [] }
-                let sessions = #"{"protocol_version":1,"kind":"response","request_id":"\#(reqID)","result":{"type":"sessions","sessions":[]}}"#
-                guard let sealed = try? pair.host.seal(Data(sessions.utf8)) else { return [] }
-                return [sealed.gatewayText]
-            }
+            ciphers.respond(to: frame)
         }
         let credentials = InMemoryCredentialStore(signedCredential(primary: lan))
         let client = LiveRemoteClient(
@@ -337,7 +522,7 @@ private func waitUntilCancelled() async throws {
         let store = RemoteStore(client: client, credentials: credentials, sleep: { _ in })
         store.bootstrap()
         #expect(await waitUntil { store.connection == .connected })
-        let saved = try #require(try credentials.load())
+        let saved = try #require(credentials.load())
         #expect(saved.host.address == lan)
         #expect(saved.alternates == [overlay])
         #expect(saved.relay == "rustcode-relay://relay.example:17880")

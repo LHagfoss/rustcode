@@ -2407,6 +2407,8 @@ mod sealed {
 
     #[tokio::test]
     async fn mobile_watch_pushes_roster_immediately_when_member_joins_and_leaves() {
+        use crate::remote_gateway::device_key::test_keys::TestKey;
+
         let hub = Harness::start().await;
         let hub_dir = hub.lifecycle.config_directory();
         let hub_id = hub.shared.gateway_id.clone();

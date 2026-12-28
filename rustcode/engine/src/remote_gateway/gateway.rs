@@ -87,8 +87,8 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             handshake_timeout: Duration::from_secs(10),
-            max_unauthenticated: 32,
-            max_unauthenticated_per_ip: 12,
+            max_unauthenticated: 16,
+            max_unauthenticated_per_ip: 4,
             max_authenticated: 32,
             outbound_queue: 64,
             write_timeout: Duration::from_secs(30),

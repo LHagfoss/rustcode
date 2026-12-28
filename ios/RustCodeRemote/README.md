@@ -6,7 +6,7 @@ Reconnect and cold QR pairing order up to five saved direct addresses plus an op
 
 - On Wi-Fi/Ethernet (`prefersLAN == true`), LAN addresses start first, followed by overlay/remote addresses (`250 ms` stagger) and the optional relay (`400 ms` stagger).
 - On cellular (`prefersLAN == false`), overlay/remote direct addresses start first; when only LAN addresses are saved, the relay launches after a `150 ms` stagger so unreachable RFC 1918 LAN addresses do not stall cellular reconnects while an RFC 1918 VPN tunnel still wins directly if reachable.
-- At most three routes run concurrently. If all active routes fail early, the next route starts immediately without waiting for the stagger timer.
+- At most two routes run concurrently (keeping unauthenticated fanout well within the gateway's default per-IP limit of `4` and relay challenge limit of `8`). If all active routes fail early, the next route starts immediately without waiting for the stagger timer.
 - Each non-final route keeps a `3 s` socket-open cap; the overall attempt is bounded by `requestTimeout` (`20 s` by default).
 - The first route that completes Noise NK sealing, pinned identity verification, and signed authentication wins and cancels/closes all losing sockets. During QR pairing, only the read-only Noise + `describe` phase is raced; the single-use pairing credential is sent once on the winning route.
 - **Fail-closed security:** Any identity, pin, authorization, protocol, expiry, or rate-limit rejection immediately aborts the race with no fallback and no plaintext downgrade.
