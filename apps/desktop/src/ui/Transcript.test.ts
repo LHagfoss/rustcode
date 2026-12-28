@@ -70,7 +70,8 @@ test("progress remains readable prose after a tool starts", () => {
 
 test("the live timer rounds elapsed time like the thread total", () => {
   const header = renderToStaticMarkup(createElement(WorkingRow, { startedAt: 1000, now: 375800 }));
-  expect(header).toContain("6m 15s");
+  expect(header).toContain("for 6m 15s");
+  expect(header).toContain("whitespace-nowrap text-fg-muted");
 });
 
 test("only the live phase has status when there are no steps", () => {
@@ -255,7 +256,7 @@ test("compact activity follows a progress report when work resumes after it", ()
   const closed = [...rows];
   expect(compactTurn(closed, 1, false).header).toBe(4);
   expect(closed.map((row) => row.key)).toEqual(["start", "statuses", "progress", "report"]);
-  expect(compactTurn(rows, 1, true)).toEqual({ count: 2, failed: 0, header: 4 });
+  expect(compactTurn(rows, 1, true)).toEqual({ count: 2, failed: 0, header: 5 });
   expect(rows.map((row) => row.key)).toEqual(["start", "statuses", "progress", "report", "live-steps"]);
   expect(rows[4]?.activity?.map((item) => item.id)).toEqual(["first", "next"]);
 });
@@ -274,13 +275,13 @@ test("compact mode keeps the latest thought and running tool visible when no rep
     runningTool,
   ];
   const closed = [...rows];
-  expect(compactTurn(closed, 1, false)).toEqual({ count: 4, failed: 0, header: 1 });
+  expect(compactTurn(closed, 1, false)).toEqual({ count: 4, failed: 0, header: 3 });
   expect(closed.map((row) => row.key)).toEqual(["start", "t2", "live-active-live"]);
   expect(closed[1]?.liveThought).toBe(true);
   expect(closed[2]?.activity?.map((item) => item.id)).toEqual(["live"]);
 
   const expanded = [...rows];
-  expect(compactTurn(expanded, 1, true)).toEqual({ count: 4, failed: 0, header: 1 });
+  expect(compactTurn(expanded, 1, true)).toEqual({ count: 4, failed: 0, header: 4 });
   expect(expanded.map((row) => row.key)).toEqual(["start", "live-steps", "t2", "live-steps-done-after"]);
   expect(expanded[1]?.activity?.map((item) => item.id)).toEqual(["t1", "read"]);
   expect(expanded[2]?.liveThought).toBe(true);
@@ -292,12 +293,12 @@ test("compact mode keeps the latest thought and running tool visible when no rep
     tool("read"),
     { key: "reply", item: { kind: "assistant", id: "reply", text: "Here is the fix." } },
   ];
-  expect(compactTurn(replied, 1, false)).toEqual({ count: 2, failed: 0, header: 1 });
+  expect(compactTurn(replied, 1, false)).toEqual({ count: 2, failed: 0, header: 2 });
   expect(replied.map((row) => row.key)).toEqual(["start", "reply"]);
   expect(replied.some((row) => row.liveThought)).toBe(false);
 });
 
-test("live thought renders readable prose and folds only when long", () => {
+test("compact thoughts keep streaming prose behind a disclosure", () => {
   const shortHtml = renderToStaticMarkup(
     createElement(LiveThoughtRow, {
       item: {
@@ -312,8 +313,8 @@ test("live thought renders readable prose and folds only when long", () => {
     }),
   );
   expect(shortHtml).toContain("Thinking…");
-  expect(shortHtml).toContain("Checking cache keys.");
-  expect(shortHtml).not.toContain("Show full thought");
+  expect(shortHtml).not.toContain("Checking cache keys.");
+  expect(shortHtml).toContain('aria-expanded="false"');
 
   const longHtml = renderToStaticMarkup(
     createElement(LiveThoughtRow, {
@@ -322,7 +323,7 @@ test("live thought renders readable prose and folds only when long", () => {
     }),
   );
   expect(longHtml).toContain("Thought");
-  expect(longHtml).toContain("Show full thought");
+  expect(longHtml).not.toContain("x ".repeat(20));
 });
 
 const thought = (id: string, text: string, done: boolean): Row => ({
@@ -437,7 +438,7 @@ describe("the height a row is reserved at", () => {
     expect(estimatedRowHeight(thought("t", "x".repeat(2_000), false))).toBe(24);
     expect(estimatedRowHeight(thought("t", "x".repeat(2_000), true))).toBe(24);
     expect(estimatedRowHeight({ ...thought("t", "Checking cache keys.", false), liveThought: true })).toBe(
-      48,
+      28,
     );
     expect(
       rowGap(
