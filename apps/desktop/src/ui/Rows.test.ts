@@ -386,6 +386,46 @@ test("cancelled and interrupted delegates are stopped, and stalled delegates kee
   expect(asking).not.toContain("<button");
 });
 
+test("a folded tool row renders as a flat non-expandable line unless detailed or searched", () => {
+  const state = useApp.getInitialState();
+  const { activityDetail } = state;
+  try {
+    state.activityDetail = "compact";
+    const item = call([]);
+    const flat = render(createElement(ToolRow, { item, cwd: "/p", inFold: true }));
+    expect(flat).toContain("npm test");
+    expect(flat).not.toContain("<button");
+    expect(flat).not.toContain("aria-expanded");
+    const searched = render(createElement(ToolRow, { item, cwd: "/p", inFold: true, query: "npm" }));
+    expect(searched).toContain('aria-expanded="false"');
+    state.activityDetail = "detailed";
+    const detailed = render(createElement(ToolRow, { item, cwd: "/p", inFold: true }));
+    expect(detailed).toContain('aria-expanded="false"');
+  } finally {
+    state.activityDetail = activityDetail;
+  }
+});
+
+test("an unanswered finished fold uses WorkingRow without a trailing whisker", () => {
+  const fold = {
+    key: "fold-bg",
+    open: false,
+    elapsedMs: 432000,
+    steps: 4,
+    tools: 4,
+    failed: 0,
+    files: 0,
+    answered: false,
+    summary: "Ran 4 commands",
+    time: 123456789,
+  };
+  const html = render(createElement(TurnFoldRow, { fold, onToggle: () => {} }));
+  expect(html).toContain("Worked");
+  expect(html).toContain("7m 12s");
+  expect(html).toContain("Ran 4 commands");
+  expect(html).not.toContain("after:w-10");
+});
+
 test("a failed fold announces the failure once and keeps footer content", () => {
   const fold = {
     key: "e",

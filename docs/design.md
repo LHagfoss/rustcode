@@ -374,7 +374,8 @@ Short activity headers, alerts and file summaries fit their content up to
 36rem. The chevron follows the label. Agent cards share a 28rem cap.
 Delegate starts and results use up to 42rem, with the status under the
 title below 28rem. Requests have up to 36rem for controls. A narrower
-lane takes precedence. Event dividers have short rules on each side.
+lane takes precedence. Event lines sit left-aligned without flanking rules,
+and finished `Worked` folds open directly to a flat single-rail list of steps.
 Replies, code, diffs and interactive output can use the whole lane.
 
 Settings › Chat › Chat width moves that one cap and nothing else: Wide is

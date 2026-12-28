@@ -26,7 +26,6 @@ import { observeSize } from "../lib/resize";
 import { type ArgRow, type ToolBody, toolBody } from "../lib/toolBody";
 import { messageCollapses, splitImageMarkers, splitSlashCommand } from "../state/compose";
 import {
-  foldLabel,
   inferToolKind,
   type LiveActivity,
   QUICK_REPLY_MS,
@@ -103,6 +102,7 @@ import {
   Rows3,
   Search,
   Shield,
+  Sparkles,
   Trash2,
   Wrench,
 } from "./icons";
@@ -495,7 +495,15 @@ export const AssistantRow = memo(function AssistantRow({
   );
 });
 
-export const ThoughtRow = memo(function ThoughtRow({ item, live }: { item: Item<"thought">; live: boolean }) {
+export const ThoughtRow = memo(function ThoughtRow({
+  item,
+  live,
+  inFold,
+}: {
+  item: Item<"thought">;
+  live: boolean;
+  inFold?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -520,9 +528,15 @@ export const ThoughtRow = memo(function ThoughtRow({ item, live }: { item: Item<
           onClick={() => setOpen(!open)}
           className={cx(activityButton, "text-fg-muted hover:text-fg")}
         >
-          <RowMark tone="accent">
-            <Brain size={16} className={live ? "rc-icon-pulse" : undefined} />
-          </RowMark>
+          {inFold ? (
+            <span aria-hidden className="flex w-6 shrink-0 justify-center">
+              <Sparkles size={13} className="text-fg-faint" />
+            </span>
+          ) : (
+            <RowMark tone="accent">
+              <Brain size={16} className={live ? "rc-icon-pulse" : undefined} />
+            </RowMark>
+          )}
           {live ? <WaveWord word="Thinking" /> : <span className="shrink-0 font-medium">{label}</span>}
           {!open && preview && (
             <>
@@ -766,17 +780,22 @@ export const ToolRow = memo(function ToolRow({
   item,
   cwd,
   threadId,
+  inFold,
 }: {
   query?: string;
   item: Item<"tool">;
   cwd: string;
   /** The thread the call is in: where an MCP App reaches its server. */
   threadId?: string;
+  inFold?: boolean;
 }) {
   const kind = inferToolKind(item);
   const detailed = useApp((s) => s.activityDetail === "detailed");
+  const expandable = !inFold || detailed || !!query;
   const [toggled, setOpen] = useState<boolean>();
-  const open = toggled ?? (kind === "edit" && item.diffs.length > 0 && (detailed || item.diffs.length <= 2));
+  const open =
+    expandable &&
+    (toggled ?? (kind === "edit" && item.diffs.length > 0 && (detailed || item.diffs.length <= 2)));
   const Icon = KIND_ICON[kind] ?? Wrench;
   // Only a turn that runs has a call in flight: a row its turn left open does not spin.
   const turnRunning = useApp((s) => (threadId ? isRunning(s.threads[threadId]) : true));
@@ -826,107 +845,127 @@ export const ToolRow = memo(function ToolRow({
     const actions = [...threadActions([item], link ? [link] : [], running).values()];
     if (actions.length) return <StartedThreadsRow actions={actions} Detail={ActivityDetail} />;
   }
+  const iconSize = inFold ? 13 : 16;
+  const iconGlyph = running ? (
+    row.server && !targets[0] ? (
+      <McpServerMark server={row.server} className="rc-icon-pulse" />
+    ) : (
+      <Icon size={iconSize} className="rc-icon-pulse text-accent" />
+    )
+  ) : failed && exitCode === undefined ? (
+    <CircleX size={iconSize} className="text-danger" />
+  ) : targets[0] ? (
+    <ThreadTargetMark target={targets[0]} />
+  ) : row.server ? (
+    <McpServerMark server={row.server} />
+  ) : (
+    <Icon size={iconSize} className={inFold ? "text-fg-faint" : "text-fg-muted"} />
+  );
+  const labelContent = (
+    <>
+      <span ref={markRef} className="inline-flex shrink-0">
+        {inFold ? (
+          <span aria-hidden className="flex w-6 shrink-0 justify-center">
+            {iconGlyph}
+          </span>
+        ) : (
+          <RowMark>{iconGlyph}</RowMark>
+        )}
+      </span>
+      {row.server && <McpServerName server={row.server} />}
+      <span
+        className={cx(
+          "min-w-0 truncate font-medium",
+          running || row.server ? "text-fg" : "text-fg-muted",
+          expandable && !running && !row.server && "group-hover:text-fg",
+          row.titleMono && "font-mono",
+          row.pathFile
+            ? "shrink-0"
+            : row.summary || row.detail
+              ? "max-w-[min(40ch,55%)] shrink-0"
+              : "max-w-full shrink",
+        )}
+        title={item.title}
+      >
+        {row.title}
+      </span>
+      {row.pathFile && (
+        <span className="flex min-w-0 shrink items-baseline truncate font-mono text-callout" dir="auto">
+          {row.pathDir && <span className="min-w-0 truncate text-fg-faint">{row.pathDir}</span>}
+          <span className="shrink-0 text-fg-muted">{row.pathFile}</span>
+        </span>
+      )}
+      {row.lineRange && (
+        <span className="shrink-0 font-mono text-caption text-fg-muted tabular">{row.lineRange}</span>
+      )}
+      {row.summary && (
+        <>
+          <span aria-hidden className="size-0.5 shrink-0 rounded-full bg-fg-faint" />
+          <span
+            className={cx(
+              "min-w-0 shrink truncate text-callout leading-chat-sub",
+              row.server ? "text-fg-faint" : "text-fg-muted",
+            )}
+          >
+            {row.summary}
+          </span>
+        </>
+      )}
+      {row.detail && (
+        <span
+          className={cx("min-w-0 shrink truncate text-caption text-fg-muted", row.detailMono && "font-mono")}
+          dir="auto"
+        >
+          {row.detail}
+        </span>
+      )}
+      {item.background === "command" && (
+        <span className="shrink-0 text-caption text-fg-muted">Started in background</span>
+      )}
+      {item.status === "interrupted" && <span className="text-caption text-fg-muted">Interrupted</span>}
+      {failed && exitCode === undefined && (
+        <span
+          className="min-w-0 max-w-[48ch] shrink truncate text-callout leading-chat-sub text-danger"
+          title={reason || undefined}
+        >
+          {reason || "Failed"}
+        </span>
+      )}
+      <DiffCount {...counts} />
+      {exitCode !== undefined && exitCode !== 0 && (
+        <span className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-fill px-1.5 font-mono text-caption text-fg-muted tabular">
+          <span aria-hidden className="size-1.5 rounded-full bg-danger" />
+          <span className="sr-only">Exit code </span>
+          {exitCode}
+        </span>
+      )}
+      {item.autoAllowed && (
+        <Tooltip label={`Allowed by ${item.autoAllowed}`}>
+          <span className="flex shrink-0 items-center text-fg-faint">
+            <Shield size={12} />
+          </span>
+        </Tooltip>
+      )}
+      {expandable && <RowChevron end open={open} />}
+    </>
+  );
   return (
     <div ref={rowRef}>
       <div className={cx("group flex w-fit max-w-full items-center gap-0.5", open && "rc-sticky-head")}>
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={activityButton}>
-          <span ref={markRef} className="inline-flex shrink-0">
-            <RowMark>
-              {running ? (
-                row.server && !targets[0] ? (
-                  <McpServerMark server={row.server} className="rc-icon-pulse" />
-                ) : (
-                  <Icon size={16} className="rc-icon-pulse text-accent" />
-                )
-              ) : failed && exitCode === undefined ? (
-                <CircleX size={16} className="text-danger" />
-              ) : targets[0] ? (
-                <ThreadTargetMark target={targets[0]} />
-              ) : row.server ? (
-                <McpServerMark server={row.server} />
-              ) : (
-                <Icon size={16} className="text-fg-muted" />
-              )}
-            </RowMark>
-          </span>
-          {row.server && <McpServerName server={row.server} />}
-          <span
-            className={cx(
-              "min-w-0 truncate font-medium",
-              running || row.server ? "text-fg" : "text-fg-muted group-hover:text-fg",
-              row.titleMono && "font-mono",
-              row.pathFile
-                ? "shrink-0"
-                : row.summary || row.detail
-                  ? "max-w-[min(40ch,55%)] shrink-0"
-                  : "max-w-full shrink",
-            )}
-            title={item.title}
+        {expandable ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className={activityButton}
           >
-            {row.title}
-          </span>
-          {row.pathFile && (
-            <span className="flex min-w-0 shrink items-baseline truncate font-mono text-callout" dir="auto">
-              {row.pathDir && <span className="min-w-0 truncate text-fg-faint">{row.pathDir}</span>}
-              <span className="shrink-0 text-fg-muted">{row.pathFile}</span>
-            </span>
-          )}
-          {row.lineRange && (
-            <span className="shrink-0 font-mono text-caption text-fg-muted tabular">{row.lineRange}</span>
-          )}
-          {row.summary && (
-            <>
-              <span aria-hidden className="size-0.5 shrink-0 rounded-full bg-fg-faint" />
-              <span
-                className={cx(
-                  "min-w-0 shrink truncate text-callout leading-chat-sub",
-                  row.server ? "text-fg-faint" : "text-fg-muted",
-                )}
-              >
-                {row.summary}
-              </span>
-            </>
-          )}
-          {row.detail && (
-            <span
-              className={cx(
-                "min-w-0 shrink truncate text-caption text-fg-muted",
-                row.detailMono && "font-mono",
-              )}
-              dir="auto"
-            >
-              {row.detail}
-            </span>
-          )}
-          {item.background === "command" && (
-            <span className="shrink-0 text-caption text-fg-muted">Started in background</span>
-          )}
-          {item.status === "interrupted" && <span className="text-caption text-fg-muted">Interrupted</span>}
-          {failed && exitCode === undefined && (
-            <span
-              className="min-w-0 max-w-[48ch] shrink truncate text-callout leading-chat-sub text-danger"
-              title={reason || undefined}
-            >
-              {reason || "Failed"}
-            </span>
-          )}
-          <DiffCount {...counts} />
-          {exitCode !== undefined && exitCode !== 0 && (
-            <span className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-fill px-1.5 font-mono text-caption text-fg-muted tabular">
-              <span aria-hidden className="size-1.5 rounded-full bg-danger" />
-              <span className="sr-only">Exit code </span>
-              {exitCode}
-            </span>
-          )}
-          {item.autoAllowed && (
-            <Tooltip label={`Allowed by ${item.autoAllowed}`}>
-              <span className="flex shrink-0 items-center text-fg-faint">
-                <Shield size={12} />
-              </span>
-            </Tooltip>
-          )}
-          <RowChevron end open={open} />
-        </button>
+            {labelContent}
+          </button>
+        ) : (
+          <div className="flex min-h-6 w-fit min-w-0 max-w-[min(100%,36rem)] items-center gap-2 text-callout leading-chat-sub">
+            {labelContent}
+          </div>
+        )}
         {fanOutId && (
           <Tooltip label="Compare results">
             <button
@@ -951,15 +990,17 @@ export const ToolRow = memo(function ToolRow({
           <WorkflowCard threadId={threadId} runId={startedRun} />
         </Suspense>
       )}
-      {(excerpt || (detailed && !open && (!reason || reason !== item.output?.trim()))) && (
+      {expandable && (excerpt || (detailed && !open && (!reason || reason !== item.output?.trim()))) && (
         <ToolPreview excerpt={excerpt} item={item} kind={kind} onOpen={() => setOpen(!open)} />
       )}
       {item.images && <ToolImages images={item.images} threadId={threadId ?? ""} />}
-      <Fold open={open}>
-        <div className="mt-1.5 mb-1.5 ml-8">
-          <ToolDetail item={item} hideSingleDiffHeader={Boolean(row.pathFile)} />
-        </div>
-      </Fold>
+      {expandable && (
+        <Fold open={open}>
+          <div className="mt-1.5 mb-1.5 ml-8">
+            <ToolDetail item={item} hideSingleDiffHeader={Boolean(row.pathFile)} />
+          </div>
+        </Fold>
+      )}
     </div>
   );
 });
@@ -992,7 +1033,7 @@ export function SwitchRow({ item, compact }: { item: Item<"switch">; compact?: b
               <ArrowRight size={12} className="shrink-0 text-fg-faint" />
             </>
           )}
-          <span className="min-w-0 truncate text-fg">{modelName(modelTo)}</span>
+          <span className="min-w-0 truncate font-medium text-fg-muted">{modelName(modelTo)}</span>
         </>
       )}
       {models && efforts && (
@@ -1008,7 +1049,7 @@ export function SwitchRow({ item, compact }: { item: Item<"switch">; compact?: b
               <ArrowRight size={12} className="shrink-0 text-fg-faint" />
             </>
           )}
-          <span className="shrink-0 text-fg">{effortLabel(effortTo)}</span>
+          <span className="shrink-0 font-medium text-fg-muted">{effortLabel(effortTo)}</span>
         </>
       )}
     </span>
@@ -1191,65 +1232,24 @@ function NoticeIcon({ event, size }: { event?: PullRequestEvent; size: number })
 export const TurnFoldRow = memo(function TurnFoldRow({
   fold,
   onToggle,
-  rule = true,
 }: {
   fold: TurnFold;
   onToggle: (key: string) => void;
-  /** The hairline beside it: dropped when the row above is already a divider. */
   rule?: boolean;
 }) {
-  if (fold.stopped || fold.answered || fold.failedTurn) {
-    return (
-      <WorkingRow
-        now={0}
-        done
-        stopped={fold.stopped}
-        failedTurn={fold.failedTurn}
-        summary={fold.summary}
-        timestamp={!fold.answered && fold.time !== undefined ? messageTime(fold.time) : undefined}
-        steps={fold.steps}
-        expanded={fold.open}
-        onToggle={() => onToggle(fold.key)}
-        elapsedMs={fold.elapsedMs === undefined ? undefined : Math.max(fold.elapsedMs, 1000)}
-      />
-    );
-  }
-  const divider = rule && "after:ml-1 after:h-px after:w-10 after:bg-border";
-  const content = (
-    <>
-      <RowMark>
-        <CircleCheck size={16} />
-      </RowMark>
-      <span className="truncate font-medium tabular">{foldLabel(fold, formatDuration)}</span>
-      {!!fold.steps && fold.summary && <span className="min-w-0 truncate">· {fold.summary}</span>}
-      {fold.time !== undefined && (
-        <span className="shrink-0 text-caption tabular">· {messageTime(fold.time)}</span>
-      )}
-    </>
-  );
-  // A turn that only replied has nothing to open: the time alone, over its answer.
-  if (!fold.steps)
-    return (
-      <div
-        className={cx(
-          compactRow,
-          "flex items-center gap-2 pt-1 text-callout leading-chat-sub text-fg-muted",
-          divider,
-        )}
-      >
-        {content}
-      </div>
-    );
   return (
-    <button
-      type="button"
-      aria-expanded={fold.open}
-      onClick={() => onToggle(fold.key)}
-      className={cx(activityButton, "pt-1 text-fg-muted hover:text-fg", divider)}
-    >
-      {content}
-      <RowChevron open={fold.open} />
-    </button>
+    <WorkingRow
+      now={0}
+      done
+      stopped={fold.stopped}
+      failedTurn={fold.failedTurn}
+      summary={fold.summary}
+      timestamp={!fold.answered && fold.time !== undefined ? messageTime(fold.time) : undefined}
+      steps={fold.steps}
+      expanded={fold.open}
+      onToggle={() => onToggle(fold.key)}
+      elapsedMs={fold.elapsedMs === undefined ? undefined : Math.max(fold.elapsedMs, 1000)}
+    />
   );
 });
 

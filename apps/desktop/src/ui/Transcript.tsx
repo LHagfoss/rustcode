@@ -1351,7 +1351,7 @@ function TranscriptInner({
                       ) : item?.kind === "thought" && row.liveThought ? (
                         <LiveThoughtRow item={item} live={!item.done && v.index === writingAt} />
                       ) : item?.kind === "thought" ? (
-                        <ThoughtRow item={item} live={!item.done && v.index === writingAt} />
+                        <ThoughtRow item={item} live={!item.done && v.index === writingAt} inFold={inFold} />
                       ) : item?.kind === "tool" && (subagentOf(item) || subagentSteps.has(item.id)) ? (
                         <SubagentRow
                           item={item}
@@ -1365,6 +1365,7 @@ function TranscriptInner({
                           item={item}
                           cwd={thread.cwd}
                           threadId={thread.id}
+                          inFold={inFold}
                           query={currentRow === v.index ? find?.query.trim() : undefined}
                         />
                       ) : item?.kind === "notice" ? (
@@ -1396,6 +1397,7 @@ function TranscriptInner({
                       <div
                         className={cx(
                           "mx-auto w-full max-w-[var(--rc-chat-content-max-width)]",
+                          inFold && "pl-8",
                           LANE_MOTION,
                           "rc-expand",
                         )}

@@ -610,7 +610,7 @@ export function groupTools(rows: FoldRow[], open: ReadonlySet<string>, live = fa
   let i = 0;
   while (i < rows.length) {
     const row = rows[i]!;
-    if ((i >= liveFrom && !row.inFold) || !groupable(row)) {
+    if (i >= liveFrom || row.inFold || !groupable(row)) {
       out.push(row);
       i++;
       continue;

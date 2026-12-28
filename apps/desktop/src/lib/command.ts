@@ -62,5 +62,7 @@ export function unwrapShell(text: string): string {
   // One single-quoted argument, where `'\''` is how a quote inside is written.
   if (/^'(?:[^']|'\\'')*'$/.test(arg)) return arg.slice(1, -1).replaceAll("'\\''", "'");
   if (/^"(?:[^"\\]|\\.)*"$/.test(arg)) return arg.slice(1, -1).replace(/\\(["\\$`])/g, "$1");
+  if (/^'(?:[^']|'\\'')*(?:\.\.\.|…)$/.test(arg)) return arg.slice(1).replaceAll("'\\''", "'");
+  if (/^"(?:[^"\\]|\\.)*(?:\.\.\.|…)$/.test(arg)) return arg.slice(1).replace(/\\(["\\$`])/g, "$1");
   return text;
 }
