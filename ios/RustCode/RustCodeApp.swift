@@ -24,11 +24,16 @@ extension RemoteFleet {
     }
 }
 
+struct FirstSend {
+    let id: FleetThread.ID
+    let effort: String
+}
+
 private struct Inbox: View {
     let demo: Bool
     @State private var newThread: StartLocation?
     @State private var images: [FleetThread.ID: [PromptImage]] = [:]
-    @State private var firstSend: FleetThread.ID?
+    @State private var firstSend: FirstSend?
     @State private var drafts: [FleetThread.ID: String] = [:]
     @Environment(\.scenePhase) private var phase
     @State private var fleet: RemoteFleet?
@@ -51,10 +56,11 @@ private struct Inbox: View {
                     NavigationStack {
                         Group {
                             if let location = newThread {
-                                NewThread(fleet: fleet, location: location, managing: $managing) { id, prompt in
+                                NewThread(fleet: fleet, location: location, managing: $managing) { id, prompt, attachments, effort in
+                                    images[id] = attachments
                                     drafts[id] = prompt
                                     guard newThread?.id == location.id else { return }
-                                    firstSend = id
+                                    firstSend = FirstSend(id: id, effort: effort)
                                     selection = id
                                     newThread = nil
                                     open = false
@@ -90,7 +96,7 @@ private struct Inbox: View {
                 .sensoryFeedback(.impact(weight: .light), trigger: open)
                 .sensoryFeedback(.selection, trigger: selection) { _, id in id != nil }
                 .onChange(of: selection) {
-                    if firstSend != selection { firstSend = nil }
+                    if firstSend?.id != selection { firstSend = nil }
                 }
                 .onChange(of: newThread?.id) {
                     if newThread != nil {

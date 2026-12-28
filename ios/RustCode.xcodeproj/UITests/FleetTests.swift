@@ -68,7 +68,7 @@ final class FleetTests: XCTestCase {
         XCTAssertTrue(fast.waitForExistence(timeout: 10))
         capture("Models")
         fast.tap()
-        XCTAssertTrue(effort.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "effort-picker", "Off")).firstMatch.waitForExistence(timeout: 10))
         XCTAssertEqual(button.value as? String, "demo-fast-model")
         button.tap()
         app.buttons["demo-model"].tap()
@@ -118,6 +118,9 @@ final class FleetTests: XCTestCase {
         XCTAssertTrue(machine.waitForExistence(timeout: 5))
         let project = app.buttons["start-project"]
         XCTAssertTrue(project.exists)
+        let effort = app.buttons["effort-picker"]
+        XCTAssertEqual(effort.value as? String, "Auto")
+        XCTAssertTrue(app.buttons["Add attachment"].exists)
         capture("NewThread")
         project.tap()
         app.buttons["~/code/rustcode"].firstMatch.tap()
@@ -133,6 +136,11 @@ final class FleetTests: XCTestCase {
         XCTAssertEqual(machine.value as? String, "Studio")
         XCTAssertEqual(project.value as? String, "Default folder")
         XCTAssertEqual(prompt.value as? String, "First message from iPhone")
+        effort.tap()
+        let slider = app.sliders["Reasoning effort"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 10))
+        slider.adjust(toNormalizedSliderPosition: 0.75)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "effort-picker", "High")).firstMatch.waitForExistence(timeout: 10))
         capture("Demo New Thread")
         app.buttons["create-thread"].tap()
         let draft = app.descendants(matching: .any)["reply-draft"].firstMatch

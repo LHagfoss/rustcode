@@ -11,7 +11,10 @@ struct NewThread: View {
     let fleet: RemoteFleet
     let location: StartLocation
     @Binding var managing: Bool
-    let open: (FleetThread.ID, String) -> Void
+    let open: (FleetThread.ID, String, [PromptImage], String) -> Void
+    @State private var effort = ""
+    @State private var images: [PromptImage] = []
+    @State private var importing = false
     @State private var machine = ""
     @State private var path = ""
     @State private var prompt = ""
@@ -75,6 +78,8 @@ struct NewThread: View {
             }
         })
         .disabled(creating)
+        .onChange(of: model) { effort = "" }
+        .onChange(of: harness) { effort = "" }
         .sensoryFeedback(.selection, trigger: machine) { previous, _ in !previous.isEmpty }
         .sensoryFeedback(.selection, trigger: path)
         .sensoryFeedback(.selection, trigger: showingModel) { _, shown in shown }
@@ -202,11 +207,11 @@ struct NewThread: View {
     private var recentChoices: [LaunchChoice] {
         guard let store, options else { return [] }
         var seen = Set<LaunchChoice>()
-        return Array(store.history.compactMap { item -> LaunchChoice? in
+        return store.history.compactMap { item -> LaunchChoice? in
             guard let harness = item.harness, !harness.isEmpty, let model = item.model, !model.isEmpty else { return nil }
             let choice = LaunchChoice(harness: harness, model: model)
             return seen.insert(choice).inserted ? choice : nil
-        }.prefix(6))
+        }
     }
 
     private func use(_ choice: LaunchChoice?) {
@@ -218,48 +223,48 @@ struct NewThread: View {
 
     private var launchPicker: some View {
         let title = model.isEmpty ? (harness.isEmpty ? "Default model" : harness + " default") : model
-        let label = HStack(spacing: 5) {
-            Image(systemName: harnessIcon(harness))
-            Text(title).lineLimit(1).truncationMode(.middle)
-            Image(systemName: options ? "chevron.down" : "info.circle").font(.caption).foregroundStyle(.secondary)
-        }
-        .font(.subheadline.weight(.medium))
-        .padding(.leading, 10)
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
         let choices = recentChoices
         return Group {
-            if choices.isEmpty {
-                Button { focused = false; showingModel = true } label: { label }
+            if !options {
+                Button { focused = false; showingModel = true } label: { ModelLabel(title: title, harness: harness) }
             } else {
-                Menu {
-                    Button("Default model") { use(nil) }
-                    Section("Recently used") {
-                        ForEach(choices, id: \.self) { choice in
-                            Button { use(choice) } label: {
-                                Label(choice.model, systemImage: harnessIcon(choice.harness))
-                                Text(choice.harness)
-                            }
-                        }
-                    }
-                    Button("More Options…") { focused = false; showingModel = true }
-                } label: { label }
+                modelMenu(title, choices: choices)
             }
         }
-        .buttonStyle(.plain)
         .accessibilityLabel(title)
         .accessibilityIdentifier("start-model")
         .sensoryFeedback(.selection, trigger: model)
     }
 
+    private func modelMenu(_ title: String, choices: [LaunchChoice]) -> some View {
+        Menu {
+            Button("Machine default", systemImage: harness.isEmpty ? "checkmark" : "desktopcomputer") { use(nil) }
+            ForEach(Array(Set(choices.map(\.harness))).sorted(), id: \.self) { name in
+                Section(name) {
+                    ForEach(choices.filter { $0.harness == name }, id: \.self) { choice in
+                        Button { use(choice) } label: {
+                            Label(choice.model, systemImage: harness == name && model == choice.model ? "checkmark" : harnessIcon(name))
+                        }
+                    }
+                }
+            }
+            Button("More Options…", systemImage: "slider.horizontal.3") { focused = false; showingModel = true }
+        } label: {
+            ModelLabel(title: title, harness: harness)
+        }
+    }
+
     private var composer: some View {
         VStack(alignment: .trailing, spacing: 8) {
+            if !images.isEmpty { AttachmentPreviews(images: $images) }
             TextField("What would you like to do?", text: $prompt, axis: .vertical)
                 .lineLimit(1...5).focused($focused)
                 .padding(.horizontal, 12).padding(.top, 8)
                 .accessibilityIdentifier("first-message")
-            HStack(spacing: 8) {
+            HStack(spacing: 4) {
+                AttachmentButton(images: $images, importing: $importing, notice: $failure)
                 launchPicker
+                EffortPicker(levels: ["", "low", "medium", "high", "xhigh"], value: effort) { effort = $0 }
                 Spacer(minLength: 0)
                 Button { create() } label: {
                     Group {
@@ -340,7 +345,8 @@ struct NewThread: View {
     }
 
     private var canSend: Bool {
-        !creating && store != nil && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !creating && !importing && store != nil &&
+        (!prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
     }
 
     private func create() {
@@ -362,7 +368,7 @@ struct NewThread: View {
                 failure = store.notice ?? "Creation wasn’t confirmed. Check this machine’s threads before retrying."
                 return
             }
-            open(thread.id, prompt)
+            open(thread.id, prompt, images, effort)
         }
     }
 }

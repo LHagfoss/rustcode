@@ -4,20 +4,12 @@ import SwiftUI
 struct ModelPicker: View {
     let settings: SessionSettings
     let harness: String?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var preview: Int?
-    @State private var choosingEffort = false
     let apply: (String, String) -> Void
-    @State private var choosing = false
-    @State private var query = ""
-    @Environment(\.isEnabled) private var enabled
-
     private var selected: SessionModelChoice? {
         settings.models.first { $0.id == settings.selectedModel }
     }
 
     private func choose(_ model: SessionModelChoice) {
-        choosing = false
         guard model.id != settings.selectedModel, let first = model.reasoningEfforts.first else { return }
         let levels = model.reasoningEfforts
         let fallback = levels.contains("default") ? "default" : first
@@ -26,94 +18,100 @@ struct ModelPicker: View {
 
     var body: some View {
         let title = [selected?.model, settings.selectedModel].compactMap { $0 }.first { !$0.isEmpty } ?? "Model"
-        let effort = SessionModelChoice.effortLabel(settings.reasoningEffort)
-        HStack(spacing: 8) {
-            Button { query = ""; choosing = true } label: { modelLabel(title) }
-                .disabled(settings.models.isEmpty)
-                .accessibilityLabel("Model")
-                .accessibilityValue(title)
-                .accessibilityIdentifier("model-picker")
-            if let levels = selected?.reasoningEfforts, levels.count > 1 {
-                Button {
-                    preview = nil
-                    choosingEffort = true
-                } label: {
-                    Label(effort, systemImage: "gauge.with.dots.needle.67percent")
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 10).frame(minHeight: 32)
-                        .background(.fill.quaternary, in: Capsule())
-                        .frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .popover(isPresented: $choosingEffort) {
-                    effortSlider(levels, index: levels.firstIndex(of: settings.reasoningEffort) ?? 0)
-                        .frame(width: 268).padding(10)
-                        .presentationCompactAdaptation(.popover)
-                }
-                .layoutPriority(1)
-                .accessibilityLabel("Reasoning effort")
-                .accessibilityValue(effort)
-                .accessibilityIdentifier("effort-picker")
-            }
-        }
-        .lineLimit(1)
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .sensoryFeedback(.selection, trigger: settings.selectedModel)
-        .onChange(of: enabled) { if !enabled { choosing = false; choosingEffort = false } }
-        .sheet(isPresented: $choosing) {
-            NavigationStack {
-                Group {
-                    if settings.models.count > 6 {
-                        choices.searchable(text: $query, prompt: "Search models")
-                    } else {
-                        choices
+        let levels = selected?.reasoningEfforts ?? []
+        HStack(spacing: 4) {
+            Menu {
+                ForEach(settings.models, id: \.id) { model in
+                    Button { choose(model) } label: {
+                        Label(model.model.isEmpty ? model.id : model.model,
+                              systemImage: model.id == settings.selectedModel ? "checkmark" : harnessIcon(harness))
                     }
+                    .disabled(model.reasoningEfforts.isEmpty)
                 }
-                .navigationTitle("Model")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Cancel", role: .cancel) { choosing = false } }
+            } label: {
+                ModelLabel(title: title, harness: harness)
             }
-            .presentationDetents(settings.models.count <= 4 ? [.height(CGFloat(104 + 56 * settings.models.count)), .large] : [.medium, .large])
-            .presentationDragIndicator(.visible)
+            .disabled(settings.models.isEmpty)
+            .accessibilityLabel("Model")
+            .accessibilityValue(title)
+            .accessibilityIdentifier("model-picker")
+            EffortPicker(levels: levels, value: settings.reasoningEffort) { apply(settings.selectedModel, $0) }
         }
+        .sensoryFeedback(.selection, trigger: settings.selectedModel)
     }
+}
 
-    private func modelLabel(_ title: String) -> some View {
+struct ModelLabel: View {
+    let title: String
+    let harness: String?
+
+    var body: some View {
         HStack(spacing: 5) {
             Image(systemName: harnessIcon(harness))
-            Text(title).fontWeight(.semibold).truncationMode(.middle)
+            Text(title).lineLimit(1).truncationMode(.middle)
             Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
         }
-        .font(.subheadline).frame(minHeight: 44).contentShape(Rectangle())
+        .foregroundStyle(.primary)
+        .font(.subheadline.weight(.medium)).padding(.horizontal, 8)
+        .frame(minHeight: 44).contentShape(Rectangle())
+    }
+}
+
+struct EffortPicker: View {
+    let levels: [String]
+    let value: String
+    let apply: (String) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var preview: Int?
+    @State private var choosingEffort = false
+
+    private func label(_ level: String) -> String {
+        level.isEmpty ? "Auto" : SessionModelChoice.effortLabel(level)
     }
 
-    private var choices: some View {
-        List(settings.models.filter { query.isEmpty || $0.model.localizedStandardContains(query) }, id: \.id) { model in
-            let checked = model.id == settings.selectedModel
-            Button { choose(model) } label: {
-                HStack {
-                    Image(systemName: harnessIcon(harness))
-                    Text(model.model.isEmpty ? model.id : model.model)
-                    Spacer()
-                    if checked { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint) }
-                }
-                .frame(minHeight: 36)
-                .contentShape(Rectangle())
+    var body: some View {
+        let index = levels.firstIndex(of: value) ?? 0
+        Button {
+            preview = nil
+            choosingEffort = true
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "dial.medium")
+                    .rotationEffect(.degrees(reduceMotion ? 0 : Double(index) * 45))
+                    .animation(reduceMotion ? nil : .snappy, value: index)
+                Text(label(value)).lineLimit(1).contentTransition(.numericText())
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(checked ? .isSelected : [])
-            .disabled(model.reasoningEfforts.isEmpty)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 10).frame(minHeight: 32)
+            .glassSurface(in: Capsule(), interactive: true)
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .layoutPriority(1)
+        .accessibilityLabel("Reasoning effort")
+        .accessibilityValue(label(value))
+        .accessibilityIdentifier("effort-picker")
+        .popover(isPresented: $choosingEffort) {
+            Group {
+                if levels.count > 1 {
+                    effortSlider(levels, index: index)
+                } else {
+                    Text("This model uses the machine’s default effort.").font(.subheadline).padding()
+                }
+            }
+            .frame(width: 268).padding(10)
+            .presentationCompactAdaptation(.popover)
         }
     }
 
     private func chooseEffort(_ level: String) {
         choosingEffort = false
-        if level != settings.reasoningEffort { apply(settings.selectedModel, level) }
+        if level != value { apply(level) }
     }
 
     private func effortSlider(_ levels: [String], index: Int) -> some View {
         let position = min(preview ?? index, levels.count - 1)
-        let label = SessionModelChoice.effortLabel(levels[position])
+        let label = self.label(levels[position])
         return VStack(spacing: 4) {
             HStack {
                 Image(systemName: "dial.medium")

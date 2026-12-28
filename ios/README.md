@@ -61,12 +61,15 @@ Browse Folders shows the selected machine’s allowed
 directories, including existing worktrees. A desktop hosting threads can accept
 a harness and model ID from recent history or manual entry. The host validates
 the selection. A headless gateway uses its default owner. Tap the arrow to create a
-thread and send the prompt. Blank messages cannot start threads. When the
+thread and send the prompt. Blank messages cannot start threads.
+Auto keeps the host effort. An explicit effort must be confirmed before the
+first message sends. An unsupported choice leaves the draft ready to edit. When the
 thread supports model changes, tap the model name below the message field.
 Tap the effort beside it and drag the slider to change reasoning. Each choice takes
 effect immediately. Changing model keeps a compatible effort and otherwise
-uses the provider default or the first available level. The effort control
-appears only when there are multiple levels.
+uses the provider default or the first available level. For a fixed effort, tap the dial to see the model constraint.
+
+Scheduled runs stay searchable and are hidden from the normal list unless selected or awaiting input. Project marks use the RustCode logo or tinted initials. Custom desktop artwork is local to the desktop.
 
 Hold an idle thread to pin, settle or reopen it when the gateway supports the
 action. Rename on This Device sets a temporary sidebar label. Drag a project
@@ -74,11 +77,14 @@ onto another to place it before that project, or use Move to Top and Reset
 Project Order. Order is local to this installation. The v1 client cannot move
 threads between repositories, rename on the server or create a git worktree.
 
-Attach up to four JPEG or PNG photos on supporting threads. During a turn,
+Tap plus for Photos or image files. Hold plus for the twelve latest accessible
+photos. Recents requests Photos access and respects limited access. Browse works
+without granting library access. Attach up to four images on supporting threads.
+Only images in a submitted message are uploaded. During a turn,
 stop it or queue a follow-up. Switch to Steer for mid-turn input where offered.
 If delivery is uncertain, check the receipt before sending again.
 
-The chat header shows the thread and machine. Expand tools to see their
+The chat header shows the thread and machine. Tap Working or the step count to reveal consecutive tools. Expand individual calls to see their
 details and use the copy button in a code block to copy the whole snippet.
 A temporary disconnect keeps the current conversation visible with a
 connection status in place of the composer until the machine reconnects.

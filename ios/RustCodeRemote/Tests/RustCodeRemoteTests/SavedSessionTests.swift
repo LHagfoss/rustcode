@@ -108,7 +108,7 @@ import Testing
     }
 
     @Test func aStateFromANewerHostIsNotOpenable() throws {
-        let text = #"{"kind":"response","protocol_version":1,"request_id":"r","result":{"type":"saved_sessions","sessions":[{"session_id":"s","title":"T","workspace":"/w","message_count":1,"state":"archived","sidebar_folder":"Work","sidebar_key":"f","sidebar_order":2,"sidebar_position":7}]}}"#
+        let text = #"{"kind":"response","protocol_version":1,"request_id":"r","result":{"type":"saved_sessions","sessions":[{"session_id":"s","title":"T","workspace":"/w","message_count":1,"state":"archived","sidebar_folder":"Work","sidebar_key":"f","sidebar_order":2,"sidebar_position":7,"scheduled_job":"daily"}]}}"#
         guard case .reply(_, .savedSessions(let page)) = try WireCodec().decode(text) else {
             Issue.record("expected a saved-session page")
             return
@@ -118,6 +118,13 @@ import Testing
         #expect(page.sessions.first?.sidebarKey == "f")
         #expect(page.sessions.first?.sidebarOrder == 2)
         #expect(page.sessions.first?.sidebarPosition == 7)
+        let saved = try #require(page.sessions.first)
+        #expect(saved.scheduledJob == "daily")
+        for search in [true, false] {
+            let section = SidebarSection.placement(live: nil, saved: saved, flags: saved.flags,
+                                                   selected: false, searching: search, now: .now)
+            #expect(section == (search ? .active : .nested))
+        }
         #expect(page.sessions.first?.canOpen == false)
         #expect(page.nextCursor == nil)
     }

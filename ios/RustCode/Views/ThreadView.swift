@@ -4,7 +4,7 @@ import SwiftUI
 struct ThreadView: View {
     let fleet: RemoteFleet
     let id: FleetThread.ID
-    @Binding var firstSend: FleetThread.ID?
+    @Binding var firstSend: FirstSend?
     @Binding var draft: String
     @Binding var images: [PromptImage]
     @State private var reviewing = false
@@ -102,6 +102,8 @@ struct ThreadView: View {
 
     private func transcript(_ snapshot: SessionSnapshot, store: RemoteStore) -> some View {
         let footers = TimingPresentation.footerOwners(items: snapshot.items, lastTurn: snapshot.lastTurn)
+        let rows = CompactRow.group(snapshot.items)
+        let working = store.connection == .connected && snapshot.isRunning && snapshot.pendingApproval == nil && snapshot.pendingQuestion == nil
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 if snapshot.historyCursor != nil {
@@ -112,10 +114,14 @@ struct ThreadView: View {
                     .disabled(store.isLoadingHistory || store.connection != .connected)
                     .frame(maxWidth: .infinity)
                 }
-                ForEach(snapshot.items) { item in
-                    TranscriptRow(item: item, timing: footers[item.id]).equatable()
+                ForEach(rows) { row in
+                    if row.activity {
+                        ActivityRow(row: row, running: working && row.id == rows.last?.id)
+                    } else if let item = row.items.first {
+                        TranscriptRow(item: item, timing: footers[item.id]).equatable()
+                    }
                 }
-                if store.connection == .connected && snapshot.isRunning && snapshot.pendingApproval == nil && snapshot.pendingQuestion == nil {
+                if working && rows.last?.activity != true {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
                         Text("Working…").font(.subheadline).foregroundStyle(.secondary)
@@ -145,10 +151,40 @@ struct ThreadView: View {
         } else {
             if let store = owner() {
                 ComposerBar(store: store, snapshot: snapshot, owner: owner, consumeFirstSend: {
-                    guard firstSend == id else { return false }
+                    guard let request = firstSend, request.id == id else { return nil }
                     firstSend = nil
-                    return true
+                    return request.effort
                 }, draft: $draft, images: $images)
+            }
+        }
+    }
+}
+
+private struct ActivityRow: View {
+    let row: CompactRow
+    let running: Bool
+    @State private var expanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                withAnimation(reduceMotion ? nil : .snappy) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    if running { ProgressView().controlSize(.mini) }
+                    Text(running ? "Working" : "\(row.items.count) " + (row.items.count == 1 ? "step" : "steps"))
+                    if row.items.contains(where: { if case .tool(let t) = $0.content { return t.status == .failed }; return false }) {
+                        Image(systemName: "exclamationmark.circle").foregroundStyle(.orange).accessibilityLabel("Failed step")
+                    }
+                    Image(systemName: "chevron.right").font(.caption2).rotationEffect(.degrees(expanded ? 90 : 0))
+                }
+                .font(.subheadline).foregroundStyle(.secondary).frame(minHeight: 36).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .sensoryFeedback(.selection, trigger: expanded)
+            if expanded {
+                ForEach(row.items) { item in TranscriptRow(item: item, timing: nil).equatable() }
             }
         }
     }

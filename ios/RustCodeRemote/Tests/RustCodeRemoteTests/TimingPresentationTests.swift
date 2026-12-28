@@ -41,6 +41,10 @@ import Testing
             TranscriptItem(id: "a2", .assistant(AssistantText(text: "Second", turn: completed)))
         ]
         #expect(TimingPresentation.footerOwners(items: items, lastTurn: completed) == ["a2": completed])
+        let second = TranscriptItem(id: "two", items[1].content)
+        let rows = CompactRow.group([items[0], items[1], second, items[2]])
+        #expect(rows.map(\.id) == ["a1", "tool", "a2"])
+        #expect(rows[1].activity && rows[1].items == [items[1], second])
     }
 
     @Test func lastTurnWithoutTranscriptContentStillHasATerminalFooter() {

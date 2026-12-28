@@ -383,14 +383,22 @@ struct ThreadSidebar: View {
             }
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: hidden ? "chevron.right" : "chevron.down")
-                    .font(.caption.bold()).foregroundStyle(.secondary).frame(width: 14)
-                Text(name).font(.headline).lineLimit(1)
-                Text(children.count, format: .number).font(.caption).foregroundStyle(.secondary)
+                Image(systemName: hidden ? "folder" : "folder.fill")
+                    .foregroundStyle(hidden ? Color.secondary : .accentColor)
+                Text(name).font(.subheadline.bold()).lineLimit(1)
                 Spacer(minLength: 4)
-                if !path.machine.isEmpty {
+                if machines.count > 1 && !path.machine.isEmpty {
                     Text(fleet.displayName(path.machine)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
+                let running = children.filter { $0.live?.summary.activity == .running }.count
+                if running > 0 {
+                    Label(String(running), systemImage: "circle.dotted").font(.caption2.bold())
+                        .padding(.horizontal, 6).padding(.vertical, 3).foregroundStyle(.blue)
+                        .background(.blue.opacity(0.12), in: Capsule())
+                }
+                Text(children.count, format: .number).font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(hidden ? 0 : 90))
             }
             .padding(.horizontal, 10)
             .frame(minHeight: 44)
@@ -485,7 +493,7 @@ struct ThreadSidebar: View {
 
     private func heading(_ title: String, count: Int? = nil) -> some View {
         HStack(spacing: 8) {
-            Text(title).font(.headline)
+            Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             if let count {
                 Text(count, format: .number).font(.caption.bold())
                     .padding(.horizontal, 7).frame(minHeight: 21)
@@ -512,23 +520,8 @@ struct ThreadSidebar: View {
                 select(thread.id)
             }
         } label: {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.displayTitle).font(.callout).lineLimit(1)
-                        .foregroundStyle(item.canOpen ? .primary : .secondary)
-                    if !inProject || item.state == .open {
-                        Text(item.state == .open ? "Open elsewhere" : fleet.displayName(id))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 0)
-                if let date = item.updatedAt {
-                    Text(LastActivePresentation.label(for: date)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            .padding(.leading, inProject ? 32 : 10).padding(.trailing, 10)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            threadLabel(item.displayTitle, machine: id, info: item, live: nil)
+                .opacity(item.canOpen ? 1 : 0.7)
         }
         .buttonStyle(.plain)
         .disabled(store.reopeningSessionID != nil)
@@ -601,42 +594,8 @@ struct ThreadSidebar: View {
 
     private func liveRow(_ thread: FleetThread, inProject: Bool) -> some View {
         Button { select(thread.id) } label: {
-            HStack(spacing: 10) {
-                if thread.needsAttention {
-                    status(thread)
-                        .font(.body.weight(.medium))
-                        .frame(width: 36, height: 36)
-                        .background(.orange.opacity(0.12), in: Circle())
-                } else if thread.summary.activity == .running {
-                    status(thread)
-                } else if inProject {
-                    Color.clear.frame(width: 12, height: 1)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(aliases[key(thread)] ?? thread.summary.displayTitle)
-                        .font(.callout.weight(selection == thread.id ? .semibold : .regular)).lineLimit(1)
-                    if !inProject {
-                        HStack(spacing: 5) {
-                            Text(fleet.displayName(thread.id.gatewayID))
-                            if thread.needsAttention {
-                                Text("·")
-                                Text(thread.summary.attention.pendingApprovals > 0 ? "Approval" : "Question")
-                            }
-                        }
-                        .font(.caption)
-                        .lineLimit(1)
-                        .foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 0)
-                if let date = thread.summary.lastActiveAt {
-                    Text(LastActivePresentation.label(for: date))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, inProject ? 5 : 8)
-            .frame(minHeight: 44)
+            threadLabel(aliases[key(thread)] ?? thread.summary.displayTitle, machine: thread.id.gatewayID,
+                        info: fleet.owner(of: thread.id)?.savedByID[thread.summary.id], live: thread)
             .background(.primary.opacity(selection == thread.id ? 0.08 : 0), in: .rect(cornerRadius: 16))
             .contentShape(Rectangle())
         }
@@ -647,17 +606,70 @@ struct ThreadSidebar: View {
         .accessibilityAddTraits(selection == thread.id ? .isSelected : [])
     }
 
-    @ViewBuilder
-    private func status(_ thread: FleetThread) -> some View {
-        if thread.needsAttention {
-            Image(systemName: thread.summary.attention.pendingApprovals > 0 ? "shield.lefthalf.filled" : "questionmark.bubble")
-                .foregroundStyle(.orange).accessibilityHidden(true)
-        } else if thread.summary.activity == .running {
-            ProgressView().controlSize(.small).accessibilityLabel("Working")
+    private func threadLabel(_ title: String, machine: String, info: SavedSession?, live: FleetThread?) -> some View {
+        let path = info?.project ?? live?.summary.workspace ?? info?.workspace ?? ""
+        let name = fleet.store(for: machine)?.projectNames[path] ?? projectName(path)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
+                ProjectMark(name: name)
+                Text(name)
+                Spacer(minLength: 4)
+                if let live, live.needsAttention {
+                    Label(live.summary.attention.pendingApprovals > 0 ? "Approval" : "Question", systemImage: "bell").foregroundStyle(.orange)
+                } else if live?.summary.activity == .running {
+                    ProgressView().controlSize(.mini).accessibilityLabel("Working")
+                } else if info?.status == "review" {
+                    Label("Review", systemImage: "eye").foregroundStyle(.blue)
+                } else if info?.flags.settled == true {
+                    Label("Done", systemImage: "checkmark.circle").foregroundStyle(.mint)
+                } else if let date = live?.summary.lastActiveAt ?? info?.updatedAt {
+                    Text(LastActivePresentation.label(for: date))
+                }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            Text(title).font(.subheadline.weight(.semibold))
+            HStack(spacing: 4) {
+                Image(systemName: "desktopcomputer")
+                Text(fleet.displayName(machine))
+                if live == nil && info?.state == .open { Text("· Open elsewhere") }
+                Spacer(minLength: 4)
+                if let model = info?.model { Text(model).truncationMode(.middle) }
+                if let harness = info?.harness { Image(systemName: harnessIcon(harness)).accessibilityLabel(harness) }
+            }
+            .font(.caption2).foregroundStyle(.secondary)
         }
+        .lineLimit(1)
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .contentShape(Rectangle())
     }
+
 }
 
 private extension FleetThread {
     var needsAttention: Bool { !summary.attention.isEmpty || summary.activity == .waitingForUser }
+}
+
+private struct ProjectMark: View {
+    let name: String
+
+    private var initials: String {
+        let words = name.split { !$0.isLetter && !$0.isNumber }
+        guard let first = words.first else { return "?" }
+        if words.count > 1 { return (String(first.prefix(1)) + words[1].prefix(1)).uppercased() }
+        return first.count < 3 ? first.uppercased() : (String(first.prefix(1)) + first.suffix(1)).uppercased()
+    }
+
+    var body: some View {
+        let hash = name.unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 9973 }
+        let tint: Color = [.accentColor, .green, .orange, .red, .secondary][hash % 5]
+        Group {
+            if name.lowercased() == "rustcode" {
+                Image("Logo").resizable().scaledToFit()
+            } else {
+                Text(initials).font(.system(size: 9, weight: .bold)).foregroundStyle(tint)
+                    .frame(width: 18, height: 18).background(tint.opacity(0.15), in: .rect(cornerRadius: 4))
+            }
+        }
+        .frame(width: 18, height: 18).accessibilityHidden(true)
+    }
 }

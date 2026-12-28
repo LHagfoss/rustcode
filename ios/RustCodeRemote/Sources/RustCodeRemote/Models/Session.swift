@@ -409,3 +409,26 @@ public struct HistoryPage: Sendable, Equatable {
         self.nextCursor = nextCursor
     }
 }
+
+public struct CompactRow: Identifiable, Sendable {
+    public let id: String
+    public private(set) var items: [TranscriptItem]
+    public let activity: Bool
+
+    public static func group(_ items: [TranscriptItem]) -> [Self] {
+        var rows: [Self] = []
+        for item in items {
+            let activity = switch item.content {
+            case .tool, .subagent: true
+            default: false
+            }
+            if activity, rows.last?.activity == true,
+               rows.last?.items.last?.turn?.turnID == item.turn?.turnID {
+                rows[rows.count - 1].items.append(item)
+            } else {
+                rows.append(Self(id: item.id, items: [item], activity: activity))
+            }
+        }
+        return rows
+    }
+}

@@ -1,4 +1,3 @@
-import PhotosUI
 import RustCodeRemote
 import SwiftUI
 import UIKit
@@ -7,12 +6,12 @@ struct ComposerBar: View {
     let store: RemoteStore
     let snapshot: SessionSnapshot
     let owner: () -> RemoteStore?
-    let consumeFirstSend: () -> Bool
+    let consumeFirstSend: () -> String?
     @Binding var draft: String
     @Binding var images: [PromptImage]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focused: Bool
-    @State private var picking: PhotosPickerItem?
+    @State private var preparing = false
     @State private var importing = false
     @State private var sending = false
     @State private var steering = false
@@ -20,7 +19,7 @@ struct ComposerBar: View {
 
     private var compact: Bool { snapshot.settings == nil && !focused && draft.isEmpty && images.isEmpty && !snapshot.isRunning }
     private var canSend: Bool {
-        !sending && !importing && !store.hasPendingSettings &&
+        !preparing && !sending && !importing && !store.hasPendingSettings &&
         (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
     }
 
@@ -39,7 +38,7 @@ struct ComposerBar: View {
                 Button("Delivery unconfirmed · Check status") { Task { await owner()?.checkStatus(of: pending.id) } }
                     .font(.footnote).frame(minHeight: 44)
             }
-            if !images.isEmpty { previews }
+            if !images.isEmpty { AttachmentPreviews(images: $images).disabled(sending) }
             ZStack(alignment: .bottom) {
                 TextField(snapshot.isRunning ? "Add a follow-up" : "Message RustCode", text: $draft, axis: .vertical)
                     .focused($focused)
@@ -53,13 +52,9 @@ struct ComposerBar: View {
                     .accessibilityIdentifier("reply-draft")
                 HStack(spacing: 4) {
                     if store.supportsImageUpload {
-                        let loading = importing
-                        PhotosPicker(selection: $picking, matching: .images, preferredItemEncoding: .compatible) {
-                            Image(systemName: "plus").frame(width: 44, height: 44)
-                                .overlay { if loading { ProgressView() } }
-                        }
-                        .accessibilityLabel("Add photo")
-                        .disabled(sending || importing || images.count >= 4)
+                        AttachmentButton(images: $images, importing: $importing,
+                                         notice: Binding(get: { store.notice }, set: { store.notice = $0 }))
+                            .disabled(sending)
                     }
                     if let settings = snapshot.settings, !snapshot.isRunning {
                         ModelPicker(settings: settings, harness: store.savedByID[snapshot.session.sessionID]?.harness) { model, effort in
@@ -110,47 +105,29 @@ struct ComposerBar: View {
                 }
             }
         }
+        .disabled(preparing)
         .onAppear {
-            if consumeFirstSend(), !snapshot.isRunning { send() }
+            guard let effort = consumeFirstSend(), !snapshot.isRunning else { return }
+            guard !effort.isEmpty, snapshot.settings?.reasoningEffort != effort else { send(); return }
+            preparing = true
+            Task {
+                guard let current = owner(), let settings = current.attached?.settings,
+                      await current.setSessionSettings(model: settings.selectedModel, reasoningEffort: effort),
+                      owner() === current, current.attached?.isRunning == false,
+                      !current.hasPendingSettings else {
+                    preparing = false
+                    store.notice = "Effort wasn’t confirmed. Check the picker and send your draft."
+                    return
+                }
+                preparing = false
+                send()
+            }
         }
         .padding(6)
         .glassSurface(in: RoundedRectangle(cornerRadius: compact ? 30 : 24), interactive: true)
         .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: compact)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
         .onChange(of: snapshot.activeTurnID) { steering = false }
-        .task(id: picking) {
-            guard let item = picking else { return }
-            importing = true
-            defer { importing = false; picking = nil }
-            guard let data = try? await item.loadTransferable(type: Data.self), !Task.isCancelled,
-                  data.count <= PromptImage.maximumBytes, images.count < 4,
-                  data.starts(with: [0xff, 0xd8]) || data.starts(with: [137, 80, 78, 71]) else {
-                if !Task.isCancelled { store.notice = "Choose a JPEG or PNG up to 8 MB." }
-                return
-            }
-            images.append(PromptImage(data: data, mimeType: data.first == 137 ? "image/png" : "image/jpeg"))
-        }
-    }
-
-    private var previews: some View {
-        ScrollView(.horizontal) {
-            HStack {
-                ForEach(images) { image in
-                    Button {
-                        images.removeAll { $0.id == image.id }
-                    } label: {
-                        if let preview = UIImage(data: image.data) {
-                            Image(uiImage: preview).resizable().scaledToFill().frame(width: 64, height: 64)
-                                .clipShape(.rect(cornerRadius: 12))
-                                .overlay(alignment: .topTrailing) { Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .black) }
-                        } else { Label("Remove image", systemImage: "xmark.circle") }
-                    }
-                    .accessibilityLabel("Remove image")
-                    .disabled(sending)
-                }
-            }
-        }
-        .scrollIndicators(.hidden)
     }
 
     private func send() {

@@ -49,6 +49,7 @@ public struct SavedSession: Identifiable, Hashable, Sendable {
     public var sidebarOrder: Int64?
     public var sidebarPosition: Int64?
     public var status: String?
+    public var scheduledJob: String?
     public var parentID: String?
     public var snoozedUntil: Date?
     public var flags: ThreadFlags
@@ -64,7 +65,7 @@ public struct SavedSession: Identifiable, Hashable, Sendable {
         state: SavedSessionState = .saved,
         openIn: SavedSessionHolder? = nil, project: String? = nil, flags: ThreadFlags = .init(), harness: String? = nil, model: String? = nil,
         sidebarFolder: String? = nil, sidebarKey: String? = nil, sidebarOrder: Int64? = nil, sidebarPosition: Int64? = nil,
-        status: String? = nil, parentID: String? = nil, snoozedUntil: Date? = nil
+        status: String? = nil, parentID: String? = nil, scheduledJob: String? = nil, snoozedUntil: Date? = nil
     ) {
         self.id = id
         self.title = title
@@ -80,6 +81,7 @@ public struct SavedSession: Identifiable, Hashable, Sendable {
         self.sidebarPosition = sidebarPosition
         self.status = status
         self.parentID = parentID
+        self.scheduledJob = scheduledJob
         self.snoozedUntil = snoozedUntil
         self.flags = flags
         self.harness = harness
@@ -123,6 +125,7 @@ public enum SidebarSection: Sendable {
         selected: Bool, searching: Bool, now: Date
     ) -> Self {
         if let live, !live.attention.isEmpty || live.activity == .waitingForUser { return .attention }
+        if !searching && !selected && saved?.scheduledJob?.isEmpty == false { return .nested }
         if flags.settled { return .settled }
         if flags.pinned { return .pinned }
         if let until = saved?.snoozedUntil, until > now { return .snoozed }
