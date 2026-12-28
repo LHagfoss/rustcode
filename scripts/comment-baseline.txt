@@ -265,7 +265,7 @@
 15 apps/desktop/src/state/headerButtons.ts
 2 apps/desktop/src/state/host.test.ts
 75 apps/desktop/src/state/host.ts
-30 apps/desktop/src/state/hostDelegates.ts
+24 apps/desktop/src/state/hostDelegates.ts
 26 apps/desktop/src/state/hostLinkTurns.ts
 21 apps/desktop/src/state/hostMachines.ts
 64 apps/desktop/src/state/hostManage.ts
@@ -427,7 +427,7 @@
 5 apps/desktop/src/state/threadListGuards.ts
 24 apps/desktop/src/state/threadMachines.ts
 6 apps/desktop/src/state/threadMoveMachine.test.ts
-29 apps/desktop/src/state/threadMoveMachine.ts
+16 apps/desktop/src/state/threadMoveMachine.ts
 11 apps/desktop/src/state/threadNotices.ts
 115 apps/desktop/src/state/threadOpen.ts
 14 apps/desktop/src/state/threadStatus.ts

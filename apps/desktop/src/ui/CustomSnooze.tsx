@@ -5,13 +5,13 @@ import { DateTimePicker } from "./DateTimePicker";
 import { daysAhead } from "./dateTime";
 import { Pill } from "./primitives";
 
-export function CustomSnooze() {
+export default function CustomSnooze() {
   const id = useApp((s) => s.snoozeAsk);
   const [value, setValue] = useState<Date | null>(() => new Date(Date.now() + 3600000));
   const valid = value !== null && value.getTime() > Date.now();
   function submit() {
     if (id && value && value.getTime() > Date.now()) {
-      snoozeThread(id, value.getTime());
+      for (const thread of Array.isArray(id) ? id : [id]) void snoozeThread(thread, value.getTime());
       askCustomSnooze(null);
     }
   }

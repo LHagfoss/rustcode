@@ -1,3 +1,5 @@
+import { isOwnQueued } from "../state/queue";
+import type { QueuedPrompt } from "../state/thread";
 import { motionAllowed } from "./sendFlight";
 
 export const REPORT_EXPAND = "rustcode:report-expand";
@@ -21,6 +23,16 @@ export function followsEnd(following: boolean, last: ScrollPlace, now: ScrollPla
 export function latestBehavior(distance: number, viewport: number, motion = motionAllowed()) {
   if (Math.abs(distance) > viewport) return;
   return motion ? "smooth" : "instant";
+}
+
+export function hasSubmission(
+  before: { queue: QueuedPrompt[]; answer?: number },
+  queue: QueuedPrompt[],
+  answer?: number,
+): boolean {
+  if (answer !== undefined && answer !== before.answer) return true;
+  const last = queue.at(-1);
+  return !!last && before.queue !== queue && isOwnQueued(last) && !before.queue.some((q) => q.id === last.id);
 }
 
 export function hasNewTurn(previous: readonly { id: string }[], current: readonly { id: string }[]): boolean {

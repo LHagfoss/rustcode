@@ -22,9 +22,11 @@ export function redirectFor(request?: PermissionRequest, queue = false) {
 export function DeclineNotice({
   redirect,
   waiting,
+  confirm,
 }: {
   redirect: NonNullable<ReturnType<typeof redirectFor>>;
   waiting: number;
+  confirm?: boolean;
 }) {
   const position = waiting > 1 ? `request 1 of ${waiting}` : "this request";
   return (
@@ -34,9 +36,13 @@ export function DeclineNotice({
     >
       {!redirect.plan && <ShieldAlert size={14} className="shrink-0" />}
       <span className="min-w-0 break-words font-medium">
-        {redirect.plan
-          ? `Send feedback${waiting > 1 ? ` on ${position}` : ""} to keep planning without building`
-          : `Sending denies ${position} and redirects the agent`}
+        {confirm
+          ? redirect.plan
+            ? "Press Enter again to send feedback and keep planning"
+            : `Press Enter again to deny ${position} and redirect the agent`
+          : redirect.plan
+            ? `Send feedback${waiting > 1 ? ` on ${position}` : ""} to keep planning without building`
+            : `Sending denies ${position} and redirects the agent`}
       </span>
     </div>
   );

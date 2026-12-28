@@ -47,6 +47,7 @@ fn registry() -> &'static [(&'static str, SettingType, Value)] {
         vec![
             ("computer-use", SettingType::Object, json!({})),
             ("desktop-control", SettingType::Object, json!({})),
+            ("desktop-appearance", SettingType::Object, json!({})),
             ("default-permission-mode", SettingType::Text, json!("ask")),
             ("resume-after-restart", SettingType::Boolean, json!(true)),
             ("continue-after-limit", SettingType::Boolean, json!(true)),
@@ -449,6 +450,7 @@ pub(crate) fn write(request: SetSettingsRequest) -> Result<Value, agent_client_p
 /// label (the Settings row's) and, for a text key, the values it accepts.
 fn about(key: &str) -> (&'static str, Option<&'static [&'static str]>) {
     match key {
+        "desktop-appearance" => ("Shared desktop appearance and sidebar", None),
         "computer-use" => ("Computer use (browser tools)", None),
         "desktop-control" => ("Desktop control (see and drive this computer's apps)", None),
         "default-permission-mode" => ("Default access", Some(&["ask", "edits", "full"])),
@@ -578,6 +580,27 @@ fn check_value(key: &str, value: &Value) -> Result<(), String> {
             type_name(kind)
         ));
     }
+    if known == "desktop-appearance" {
+        for (field, entry) in value.as_object().expect("checked object") {
+            let valid = match field.as_str() {
+                "theme" => matches!(entry.as_str(), Some("system" | "light" | "dark")),
+                "themeActive" => entry.as_str().is_some_and(|s| {
+                    !s.is_empty()
+                        && s.len() <= 256
+                        && !s.contains(['/', '\\'])
+                        && !s.contains(char::is_control)
+                }),
+                "textSize" => matches!(entry.as_str(), Some("small" | "medium" | "large")),
+                "chatWidth" => matches!(entry.as_str(), Some("comfortable" | "wide" | "full")),
+                "density" => matches!(entry.as_str(), Some("compact" | "detailed")),
+                "working" => entry.is_boolean(),
+                _ => false,
+            };
+            if !valid {
+                return Err(format!("invalid desktop appearance field '{field}'"));
+            }
+        }
+    }
     if let (Some(choices), Some(text)) = (about(known).1, value.as_str())
         && !choices.contains(&text)
     {
@@ -660,7 +683,22 @@ mod tests {
         assert_eq!(answer["stored"], json!([]));
         assert_eq!(values["default-permission-mode"], json!("ask"));
         assert_eq!(values["resume-after-restart"], json!(true));
+        assert_eq!(values["desktop-appearance"], json!({}));
         assert_eq!(values["auto-compact-threshold"], json!(150_000));
+    }
+
+    #[test]
+    fn appearance_accepts_only_portable_display_preferences() {
+        let key = "desktop-appearance";
+        assert!(check(key, &json!({"theme":"dark", "themeActive":"rustcode", "working":false,"density":"compact","textSize":"medium","chatWidth":"full"})).is_ok());
+        for value in [
+            json!({"cwd":"/private"}),
+            json!({"themeActive":"../file"}),
+            json!({"working":1}),
+            json!({"density":"unknown"}),
+        ] {
+            assert!(check(key, &value).is_err());
+        }
     }
 
     #[test]

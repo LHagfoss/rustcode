@@ -11,6 +11,7 @@ import {
   useMachines,
 } from "../state/machines";
 import { folderKeyOf } from "../state/sidebarHidden";
+import { PREF, usePref } from "../state/sidebarPrefs";
 import { LOCAL_HOST } from "../state/threadKeys";
 import {
   isShownHere,
@@ -37,6 +38,8 @@ export function ShowOnMenu({
   const local = useLocalIdentity();
   const visibility = useVisibility();
   const ids = threads.map((thread) => thread.id);
+  const [hiddenOffline, setHiddenOffline] = usePref<string[]>(PREF.hiddenOffline, []);
+  const showOffline = ids.every((id) => !hiddenOffline.includes(id));
   const here = threads.every((thread) => isShownHere(thread, visibility, folderKeyOf));
   const platform = currentPlatform();
   const rows = [
@@ -79,6 +82,21 @@ export function ShowOnMenu({
               collisionPadding={surfaceCollisionPadding}
               className={cx(menuSurface, "min-w-[220px]")}
             >
+              {threads.every((thread) => thread.host) && (
+                <Item
+                  role="menuitemcheckbox"
+                  aria-checked={showOffline}
+                  className={menuItem}
+                  onSelect={() =>
+                    setHiddenOffline((prev) =>
+                      showOffline ? [...new Set([...prev, ...ids])] : prev.filter((id) => !ids.includes(id)),
+                    )
+                  }
+                >
+                  <Eye size={13} /> Show offline copies here
+                  {showOffline && <Check size={14} className="ml-auto text-accent" />}
+                </Item>
+              )}
               {rows.map((row) => (
                 <Item
                   key={row.id || "local"}

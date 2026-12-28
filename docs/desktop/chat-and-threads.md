@@ -167,25 +167,20 @@ Part of [docs/desktop.md](../desktop.md).
   on, read when the thread first opens, never another login's. A new thread
   shows the limits the last thread learnt. The chat header no longer repeats
   them.
-- **Model picker.** One pill names the model and its effort (*Opus 5.5
-  Medium*) and opens one card with no step between its parts: a harness icon
-  rail, a searchable model list and, docked at the right, the current model's
-  effort column. The column holds the model's levels, *Reset to default*,
-  *Fast mode* (when the thread's model has the `fast` option) and the
-  harness's logins, each with the share of its plan left. Picking a level or a
-  login keeps the card open; picking a model that has levels moves the
-  keyboard to them. Keys: ↑↓ and ⏎ in the list, → at the end of the search
-  (or after a pick) into the column, ← back to the search, a printed character
-  in the column goes to the search to filter, Esc closes. Each model keeps the
-  effort it was last left on (one record per harness, which its logins share),
+- **Model picker.** Click the model name to search across harnesses. Use ↑↓
+  and Enter to select a model. Click the effort beside the model to open
+  its slider. Click a level by name, drag the thumb or use the arrow keys.
+  Home and End jump to the lowest and highest levels. Esc closes the picker.
+  Each model remembers its effort across logins for the same harness,
   so picking the model again returns to that level; a level the model no longer
-  offers falls back to its default. The harness row shows only when more than
-  one harness is usable. Fast mode appears for eligible models once the harness
+  offers falls back to its default. Fast mode appears for eligible models once the harness
   starts. Codex reads availability from its model list and applies the switch on
   the next turn. A new thread starts with the harness’s default speed. The
   new-thread picker keeps the harness, model, effort and login picked there for
   the session, so opening a thread and
   coming back to a new one shows that choice rather than the default again.
+- **Changes.** Diffs wrap long lines by default. Toggle *Wrap long lines*
+  in the toolbar to scroll horizontally instead. The app remembers your choice.
 - **Git actions.** The git button on the side panel's Changes tab shows the one action the thread's
   folder calls for: *Commit* (with the number of changed files), *Pull* when
   the branch is behind, *Push* when it has commits the remote lacks or was
@@ -230,7 +225,9 @@ Part of [docs/desktop.md](../desktop.md).
   can be inspected before they become actionable. *More* offers available
   grants and batch actions. Destructive calls allow only a one-time decision.
   Send a different instruction to deny the current approval and redirect
-  the agent. After a decision, chat briefly shows the result.
+  the agent. If an approval arrives while you are writing, the first Enter
+  keeps your draft and the request intact. Press Enter again to redirect.
+  After a decision, chat briefly shows the result.
   *Plan ready* shows the proposed Markdown and a Copy button. Choose
   *Show the whole plan* to expand a long proposal. *Keep planning* (Esc)
   and *Build* (Enter, ask for each edit) stay together below the plan.

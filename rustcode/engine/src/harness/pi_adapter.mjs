@@ -19,7 +19,7 @@ export async function load(url, context, nextLoad) {
   const result = await nextLoad(url, context);
   if (url !== adapterUrl) return result;
 
-  const source = toolNames(compactionUpdates(result.source.toString()));
+  const source = turnErrors(toolNames(compactionUpdates(result.source.toString())));
   const initialize = "  async initialize(params) {";
   const protocol = "      protocolVersion: requested === supportedVersion ? requested : supportedVersion,";
   if (!source.includes(initialize) || !source.includes(protocol) || source.includes("async extMethod(")) {
@@ -86,4 +86,33 @@ function toolNames(source) {
       () => "      _meta: { ...params.includeTerminal ? bashTerminalInfoMeta(params.toolCallId, this.cwd) : {}, rustcode: { toolName: params.toolName } }",
     )
     .replace(/title: toolName,(\s+)kind: toToolKind\(toolName\),/g, (match, gap) => `${match}${gap}_meta: { rustcode: { toolName } },`);
+}
+
+function turnErrors(source) {
+  return source
+    .replace("  emit(update) {", `  emit(update) {
+    if (this.pendingTurn && (update.sessionUpdate === "tool_call" ||
+        (update.sessionUpdate === "agent_message_chunk" && update.content?.text?.trim()))) {
+      this.pendingTurn.hasOutput = true;
+    }`)
+    .replace('      case "turn_end": {', `      case "message_end":
+      case "turn_end": {
+        if (this.pendingTurn && ev.message?.role === "assistant") {
+          this.pendingTurn.failure = ev.message.stopReason === "error"
+            ? (/API key auth failed|failed to resolve API key/i.test(ev.message.errorMessage)
+              ? "Pi could not load the provider API key. Check your credential command or sign in again, then retry."
+              : "Pi reported a provider error. Check the provider settings and retry.")
+            : null;
+        }`)
+    .replace("    this.pendingTurn?.resolve(reason);", `    const turn = this.pendingTurn;
+    if (turn && !this.cancelRequested && (turn.failure || !turn.hasOutput)) {
+      turn.reject(RequestError3.internalError({}, turn.failure || "Pi returned no output. Retry the prompt."));
+    } else {
+      turn?.resolve(reason);
+    }`)
+    .replace('    const stopReason = result === "error" ? session.wasCancelRequested() ? "cancelled" : "end_turn" : result;',
+      `    if (result === "error" && !session.wasCancelRequested()) {
+      throw RequestError3.internalError({}, "Pi could not start the prompt. Check the provider settings and retry.");
+    }
+    const stopReason = result === "error" ? "cancelled" : result;`);
 }

@@ -1,7 +1,23 @@
 import { describe, expect, mock, test } from "bun:test";
-import { followsEnd, hasNewTurn, latestBehavior, revealKeyboardFocus, stopLatest } from "./followEnd";
+import {
+  followsEnd,
+  hasNewTurn,
+  hasSubmission,
+  latestBehavior,
+  revealKeyboardFocus,
+  stopLatest,
+} from "./followEnd";
 
 describe("following the end of the transcript", () => {
+  test("follow queued sends and fresh answers but not queue edits or fading answers", () => {
+    const message = { id: "q", text: "later" };
+    const before = { queue: [message], answer: 1 };
+    expect(hasSubmission({ queue: [] }, [message])).toBe(true);
+    expect(hasSubmission(before, [{ ...message, text: "edited" }], 1)).toBe(false);
+    expect(hasSubmission(before, [], 2)).toBe(true);
+    expect(hasSubmission(before, [])).toBe(false);
+  });
+
   test("opening or closing earlier updates does not count as a new message", () => {
     const closed = [{ id: "start" }, { id: "latest" }];
     const open = [closed[0]!, { id: "update" }, closed[1]!];

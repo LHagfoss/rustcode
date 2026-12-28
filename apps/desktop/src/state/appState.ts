@@ -380,7 +380,7 @@ export interface AppState {
   /** Threads whose snooze ran out on its own, by when, until the user opens them: their row says Back. */
   woke: Record<string, number>;
   /** The thread the custom snooze dialog is open for. */
-  snoozeAsk: string | null;
+  snoozeAsk: string | string[] | null;
   /** What threads may do without asking (Settings › Permissions › Default access)... */
   defaultPermissionMode: PermissionMode;
   /** ...a project's own default, by project path, over the one above (Settings › Permissions)... */

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
+import { changeFolder } from "./changeFolder";
+import { arrangeFolders, type FolderSection } from "./folderShelves";
 import {
-  changeFolder,
   dropInGroup,
   fileThreads,
   folderGroups,
@@ -178,4 +179,49 @@ test("unfiled rows follow their repository while explicit moves and loose rows w
     projectFoldersForThreads([...folders, { key: "other", label: "rustcode", ids: [] }], rows)[0]?.ids,
   ).toEqual([]);
   expect(folders[0]?.ids).toEqual([]);
+});
+
+test("dragging a selection preserves its order and keeps hidden members in place", () => {
+  const folders = [
+    { key: "a", label: "One", ids: ["x", "y"] },
+    { key: "b", label: "Two", ids: ["first", "hidden", "last"] },
+  ];
+  const moved = dropInGroup(folders, "b", ["x", "y"], ["first", "last"], 1);
+  expect(moved.map((f) => f.ids)).toEqual([[], ["first", "hidden", "x", "y", "last"]]);
+  const loose = dropInGroup(moved, "unassigned", ["x", "y"], ["z"], 0);
+  expect(loose.at(-1)).toMatchObject({ ids: ["x", "y", "z"], looseIds: ["x", "y"] });
+});
+
+test("settled and sleeping folders keep their order and only collect their own rows", () => {
+  const folders = [
+    { key: "a", label: "One", ids: ["x", "y"], shelf: { ids: ["x", "y"] } },
+    { key: "b", label: "Two", ids: [], shelf: { ids: [], until: 30 } },
+    { key: "c", label: "Three", ids: [] },
+  ];
+  const rows = (ids: string[]) => ids.map((id) => ({ id, cwd: "/repo" }));
+  const settled: FolderSection = { id: "settled", items: rows(["old", "y", "x"]) };
+  const sleeping: FolderSection = { id: "snoozed", items: [] };
+  const active: FolderSection = { id: "threads", items: [] };
+  const sections = [active, settled, sleeping, { id: "pinned" as const, items: [] }];
+  expect(arrangeFolders(folders, sections, true, 10)).toEqual([]);
+  expect(settled.projects?.[0]?.items).toEqual(rows(["x", "y"]));
+  expect(settled.items).toEqual(rows(["old"]));
+  expect(sleeping.projects?.[0]?.key).toBe("b");
+  expect(active.projects?.map((f) => f.key)).toEqual(["c", "unassigned"]);
+  active.items = rows(["x"]);
+  expect(arrangeFolders(folders, sections, true, 30)).toEqual(["a", "b"]);
+  expect(active.projects?.map((f) => f.key)).toEqual(["a", "b", "c", "unassigned"]);
+});
+
+test("a manual move or automatic project match brings an empty settled folder back in place", () => {
+  const folders = [
+    ...customOnly,
+    { key: "empty", label: "Empty", defaultCwd: "/repo", ids: [], shelf: { ids: [] } },
+  ];
+  const moved = fileThreads(folders, "empty", ["a"]);
+  expect(moved[2]?.shelf).toBeUndefined();
+  expect(moved[2]?.ids).toEqual(["a"]);
+  const active: FolderSection = { id: "threads", items: [{ id: "new", cwd: "/repo" }] };
+  expect(arrangeFolders(folders, [active, { id: "pinned", items: [] }], true, 0)).toEqual(["empty"]);
+  expect(active.projects?.[2]?.items[0]?.id).toBe("new");
 });

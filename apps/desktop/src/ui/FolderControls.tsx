@@ -7,10 +7,10 @@ import { Tooltip } from "./primitives";
 import { ThreadsHeading } from "./SidebarTitlebar";
 import { TOOL_BUTTON } from "./SidebarToolbar";
 
-export type GroupRequest = { ids: string[]; group?: ProjectGroup };
+export type GroupRequest = { ids: string[]; group?: ProjectGroup; onCreated?: () => void };
 const useGroupEditor = create<{ request: GroupRequest | null }>(() => ({ request: null }));
-export function openGroupEditor(ids: string[], group?: ProjectGroup) {
-  useGroupEditor.setState({ request: { ids, group } });
+export function openGroupEditor(ids: string[], group?: ProjectGroup, onCreated?: () => void) {
+  useGroupEditor.setState({ request: { ids, group, onCreated } });
 }
 
 const GroupEditor = lazy(() => import("./GroupEditor"));
@@ -113,12 +113,10 @@ export function ThreadDropActions({
           {active ? <Pin size={14} /> : pinned ? <PinOff size={14} /> : <CornerUpLeft size={14} />}
           {pinLabel}
         </div>
-        {(active || pinned) && (
-          <div data-project-id="drop-new-folder" data-drop-label="New folder" className={target}>
-            <FolderPlus size={14} />
-            New folder
-          </div>
-        )}
+        <div data-project-id="drop-new-folder" data-drop-label="New folder" className={target}>
+          <FolderPlus size={14} />
+          New folder
+        </div>
         {home !== "settled" && home !== "snoozed" && (
           <div data-project-id="drop-snooze" className={target}>
             <AlarmClock size={14} />

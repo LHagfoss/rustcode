@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { foldTurns, groupStatuses } from "./fold";
-import type { TranscriptItem } from "./thread";
+import { summarizeNotice } from "./noticeSummary";
+import { noticeLine, type TranscriptItem, withPullMark } from "./thread";
 import { foldUpdateRuns, UPDATE_MAX_MS, updateRunLabel } from "./updateRuns";
 
 const user = (id: string, text = id): TranscriptItem => ({ kind: "user", id, text });
@@ -87,6 +88,41 @@ describe("runs of short automatic turns", () => {
         expect(grouped.map((row) => row.key)).toContain(start[0]?.kind === "user" ? "pr" : "wake-pr");
       }
     }
+  });
+
+  test("repeated merge failures keep the latest reply and each distinct check visible", () => {
+    const failure = (id: string, name = "simulator", number = 5700) => {
+      const result = { number, state: "failing", merged: false, failing: [name] };
+      const text = withPullMark(
+        `Pull request #${number}: a check failed; nothing was merged\n\n${JSON.stringify(result)}`,
+      );
+      return [{ ...pull(id, number), text }, tool(`t${id}`), reply(`r${id}`), end(`e${id}`, 53_000)];
+    };
+    const repeated = [...failure("a"), ...failure("b"), ...failure("c")];
+    const items = [...repeated, ...failure("d", "WebKit"), ...failure("e", "WebKit", 5701)];
+    expect(keys(rowsOf(items))).toEqual([
+      "[updates-a]",
+      "c",
+      "(fold-ec)",
+      "rc",
+      "ec",
+      "d",
+      "(fold-ed)",
+      "rd",
+      "ed",
+      "e",
+      "(fold-ee)",
+      "re",
+      "ee",
+    ]);
+    expect(keys(rowsOf(items, new Set(["updates-a"])))).toContain("ra");
+    const first = items[0]!;
+    expect(first.kind === "user" && summarizeNotice(noticeLine(first.text))).toBe(
+      "PR #5700 · Failed check: simulator",
+    );
+    const edit = { ...tool("edit"), diffs: [{ path: "a.ts" } as never] };
+    repeated.splice(1, 1, edit);
+    expect(keys(rowsOf(repeated))).toContain("ra");
   });
 
   test("PR comments with failure logs below the headline still group", () => {

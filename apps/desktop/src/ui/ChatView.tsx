@@ -908,7 +908,9 @@ function ChatContent() {
                       unsynced={offUnsynced}
                       waitingFor={ownRequest ? (ownRequest.question ? "question" : "approval") : undefined}
                       onContinue={
-                        canTakeOver(thread.id) ? () => void moveOrTakeOver(thread.id, LOCAL_HOST) : undefined
+                        canTakeOver(thread.id)
+                          ? () => void moveOrTakeOver(thread.id, LOCAL_HOST, true)
+                          : undefined
                       }
                     />
                   </Suspense>
