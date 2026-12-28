@@ -50,6 +50,7 @@ import {
   setConfigOption,
   shownPlan,
   switchThreadAccount,
+  switchThreadHarness,
   toast,
   useApp,
 } from "../state/store";
@@ -676,7 +677,7 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
    * switched to with its remembered login, as its model row always did. A
    * model with levels turns the card to its effort step; one without closes it.
    */
-  const pickModel = (group: ModelGroup, value: string) => {
+  const pickModel = (group: ModelGroup, value: string, preview: boolean) => {
     if (group.blocked) return;
     // The level the model was last left on, so picking it again returns to that level; a level
     // its list no longer offers is left to the model's default (`clampEffort`).
@@ -710,6 +711,13 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
       // this one's effort, so the level is clamped from nothing.
       const account = newThreadAccountOn(group.harness, lastAccountFor(group.harness.id), signedOut);
       const nextEffort = clampEffort(entry, levels, null, remembered);
+      if (!preview) {
+        void switchThreadHarness(thread.id, group.harness.id, account, {
+          model: value,
+          effort: nextEffort || undefined,
+        });
+        return;
+      }
       void loadModelPickerBody().then(({ previewSwitch }) =>
         previewSwitch(
           thread.id,
