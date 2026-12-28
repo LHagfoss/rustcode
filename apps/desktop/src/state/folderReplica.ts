@@ -120,7 +120,7 @@ export function projectFolders(rows: FolderRows, local: Folder[], self: string):
   const ordered = Object.entries(rows).sort(([a, x], [b, y]) => x.rank - y.rank || (a < b ? -1 : 1));
   const byKey = new Map<string, Folder>();
   const names = new Set<string>();
-  const paths = new Map(local.map((f) => [f.key, f.defaultCwd]));
+  const previous = new Map(local.map((f) => [f.key, f]));
   for (const [key, row] of ordered) {
     if (!row.label) continue;
     let label = row.label;
@@ -129,7 +129,18 @@ export function projectFolders(rows: FolderRows, local: Folder[], self: string):
       label = row.label.slice(0, 80 - suffix.length) + suffix;
     }
     names.add(label.toLowerCase());
-    byKey.set(key, { key, label, defaultCwd: paths.get(key), repositoryName: row.repository, ids: [] });
+    const { defaultCwd, shelf } = previous.get(key) ?? {};
+    const folder: Folder = { key, label, defaultCwd, repositoryName: row.repository, ids: [] };
+    if (shelf) {
+      folder.shelf = {
+        ...shelf,
+        ids: shelf.ids.filter((id) => {
+          const placement = rows[sharedKey(id, self)];
+          return !placement || placement.folder === key;
+        }),
+      };
+    }
+    byKey.set(key, folder);
   }
   const loose: Folder = { key: "unassigned", label: "Unassigned", ids: [], looseIds: [] };
   byKey.set(loose.key, loose);

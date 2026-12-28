@@ -80,10 +80,11 @@ test("reconnecting merges independent edits and does not undo a deletion or a ne
 test("a machine transfer changes the key in place, including a deliberate removal", () => {
   const before = readFolders();
   try {
-    saveFolders(layout);
+    saveFolders([{ ...layout[0]!, shelf: { ids: ["work"] } }, ...layout.slice(1)]);
     moveFolderMember("work", "away/work");
     moveFolderMember("skip", "away/skip");
     expect(readFolders()[0]?.ids).toEqual(["other/work", "away/work"]);
+    expect(readFolders()[0]?.shelf?.ids).toEqual(["away/work"]);
     expect(readFolders()[2]?.looseIds).toEqual(["away/skip"]);
   } finally {
     saveFolders(before);
@@ -100,4 +101,20 @@ test("independent imports keep both folders and explicitly loose threads", () =>
   expect(
     projectFoldersForThreads(folders, [{ id: "skip", cwd: "/private/location", title: "Skip" }])[0]?.ids,
   ).not.toContain("skip");
+});
+
+test("sync preserves local shelves and drops members filed elsewhere by a peer", () => {
+  const local = [
+    { ...layout[0]!, shelf: { ids: ["other/work", "work", "implicit"], until: 12345 } },
+    { ...layout[1]!, shelf: { ids: [] } },
+    layout[2]!,
+  ];
+  const rows = recordFolders({}, local, "here");
+  const peer = projectFolders(rows, [], "other");
+  expect(peer[0]?.shelf).toBeUndefined();
+  expect(peer[1]?.shelf).toBeUndefined();
+  const moved = recordFolders(rows, fileThreads(peer, "unassigned", ["work"]), "other");
+  const refreshed = projectFolders(moved, local, "here");
+  expect(refreshed[0]?.shelf).toEqual({ ids: ["work", "implicit"], until: 12345 });
+  expect(refreshed[1]?.shelf).toEqual({ ids: [] });
 });

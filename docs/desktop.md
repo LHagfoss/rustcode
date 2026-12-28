@@ -51,12 +51,29 @@ Existing folders are imported on first sync. Independently created folders
 with the same name stay separate and receive numbered labels on desktop.
 The newest edit to a folder or a thread's placement wins. Deleting a folder
 removes it across the paired desktops and keeps the threads. Default
-directories, filters, folds, sort mode and selection stay local. Older
+directories, filters, folds, sort mode, selection and the folder’s own
+Settled or Snoozed placement stay local. Changes to individual thread
+status, pins and snooze times go to each thread’s host. Older
 engines keep their local behavior. The phone shows the shared folders of
 saved threads on its connected host. Edit folders from desktop.
 
-Right-click a folder heading or click its three-dot button to set a default
-directory, pin or unpin its threads, rename the folder or delete it.
+Set a default project when creating a folder or use its three-dot menu later.
+The plus on a folder starts a thread in its default directory, otherwise in its
+newest member’s project. An empty folder without a default starts at Home.
+In the new thread’s project picker, choose **No project** to use the current
+machine’s home directory. **Sidebar folder** lets you choose **Automatic**,
+**Keep loose** or a specific folder. Choosing a folder with a local default
+also selects that project on this machine. You can change the project again
+without changing where the thread appears.
+
+Right-click a heading or open its three-dot menu to pin, rename or delete a
+folder. **Settle folder** and **Snooze folder** move the folder and its listed
+threads together, even when the folder is empty. Open **Settled** or **Snoozed**
+and choose **Reopen folder** or **Wake folder** to bring them back. A new
+active thread filed by you, automatic matching or an agent brings the folder
+back in its previous order. Older settled threads stay settled. Deleting a
+folder leaves its threads and files intact.
+
 **Filter threads → Create folders from repositories** imports repository groups
 as editable folders. The same action is in the command palette. If you previously
 enabled grouping by project, the desktop imports your groups once. Repeating
@@ -67,8 +84,10 @@ Worktrees follow their main checkout. If there is no match, the first title
 and opening message can place a new thread when exactly one folder name
 matches as whole words. Other threads stay under **Threads**.
 
-Drag threads between folders or choose **Remove from folder** to keep them
-loose. A closed folder highlights its name and shows a compact preview near
+Choose **Select threads** on a folder, then Cmd-click (Ctrl-click on Windows
+or Linux) to toggle individual rows. Drag a selected row to move the selection
+into another folder, **New folder** or **Threads**. **Remove from folder**
+keeps threads loose. A closed folder highlights its name and shows a compact preview near
 the pointer. Open folders and **Threads** show a gap where the thread will land.
 Inside a folder the gap lines up with its indented threads. Press Escape to cancel.
 Folders stay above **Threads** in every sort order. Opening a loose
