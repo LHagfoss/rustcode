@@ -41,7 +41,7 @@ private struct Inbox: View {
         Group {
             if let fleet {
                 ThreadDrawer(open: $open) {
-                    ThreadSidebar(fleet: fleet, selection: selection, filter: $filter, managing: $managing, newThread: $newThread) { id in
+                    ThreadSidebar(fleet: fleet, open: open, selection: selection, filter: $filter, managing: $managing, newThread: $newThread) { id in
                         newThread = nil
                         selection = id
                         open = false

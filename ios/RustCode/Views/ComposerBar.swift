@@ -52,9 +52,10 @@ struct ComposerBar: View {
                     .accessibilityIdentifier("reply-draft")
                 HStack(spacing: 4) {
                     if store.supportsImageUpload {
+                        let loading = importing
                         PhotosPicker(selection: $picking, matching: .images, preferredItemEncoding: .compatible) {
                             Image(systemName: "plus").frame(width: 44, height: 44)
-                                .overlay { if importing { ProgressView() } }
+                                .overlay { if loading { ProgressView() } }
                         }
                         .accessibilityLabel("Add photo")
                         .disabled(sending || importing || images.count >= 4)

@@ -34,7 +34,15 @@ Drag from the left edge of a conversation or tap the sidebar button to show
 Threads. Tap the exposed chat or swipe left to return without leaving the
 thread. Needs You stays above the collapsible projects. The filter menu
 switches between Projects and Recent and limits the list to a machine.
-Use Machines at the bottom to check connection status. Tap Add Machine
+Live and saved threads appear together. The phone uses project names and
+sidebar folders from the host when available. Tap Settled to expand or hide
+finished threads. Counts reflect the pages loaded. Search queries connected
+machines for older matches, including settled threads. Tap Load earlier under
+a machine’s results to continue browsing, or pull down to refresh.
+
+Machines shows direct pairings and computers shared through a hub, including
+offline members the hub reports. Desktop pairings alone don’t grant phone
+access. Tap Missing a machine? for guidance. Tap Add Machine
 to scan or paste a pairing code. If you have no machines, the connection
 screen opens directly.
 
@@ -45,15 +53,17 @@ the project. Changing machines clears the folder and launch options.
 The Project menu includes recent folders, All Projects grouped by computer,
 Browse Folders and Enter Path. While offline, you can enter a path and write
 a draft. Reconnect before creating the thread. Swipe down to dismiss the
-keyboard. Tap Default model to see the machine’s launch options.
+keyboard. Tap Default model to pick a recent model or see the machine’s launch options.
 Browse Folders shows the selected machine’s allowed
 directories, including existing worktrees. A desktop hosting threads can accept
 a harness and model ID from recent history or manual entry. The host validates
 the selection. A headless gateway uses its default owner. Create Thread opens the new
 thread with your draft ready to review. It does not send the prompt. When the
 thread supports model changes, tap the model name below the message field.
-Choose a model and its reasoning effort, then tap Done. Cancel or swipe down
-to keep the previous settings.
+Tap the effort beside it to change reasoning separately. Each choice takes
+effect immediately. Changing model keeps a compatible effort and otherwise
+uses the provider default or the first available level. The effort control
+appears only when there are multiple levels.
 
 Hold an idle thread to pin, settle or reopen it when the gateway supports the
 action. Rename on This Device sets a temporary sidebar label. Drag a project

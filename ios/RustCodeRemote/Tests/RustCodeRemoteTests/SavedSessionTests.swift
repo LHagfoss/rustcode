@@ -18,6 +18,7 @@ import Testing
         #expect(first.title == "Fix the parser")
         #expect(first.workspace == "/Users/example/worktrees/parser-fix")
         #expect(first.messageCount == 42)
+        #expect(first.sidebarFolder == nil)
         #expect(first.updatedAt == TimingPresentation.date("2026-07-14T09:40:12Z"))
         #expect(first.canOpen)
         #expect(!page.sessions[1].canOpen)
@@ -89,12 +90,16 @@ import Testing
     }
 
     @Test func aStateFromANewerHostIsNotOpenable() throws {
-        let text = #"{"kind":"response","protocol_version":1,"request_id":"r","result":{"type":"saved_sessions","sessions":[{"session_id":"s","title":"T","workspace":"/w","message_count":1,"state":"archived"}]}}"#
+        let text = #"{"kind":"response","protocol_version":1,"request_id":"r","result":{"type":"saved_sessions","sessions":[{"session_id":"s","title":"T","workspace":"/w","message_count":1,"state":"archived","sidebar_folder":"Work","sidebar_key":"f","sidebar_order":2,"sidebar_position":7}]}}"#
         guard case .reply(_, .savedSessions(let page)) = try WireCodec().decode(text) else {
             Issue.record("expected a saved-session page")
             return
         }
         #expect(page.sessions.first?.state == .unknown)
+        #expect(page.sessions.first?.sidebarFolder == "Work")
+        #expect(page.sessions.first?.sidebarKey == "f")
+        #expect(page.sessions.first?.sidebarOrder == 2)
+        #expect(page.sessions.first?.sidebarPosition == 7)
         #expect(page.sessions.first?.canOpen == false)
         #expect(page.nextCursor == nil)
     }
@@ -141,11 +146,16 @@ import Testing
         #expect(store.recentSessions.allSatisfy { !live.contains($0.id) && $0.state != .shared })
         #expect(store.savedSessions.contains { live.contains($0.id) })
 
+        let history = store.savedSessions
         await store.loadSavedSessions(query: "pairing")
+        #expect(store.history == history)
+        #expect(store.savedByID["demo-saved-parser"] != nil)
         #expect(store.recentSessions.map(\.id) == ["demo-saved-docs"])
         await store.unpair()
         #expect(!store.supportsSavedSessions)
         #expect(store.savedSessions.isEmpty)
+        #expect(store.history.isEmpty)
+        #expect(store.savedByID.isEmpty)
     }
 
     @Test func openingASavedSessionSharesAndSelectsIt() async {

@@ -19,31 +19,26 @@ struct Machines: View {
                     connect
                 } else {
                     List {
-                        Section {
-                            ForEach(fleet.gatewayIDs, id: \.self) { id in
-                                let state = fleet.connectionState(id)
-                                NavigationLink(value: id) {
-                                    HStack(spacing: 14) {
-                                        Image(systemName: "desktopcomputer")
-                                            .font(.title3)
-                                            .frame(width: 46, height: 46)
-                                            .background(.fill.quaternary, in: .rect(cornerRadius: 14))
-                                        VStack(alignment: .leading, spacing: 5) {
-                                            Text(fleet.displayName(id)).font(.headline)
-                                            HStack(spacing: 6) {
-                                                Circle().fill(state == .connected ? .green : .orange)
-                                                    .frame(width: 7, height: 7)
-                                                Text(state.label).font(.subheadline).foregroundStyle(.secondary)
-                                            }
-                                        }
-                                    }
-                                    .padding(.vertical, 6)
-                                }
-                                .accessibilityIdentifier("machine-" + id)
+                        let shared = fleet.gatewayIDs.filter { !fleet.entries.contains($0) }
+                        Section("Paired with this iPhone") {
+                            ForEach(fleet.entries, id: \.self) { machineRow($0) }
+                        }
+                        if !shared.isEmpty {
+                            Section("Shared through a paired machine") {
+                                ForEach(shared, id: \.self) { machineRow($0) }
                             }
+                        }
+                        Section {
                             Button { adding = true } label: {
                                 Label("Add Machine", systemImage: "plus.circle.fill").frame(minHeight: 40)
                             }
+                            DisclosureGroup("Missing a machine?") {
+                                Text("Desktop pairings stay on that computer. Pair another machine directly with this iPhone, or allow this phone through a hub on both computers.")
+                                if !fleet.entries.contains(where: { fleet.connectedStore($0)?.hostCapabilities.contains("mobile_fleet") == true }) {
+                                    Text("No connected machine is sharing a fleet. Check the gateway version and hub settings on your computer.")
+                                }
+                            }
+                            .font(.subheadline)
                         }
                         if fleet.entries.count > 1 {
                             Section {
@@ -79,6 +74,29 @@ struct Machines: View {
             .navigationDestination(isPresented: $adding) { connect }
             .interactiveDismissDisabled(pairing)
         }
+    }
+
+    private func machineRow(_ id: String) -> some View {
+        let state = fleet.connectionState(id)
+        let route = fleet.hub(id)
+        return NavigationLink(value: id) {
+            HStack(spacing: 14) {
+                Image(systemName: fleet.entries.contains(id) ? "desktopcomputer" : "network")
+                    .font(.title3)
+                    .frame(width: 46, height: 46)
+                    .background(.fill.quaternary, in: .rect(cornerRadius: 14))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(fleet.member(id)?.name ?? fleet.displayName(id)).font(.headline)
+                    HStack(spacing: 6) {
+                        Circle().fill(state == .connected ? .green : .orange).frame(width: 7, height: 7)
+                        Text(state.label + (route.map { " via " + fleet.entryName($0) } ?? ""))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(.vertical, 6)
+        }
+        .accessibilityIdentifier("machine-" + id)
     }
 
     private var connect: some View {

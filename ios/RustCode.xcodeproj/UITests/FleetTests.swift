@@ -53,21 +53,52 @@ final class FleetTests: XCTestCase {
         notes.tap()
         let button = app.buttons["model-picker"]
         XCTAssertTrue(button.waitForExistence(timeout: 10))
-        XCTAssertEqual(button.value as? String, "demo-model, Off")
+        let effort = app.buttons["effort-picker"]
+        XCTAssertEqual(button.value as? String, "demo-model")
+        XCTAssertEqual(effort.value as? String, "Off")
         capture("Composer")
-        button.tap()
+        effort.tap()
         let high = app.buttons["High"]
         XCTAssertTrue(high.waitForExistence(timeout: 10))
-        XCTAssertTrue(high.isHittable)
         capture("Picker")
         high.tap()
-        app.buttons["Done"].tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "value == %@", "demo-model, High")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "effort-picker", "High")).firstMatch.waitForExistence(timeout: 10))
         button.tap()
-        app.buttons["demo-fast-model"].tap()
-        XCTAssertFalse(high.exists)
-        app.buttons["Cancel"].tap()
-        XCTAssertEqual(button.value as? String, "demo-model, High")
+        let fast = app.buttons["demo-fast-model"]
+        XCTAssertTrue(fast.waitForExistence(timeout: 10))
+        capture("Models")
+        fast.tap()
+        XCTAssertTrue(effort.waitForNonExistence(timeout: 10))
+        XCTAssertEqual(button.value as? String, "demo-fast-model")
+        button.tap()
+        app.buttons["demo-model"].tap()
+        XCTAssertTrue(effort.waitForExistence(timeout: 10))
+        XCTAssertEqual(effort.value as? String, "Off")
+    }
+
+    @MainActor
+    func testSettledAndHistorySearch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+        openSidebar(app)
+        let shelf = app.buttons["settled-shelf"]
+        app.swipeUp()
+        XCTAssertTrue(shelf.waitForExistence(timeout: 10))
+        if shelf.value as? String == "Expanded" { shelf.tap() }
+        XCTAssertEqual(shelf.value as? String, "Collapsed")
+        capture("Settled")
+        shelf.tap()
+        let parser = app.buttons["MacBook-demo-saved-parser"]
+        XCTAssertTrue(parser.waitForExistence(timeout: 10))
+        shelf.tap()
+        XCTAssertTrue(parser.waitForNonExistence(timeout: 5))
+        let search = app.textFields["Search threads"]
+        search.tap()
+        search.typeText("pairing guide")
+        XCTAssertTrue(app.buttons["MacBook-demo-saved-docs"].waitForExistence(timeout: 10))
+        capture("Search")
     }
 
     @MainActor

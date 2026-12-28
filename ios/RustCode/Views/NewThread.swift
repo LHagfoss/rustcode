@@ -166,8 +166,9 @@ struct NewThread: View {
                 if let known = fleet.store(for: machine) {
                     ForEach(knownPaths(known), id: \.self) { folder in
                         Button { path = folder } label: {
-                            if folder == path { Label(folder, systemImage: "checkmark") }
-                            else { Text(folder) }
+                            let name = known.projectNames[folder] ?? folder
+                            if folder == path { Label(name, systemImage: "checkmark") }
+                            else { Text(name) }
                         }
                     }
                 }
@@ -182,7 +183,7 @@ struct NewThread: View {
                 }
                 Button("Enter Path", systemImage: "keyboard") { manualPath = path; editingPath = true }
             } label: {
-                targetLabel(path.isEmpty ? "Project" : URL(fileURLWithPath: path).lastPathComponent, icon: "folder")
+                targetLabel(path.isEmpty ? "Project" : store?.projectNames[path] ?? URL(fileURLWithPath: path).lastPathComponent, icon: "folder")
             }
             .accessibilityLabel("Project")
             .accessibilityValue(path.isEmpty ? "Default folder" : path)
@@ -193,6 +194,63 @@ struct NewThread: View {
         .padding(.vertical, 10)
     }
 
+    private struct LaunchChoice: Hashable {
+        let harness: String
+        let model: String
+    }
+
+    private var recentChoices: [LaunchChoice] {
+        guard let store, options else { return [] }
+        var seen = Set<LaunchChoice>()
+        return Array(store.history.compactMap { item -> LaunchChoice? in
+            guard let harness = item.harness, !harness.isEmpty, let model = item.model, !model.isEmpty else { return nil }
+            let choice = LaunchChoice(harness: harness, model: model)
+            return seen.insert(choice).inserted ? choice : nil
+        }.prefix(6))
+    }
+
+    private func use(_ choice: LaunchChoice?) {
+        harness = choice?.harness ?? ""
+        model = choice?.model ?? ""
+        customHarness = false
+        customModel = false
+    }
+
+    private var launchPicker: some View {
+        let title = model.isEmpty ? (harness.isEmpty ? "Default model" : harness + " default") : model
+        let label = HStack(spacing: 5) {
+            Text(title).lineLimit(1).truncationMode(.middle)
+            Image(systemName: options ? "chevron.down" : "info.circle").font(.caption).foregroundStyle(.secondary)
+        }
+        .font(.subheadline.weight(.medium))
+        .padding(.leading, 10)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        let choices = recentChoices
+        return Group {
+            if choices.isEmpty {
+                Button { focused = false; showingModel = true } label: { label }
+            } else {
+                Menu {
+                    Button("Default model") { use(nil) }
+                    Section("Recently used") {
+                        ForEach(choices, id: \.self) { choice in
+                            Button { use(choice) } label: {
+                                Text(choice.model)
+                                Text(choice.harness)
+                            }
+                        }
+                    }
+                    Button("More Options…") { focused = false; showingModel = true }
+                } label: { label }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("start-model")
+        .sensoryFeedback(.selection, trigger: model)
+    }
+
     private var composer: some View {
         VStack(alignment: .trailing, spacing: 8) {
             TextField("What would you like to do?", text: $prompt, axis: .vertical)
@@ -200,19 +258,7 @@ struct NewThread: View {
                 .padding(.horizontal, 12).padding(.top, 8)
                 .accessibilityIdentifier("first-message")
             HStack(spacing: 8) {
-                Button { focused = false; showingModel = true } label: {
-                    HStack(spacing: 5) {
-                        Text(model.isEmpty ? "Default model" : model)
-                            .lineLimit(1).truncationMode(.middle)
-                        Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .padding(.leading, 10)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("start-model")
+                launchPicker
                 Spacer(minLength: 0)
                 Button { create() } label: {
                     Group {
@@ -249,7 +295,7 @@ struct NewThread: View {
     }
 
     private func knownPaths(_ store: RemoteStore) -> [String] {
-        let paths = store.sessions.map(\.workspace) + store.savedSessions.compactMap(\.workspace)
+        let paths = store.sessions.map { store.savedByID[$0.id]?.project ?? $0.workspace } + store.history.compactMap { $0.project ?? $0.workspace }
         var seen = Set<String>()
         return Array(paths.filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(6))
     }
@@ -287,11 +333,11 @@ struct NewThread: View {
     }
 
     private func harnesses(_ store: RemoteStore) -> [String] {
-        Set(store.savedSessions.compactMap(\.harness)).sorted()
+        Set(store.history.compactMap(\.harness)).sorted()
     }
 
     private func models(_ store: RemoteStore) -> [String] {
-        Set(store.savedSessions.filter { $0.harness == harness }.compactMap(\.model)).sorted()
+        Set(store.history.filter { $0.harness == harness }.compactMap(\.model)).sorted()
     }
 
     private func create() {
@@ -357,17 +403,17 @@ private struct ProjectPaths: View {
             if let failure { Text(failure).font(.footnote) }
             if loading { ProgressView() }
             else if paths.isEmpty { Text("No projects").foregroundStyle(.secondary) }
-            ForEach(paths.filter { filter.isEmpty || $0.localizedStandardContains(filter) }, id: \.self) { folder in
+            ForEach(paths.filter { filter.isEmpty || $0.localizedStandardContains(filter) || store.projectNames[$0]?.localizedStandardContains(filter) == true }, id: \.self) { folder in
                 Button { choose(folder) } label: {
                     VStack(alignment: .leading) {
-                        Text(URL(fileURLWithPath: folder).lastPathComponent).font(.headline)
+                        Text(store.projectNames[folder] ?? URL(fileURLWithPath: folder).lastPathComponent).font(.headline)
                         Text(folder).font(.caption).foregroundStyle(.secondary)
                     }.frame(minHeight: 44)
                 }
             }
         }
         .task {
-            var result = store.sessions.map(\.workspace) + store.savedSessions.compactMap(\.workspace)
+            var result = store.sessions.map { store.savedByID[$0.id]?.project ?? $0.workspace } + store.history.compactMap { $0.project ?? $0.workspace }
             if store.hostCapabilities.contains("projects") {
                 do {
                     let page = try await store.projects()

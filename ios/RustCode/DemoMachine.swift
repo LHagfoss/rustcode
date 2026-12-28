@@ -62,7 +62,18 @@ actor DemoMachine: RemoteClient {
     func browseDirectories(path: String?) async throws -> DirectoryListing { try await client.browseDirectories(path: path) }
 
     func listSavedSessions(cursor: String?, limit: Int, query: String?) async throws -> SavedSessionPage {
-        try await client.listSavedSessions(cursor: cursor, limit: limit, query: query)
+        var page = try await client.listSavedSessions(cursor: cursor, limit: min(limit, 6), query: query)
+        for index in page.sessions.indices {
+            switch page.sessions[index].id {
+            case "demo-saved-parser":
+                page.sessions[index].flags.settled = true
+            case "demo-saved-app":
+                page.sessions[index].sidebarFolder = "Security review"
+                page.sessions[index].sidebarKey = "security"
+            default: break
+            }
+        }
+        return page
     }
 
     func resumeSession(_ sessionID: String, requestID: RequestID) async throws -> SessionSummary {
