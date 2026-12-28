@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { numberedRequests, requestsOf, useChildRequests } from "../state/pending";
+import { questionKey } from "../state/questionDrafts";
 import { useApp } from "../state/store";
 import type { ThreadState } from "../state/thread";
 import { ApprovalRow, AttentionCard, ChildRequestCard } from "./AttentionCards";
@@ -52,7 +53,7 @@ export default function RequestDock({
         const props = { request, project: thread.cwd, pending, number };
         return (
           <div
-            key={request.rpcId}
+            key={request.question ? questionKey(request) : request.rpcId}
             ref={i === 0 ? observeHead : undefined}
             data-composer-question={request.question ? "" : undefined}
           >
@@ -68,7 +69,10 @@ export default function RequestDock({
         const first = !own.length && i === 0;
         const props = { request, pending, number, project };
         return (
-          <div key={`${id}:${request.rpcId}`} ref={first ? observeHead : undefined}>
+          <div
+            key={request.question ? questionKey(request) : `${id}:${request.rpcId}`}
+            ref={first ? observeHead : undefined}
+          >
             <ChildRequestCard
               {...props}
               from={title}
