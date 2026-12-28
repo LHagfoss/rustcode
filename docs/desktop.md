@@ -228,8 +228,10 @@ computer's disk, through its own engine (`state/machineMirror.ts`, `docs/data-st
 from each, filled in for every thread while the machine is connected, not only
 the ones opened here (`state/mirrorBackfill.ts`), without the web view's caps, so a wiped web view, a reinstall or a
 machine that is wiped or removed does not take its threads with it. If the app starts while a machine
-is away, the mirror fills gaps beyond the 200 cached rows using the IDs from
-the last complete list when available. Once that machine has
+is away, the mirror fills gaps beyond the 200 cached rows using the IDs and
+settlement or review status from the last complete list. Older caches with
+only IDs use the mirrored status. Caches without an index show just their
+saved rows until reconnect. With no cache, the mirror provides recovery. Once that machine has
 sent a complete list, disconnects use its latest list and the local transcript
 index. Historical titles absent from that list stay out. **Continue on machine →
 Continue here** can use a disk copy directly without opening the chat first.

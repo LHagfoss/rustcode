@@ -103,16 +103,28 @@ export function saveThreadList(host: string, sessions: readonly SessionSummary[]
     .map(({ status, host: _host, ...row }) =>
       status === "done" || status === "review" ? { ...row, status } : row,
     );
-  const overflow = ordered.slice(MAX_CACHED_THREADS, MAX_MIRRORED_ROWS).map((row) => row.id);
+  const overflow = Object.fromEntries(
+    ordered
+      .slice(MAX_CACHED_THREADS, MAX_MIRRORED_ROWS)
+      .map(({ id, status }) => [id, status === "done" || status === "review" ? status : null]),
+  );
   write(LIST_KEY_PREFIX + host, { savedAt: Date.now(), sessions: rows, overflow });
 }
 
 export function listedMirrorRows(host: string, rows: SessionSummary[]) {
   const value = read(LIST_KEY_PREFIX + host);
   if (!isObject(value) || !Array.isArray(value.sessions)) return rows;
-  if (!Array.isArray(value.overflow)) return value.sessions.length < MAX_CACHED_THREADS ? [] : rows;
-  const listed = new Set([...value.sessions.map((row) => row?.id), ...value.overflow]);
-  return rows.filter((row) => listed.has(row.id));
+  const overflow = value.overflow;
+  if (Array.isArray(overflow)) {
+    const listed = new Set(overflow);
+    return rows.filter((row) => listed.has(row.id));
+  }
+  if (!isObject(overflow)) return [];
+  return rows.flatMap((row): SessionSummary[] => {
+    if (!Object.hasOwn(overflow, row.id)) return [];
+    const status = overflow[row.id];
+    return [{ ...row, status: status === "done" || status === "review" ? status : undefined }];
+  });
 }
 
 /** What a machine last listed, or nothing if it never did. */
