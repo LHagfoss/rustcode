@@ -431,6 +431,17 @@ them. A client sends a skill as `/name arguments`; the built-in harness keeps
 that text as a prompt rather than reading it as an unknown command, and
 `skills::skill_routing_hint` points the model at `use_skill`.
 
+## Shared desktop appearance
+
+`_rustcode/settings/get` advertises `desktop-appearance` as an object, empty
+by default. Full-access peers use `_rustcode/settings/set` when settings
+following is enabled. The optional fields are `theme` (system, light, dark),
+`themeActive` (theme name), `textSize` (small, medium, large), `chatWidth`
+(comfortable, wide, full), `density` (detailed, compact) and `working`
+(boolean). The engine rejects unknown fields and project overrides.
+`_rustcode/settings/changed` carries the snapshot. The receiving desktop
+decides locally whether to apply it. Skip this key if the peer omits it.
+
 ## Themes
 
 `_rustcode/themes` (`{"cwd"?}`) answers `{"active", "themes": [{"name",
