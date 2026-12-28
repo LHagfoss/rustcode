@@ -97,6 +97,7 @@ if (!catalog) {
     await startMachines();
     // Names, versions and last-seen times of every computer the pairings reach (state/fleet.ts).
     startFleetSync();
+    void import("./state/folderSync").then(({ startFolderSync }) => startFolderSync());
   });
 }
 

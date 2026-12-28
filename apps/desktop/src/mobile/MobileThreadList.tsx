@@ -8,6 +8,7 @@ import { hostOf } from "../state/sidebarGroups";
 import { useShownThreads } from "../state/sidebarHidden";
 import { refreshSessions, statusOf, useApp } from "../state/store";
 import { relativeAge } from "../state/thread";
+import { useFolders } from "../state/threadFolders";
 import { LOCAL_HOST } from "../state/threadKeys";
 import {
   ChevronDown,
@@ -178,9 +179,11 @@ export function MobileThreadList({
     return map;
   }, [sessions, threads, engineRunning, statusMarks]);
 
+  const folders = useFolders();
   const buckets = useMemo(
     () =>
       partitionMobileSessions({
+        folders,
         sessions,
         pinnedIds,
         archived,
@@ -190,7 +193,7 @@ export function MobileThreadList({
         machineNames,
         statusFor: (id) => statusMap.get(id) ?? "idle",
       }),
-    [sessions, pinnedIds, archived, archivedOnly, machineFilter, query, machineNames, statusMap],
+    [folders, sessions, pinnedIds, archived, archivedOnly, machineFilter, query, machineNames, statusMap],
   );
 
   const onRefresh = async () => {

@@ -27,7 +27,7 @@ import { arr, type Json, type JsonObject, num, obj, str } from "./jsonrpc";
 import { MockConfigFiles } from "./mockConfigFiles";
 import { MockConnections } from "./mockConnections";
 import { handleMockData, isMockDataMethod } from "./mockData";
-import { mockBrowse, mockCreate } from "./mockFolders";
+import { MockFolders, mockBrowse, mockCreate } from "./mockFolders";
 import { ACP_CAPS, HARNESS_MODELS, initialHarnesses, MOCK_CUSTOM_MODELS, withLast } from "./mockHarnesses";
 import { isLoopMethod, MockLoops } from "./mockLoops";
 import { MOCK_LOCAL_HOST, mockHostEntry, mockNameWins, mockRemote } from "./mockMachineFixtures";
@@ -86,6 +86,7 @@ export {
 };
 
 export class MockEngine {
+  private readonly foldersSync = new MockFolders();
   /** What this computer knows of the others (`fleet.json`), by host id. */
   private textGenerators: JsonObject = { generators: [], selected: null };
   private fleet = new Map<string, JsonObject>();
@@ -974,6 +975,8 @@ export class MockEngine {
         };
       case "_rustcode/workflows/wake":
         return { claimed: false };
+      case "_rustcode/folders/sync":
+        return this.foldersSync.sync(obj(params) ?? {});
       case "_rustcode/environment/sync":
         return this.machineSync(obj(params) ?? {});
       case "_rustcode/issues":

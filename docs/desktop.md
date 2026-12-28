@@ -39,7 +39,22 @@ even when all the threads belong to one project.
 
 Choose **New folder** beside **Folders** or right-click threads and choose **Add to folder**.
 **Sort threads** and **Filter threads** sit beside **Threads**.
-Folders live on this desktop and can include threads from different machines.
+Folders can include threads from different machines. Paired desktops with
+Full access share folder names, membership, manual order and removals from
+folders automatically. A desktop exchanges the layout with its engine and
+connected peers on edits, connection, focus and every 15 seconds. Edits made
+offline travel on reconnect. A computer can pass the layout on to another
+paired computer, including folder names and machine-qualified thread IDs.
+Each computer still needs its own access to see the threads.
+
+Existing folders are imported on first sync. Independently created folders
+with the same name stay separate and receive numbered labels on desktop.
+The newest edit to a folder or a thread's placement wins. Deleting a folder
+removes it across the paired desktops and keeps the threads. Default
+directories, filters, folds, sort mode and selection stay local. Older
+engines keep their local behavior. The phone shows the shared folders of
+saved threads on its connected host. Edit folders from desktop.
+
 Right-click a folder heading or click its three-dot button to set a default
 directory, pin or unpin its threads, rename the folder or delete it.
 **Filter threads → Create folders from repositories** imports repository groups
@@ -134,8 +149,8 @@ machines. The filter menu identifies machines whose live list is unavailable.
 
 It is one flat
 list: every thread sits in the same sections, in the order this
-computer's own use, with no machine heading and no folder unless Group by
-project is on. A thread that runs on another machine carries that machine's
+computer's own use, with no machine heading. Editable folders can group
+threads across machines. A thread that runs on another machine carries that machine's
 glyph (a laptop for macOS, a monitor for Windows, a terminal for Linux, a
 question mark when it has not said) and its name in muted text on its row
 (hover: `Runs on ‹name›`); a thread on this computer carries nothing. A delegate

@@ -535,6 +535,20 @@ describe('saved threads', () => {
     expect(sections[0]?.items[0]?.row.title).toBe('ChatGPT project review');
   });
 
+  it('keeps shared filing and order separate from the workspace of live and saved threads', () => {
+    const folder = { key: 'folder-a', label: 'Launch', order: 0, position: 2 };
+    const merged = mergeThreads([thread({ threadId: 'live', workspace: '/a' })], [
+      saved({ threadId: 'live', sidebarFolder: folder }),
+      saved({ sidebarFolder: { ...folder, position: 1 } }),
+    ]);
+    const list = buildThreadList(merged.map((item) => threadRow(item, NOW)), NOW);
+    expect(list.projects[0]?.rows.map((r) => r.projectPath)).toEqual(['/Users/dev/parser', '/a']);
+    const section = listSections(list)[0]!;
+    expect(section.heading).toBe(true);
+    expect(section.label).toBe('Launch');
+    expect(section.path).toBeUndefined();
+  });
+
   it('lets live state win for a thread that is both shared and saved', () => {
     const live = thread({ threadId: 'shared', activity: 'running', lastActiveAt: minutesAgo(1) });
     const merged = mergeThreads([live], [saved({ threadId: 'shared' }), saved()]);

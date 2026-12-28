@@ -86,7 +86,15 @@ export interface ThreadParent {
 }
 
 /** One row of the shared thread list. */
+export interface SidebarFolder {
+  key: string;
+  label: string;
+  order: number;
+  position: number;
+}
+
 export interface ThreadInfo {
+  sidebarFolder?: SidebarFolder;
   threadId: ThreadId;
   registrationEpoch: RegistrationEpoch;
   title: string;
@@ -426,6 +434,7 @@ export type SavedThreadState = 'saved' | 'shared' | 'open' | Unknown;
 export type SavedThreadHolder = 'app' | 'terminal' | 'remote' | Unknown;
 
 export interface SavedThread {
+  sidebarFolder?: SidebarFolder;
   threadId: ThreadId;
   title: string;
   workspace?: string;

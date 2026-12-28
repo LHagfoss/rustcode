@@ -45,6 +45,7 @@ import {
   useApp,
 } from "./store";
 import { isRunning, shownWhileLoading, type ThreadState } from "./thread";
+import { moveFolderMember } from "./threadFolders";
 import { LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import { showThreadsOn } from "./threadVisibility";
 
@@ -514,6 +515,7 @@ async function transferThread(
     keepUnlisted(newSummary);
 
     // Migrate client-side state (unsent draft, extras, pin, auto-compact, permissions, sidebar order).
+    moveFolderMember(id, newKey);
     const before = get();
     const drafts = { ...before.drafts };
     if (id in drafts) {

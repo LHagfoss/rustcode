@@ -3,6 +3,7 @@ import type { ThreadStatus } from "../acp/v2";
 import type { CachedPlan } from "../state/appState";
 import type { InboxItem } from "../state/inbox";
 import { byProjectName, hostOf, type ProjectGroup, sidebarProjects } from "../state/sidebarGroups";
+import { type Folder, folderGroups, projectFoldersForThreads } from "../state/threadFolders";
 import { LOCAL_HOST } from "../state/threadKeys";
 
 export const ALL_MACHINES = "__all__";
@@ -55,6 +56,7 @@ function matchesSearch(
 
 /** Partition visible sessions into pinned, active project groups, and settled threads for mobile. */
 export function partitionMobileSessions(input: {
+  folders?: Folder[];
   sessions: readonly SessionSummary[];
   pinnedIds: readonly string[];
   archivedOnly?: boolean;
@@ -90,10 +92,17 @@ export function partitionMobileSessions(input: {
   pinned.sort(byNewest);
   settled.sort(byNewest);
 
-  const projects = byProjectName(sidebarProjects(active)).map((group) => ({
-    ...group,
-    items: [...group.items].sort(byNewest),
-  }));
+  const filed = input.folders?.some((f) => f.key !== "unassigned")
+    ? folderGroups(projectFoldersForThreads(input.folders, active), active)
+    : [];
+  const rest = filed.pop()?.items ?? active;
+  const projects = [
+    ...filed.filter((group) => group.items.length),
+    ...byProjectName(sidebarProjects(rest)).map((group) => ({
+      ...group,
+      items: [...group.items].sort(byNewest),
+    })),
+  ];
 
   return {
     pinned,

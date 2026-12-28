@@ -625,7 +625,14 @@ const SAVED_THREAD_HOLDERS = ['app', 'terminal', 'remote'] as const;
 function decodeSavedThread(value: Json): SavedThread | undefined {
   const source = object(value);
   if (!source) return undefined;
+  const key = string(source, 'sidebar_key');
+  const label = string(source, 'sidebar_folder');
+  const order = number(source, 'sidebar_order');
+  const position = number(source, 'sidebar_position');
   return {
+    ...(key && label && order !== undefined && position !== undefined
+      ? { sidebarFolder: { key, label, order, position } }
+      : {}),
     threadId: threadIdOf(source),
     title: string(source, 'title') ?? '',
     workspace: string(source, 'workspace'),

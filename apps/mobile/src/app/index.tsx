@@ -433,7 +433,7 @@ function SectionHeading({
   if (!section.heading) return null;
 
   const path = section.path ?? '';
-  const toggle = onToggleProject === undefined ? undefined : () => onToggleProject(path);
+  const toggle = onToggleProject === undefined ? undefined : () => onToggleProject(section.folderKey ?? path);
   return (
     <View style={styles.projectHeading}>
       <Tap

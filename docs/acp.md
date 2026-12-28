@@ -277,6 +277,18 @@ The contract is in [orchestrator.md](orchestrator.md); the requests are:
   "priority", "blocked_reason"}]}`): `{"todos", "writable"}`. Replaces the
   thread's to-dos; an empty list clears them. Clients get the new list as a
   `plan` update (threads access).
+- `_rustcode/folders/sync` (Full access over the relay) merges optional
+  `rows` into the engine's private `sidebar/folders.json`. Send an empty
+  object to read. A reply contains `revision` and the merged rows, omitting
+  rows when the caller supplied that revision and nothing changed. Each
+  folder ID maps to a label and optional repository name. Each
+  `host/thread` key maps to a folder ID or `unassigned`, with `loose` for
+  deliberate removals. Each `order:section` holds manually ordered `ids`.
+  Every row has an integer `rank` and a `stamp` (14 decimal digits of
+  logical milliseconds followed by a UUID). Greater stamps win per key.
+  A row without its former label or assignment retains a deletion. Desktop
+  seeds preexisting layouts at time zero. The serialized layout is bounded
+  to 800 KiB to fit a relay frame. No workspace paths are exchanged.
 - `_rustcode/session/show` (`{"session_id", "machine", "shown": bool}`):
   `{"shownOn": {"<fleet id>": bool}}`. Whether the computer with that fleet id
   lists the thread; a computer with no entry lists its own threads only. Kept in

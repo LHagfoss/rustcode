@@ -139,6 +139,7 @@ export interface RowSection {
   heading: boolean;
   /** A project's workspace path, so its heading can start a thread there; '' when unknown. */
   path?: string;
+  folderKey?: string;
   items: ListRowItem[];
 }
 
@@ -379,23 +380,33 @@ export function buildThreadList(rows: readonly ThreadRow[], now: number): Thread
         settled.push(row);
         break;
       default: {
-        const held = byProject.get(row.projectPath);
+        const folder = row.thread.sidebarFolder;
+        const key = folder ? 'sidebar:' + folder.key : row.projectPath;
+        const held = byProject.get(key);
         if (held) held.push(row);
-        else byProject.set(row.projectPath, [row]);
+        else byProject.set(key, [row]);
       }
     }
   }
   const projects: ProjectSection[] = [...byProject.entries()].map(([key, held]) => {
-    const ordered = sortRows(held, orderKey);
+    const folder = held[0]?.thread.sidebarFolder;
+    const ordered = folder
+      ? held.sort((a, b) => (a.thread.sidebarFolder?.position ?? 0) - (b.thread.sidebarFolder?.position ?? 0)
+          || a.thread.threadId.localeCompare(b.thread.threadId))
+      : sortRows(held, orderKey);
     return {
       key,
-      label: key === '' ? 'No project' : folderName(key),
+      label: folder?.label ?? (key === '' ? 'No project' : folderName(key)),
       rows: ordered,
       needs: ordered.some((row) => row.chip?.kind === 'needs'),
       running: ordered.some((row) => row.chip?.kind === 'working'),
     };
   });
   projects.sort((a, b) => {
+    const first = a.rows[0]?.thread.sidebarFolder;
+    const second = b.rows[0]?.thread.sidebarFolder;
+    if (first && second) return first.order - second.order || first.key.localeCompare(second.key);
+    if (first || second) return first ? -1 : 1;
     // Threads the host gave no folder are not a folder: they go last.
     if (a.key === '' && b.key !== '') return 1;
     if (b.key === '' && a.key !== '') return -1;
@@ -504,7 +515,7 @@ export function listSections(
       shelf: false,
       open,
       heading: true,
-      path: project.key,
+      ...(project.rows[0]?.thread.sidebarFolder ? { folderKey: project.key } : { path: project.key }),
       items: open
         ? sectionItems(project.rows, {
             ...(options.expanded === undefined ? {} : { expanded: options.expanded }),
@@ -537,7 +548,7 @@ export function listSections(
   // Settled row) wears its folder's name (`./rows`, the desktop's
   // `sectionLabelled`). The shelf and Pinned always say what they are.
   for (const section of sections) {
-    if (section.kind === 'project') section.heading = sections.length > 1;
+    if (section.kind === 'project') section.heading = !!section.folderKey || sections.length > 1;
   }
   return sections;
 }
@@ -610,6 +621,7 @@ export function savedAsThread(saved: SavedThread): ThreadInfo {
     registrationEpoch: 0,
     title: saved.title,
     workspace: saved.workspace,
+    ...(saved.sidebarFolder ? { sidebarFolder: saved.sidebarFolder } : {}),
     model: '',
     activity: 'idle',
     attention: { approval: false, question: false },
@@ -630,7 +642,11 @@ export function mergeThreads(
   const byId = new Map<ThreadId, ThreadInfo>();
   for (const thread of live) byId.set(thread.threadId, thread);
   for (const thread of saved) {
-    if (!byId.has(thread.threadId)) byId.set(thread.threadId, savedAsThread(thread));
+    const current = byId.get(thread.threadId);
+    if (!current) byId.set(thread.threadId, savedAsThread(thread));
+    else if (thread.sidebarFolder) {
+      byId.set(thread.threadId, { ...current, sidebarFolder: thread.sidebarFolder });
+    }
   }
   return [...byId.values()];
 }
