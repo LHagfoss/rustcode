@@ -1309,7 +1309,6 @@ function TranscriptInner({
                           startedAt={thread.turn?.startedAt ?? thread.enginePhase?.startedAt}
                           now={now}
                           compact={row.working.compact}
-                          writing={writingAt >= 0 && rows[writingAt]?.item?.kind === "assistant"}
                           steps={row.working.steps}
                           failed={row.working.failed}
                           expanded={row.working.expanded}

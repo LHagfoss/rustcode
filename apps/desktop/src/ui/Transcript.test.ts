@@ -71,7 +71,14 @@ test("progress remains readable prose after a tool starts", () => {
 test("the live timer rounds elapsed time like the thread total", () => {
   const header = renderToStaticMarkup(createElement(WorkingRow, { startedAt: 1000, now: 375800 }));
   expect(header).toContain("for 6m 15s");
-  expect(header).toContain("whitespace-nowrap text-fg-muted");
+  expect(header).toContain("Working for 6m 15s");
+  expect(header).toContain("rc-wave-line");
+});
+
+test("working stays expandable without a chevron", () => {
+  const header = renderToStaticMarkup(createElement(WorkingRow, { now: 0, steps: 2, expanded: false }));
+  expect(header).toContain('aria-expanded="false"');
+  expect(header).not.toContain("<svg");
 });
 
 test("only the live phase has status when there are no steps", () => {

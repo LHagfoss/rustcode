@@ -23,7 +23,7 @@ import { Markdown } from "./Markdown";
 import { cx, Tooltip } from "./primitives";
 import { targetSummary, useThreadTargets } from "./ThreadToolTarget";
 import { activityButton, compactRow, RowChevron, RowMark, stepDetail } from "./TranscriptParts";
-import { DotMatrix } from "./WorkingIndicator";
+import { DotMatrix, WaveText } from "./WorkingIndicator";
 
 export const LIVE_LIST_CAP = 10;
 
@@ -268,7 +268,6 @@ export const ActivityList = memo(function ActivityList({
  */
 export function WorkingRow({
   compact,
-  writing,
   steps,
   failed,
   expanded,
@@ -285,7 +284,6 @@ export function WorkingRow({
   awaitingAnswer,
 }: {
   compact?: boolean;
-  writing?: boolean;
   steps?: number;
   failed?: number;
   expanded?: boolean;
@@ -363,7 +361,7 @@ export function WorkingRow({
           <Icon size={16} className={failedTurn ? "text-danger" : undefined} />
         </RowMark>
       )}
-      <span className={cx("flex min-w-0 flex-wrap items-baseline", working ? "gap-x-1" : "gap-x-2")}>
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
         <span
           ref={labelRef}
           role={!steps && !done ? "status" : undefined}
@@ -383,8 +381,11 @@ export function WorkingRow({
             "Waiting for approval"
           ) : (
             <>
-              <span aria-hidden className={compact && writing ? undefined : "text-fg"}>
-                {time ? label.replace(/…$/, "") : label}
+              <span aria-hidden>
+                <WaveText
+                  className="rc-wave-line tabular"
+                  text={time ? `${label.replace(/…$/, "")} for ${time}` : label}
+                />
               </span>
               <span className="sr-only">{time ? "Working" : "Working…"}</span>
             </>
@@ -393,7 +394,7 @@ export function WorkingRow({
         <span className="flex flex-wrap items-center gap-x-2 text-sub font-normal tabular">
           {time && done && <span className="sr-only">{stopped || failedTurn ? " after " : " for "}</span>}
           {time && (
-            <span className={working ? "whitespace-nowrap text-fg-muted" : "text-fg-faint"}>
+            <span className={working ? "sr-only" : "text-fg-faint"}>
               {working && "for "}
               {time}
             </span>
@@ -413,7 +414,7 @@ export function WorkingRow({
           </span>
         )}
       </span>
-      {!!steps && <RowChevron end open={!!expanded} />}
+      {!working && !!steps && <RowChevron end open={!!expanded} />}
     </>
   );
   const style = "min-h-7 font-medium text-fg-muted";
@@ -435,7 +436,7 @@ export function WorkingRow({
   ) : (
     <div
       ref={rowRef as React.RefObject<HTMLDivElement | null>}
-      className={cx(style, "flex w-fit min-w-0 max-w-full items-center gap-2 text-callout")}
+      className={cx(style, "flex w-fit min-w-0 max-w-full items-center gap-2 text-callout leading-chat-sub")}
     >
       {content}
     </div>
