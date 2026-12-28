@@ -65,14 +65,15 @@ export function useFolderDrag(
   }
   function dropInto(id: string, key: string, index: number) {
     if (!homes.has(id)) return;
-    const ids = selection(id);
+    const section = sections.find((s) => s.projects?.some((p) => p.key === key));
+    const group = section?.projects?.find((p) => p.key === key);
+    const resident = new Set(group?.items.map((t) => t.id));
+    const ids = selection(id).filter((x) => !resident.has(x));
     if (key === "drop-new-folder") return openGroupEditor(ids, undefined, () => restore(ids));
     if (key === "drop-snooze") return askCustomSnooze(ids);
     if (key === "drop-settled") return requestSettle(ids);
     restore(ids);
     if (key === "drop-loose-space") return saveFolders(fileThreads(readFolders(), "unassigned", ids));
-    const section = sections.find((s) => s.projects?.some((p) => p.key === key));
-    const group = section?.projects?.find((p) => p.key === key);
     const pin = key === "drop-pin" || key === "pinned" || section?.id === "pinned";
     const pins = useApp.getState().pinned;
     const changed = ids.filter((x) => pins.includes(x) !== pin);
@@ -96,20 +97,7 @@ export function useFolderDrag(
     list,
     homeOf: (id) => homes.get(id),
     drop: (home, id, index) => {
-      const ids = selection(id);
       const folder = folderOrderKey(home.key);
-      if (ids.length > 1) {
-        const at = home.ids.indexOf(id);
-        const slot = index > at ? index + 1 : index;
-        if (folder || home.key === "pinned:loose-pinned")
-          return dropInto(id, home.key.slice(home.key.indexOf(":") + 1), slot);
-        return position(
-          home.key,
-          home.ids,
-          ids.filter((x) => home.ids.includes(x)),
-          slot,
-        );
-      }
       orderRows(home.key, reorder(folder ? home.ids : (layout[home.key] ?? []), home.ids, id, index));
     },
     dropInto,
