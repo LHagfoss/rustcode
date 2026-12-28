@@ -220,6 +220,7 @@ export function AnimatedSwapText({
             center: {
               opacity: 1,
               transform: offset(0),
+              transitionEnd: { transform: "none" },
             },
             exit: (dir: number) => ({
               opacity: 0,
