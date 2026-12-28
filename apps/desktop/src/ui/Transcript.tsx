@@ -1,6 +1,6 @@
 import { type ThreadAction, threadActions } from "../state/transcriptDelegates";
 import { ActivityList, LiveThoughtRow } from "./LiveStep";
-import { compactTurn } from "./liveTurn";
+import { compactTurn, listActivityRuns } from "./liveTurn";
 import { NoticeShell } from "./NoticeShell";
 import { StatusGroupRow } from "./StatusGroupRow";
 // The virtualized transcript. Rows are measured as they render; the view
@@ -469,6 +469,7 @@ function TranscriptInner({
       out.splice(lastEnd < 0 ? out.length : lastEnd + 1, 0, ...rowsFor);
     }
     prepareRequestHistory(out, thread);
+    if (!searching && detail !== "hidden") listActivityRuns(out, detail);
     if (showResolved) out.push({ key: "resolved", resolved: true });
     if (report && !peek) out.push({ key: "report", report });
     // A quiet turn is the app's own (an automatic compaction): it draws no working line, so the
@@ -1308,7 +1309,6 @@ function TranscriptInner({
                           startedAt={thread.turn?.startedAt ?? thread.enginePhase?.startedAt}
                           now={now}
                           compact={row.working.compact}
-                          writing={writingAt >= 0 && rows[writingAt]?.item?.kind === "assistant"}
                           steps={row.working.steps}
                           failed={row.working.failed}
                           expanded={row.working.expanded}
@@ -1323,6 +1323,7 @@ function TranscriptInner({
                           cwd={thread.cwd}
                           Detail={ActivityDetail}
                           steps={row.activity}
+                          history={!!row.inFold}
                           open={open}
                           onToggle={toggleFold}
                         />
