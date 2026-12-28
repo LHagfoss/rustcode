@@ -1,5 +1,7 @@
 import {
   Fragment,
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -23,6 +25,7 @@ import { branchRows, ownersWithout, settledDelegates } from "../state/branches";
 import { type ChildInfo, childInfo } from "../state/children";
 import { type DelegateOrigin, detachedDelegates, originFrom } from "../state/delegateOrigin";
 import { sessionsListed } from "../state/engine";
+import { arrangeFolders, setFolderShelf } from "../state/folderShelves";
 import { addDroppedFolders } from "../state/folders";
 import { stateOf } from "../state/host";
 import { isJobRunThread, useLoopThreads } from "../state/loops";
@@ -92,16 +95,9 @@ import {
 } from "../state/store";
 import { isRunning, sidebarIdle } from "../state/thread";
 import { rememberSidebarOrder } from "../state/threadActions";
-import {
-  folderOrderKey,
-  groupSections,
-  migrateProjectGroups,
-  projectFoldersForThreads,
-  useFolders,
-} from "../state/threadFolders";
+import { folderOrderKey, migrateProjectGroups, useFolders } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { projectMovingFolders, useMovingMachineFolders } from "../state/threadMoveMachine";
-import { startNewThreadFromContext } from "../state/threadOpen";
 import { requestSettle } from "../state/threadStatus";
 import { useVisibility } from "../state/threadVisibility";
 import {
@@ -113,8 +109,6 @@ import {
 } from "../state/topLevel";
 import { showsPage } from "../state/viewActions";
 import { useWaitingMap } from "../state/waiting";
-import { CustomSnooze } from "./CustomSnooze";
-import { Fold } from "./Fold";
 import {
   DropPreview,
   FolderHeading,
@@ -126,9 +120,9 @@ import {
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
 import { GlideHighlight } from "./GlideHighlight";
 import { AlarmClock, CircleCheck, CircleDashed, FolderPlus } from "./icons";
-import { ProjectHeader } from "./ProjectHeader";
 import { cx, Pill, Tooltip } from "./primitives";
 import { countOpenPulls } from "./projectPullCount";
+import { SidebarFolder } from "./SidebarFolder";
 import { BranchRows, MAX_BRANCH_ROWS, SHELF_FIRST, SHELF_STEP, ShelfHeader, ShelfMore } from "./SidebarFolds";
 import { SidebarFooter } from "./SidebarFooter";
 import { ThreadRowsSkeleton } from "./SidebarRowLayout";
@@ -139,7 +133,7 @@ import { ProjectFilterChip, ProjectScope } from "./SidebarToolbar";
 import { SidebarVirtualList, useListViewportHub } from "./SidebarVirtualList";
 import type { DragHome } from "./sidebarDrag";
 import { moveInList, resizeKeys } from "./sidebarKeys";
-import { SIDEBAR_ROW_LIFTED, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
+import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 import { LIGHTS_INSET } from "./Titlebar";
 import { useFolderDrag } from "./useFolderDrag";
 import { useProjectFolds } from "./useProjectFolds";
@@ -190,6 +184,7 @@ interface Section {
   projects?: ProjectGroup[];
 }
 
+const CustomSnooze = lazy(() => import("./CustomSnooze"));
 const NO_RESTORED: Record<string, number> = {};
 const NO_MARKS: Record<string, ThreadStatus> = {};
 
@@ -351,6 +346,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   useSyncExternalStore(subscribePulls, pullsVersion);
   // By state, with the project on each row.
   // The view options are changed from ⌘K (ui/CommandPalette.tsx), so they are shared, not local.
+  const snoozeAsk = useApp((s) => s.snoozeAsk);
   const folders = useFolders();
   useEffect(() => {
     if (listed) migrateProjectGroups(sessions);
@@ -610,7 +606,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
 
   const [restored] = usePref<Record<string, number>>(PREF.restored, NO_RESTORED);
   const isIdle = useMemo(() => sidebarIdle(threadSeenAt(), selectedId, restored), [selectedId, restored]);
-  const { sections, seenOrder, hasIdleSettled, activeThreads } = useMemo(() => {
+  const { sections, seenOrder, hasIdleSettled, activeThreads, reopened } = useMemo(() => {
     const seenOrder: SidebarOrder = {};
     let hasIdleSettled = false;
     const flagged = new Set(flags.split(" "));
@@ -634,6 +630,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       }
       placed[placeSetup(setup, layoutMode)].push(pendingSummary(setup));
     }
+    const asleep = new Set(folders.flatMap((f) => (f.shelf?.until ? f.shelf.ids : [])));
     for (const s of filtered) {
       // A delegated thread has no row of its own, unless the filter left the open one with no row
       // to hang under (`orphanOpen`).
@@ -642,7 +639,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
         session: s,
         marks,
         settledKids,
-        pinned: pinnedSet.has(s.id),
+        pinned: pinnedSet.has(s.id) && !(asleep.has(s.id) && snoozed[s.id]),
         snoozed: !!snoozed[s.id],
         needs: flagged.has(`${s.id}:n`),
         working: flagged.has(`${s.id}:w`),
@@ -693,16 +690,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       label: LABELS[id],
       items: arranged(id, placed[id]),
     }));
-    if (custom) {
-      const threads = all.find((g) => g.id === "threads")!;
-      const pinned = all.find((g) => g.id === "pinned")!;
-      const effective = projectFoldersForThreads(folders, threads.items);
-      const groups = groupSections(effective, threads.items, pinned.items, sort === "manual");
-      threads.projects = groups.active;
-      threads.items = groups.threads;
-      pinned.items = groups.pinnedItems;
-      pinned.projects = groups.pinned;
-    }
+    const reopened = custom ? arrangeFolders(folders, all, sort === "manual", now) : [];
     const toHiddenRow = (x: SessionSummary) => ({
       needs: flagged.has(`${x.id}:n`),
       working: works(x.id),
@@ -717,7 +705,10 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       }
     }
     return {
-      sections: all.filter((g) => g.id === "threads" || g.items.length),
+      reopened,
+      sections: all.filter(
+        (g) => g.id === "threads" || g.items.length || g.projects?.some((p) => p.key !== "loose-pinned"),
+      ),
       seenOrder,
       hasIdleSettled,
       activeThreads: active.length,
@@ -749,6 +740,9 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     isIdle,
   ]);
 
+  useEffect(() => {
+    for (const key of reopened) setFolderShelf(key);
+  }, [reopened]);
   useEffect(() => rememberSidebarOrder(seenOrder), [seenOrder]);
 
   // The first shelf starts the foot of the list.
@@ -813,12 +807,15 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     for (const section of sections) {
       const fixed = section.id === "threads" && sort !== "manual";
       const items = drawnRows(section);
-      if (section.projects) {
+      if (section.projects && isShelf(section.id, layoutMode)) {
+        add(section.id, items, false);
+        for (const p of section.projects) add(section.id, p.items, true);
+      } else if (section.projects) {
         for (const p of section.projects) add(sectionOrderKey(section.id, p.key), p.items, fixed);
       } else add(section.id, items, fixed);
     }
     return homes;
-  }, [byId, sections, drawnRows, sort, settledKids]);
+  }, [byId, sections, drawnRows, sort, settledKids, layoutMode]);
 
   // ⌥↑/↓ on a focused row takes it one place up or down the list it is drawn in, and keeps the
   // keyboard on it: the row is the same element, moved (ui/Sidebar.tsx `onListKey`).
@@ -836,8 +833,12 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const anchor = useRef<string | null>(null);
   const list = useRef<HTMLElement>(null);
   const viewportHub = useListViewportHub(list);
-  const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, sections, layout);
-  const dragTitle = drag.draggedId && sessions.find((s) => s.id === drag.draggedId)?.title;
+  const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, sections, layout, picked);
+  const dragTitle =
+    drag.draggedId &&
+    (picked.has(drag.draggedId) && picked.size > 1
+      ? `${picked.size} threads`
+      : sessions.find((s) => s.id === drag.draggedId)?.title);
   const dragHome = drag.draggedId ? homes.get(drag.draggedId)?.key : undefined;
   // The forks, side chats and delegates below a row, drawn as indented rows so a thread that handed
   // out work shows it without being opened. Capped to the newest few, with a "+N more" row that
@@ -909,17 +910,21 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       section.projects
         ? {
             id: section.id,
-            groups: section.projects.map((p) => ({
-              key: p.key,
-              rows: folded.includes(`project:${p.key}`) ? [] : toOrder(p.items),
-            })),
+            shut: (section.id === "snoozed" && !snoozedOpen) || (section.id === "settled" && !settledOpen),
+            groups: [
+              ...section.projects.map((p) => ({
+                key: p.key,
+                rows: folded.includes(`project:${p.key}`) ? [] : toOrder(p.items),
+              })),
+              { key: section.id, rows: isShelf(section.id, layoutMode) ? toOrder(drawnRows(section)) : [] },
+            ],
           }
         : {
             id: section.id,
             rows: toOrder(drawnRows(section)),
           },
     );
-  }, [branchesUnder, folded, sections, drawnRows]);
+  }, [branchesUnder, folded, sections, drawnRows, layoutMode, snoozedOpen, settledOpen]);
   const orderIds = useMemo(() => visibleRows(order), [order]);
 
   // The row the keyboard is on: where it was left, else the open thread, else the first row. A
@@ -1326,7 +1331,12 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                             <ShelfHeader
                               icon={SHELF_ICONS[section.id as ShelfId]}
                               label={section.label}
-                              count={section.id === "settled" ? undefined : section.items.length}
+                              count={
+                                section.id === "settled"
+                                  ? undefined
+                                  : section.items.length +
+                                    (section.projects?.reduce((n, p) => n + p.items.length, 0) ?? 0)
+                              }
                               hidden={section.hidden}
                               open={open}
                               onToggle={() => toggle(section.id)}
@@ -1344,61 +1354,39 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                             </div>
                           )}
                           <div className={cx(shelf && open && "pt-1 pb-2")}>
-                            {section.projects
-                              ? section.projects.map((p, index) => {
-                                  if (p.key === "unassigned" || p.key === "loose-pinned") {
-                                    return (
-                                      <LooseThreads mixed={index > 0} group={p} key={p.key}>
-                                        {rows(p.items)}
-                                      </LooseThreads>
-                                    );
-                                  }
-                                  const dragging = projectDrag.draggedId === p.key;
-                                  const projectOpen = isOpen(`project:${p.key}`);
+                            {open &&
+                              section.projects?.map((p, index) => {
+                                if (p.key === "unassigned" || p.key === "loose-pinned") {
                                   return (
-                                    <div
-                                      key={p.key}
-                                      data-project-id={p.key}
-                                      data-indented={section.id === "threads" ? "" : undefined}
-                                      data-drop-label={p.label}
-                                      className={cx(
-                                        dragging && SIDEBAR_ROW_LIFTED,
-                                        "relative mb-1 rounded-lg last:mb-0 data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40",
-                                      )}
-                                    >
-                                      <ProjectHeader
-                                        label={p.label}
-                                        group={p}
-                                        onPickThreads={(ids) => {
-                                          if (!projectOpen) toggle(`project:${p.key}`);
-                                          anchor.current = ids[0] ?? null;
-                                          setPicked(new Set(ids));
-                                        }}
-                                        count={p.items.length}
-                                        pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
-                                        hidden={p.hidden}
-                                        open={projectOpen}
-                                        containsCurrent={
-                                          !pageOpen &&
-                                          p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
-                                        }
-                                        onToggle={(event) => toggle(`project:${p.key}`, event.shiftKey)}
-                                        onNew={() => startNewThreadFromContext(p.key)}
-                                        dragging={dragging}
-                                      />
-                                      <Fold open={projectOpen} className="pt-1">
-                                        {p.items.length ? (
-                                          rows(p.items)
-                                        ) : (
-                                          <div data-drag-part className="px-2 py-1 text-fg-muted text-sub">
-                                            No threads yet
-                                          </div>
-                                        )}
-                                      </Fold>
-                                    </div>
+                                    <LooseThreads mixed={index > 0} group={p} key={p.key}>
+                                      {rows(p.items)}
+                                    </LooseThreads>
                                   );
-                                })
-                              : rows(drawnRows(section), { section: section.id })}
+                                }
+                                return (
+                                  <SidebarFolder
+                                    key={p.key}
+                                    group={p}
+                                    section={section.id}
+                                    open={isOpen(`project:${p.key}`)}
+                                    dragging={projectDrag.draggedId === p.key}
+                                    pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
+                                    current={
+                                      !pageOpen &&
+                                      p.items.some((x) => x.id === (chain[0]?.parent ?? selectedId))
+                                    }
+                                    toggle={toggle}
+                                    pick={(ids) => {
+                                      anchor.current = ids[0] ?? null;
+                                      setPicked(new Set(ids));
+                                    }}
+                                  >
+                                    {rows(p.items, shelf ? { section: section.id } : {})}
+                                  </SidebarFolder>
+                                );
+                              })}
+                            {(!section.projects || shelf) &&
+                              rows(drawnRows(section), { section: section.id })}
                             {section.id === "settled" && open && (
                               <ShelfMore
                                 left={section.items.length - drawnRows(section).length}
@@ -1477,7 +1465,11 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
         </div>
         <SidebarFooter />
       </div>
-      <CustomSnooze />
+      {snoozeAsk && (
+        <Suspense fallback={null}>
+          <CustomSnooze />
+        </Suspense>
+      )}
       {!hidden && (
         <Tooltip label="Drag to resize · Double-click to reset" side="right">
           <div

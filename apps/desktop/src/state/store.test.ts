@@ -2269,6 +2269,9 @@ describe("a message sent from the new-thread screen", () => {
     const original = readFolders();
     try {
       saveFolders([...original, { key: "notes", label: "Notes", ids: [], defaultCwd: "/notes" }]);
+      saveFolders([...readFolders(), { key: "empty", label: "Empty", ids: [] }]);
+      startNewThreadFromContext("empty");
+      expect(useApp.getState()).toMatchObject({ projectCwd: "~", newThreadFolderKey: "empty" });
       startNewThreadFromContext("notes");
       expect(useApp.getState().projectCwd).toBe("/notes");
       const first = submit("one");

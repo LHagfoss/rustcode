@@ -68,13 +68,13 @@ describe("sidebar navigation", () => {
   });
 });
 
-test("folder actions count the threads in this group and disappear for empty folders", () => {
+test("empty folders can settle or snooze without offering selection", () => {
   const menu = (ids: string[]) =>
     renderToStaticMarkup(
       <DropdownMenu.Root>
         <DropdownMenu.Content forceMount>
           <FolderMenuItems
-            Item={DropdownMenu.Item}
+            Menu={DropdownMenu}
             group={{
               key: "launch",
               label: "Launch",
@@ -85,8 +85,9 @@ test("folder actions count the threads in this group and disappear for empty fol
         </DropdownMenu.Content>
       </DropdownMenu.Root>,
     );
-  expect(menu(["a", "b"])).toContain("Settle 2 threads");
+  expect(menu(["a", "b"])).toContain("Settle folder");
   expect(menu(["a"])).toContain("Select threads");
-  expect(menu([])).not.toContain("Settle");
+  expect(menu([])).toContain("Settle folder");
+  expect(menu([])).toContain("Snooze folder");
   expect(menu([])).not.toContain("Select threads");
 });

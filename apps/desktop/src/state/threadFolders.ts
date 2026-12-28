@@ -1,4 +1,5 @@
 import { projectName, type SessionSummary } from "../acp/types";
+import type { FolderShelf } from "./folderShelves";
 import { projectLabel } from "./projectBook";
 import { byProjectName, type ProjectGroup, sidebarProjects } from "./sidebarGroups";
 import { reorder } from "./sidebarOrder";
@@ -7,6 +8,7 @@ import { PREF, readPref, usePref, writePref } from "./sidebarPrefs";
 export type Folder = {
   key: string;
   label: string;
+  shelf?: FolderShelf;
   defaultCwd?: string;
   repositoryName?: string;
   looseIds?: string[];
@@ -47,7 +49,14 @@ export function fileThreads(folders: Folder[], key: string, ids: string[], index
   return groups.map((f) => {
     const rest = f.ids.filter((id) => !moved.has(id));
     if (f.key === key) rest.splice(index, 0, ...moved);
-    if (f.key !== "unassigned") return { ...f, ids: rest };
+    if (f.key !== "unassigned") {
+      if (!f.shelf) return { ...f, ids: rest };
+      const shelf =
+        f.key === key && ids.length
+          ? undefined
+          : { ...f.shelf, ids: f.shelf.ids.filter((id) => !moved.has(id)) };
+      return { ...f, ids: rest, shelf };
+    }
     const loose = new Set(f.looseIds);
     if (key === f.key) for (const id of keepLoose) loose.add(id);
     else for (const id of moved) loose.delete(id);
@@ -131,17 +140,30 @@ export function groupSections(
   };
 }
 
-export function dropInGroup(folders: Folder[], key: string, id: string, visible: string[], index: number) {
+export function dropInGroup(
+  folders: Folder[],
+  key: string,
+  moved: string | string[],
+  visible: string[],
+  index: number,
+) {
+  const ids = typeof moved === "string" ? [moved] : moved;
+  const selected = new Set(ids);
+  const rest = visible.filter((id) => !selected.has(id));
+  const at = visible.slice(0, index).filter((id) => !selected.has(id)).length;
   if (key === "unassigned") {
-    const ids = visible.filter((x) => x !== id);
-    ids.splice(index, 0, id);
-    return fileThreads(folders, key, ids, 0, [id]);
+    rest.splice(at, 0, ...ids);
+    return fileThreads(folders, key, rest, 0, ids);
   }
   const target = folders.find((f) => f.key === key);
   if (!target) return folders;
-  const before = visible[index];
-  const at = before ? target.ids.indexOf(before) : target.ids.length;
-  return fileThreads(folders, key, [id], Math.max(0, at));
+  const stored = target.ids.filter((id) => !selected.has(id));
+  const before = rest[at];
+  if (before && !stored.includes(before)) {
+    rest.splice(at, 0, ...ids);
+    return fileThreads(folders, key, rest);
+  }
+  return fileThreads(folders, key, ids, before ? stored.indexOf(before) : stored.length);
 }
 
 export function moveGroup(folders: Folder[], visible: readonly string[], key: string, index: number) {

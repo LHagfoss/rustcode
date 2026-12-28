@@ -32,7 +32,7 @@ export function ThreadGroupMenu({
       <Menu.Sub>
         <Menu.SubTrigger className={menuItem}>
           <Folder size={13} />
-          Add to folder
+          {grouped ? "Move to folder" : "Add to folder"}
           <ChevronRight size={12} className="ml-auto text-fg-muted" />
         </Menu.SubTrigger>
         <Menu.Portal>
@@ -60,7 +60,8 @@ export function ThreadGroupMenu({
                   onClick={(e) => onFile?.(e.detail === 0 ? f.key : undefined)}
                   onSelect={() => move(f.label)}
                 >
-                  <Folder size={13} /> {f.label}
+                  <Folder size={13} /> {f.label}{" "}
+                  {f.shelf && <span className="ml-auto text-caption text-fg-muted">Reopen</span>}
                 </Menu.Item>
               ))}
           </Menu.SubContent>

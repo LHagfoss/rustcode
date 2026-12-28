@@ -1,24 +1,57 @@
 import type { ContextMenu, DropdownMenu } from "radix-ui";
 import { pickFolder } from "../lib/native";
+import { markRestored, setFolderShelf } from "../state/folderShelves";
 import type { ProjectGroup } from "../state/sidebarGroups";
-import { askConfirm, setPinned, useApp } from "../state/store";
+import { snoozePresets } from "../state/snooze";
+import { askConfirm, setPinned, snoozeThread, toast, unsettleThreads, useApp } from "../state/store";
 import { changeFolder, readFolders, saveFolders, useFolders } from "../state/threadFolders";
 import { requestSettle } from "../state/threadStatus";
 import { openGroupEditor } from "./FolderControls";
-import { Check, CornerUpLeft, FolderOpen, ListChecks, Pencil, Pin, PinOff, Trash2 } from "./icons";
-import { menuItem } from "./primitives";
+import {
+  Check,
+  ChevronRight,
+  Clock,
+  CornerUpLeft,
+  FolderOpen,
+  ListChecks,
+  Pencil,
+  Pin,
+  PinOff,
+  Trash2,
+} from "./icons";
+import { menuItem, menuSurface, surfaceCollisionPadding } from "./primitives";
 
 export default function FolderMenuItems({
   group,
-  Item,
+  Menu,
   onPickThreads,
 }: {
   group: ProjectGroup;
   onPickThreads?: (ids: string[]) => void;
-  Item: typeof ContextMenu.Item | typeof DropdownMenu.Item;
+  Menu: typeof ContextMenu | typeof DropdownMenu;
 }) {
+  const { Item } = Menu;
   const ids = group.items.map((t) => t.id);
-  const cwd = useFolders().find((f) => f.key === group.key)?.defaultCwd;
+  const { defaultCwd: cwd, shelf } = useFolders().find((f) => f.key === group.key) ?? {};
+  function settle() {
+    const park = () => setFolderShelf(group.key, { ids });
+    if (ids.length) return requestSettle(ids, park);
+    park();
+    toast(`Settled “${group.label}”`, "info", {
+      action: { label: "Undo", run: () => setFolderShelf(group.key) },
+    });
+  }
+  function reopen() {
+    if (ids.length) markRestored(ids);
+    setFolderShelf(group.key);
+    if (shelf?.until) {
+      for (const id of ids) void snoozeThread(id, null);
+    } else unsettleThreads(ids);
+  }
+  function snooze(until: number) {
+    for (const id of ids) void snoozeThread(id, until);
+    setFolderShelf(group.key, { ids, until });
+  }
   const pinned = useApp((s) => group.items.some((t) => s.pinned.includes(t.id)));
   function setDefault(defaultCwd?: string) {
     saveFolders(
@@ -32,10 +65,35 @@ export default function FolderMenuItems({
           <ListChecks size={14} /> Select threads
         </Item>
       )}
-      {ids.length > 0 && (
-        <Item className={menuItem} onSelect={() => requestSettle(ids)}>
-          <Check size={14} /> Settle {ids.length} {ids.length === 1 ? "thread" : "threads"}
+      {shelf ? (
+        <Item className={menuItem} onSelect={reopen}>
+          <CornerUpLeft size={14} /> {shelf.until ? "Wake folder" : "Reopen folder"}
         </Item>
+      ) : (
+        <>
+          <Item className={menuItem} onSelect={settle}>
+            <Check size={14} /> Settle folder
+            {ids.length > 0 && <span className="ml-auto text-fg-muted">{ids.length}</span>}
+          </Item>
+          <Menu.Sub>
+            <Menu.SubTrigger className={menuItem}>
+              <Clock size={14} /> Snooze folder <ChevronRight className="ml-auto text-fg-muted" size={12} />
+            </Menu.SubTrigger>
+            <Menu.Portal>
+              <Menu.SubContent
+                className={menuSurface}
+                collisionPadding={surfaceCollisionPadding}
+                sideOffset={4}
+              >
+                {snoozePresets(Date.now()).map((p) => (
+                  <Item className={menuItem} key={p.label} onSelect={() => snooze(p.at)}>
+                    {p.label}
+                  </Item>
+                ))}
+              </Menu.SubContent>
+            </Menu.Portal>
+          </Menu.Sub>
+        </>
       )}
       <Item
         className={menuItem}
@@ -55,17 +113,12 @@ export default function FolderMenuItems({
           </span>
         </Item>
       )}
-      {!!group.items.length && (
+      {!shelf && !!group.items.length && (
         <Item
           className={menuItem}
-          onSelect={() => {
-            const folder = readFolders().find((f) => f.key === group.key);
-            if (folder)
-              setPinned(
-                pinned ? folder.ids.filter((id) => useApp.getState().pinned.includes(id)) : ids,
-                !pinned,
-              );
-          }}
+          onSelect={() =>
+            setPinned(pinned ? ids.filter((id) => useApp.getState().pinned.includes(id)) : ids, !pinned)
+          }
         >
           {pinned ? <PinOff size={14} /> : <Pin size={14} />}
           {pinned ? "Unpin folder" : "Pin folder"}

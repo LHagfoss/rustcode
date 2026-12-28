@@ -1,5 +1,6 @@
 import { Dialog } from "radix-ui";
 import { useState } from "react";
+import { pickFolder } from "../lib/native";
 import { changeFolder, readFolders, saveFolders } from "../state/threadFolders";
 import type { GroupRequest } from "./FolderControls";
 import { Pill } from "./primitives";
@@ -17,6 +18,7 @@ function renameGroup(key: string, name: string) {
 }
 
 export default function GroupEditor({ request, onClose }: { request: GroupRequest; onClose: () => void }) {
+  const [cwd, setCwd] = useState<string>();
   const [error, setError] = useState("");
   const { group, ids } = request;
   const close = () => {
@@ -49,7 +51,14 @@ export default function GroupEditor({ request, onClose }: { request: GroupReques
                 const name = String(new FormData(e.currentTarget).get("name"));
                 const result = group ? renameGroup(group.key, name) : changeFolder("create", name, ids);
                 if (result) setError(result);
-                else close();
+                else {
+                  if (!group && cwd)
+                    saveFolders(
+                      readFolders().map((f) => (f.label === name.trim() ? { ...f, defaultCwd: cwd } : f)),
+                    );
+                  request.onCreated?.();
+                  close();
+                }
               }}
             >
               <input
@@ -61,6 +70,30 @@ export default function GroupEditor({ request, onClose }: { request: GroupReques
                 maxLength={80}
                 required
               />
+              {!group && (
+                <div className="flex min-w-0 items-center gap-2">
+                  <Pill
+                    type="button"
+                    quiet
+                    onClick={async () => {
+                      const path = await pickFolder(cwd);
+                      if (path) setCwd(path);
+                    }}
+                  >
+                    {cwd ? "Change project…" : "Set default project…"}
+                  </Pill>
+                  {cwd && (
+                    <>
+                      <span className="min-w-0 flex-1 truncate text-fg-muted" title={cwd}>
+                        {cwd}
+                      </span>
+                      <Pill type="button" quiet onClick={() => setCwd(undefined)}>
+                        Clear
+                      </Pill>
+                    </>
+                  )}
+                </div>
+              )}
               {error && (
                 <span role="alert" className="text-danger">
                   {error}

@@ -177,7 +177,7 @@ export function ProjectHeader({
               </DropdownMenu.Trigger>
               <MenuContent align="end">
                 <Suspense fallback={null}>
-                  <FolderMenuItems group={group} onPickThreads={onPickThreads} Item={DropdownMenu.Item} />
+                  <FolderMenuItems group={group} onPickThreads={onPickThreads} Menu={DropdownMenu} />
                 </Suspense>
               </MenuContent>
             </DropdownMenu.Root>
@@ -192,7 +192,7 @@ export function ProjectHeader({
       <ContextMenu.Trigger asChild>{header}</ContextMenu.Trigger>
       <ContextMenuSurface>
         <Suspense fallback={null}>
-          <FolderMenuItems group={group} onPickThreads={onPickThreads} Item={ContextMenu.Item} />
+          <FolderMenuItems group={group} onPickThreads={onPickThreads} Menu={ContextMenu} />
         </Suspense>
       </ContextMenuSurface>
     </ContextMenu.Root>
