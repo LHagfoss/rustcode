@@ -44,7 +44,8 @@ export const DROP_INTO_ATTR = "data-drop-into";
 const EDGE = 40;
 const MAX_SCROLL_STEP = 14;
 /** How fast the rows slide aside. */
-const SLIDE = "transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+const SLIDE_TIMING = "150ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+const SLIDE = `transform ${SLIDE_TIMING}`;
 
 interface Press {
   id: string;
@@ -283,6 +284,9 @@ export function useThreadDrag({
       const indent = gap && zone?.hasAttribute("data-indented") ? "var(--folder-indent)" : "";
       p.el.style.marginInlineStart = gap ? `calc(${indent || "0px"} - var(--home-indent, 0px))` : "";
       if (preview) {
+        const glide = gap && preview.hasAttribute("data-gap") && !p.reduced;
+        p.el.style.transition = glide ? SLIDE : "";
+        preview.style.transition = glide ? `top ${SLIDE_TIMING}` : "";
         preview.style.marginInlineStart = indent;
         preview.hidden = !slot || (!zone && !folder);
         preview.toggleAttribute("data-gap", !!gap);
@@ -423,6 +427,7 @@ export function useThreadDrag({
       const preview = opts.current.list.current?.querySelector<HTMLElement>("[data-drop-preview]");
       if (preview) {
         preview.hidden = true;
+        preview.style.transition = "";
         preview.style.marginInlineStart = "";
         preview.removeAttribute("data-gap");
         preview.style.removeProperty("height");
