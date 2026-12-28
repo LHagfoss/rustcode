@@ -34,37 +34,42 @@ struct ThreadSidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Threads").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Text("Threads").font(.title.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button {
-                    if let id = filter ?? fleet.gatewayIDs.first(where: { fleet.connectedStore($0) != nil }) ?? fleet.gatewayIDs.first {
-                        newThread = StartLocation(machine: id)
-                    } else { managing = true }
-                } label: {
-                    Image(systemName: "square.and.pencil").frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("New Thread")
-                Menu {
-                    Picker("Group by", selection: $projects) {
-                        Label("Projects", systemImage: "folder").tag(true)
-                        Label("Recent", systemImage: "clock").tag(false)
-                    }
-                    Section("Machine") {
-                        Picker("Machine", selection: $filter) {
-                            Text("All Machines").tag(String?.none)
-                            ForEach(fleet.gatewayIDs, id: \.self) { id in
-                                Text(fleet.displayName(id)).tag(Optional(id))
+                HStack(spacing: 0) {
+                    Menu {
+                        Picker("Group by", selection: $projects) {
+                            Label("Projects", systemImage: "folder").tag(true)
+                            Label("Recent", systemImage: "clock").tag(false)
+                        }
+                        Section("Machine") {
+                            Picker("Machine", selection: $filter) {
+                                Text("All Machines").tag(String?.none)
+                                ForEach(fleet.gatewayIDs, id: \.self) { id in
+                                    Text(fleet.displayName(id)).tag(Optional(id))
+                                }
                             }
                         }
+                    } label: {
+                        Image(systemName: filter == nil ? "slider.horizontal.3" : "line.3.horizontal.decrease.circle.fill")
+                            .frame(width: 44, height: 44)
                     }
-                } label: {
-                    Image(systemName: filter == nil ? "slider.horizontal.3" : "line.3.horizontal.decrease.circle.fill")
-                        .frame(width: 44, height: 44)
+                    .accessibilityLabel("Group and filter threads")
+                    Button {
+                        if let id = filter ?? fleet.gatewayIDs.first(where: { fleet.connectedStore($0) != nil }) ?? fleet.gatewayIDs.first {
+                            newThread = StartLocation(machine: id)
+                        } else { managing = true }
+                    } label: {
+                        Image(systemName: "square.and.pencil").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("New Thread")
                 }
-                .accessibilityLabel("Group and filter threads")
+                .font(.body.weight(.medium))
+                .foregroundStyle(.primary)
+                .glassSurface(in: Capsule())
             }
             .padding(.leading, 8)
-            .padding(.bottom, 8)
+            .padding(.bottom, 14)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Search threads", text: $query)
@@ -77,8 +82,8 @@ struct ThreadSidebar: View {
                 }
             }
             .padding(.horizontal, 12)
-            .frame(minHeight: 40)
-            .background(.fill.quaternary, in: .rect(cornerRadius: 13))
+            .frame(minHeight: 44)
+            .background(.fill.quaternary, in: Capsule())
             .padding(.horizontal, 4)
             if let filter {
                 Button { self.filter = nil } label: {
@@ -100,11 +105,10 @@ struct ThreadSidebar: View {
                     } else { fleet.retry(id) }
                 }
             }
-            Divider()
             Button { managing = true } label: {
                 HStack(spacing: 12) {
                     Image(systemName: fleet.gatewayIDs.isEmpty ? "plus.circle" : "desktopcomputer")
-                        .font(.title3)
+                        .font(.body.weight(.medium))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(fleet.gatewayIDs.isEmpty ? "Add Machine" : "Machines").font(.body.weight(.medium))
                         if !fleet.gatewayIDs.isEmpty {
@@ -118,11 +122,13 @@ struct ThreadSidebar: View {
                     Spacer()
                     Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 14)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 10)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .glassSurface(in: Capsule())
+            .padding(.vertical, 6)
             .accessibilityIdentifier("manage-machines")
         }
         .padding(.horizontal, 12)
@@ -204,7 +210,7 @@ struct ThreadSidebar: View {
             .filter { groups[$0] != nil && seen.insert($0).inserted }
         return LazyVStack(alignment: .leading, spacing: 2) {
             if !urgent.isEmpty {
-                heading("Needs You")
+                heading("Needs You", count: urgent.count)
                 rows(urgent)
             }
             if !pinned.isEmpty {
@@ -220,16 +226,12 @@ struct ThreadSidebar: View {
                         }
                     } label: {
                         HStack(spacing: 8) {
-                            Image(systemName: "folder")
-                            VStack(alignment: .leading) {
-                                Text(projectName(path.path)).lineLimit(1)
-                                Text(fleet.displayName(path.machine)).font(.caption).lineLimit(1)
-                            }
-                            Spacer()
-                            Image(systemName: hidden ? "chevron.right" : "chevron.down").font(.caption2.bold())
+                            Image(systemName: hidden ? "chevron.right" : "chevron.down")
+                                .font(.caption.bold()).foregroundStyle(.secondary).frame(width: 14)
+                            Text(projectName(path.path)).font(.headline).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(fleet.displayName(path.machine)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
                         .padding(.horizontal, 10)
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
@@ -253,7 +255,7 @@ struct ThreadSidebar: View {
                         move(item, before: path, in: paths)
                         return true
                     }
-                    if !hidden { rows(groups[path] ?? []) }
+                    if !hidden { rows(groups[path] ?? [], inProject: true) }
                 }
             } else if !recent.isEmpty {
                 heading("Recent")
@@ -305,9 +307,18 @@ struct ThreadSidebar: View {
         .padding(.vertical, 40)
     }
 
-    private func heading(_ title: String) -> some View {
-        Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-            .padding(10).accessibilityAddTraits(.isHeader)
+    private func heading(_ title: String, count: Int? = nil) -> some View {
+        HStack(spacing: 8) {
+            Text(title).font(.headline)
+            if let count {
+                Text(count, format: .number).font(.caption.bold())
+                    .padding(.horizontal, 7).frame(minHeight: 21)
+                    .background(.orange.opacity(0.18), in: Capsule())
+            }
+        }
+        .padding(10)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func saved(_ store: RemoteStore, id: String, term: String) -> some View {
@@ -391,34 +402,46 @@ struct ThreadSidebar: View {
         }
     }
 
-    private func rows(_ threads: [FleetThread]) -> some View {
+    private func rows(_ threads: [FleetThread], inProject: Bool = false) -> some View {
         ForEach(threads) { thread in
             Button { select(thread.id) } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    status(thread)
-                        .font(.subheadline).frame(width: 16)
-                    VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 10) {
+                    if thread.needsAttention {
+                        status(thread)
+                            .font(.body.weight(.medium))
+                            .frame(width: 36, height: 36)
+                            .background(.orange.opacity(0.12), in: Circle())
+                    } else if thread.summary.activity == .running {
+                        status(thread)
+                    } else if inProject {
+                        Color.clear.frame(width: 12, height: 1)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(aliases[key(thread)] ?? thread.summary.displayTitle)
-                            .font(.callout.weight(.medium)).lineLimit(1)
-                        HStack(spacing: 6) {
-                            Text(fleet.displayName(thread.id.gatewayID))
-                            if thread.needsAttention {
-                                Text(thread.summary.attention.pendingApprovals > 0 ? "Approval" : "Question")
-                                    .foregroundStyle(.orange)
+                            .font(.callout.weight(selection == thread.id ? .semibold : .regular)).lineLimit(1)
+                        if !inProject {
+                            HStack(spacing: 5) {
+                                Text(fleet.displayName(thread.id.gatewayID))
+                                if thread.needsAttention {
+                                    Text("·")
+                                    Text(thread.summary.attention.pendingApprovals > 0 ? "Approval" : "Question")
+                                }
                             }
-                            Spacer(minLength: 0)
-                            if let date = thread.summary.lastActiveAt {
-                                Text(LastActivePresentation.label(for: date))
-                            }
+                            .font(.caption)
+                            .lineLimit(1)
+                            .foregroundStyle(.secondary)
                         }
-                        .font(.caption)
-                        .lineLimit(1)
-                        .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    if let date = thread.summary.lastActiveAt {
+                        Text(LastActivePresentation.label(for: date))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 9)
-                .background(.primary.opacity(selection == thread.id ? 0.08 : 0), in: .rect(cornerRadius: 12))
+                .padding(.vertical, inProject ? 5 : 8)
+                .frame(minHeight: 44)
+                .background(.primary.opacity(selection == thread.id ? 0.08 : 0), in: .rect(cornerRadius: 16))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -436,8 +459,6 @@ struct ThreadSidebar: View {
                 .foregroundStyle(.orange).accessibilityHidden(true)
         } else if thread.summary.activity == .running {
             ProgressView().controlSize(.small).accessibilityLabel("Working")
-        } else {
-            Image(systemName: "bubble.left").foregroundStyle(.tertiary).accessibilityHidden(true)
         }
     }
 }

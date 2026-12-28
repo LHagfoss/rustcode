@@ -41,8 +41,10 @@ groups folders by computer. Browse Folders shows the selected machine’s allowe
 directories, including existing worktrees. A desktop hosting threads can accept
 a harness and model ID from recent history or manual entry. The host validates
 the selection. A headless gateway uses its default owner. Create opens the new
-thread with your draft ready to review. It does not send the prompt. Tap the
-composer to see the attached thread’s model and effort choices when available.
+thread with your draft ready to review. It does not send the prompt. When the
+thread supports model changes, tap the model name below the message field.
+Choose a model and its reasoning effort, then tap Done. Cancel or swipe down
+to keep the previous settings.
 
 Hold an idle thread to pin, settle or reopen it when the gateway supports the
 action. Rename on This Device sets a temporary sidebar label. Drag a project

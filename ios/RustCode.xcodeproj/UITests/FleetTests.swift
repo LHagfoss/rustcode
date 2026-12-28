@@ -2,6 +2,35 @@ import XCTest
 
 final class FleetTests: XCTestCase {
     @MainActor
+    func testPicker() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+        let notes = app.buttons["MacBook-demo-notes"]
+        XCTAssertTrue(notes.waitForExistence(timeout: 20))
+        capture("Sidebar")
+        notes.tap()
+        let button = app.buttons["model-picker"]
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        XCTAssertEqual(button.value as? String, "demo-model, Off")
+        capture("Composer")
+        button.tap()
+        let high = app.buttons["High"]
+        XCTAssertTrue(high.waitForExistence(timeout: 10))
+        XCTAssertTrue(high.isHittable)
+        capture("Picker")
+        high.tap()
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "value == %@", "demo-model, High")).firstMatch.waitForExistence(timeout: 10))
+        button.tap()
+        app.buttons["demo-fast-model"].tap()
+        XCTAssertFalse(high.exists)
+        app.buttons["Cancel"].tap()
+        XCTAssertEqual(button.value as? String, "demo-model, High")
+    }
+
+    @MainActor
     func testNewThreadKeepsDraftForReview() {
         continueAfterFailure = false
         let app = XCUIApplication()
