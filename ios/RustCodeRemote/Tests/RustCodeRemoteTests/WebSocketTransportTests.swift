@@ -80,6 +80,7 @@ private final class EchoServer: Sendable {
             if frames.count == 2 { break }
         }
         #expect(frames == ["echo:hello", "echo:again"])
+        try await transport.probe(timeout: .seconds(2))
         await transport.close()
     }
 

@@ -33,8 +33,8 @@ rc machines hub join vps --access threads
   member reaches from anywhere, such as its public `wss://` address
   ([Hosted agents](../mcp-outside-agents.md#hosted-agents-chatgpt-claude-and-other-cloud-clients)).
   The member's gateway must run (remote access on, or `rc remote
-  start`); it reconnects with a backoff from 5 seconds to 5 minutes while the
-  hub is away.
+  start`); it reconnects with jittered backoff from 1 to 60 seconds while the
+  hub is away, resetting to 1 second whenever a live link drops.
 - **Only computers join.** A paired desktop or command line with its machine
   identifier may join; a phone cannot. The hub names the member by the device
   record it paired as, never by what the join frame says.
@@ -127,8 +127,9 @@ tool calls.
 
 Limits: 32 pipes per machine, 256 connections still handshaking, ten seconds
 to register or dial, ten seconds for the machine to open a pipe, and a pipe
-quiet for fifteen minutes is closed. A machine heard from neither frame nor
-pong for 80 seconds is dropped.
+quiet for fifteen minutes is closed. The relay pings members every 20 seconds
+(and immediately after a timed-out pipe request); a machine heard from neither
+frame nor pong for 60 seconds is dropped.
 
 On each machine that should be reachable through it:
 

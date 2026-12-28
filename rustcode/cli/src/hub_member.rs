@@ -32,8 +32,29 @@ use tokio_util::sync::CancellationToken;
 const CHECK: Duration = Duration::from_secs(30);
 /// The hub pings every 30 s; this long without a word is a dead link.
 const SILENCE: Duration = Duration::from_secs(95);
-const FIRST_RETRY: Duration = Duration::from_secs(5);
-const LAST_RETRY: Duration = Duration::from_secs(300);
+const FIRST_RETRY: Duration = Duration::from_secs(1);
+const LAST_RETRY: Duration = Duration::from_secs(60);
+const RETRY_JITTER: f64 = 0.2;
+
+fn next_retry(current: &mut Duration, established: bool, jitter_unit: f64) -> Duration {
+    if established {
+        *current = FIRST_RETRY;
+    }
+    let base = *current;
+    *current = (*current * 2).min(LAST_RETRY);
+    let unit = jitter_unit.clamp(0.0, 1.0);
+    let factor = 1.0 + RETRY_JITTER * (2.0 * unit - 1.0);
+    let secs = (base.as_secs_f64() * factor).clamp(0.0, LAST_RETRY.as_secs_f64());
+    Duration::from_secs_f64(secs)
+}
+
+fn jitter_unit() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.5, |elapsed| {
+            f64::from(elapsed.subsec_nanos() % 1000) / 999.0
+        })
+}
 
 /// Keep this machine linked to its hub until `stop` is cancelled. A machine
 /// in no hub only rereads its role file now and then.
@@ -56,31 +77,31 @@ async fn run_hub(config_dir: PathBuf, stop: CancellationToken, router: MobileRou
                 CHECK
             }
             Some(_) if !ours => FIRST_RETRY,
-            Some(membership) => match link_once(
-                &config_dir,
-                &membership,
-                &stop,
-                answer,
-                Some(router.clone()),
-                false,
-            )
-            .await
-            {
-                Ok(()) => {
-                    retry = FIRST_RETRY;
-                    Duration::ZERO
+            Some(membership) => {
+                let (established, outcome) = link_once_tracked(
+                    &config_dir,
+                    &membership,
+                    &stop,
+                    answer,
+                    Some((router.clone(), false)),
+                )
+                .await;
+                match outcome {
+                    Ok(()) => {
+                        retry = FIRST_RETRY;
+                        Duration::ZERO
+                    }
+                    Err(error) => {
+                        let wait = next_retry(&mut retry, established, jitter_unit());
+                        rustcode::dbg_log!(
+                            "hub link to {}: {error:#}; trying again in {:.1}s",
+                            membership.name,
+                            wait.as_secs_f64()
+                        );
+                        wait
+                    }
                 }
-                Err(error) => {
-                    rustcode::dbg_log!(
-                        "hub link to {}: {error:#}; trying again in {}s",
-                        membership.name,
-                        retry.as_secs()
-                    );
-                    let wait = retry;
-                    retry = (retry * 2).min(LAST_RETRY);
-                    wait
-                }
-            },
+            }
         };
         tokio::select! {
             _ = stop.cancelled() => return,
@@ -132,21 +153,34 @@ async fn run_entries(dir: PathBuf, stop: CancellationToken, router: MobileRouter
                 ask: true,
             };
             let (dir, stop, router) = (dir.clone(), stop.clone(), router.clone());
-            active.insert(id,tokio::spawn(async move {
-                let mut retry = FIRST_RETRY;
-                loop {
-                    tokio::select! {
-                        _ = stop.cancelled()=>return,
-                        result = link_once(&dir,&membership,&stop,answer,Some(router.clone()),true) => {
-                            if let Err(error) = result {rustcode::dbg_log!("mobile link to {}: {error:#}",membership.name);}
+            active.insert(
+                id,
+                tokio::spawn(async move {
+                    let mut retry = FIRST_RETRY;
+                    loop {
+                        let established = tokio::select! {
+                            _ = stop.cancelled() => return,
+                            (linked, result) = link_once_tracked(
+                                &dir,
+                                &membership,
+                                &stop,
+                                answer,
+                                Some((router.clone(), true)),
+                            ) => {
+                                if let Err(error) = result {
+                                    rustcode::dbg_log!("mobile link to {}: {error:#}", membership.name);
+                                }
+                                linked
+                            }
+                        };
+                        let wait = next_retry(&mut retry, established, jitter_unit());
+                        tokio::select! {
+                            _ = stop.cancelled() => return,
+                            _ = tokio::time::sleep(wait) => {}
                         }
                     }
-                    tokio::select! {
-                        _ = stop.cancelled()=>return,
-                        _ = tokio::time::sleep(retry)=>retry=(retry*2).min(Duration::from_secs(60))
-                    }
-                }
-            }));
+                }),
+            );
         }
         tokio::select! {
             _ = stop.cancelled()=>break,
@@ -196,51 +230,78 @@ where
     F: Fn(String, Value, String) -> Fut + Clone + Send + 'static,
     Fut: Future<Output = (bool, String)> + Send + 'static,
 {
-    let registry = MachineRegistry::load(config_dir)?;
-    let machine = registry.get(&membership.machine).with_context(|| {
-        format!(
-            "the hub {} is no longer a saved machine; join it again after adding it",
-            membership.name
-        )
-    })?;
-    if peer && (machine.paused || !machine.signs || machine.tls_fingerprint.is_none()) {
-        bail!("mobile route needs an active pinned pairing");
-    }
-    let mut pinned;
-    let machine = if peer {
-        pinned = machine.clone();
-        pinned
-            .routes
-            .retain(|route| !route.is_tls() && route.ssh.is_none());
-        &pinned
-    } else {
-        machine
-    };
-    let tokens = TokenStore::open(config_dir)?;
-    let connector = Connector::new(config_dir, ClientKind::Desktop)?;
-    let connected = connector.connect_raced(machine, &tokens).await?;
-    let link_device = connected.session.welcome().device_id.clone();
-    let mobile = mobile.filter(|_| {
-        machine.tls_fingerprint.is_some()
-            && connected.session.welcome().tls_fingerprint == machine.tls_fingerprint
-    });
-    let channel = if peer {
-        if mobile.is_none() {
-            bail!("entry did not prove its saved pin")
+    link_once_tracked(
+        config_dir,
+        membership,
+        stop,
+        answer,
+        mobile.map(|router| (router, peer)),
+    )
+    .await
+    .1
+}
+
+async fn link_once_tracked<F, Fut>(
+    config_dir: &Path,
+    membership: &Membership,
+    stop: &CancellationToken,
+    answer: F,
+    mobile: Option<(MobileRouter, bool)>,
+) -> (bool, Result<()>)
+where
+    F: Fn(String, Value, String) -> Fut + Clone + Send + 'static,
+    Fut: Future<Output = (bool, String)> + Send + 'static,
+{
+    let peer = mobile.as_ref().is_some_and(|(_, peer)| *peer);
+    let mobile = mobile.map(|(router, _)| router);
+    let connect = async {
+        let registry = MachineRegistry::load(config_dir)?;
+        let machine = registry.get(&membership.machine).with_context(|| {
+            format!(
+                "the hub {} is no longer a saved machine; join it again after adding it",
+                membership.name
+            )
+        })?;
+        if peer && (machine.paused || !machine.signs || machine.tls_fingerprint.is_none()) {
+            bail!("mobile route needs an active pinned pairing");
         }
-        connected.session.mobile_join().await?
-    } else {
-        connected
-            .session
-            .hub_join(membership.access.as_str(), membership.ask)
-            .await?
+        let mut pinned;
+        let machine = if peer {
+            pinned = machine.clone();
+            pinned
+                .routes
+                .retain(|route| !route.is_tls() && route.ssh.is_none());
+            &pinned
+        } else {
+            machine
+        };
+        let tokens = TokenStore::open(config_dir)?;
+        let connector = Connector::new(config_dir, ClientKind::Desktop)?;
+        let connected = connector.connect_raced(machine, &tokens).await?;
+        let link_device = connected.session.welcome().device_id.clone();
+        let mobile = mobile.filter(|_| {
+            machine.tls_fingerprint.is_some()
+                && connected.session.welcome().tls_fingerprint == machine.tls_fingerprint
+        });
+        let channel = if peer {
+            if mobile.is_none() {
+                bail!("entry did not prove its saved pin")
+            }
+            connected.session.mobile_join().await?
+        } else {
+            connected
+                .session
+                .hub_join(membership.access.as_str(), membership.ask)
+                .await?
+        };
+        Ok::<_, anyhow::Error>((channel, connected.route.address, mobile, link_device))
     };
-    rustcode::dbg_log!(
-        "hub link to {} up over {}",
-        membership.name,
-        connected.route.address
-    );
-    serve(
+    let (channel, address, mobile, link_device) = match connect.await {
+        Ok(linked) => linked,
+        Err(error) => return (false, Err(error)),
+    };
+    rustcode::dbg_log!("hub link to {} up over {address}", membership.name);
+    let result = serve(
         channel,
         config_dir,
         membership,
@@ -248,7 +309,8 @@ where
         answer,
         mobile.map(|r| (r, link_device, peer)),
     )
-    .await
+    .await;
+    (true, result)
 }
 
 /// Answer the hub's calls on `channel`, each on its own task, until the link
@@ -583,5 +645,26 @@ mod tests {
 
     fn rustcode_start_session() -> &'static str {
         rustcode::remote_gateway::hub_link::QUEUEABLE[0]
+    }
+
+    #[test]
+    fn retry_delay_resets_after_an_established_hub_or_peer_link() {
+        let mut retry = FIRST_RETRY;
+        assert_eq!(next_retry(&mut retry, false, 0.5), Duration::from_secs(1));
+        assert_eq!(next_retry(&mut retry, false, 0.5), Duration::from_secs(2));
+        assert_eq!(next_retry(&mut retry, false, 0.5), Duration::from_secs(4));
+        assert_eq!(next_retry(&mut retry, false, 0.5), Duration::from_secs(8));
+        assert_eq!(next_retry(&mut retry, false, 0.5), Duration::from_secs(16));
+        assert_eq!(next_retry(&mut retry, false, 0.5), Duration::from_secs(32));
+        assert_eq!(next_retry(&mut retry, false, 0.5), LAST_RETRY);
+        assert_eq!(next_retry(&mut retry, true, 0.5), FIRST_RETRY);
+        assert_eq!(
+            next_retry(&mut retry, false, 0.0),
+            Duration::from_millis(1600)
+        );
+        assert_eq!(
+            next_retry(&mut retry, false, 1.0),
+            Duration::from_millis(4800)
+        );
     }
 }

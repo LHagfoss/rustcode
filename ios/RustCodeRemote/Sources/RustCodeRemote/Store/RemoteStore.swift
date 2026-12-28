@@ -257,6 +257,7 @@ public final class RemoteStore {
     /// Forgets the host: closes the connection and removes the token and all cached host data.
     public func unpair() async {
         cancelProbe()
+        cancelLivenessCheck()
         connectionTask?.cancel()
         attachTask?.cancel()
         await client.disconnect()
@@ -287,6 +288,7 @@ public final class RemoteStore {
         default: break
         }
         cancelProbe()
+        cancelLivenessCheck()
         connectionTask?.cancel()
         attachTask?.cancel()
         receipts.connectionLost()
@@ -859,6 +861,7 @@ public final class RemoteStore {
 
     private func resetHostState() {
         cancelProbe()
+        cancelLivenessCheck()
         hostGeneration &+= 1
         isCreatingSession = false
         creationAttempt &+= 1
@@ -896,6 +899,8 @@ public final class RemoteStore {
     @ObservationIgnored private(set) var probe: Task<Void, Never>?
     @ObservationIgnored private var preference: Bool?
     @ObservationIgnored private var nextProbe = ContinuousClock.now
+    @ObservationIgnored private var livenessTask: Task<Void, Never>?
+    @ObservationIgnored private var nextLivenessCheck = ContinuousClock.now
 
     func cancelProbe() {
         probe?.cancel()
@@ -903,9 +908,37 @@ public final class RemoteStore {
         preference = nil
     }
 
+    private func cancelLivenessCheck() {
+        livenessTask?.cancel()
+        livenessTask = nil
+    }
+
+    func setNetworkPreference(prefersLAN: Bool?) {
+        if let live = liveClient as? LiveRemoteClient {
+            Task { await live.setNetworkPreference(prefersLAN: prefersLAN) }
+        }
+        if let active = client as? LiveRemoteClient, active !== (liveClient as? LiveRemoteClient) {
+            Task { await active.setNetworkPreference(prefersLAN: prefersLAN) }
+        }
+    }
+
+    func verifyConnection(timeout: Duration = .seconds(3), force: Bool = false) {
+        guard connection == .connected, let live = client as? LiveRemoteClient else { return }
+        guard livenessTask == nil else { return }
+        guard force || ContinuousClock.now >= nextLivenessCheck else { return }
+        nextLivenessCheck = .now + .seconds(2)
+        livenessTask = Task { [weak self, live] in
+            defer { self?.livenessTask = nil }
+            _ = await live.probeConnection(timeout: timeout)
+        }
+    }
+
     func networkPathChanged(prefersLAN: Bool) {
+        setNetworkPreference(prefersLAN: prefersLAN)
         guard connection == .connected, let source = client as? LiveRemoteClient,
-              let stored = credential, preference != prefersLAN else { return }
+              let stored = credential else { return }
+        verifyConnection(timeout: .seconds(2.5), force: true)
+        guard preference != prefersLAN else { return }
         cancelProbe()
         guard ContinuousClock.now >= nextProbe else { return }
         preference = prefersLAN
@@ -917,21 +950,17 @@ public final class RemoteStore {
                 }
             }
             guard let active = await source.activeRoute, !Task.isCancelled else { return }
-            func preferred(_ address: HostAddress) -> Bool {
-                switch address.network {
-                case .privateLAN, .localName, .linkLocal: prefersLAN
-                case .overlay, .other: !prefersLAN
-                case .loopback: false
-                }
-            }
             let routes = [stored.host.address] + (stored.alternates ?? [])
-            if case .direct(let current) = active, preferred(current) { return }
-            guard let address = routes.first(where: preferred) ?? (active == .relay ? routes.first : nil) else { return }
+            if case .direct(let current) = active, RoutePlanner.isPreferred(current, prefersLAN: prefersLAN) { return }
+            let preferredRoutes = routes.filter { RoutePlanner.isPreferred($0, prefersLAN: prefersLAN) }
+            let candidates = preferredRoutes.isEmpty ? (active == .relay ? routes : []) : preferredRoutes
+            guard let primary = candidates.first else { return }
             self?.nextProbe = .now + .seconds(10)
             let candidate = await source.alternateClient()
+            await candidate.setNetworkPreference(prefersLAN: prefersLAN)
             var grant = stored
-            grant.host.address = address
-            grant.alternates = []
+            grant.host.address = primary
+            grant.alternates = Array(candidates.dropFirst().prefix(4))
             grant.relay = nil
             do {
                 try await withTaskCancellationHandler {
@@ -947,7 +976,8 @@ public final class RemoteStore {
                         attachment = try await candidate.resume(snapshot.session, cursor: cursor)
                     }
                     let capabilities = await candidate.hostCapabilities()
-                    guard await candidate.activeRoute == .direct(address), await source.activeRoute == active,
+                    guard case .direct(let promoted)? = await candidate.activeRoute,
+                          await source.activeRoute == active,
                           !Task.isCancelled, self.connection == .connected,
                           self.attached?.session == snapshot?.session,
                           self.selectedSessionID == snapshot?.session.sessionID else { throw CancellationError() }
@@ -955,10 +985,12 @@ public final class RemoteStore {
                         guard replacement.session == snapshot?.session,
                               replacement.sequence >= (self.attached?.sequence ?? 0) else { throw CancellationError() }
                     }
+                    grant.host.address = promoted
                     grant.relay = stored.relay
-                    grant.alternates = routes.filter { $0 != address }
+                    grant.alternates = routes.filter { $0 != promoted }
                     self.connectionTask?.cancel()
                     self.attachTask?.cancel()
+                    self.cancelLivenessCheck()
                     self.client = candidate
                     self.credential = grant
                     self.host = grant.host
@@ -988,6 +1020,7 @@ public final class RemoteStore {
 
     private func startConnection() {
         cancelProbe()
+        cancelLivenessCheck()
         guard let credential else { return }
         connectionTask?.cancel()
         attachTask?.cancel()
@@ -1012,6 +1045,20 @@ public final class RemoteStore {
                 try Task.checkCancellation()
                 currentInstanceID = identity.instanceID
                 adoptIdentity(identity, for: credential)
+                if let live = client as? LiveRemoteClient,
+                   let learned = await live.consumeLearnedRoutes(),
+                   let updated = RoutePlanner.mergeLearned(
+                       wireRoutes: learned.wireRoutes,
+                       connectedAddress: learned.connectedAddress,
+                       existing: credential
+                   ) {
+                    credential = updated
+                    self.credential = updated
+                    self.host = updated.host
+                    if !isDemo {
+                        try? credentials.save(updated)
+                    }
+                }
                 let receiptStream = await client.receiptUpdates()
                 receiptTask?.cancel()
                 receiptTask = Task { [weak self] in
@@ -1051,6 +1098,7 @@ public final class RemoteStore {
             } catch {
                 if Task.isCancelled || error is CancellationError { return }
                 cancelProbe()
+                cancelLivenessCheck()
                 attachTask?.cancel()
                 receipts.connectionLost()
 

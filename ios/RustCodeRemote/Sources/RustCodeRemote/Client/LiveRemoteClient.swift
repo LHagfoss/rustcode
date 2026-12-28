@@ -49,23 +49,58 @@ public actor LiveRemoteClient: RemoteClient {
     private var roster = AsyncStream<[HubMember]>.makeStream(bufferingPolicy: .bufferingNewest(1))
 
     func memberUpdates() -> AsyncStream<[HubMember]> { roster.stream }
-    private var pending: (any RemoteTransport)?
+    private var pending: [UUID: any RemoteTransport] = [:]
     private var attempt = 0
     enum Route: Equatable, Sendable {
         case direct(HostAddress)
         case relay
     }
 
+    struct LearnedRoutes: Equatable, Sendable {
+        let connectedAddress: HostAddress?
+        let wireRoutes: [WireHostRoute]?
+    }
+
     private(set) var activeRoute: Route?
     private var lastDirect: (gatewayID: String, address: HostAddress)?
+    private var prefersLAN: Bool?
+    private var lastLearned: LearnedRoutes?
 
     private let fetchChallenge: RelayDial.Fetch
     private let ephemeral: @Sendable () -> Curve25519.KeyAgreement.PrivateKey
+    private let routeTiming: RoutePlanner.Timing
+    private let staggerSleep: @Sendable (Duration) async throws -> Void
+
+    func setNetworkPreference(prefersLAN: Bool?) {
+        self.prefersLAN = prefersLAN
+    }
+
+    func consumeLearnedRoutes() -> LearnedRoutes? {
+        defer { lastLearned = nil }
+        return lastLearned
+    }
+
+    func probeConnection(timeout: Duration = .seconds(3)) async -> Bool {
+        guard let transport else { return false }
+        let ticket = generation
+        do {
+            try await transport.probe(timeout: timeout)
+            return generation == ticket && self.transport != nil
+        } catch is CancellationError {
+            return true
+        } catch {
+            if generation == ticket {
+                await teardown(with: .timeout)
+            }
+            return false
+        }
+    }
 
     func alternateClient() -> LiveRemoteClient {
         LiveRemoteClient(protected: protected, codec: codec, requestTimeout: requestTimeout,
                          sessionStartTimeout: sessionStartTimeout, transport: makeTransport,
-                         fetchChallenge: fetchChallenge, ephemeral: ephemeral, installID: installID)
+                         fetchChallenge: fetchChallenge, ephemeral: ephemeral, installID: installID,
+                         routeTiming: routeTiming, staggerSleep: staggerSleep, prefersLAN: prefersLAN)
     }
 
     func cursor(for ref: SessionRef, sequence: UInt64) -> ResumeCursor? {
@@ -97,7 +132,10 @@ public actor LiveRemoteClient: RemoteClient {
         transport: @escaping TransportFactory,
         fetchChallenge: @escaping RelayDial.Fetch = RelayDial.fetch,
         ephemeral: @escaping @Sendable () -> Curve25519.KeyAgreement.PrivateKey = { .init() },
-        installID: @escaping @Sendable () -> String? = { nil }
+        installID: @escaping @Sendable () -> String? = { nil },
+        routeTiming: RoutePlanner.Timing = .standard,
+        staggerSleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        prefersLAN: Bool? = nil
     ) {
         self.protected = protected
         self.fetchChallenge = fetchChallenge
@@ -107,6 +145,9 @@ public actor LiveRemoteClient: RemoteClient {
         self.requestTimeout = requestTimeout
         self.sessionStartTimeout = sessionStartTimeout
         self.makeTransport = transport
+        self.routeTiming = routeTiming
+        self.staggerSleep = staggerSleep
+        self.prefersLAN = prefersLAN
     }
 
     // MARK: Pairing and connection
@@ -120,12 +161,29 @@ public actor LiveRemoteClient: RemoteClient {
                 throw RemoteError.pairingFailed("Scan a gateway QR code with a sealed key.")
             }
             let installation = installID()
-            return try await withGateway([target.address] + (qr.alternates ?? []).prefix(4).compactMap { try? HostAddress.parse($0) },
-                                         gatewayID: qr.gatewayID, pin: pin) { session, route in
-                guard case .direct(let address) = route else { throw RemoteError.notConnected }
-                var session = session
+            let candidates = [target.address] + (qr.alternates ?? []).prefix(4).compactMap { try? HostAddress.parse($0) }
+            let winner = try await raceGateway(candidates, gatewayID: qr.gatewayID, pin: pin, relay: nil) { session, route in
+                (session, nil)
+            }
+            let registrationID = UUID()
+            pending[registrationID] = winner.socket
+            let timer = Task { [requestTimeout] in
+                do { try await Task.sleep(for: requestTimeout) } catch { return }
+                await winner.socket.close()
+            }
+            defer {
+                timer.cancel()
+                pending.removeValue(forKey: registrationID)
+            }
+            do {
+                guard case .direct(let address) = winner.route else { throw RemoteError.notConnected }
+                var session = winner.value
                 let stored = try await session.register(qr: qr, address: address, name: deviceName, installID: installation)
-                return (stored, nil)
+                await winner.socket.close()
+                return stored
+            } catch {
+                await winner.socket.close()
+                throw (error as? RemoteError) ?? RemoteError.connectionClosed
             }
         }
         try await open(target.address)
@@ -167,22 +225,41 @@ public actor LiveRemoteClient: RemoteClient {
             guard (credential.routingHub == nil) == (credential.routingMember == nil) else {
                 throw RemoteError.hostIdentityChanged
             }
-            var addresses = [host.address] + (credential.alternates ?? []).prefix(4)
-            if let lastDirect, lastDirect.gatewayID == host.gatewayID,
-               let index = addresses.firstIndex(of: lastDirect.address) {
-                addresses.insert(addresses.remove(at: index), at: 0)
-            }
-            return try await withGateway(addresses,
-                                         gatewayID: credential.routingHub ?? host.gatewayID, pin: pin,
-                                         relay: credential.relay.map { RelayDial(address: $0, key: key) }) { session, _ in
+            let targetGatewayID = credential.routingHub ?? host.gatewayID
+            let addresses = [host.address] + (credential.alternates ?? []).prefix(4)
+            let winner = try await raceGateway(
+                addresses,
+                gatewayID: targetGatewayID,
+                pin: pin,
+                relay: credential.relay.map { RelayDial(address: $0, key: key) }
+            ) { session, _ in
                 var session = session
                 let reply = try await session.authenticate(deviceID: host.device.id, key: key)
                 let instance = try await session.startMobile(member: credential.routingMember)
                 let identity = ConnectionIdentity(gatewayID: host.gatewayID, instanceID: instance ?? reply.instanceID,
                                                   hostName: instance == nil ? reply.hostName : host.name,
                                                   linkExpiresAt: WireCodec.linkExpiry(reply.expiresAt))
-                return (identity, (session, reply.wireNames == WireNames.thread))
+                let learned = credential.routingMember == nil ? reply.routes : nil
+                return (identity, ActiveSession(session: session, threadNames: reply.wireNames == WireNames.thread, learnedRoutes: learned))
             }
+            guard let active = winner.active else {
+                await winner.socket.close()
+                throw RemoteError.connectionClosed
+            }
+            let connectedDirect: HostAddress?
+            if case .direct(let address) = winner.route {
+                lastDirect = (targetGatewayID, address)
+                connectedDirect = credential.routingMember == nil ? address : nil
+            } else {
+                connectedDirect = nil
+            }
+            lastLearned = credential.routingMember == nil
+                ? LearnedRoutes(connectedAddress: connectedDirect, wireRoutes: active.learnedRoutes)
+                : nil
+            activeRoute = winner.route
+            sealed = active.session
+            startReceiving(winner.socket, names: active.threadNames)
+            return winner.value
         }
         try await open(credential.host.address)
         do {
@@ -210,9 +287,11 @@ public actor LiveRemoteClient: RemoteClient {
 
     public func disconnect() async {
         attempt += 1
-        let opening = pending
-        pending = nil
-        await opening?.close()
+        let opening = Array(pending.values)
+        pending.removeAll()
+        for socket in opening {
+            await socket.close()
+        }
         await teardown(with: .connectionClosed)
     }
 
@@ -402,90 +481,284 @@ public actor LiveRemoteClient: RemoteClient {
 
     // MARK: Plumbing
 
+    private struct ActiveSession: Sendable {
+        let session: GatewaySession
+        let threadNames: Bool
+        let learnedRoutes: [WireHostRoute]?
+    }
+
+    private struct RaceWinner<Value: Sendable>: Sendable {
+        let value: Value
+        let route: Route
+        let socket: any RemoteTransport
+        let active: ActiveSession?
+    }
+
+    private enum RouteAttemptOutcome<Value: Sendable>: Sendable {
+        case won(id: UUID, winner: RaceWinner<Value>)
+        case terminalFailure(id: UUID, error: RemoteError)
+        case transportFailure(id: UUID, error: RemoteError, isRelayChallenge: Bool)
+    }
+
+    private enum RaceEvent<Value: Sendable>: Sendable {
+        case route(RouteAttemptOutcome<Value>)
+        case stagger(nextIndex: Int)
+        case deadline
+        case cancelled
+    }
+
     static func openBudget(hasFallback: Bool, timeout: Duration) -> Duration {
         hasFallback ? min(.seconds(3), timeout) : timeout
     }
 
-    private func withGateway<Value: Sendable>(
+    static func isTerminalSecurityError(_ error: RemoteError) -> Bool {
+        switch error {
+        case .hostIdentityChanged, .unauthorized, .incompatibleProtocol, .linkExpired,
+             .rateLimited, .pairingFailed, .invalidFrame:
+            true
+        default:
+            false
+        }
+    }
+
+    private func raceGateway<Value: Sendable>(
         _ addresses: [HostAddress], gatewayID: String, pin: String, relay: RelayDial? = nil,
-        operation: @Sendable (GatewaySession, Route) async throws -> (Value, (GatewaySession, Bool)?)
-    ) async throws -> Value {
-        guard pending == nil else { throw RemoteError.connectionClosed }
+        operation: @escaping @Sendable (GatewaySession, Route) async throws -> (Value, ActiveSession?)
+    ) async throws -> RaceWinner<Value> {
+        guard pending.isEmpty else { throw RemoteError.connectionClosed }
         attempt += 1
         let ticket = attempt
         await teardown(with: .connectionClosed)
-        var seen = Set<HostAddress>()
-        var routes = addresses.prefix(5).filter { seen.insert($0).inserted }.map(Route.direct)
-        if relay != nil { routes.append(.relay) }
-        for (index, route) in routes.enumerated() {
-            try Task.checkCancellation()
-            guard ticket == attempt else { throw RemoteError.connectionClosed }
-            let socket = makeTransport()
-            pending = socket
-            defer { if ticket == attempt { pending = nil } }
-            let endpoint: ConnectionEndpoint
-            switch route {
-            case .direct(let target):
-                endpoint = try WireCodec().endpoint(for: target)
-            case .relay:
-                guard let relay else { throw RemoteError.notConnected }
+        let remembered = lastDirect?.gatewayID == gatewayID ? lastDirect?.address : nil
+        let steps = RoutePlanner.plan(
+            addresses: addresses,
+            lastDirect: remembered,
+            relay: relay != nil,
+            prefersLAN: prefersLAN,
+            timing: routeTiming
+        )
+        guard !steps.isEmpty else { throw RemoteError.transport("Could not reach the gateway.") }
+
+        let timeout = requestTimeout
+        let fetchChallenge = fetchChallenge
+        let ephemeral = ephemeral
+        let staggerSleep = staggerSleep
+        let maxConcurrent = routeTiming.maxConcurrent
+
+        let result: Result<RaceWinner<Value>, any Error> = await withTaskGroup(of: RaceEvent<Value>.self) { group in
+            var raceSockets: [UUID: any RemoteTransport] = [:]
+            var nextToLaunch = 0
+            var activeRoutes = 0
+            var staggerScheduledFor: Int?
+            var staggerReady = false
+            var lastTransportError: RemoteError?
+            var relayChallengeError: RemoteError?
+
+            func scheduleStagger(in group: inout TaskGroup<RaceEvent<Value>>, after delay: Duration, forIndex targetIndex: Int) {
+                guard targetIndex < steps.count, staggerScheduledFor != targetIndex else { return }
+                staggerScheduledFor = targetIndex
+                group.addTask {
+                    do {
+                        if delay > .zero {
+                            try await staggerSleep(delay)
+                        }
+                        try Task.checkCancellation()
+                        return .stagger(nextIndex: targetIndex)
+                    } catch {
+                        return .cancelled
+                    }
+                }
+            }
+
+            func launchNext(in group: inout TaskGroup<RaceEvent<Value>>) {
+                guard nextToLaunch < steps.count, activeRoutes < maxConcurrent else { return }
+                let index = nextToLaunch
+                nextToLaunch += 1
+                activeRoutes += 1
+                staggerReady = false
+                let step = steps[index]
+                let hasFallback = index + 1 < steps.count
+                let budget = Self.openBudget(hasFallback: hasFallback, timeout: timeout)
+                let id = UUID()
+                let socket = makeTransport()
+                raceSockets[id] = socket
+                pending[id] = socket
+
+                group.addTask {
+                    await withTaskCancellationHandler {
+                        let endpoint: ConnectionEndpoint
+                        switch step.route {
+                        case .direct(let target):
+                            do {
+                                endpoint = try WireCodec().endpoint(for: target)
+                            } catch {
+                                await socket.close()
+                                return .route(.transportFailure(id: id, error: .transport("Could not reach the gateway."), isRelayChallenge: false))
+                            }
+                        case .relay:
+                            guard let relay else {
+                                await socket.close()
+                                return .route(.transportFailure(id: id, error: .notConnected, isRelayChallenge: false))
+                            }
+                            do {
+                                endpoint = try await relay.endpoint(machine: gatewayID, fetch: fetchChallenge)
+                            } catch is CancellationError {
+                                await socket.close()
+                                return .route(.transportFailure(id: id, error: .connectionClosed, isRelayChallenge: false))
+                            } catch {
+                                await socket.close()
+                                return .route(.transportFailure(id: id, error: .transport("Could not obtain a relay challenge."), isRelayChallenge: true))
+                            }
+                        }
+
+                        if Task.isCancelled {
+                            await socket.close()
+                            return .route(.transportFailure(id: id, error: .connectionClosed, isRelayChallenge: false))
+                        }
+
+                        let deadline = ContinuousClock.now + timeout
+                        do {
+                            let opening = Task {
+                                do { try await Task.sleep(for: budget) } catch { return }
+                                await socket.close()
+                            }
+                            defer { opening.cancel() }
+                            try await socket.connect(to: endpoint.url, headers: endpoint.headers)
+                        } catch {
+                            await socket.close()
+                            if let failure = error as? RemoteError, Self.isTerminalSecurityError(failure) {
+                                return .route(.terminalFailure(id: id, error: failure))
+                            }
+                            return .route(.transportFailure(id: id, error: .transport("Could not reach the gateway."), isRelayChallenge: false))
+                        }
+
+                        let timer = Task {
+                            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+                            await socket.close()
+                        }
+                        defer { timer.cancel() }
+
+                        do {
+                            let session = try await GatewaySession.establish(
+                                socket: socket,
+                                gatewayID: gatewayID,
+                                pin: pin,
+                                ephemeral: ephemeral()
+                            )
+                            try Task.checkCancellation()
+                            let (value, active) = try await operation(session, step.route)
+                            try Task.checkCancellation()
+                            return .route(.won(id: id, winner: RaceWinner(value: value, route: step.route, socket: socket, active: active)))
+                        } catch is CancellationError {
+                            await socket.close()
+                            return .route(.transportFailure(id: id, error: .connectionClosed, isRelayChallenge: false))
+                        } catch let error as RemoteError {
+                            await socket.close()
+                            if Self.isTerminalSecurityError(error) {
+                                return .route(.terminalFailure(id: id, error: error))
+                            }
+                            return .route(.transportFailure(id: id, error: error, isRelayChallenge: false))
+                        } catch {
+                            await socket.close()
+                            return .route(.transportFailure(id: id, error: .connectionClosed, isRelayChallenge: false))
+                        }
+                    } onCancel: {
+                        Task { await socket.close() }
+                    }
+                }
+
+                if nextToLaunch < steps.count {
+                    scheduleStagger(in: &group, after: step.staggerAfter, forIndex: nextToLaunch)
+                }
+            }
+
+            group.addTask {
                 do {
-                    endpoint = try await relay.endpoint(machine: gatewayID, fetch: fetchChallenge)
+                    try await Task.sleep(for: timeout)
+                    return .deadline
                 } catch {
-                    await socket.close()
-                    try Task.checkCancellation()
-                    throw RemoteError.transport("Could not obtain a relay challenge.")
+                    return .cancelled
                 }
             }
-            try Task.checkCancellation()
-            guard ticket == attempt else { throw RemoteError.connectionClosed }
-            let deadline = ContinuousClock.now + requestTimeout
-            do {
-                let budget = Self.openBudget(hasFallback: index + 1 < routes.count, timeout: requestTimeout)
-                let opening = Task {
-                    try await Task.sleep(for: budget)
-                    try Task.checkCancellation()
-                    await socket.close()
+
+            launchNext(in: &group)
+
+            while let event = await group.next() {
+                if Task.isCancelled || ticket != attempt {
+                    group.cancelAll()
+                    let toClose = Array(raceSockets.values)
+                    for id in raceSockets.keys { pending.removeValue(forKey: id) }
+                    raceSockets.removeAll()
+                    for socket in toClose { await socket.close() }
+                    return .failure(Task.isCancelled ? CancellationError() : RemoteError.connectionClosed)
                 }
-                defer { opening.cancel() }
-                try await socket.connect(to: endpoint.url, headers: endpoint.headers)
-            } catch {
-                await socket.close()
-                try Task.checkCancellation()
-                if let failure = error as? RemoteError, failure == .hostIdentityChanged || failure == .unauthorized {
-                    throw failure
+                switch event {
+                case .cancelled:
+                    continue
+                case .deadline:
+                    group.cancelAll()
+                    let toClose = Array(raceSockets.values)
+                    for id in raceSockets.keys { pending.removeValue(forKey: id) }
+                    raceSockets.removeAll()
+                    for socket in toClose { await socket.close() }
+                    return .failure(relayChallengeError ?? lastTransportError ?? RemoteError.transport("Could not reach the gateway."))
+                case .stagger(let targetIndex):
+                    guard targetIndex == nextToLaunch && nextToLaunch < steps.count else { continue }
+                    staggerScheduledFor = nil
+                    if activeRoutes < maxConcurrent {
+                        launchNext(in: &group)
+                    } else {
+                        staggerReady = true
+                    }
+                case .route(.won(let id, let winner)):
+                    group.cancelAll()
+                    let toClose = raceSockets.filter { $0.key != id }.map(\.value)
+                    for key in raceSockets.keys { pending.removeValue(forKey: key) }
+                    raceSockets.removeAll()
+                    for socket in toClose { await socket.close() }
+                    return .success(winner)
+                case .route(.terminalFailure(_, let error)):
+                    group.cancelAll()
+                    let toClose = Array(raceSockets.values)
+                    for id in raceSockets.keys { pending.removeValue(forKey: id) }
+                    raceSockets.removeAll()
+                    for socket in toClose { await socket.close() }
+                    return .failure(error)
+                case .route(.transportFailure(let id, let error, let isRelayChallenge)):
+                    raceSockets.removeValue(forKey: id)
+                    pending.removeValue(forKey: id)
+                    activeRoutes -= 1
+                    if isRelayChallenge {
+                        relayChallengeError = error
+                    } else {
+                        lastTransportError = error
+                    }
+                    if activeRoutes == 0 {
+                        if nextToLaunch < steps.count {
+                            staggerScheduledFor = nil
+                            launchNext(in: &group)
+                        } else {
+                            group.cancelAll()
+                            return .failure(relayChallengeError ?? lastTransportError ?? RemoteError.transport("Could not reach the gateway."))
+                        }
+                    } else if nextToLaunch < steps.count && activeRoutes < maxConcurrent {
+                        if staggerReady {
+                            launchNext(in: &group)
+                        } else if staggerScheduledFor == nil {
+                            let previousIndex = max(0, nextToLaunch - 1)
+                            scheduleStagger(in: &group, after: steps[previousIndex].staggerAfter, forIndex: nextToLaunch)
+                        }
+                    }
                 }
-                continue
             }
-            let timer = Task {
-                try await Task.sleep(until: deadline, clock: .continuous)
-                try Task.checkCancellation()
-                await socket.close()
-            }
-            defer { timer.cancel() }
-            do {
-                let session = try await GatewaySession.establish(socket: socket, gatewayID: gatewayID, pin: pin,
-                                                                 ephemeral: ephemeral())
-                try Task.checkCancellation()
-                guard ticket == attempt else { throw RemoteError.connectionClosed }
-                let (value, active) = try await operation(session, route)
-                try Task.checkCancellation()
-                guard ticket == attempt else { throw RemoteError.connectionClosed }
-                if let (session, names) = active {
-                    if case .direct(let address) = route { lastDirect = (gatewayID, address) }
-                    activeRoute = route
-                    sealed = session
-                    startReceiving(socket, names: names)
-                } else {
-                    await socket.close()
-                }
-                return value
-            } catch {
-                await socket.close()
-                throw (error as? RemoteError) ?? RemoteError.connectionClosed
-            }
+
+            let toClose = Array(raceSockets.values)
+            for id in raceSockets.keys { pending.removeValue(forKey: id) }
+            raceSockets.removeAll()
+            for socket in toClose { await socket.close() }
+            return .failure(relayChallengeError ?? lastTransportError ?? RemoteError.transport("Could not reach the gateway."))
         }
-        throw RemoteError.transport("Could not reach the gateway.")
+        return try result.get()
     }
 
     private func open(_ address: HostAddress) async throws {

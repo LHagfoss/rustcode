@@ -2406,6 +2406,91 @@ mod sealed {
     }
 
     #[tokio::test]
+    async fn mobile_watch_pushes_roster_immediately_when_member_joins_and_leaves() {
+        let hub = Harness::start().await;
+        let hub_dir = hub.lifecycle.config_directory();
+        let hub_id = hub.shared.gateway_id.clone();
+        let member_id = "b".repeat(32);
+
+        let offer = hub.offer().await;
+        let qr: QrPayload = serde_json::from_str(offer.qr_payload.expose()).unwrap();
+        let (mut link, mut keys) = sealed_client(hub.addr, &qr.sealed_key.unwrap()).await;
+        send_sealed(
+            &mut link,
+            &mut keys,
+            json!({
+                "type": "pair",
+                "protocol_version": 1,
+                "method": "credential",
+                "secret": offer.credential.expose(),
+                "device_name": "studio",
+                "device_kind": "desktop",
+                "host_id": member_id,
+                "platform": "linux",
+                "public_key": TestKey::new().public_key()
+            }),
+        )
+        .await;
+        let link_id = next_sealed(&mut link, &mut keys).await["device_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        let offer = hub.offer().await;
+        let qr: QrPayload = serde_json::from_str(offer.qr_payload.expose()).unwrap();
+        let (mut client, mut cipher) = sealed_client(hub.addr, &qr.sealed_key.unwrap()).await;
+        send_sealed(
+            &mut client,
+            &mut cipher,
+            json!({
+                "type": "pair",
+                "protocol_version": 1,
+                "method": "credential",
+                "secret": offer.credential.expose(),
+                "device_name": "phone",
+                "device_kind": "phone",
+                "public_key": TestKey::new().public_key()
+            }),
+        )
+        .await;
+        let phone = next_sealed(&mut client, &mut cipher).await["device_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        let grant = super::super::mobile::Grant {
+            hub: hub_id,
+            member: member_id.clone(),
+            link: link_id,
+            phone,
+        };
+        super::super::mobile::configure(&hub_dir, grant, false).unwrap();
+
+        send_sealed(&mut client, &mut cipher, json!({"type": "mobile_watch"})).await;
+        let initial = bounded(next_sealed(&mut client, &mut cipher)).await;
+        assert_eq!(initial["type"], "mobile_fleet");
+        assert_eq!(initial["members"][0]["id"], member_id);
+        assert_eq!(initial["members"][0]["online"], false);
+
+        send_sealed(&mut link, &mut keys, json!({"type": "mobile_join"})).await;
+        assert_eq!(
+            bounded(next_sealed(&mut link, &mut keys)).await["type"],
+            "hub_joined"
+        );
+        let online = bounded(next_sealed(&mut client, &mut cipher)).await;
+        assert_eq!(online["type"], "mobile_fleet");
+        assert_eq!(online["members"][0]["online"], true);
+
+        drop(link);
+        let offline = bounded(next_sealed(&mut client, &mut cipher)).await;
+        assert_eq!(offline["type"], "mobile_fleet");
+        assert_eq!(offline["members"][0]["online"], false);
+
+        drop(client);
+        hub.stop().await;
+    }
+
+    #[tokio::test]
     async fn a_device_pairs_over_a_connection_sealed_to_the_qr_codes_key() {
         let harness = Harness::start().await;
         let offer = harness.offer().await;

@@ -29,7 +29,7 @@ pub(in super::super) const MAX_HEAD_BYTES: usize = 8 * 1024;
 const CHALLENGE_LIFETIME: Duration = Duration::from_secs(30);
 
 /// How many unspent challenges one peer address may hold at once.
-const MAX_CHALLENGES_PER_IP: usize = 8;
+const MAX_CHALLENGES_PER_IP: usize = 32;
 
 /// Challenges issued by `GET /v1/challenge` and not yet spent, at most `cap`.
 pub(super) struct Challenges {

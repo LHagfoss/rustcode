@@ -87,8 +87,8 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             handshake_timeout: Duration::from_secs(10),
-            max_unauthenticated: 16,
-            max_unauthenticated_per_ip: 4,
+            max_unauthenticated: 32,
+            max_unauthenticated_per_ip: 12,
             max_authenticated: 32,
             outbound_queue: 64,
             write_timeout: Duration::from_secs(30),
@@ -349,6 +349,7 @@ pub(super) struct Shared {
     pub(super) tls: super::tls::TlsIdentity,
     /// The relay this machine is registered with now, if any.
     pub(super) relay: relay_link::RelayRoute,
+    pub(super) devices_changed: Arc<tokio::sync::Notify>,
     pub(super) sealed: super::sealed::SealedIdentity,
 }
 
@@ -1109,6 +1110,7 @@ impl Shared {
     fn persist(&self, state: &mut State, devices: Devices) -> Result<()> {
         self.store.save(&devices)?;
         state.devices = devices;
+        self.devices_changed.notify_one();
         if let Err(error) = self.notes.clear() {
             crate::dbg_log!("remote gateway: could not clear the revocation notes: {error:#}");
         }
@@ -1149,6 +1151,7 @@ impl Shared {
             }
         };
         state.devices = devices;
+        self.devices_changed.notify_one();
         if !persisted {
             self.retry_family_revocation(device_id);
         }
@@ -1726,6 +1729,7 @@ impl Gateway {
             phone_links: super::hub_link::Members::phone_links(&lifecycle.config_directory()),
             tls,
             relay: relay_link::RelayRoute::default(),
+            devices_changed: Arc::new(tokio::sync::Notify::new()),
             sealed,
         });
         Ok(Self {

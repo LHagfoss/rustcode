@@ -118,7 +118,10 @@ private struct Inbox: View {
         }
         .onChange(of: phase) {
             if phase == .background { fleet?.suspend() }
-            if demo && phase == .active { fleet?.resume() }
+            if phase == .active {
+                if demo { fleet?.resume() }
+                else { fleet?.verifyConnections() }
+            }
         }
     }
 

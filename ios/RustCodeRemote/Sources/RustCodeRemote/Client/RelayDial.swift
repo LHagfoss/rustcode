@@ -28,6 +28,8 @@ struct RelayDial: Sendable {
 
     static func fetch(_ url: URL) async throws -> Data {
         let configuration = URLSessionConfiguration.ephemeral
+        configuration.waitsForConnectivity = false
+        configuration.timeoutIntervalForRequest = 5
         configuration.timeoutIntervalForResource = 8
         configuration.urlCredentialStorage = nil
         let session = URLSession(configuration: configuration)

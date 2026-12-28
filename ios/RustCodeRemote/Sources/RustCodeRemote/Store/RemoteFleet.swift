@@ -30,6 +30,7 @@ public final class RemoteFleet {
     private var slots: [String: FleetCredentials] = [:]
     private var suspended = false
     private var generation = UUID()
+    private var prefersLAN: Bool?
 
     public init(
         indexURL: URL,
@@ -185,6 +186,7 @@ public final class RemoteFleet {
         grant.host.gatewayID = id
         grant.host.name = row.name
         let store = RemoteStore(client: makeClient(), credentials: InMemoryCredentialStore(grant))
+        if let prefersLAN { store.setNetworkPreference(prefersLAN: prefersLAN) }
         hubs[id] = entry
         routed[id] = store
         store.routeChanged = { [weak self, weak store] in
@@ -329,8 +331,14 @@ public final class RemoteFleet {
     }
 
     public func networkPathChanged(prefersLAN: Bool) {
+        self.prefersLAN = prefersLAN
         guard !suspended else { return }
         for store in Array(stores.values) + Array(routed.values) { store.networkPathChanged(prefersLAN: prefersLAN) }
+    }
+
+    public func verifyConnections() {
+        guard !suspended else { return }
+        for store in Array(stores.values) + Array(routed.values) { store.verifyConnection() }
     }
 
     public func suspend() {
@@ -360,6 +368,7 @@ public final class RemoteFleet {
     private func install(_ id: String, account: UUID, client: any RemoteClient) {
         let storage = FleetCredentials(id: id, base: credentials(account))
         let store = RemoteStore(client: client, credentials: storage)
+        if let prefersLAN { store.setNetworkPreference(prefersLAN: prefersLAN) }
         rosters[id] = nil
         trusted[id] = (try? storage.load())?.trustedRoutes
         store.routeChanged = { [weak self] in
