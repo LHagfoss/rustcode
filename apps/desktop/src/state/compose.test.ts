@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { withComposerAppCommands } from "./commands";
 import {
   carriesExtras,
   commandSubmission,
@@ -370,6 +371,13 @@ describe("command suggestions", () => {
   ];
 
   test("names that start with what is typed come first, then the ones that contain it", () => {
+    const menu = withComposerAppCommands(commands);
+    expect(commandSuggestions("", menu).map((c) => c.name)).toEqual([
+      ...commands.map((c) => c.name),
+      "/report",
+      "/triage",
+    ]);
+    expect(commandSuggestions("triage", menu)[0]?.name).toBe("/triage");
     expect(commandSuggestions("re", commands).map((c) => c.name)).toEqual(["/review", "/release-automation"]);
     expect(commandSuggestions("status", commands).map((c) => c.name)).toEqual(["/status"]);
     expect(commandSuggestions("", commands).map((c) => c.name)).toEqual([

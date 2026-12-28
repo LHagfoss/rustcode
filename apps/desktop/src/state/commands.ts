@@ -34,10 +34,12 @@ export const COMPOSER_APP_COMMANDS: readonly SlashCommand[] = [
   },
 ];
 
-/** Prepends the desktop composer's built-in app commands (`/report`, `/triage`). */
+/** Puts everyday commands before the desktop composer's built-in app commands (`/report`, `/triage`). */
 export function withComposerAppCommands(commands: SlashCommand[]): SlashCommand[] {
   const names = new Set(COMPOSER_APP_COMMANDS.map((c) => c.name));
-  return [...COMPOSER_APP_COMMANDS, ...commands.filter((c) => !names.has(c.name))];
+  const menu = commands.filter((c) => !names.has(c.name.toLowerCase()));
+  menu.splice(7, 0, ...COMPOSER_APP_COMMANDS);
+  return menu;
 }
 
 /** A command's name without the slash a client writes and the `skill:` a harness prefixes. */
