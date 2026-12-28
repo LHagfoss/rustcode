@@ -196,23 +196,23 @@
 .rc-settings-rail [aria-current="page"] {
   color: var(--rc-text);
 }
-.rc-settings-content details[data-settings-subpage] {
+.rc-settings-content .rc-settings-disclosure {
   border-radius: var(--rc-radius-xl);
   background: var(--color-surface);
   margin-block: 12px;
   overflow: clip;
 }
-.rc-settings-content details[data-settings-subpage] > summary {
+.rc-settings-content .rc-settings-disclosure > summary {
   min-height: 52px;
 }
-.rc-settings-content details[data-settings-subpage] > section:not(:only-of-type) {
+.rc-settings-content .rc-settings-disclosure > section:not(:only-of-type) {
   margin-inline: 16px;
   margin-bottom: 16px;
 }
-.rc-settings-content details[data-settings-subpage] > section:only-of-type {
+.rc-settings-content .rc-settings-disclosure > section:only-of-type {
   margin-bottom: 0;
 }
-.rc-settings-content details[data-settings-subpage] > section:only-of-type .rc-setting-group {
+.rc-settings-content .rc-settings-disclosure > section:only-of-type .rc-setting-group {
   border-radius: 0;
   background: transparent;
   box-shadow: inset 0 1px var(--rc-border);

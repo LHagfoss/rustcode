@@ -66,11 +66,13 @@ export function SectionTitle({
   title,
   action,
   minor,
+  embedded,
   className,
 }: {
   title?: ReactNode;
   action?: ReactNode;
   minor?: boolean;
+  embedded?: boolean;
   className?: string;
 }) {
   if (!title && !action) return null;
@@ -78,7 +80,8 @@ export function SectionTitle({
   return (
     <div
       className={cx(
-        "rc-section-heading mb-2 flex flex-wrap items-center gap-2 px-4",
+        "rc-section-heading flex flex-wrap items-center gap-2 px-4",
+        !embedded && "mb-2",
         minor ? "min-h-5" : "min-h-7",
         className,
       )}
@@ -86,7 +89,11 @@ export function SectionTitle({
       <Heading
         className={cx(
           "flex min-w-0 flex-1 items-center gap-2",
-          minor ? "font-medium text-body text-fg-muted" : "font-semibold text-title3 text-fg",
+          embedded
+            ? "font-medium text-body text-fg"
+            : minor
+              ? "font-medium text-body text-fg-muted"
+              : "font-semibold text-title3 text-fg",
         )}
       >
         {title}
@@ -131,7 +138,9 @@ export function Group({
   open,
   onOpenChange,
   collapsible,
+  embedded,
 }: {
+  embedded?: boolean;
   intro?: string;
   collapsible?: boolean;
   title?: ReactNode;
@@ -180,13 +189,14 @@ export function Group({
   const boxedHeader = folded || (onOpenChange !== undefined && !open);
   return (
     <section
-      className="mb-7 scroll-mt-16"
+      className={cx("scroll-mt-16", embedded ? "border-t border-border" : "mb-7")}
       data-setting={setting ?? (typeof title === "string" ? title : undefined)}
       aria-disabled={disabled || undefined}
     >
-      <div className={cx(boxedHeader && "rounded-xl bg-surface px-4 py-3")}>
+      <div className={cx(embedded ? "px-4 py-3" : boxedHeader && "rounded-xl bg-surface px-4 py-3")}>
         <SectionTitle
           minor={minor}
+          embedded={embedded}
           className={cx(boxedHeader && "mb-0 px-0")}
           title={
             title ? (

@@ -87,6 +87,7 @@ export function LiveBackgroundGroup() {
     cfg[key] !== d[key] ? () => patchLiveBackdrop({ [key]: d[key] } as Partial<LiveBackdrop>) : undefined;
   return (
     <Group
+      embedded
       title="Live background"
       enabled={on}
       onEnabledChange={(enabled) => patchLiveBackdrop({ source: enabled ? "pattern" : "off" })}
