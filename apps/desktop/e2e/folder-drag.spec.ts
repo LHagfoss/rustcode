@@ -282,7 +282,8 @@ for (const density of ["compact", "detailed"]) {
         const gap = page.locator("[data-drop-preview][data-gap]");
         await expect(gap).toBeVisible();
         const slot = (await gap.boundingBox())!;
-        expect(box.x - source.x).toBe(14);
+        expect(box.x).toBe(source.x);
+        expect(box.width).toBe(source.width);
         expect(slot.x).toBeCloseTo(box.x + 2, 0);
         expect((await row.boundingBox())!.x).toBeCloseTo(box.x, 0);
         expect(slot.y).toBeCloseTo(box.y, 0);
