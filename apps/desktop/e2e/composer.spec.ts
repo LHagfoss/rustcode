@@ -474,7 +474,8 @@ for (const width of [640, 980, 981]) {
     await openThread(page, "Fix the composer focus ring");
     await page.setViewportSize({ width, height: 760 });
     await send(page, "keep working");
-    await expect(page.getByText("Keep the turn running", { exact: true }).last()).toBeVisible();
+    const call = page.getByRole("log").getByRole("button", { name: /In progress.*Keep the turn running/ });
+    await expect(call).toBeVisible();
     await composer(page).press("Escape");
     await expect(page.getByText("again to stop", { exact: true })).toBeVisible();
     await composer(page).press("Escape");
