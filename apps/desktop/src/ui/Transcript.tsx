@@ -23,6 +23,7 @@ import { type Checkpoint, checkpointsByTurn } from "../acp/v2";
 import {
   followsEnd,
   hasNewTurn,
+  hasSubmission,
   latestBehavior,
   REPORT_EXPAND,
   revealKeyboardFocus,
@@ -876,14 +877,21 @@ function TranscriptInner({
 
   // Sending a message follows it down, even from a view scrolled up to read.
   const reportOpen = !!report && !peek;
-  const sentTurns = useRef({ thread: thread.id, turns, active, reportOpen });
+  const queue = thread.queue;
+  const answer = resolved?.allowed ? resolved.at : undefined;
+  const sentTurns = useRef({ thread: thread.id, turns, active, reportOpen, queue, answer });
   useLayoutEffect(() => {
     const before = sentTurns.current;
-    sentTurns.current = { thread: thread.id, turns, active, reportOpen };
+    sentTurns.current = { thread: thread.id, turns, active, reportOpen, queue, answer };
     if (before.thread !== thread.id) return;
     const opened = before.active && reportOpen && !before.reportOpen;
-    if (opened || hasNewTurn(before.turns, turns)) followLatest();
-  }, [turns, thread.id, active, reportOpen, followLatest]);
+    if (
+      opened ||
+      (active && before.active && hasSubmission(before, queue, answer)) ||
+      hasNewTurn(before.turns, turns)
+    )
+      followLatest();
+  }, [turns, thread.id, active, reportOpen, queue, answer, followLatest]);
   const [readTurn, setReadTurn] = useSettledState(0);
   const [lastOnScreen, setLastOnScreen] = useSettledState(0);
   // How a turn was answered, read when the minimap asks: the rail does not redraw as a reply streams.

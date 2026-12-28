@@ -11,6 +11,7 @@
 import { create } from "zustand";
 import { type JsonObject, obj } from "../acp/jsonrpc";
 import { readStorage, writeStorage } from "../lib/storage";
+import { APPEARANCE, appearanceChange, watchAppearance } from "./appearanceSync";
 import { errorDetail, recordAutoSync } from "./autoSyncStatus";
 import { copyFiles, followedKinds } from "./configFilesFollow";
 import { LOCAL_MACHINE_ID, machineConnection, onMachineLinks, useMachines } from "./machines";
@@ -116,13 +117,13 @@ const again = new Set<string>();
  * while a copy to that machine runs makes it copy once more when it ends, so a change made
  * meanwhile is not lost.
  */
-export function copySettingsTo(host: string): Promise<number> {
+export function copySettingsTo(host: string, appearanceOnly = false): Promise<number> {
   const running = copies.get(host);
   if (running) {
     again.add(host);
     return running;
   }
-  const task = copyOnce(host)
+  const task = copyOnce(host, appearanceOnly)
     .catch((error: unknown) => {
       recordAutoSync(host, "follow", "failed", errorDetail(error));
       throw error;
@@ -135,8 +136,17 @@ export function copySettingsTo(host: string): Promise<number> {
   return task;
 }
 
-async function copyOnce(host: string): Promise<number> {
+async function copyOnce(host: string, appearanceOnly: boolean): Promise<number> {
   const scope = await import("./settingsScope");
+  if (appearanceOnly) {
+    const answer = await scope.machineRequest(host, "_rustcode/settings/get", {}, REQUEST_MS);
+    const remote = obj(obj(answer)?.values);
+    if (!remote || !followsThisComputer(host)) return 0;
+    const values = appearanceChange(remote);
+    if (!values[APPEARANCE]) return 0;
+    await scope.machineRequest(host, "_rustcode/settings/set", { values }, REQUEST_MS);
+    return 1;
+  }
   let local: JsonObject | undefined;
   try {
     local = obj(
@@ -153,7 +163,10 @@ async function copyOnce(host: string): Promise<number> {
     recordAutoSync(host, "follow", "skipped", `Its settings could not be read (${errorDetail(error)}).`);
     return 0;
   }
-  const values = followValues(local, remote);
+  const values = {
+    ...followValues(local, remote),
+    ...(remote && followsThisComputer(host) ? appearanceChange(remote) : {}),
+  };
   const count = Object.keys(values).length;
   if (count) {
     await scope.machineRequest(host, "_rustcode/settings/set", { values }, REQUEST_MS);
@@ -228,9 +241,13 @@ async function checkLocalFiles(seed = false): Promise<void> {
 export function startSettingsFollow(): void {
   if (started) return;
   started = true;
+  watchAppearance(() => {
+    for (const id of connectedFollowers()) void copySettingsTo(id, true).catch(() => 0);
+  });
   onMachineLinks((id, connection) => {
     if (connection && followsThisComputer(id)) void copySettingsTo(id).catch(() => 0);
   });
+  followLocalChange();
   void checkLocalFiles(true).catch(() => undefined);
   setInterval(() => void checkLocalFiles().catch(() => undefined), FILES_CHECK_MS);
 }

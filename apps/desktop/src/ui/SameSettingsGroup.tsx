@@ -1,5 +1,7 @@
+import { setAppearanceSync } from "../state/appearanceSync";
 import { selfName } from "../state/machineLabels";
 import { setFollowAll, useSettingsFollow } from "../state/settingsFollow";
+import { PREF, usePref } from "../state/sidebarPrefs";
 import { errorText, toast } from "../state/store";
 import { Switch } from "./primitives";
 import { Group, Row } from "./settingsKit";
@@ -7,6 +9,7 @@ import { Group, Row } from "./settingsKit";
 /** Settings › Machines: one switch that keeps every paired machine on this computer's shared settings (state/settingsFollow.ts). */
 export function SameSettingsGroup() {
   const all = useSettingsFollow((state) => state.all);
+  const [syncAppearance] = usePref(PREF.syncAppearance, true);
   const here = selfName();
   const toggle = (next: boolean) => {
     void setFollowAll(next).then(
@@ -34,6 +37,12 @@ export function SameSettingsGroup() {
         }
       >
         <Switch label={`Use ${here}'s settings on every machine`} checked={all} onChange={toggle} />
+      </Row>
+      <Row
+        title="Sync appearance"
+        subtitle="Include theme, text size, chat width, sidebar cards and the Working section when sharing settings. Turn off to keep this computer’s appearance local."
+      >
+        <Switch label="Sync appearance" checked={syncAppearance} onChange={setAppearanceSync} />
       </Row>
     </Group>
   );

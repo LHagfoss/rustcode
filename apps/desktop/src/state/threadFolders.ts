@@ -38,7 +38,7 @@ export function folderGroups(folders: Folder[], items: SessionSummary[], manual 
   }
   return groups;
 }
-function withUnassigned(folders: Folder[]) {
+export function withUnassigned(folders: Folder[]) {
   return folders.some((f) => f.key === "unassigned") ? folders : [...folders, ...initial];
 }
 
@@ -63,27 +63,36 @@ export function fileThreads(folders: Folder[], key: string, ids: string[], index
     return { ...f, ids: rest, looseIds: [...loose] };
   });
 }
+let saved: ((before: Folder[], folders: Folder[]) => void) | undefined;
+
+export function onFoldersSaved(listener: typeof saved) {
+  saved = listener;
+}
+
 export function saveFolders(folders: Folder[]) {
+  saved?.(readFolders(), folders);
+  applyFolders(folders);
+}
+
+export function applyFolders(folders: Folder[]) {
   writePref(storage, folders);
 }
-export function changeFolder(action: string, name: string, ids: string[] = [], position = 1) {
-  const folders = withUnassigned(readFolders());
-  const label = name.trim();
-  const folder = folders.find((f) => f.label.toLowerCase() === label.toLowerCase());
-  let next = folders.filter((f) => f !== folder);
-  if (action === "create") {
-    if (!label || label.length > 80 || folder) return "Choose a unique folder name of 1–80 characters.";
-    const key = `folder-${crypto.randomUUID()}`;
-    next.splice(position - 1, 0, { key, label, ids: [] });
-    next = fileThreads(next, key, ids);
-  } else {
-    if (!folder) return "Custom sidebar folder not found. List or create a folder first.";
-    if (action === "move") {
-      next = fileThreads(folders, folder.key, ids, position - 1);
-    } else if (action === "reorder") next.splice(position - 1, 0, folder);
-    else if (action !== "delete" || folder.key === "unassigned") return "Cannot delete Unassigned.";
-  }
-  saveFolders(next);
+export function moveFolderMember(from: string, to: string) {
+  const folders = readFolders();
+  if (
+    from === to ||
+    !folders.some((f) => f.ids.includes(from) || f.looseIds?.includes(from) || f.shelf?.ids.includes(from))
+  )
+    return;
+  const replace = (ids: string[]) => ids.filter((id) => id !== to).map((id) => (id === from ? to : id));
+  saveFolders(
+    folders.map((f) => ({
+      ...f,
+      ids: replace(f.ids),
+      looseIds: f.looseIds && replace(f.looseIds),
+      shelf: f.shelf && { ...f.shelf, ids: replace(f.shelf.ids) },
+    })),
+  );
 }
 
 export function matchingFolder(folders: Folder[], path: string) {

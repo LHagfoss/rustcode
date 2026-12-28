@@ -1,7 +1,8 @@
 import { Dialog } from "radix-ui";
 import { useState } from "react";
 import { pickFolder } from "../lib/native";
-import { changeFolder, readFolders, saveFolders } from "../state/threadFolders";
+import { changeFolder } from "../state/changeFolder";
+import { readFolders, saveFolders } from "../state/threadFolders";
 import type { GroupRequest } from "./FolderControls";
 import { Pill } from "./primitives";
 

@@ -590,8 +590,11 @@ usage rows (the mirror holds what `session/load` replays; Statistics reads a
 connected machine's totals live over `_rustcode/data/usage` instead); mirroring from a computer that has no app or
 terminal client paired with the others (every computer mirrors the machines it
 is paired with, so a fleet where each pair is paired both ways holds every copy
-on every computer); a "Continue here as a fork" action on a mirrored thread;
-and a sidebar filter by machine.
+on every computer).
+
+When the owner is offline, **Continue here** imports the conversation as a new
+thread. A mirror index entry with only a title is insufficient. The original
+and its copy can diverge and reconnecting does not merge them.
 
 ## Command receipts
 

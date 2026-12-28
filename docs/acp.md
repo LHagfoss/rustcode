@@ -277,6 +277,18 @@ The contract is in [orchestrator.md](orchestrator.md); the requests are:
   "priority", "blocked_reason"}]}`): `{"todos", "writable"}`. Replaces the
   thread's to-dos; an empty list clears them. Clients get the new list as a
   `plan` update (threads access).
+- `_rustcode/folders/sync` (Full access over the relay) merges optional
+  `rows` into the engine's private `sidebar/folders.json`. Send an empty
+  object to read. A reply contains `revision` and the merged rows, omitting
+  rows when the caller supplied that revision and nothing changed. Each
+  folder ID maps to a label and optional repository name. Each
+  `host/thread` key maps to a folder ID or `unassigned`, with `loose` for
+  deliberate removals. Each `order:section` holds manually ordered `ids`.
+  Every row has an integer `rank` and a `stamp` (14 decimal digits of
+  logical milliseconds followed by a UUID). Greater stamps win per key.
+  A row without its former label or assignment retains a deletion. Desktop
+  seeds preexisting layouts at time zero. The serialized layout is bounded
+  to 800 KiB to fit a relay frame. No workspace paths are exchanged.
 - `_rustcode/session/show` (`{"session_id", "machine", "shown": bool}`):
   `{"shownOn": {"<fleet id>": bool}}`. Whether the computer with that fleet id
   lists the thread; a computer with no entry lists its own threads only. Kept in
@@ -430,6 +442,17 @@ skills under `.claude/skills` itself, and the app adds the engine's beside
 them. A client sends a skill as `/name arguments`; the built-in harness keeps
 that text as a prompt rather than reading it as an unknown command, and
 `skills::skill_routing_hint` points the model at `use_skill`.
+
+## Shared desktop appearance
+
+`_rustcode/settings/get` advertises `desktop-appearance` as an object, empty
+by default. Full-access peers use `_rustcode/settings/set` when settings
+following is enabled. The optional fields are `theme` (system, light, dark),
+`themeActive` (theme name), `textSize` (small, medium, large), `chatWidth`
+(comfortable, wide, full), `density` (detailed, compact) and `working`
+(boolean). The engine rejects unknown fields and project overrides.
+`_rustcode/settings/changed` carries the snapshot. The receiving desktop
+decides locally whether to apply it. Skip this key if the peer omits it.
 
 ## Themes
 
