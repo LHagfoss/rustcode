@@ -152,6 +152,7 @@ export type Row = {
     steps: number;
     failed?: number;
     stepKey: string;
+    compact?: boolean;
     expanded: boolean;
     done?: boolean;
     elapsedMs?: number;
@@ -494,6 +495,7 @@ function TranscriptInner({
           steps: count || steps.length,
           failed,
           stepKey,
+          compact,
           expanded,
           done: !running,
           elapsedMs: settleEnd?.elapsedMs,
@@ -1303,6 +1305,8 @@ function TranscriptInner({
                         <WorkingRow
                           startedAt={thread.turn?.startedAt ?? thread.enginePhase?.startedAt}
                           now={now}
+                          compact={row.working.compact}
+                          writing={writingAt >= 0 && rows[writingAt]?.item?.kind === "assistant"}
                           steps={row.working.steps}
                           failed={row.working.failed}
                           expanded={row.working.expanded}

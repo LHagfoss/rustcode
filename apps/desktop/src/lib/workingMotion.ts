@@ -195,7 +195,44 @@ export const WORKING_WORDS = [
   "Noodling",
   "Wrangling",
   "Scheming",
+  "Assembling",
+  "Blending",
+  "Connecting",
+  "Considering",
+  "Crunching",
+  "Decoding",
+  "Digging",
+  "Exploring",
+  "Gathering",
+  "Honing",
+  "Iterating",
+  "Mapping",
+  "Mixing",
+  "Organizing",
+  "Planning",
+  "Polishing",
+  "Processing",
+  "Refining",
+  "Shaping",
+  "Sifting",
+  "Sketching",
+  "Sorting",
+  "Stitching",
+  "Studying",
+  "Thinking",
+  "Tracing",
+  "Tuning",
+  "Unpacking",
+  "Unraveling",
+  "Wondering",
 ] as const;
+
+export function workingLabel(startedAt: number, elapsedMs: number): string {
+  const phase = Math.floor(elapsedMs / 12000);
+  if (phase < 1) return "Working…";
+  const first = Math.floor(hash(startedAt) * WORKING_WORDS.length);
+  return `${WORKING_WORDS[(first + phase - 1) % WORKING_WORDS.length]}…`;
+}
 
 /** The turn's own word and grid pattern, fixed by its start time so a re-render never reshuffles them. */
 export function turnFlavor(seed: number | undefined): { word: string; pattern: PatternName } {

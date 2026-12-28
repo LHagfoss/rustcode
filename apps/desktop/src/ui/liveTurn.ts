@@ -97,5 +97,5 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
   for (let i = leading; i < conversation.length; i++) rows[write++] = conversation[i]!;
   for (const row of trailing) rows[write++] = row;
   rows.length = write;
-  return { count, failed, header };
+  return { count, failed, header: anchored ? header : rows.length };
 }

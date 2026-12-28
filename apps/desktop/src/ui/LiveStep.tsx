@@ -11,6 +11,7 @@ import { displayCommand, stripLeadingCd } from "../lib/command";
 import { revealKeyboardFocus } from "../lib/followEnd";
 import { motionAllowed } from "../lib/sendFlight";
 import { commandOf } from "../lib/toolBody";
+import { workingLabel } from "../lib/workingMotion";
 import { inferToolKind, type LiveActivity } from "../state/fold";
 import { formatDuration } from "../state/thread";
 import { thoughtPreview } from "../state/threadFormat";
@@ -26,18 +27,6 @@ import { DotMatrix } from "./WorkingIndicator";
 
 export const LIVE_LIST_CAP = 10;
 
-const THOUGHT_FOLD_CHARS = 600;
-const THOUGHT_FOLD_LINES = 6;
-
-function thoughtNeedsFold(text: string): boolean {
-  if (text.length > THOUGHT_FOLD_CHARS) return true;
-  let breaks = 0;
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === "\n" && ++breaks >= THOUGHT_FOLD_LINES) return true;
-  }
-  return false;
-}
-
 export const LiveThoughtRow = memo(function LiveThoughtRow({
   item,
   live,
@@ -47,9 +36,8 @@ export const LiveThoughtRow = memo(function LiveThoughtRow({
 }) {
   const [expanded, setExpanded] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const follow = useRef(true);
-  const folds = thoughtNeedsFold(item.text);
+  const preview = !live && thoughtPreview(item.text);
+  const title = live ? "Thinking…" : preview && preview.length <= 48 ? preview : "Thought";
 
   useLayoutEffect(() => {
     if (live && isFreshTimestamp(item.startedAt) && chatArrivals.claim(`live-thought:${item.id}`)) {
@@ -57,46 +45,24 @@ export const LiveThoughtRow = memo(function LiveThoughtRow({
     }
   }, [live, item.id, item.startedAt]);
 
-  useLayoutEffect(() => {
-    const el = bodyRef.current;
-    if (!el || expanded || !live || !follow.current || !item.text) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: motionAllowed() ? "smooth" : "instant" });
-  }, [item.text, expanded, live]);
-
   return (
-    <div ref={rowRef} className={cx(stepDetail, "selectable py-0.5")}>
-      <div className="mb-1 flex items-center gap-1.5 text-caption font-medium text-fg-faint">
-        <Sparkles
-          size={12}
-          aria-hidden
-          className={cx("shrink-0", live && "text-accent motion-safe:animate-pulse")}
-        />
-        <span>{live ? "Thinking…" : "Thought"}</span>
-      </div>
-      <div
-        ref={bodyRef}
-        className={cx(!expanded && folds && "max-h-56 overflow-y-auto [overflow-anchor:none]")}
-        onWheel={(e) => {
-          follow.current =
-            e.deltaY > 0 &&
-            e.currentTarget.scrollHeight - e.currentTarget.scrollTop <= e.currentTarget.clientHeight + 4;
-        }}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          if (el.scrollTop + el.clientHeight >= el.scrollHeight - 1) follow.current = true;
-        }}
+    <div ref={rowRef}>
+      <button
+        type="button"
+        className={cx(activityButton, "min-h-7 text-fg-muted hover:text-fg")}
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
       >
-        <Markdown text={item.text} streaming={live} className="gap-1.5 text-callout text-fg-muted" />
-      </div>
-      {folds && (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((prev) => !prev)}
-          className="mt-1 text-caption text-accent hover:underline"
-        >
-          {expanded ? "Show less" : "Show full thought"}
-        </button>
+        <span className="flex w-6 shrink-0 justify-center" aria-hidden>
+          <Sparkles size={13} className={live ? "text-accent motion-safe:animate-pulse" : "text-fg-faint"} />
+        </span>
+        <span className="min-w-0 text-left [overflow-wrap:anywhere]">{title}</span>
+        <RowChevron open={expanded} />
+      </button>
+      {expanded && (
+        <div className={cx(stepDetail, "selectable")}>
+          <Markdown text={item.text} streaming={live} className="gap-1.5 text-callout text-fg-muted" />
+        </div>
       )}
     </div>
   );
@@ -299,9 +265,11 @@ export const ActivityList = memo(function ActivityList({
   );
 });
 /**
- * The running turn's header, right under the message that started it:
+ * Live status and finished turn disclosure.
  */
 export function WorkingRow({
+  compact,
+  writing,
   steps,
   failed,
   expanded,
@@ -317,6 +285,8 @@ export function WorkingRow({
   awaitingApproval,
   awaitingAnswer,
 }: {
+  compact?: boolean;
+  writing?: boolean;
   steps?: number;
   failed?: number;
   expanded?: boolean;
@@ -364,7 +334,11 @@ export function WorkingRow({
     }
   });
 
-  const prevPhase = useRef(phase);
+  const elapsed = elapsedMs ?? (startedAt ? Math.max(0, now - startedAt) : undefined);
+  const label =
+    working && compact && startedAt && motionAllowed() ? workingLabel(startedAt, elapsed ?? 0) : "Working…";
+  const status = working ? label : phase;
+  const prevPhase = useRef(status);
 
   useLayoutEffect(() => {
     if (!done && isFreshTimestamp(startedAt) && chatArrivals.claim(`working:${startedAt}`)) {
@@ -373,13 +347,12 @@ export function WorkingRow({
   }, [done, startedAt]);
 
   useLayoutEffect(() => {
-    if (prevPhase.current !== phase) {
-      prevPhase.current = phase;
+    if (prevPhase.current !== status) {
+      prevPhase.current = status;
       animateStateChange(labelRef.current);
     }
-  }, [phase]);
+  }, [status]);
 
-  const elapsed = elapsedMs ?? (startedAt ? Math.max(0, now - startedAt) : undefined);
   const time = elapsed !== undefined ? formatDuration(elapsed) : undefined;
   const Icon = stopped ? SquareStop : failedTurn ? CircleX : done ? CircleCheck : Sparkles;
   const content = (
@@ -397,17 +370,24 @@ export function WorkingRow({
           role={!steps && !done ? "status" : undefined}
           aria-live={done ? undefined : "polite"}
         >
-          {done
-            ? stopped
-              ? "Stopped by you"
-              : failedTurn
-                ? "Failed"
-                : "Worked"
-            : awaitingAnswer
-              ? "Waiting for you"
-              : awaitingApproval
-                ? "Waiting for approval"
-                : "Working…"}
+          {done ? (
+            stopped ? (
+              "Stopped by you"
+            ) : failedTurn ? (
+              "Failed"
+            ) : (
+              "Worked"
+            )
+          ) : awaitingAnswer ? (
+            "Waiting for you"
+          ) : awaitingApproval ? (
+            "Waiting for approval"
+          ) : (
+            <>
+              <span aria-hidden>{label}</span>
+              <span className="sr-only">Working…</span>
+            </>
+          )}
         </span>
         <span
           className={working ? "sr-only" : "flex flex-wrap items-center gap-x-2 text-sub font-normal tabular"}
@@ -432,7 +412,11 @@ export function WorkingRow({
       {!working && !!steps && <RowChevron end open={!!expanded} />}
     </>
   );
-  const style = "min-h-7 font-medium text-fg-muted";
+  const style = cx(
+    "min-h-7 font-medium text-fg-muted",
+    working && compact && "motion-safe:transition-opacity",
+    working && compact && writing && "opacity-60 hover:opacity-100 focus-visible:opacity-100",
+  );
   const title = working
     ? [time, steps && `${steps} ${steps === 1 ? "step" : "steps"}`, failed && `${failed} failed`]
         .filter(Boolean)
