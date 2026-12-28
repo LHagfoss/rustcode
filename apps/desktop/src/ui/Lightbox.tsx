@@ -449,7 +449,6 @@ export function Lightbox() {
     if (!session || closing) return;
     const snap = state;
     const wrap = motionWrap.current;
-    const scrimEl = scrim.current;
     const chromeEl = chrome.current;
     if (!snap || !wrap || typeof wrap.animate !== "function") return;
     cancelMotion();
@@ -469,9 +468,6 @@ export function Lightbox() {
         { duration, easing: ease },
       ),
     ];
-    if (scrimEl && typeof scrimEl.animate === "function") {
-      anims.push(scrimEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing: ease }));
-    }
     if (chromeEl && typeof chromeEl.animate === "function") {
       anims.push(
         chromeEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: LIGHTBOX_FALLBACK_MS, easing: ease }),
