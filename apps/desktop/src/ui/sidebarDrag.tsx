@@ -205,7 +205,12 @@ export function useThreadDrag({
         const owner = p.gapOwner;
         const fromLoose = owner?.dataset.projectId === "unassigned";
         const neighbor = fromLoose ? owner.previousElementSibling : owner?.nextElementSibling;
-        if (!outside && owner && neighbor instanceof HTMLElement && neighbor.hasAttribute("data-indented")) {
+        if (
+          !outside &&
+          owner &&
+          neighbor instanceof HTMLElement &&
+          neighbor.hasAttribute("data-thread-folder")
+        ) {
           const box = owner.getBoundingClientRect();
           const top = layoutTop(neighbor, listEl);
           const between = fromLoose ? top > p.top && p.lastY < box.top : top < p.top && p.lastY >= box.bottom;
@@ -281,13 +286,10 @@ export function useThreadDrag({
         gapZone.style.setProperty("--drop-end", gap ? `${gap.end}px` : hold ? `${-hold}px` : "");
       }
       p.drop = key ? { key, index: slot?.index ?? 0 } : slot && { index: slot.index };
-      const indent = gap && zone?.hasAttribute("data-indented") ? "var(--folder-indent)" : "";
-      p.el.style.marginInlineStart = gap ? `calc(${indent || "0px"} - var(--home-indent, 0px))` : "";
       if (preview) {
         const glide = gap && preview.hasAttribute("data-gap") && !p.reduced;
         p.el.style.transition = glide ? SLIDE : "";
         preview.style.transition = glide ? `top ${SLIDE_TIMING}` : "";
-        preview.style.marginInlineStart = indent;
         preview.hidden = !slot || (!zone && !folder);
         preview.toggleAttribute("data-gap", !!gap);
         preview.style.height = gap ? `${p.room}px` : "";
@@ -428,7 +430,6 @@ export function useThreadDrag({
       if (preview) {
         preview.hidden = true;
         preview.style.transition = "";
-        preview.style.marginInlineStart = "";
         preview.removeAttribute("data-gap");
         preview.style.removeProperty("height");
       }
@@ -436,7 +437,6 @@ export function useThreadDrag({
       if (p.capture.hasPointerCapture(p.pointerId)) p.capture.releasePointerCapture(p.pointerId);
       const { style } = p.el;
       style.visibility = "";
-      style.marginInlineStart = "";
       style.transform = "";
       style.zIndex = "";
       style.willChange = "";

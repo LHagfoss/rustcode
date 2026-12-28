@@ -1,14 +1,4 @@
-[data-drop-section],
-[data-drop-preview] {
-  --folder-indent: 14px;
-}
-
-[data-indented] > [data-fold] {
-  --home-indent: var(--folder-indent);
-  margin-inline-start: var(--home-indent);
-}
-
-[data-drop-into][data-indented] > [data-fold]:not(:has([data-row-id])) {
+[data-drop-into][data-thread-folder] > [data-fold]:not(:has([data-row-id])) {
   visibility: hidden;
 }
 
@@ -49,13 +39,5 @@
 }
 
 [data-drop-preview][data-gap] > span {
-  inset: 25% auto 25% 0;
-  width: 3px;
-  height: auto;
-  translate: none;
-}
-
-[data-folder-ghost] {
-  max-width: 11rem;
-  padding: 0.25rem 0.5rem;
+  display: none;
 }

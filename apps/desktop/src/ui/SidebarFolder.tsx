@@ -30,7 +30,7 @@ export function SidebarFolder({
     <div
       key={p.key}
       data-project-id={p.key}
-      data-indented={section === "threads" ? "" : undefined}
+      data-thread-folder={section === "threads" ? "" : undefined}
       data-drop-label={p.label}
       className={cx(
         dragging && SIDEBAR_ROW_LIFTED,
