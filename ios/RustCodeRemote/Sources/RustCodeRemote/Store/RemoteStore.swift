@@ -74,7 +74,19 @@ public final class RemoteStore {
         case failed(String)
     }
     /// Saved sessions loaded so far for `savedSessionsQuery`, newest first.
-    public private(set) var savedSessions: [SavedSession] = []
+    public private(set) var savedSessions: [SavedSession] = [] {
+        didSet {
+            if savedSessionsQuery.isEmpty { history = savedSessions }
+            savedByID = Dictionary(history.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            if !savedSessionsQuery.isEmpty {
+                for item in savedSessions { savedByID[item.id] = item }
+            }
+        }
+    }
+    public private(set) var history: [SavedSession] = []
+    public private(set) var savedByID: [String: SavedSession] = [:]
+    public private(set) var projectNames: [String: String] = [:]
+    public private(set) var historyError: String?
     public private(set) var savedSessionsQuery = ""
     public private(set) var isLoadingSavedSessions = false
     /// The saved session being reopened, while the host starts it.
@@ -86,7 +98,7 @@ public final class RemoteStore {
     /// Request IDs of reopen attempts whose outcome is not known, so asking again cannot
     /// start the session twice.
     @ObservationIgnored private var reopenRequests: [String: RequestID] = [:]
-    public static let savedSessionsPageSize = 30
+    public static let savedSessionsPageSize = 100
     /// The create request the host has not confirmed yet, in flight or left uncertain.
     public private(set) var pendingCreation: PendingSessionCreation?
     /// Advances whenever a creation is started, abandoned or cancelled, so a late answer to
@@ -307,7 +319,7 @@ public final class RemoteStore {
     private var overrides: [String: ThreadFlags] = [:]
 
     public func flags(_ id: String) -> ThreadFlags {
-        overrides[id] ?? savedSessions.first { $0.id == id }?.flags ?? ThreadFlags()
+        overrides[id] ?? savedByID[id]?.flags ?? ThreadFlags()
     }
 
     public func organize(_ id: String, action: ThreadAction) async throws {
@@ -333,6 +345,8 @@ public final class RemoteStore {
         let generation = hostGeneration
         let result = try await client.projects()
         guard hostGeneration == generation, connection == .connected else { throw RemoteError.notConnected }
+        projectNames = Dictionary(result.projects.filter { !$0.name.isEmpty }.map { ($0.path, $0.name) },
+                                  uniquingKeysWith: { first, _ in first })
         return result
     }
 
@@ -403,7 +417,6 @@ public final class RemoteStore {
         guard connection == .connected, supportsSavedSessions else { return }
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         savedSessionsGeneration &+= 1
-        savedSessionsQuery = query
         savedSessionsCursor = nil
         await fetchSavedSessions(after: nil, query: query, generation: savedSessionsGeneration, replacing: true)
     }
@@ -426,7 +439,9 @@ public final class RemoteStore {
                 query: query.isEmpty ? nil : query
             )
             guard host == hostGeneration, generation == savedSessionsGeneration else { return }
+            historyError = nil
             if replacing {
+                savedSessionsQuery = query
                 savedSessions = page.sessions
             } else {
                 let known = Set(savedSessions.map(\.id))
@@ -439,7 +454,8 @@ public final class RemoteStore {
         } catch {
             guard host == hostGeneration, generation == savedSessionsGeneration else { return }
             // The live list still works; say why the saved ones are missing.
-            notice = "Couldn't load saved threads: \((error as? RemoteError)?.errorDescription ?? error.localizedDescription)"
+            historyError = "Couldn’t load saved threads. \((error as? RemoteError)?.errorDescription ?? error.localizedDescription)"
+            notice = historyError
         }
     }
 
@@ -872,8 +888,10 @@ public final class RemoteStore {
         changes = .idle
         changesInFlight = []
         overrides = [:]
-        savedSessions = []
         savedSessionsQuery = ""
+        savedSessions = []
+        projectNames = [:]
+        historyError = nil
         savedSessionsCursor = nil
         savedSessionsGeneration &+= 1
         isLoadingSavedSessions = false

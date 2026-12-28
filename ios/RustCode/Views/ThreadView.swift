@@ -4,6 +4,7 @@ import SwiftUI
 struct ThreadView: View {
     let fleet: RemoteFleet
     let id: FleetThread.ID
+    @Binding var firstSend: FleetThread.ID?
     @Binding var draft: String
     @Binding var images: [PromptImage]
     @State private var reviewing = false
@@ -143,7 +144,11 @@ struct ThreadView: View {
             .controlSize(.large)
         } else {
             if let store = owner() {
-                ComposerBar(store: store, snapshot: snapshot, owner: owner, draft: $draft, images: $images)
+                ComposerBar(store: store, snapshot: snapshot, owner: owner, consumeFirstSend: {
+                    guard firstSend == id else { return false }
+                    firstSend = nil
+                    return true
+                }, draft: $draft, images: $images)
             }
         }
     }

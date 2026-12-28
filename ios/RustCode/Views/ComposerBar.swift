@@ -7,6 +7,7 @@ struct ComposerBar: View {
     let store: RemoteStore
     let snapshot: SessionSnapshot
     let owner: () -> RemoteStore?
+    let consumeFirstSend: () -> Bool
     @Binding var draft: String
     @Binding var images: [PromptImage]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -17,7 +18,7 @@ struct ComposerBar: View {
     @State private var steering = false
     @State private var sent = 0
 
-    private var compact: Bool { !focused && draft.isEmpty && images.isEmpty && !snapshot.isRunning }
+    private var compact: Bool { snapshot.settings == nil && !focused && draft.isEmpty && images.isEmpty && !snapshot.isRunning }
     private var canSend: Bool {
         !sending && !importing && !store.hasPendingSettings &&
         (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
@@ -52,14 +53,25 @@ struct ComposerBar: View {
                     .accessibilityIdentifier("reply-draft")
                 HStack(spacing: 4) {
                     if store.supportsImageUpload {
+                        let loading = importing
                         PhotosPicker(selection: $picking, matching: .images, preferredItemEncoding: .compatible) {
                             Image(systemName: "plus").frame(width: 44, height: 44)
-                                .overlay { if importing { ProgressView() } }
+                                .overlay { if loading { ProgressView() } }
                         }
                         .accessibilityLabel("Add photo")
                         .disabled(sending || importing || images.count >= 4)
                     }
-                    if !compact, let settings = snapshot.settings, !snapshot.isRunning { models(settings) }
+                    if let settings = snapshot.settings, !snapshot.isRunning {
+                        ModelPicker(settings: settings, harness: store.savedByID[snapshot.session.sessionID]?.harness) { model, effort in
+                            Task {
+                                guard let current = owner(), current.attached?.session == snapshot.session else { return }
+                                if !(await current.setSessionSettings(model: model, reasoningEffort: effort)) {
+                                    current.notice = "Couldn’t change settings. Check the current turn."
+                                }
+                            }
+                        }
+                        .disabled(!settings.canChange || store.hasPendingSettings || sending)
+                    }
                     if snapshot.isRunning {
                         if snapshot.canSteer {
                             Menu {
@@ -98,8 +110,11 @@ struct ComposerBar: View {
                 }
             }
         }
+        .onAppear {
+            if consumeFirstSend(), !snapshot.isRunning { send() }
+        }
         .padding(6)
-        .glassSurface(in: RoundedRectangle(cornerRadius: compact ? 30 : 24))
+        .glassSurface(in: RoundedRectangle(cornerRadius: compact ? 30 : 24), interactive: true)
         .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: compact)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
         .onChange(of: snapshot.activeTurnID) { steering = false }
@@ -136,35 +151,6 @@ struct ComposerBar: View {
             }
         }
         .scrollIndicators(.hidden)
-    }
-
-    private func models(_ settings: SessionSettings) -> some View {
-        Menu {
-            ForEach(settings.models, id: \.id) { model in
-                Section(model.model) {
-                    ForEach(model.reasoningEfforts, id: \.self) { effort in
-                        Button {
-                            Task {
-                                guard let current = owner() else { return }
-                                if !(await current.setSessionSettings(model: model.id, reasoningEffort: effort)) {
-                                    current.notice = "Couldn’t change settings. Check the current turn."
-                                }
-                            }
-                        } label: {
-                            if settings.selectedModel == model.id && settings.reasoningEffort == effort {
-                                Label(SessionModelChoice.effortLabel(effort), systemImage: "checkmark")
-                            } else { Text(SessionModelChoice.effortLabel(effort)) }
-                        }
-                    }
-                }
-            }
-        } label: {
-            Text((settings.models.first { $0.id == settings.selectedModel }?.model ?? settings.selectedModel)
-                 + " · " + SessionModelChoice.effortLabel(settings.reasoningEffort))
-                .font(.footnote.weight(.medium)).lineLimit(1).truncationMode(.middle).frame(minHeight: 44)
-        }
-        .disabled(!settings.canChange || store.hasPendingSettings || sending)
-        .accessibilityHint("Choose model and reasoning effort")
     }
 
     private func send() {
