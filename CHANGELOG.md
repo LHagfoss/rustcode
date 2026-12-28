@@ -1,3 +1,14 @@
+## [v1.71.22](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.22) - 2026-12-28
+
+### Features
+- Switch from Account to Model or Effort in one click. The narrower picker shows all seven effort levels and preserves label capitalization. (#5713, #5711)
+- Keep older threads from appearing active at startup when a paired machine is offline. (#5716)
+- See thread status counts and the remaining thread count in open and collapsed folders. (#5719)
+- Drag project threads using the full row width and see them slide between folder positions. (#5714)
+- Keep the latest reply visible above the composer after sending a long message. (#5721)
+- See elapsed time below live activity in compact chat and expand thoughts on demand. (#5717)
+- Keep the Tokens header in place and align background controls in Appearance settings. (#5720)
+- Highlight only the clickable area when hovering over Thread info controls. (#5722)
 ## [v1.71.21](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.21) - 2026-12-28
 
 ### Features
