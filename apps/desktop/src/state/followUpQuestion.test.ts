@@ -6,6 +6,7 @@ import { Method, type PermissionRequest, parsePermissionRequest, permissionCance
 import { answerPermission, answerQuestion } from "./approvals";
 import { requestCompaction, runRequestedCompaction } from "./autoCompactRun";
 import { runPrompt } from "./promptRun";
+import { questionDraft, saveQuestionDraft } from "./questionDrafts";
 import { configureQueuedPromptReceipts } from "./queuedPromptReceipt";
 import { connect, resetForTests, selectThread, statusOf, updateThread, useApp } from "./store";
 import { until } from "./store.testkit";
@@ -389,6 +390,29 @@ test("a blocking request comes before a background question without losing it", 
   transport.lateQuestion(id);
   await stateReached(() => useApp.getState().threads[id]?.permissions.length === 2);
   expect(useApp.getState().threads[id]?.permissions.map((p) => p.rpcId)).toEqual([501, background.rpcId]);
+});
+
+test("a live question keeps its draft when the turn delivers the follow-up batch", async () => {
+  const transport = new RecordingTransport((sessionId) => {
+    const live = { ...sampleQuestion(sessionId), toolCallId: "question:m_batch:0" };
+    updateThread(sessionId, (thread) => ({ ...thread, permissions: [live] }));
+    saveQuestionDraft(live, {
+      text: "Local cache",
+      ticked: ["question_option_1"],
+      attachments: [{ id: "file", kind: "file", name: "schema.sql" }],
+    });
+    transport.batch(sessionId);
+  });
+  const id = await readyThread(transport);
+  await runPrompt(id, "continue");
+  const first = useApp.getState().threads[id]!.followUpQuestion!;
+  expect(questionDraft(first)).toEqual({
+    text: "Local cache",
+    ticked: ["question_option_1"],
+    attachments: [{ id: "file", kind: "file", name: "schema.sql" }],
+  });
+  expect(answerQuestion(first, { options: [], text: "SQLite", attachments: [] })).toBe(true);
+  expect(questionDraft(first).text).toBe("");
 });
 
 test("a follow-up batch asks each question in order and sends one combined prompt", async () => {
