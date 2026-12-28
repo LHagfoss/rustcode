@@ -1,3 +1,4 @@
+import "./CommandPalette.css";
 import { useLoopThreads } from "../state/loops";
 import { useMachines } from "../state/machines";
 import {
@@ -17,7 +18,7 @@ import { Tooltip } from "./primitives";
 import { Command } from "cmdk";
 import { Dialog } from "radix-ui";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { modelName, projectName } from "../acp/types";
+import { modelName, projectName, type SessionSummary } from "../acp/types";
 import { dismissAllTips } from "../lib/hover";
 import { canOpenTerminal, openFolderInEditor, openNewWindow, openPath, openTerminalAt } from "../lib/native";
 import { toggleFrameRateOverlay } from "../lib/perfOverlay";
@@ -83,6 +84,7 @@ import {
   Zap,
 } from "./icons";
 import { ArrowLeft, ArrowRight, Bug, Columns3, CornerDownLeft, Cpu, Moon, Palette, Sun } from "./iconsExtra";
+import { ProjectMark } from "./ProjectMark";
 import {
   beginContentSearch,
   type ContentSearchState,
@@ -487,7 +489,7 @@ function highlight(text: string, query: string) {
 type Hit = { kind: "action"; action: PaletteAction; lead?: boolean };
 
 type Result =
-  | { kind: "thread"; id: string; title: string; detail: string; open: boolean }
+  | { kind: "thread"; id: string; title: string; detail: string; open: boolean; session: SessionSummary }
   | { kind: "theme"; theme: PaletteThemeItem }
   | { kind: "model"; model: PaletteModelItem }
   | Hit;
@@ -628,15 +630,17 @@ export function CommandPalette({
   );
   const allActionLabels = useMemo(() => allActions.map((a) => a.label), [allActions]);
   const runningSet = useMemo(() => new Set(runningIds ? runningIds.split("\u0000") : []), [runningIds]);
+  const searchingThreads = !!q && !actionsOnly && page === null;
   const scopedThreads = useMemo(
     () =>
       sessions
         .filter((s) => scope === "all" || s.cwd === projectCwd || s.worktree?.repo === projectCwd)
         .map((session) => {
+          if (!searchingThreads) return { session, haystack: "" };
           const pull = pullOfThread(session);
           return { session, pull, haystack: threadHaystack(session, pull) };
         }),
-    [sessions, scope, projectCwd],
+    [sessions, scope, projectCwd, searchingThreads],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: actions read live state when the palette opens
@@ -683,8 +687,10 @@ export function CommandPalette({
       )
       .slice(0, q ? 40 : 8)
       .map(({ session: s, pull, haystack }): Result => {
+        const threadPull = q ? pull : pullOfThread(s);
         return {
           kind: "thread",
+          session: s,
           id: s.id,
           title: s.title || "New thread",
           detail:
@@ -693,9 +699,8 @@ export function CommandPalette({
               : [
                   projectName(s.worktree?.repo || s.cwd),
                   s.worktree?.branch,
-                  pull && `#${pull.number}`,
+                  threadPull && `#${threadPull.number}`,
                   modelName(s.model),
-                  relativeAge(s.updatedAt),
                 ]
                   .filter(Boolean)
                   .join(" · "),
@@ -790,6 +795,8 @@ export function CommandPalette({
     return sections;
   }, [results, q, sort, modelSublist.harnessName]);
 
+  const quickActions = !page && !actionsOnly && !q && grouped[0]?.heading === "Actions" ? grouped[0] : null;
+  const active = results.find((r) => resultKey(r) === activeValue);
   const searchLabel =
     page === "themes" ? "Filter themes" : page === "models" ? "Filter models" : "Search threads and actions";
 
@@ -838,7 +845,7 @@ export function CommandPalette({
       <Dialog.Portal>
         <div
           data-state={open ? "open" : "closed"}
-          className="rc-overlay rc-lightbox-scrim fixed inset-0 z-40"
+          className="rc-overlay bg-[var(--rc-lightbox-scrim-bg)] fixed inset-0 z-40"
         />
         <Dialog.Content
           aria-describedby={undefined}
@@ -855,7 +862,7 @@ export function CommandPalette({
             width: "min(640px, 100vw - 32px)",
             maxHeight: "min(34rem, 80vh, 100vh - 48px)",
           }}
-          className="rc-command-palette elevated fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden"
+          className="rc-command-palette rounded-xl shadow-2 fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden"
           onKeyDown={(e) => {
             if (
               !(e.target instanceof HTMLElement) ||
@@ -886,6 +893,27 @@ export function CommandPalette({
             }}
             onKeyDownCapture={(e) => {
               if (
+                quickActions &&
+                !query &&
+                e.target === input.current &&
+                !e.metaKey &&
+                !e.ctrlKey &&
+                !e.altKey &&
+                !e.shiftKey &&
+                (e.key === "ArrowRight" || e.key === "ArrowLeft")
+              ) {
+                const index = quickActions.items.findIndex((r) => resultKey(r) === activeValue);
+                if (index >= 0) {
+                  e.preventDefault();
+                  const next = quickActions.items[index + (e.key === "ArrowRight" ? 1 : -1)];
+                  if (next) {
+                    navigated.current = true;
+                    setActiveValue(resultKey(next));
+                  }
+                  return;
+                }
+              }
+              if (
                 ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) ||
                 (e.ctrlKey && ["n", "p", "j", "k"].includes(e.key))
               )
@@ -893,7 +921,7 @@ export function CommandPalette({
             }}
             className="flex min-h-0 flex-col"
           >
-            <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
+            <div className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-5">
               {page ? (
                 <>
                   <button
@@ -913,7 +941,7 @@ export function CommandPalette({
                 </>
               ) : (
                 <span className="flex size-5 shrink-0 items-center justify-center text-fg-muted">
-                  <Search size={16} />
+                  <Search size={18} />
                 </span>
               )}
               <Command.Input
@@ -930,7 +958,7 @@ export function CommandPalette({
                       : "Search threads, projects, and commands…"
                 }
                 {...noTextHelpers}
-                className="min-w-0 flex-1 bg-transparent text-body leading-6 outline-none placeholder:text-fg-faint"
+                className="min-w-0 flex-1 bg-transparent text-title3 leading-6 outline-none placeholder:text-fg-faint"
               />
               {searching && results.length > 0 && (
                 <span
@@ -955,7 +983,7 @@ export function CommandPalette({
             <Command.List
               aria-label="Results"
               className={cx(
-                "overflow-y-auto scroll-py-2 p-2",
+                "overflow-y-auto scroll-py-2 px-3 py-2",
                 results.length > 8 && "fade-bottom [--rc-fade:24px] pb-4",
               )}
             >
@@ -988,17 +1016,41 @@ export function CommandPalette({
                   clip
                   radius="rounded-menu-item"
                   hoverFill="bg-transparent"
-                  currentFill="bg-fill"
+                  currentFill="bg-accent/12"
                 />
                 {grouped.map((section) => (
                   <Command.Group
                     key={section.heading}
                     heading={section.heading}
-                    className="first:[&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-fg-muted"
+                    className={cx(
+                      section === quickActions && "rc-quick-actions [&_[cmdk-group-heading]]:sr-only",
+                      "first-of-type:[&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:text-fg-muted",
+                    )}
                   >
                     {section.items.map((r) => {
                       const itemValue = resultKey(r);
                       const selected = activeValue === itemValue;
+                      if (section === quickActions && r.kind === "action") {
+                        return (
+                          <Command.Item
+                            key={itemValue}
+                            value={itemValue}
+                            aria-label={r.action.label}
+                            title={r.action.label}
+                            data-glide-current={selected ? "" : undefined}
+                            onSelect={() => choose(r)}
+                            className={cx(
+                              "relative flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-menu-item px-2 text-callout outline-none",
+                              selected && "text-accent",
+                            )}
+                          >
+                            <r.action.icon className="relative z-10 shrink-0" size={18} />
+                            <span className="relative z-10 max-w-full truncate">
+                              {r.action.id === "new-worktree" ? "New worktree" : r.action.label}
+                            </span>
+                          </Command.Item>
+                        );
+                      }
                       const disabled = r.kind === "action" && !!r.action.disabled;
                       return (
                         <Command.Item
@@ -1009,15 +1061,25 @@ export function CommandPalette({
                           onSelect={() => choose(r)}
                           className={cx(
                             "relative flex w-full cursor-pointer items-center gap-2 rounded-menu-item px-2 text-left outline-none",
-                            r.kind === "thread" ? "min-h-10 py-1" : "min-h-8 py-1",
+                            r.kind === "thread" ? "min-h-12 py-1.5" : "min-h-9 py-1",
                             disabled && "cursor-default text-fg-muted opacity-60",
                           )}
                         >
                           {r.kind === "thread" ? (
                             <>
-                              <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
-                                <MessageSquare size={16} className={selected ? "text-fg" : "text-fg-muted"} />
-                              </span>
+                              <ProjectMark
+                                name={projectName(r.session.worktree?.repo || r.session.cwd)}
+                                project={
+                                  r.session.workspaceUnknown
+                                    ? undefined
+                                    : {
+                                        path: r.session.worktree?.repo || r.session.cwd,
+                                        host: r.session.host,
+                                      }
+                                }
+                                className="relative z-10 mr-1"
+                                size={24}
+                              />
                               <span className="relative z-10 min-w-0 flex-1">
                                 <span className="block truncate text-callout leading-5 text-fg">
                                   {highlight(r.title, q)}
@@ -1027,6 +1089,9 @@ export function CommandPalette({
                                 </span>
                               </span>
                               <ThreadMarker id={r.id} open={r.open} />
+                              <span className="relative z-10 shrink-0 text-caption text-fg-muted tabular">
+                                {relativeAge(r.session.updatedAt)}
+                              </span>
                             </>
                           ) : r.kind === "theme" ? (
                             <>
@@ -1045,7 +1110,7 @@ export function CommandPalette({
                                 </span>
                               ) : (
                                 <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
-                                  <SunMoon size={16} className={selected ? "text-fg" : "text-fg-muted"} />
+                                  <SunMoon size={16} className={selected ? "text-accent" : "text-fg-muted"} />
                                 </span>
                               )}
                               <span className="relative z-10 min-w-0 flex-1 truncate text-callout leading-5 text-fg">
@@ -1067,7 +1132,7 @@ export function CommandPalette({
                           ) : r.kind === "model" ? (
                             <>
                               <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
-                                <Cpu size={16} className={selected ? "text-fg" : "text-fg-muted"} />
+                                <Cpu size={16} className={selected ? "text-accent" : "text-fg-muted"} />
                               </span>
                               <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
                                 <span className="truncate text-callout leading-5 text-fg">
@@ -1086,7 +1151,10 @@ export function CommandPalette({
                           ) : (
                             <>
                               <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
-                                <r.action.icon size={16} className={selected ? "text-fg" : "text-fg-muted"} />
+                                <r.action.icon
+                                  size={16}
+                                  className={selected ? "text-accent" : "text-fg-muted"}
+                                />
                               </span>
                               <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
                                 <span className="truncate text-callout leading-5 text-fg">
@@ -1120,8 +1188,9 @@ export function CommandPalette({
                           )}
                           {selected &&
                             !disabled &&
-                            ((r.kind === "thread" && !r.open) ||
-                              (r.kind === "action" && !r.action.submenu && !r.action.keys)) && (
+                            r.kind === "action" &&
+                            !r.action.submenu &&
+                            !r.action.keys && (
                               <CornerDownLeft size={12} className="relative z-10 shrink-0 text-fg-faint" />
                             )}
                         </Command.Item>
@@ -1133,25 +1202,26 @@ export function CommandPalette({
             </Command.List>
             <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-2 text-caption leading-none text-fg-muted">
               <span className="inline-flex items-center gap-1.5 leading-none">
+                {quickActions && active && quickActions.items.includes(active) && (
+                  <span className="hidden sm:inline-flex">
+                    <Kbd>← →</Kbd>
+                  </span>
+                )}
                 <Kbd>↑</Kbd>
                 <Kbd>↓</Kbd> Navigate
               </span>
               <span className="inline-flex items-center gap-1.5 leading-none">
-                <Kbd>Enter</Kbd> {page ? "Select" : "Open"}
+                <Kbd>Enter</Kbd>{" "}
+                {page ? "Select" : active?.kind === "action" && !active.action.submenu ? "Run" : "Open"}
               </span>
               {page ? (
                 <span className="inline-flex items-center gap-1.5 leading-none">
                   <Kbd>Esc</Kbd> Back
                 </span>
               ) : (
-                <>
-                  <span className="inline-flex items-center gap-1.5 leading-none">
-                    <Kbd>&gt;</Kbd> Actions
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 leading-none">
-                    <Kbd>Tab</Kbd> Scope
-                  </span>
-                </>
+                <span className="inline-flex items-center gap-1.5 leading-none">
+                  <Kbd>Tab</Kbd> Scope
+                </span>
               )}
               <span className="flex-1" />
               <span className="truncate leading-none text-fg-muted">
