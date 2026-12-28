@@ -36,7 +36,7 @@ export const LiveThoughtRow = memo(function LiveThoughtRow({
 }) {
   const [expanded, setExpanded] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
-  const preview = !live && thoughtPreview(item.text);
+  const preview = !expanded && !live && thoughtPreview(item.text);
   const title = live ? "Thinking…" : preview && preview.length <= 48 ? preview : "Thought";
 
   useLayoutEffect(() => {
