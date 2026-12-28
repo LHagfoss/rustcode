@@ -442,7 +442,7 @@ test("a held Enter after a paste adds no line beneath the chip", async ({ page }
   await expect(chip).toBeVisible();
 });
 
-test("keeps typed draft after opening Usage and pressing Escape repeatedly", async ({ page }) => {
+test("Escape closes Usage before clearing the idle draft and attachments", async ({ page }) => {
   const field = composer(page);
   await expect(field).toHaveAttribute("contenteditable", "true");
   await field.pressSequentially("First sentence. Second sentence.");
@@ -451,9 +451,13 @@ test("keeps typed draft after opening Usage and pressing Escape repeatedly", asy
   await page.getByRole("textbox", { name: "Search settings" }).focus();
   await page.keyboard.press("Escape");
   await expect(field).toBeVisible();
-  await field.focus();
-  for (let i = 0; i < 3; i++) await page.keyboard.press("Escape");
   await expect.poll(() => draftOf(field)).toBe("First sentence. Second sentence.");
+  await pasteScreenshot(page, "idle.png");
+  const remove = page.getByRole("button", { name: /^Remove idle\.png/ });
+  await expect(remove).toBeVisible();
+  await field.press("Escape");
+  await expect.poll(() => draftOf(field)).toBe("");
+  await expect(remove).toHaveCount(0);
 });
 
 test("dismissing a failed turn leaves recovery available for the next identical failure", async ({
@@ -476,10 +480,17 @@ for (const width of [640, 980, 981]) {
     await send(page, "keep working");
     const call = page.getByRole("log").getByRole("button", { name: /In progress.*Keep the turn running/ });
     await expect(call).toBeVisible();
+    await composer(page).pressSequentially("Follow up");
+    await pasteScreenshot(page, "working.png");
+    const remove = page.getByRole("button", { name: /^Remove working\.png/ });
+    await expect(remove).toBeVisible();
     await composer(page).press("Escape");
     await expect(page.getByText("again to stop", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Queue message" })).toBeVisible();
     await composer(page).press("Escape");
     await expect(page.getByText("Stopped by you", { exact: true }).last()).toBeVisible();
+    await expect.poll(() => draftOf(composer(page))).toBe("Follow up");
+    await expect(remove).toBeVisible();
     await expect(page.getByText("1 check failed")).toHaveCount(0);
   });
 }

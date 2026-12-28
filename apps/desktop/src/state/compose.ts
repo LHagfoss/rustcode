@@ -508,7 +508,7 @@ export function composerNavigation(
   queuedEdit: boolean,
   running: boolean,
 ) {
-  if (event.key === "Escape") return queuedEdit ? "cancelQueue" : running ? "stop" : null;
+  if (event.key === "Escape") return queuedEdit ? "cancelQueue" : running ? "stop" : "clear";
   if (event.ctrlKey || event.metaKey || event.shiftKey) return null;
   if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) return "history";
   return event.key === "ArrowUp" ? "queue" : null;

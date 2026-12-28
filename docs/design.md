@@ -310,7 +310,9 @@ and Esc closes the drawer. Everything in the card starts on one left edge: the f
 the thumbnails and the hint rows at 16px (`px-4`); the tray at 8px (`px-2`), because its
 controls carry 8px of their own, which puts their icons on that same edge.
 
-The first Escape shows "Esc again to stop" beside the Stop button and keeps focus in the message
+Escape in the idle message field clears the draft and its attachments. While a turn runs,
+Escape keeps the draft intact. The first Escape shows "Esc again to stop" beside Stop or Queue
+and keeps focus in the message
 field. A line under the hint counts down the two-second window (hidden under reduced motion).
 A second Escape within that window stops the turn. The hint clears when its window expires or the
 turn ends.
