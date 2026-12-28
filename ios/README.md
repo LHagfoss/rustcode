@@ -38,11 +38,15 @@ Use Machines at the bottom to check connection status. Tap Add Machine
 to scan or paste a pairing code. If you have no machines, the connection
 screen opens directly.
 
-Tap New Thread to open a draft in the chat area, or hold a project and
+The app opens on New Thread. To start another draft, tap New Thread in
+the sidebar, or hold a project and
 choose New Thread Here. Above the composer, select the machine, then
 the project. Changing machines clears the folder and launch options.
 The Project menu includes recent folders, All Projects grouped by computer,
-Browse Folders and Enter Path. Browse Folders shows the selected machine’s allowed
+Browse Folders and Enter Path. While offline, you can enter a path and write
+a draft. Reconnect before creating the thread. Swipe down to dismiss the
+keyboard. Tap Default model to see the machine’s launch options.
+Browse Folders shows the selected machine’s allowed
 directories, including existing worktrees. A desktop hosting threads can accept
 a harness and model ID from recent history or manual entry. The host validates
 the selection. A headless gateway uses its default owner. Create Thread opens the new
@@ -83,7 +87,8 @@ is blocked. Allow Local Network access when prompted.
 ## Offline demo
 
 Enable `-demo` in the scheme’s Run arguments for an isolated simulator demo.
-Add `-empty` alongside it to start with no demo machines. Neither demo mode
+Add `-empty` alongside it to start with no demo machines. Use
+`-demo-offline` with `-demo` to simulate a connection timeout. No demo mode
 opens the production index, uses Keychain credentials or contacts a gateway.
 
 The demo starts with Studio and MacBook. Search across machines or filter

@@ -33,7 +33,7 @@ private struct Inbox: View {
     @State private var fleet: RemoteFleet?
     @State private var failure: String?
     @State private var selection: FleetThread.ID?
-    @State private var open = true
+    @State private var open = false
     @State private var managing = false
     @State private var filter: String?
 
@@ -50,7 +50,7 @@ private struct Inbox: View {
                     NavigationStack {
                         Group {
                             if let location = newThread {
-                                NewThread(fleet: fleet, location: location) { id, prompt in
+                                NewThread(fleet: fleet, location: location, managing: $managing) { id, prompt in
                                     drafts[id] = prompt
                                     guard newThread?.id == location.id else { return }
                                     selection = id
@@ -85,6 +85,8 @@ private struct Inbox: View {
                         }
                     }
                 }
+                .sensoryFeedback(.impact(weight: .light), trigger: open)
+                .sensoryFeedback(.selection, trigger: selection) { _, id in id != nil }
                 .onChange(of: newThread?.id) {
                     if newThread != nil {
                         selection = nil
@@ -114,6 +116,8 @@ private struct Inbox: View {
             guard fleet == nil else { return }
             do {
                 let loaded = try await loadFleet()
+                let initial = loaded.gatewayIDs.first { loaded.connectedStore($0) != nil } ?? loaded.gatewayIDs.first
+                newThread = StartLocation(machine: initial ?? "")
                 fleet = loaded
                 if phase == .background { loaded.suspend() }
             } catch {

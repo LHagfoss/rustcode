@@ -26,6 +26,7 @@ struct ModelPicker: View {
         .accessibilityLabel("Model and effort")
         .accessibilityValue("\(name), \(effort)")
         .accessibilityIdentifier("model-picker")
+        .sensoryFeedback(.selection, trigger: choosing) { _, shown in shown }
         .onChange(of: enabled) { if !enabled { choosing = false } }
         .sheet(isPresented: $choosing) {
             ModelOptions(settings: settings, apply: apply)
@@ -89,6 +90,8 @@ private struct ModelOptions: View {
                     }
                 }
             }
+            .sensoryFeedback(.selection, trigger: selected?.id)
+            .sensoryFeedback(.selection, trigger: level)
             .navigationTitle("Model and effort")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

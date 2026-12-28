@@ -109,7 +109,7 @@ struct ComposerBar: View {
             }
         }
         .padding(6)
-        .glassSurface(in: RoundedRectangle(cornerRadius: compact ? 30 : 24))
+        .glassSurface(in: RoundedRectangle(cornerRadius: compact ? 30 : 24), interactive: true)
         .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: compact)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
         .onChange(of: snapshot.activeTurnID) { steering = false }

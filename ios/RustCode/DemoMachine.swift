@@ -29,6 +29,7 @@ actor DemoMachine: RemoteClient {
     }
 
     func connect(using credential: StoredCredential) async throws -> ConnectionIdentity {
+        if ProcessInfo.processInfo.arguments.contains("-demo-offline") { throw RemoteError.timeout }
         var identity = try await client.connect(using: credential)
         if !prepared {
             try await prepareApproval()

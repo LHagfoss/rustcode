@@ -2,11 +2,51 @@ import XCTest
 
 final class FleetTests: XCTestCase {
     @MainActor
+    private func openSidebar(_ app: XCUIApplication) {
+        let sidebar = app.navigationBars.buttons["Show Threads"]
+        XCTAssertTrue(sidebar.waitForExistence(timeout: 20))
+        sidebar.tap()
+        XCTAssertTrue(app.buttons["manage-machines"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testOfflineDraft() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-demo-offline"]
+        app.launch()
+        let field = app.descendants(matching: .any)["first-message"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["create-thread"].isEnabled)
+        XCTAssertEqual(app.buttons["start-model"].label, "Default model")
+        field.tap()
+        field.typeText("Keep this draft")
+        capture("Offline")
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.56)))
+        XCTAssertTrue(app.staticTexts["What’s next?"].waitForExistence(timeout: 5))
+        let project = app.buttons["start-project"]
+        project.tap()
+        app.buttons["Enter Path"].tap()
+        let alert = app.alerts["Project Path"]
+        alert.textFields.firstMatch.typeText("/work/project")
+        alert.buttons["Use Folder"].tap()
+        XCTAssertEqual(project.value as? String, "/work/project")
+        XCTAssertEqual(field.value as? String, "Keep this draft")
+        app.buttons["start-model"].tap()
+        XCTAssertTrue(app.navigationBars["Model"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testPicker() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-demo"]
         app.launch()
+        openSidebar(app)
+        app.buttons["New Thread"].tap()
+        XCTAssertTrue(app.buttons["start-project"].waitForExistence(timeout: 10))
+        openSidebar(app)
         let notes = app.buttons["MacBook-demo-notes"]
         XCTAssertTrue(notes.waitForExistence(timeout: 20))
         capture("Sidebar")
@@ -36,8 +76,8 @@ final class FleetTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo"]
         app.launch()
-        XCTAssertTrue(app.buttons["MacBook-demo-backoff"].waitForExistence(timeout: 20))
-        app.buttons["New Thread"].tap()
+        XCTAssertTrue(app.navigationBars["New Thread"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["create-thread"].wait(for: \.isEnabled, toEqual: true, timeout: 10))
         let prompt = app.descendants(matching: .any)["first-message"].firstMatch
         XCTAssertTrue(prompt.waitForExistence(timeout: 10))
         XCTAssertFalse(app.sheets.firstMatch.exists)
@@ -69,6 +109,7 @@ final class FleetTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo"]
         app.launch()
+        openSidebar(app)
 
         let mac = app.buttons["MacBook-demo-backoff"]
         let studio = app.buttons["Studio-demo-backoff"]
@@ -112,6 +153,7 @@ final class FleetTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo"]
         app.launch()
+        openSidebar(app)
         let machines = app.buttons["manage-machines"]
         XCTAssertTrue(machines.waitForExistence(timeout: 20))
         machines.tap()
@@ -130,6 +172,7 @@ final class FleetTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "-empty"]
         app.launch()
+        openSidebar(app)
         let machines = app.buttons["manage-machines"]
         XCTAssertTrue(machines.waitForExistence(timeout: 20))
         machines.tap()
