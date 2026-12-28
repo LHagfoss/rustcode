@@ -40,8 +40,22 @@ final class FleetTests: XCTestCase {
         app.buttons["New Thread"].tap()
         let prompt = app.descendants(matching: .any)["first-message"].firstMatch
         XCTAssertTrue(prompt.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.sheets.firstMatch.exists)
+        let machine = app.buttons["start-machine"]
+        XCTAssertTrue(machine.waitForExistence(timeout: 5))
+        let project = app.buttons["start-project"]
+        XCTAssertTrue(project.exists)
+        capture("NewThread")
+        project.tap()
+        app.buttons["~/code/rustcode"].firstMatch.tap()
+        XCTAssertEqual(project.value as? String, "~/code/rustcode")
         prompt.tap()
         prompt.typeText("Review before sending")
+        machine.tap()
+        app.buttons["Studio"].firstMatch.tap()
+        XCTAssertEqual(machine.value as? String, "Studio")
+        XCTAssertEqual(project.value as? String, "Default folder")
+        XCTAssertEqual(prompt.value as? String, "Review before sending")
         capture("Demo New Thread")
         app.buttons["create-thread"].tap()
         let draft = app.descendants(matching: .any)["reply-draft"].firstMatch
@@ -103,7 +117,7 @@ final class FleetTests: XCTestCase {
         machines.tap()
         let picker = app.buttons["preferred-entry"]
         XCTAssertTrue(picker.waitForExistence(timeout: 10))
-        capture("Demo Entry Routes")
+        capture("Machines")
         picker.tap()
         app.buttons["Studio"].firstMatch.tap()
         XCTAssertTrue(picker.waitForExistence(timeout: 10))
@@ -121,12 +135,15 @@ final class FleetTests: XCTestCase {
         machines.tap()
         let addLab = app.buttons["Add Lab"]
         XCTAssertTrue(addLab.waitForExistence(timeout: 10))
+        capture("Connect")
         addLab.tap()
+        let lab = app.buttons["machine-Lab"]
+        XCTAssertTrue(lab.waitForExistence(timeout: 10))
         let forget = app.buttons["Forget"]
-        XCTAssertTrue(forget.waitForExistence(timeout: 10))
         app.buttons["Done"].tap()
         XCTAssertTrue(app.buttons["Lab-demo-backoff"].waitForExistence(timeout: 10))
         machines.tap()
+        lab.tap()
         XCTAssertTrue(forget.waitForExistence(timeout: 10))
         forget.tap()
         let confirm = app.alerts.buttons["Forget"]

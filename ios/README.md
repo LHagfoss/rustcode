@@ -11,8 +11,8 @@ See [gateway security](SECURITY.md) for direct connection requirements.
 
 Each direct pairing uses its own LiveRemoteClient and device-only Keychain item.
 The fleet index lives in Application Support/RustCode/machines.json. Open
-Machines to retry or confirm Forget. Forget clears the local pairing and
-drafts for that machine. Drafts stay in memory across reconnection, keyed by
+Machines and tap a computer to retry, manage trusted routes or forget it.
+Forget clears the local pairing and drafts for that machine. Drafts stay in memory across reconnection, keyed by
 gateway and thread registration. They do not survive app termination.
 
 ## Use multiple entries
@@ -34,13 +34,18 @@ Drag from the left edge of a conversation or tap the sidebar button to show
 Threads. Tap the exposed chat or swipe left to return without leaving the
 thread. Needs You stays above the collapsible projects. The filter menu
 switches between Projects and Recent and limits the list to a machine.
-Use Machines at the bottom to check individual connections and pair devices.
+Use Machines at the bottom to check connection status. Tap Add Machine
+to scan or paste a pairing code. If you have no machines, the connection
+screen opens directly.
 
-Tap New Thread or hold a project and choose New Thread Here. Choose Project
-groups folders by computer. Browse Folders shows the selected machine’s allowed
+Tap New Thread to open a draft in the chat area, or hold a project and
+choose New Thread Here. Above the composer, select the machine, then
+the project. Changing machines clears the folder and launch options.
+The Project menu includes recent folders, All Projects grouped by computer,
+Browse Folders and Enter Path. Browse Folders shows the selected machine’s allowed
 directories, including existing worktrees. A desktop hosting threads can accept
 a harness and model ID from recent history or manual entry. The host validates
-the selection. A headless gateway uses its default owner. Create opens the new
+the selection. A headless gateway uses its default owner. Create Thread opens the new
 thread with your draft ready to review. It does not send the prompt. When the
 thread supports model changes, tap the model name below the message field.
 Choose a model and its reasoning effort, then tap Done. Cancel or swipe down

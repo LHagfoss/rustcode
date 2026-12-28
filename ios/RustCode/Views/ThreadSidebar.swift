@@ -289,22 +289,50 @@ struct ThreadSidebar: View {
 
     private var emptyState: some View {
         let ids = fleet.gatewayIDs.filter { filter == nil || $0 == filter }
-        let connecting = ids.contains { fleet.store(for: $0)?.connection == .connecting }
-        return VStack(spacing: 12) {
-            if connecting {
-                ProgressView("Connecting…")
-            } else if ids.isEmpty {
-                ContentUnavailableView("No machines", systemImage: "desktopcomputer",
-                    description: Text("Add a machine to see shared threads here."))
-            } else {
-                Text("No shared threads").font(.headline)
-                ForEach(ids, id: \.self) { id in
-                    MachineStatus(name: fleet.displayName(id), state: fleet.connectionState(id))
-                }
+        let available = ids.first { fleet.connectedStore($0) != nil }
+        let pending = ids.first { id in
+            switch fleet.connectionState(id) {
+            case .connecting, .waitingToRetry: true
+            default: false
             }
         }
+        return VStack(spacing: 14) {
+            if ids.isEmpty {
+                placeholder("Connect a machine", symbol: "laptopcomputer.and.iphone",
+                            detail: "Pair your computer to see its threads here.")
+            } else if let available {
+                placeholder("No threads yet", symbol: "bubble.left.and.bubble.right",
+                            detail: "Start a conversation on " + fleet.displayName(available) + ".")
+                Button("Start a Thread") { newThread = StartLocation(machine: available) }
+            } else if let pending {
+                let retrying = fleet.connectionState(pending) != .connecting
+                placeholder(retrying ? "Reconnecting" : "Connecting", symbol: "antenna.radiowaves.left.and.right",
+                            detail: ids.count == 1 ? fleet.displayName(pending) : "Looking for your machines…")
+                ProgressView()
+            } else {
+                placeholder("Connection unavailable", symbol: "wifi.slash",
+                            detail: ids.count == 1 ? fleet.displayName(ids[0]) + " · " + fleet.connectionState(ids[0]).label
+                                : "Check your machines to reconnect.")
+                Button("Check Machines") { managing = true }
+            }
+        }
+        .multilineTextAlignment(.center)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .padding(.horizontal, 16)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
+        .containerRelativeFrame(.vertical) { height, _ in max(0, height - 24) }
+    }
+
+    private func placeholder(_ title: String, symbol: String, detail: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: symbol).font(.title2)
+                .frame(width: 64, height: 64)
+                .background(.fill.quaternary, in: Circle())
+                .padding(.bottom, 6)
+            Text(title).font(.title3.bold())
+            Text(detail).font(.subheadline).foregroundStyle(.secondary)
+        }
     }
 
     private func heading(_ title: String, count: Int? = nil) -> some View {
