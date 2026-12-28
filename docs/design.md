@@ -249,7 +249,7 @@ tooltips, dialogs, toasts, the composer and the lightbox. `--rc-glass-alpha`
 `--rc-transparency` (Settings › Appearance › Transparency, 0–60%, default 28%,
 so 72%). The fills are
 steps off it — `--rc-glass-bg` (`surface-2` at `--rc-glass-alpha`),
-`--rc-glass-bg-strong` at `--rc-glass-alpha-strong` (98%, near solid so nothing behind competes with the rows) for popovers, menus
+`--rc-glass-bg-strong` at `--rc-glass-alpha-strong` (84%, so the blur shows through behind readable rows) for popovers, menus
 and floating pills, `--rc-glass-faint-bg` at `--rc-glass-alpha-faint` (24%) for
 a new thread's cards. The filter is not a token: `saturate(1.15) blur(9px)` is
 written once, literally, in the `glass-filter` utility, and every surface that
@@ -266,7 +266,7 @@ platform.
 Headers use a lighter blur (`saturate(1.15) blur(5px)`, `header-glass-filter`)
 tinted with the pane instead of a surface
 (`--rc-glass-pane`, `bg` at 62% with a 52% legibility floor; 42% with `.rc-frost` over a new thread's
-banner), through `.rc-header-glass`. Composer and strong glass surfaces likewise keep legibility floors (`52%` and `84%`) at high Window transparency while staying unchanged at default transparency and on opaque platforms. On Windows, `:root[data-platform="windows"]` raises `--rc-separator` to 8% (`var(--rc-fill)`) so dark pane borders stay discernible without changing macOS or Linux. Settings › Appearance › Effects & layout › Window transparency adjusts the
+banner), through `.rc-header-glass`. The Windows composer keeps a `52%` legibility floor at high Window transparency. On Windows, `:root[data-platform="windows"]` raises `--rc-separator` to 8% (`var(--rc-fill)`) so dark pane borders stay discernible without changing macOS or Linux. Settings › Appearance › Effects & layout › Window transparency adjusts the
 sidebar, main pane, side panel, cards and floating surfaces together. It
 appears when the desktop shell supplies native material: macOS vibrancy
 or Windows 11 Mica. The pane tint keeps 8% of its theme color at the maximum.
