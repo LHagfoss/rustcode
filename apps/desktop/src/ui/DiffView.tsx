@@ -164,7 +164,7 @@ const patchTint = (kind: PatchLine["kind"]) =>
 const wordTintOf = (kind: PatchLine["kind"]) =>
   kind === "add" ? ("add" as const) : kind === "del" ? ("del" as const) : undefined;
 
-export function Patch({ lines, path }: { lines: PatchLine[]; path: string }) {
+export function Patch({ lines, path, wrap = false }: { lines: PatchLine[]; path: string; wrap?: boolean }) {
   const texts = useMemo(() => lines.map((line) => line.text), [lines]);
   const marks = useMemo(() => runWordMarks(lines), [lines]);
   const { pieces, html, starts } = useMarkedFragments(texts, marks, path);
@@ -180,7 +180,7 @@ export function Patch({ lines, path }: { lines: PatchLine[]; path: string }) {
       data-quote-file={path}
       className="selectable overflow-x-auto rounded-lg border border-border bg-code-bg py-1.5 font-mono text-caption leading-[19px]"
     >
-      <div className="min-w-fit">
+      <div className={wrap ? "wrap-anywhere [&_.whitespace-pre]:whitespace-pre-wrap" : "min-w-fit"}>
         {lines.map((line, i) =>
           line.kind === "hunk" ? (
             hunkRow(`u${i}`, line.text)

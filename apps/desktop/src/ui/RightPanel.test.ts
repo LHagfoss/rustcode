@@ -62,6 +62,8 @@ describe("the automatic width", () => {
   test("uses more of a larger window's available row", () => {
     expect(panelDefaultWidth(1100, 820)).toBe(360);
     expect(panelDefaultWidth(1512, 1200)).toBe(432);
+    expect(panelDefaultWidth(1512, 1200, "changes")).toBe(528);
+    expect(panelDefaultWidth(1000, 690, "changes")).toBe(330);
     expect(panelDefaultWidth(1920, 1600)).toBe(520);
   });
 
