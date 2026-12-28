@@ -384,14 +384,14 @@ export function WorkingRow({
   const Icon = stopped ? SquareStop : failedTurn ? CircleX : done ? CircleCheck : Sparkles;
   const content = (
     <>
-      <RowMark tone={done ? "neutral" : awaitingApproval || awaitingAnswer ? "warning" : "accent"}>
-        {working ? (
-          <DotMatrix pattern="ring" cycle />
-        ) : (
+      {working ? (
+        <DotMatrix pattern="ring" cycle className="mx-1" />
+      ) : (
+        <RowMark tone={done ? "neutral" : "warning"}>
           <Icon size={16} className={failedTurn ? "text-danger" : undefined} />
-        )}
-      </RowMark>
-      <span className={working ? "sr-only" : "flex min-w-0 flex-wrap items-center gap-x-2"}>
+        </RowMark>
+      )}
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2">
         <span
           ref={labelRef}
           role={!steps && !done ? "status" : undefined}
@@ -409,7 +409,9 @@ export function WorkingRow({
                 ? "Waiting for approval"
                 : "Working…"}
         </span>
-        <span className="flex flex-wrap items-center gap-x-2 text-sub font-normal tabular">
+        <span
+          className={working ? "sr-only" : "flex flex-wrap items-center gap-x-2 text-sub font-normal tabular"}
+        >
           {time && done && <span className="sr-only">{stopped || failedTurn ? " after " : " for "}</span>}
           {time && <span className="text-fg-faint">{time}</span>}
           {!!steps && (
