@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef } from "react";
 import { animateActionFeedback } from "../lib/chatMotion";
 import { ArrowUp, Check, ListEnd, Square } from "./icons";
 import { cx, Spinner, Tooltip } from "./primitives";
-import { StopConfirmHint } from "./StopConfirmHint";
 
 const CARD_BOTTOM_PADDING = 8;
 const TOOLTIP_GAP = 8;
@@ -43,7 +42,6 @@ export function ComposerPrimaryActions({
   savesAsNew,
   stopping,
   stopBlocked,
-  confirmingStop,
   feedbackNonce = 0,
   onSend,
   onStop,
@@ -56,7 +54,6 @@ export function ComposerPrimaryActions({
   savesAsNew: boolean;
   stopping: boolean;
   stopBlocked: string | null | undefined;
-  confirmingStop: boolean;
   feedbackNonce?: number;
   onSend: () => void;
   onStop: () => void;
@@ -74,25 +71,22 @@ export function ComposerPrimaryActions({
 
   if (action === "stop") {
     return (
-      <>
-        {confirmingStop && <StopConfirmHint />}
-        <Tooltip
-          {...tooltipBelowCard}
-          label={stopBlocked ?? (stopping ? "Stopping…" : "Stop turn (Esc twice)")}
+      <Tooltip
+        {...tooltipBelowCard}
+        label={stopBlocked ?? (stopping ? "Stopping…" : "Stop turn (Esc twice)")}
+      >
+        <button
+          ref={buttonRef}
+          type="button"
+          aria-label={stopping ? "Stopping…" : "Stop turn"}
+          aria-busy={stopping || undefined}
+          disabled={!!stopBlocked}
+          onClick={onStop}
+          className={cx(round, "bg-danger text-accent-fg enabled:hover:bg-danger/90 disabled:opacity-60")}
         >
-          <button
-            ref={buttonRef}
-            type="button"
-            aria-label={stopping ? "Stopping…" : "Stop turn"}
-            aria-busy={stopping || undefined}
-            disabled={!!stopBlocked}
-            onClick={onStop}
-            className={cx(round, "bg-danger text-accent-fg enabled:hover:bg-danger/90 disabled:opacity-60")}
-          >
-            {stopping ? <Spinner size={12} /> : <Square size={10} fill="currentColor" strokeWidth={0} />}
-          </button>
-        </Tooltip>
-      </>
+          {stopping ? <Spinner size={12} /> : <Square size={10} fill="currentColor" strokeWidth={0} />}
+        </button>
+      </Tooltip>
     );
   }
   const save = action === "save";
