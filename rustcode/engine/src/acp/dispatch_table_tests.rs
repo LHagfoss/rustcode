@@ -563,6 +563,12 @@ fn every_dispatched_method_matches_its_request_type() {
         "method mismatch for crate::threads::status::PinRequest"
     );
     assert!(
+        <crate::threads::folders::SyncRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
+            "_rustcode/folders/sync"
+        ),
+        "method mismatch for crate::threads::folders::SyncRequest"
+    );
+    assert!(
         <crate::threads::visibility::ShowRequest as agent_client_protocol::JsonRpcMessage>::matches_method(
             "_rustcode/session/show"
         ),

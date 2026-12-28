@@ -24,6 +24,7 @@ import {
   watchMachineConnection,
 } from "./store";
 import { shownWhileLoading } from "./thread";
+import { readFolders, saveFolders } from "./threadFolders";
 import {
   moveMachineBlockedReason,
   moveThreadToMachine,
@@ -363,6 +364,21 @@ describe("moveThreadToMachine end-to-end", () => {
         (row) => row.id === source.id,
       )?.cwd,
     ).toBe(source.cwd);
+  });
+
+  test("keeps the same sidebar slot on a round trip between machines", async () => {
+    const before = readFolders();
+    const id = useApp.getState().sessions.find((s) => !s.host)!.id;
+    try {
+      saveFolders([{ key: "folder-test", label: "Launch", ids: ["first", id, "last"] }]);
+      const remote = `${STUDIO_ID}/${id}`;
+      expect(await moveThreadToMachine(id, STUDIO_ID)).toBe(remote);
+      expect(readFolders()[0]?.ids).toEqual(["first", remote, "last"]);
+      expect(await moveThreadToMachine(remote, "")).toBe(id);
+      expect(readFolders()[0]?.ids).toEqual(["first", id, "last"]);
+    } finally {
+      saveFolders(before);
+    }
   });
 
   test("moves a local thread to Studio and right back to this computer, preserving draft, pin, history and folder", async () => {

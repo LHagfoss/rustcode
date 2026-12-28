@@ -1,8 +1,9 @@
 import type { ContextMenu, DropdownMenu } from "radix-ui";
 import type { SessionSummary } from "../acp/types";
+import { changeFolder } from "../state/changeFolder";
 import { byProjectName, projectDrop, sidebarProjects } from "../state/sidebarGroups";
 import { moveThread, moveThreadToMachine, useApp } from "../state/store";
-import { changeFolder, projectFoldersForThreads, useFolders } from "../state/threadFolders";
+import { projectFoldersForThreads, useFolders } from "../state/threadFolders";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { openGroupEditor } from "./FolderControls";
 import { ChevronRight, Folder, FolderOpen, FolderPlus } from "./icons";

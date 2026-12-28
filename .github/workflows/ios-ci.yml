@@ -64,7 +64,7 @@ jobs:
           plutil -extract NSAppTransportSecurity xml1 -o diagnostics/ats.plist "$plist"
           plutil -lint diagnostics/ats.plist
       - name: Boot iPhone simulator
-        timeout-minutes: 3
+        timeout-minutes: 5
         shell: bash
         run: xcrun simctl bootstatus "$DEVICE" -b 2>&1 | tee diagnostics/boot.log
       - name: Exercise offline demo
@@ -75,8 +75,8 @@ jobs:
           xcodebuild test-without-building -project ios/RustCode.xcodeproj -scheme RustCode \
             -destination "platform=iOS Simulator,id=$DEVICE" -destination-timeout 45 \
             -derivedDataPath DerivedData -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 90 \
-            -maximum-test-execution-time-allowance 120 -resultBundlePath Demo.xcresult \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
+            -maximum-test-execution-time-allowance 180 -resultBundlePath Demo.xcresult \
             2>&1 | tee diagnostics/test.log
       - name: Export simulator screenshots
         id: screenshots

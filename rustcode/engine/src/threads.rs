@@ -1,3 +1,4 @@
+pub(crate) mod folders;
 pub(crate) mod index;
 pub(crate) mod inventory;
 pub(crate) mod parent;

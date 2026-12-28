@@ -4,9 +4,7 @@
 //! (`docs/remote-protocol/README.md`, *Saved sessions*).
 //!
 //! Everything is read from the session store under the gateway's config
-//! directory and from the live list the gateway holds. Unread marks, the
-//! sidebar's manual order and projects the app knows before their first
-//! thread live in the app's own storage, so no device sees them.
+//! directory, the shared folder layout and the live list the gateway holds.
 
 use super::*;
 use rustcode_session::{SessionMeta, SessionMetadata, SessionStore};
@@ -143,6 +141,7 @@ pub(super) fn entry(
     meta: &SessionMeta,
     session_id: String,
     live: Live,
+    sidebar: &crate::threads::folders::Sidebar,
 ) -> RemoteSavedSession {
     let directory = meta
         .path
@@ -179,7 +178,12 @@ pub(super) fn entry(
                 relationship: parent.relationship().as_str().to_owned(),
             })
         });
+    let folder = sidebar.membership(&session_id);
     RemoteSavedSession {
+        sidebar_key: folder.map(|f| f.0.to_owned()),
+        sidebar_folder: folder.map(|f| f.1.to_owned()),
+        sidebar_order: folder.map(|f| f.2),
+        sidebar_position: folder.map(|f| f.3),
         state: live.state,
         open_in,
         parent,
@@ -288,6 +292,7 @@ impl SavedIndex {
         config: &Path,
         live: &dyn Fn(&str) -> Live,
     ) -> Vec<RemoteSavedSession> {
+        let sidebar = crate::threads::folders::Sidebar::read(config);
         let store = SessionStore::new(config);
         let mut seen = HashSet::new();
         let mut kept = HashSet::new();
@@ -324,7 +329,7 @@ impl SavedIndex {
             if let Some(meta) = meta {
                 seen.insert(id.clone());
                 let state = live(&id);
-                entries.push(entry(config, &store, &meta, id, state));
+                entries.push(entry(config, &store, &meta, id, state, &sidebar));
             }
         }
         self.metas.retain(|path, _| kept.contains(path));

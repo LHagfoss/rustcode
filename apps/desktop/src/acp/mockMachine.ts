@@ -1,6 +1,7 @@
 import { arr, type Json, type JsonObject, num, obj, str } from "./jsonrpc";
 import { MockConfigFiles } from "./mockConfigFiles";
 import { MOCK_PULLS, mockSettingsAnswer, mockSettingsSet, withoutSkillContent } from "./mockFixtures";
+import { MockFolders } from "./mockFolders";
 import { mockGitChanges } from "./mockGit";
 import { EFFORTS, initialHarnesses, RUSTCODE_MODELS, withLast } from "./mockHarnesses";
 import { mockIssuesList } from "./mockIssues";
@@ -21,6 +22,7 @@ import type { HarnessSnapshot } from "./types";
 // fleet tools reach it. Split out of mock.ts.
 
 export class MockMachine {
+  private readonly foldersSync = new MockFolders();
   /** The threads this window started on the machine, newest first (`session/new`). */
   private readonly created: {
     sessionId: string;
@@ -667,6 +669,10 @@ export class MockMachine {
         ];
       }
       return [JSON.stringify({ jsonrpc: "2.0", id, result: { content: skill.content } })];
+    }
+    if (frame.method === "_rustcode/folders/sync") {
+      const result = this.foldersSync.sync(obj(frame.params) ?? {});
+      return [JSON.stringify({ jsonrpc: "2.0", id, result })];
     }
     if (frame.method === "_rustcode/environment/sync") {
       const known = [MOCK_MACHINE, MOCK_STUDIO, MOCK_WINDOWS].find((machine) => machine.name === this.name);

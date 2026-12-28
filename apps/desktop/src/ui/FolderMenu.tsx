@@ -1,8 +1,9 @@
 import type { ContextMenu, DropdownMenu } from "radix-ui";
 import { pickFolder } from "../lib/native";
+import { changeFolder } from "../state/changeFolder";
 import type { ProjectGroup } from "../state/sidebarGroups";
 import { askConfirm, setPinned, useApp } from "../state/store";
-import { changeFolder, readFolders, saveFolders, useFolders } from "../state/threadFolders";
+import { readFolders, saveFolders, useFolders } from "../state/threadFolders";
 import { openGroupEditor } from "./FolderControls";
 import { CornerUpLeft, FolderOpen, Pencil, Pin, PinOff, Trash2 } from "./icons";
 import { menuItem } from "./primitives";
@@ -68,7 +69,8 @@ export default function FolderMenuItems({
         onSelect={() =>
           askConfirm({
             title: `Delete folder “${group.label}”?`,
-            message: "Threads stay available outside the folder. Files on disk are unaffected.",
+            message:
+              "This removes the folder on paired computers too. Threads and files stay where they are.",
             action: "Delete folder",
             run: () => {
               changeFolder("delete", group.label);

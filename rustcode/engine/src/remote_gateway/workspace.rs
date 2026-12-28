@@ -540,6 +540,7 @@ fn list_saved_sessions(
                 "unknown or stale cursor; list again from the first page",
             )
         })?;
+    let sidebar = crate::threads::folders::Sidebar::read(config);
     let mut sessions = Vec::with_capacity(metas.len());
     let mut bytes = 0usize;
     for meta in metas {
@@ -547,8 +548,14 @@ fn list_saved_sessions(
         else {
             continue;
         };
-        let session =
-            saved_threads::entry(config, &store, &meta, session_id.clone(), live(&session_id));
+        let session = saved_threads::entry(
+            config,
+            &store,
+            &meta,
+            session_id.clone(),
+            live(&session_id),
+            &sidebar,
+        );
         bytes += serde_json::to_vec(&session)?.len() + 1;
         // Long workspace paths must not push the page past one frame: end
         // the page early and continue after the last session that fits.
