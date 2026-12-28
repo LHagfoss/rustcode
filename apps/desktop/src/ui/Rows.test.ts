@@ -392,14 +392,16 @@ test("a folded tool row renders as a flat non-expandable line unless detailed or
   try {
     state.activityDetail = "compact";
     const item = call([]);
-    const flat = render(createElement(ToolRow, { item, cwd: "/p", inFold: true }));
+    const flat = render(createElement(ToolRow, { item, cwd: "/p", foldKey: "fold-e" }));
     expect(flat).toContain("npm test");
     expect(flat).not.toContain("<button");
     expect(flat).not.toContain("aria-expanded");
-    const searched = render(createElement(ToolRow, { item, cwd: "/p", inFold: true, query: "npm" }));
+    const grouped = render(createElement(ToolRow, { item, cwd: "/p", foldKey: "tools-a" }));
+    expect(grouped).toContain('aria-expanded="false"');
+    const searched = render(createElement(ToolRow, { item, cwd: "/p", foldKey: "fold-e", query: "npm" }));
     expect(searched).toContain('aria-expanded="false"');
     state.activityDetail = "detailed";
-    const detailed = render(createElement(ToolRow, { item, cwd: "/p", inFold: true }));
+    const detailed = render(createElement(ToolRow, { item, cwd: "/p", foldKey: "fold-e" }));
     expect(detailed).toContain('aria-expanded="false"');
   } finally {
     state.activityDetail = activityDetail;

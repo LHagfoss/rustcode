@@ -147,7 +147,7 @@ export function useStuckFold({
                 style={{ top: s.top, zIndex: stack.items.length - i }}
               >
                 {row?.fold ? (
-                  <TurnFoldRow fold={row.fold} onToggle={() => close(s.index)} rule={false} />
+                  <TurnFoldRow fold={row.fold} onToggle={() => close(s.index)} />
                 ) : row?.group ? (
                   <ToolGroupRow group={row.group} onToggle={() => close(s.index)} />
                 ) : null}

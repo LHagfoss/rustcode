@@ -105,17 +105,6 @@ export function isUserBubble(row: Row | undefined): boolean {
   return row?.item?.kind === "user" && !row.item.wake && !row.item.continued;
 }
 
-/** Whether a turn fold draws its trailing hairline: only when it opens or leads into its own turn's content. */
-export function turnFoldHasRule(rows: readonly Row[], index: number): boolean {
-  const fold = rows[index]?.fold;
-  if (!fold) return false;
-  if (fold.open) return true;
-  const next = rows[index + 1];
-  if (!next || next.fold) return false;
-  const kind = next.item?.kind;
-  return kind !== "user" && kind !== "notice" && kind !== "switch";
-}
-
 export function rowGap(rows: readonly Row[], index: number): number {
   if (index <= 0 || rows[index]?.linked || rows[index]?.settled) return 0;
   if (isWakeRow(rows[index]) && (isWakeRow(rows[index - 1]) || rows[index - 1]?.item?.kind === "turnEnd"))

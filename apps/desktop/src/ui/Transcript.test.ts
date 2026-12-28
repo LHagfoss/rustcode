@@ -13,14 +13,7 @@ import {
 import { ActivityList, LIVE_LIST_CAP, LiveThoughtRow, shouldFollowActivity, WorkingRow } from "./LiveStep";
 import { compactTurn } from "./liveTurn";
 import { ActivityDetail, TurnEndRow, TurnFoldRow, UserRow } from "./Rows";
-import {
-  estimatedRowHeight,
-  queueRows,
-  type Row,
-  rowGap,
-  shouldRevealFocus,
-  turnFoldHasRule,
-} from "./Transcript";
+import { estimatedRowHeight, queueRows, type Row, rowGap, shouldRevealFocus } from "./Transcript";
 import { measuredRowHeight } from "./transcriptHeight";
 
 test("approval resizes respect manual reading until focus or keyboard expansion resumes", () => {
@@ -386,17 +379,24 @@ describe("the air above a transcript row", () => {
     expect(rowGap([fold, user("m2")], 1)).toBe(28);
   });
 
-  test("a closed fold drops its hairline when a steered message or divider follows it", () => {
-    const closedFold = { key: "f", fold: { key: "f", open: false } } as Row;
-    const openFold = { key: "f", fold: { key: "f", open: true } } as Row;
-    const reply: Row = { key: "r", item: { kind: "assistant", id: "r", text: "Done." } };
-    const steered: Row = { key: "s", item: { kind: "user", id: "s", text: "pivot", steered: true } };
-    const notice: Row = { key: "n", item: { kind: "notice", id: "n", text: "Compacted", tone: "info" } };
-    expect(turnFoldHasRule([closedFold, reply], 0)).toBe(true);
-    expect(turnFoldHasRule([openFold, steered], 0)).toBe(true);
-    expect(turnFoldHasRule([closedFold, steered], 0)).toBe(false);
-    expect(turnFoldHasRule([closedFold, notice], 0)).toBe(false);
-    expect(turnFoldHasRule([closedFold], 0)).toBe(false);
+  test("open and closed folds keep the same header without a trailing rule", () => {
+    for (const open of [false, true]) {
+      const fold = {
+        key: "f",
+        open,
+        answered: false,
+        elapsedMs: 300,
+        steps: 1,
+        tools: 1,
+        failed: 0,
+        files: 0,
+      };
+      const html = renderToStaticMarkup(createElement(TurnFoldRow, { fold, onToggle: () => {} }));
+      expect(html).toContain(`aria-expanded="${open}"`);
+      expect(html).toContain("Worked");
+      expect(html).toContain("1s");
+      expect(html).not.toContain("after:bg-border");
+    }
   });
 });
 

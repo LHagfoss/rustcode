@@ -780,15 +780,16 @@ export const ToolRow = memo(function ToolRow({
   item,
   cwd,
   threadId,
-  inFold,
+  foldKey,
 }: {
   query?: string;
   item: Item<"tool">;
   cwd: string;
   /** The thread the call is in: where an MCP App reaches its server. */
   threadId?: string;
-  inFold?: boolean;
+  foldKey?: string;
 }) {
+  const inFold = foldKey?.startsWith("fold-");
   const kind = inferToolKind(item);
   const detailed = useApp((s) => s.activityDetail === "detailed");
   const expandable = !inFold || detailed || !!query;
@@ -1224,9 +1225,9 @@ function NoticeIcon({ event, size }: { event?: PullRequestEvent; size: number })
 
 /**
  * A finished turn's work, folded (state/fold.ts):
- * `Worked for 1m 3s ›` beside a hairline, and the steps as they streamed under
+ * `Worked 1m 3s ›` with the steps as they streamed under
  * it when opened. The final answer, errors and the footer stay outside it.
- * A turn that wrote no answer takes the time here (`Worked for 4s · 09:55 PM`)
+ * A turn that wrote no answer takes the time here (`Worked 4s · 09:55 PM`)
  * and keeps no footer: there is nothing under it to copy or fork.
  */
 export const TurnFoldRow = memo(function TurnFoldRow({
@@ -1235,7 +1236,6 @@ export const TurnFoldRow = memo(function TurnFoldRow({
 }: {
   fold: TurnFold;
   onToggle: (key: string) => void;
-  rule?: boolean;
 }) {
   return (
     <WorkingRow
