@@ -11,7 +11,7 @@ import {
   withWorkflowMark,
 } from "../state/thread";
 import { ActivityList, LIVE_LIST_CAP, LiveThoughtRow, shouldFollowActivity, WorkingRow } from "./LiveStep";
-import { compactTurn } from "./liveTurn";
+import { compactTurn, listToolRuns } from "./liveTurn";
 import { ActivityDetail, TurnEndRow, TurnFoldRow, UserRow } from "./Rows";
 import { estimatedRowHeight, queueRows, type Row, rowGap, shouldRevealFocus } from "./Transcript";
 import { measuredRowHeight } from "./transcriptHeight";
@@ -261,7 +261,7 @@ test("compact activity follows a progress report when work resumes after it", ()
   expect(rows[4]?.activity?.map((item) => item.id)).toEqual(["first", "next"]);
 });
 
-test("compact mode keeps the latest thought and running tool visible when no reply follows", () => {
+test("compact mode keeps the latest thought stable while calls run", () => {
   const runningTool: Row = {
     key: "live",
     item: { kind: "tool", id: "live", title: "bash", status: "in_progress", diffs: [] },
@@ -275,10 +275,12 @@ test("compact mode keeps the latest thought and running tool visible when no rep
     runningTool,
   ];
   const closed = [...rows];
-  expect(compactTurn(closed, 1, false)).toEqual({ count: 4, failed: 0, header: 3 });
-  expect(closed.map((row) => row.key)).toEqual(["start", "t2", "live-active-live"]);
+  expect(compactTurn(closed, 1, false)).toEqual({ count: 4, failed: 0, header: 2 });
+  expect(closed.map((row) => row.key)).toEqual(["start", "t2"]);
   expect(closed[1]?.liveThought).toBe(true);
-  expect(closed[2]?.activity?.map((item) => item.id)).toEqual(["live"]);
+  const finished = [...rows.slice(0, -1), tool("live")];
+  compactTurn(finished, 1, false);
+  expect(finished).toEqual(closed);
 
   const expanded = [...rows];
   expect(compactTurn(expanded, 1, true)).toEqual({ count: 4, failed: 0, header: 4 });
@@ -559,4 +561,12 @@ describe("a steered message (issue 3711)", () => {
     expect(second).toContain("rounded-tr-md");
     expect(second).not.toContain("rounded-br-md");
   });
+});
+
+test("detailed history retains every call in order without absorbing text", () => {
+  const calls = Array.from({ length: 20 }, (_, i) => tool(String(i)));
+  const rows = [...calls, thought("note", "Checking", true), tool("last")];
+  listToolRuns(rows);
+  expect(rows.map((row) => row.key)).toEqual(["calls-0", "note", "calls-last"]);
+  expect(rows[0]?.activity?.map((item) => item.id)).toEqual(calls.map((row) => row.key));
 });

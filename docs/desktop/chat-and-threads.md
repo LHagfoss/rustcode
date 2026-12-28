@@ -350,8 +350,8 @@ Part of [docs/desktop.md](../desktop.md).
   In Compact mode, one “Working…” row below the opening message shows
   elapsed time, step count and any failed steps. The latest update, questions,
   answers and approvals stay visible; when no assistant reply follows the
-  latest thought, that thought stays readable below “Working…” along with
-  any currently running tool call. Open the row to inspect earlier work
+  latest thought, that thought stays readable above “Working…”. Running calls update the count
+  without adding temporary rows. Open the row to inspect all work
   in order (up to ten steps visible before scrolling), or search the thread
   to reveal matching steps. New steps leave
   the expanded list in place while it has keyboard focus. If the assistant
@@ -382,10 +382,9 @@ Part of [docs/desktop.md](../desktop.md).
 - **Activity detail.** Settings › Chat › Activity detail
   (`rustcode.activityDetail`, `src/lib/activityDetail.ts`): Detailed,
   Compact or Hidden. Detailed (the default for a new install) opens every
-  finished turn, keeps each call on its own row without tool groups or the
-  live-step summary, opens edit diffs, and shows a finished call's first
-  four lines of output under its row with "+N lines" (`src/lib/toolPreview.ts`;
-  a click opens the call). Its "Worked for …" line still closes the turn.
+  finished turn, lists consecutive calls in a scrollable history
+  and opens output and changes only when you select a call. Search
+  still reveals individual matches. Its "Worked for …" line still closes the turn.
   Compact is the folding and grouping above. An install that already had
   settings starts Compact, or Hidden if it had turned the old Show tool
   calls (`rustcode.showToolCalls`) off. Hidden: a finished turn shows its
