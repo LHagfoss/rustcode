@@ -41,7 +41,7 @@ struct ComposerBar: View {
                     }
                 })
             }
-            ModelPicker(panel: $panel, expanded: expanded, pendingEffort: pendingEffort, settings: settings, harness: harness, labels: store.modelLabels[harness ?? ""], fastMode: fast) { model, effort in
+            ModelPicker(panel: $panel, expanded: expanded, pendingEffort: pendingEffort, store: store, settings: settings, harness: harness, labels: store.modelLabels[harness ?? ""], fastMode: fast) { model, effort in
                 guard !snapshot.isRunning else { store.notice = "Change model or effort after this turn finishes."; return }
                 let effort = model != settings.selectedModel && snapshot.capabilities.contains("harness_settings") ? "default" : effort
                 if model == settings.selectedModel { pendingEffort = effort }

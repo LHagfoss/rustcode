@@ -111,16 +111,6 @@ private struct ComposerPopup: View {
         let visible = overlay.panel != nil
         Color.clear.allowsHitTesting(false)
             .overlay {
-                if overlay.panel == .effort || overlay.panel == .photos {
-                    Rectangle()
-                        .fill(.ultraThinMaterial)
-                        .opacity(0.86)
-                        .mask(LinearGradient(colors: [.clear, .black, .black, .black, .clear], startPoint: .top, endPoint: .bottom))
-                        .frame(height: bounds.height + 170)
-                        .position(x: bounds.midX, y: bounds.midY - 5)
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                }
                 if visible {
                     Button(action: overlay.dismiss) {
                         Color.clear.contentShape(Rectangle())

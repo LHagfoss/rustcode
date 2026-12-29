@@ -52,6 +52,8 @@ threads. The phone does not read desktop-local visibility or idle preferences.
 Live and saved threads appear together. The phone uses project names and
 sidebar folders from the host when available. Tap Settled at the bottom of Threads
 to expand or hide finished threads. Counts reflect the pages loaded.
+Collapsed folders and projects stay collapsed on this phone across launches.
+Empty folders are hidden by default. Use Group and filter threads → Show empty folders to reveal them.
 Tap the magnifying glass in Threads to search connected machines, including
 settled threads. Scroll to the bottom for older results or pull down to refresh.
 
@@ -63,6 +65,10 @@ if offered. A subscribed entry refreshes its roster every 15 seconds.
 For independent access, pair directly over a reachable route. Tap Add Machine
 to scan or paste a pairing code. If you have no machines, the connection
 screen opens directly.
+
+Search the model picker by name, ID or harness. Recent shows up to five
+available models from the selected machine’s loaded live and saved threads.
+The desktop picker keeps its own local selection history.
 
 The app opens on New Thread. To start another draft, tap New Thread in
 the sidebar, or hold a project and

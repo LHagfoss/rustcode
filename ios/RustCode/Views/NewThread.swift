@@ -228,26 +228,11 @@ struct NewThread: View {
 
     private var launchPicker: some View {
         ModelControl(panel: $panel, title: launchTitle, effort: selectedEffort, identifier: "start-model") {
-            ModelList(panel: $panel) {
-                if store != nil {
-                    let groups = modelGroups
-                    if groups.isEmpty {
-                        ContentUnavailableView("No models available", systemImage: "cpu")
-                    }
-                    ForEach(groups, id: \.self) { group in
-                        if let first = group.first {
-                            ModelGroupTitle(harness: first.harness)
-                            ForEach(group, id: \.self) { item in
-                                ModelRow(title: item.model, harness: item.harness, labels: store?.modelLabels[item.harness], selected: choice == item) {
-                                    select(item)
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    ContentUnavailableView("Model selection unavailable", systemImage: "desktopcomputer",
-                        description: Text("Connect a machine to see its models."))
-                }
+            if let store {
+                ModelList(panel: $panel, groups: modelGroups, store: store, selected: choice, choose: select)
+            } else {
+                ContentUnavailableView("Model selection unavailable", systemImage: "desktopcomputer",
+                    description: Text("Connect a machine to see its models."))
             }
         }
     }

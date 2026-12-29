@@ -126,6 +126,12 @@ final class FleetTests: XCTestCase {
         let fast = app.buttons["demo-fast-model"]
         XCTAssertTrue(fast.waitForExistence(timeout: 10))
         capture("Models")
+        let search = app.textFields["Search models"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("fast")
+        XCTAssertTrue(app.buttons["demo-model"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(fast.wait(for: \.isHittable, toEqual: true, timeout: 5))
         fast.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "model-picker", "demo-fast-model, Off")).firstMatch.waitForExistence(timeout: 10))
         button.tap()
@@ -140,6 +146,27 @@ final class FleetTests: XCTestCase {
         title.tap()
         app.buttons["demo-model"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "model-picker", "demo-model, Off")).firstMatch.waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testFolderCollapseSurvivesRelaunch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+        openSidebar(app)
+        let folder = app.buttons["sidebar-group-security"]
+        XCTAssertTrue(folder.waitForExistence(timeout: 10))
+        if folder.value as? String == "Collapsed" { folder.tap() }
+        folder.tap()
+        XCTAssertEqual(folder.value as? String, "Collapsed")
+        app.terminate()
+        app.launch()
+        openSidebar(app)
+        XCTAssertTrue(folder.waitForExistence(timeout: 10))
+        XCTAssertEqual(folder.value as? String, "Collapsed")
+        folder.tap()
+        XCTAssertEqual(folder.value as? String, "Expanded")
     }
 
     @MainActor
