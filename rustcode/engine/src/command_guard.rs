@@ -221,6 +221,15 @@ impl Policy {
     pub fn evaluate(&self, command: &str, extra_env: &[(String, String)], host: &Host) -> Verdict {
         let mut found = Vec::new();
         scan(command, None, 0, &Context::default(), &mut found);
+        if found
+            .iter()
+            .any(|call| desktop_input::sends_input(call, command))
+        {
+            return Verdict::Deny {
+                rule: "desktop-input".into(),
+                message: "Command guard: rule `desktop-input` blocked direct desktop input. Use computer_* with the target machine and background input. If unavailable or blocked, stop and tell the user.".into(),
+            };
+        }
         let mut rewrites: Vec<(usize, String, String)> = Vec::new();
         for invocation in &found {
             for rule in &self.rules {
@@ -726,10 +735,21 @@ fn scan(
 /// The verdict of the policy at or above `dir` for `command`, if the project
 /// has one.
 pub fn check(dir: &Path, command: &str, extra_env: &[(String, String)]) -> Verdict {
-    match Policy::find(dir) {
-        Some(policy) => policy.evaluate(command, extra_env, &Host::current()),
-        None => Verdict::Allow,
-    }
+    check_at(Some(dir), command, extra_env)
+}
+
+pub(crate) fn check_at(
+    dir: Option<&Path>,
+    command: &str,
+    extra_env: &[(String, String)],
+) -> Verdict {
+    dir.and_then(Policy::find)
+        .unwrap_or_else(|| Policy {
+            path: PathBuf::new(),
+            enabled: true,
+            rules: Vec::new(),
+        })
+        .evaluate(command, extra_env, &Host::current())
 }
 
 /// The hint of the policy at or above `dir` for `command` after it printed
@@ -1005,6 +1025,7 @@ fn hook_output_text(call: &Value) -> String {
     text
 }
 
+mod desktop_input;
 mod heredoc;
 
 #[cfg(test)]

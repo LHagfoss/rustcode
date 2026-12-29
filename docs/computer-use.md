@@ -331,10 +331,25 @@ Settings names) with grants of its own. Or set it in `config.toml`:
 ```toml
 [desktop_control]
 enabled = false
+background_only = true
 max_actions_per_turn = 200          # app actions one turn may make (1 to 10,000)
 sensitive_apps = ["com.example.Vault"]  # bundle ids (macOS) or executable names such as "vault.exe" (Windows) or "vault" (Linux) that ask on every action
 keep_screenshots = false            # save each computer_screenshot in the thread's folder
 ```
+
+**Never take my cursor** (`background_only`) defaults to on. Change it in
+**Settings → Voice & computer use → Desktop control** on the computer being
+controlled. It blocks foreground clicks, keys, typing, scrolling and drags
+before any approval prompt, including paired requests, existing grants and
+Full access. The agent gets `foreground_disabled` if a gesture needs the
+real pointer. The switch also stops subsequent foreground batch steps.
+Turning it off allows the separate foreground approvals described below.
+Hyprland isolates input and the Wayland portal is read-only, so neither
+shows the switch. Launching an app can still change focus.
+
+Use `computer_*` for desktop input. If background input fails and foreground
+is blocked, report the limitation. See the [command guard](command-guard.md)
+for shell coverage and its limits.
 
 Start a new thread after changing `enabled`. With desktop control on, the
 section also sets **Actions per turn**: once a turn has made that many
@@ -510,7 +525,7 @@ machine asks for are not kept on the computer that took them.
    keep focus and the `after` capture on that window. If the target brings
    itself to the front anyway, the app the user was in goes back in front.
    This is Cua Driver's recipe (MIT) on private interfaces; when they are
-   missing the public per-process post is used. Only when an app still ignores
+   missing the public per-process post is used. Only when the switch allows it and an app still ignores
    the input does the agent pass `foreground: true`, which brings the app to
    the front and sends the input through the system's own input stream (it
    takes focus; a click or scroll moves the user's pointer for the moment and
@@ -628,7 +643,7 @@ drawn by RustCode in a click-through window that screen captures leave out.
 
 - With Full access, ordinary background actions and captures run without a
   prompt. Switching back to Ask ends this coverage without leaving an app grant.
-  Foreground input still needs separate approval.
+  When enabled, foreground input still needs separate approval.
 - Otherwise the first action on an app in a thread asks: **Allow ‹App› for this thread**,
   **Allow once** or **Deny**. Listing windows does not ask.
 - Password managers (1Password, Bitwarden, LastPass, Dashlane, Passwords,
@@ -695,7 +710,7 @@ there:
   paired device can turn desktop control on or drive a desktop without the app
   open on that computer.
 - The approval dialog opens on the controlled computer, names the remote
-  machine and thread, redacts typed text, and still appears for foreground input,
+  machine and thread, redacts typed text, and still appears for permitted foreground requests,
   launches and sensitive apps. For ordinary background actions the controlled
   app checks the calling thread’s explicit Full access setting on each request.
   A global default alone does not qualify.
