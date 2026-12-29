@@ -44,10 +44,10 @@ export function ProjectFilterChip() {
 }
 
 /** Ordering is independent of which threads the list shows. */
-export function SortMenu() {
+export function SortMenu({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) {
   const [sort] = useSidebarSort();
   return (
-    <DropdownMenu.Root modal={false}>
+    <DropdownMenu.Root modal={false} onOpenChange={onOpenChange}>
       <Tooltip label="Sort threads">
         <DropdownMenu.Trigger asChild>
           <button type="button" aria-label="Sort threads" className={TOOL_BUTTON}>
@@ -79,7 +79,15 @@ export function SortMenu() {
 }
 
 /** Filtering and the existing list presentation preferences. */
-export function FilterMenu({ filtering, onScopeChange }: { filtering: boolean; onScopeChange?: () => void }) {
+export function FilterMenu({
+  filtering,
+  onScopeChange,
+  onOpenChange,
+}: {
+  onOpenChange?: (open: boolean) => void;
+  filtering: boolean;
+  onScopeChange?: () => void;
+}) {
   const projectCwd = useApp((s) => s.projectCwd);
   const [, setOnlyProject] = usePref(PREF.onlyProject, false);
   const [working, setWorking] = usePref(PREF.workingSection, true);
@@ -87,7 +95,7 @@ export function FilterMenu({ filtering, onScopeChange }: { filtering: boolean; o
   const [, setToolbar] = usePref(PREF.toolbar, true);
   const check = (on: boolean) => (on ? <Check size={16} className="ms-auto shrink-0 text-accent" /> : null);
   return (
-    <DropdownMenu.Root modal={false}>
+    <DropdownMenu.Root modal={false} onOpenChange={onOpenChange}>
       <Tooltip label="Filter threads">
         <DropdownMenu.Trigger asChild>
           <button type="button" aria-label="Filter threads" className={TOOL_BUTTON}>

@@ -1298,7 +1298,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                             />
                           )}
                           {section.id === "threads" && !section.projects && (
-                            <ThreadsHeading group={section} />
+                            <ThreadsHeading working={section.hidden?.working} />
                           )}
                           {section.id === "threads" && !listing && !filtered.length && (
                             <div className="px-2 py-3 text-body text-fg-muted">
