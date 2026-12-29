@@ -15,11 +15,14 @@ struct ComposerBar: View {
     @State private var importing = false
     @State private var sending = false
     @State private var steering = false
-    @State private var sent = 0
+    @Binding var sent: Int
+
+    private var hasDraft: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty
+    }
 
     private var canSend: Bool {
-        !preparing && !sending && !importing && !store.hasPendingSettings &&
-        (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
+        !preparing && !sending && !importing && !store.hasPendingSettings && hasDraft
     }
 
     @ViewBuilder
@@ -78,7 +81,7 @@ struct ComposerBar: View {
                         AttachmentButton(panel: $panel, importing: importing).disabled(sending || images.count >= 4)
                     }
                     picker(expanded: false)
-                    if snapshot.isRunning {
+                    if snapshot.isRunning && hasDraft {
                         if snapshot.canSteer {
                             Menu {
                                 Picker("Send mode", selection: $steering) {
@@ -86,13 +89,19 @@ struct ComposerBar: View {
                                     Text("Steer").tag(true)
                                 }
                             } label: {
-                                Label(steering ? "Steer" : "Queue", systemImage: "chevron.down")
-                                    .font(.subheadline).frame(minHeight: 44)
+                                HStack(spacing: 5) {
+                                    Text(steering ? "Steer" : "Queue")
+                                    Image(systemName: "chevron.down").font(.caption2.bold())
+                                }
+                                .font(.subheadline.weight(.medium))
+                                .padding(.horizontal, 12).frame(height: 32)
+                                .background(.fill.quaternary, in: Capsule())
+                                .frame(minHeight: 44)
                             }
                         } else { Text("Queue").font(.subheadline) }
                     }
                     Spacer(minLength: 0)
-                    if snapshot.activeTurnID != nil {
+                    if snapshot.isRunning && !hasDraft {
                         Button {
                             let turn = snapshot.activeTurnID
                             Task {
@@ -100,19 +109,20 @@ struct ComposerBar: View {
                                 _ = await current.cancelTurn()
                             }
                         } label: {
-                            Image(systemName: "stop.circle.fill").font(.title).frame(width: 44, height: 44)
+                            Image(systemName: "stop.circle.fill").font(.system(size: 31)).foregroundStyle(.primary).frame(width: 44, height: 44)
                         }
                         .accessibilityLabel("Stop turn").disabled(store.hasPendingCancellation)
+                    } else {
+                        Button(action: send) {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .font(.system(size: 31)).opacity(sending ? 0.2 : 1)
+                                .frame(width: 44, height: 44)
+                                .overlay { if sending { ProgressView() } }
+                        }
+                        .disabled(!canSend)
+                        .accessibilityLabel(snapshot.isRunning ? (steering && snapshot.canSteer ? "Steer" : "Queue") : "Send")
+                        .accessibilityIdentifier("send-reply")
                     }
-                    Button(action: send) {
-                        Image(systemName: "arrow.up.circle.fill")
-                            .font(.system(size: 31)).opacity(sending ? 0.2 : 1)
-                            .frame(width: 44, height: 44)
-                            .overlay { if sending { ProgressView() } }
-                    }
-                    .disabled(!canSend)
-                    .accessibilityLabel(snapshot.isRunning ? (steering && snapshot.canSteer ? "Steer" : "Queue") : "Send")
-                    .accessibilityIdentifier("send-reply")
                 }
             }
         }

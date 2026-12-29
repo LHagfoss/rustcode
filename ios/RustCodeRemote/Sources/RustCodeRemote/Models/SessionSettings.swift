@@ -61,12 +61,18 @@ public struct SessionModelChoice: Hashable, Sendable {
         self.reasoningEfforts = reasoningEfforts
     }
 
-    /// How an effort level reads in the picker: `Off` for the provider default,
+    public static func orderedEfforts(_ values: [String]) -> [String] {
+        let order = ["off", "none", "default", "minimal", "low", "medium", "high", "xhigh", "max"]
+        func rank(_ value: String) -> Int { order.firstIndex(of: value.lowercased()) ?? order.count }
+        return values.sorted { rank($0) < rank($1) }
+    }
+
+    /// How an effort level reads in the picker: `Default` for the provider default,
     /// `xHigh` (not the awkward `Xhigh`), else the first letter capitalised.
     /// The wire value is unchanged.
     public static func effortLabel(_ effort: String) -> String {
         switch effort {
-        case "default": return "Off"
+        case "default": return "Default"
         case "xhigh": return "xHigh"
         default: return effort.prefix(1).uppercased() + effort.dropFirst()
         }

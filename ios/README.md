@@ -63,8 +63,12 @@ a harness and model ID. The picker groups models by harness, with recent
 choices first. Updated gateways include their cached model lists. Older hosts supply choices through recent threads. The host
 validates the selection. A headless gateway uses its default owner. Tap the arrow to create a
 thread and send the prompt. Blank messages cannot start threads.
-Auto keeps the host effort. An explicit effort must be confirmed before the
-first message sends. An unsupported choice leaves the draft ready to edit.
+New Thread uses the connected machine’s effort levels and preferred effort
+for each model. The desktop validates the selection during creation. Older
+gateways without the catalog choose the effort themselves. Existing threads
+show controls only when the host supplies editable session settings.
+When the gateway offers saved thread updates the sidebar merges changes
+by ID on each connection, preserving loaded pages and their cursor.
 Tap the combined model and effort label to show the slider over the composer.
 The draft stays visible underneath the controls. Opening the keyboard follows
 the latest message if you’re at the bottom and keeps your place in older messages.
@@ -85,10 +89,12 @@ Tap plus for floating Photos, Recents and Files controls. Tap outside to close. 
 photos. Close the full-width tray with the X. Recents requests Photos access and respects limited access. Browse works
 without granting library access. Attach up to four images on supporting threads.
 Only images in a submitted message are uploaded. During a turn,
-stop it or queue a follow-up. Switch to Steer for mid-turn input where offered.
+Stop replaces Send in an empty composer. Type a follow-up to queue it or
+switch to Steer for mid-turn input where offered. Scroll up to load earlier
+messages automatically. Tap Latest or send a message to return to the bottom.
 If delivery is uncertain, check the receipt before sending again.
 
-Tap the info button in the chat header to see the machine, project, branch,
+Tap the ellipsis in the chat header to see the machine, project, branch,
 model and activity details available for this thread. Tap a collapsed activity
 row to reveal consecutive tools and thoughts. Expand individual calls to see their
 details and use the copy button in a code block to copy the whole snippet.

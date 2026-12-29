@@ -126,6 +126,8 @@ pub enum RemoteOperation {
         /// [`host_capability::THREAD_CREATE_OPTIONS`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         model: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effort: Option<String>,
     },
     /// As `list_sessions`, then a `sessions` frame on every change.
     SubscribeSessions,
@@ -537,6 +539,12 @@ pub enum RemoteResult {
         machine_icon: Option<String>,
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         launch_models: std::collections::BTreeMap<String, Vec<String>>,
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        model_efforts:
+            std::collections::BTreeMap<String, std::collections::BTreeMap<String, Vec<String>>>,
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        model_defaults:
+            std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         model_labels:
             std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
@@ -1789,6 +1797,7 @@ mod tests {
                 path: None,
                 harness: None,
                 model: None,
+                effort: None,
             },
             RemoteOperation::SubscribeSessions,
             RemoteOperation::AttachSession { resume: None },

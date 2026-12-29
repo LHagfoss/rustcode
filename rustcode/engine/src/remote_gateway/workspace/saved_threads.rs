@@ -255,7 +255,14 @@ pub(super) fn projects(entries: &[RemoteSavedSession]) -> Vec<RemoteProject> {
 
 type ModelLabels = BTreeMap<String, BTreeMap<String, String>>;
 
-fn launch_models(config: &Path, labels: &mut ModelLabels) -> BTreeMap<String, Vec<String>> {
+type ModelEfforts = BTreeMap<String, BTreeMap<String, Vec<String>>>;
+
+fn launch_models(
+    config: &Path,
+    labels: &mut ModelLabels,
+    efforts: &mut ModelEfforts,
+    defaults: &mut ModelLabels,
+) -> BTreeMap<String, Vec<String>> {
     let (_, _, settings) = crate::config::load_config_from(config);
     let mut cached = crate::harness::cache::catalog_in(config);
     let mut groups = BTreeMap::new();
@@ -264,25 +271,35 @@ fn launch_models(config: &Path, labels: &mut ModelLabels) -> BTreeMap<String, Ve
         .filter(|h| h.enabled)
     {
         let models = if harness.id == crate::harness::BUILTIN_ID {
-            settings.models.iter().map(|m| m.name.clone()).collect()
+            crate::harness::profile_models(&settings.models)
         } else {
-            cached
-                .remove(&harness.id)
-                .unwrap_or_default()
-                .models
-                .into_iter()
-                .map(|m| {
-                    let name = m.name.trim();
-                    if !name.is_empty() && name != m.id {
-                        labels
+            cached.remove(&harness.id).unwrap_or_default().models
+        };
+        let models = models
+            .into_iter()
+            .map(|m| {
+                if !m.efforts.is_empty() {
+                    if let Some(value) = m.default_effort.filter(|v| m.efforts.contains(v)) {
+                        defaults
                             .entry(harness.id.clone())
                             .or_default()
-                            .insert(m.id.clone(), name.to_owned());
+                            .insert(m.id.clone(), value);
                     }
-                    m.id
-                })
-                .collect()
-        };
+                    efforts
+                        .entry(harness.id.clone())
+                        .or_default()
+                        .insert(m.id.clone(), m.efforts);
+                }
+                let name = m.name.trim();
+                if !name.is_empty() && name != m.id {
+                    labels
+                        .entry(harness.id.clone())
+                        .or_default()
+                        .insert(m.id.clone(), name.to_owned());
+                }
+                m.id
+            })
+            .collect();
         groups.insert(harness.id, models);
     }
     groups
@@ -305,7 +322,14 @@ pub(super) fn list_projects(config: &Path, entries: &[RemoteSavedSession]) -> Re
     }
     all.truncate(kept);
     let mut model_labels = ModelLabels::new();
-    let mut launch_models = launch_models(config, &mut model_labels);
+    let mut model_efforts = ModelEfforts::new();
+    let mut model_defaults = ModelLabels::new();
+    let mut launch_models = launch_models(
+        config,
+        &mut model_labels,
+        &mut model_efforts,
+        &mut model_defaults,
+    );
     let size = serde_json::to_vec(&launch_models)?.len();
     if bytes + size + 128 > FRAME_BUDGET {
         launch_models.clear();
@@ -317,6 +341,14 @@ pub(super) fn list_projects(config: &Path, entries: &[RemoteSavedSession]) -> Re
         bytes += size;
     } else {
         model_labels.clear();
+    }
+    let size =
+        serde_json::to_vec(&model_efforts)?.len() + serde_json::to_vec(&model_defaults)?.len() + 48;
+    if !launch_models.is_empty() && bytes + size <= FRAME_BUDGET {
+        bytes += size;
+    } else {
+        model_efforts.clear();
+        model_defaults.clear();
     }
     let mut sidebar_folders: Vec<_> = crate::threads::folders::Sidebar::read(config)
         .folders()
@@ -377,6 +409,8 @@ pub(super) fn list_projects(config: &Path, entries: &[RemoteSavedSession]) -> Re
         projects: all,
         launch_models,
         model_labels,
+        model_efforts,
+        model_defaults,
         sidebar_folders,
         sidebar_sessions,
         machine_icon: appearance.machine,

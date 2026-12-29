@@ -66,7 +66,7 @@ public actor DemoRemoteClient: RemoteClient {
             session.state.commands = Self.commandCatalog
             session.state.capabilities = ["cancel_question", "execute_command", "upload_image"]
             session.state.settings = SessionSettings(models: [
-                .init(id: "demo-balanced", model: "demo-model", reasoningEfforts: ["default", "low", "medium", "high"]),
+                .init(id: "demo-balanced", model: "demo-model", reasoningEfforts: Self.efforts),
                 .init(id: "demo-fast", model: "demo-fast-model", reasoningEfforts: ["default"])
             ], selectedModel: "demo-balanced", reasoningEffort: "default", canChange: !session.state.isRunning)
             // The demo owns its complete transcript, including the older history page.
@@ -919,4 +919,8 @@ public actor DemoRemoteClient: RemoteClient {
 
         return [backoff, store, notes]
     }
+}
+
+extension DemoRemoteClient {
+    public static let efforts = ["default", "low", "medium", "high"]
 }

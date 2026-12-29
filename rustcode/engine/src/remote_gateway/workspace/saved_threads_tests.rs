@@ -288,7 +288,7 @@ fn projects_include_host_artwork_and_only_enabled_harnesses() {
         config.join("harness-models.json"),
         r#"{
         "fast_tiers_known":true, "claude_cli_aligned":true,
-        "harnesses":{"codex":{"models":[{"id":"gpt-6","name":"GPT 6"}]},
+        "harnesses":{"codex":{"models":[{"id":"gpt-6","name":"GPT 6","efforts":["low","ultra"],"default_effort":"low"}]},
                      "pi":{"models":[{"id":"hidden","name":"Hidden"}]}}
     }"#,
     )
@@ -305,6 +305,8 @@ fn projects_include_host_artwork_and_only_enabled_harnesses() {
         machine_icon,
         launch_models,
         model_labels,
+        model_efforts,
+        model_defaults,
         ..
     } = list_projects(config, &entries).unwrap()
     else {
@@ -316,6 +318,8 @@ fn projects_include_host_artwork_and_only_enabled_harnesses() {
     assert!(!launch_models.contains_key("pi"));
     assert_eq!(model_labels["codex"]["gpt-6"], "GPT 6");
     assert!(!model_labels.contains_key("pi"));
+    assert_eq!(model_efforts["codex"]["gpt-6"], ["low", "ultra"]);
+    assert_eq!(model_defaults["codex"]["gpt-6"], "low");
 }
 
 #[test]

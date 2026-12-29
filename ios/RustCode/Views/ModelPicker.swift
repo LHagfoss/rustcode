@@ -185,7 +185,7 @@ struct ModelPicker: View {
 
     var body: some View {
         let title = [selected?.model, settings.selectedModel].compactMap { $0 }.first { !$0.isEmpty } ?? "Model"
-        let levels = selected?.reasoningEfforts ?? []
+        let levels = SessionModelChoice.orderedEfforts(selected?.reasoningEfforts ?? [])
         if expanded {
             if panel == .effort {
                 EffortPicker(panel: $panel, title: modelTitle(title, labels: labels), levels: levels, value: settings.reasoningEffort) {

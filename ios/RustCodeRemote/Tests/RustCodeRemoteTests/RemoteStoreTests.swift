@@ -168,14 +168,21 @@ private actor StubClient: RemoteClient {
     func projects() async throws -> WireProjects {
         let raw = #"""
         {"projects":[],"model_labels":{"claude-code":{"opus":"Opus 5.6"}},
+         "model_efforts":{"claude-code":{"opus":["max","default","high","ultra","persistent"]}},
+         "model_defaults":{"claude-code":{"opus":"high"}},
          "sidebar_sessions":[{"session_id":"older","title":"Renamed","message_count":1,"state":"saved"}]}
         """#
         return try JSONDecoder().decode(WireProjects.self, from: Data(raw.utf8))
     }
+    private var beforePage: (@MainActor @Sendable () -> Void)?
+    func beforeNextPage(_ action: @escaping @MainActor @Sendable () -> Void) { beforePage = action }
     private var page: SavedSessionPage?
     func set(page: SavedSessionPage) { self.page = page }
     func listSavedSessions(cursor: String?, limit: Int, query: String?) async throws -> SavedSessionPage {
         guard let page else { throw RemoteError.connectionClosed }
+        let action = beforePage
+        beforePage = nil
+        await action?()
         return page
     }
 
@@ -362,6 +369,19 @@ private final class DelayLog: Sendable {
         #expect(store.historyError == nil)
         #expect(store.recentSessions == [row])
         #expect(makeSession("older").displayTitle(saved: row) == "Current")
+        #expect(store.modelDefaults["claude-code"]?["opus"] == "high")
+        let levels = store.modelEfforts["claude-code"]?["opus"] ?? []
+        #expect(SessionModelChoice.orderedEfforts(levels) == ["default", "high", "max", "ultra", "persistent"])
+        let update = #"{"protocol_version":1,"sessions":[{"session_id":"older","title":"Live","message_count":2,"state":"saved"}]}"#
+        let delta = try JSONDecoder().decode(WireSavedSessionsChanged.self, from: Data(update.utf8))
+        await client.beforeNextPage { store.applySavedChange(delta) }
+        await store.loadSavedSessions()
+        #expect(store.savedByID["older"]?.title == "Live")
+        #expect(store.recentSessions.map(\.title) == ["Live"])
+        let removal = #"{"protocol_version":1,"removed":["older"]}"#
+        store.applySavedChange(try JSONDecoder().decode(WireSavedSessionsChanged.self, from: Data(removal.utf8)))
+        #expect(store.savedByID["older"] == nil)
+        #expect(store.recentSessions.isEmpty)
         await store.suspend()
     }
 

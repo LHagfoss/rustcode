@@ -78,7 +78,7 @@ private struct Inbox: View {
                     NavigationStack {
                         Group {
                             if let location = newThread {
-                                NewThread(fleet: fleet, location: location, managing: $managing) { id, prompt, attachments, effort in
+                                NewThread(fleet: fleet, demo: demo, location: location, managing: $managing) { id, prompt, attachments, effort in
                                     images[id] = attachments
                                     drafts[id] = prompt
                                     guard newThread?.id == location.id else { return }

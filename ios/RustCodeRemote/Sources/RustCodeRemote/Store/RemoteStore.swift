@@ -93,6 +93,8 @@ public final class RemoteStore {
     }
 
     public private(set) var listingEpoch = 0
+    public private(set) var modelEfforts: [String: [String: [String]]] = [:]
+    public private(set) var modelDefaults: [String: [String: String]] = [:]
     public private(set) var modelLabels: [String: [String: String]] = [:]
     public private(set) var history: [SavedSession] = []
     public private(set) var savedByID: [String: SavedSession] = [:]
@@ -350,13 +352,57 @@ public final class RemoteStore {
         overrides[id] = confirmed
     }
 
+    @ObservationIgnored private var listingChanges: [UUID: [WireSavedSessionsChanged]] = [:]
+
+    private func beginListing() -> UUID {
+        let id = UUID()
+        listingChanges[id] = []
+        return id
+    }
+
+    func applySavedChange(_ change: WireSavedSessionsChanged) {
+        for id in listingChanges.keys { listingChanges[id]?.append(change) }
+        mergeSavedChange(change)
+    }
+
+    private func mergeSavedChange(_ change: WireSavedSessionsChanged) {
+        for path in change.removedProjects ?? [] {
+            projectNames[path] = nil
+            projectIcons[path] = nil
+        }
+        for project in change.projects ?? [] {
+            projectNames[project.path] = project.name
+            if let icon = project.icon { projectIcons[project.path] = icon }
+        }
+        let rows = (change.sessions ?? []).map(WireCodec.savedSession)
+        let removed = Set(change.removed ?? [])
+        let touched = removed.union(rows.map(\.id))
+        guard !touched.isEmpty else { return }
+        for id in touched where !changesInFlight.contains(id) { overrides[id] = nil }
+        sidebarSessions.removeAll { touched.contains($0.id) }
+        let merged = (rows + history.filter { !touched.contains($0.id) }).sorted {
+            ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast)
+        }
+        if savedSessionsQuery.isEmpty {
+            savedSessions = merged
+        } else {
+            history = merged
+            let matches = Set(savedSessions.map(\.id))
+            savedSessions = rows.filter { matches.contains($0.id) } + savedSessions.filter { !touched.contains($0.id) }
+        }
+    }
+
     public func projects() async throws -> WireProjects {
         guard connection == .connected, hostCapabilities.contains("projects") else { throw RemoteError.rejected(.unsupportedOperation) }
         let generation = hostGeneration
         let epoch = listingEpoch
+        let listing = beginListing()
+        defer { listingChanges[listing] = nil }
         let result = try await client.projects()
         guard !Task.isCancelled, epoch == listingEpoch, hostGeneration == generation, connection == .connected else { throw RemoteError.notConnected }
         sidebarSessions = result.sidebarSessions?.map(WireCodec.savedSession) ?? []
+        modelEfforts = result.modelEfforts ?? [:]
+        modelDefaults = result.modelDefaults ?? [:]
         modelLabels = result.modelLabels ?? [:]
         sidebarFolders = result.sidebarFolders ?? []
         machineIcon = result.machineIcon
@@ -366,6 +412,7 @@ public final class RemoteStore {
         }, uniquingKeysWith: { first, _ in first })
         projectNames = Dictionary(result.projects.filter { !$0.name.isEmpty }.map { ($0.path, $0.name) },
                                   uniquingKeysWith: { first, _ in first })
+        listingChanges[listing]?.forEach { mergeSavedChange($0) }
         return result
     }
 
@@ -380,18 +427,19 @@ public final class RemoteStore {
     /// An uncertain creation keeps its request ID, so retrying the same folder cannot create
     /// twice. Starting in a different folder abandons the earlier request: it gets a new
     /// identity and a late answer to the old one is ignored.
-    public func createSession(directory: String? = nil, harness: String? = nil, model: String? = nil) async -> Bool {
+    public func createSession(directory: String? = nil, harness: String? = nil, model: String? = nil, effort: String? = nil) async -> Bool {
         guard connection == .connected else { return false }
-        guard (harness == nil && model == nil) || (harness != nil && hostCapabilities.contains(HostCapability.threadCreateOptions)) else {
+        guard (harness == nil && model == nil && effort == nil) || (harness != nil && hostCapabilities.contains(HostCapability.threadCreateOptions)) else {
             notice = "This host no longer supports that harness choice."
             return false
         }
-        let retried = pendingCreation.flatMap { $0.directory == directory && $0.harness == harness && $0.model == model ? $0 : nil }
+        let retried = pendingCreation.flatMap { $0.directory == directory && $0.harness == harness && $0.model == model && $0.effort == effort ? $0 : nil }
         // Only a second submit of the folder already being started is debounced.
         if isCreatingSession, retried != nil { return false }
         var pending = retried ?? PendingSessionCreation(directory: directory, requestID: RequestID(), startedAt: Date())
         pending.harness = harness
         pending.model = model
+        pending.effort = effort
         pending.hostMessage = nil
         pendingCreation = pending
         let creationGeneration = hostGeneration
@@ -401,7 +449,7 @@ public final class RemoteStore {
         var isCurrent: Bool { hostGeneration == creationGeneration && creationAttempt == attempt }
         defer { if isCurrent { isCreatingSession = false } }
         do {
-            let session = try await client.createSession(directory: directory, harness: harness, model: model, requestID: pending.requestID)
+            let session = try await client.createSession(directory: directory, harness: harness, model: model, effort: effort, requestID: pending.requestID)
             guard isCurrent else { return false }
             pendingCreation = nil
             if !sessions.contains(where: { $0.id == session.id }) { sessions.insert(session, at: 0) }
@@ -453,6 +501,8 @@ public final class RemoteStore {
         isLoadingSavedSessions = true
         defer { if generation == savedSessionsGeneration { isLoadingSavedSessions = false } }
         do {
+            let listing = beginListing()
+            defer { listingChanges[listing] = nil }
             let page = try await client.listSavedSessions(
                 cursor: cursor,
                 limit: Self.savedSessionsPageSize,
@@ -471,6 +521,7 @@ public final class RemoteStore {
                 overrides[session.id] = nil
             }
             savedSessionsCursor = page.nextCursor
+            listingChanges[listing]?.forEach { mergeSavedChange($0) }
         } catch {
             guard !Task.isCancelled, connection == .connected, host == hostGeneration, generation == savedSessionsGeneration else { return }
             // The live list still works; say why the saved ones are missing.
@@ -911,6 +962,8 @@ public final class RemoteStore {
         savedSessions = []
         projectNames = [:]
         sidebarSessions = []
+        modelEfforts = [:]
+        modelDefaults = [:]
         modelLabels = [:]
         sidebarFolders = []
         machineIcon = nil
@@ -1074,6 +1127,16 @@ public final class RemoteStore {
                 listingEpoch &+= 1
                 connection = .connected
                 reconnect.registerSuccess()
+                let epoch = listingEpoch
+                let changes = Task { [weak self] in
+                    guard self?.hostCapabilities.contains("saved_session_updates") == true,
+                          let live = client as? LiveRemoteClient,
+                          let stream = try? await live.savedUpdates() else { return }
+                    for await change in stream {
+                        guard !Task.isCancelled, self?.listingEpoch == epoch, self?.connection == .connected else { return }
+                        self?.applySavedChange(change)
+                    }
+                }
                 let watch = Task { [weak self] in
                     guard let live = client as? LiveRemoteClient, self?.fleetUpdate != nil else { return }
                     for await members in await live.memberUpdates() {
@@ -1081,7 +1144,7 @@ public final class RemoteStore {
                         self?.fleetUpdate?(members)
                     }
                 }
-                defer { watch.cancel(); if !Task.isCancelled { fleetUpdate?(nil) } }
+                defer { changes.cancel(); watch.cancel(); if !Task.isCancelled { fleetUpdate?(nil) } }
 
                 var isFirst = true
                 for try await list in lists {

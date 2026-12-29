@@ -1523,6 +1523,27 @@
                 "null"
               ]
             },
+            "model_defaults": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "object"
+            },
+            "model_efforts": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              "type": "object"
+            },
             "model_labels": {
               "additionalProperties": {
                 "additionalProperties": {

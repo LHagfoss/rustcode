@@ -9,6 +9,7 @@ struct StartLocation: Identifiable {
 
 struct NewThread: View {
     let fleet: RemoteFleet
+    let demo: Bool
     let location: StartLocation
     @Binding var managing: Bool
     let open: (FleetThread.ID, String, [PromptImage], String) -> Void
@@ -57,7 +58,10 @@ struct NewThread: View {
                 .foregroundStyle(.secondary)
             }
             targets
-                .blur(radius: panel == .effort || panel == .photos ? 9 : 0)
+                .compositingGroup()
+                .blur(radius: panel == nil ? 0 : 9)
+                .opacity(panel == nil ? 1 : 0.6)
+                .allowsHitTesting(panel == nil)
                 .animation(.easeInOut(duration: 0.22), value: panel)
             composer
         }
@@ -185,10 +189,23 @@ struct NewThread: View {
         panel = nil
     }
 
+    private var levels: [String] {
+        if demo { return DemoRemoteClient.efforts }
+        guard let choice else { return [] }
+        return SessionModelChoice.orderedEfforts(store?.modelEfforts[choice.harness]?[choice.model] ?? [])
+    }
+
+    private var selectedEffort: String {
+        if levels.contains(effort) { return effort }
+        if let choice, let preferred = store?.modelDefaults[choice.harness]?[choice.model],
+           levels.contains(preferred) { return preferred }
+        return levels.first ?? ""
+    }
+
     private var launchTitle: String { choice.map { modelTitle($0.model, labels: store?.modelLabels[$0.harness]) } ?? "Model" }
 
     private var launchPicker: some View {
-        ModelControl(panel: $panel, title: launchTitle, effort: effort, identifier: "start-model") {
+        ModelControl(panel: $panel, title: launchTitle, effort: selectedEffort, identifier: "start-model") {
             ModelList(panel: $panel) {
                 if options {
                     let groups = modelGroups
@@ -250,7 +267,7 @@ struct NewThread: View {
         .composerPopup($panel) {
             AttachmentPanel(panel: $panel, images: $images, importing: $importing, notice: $failure)
             if panel == .effort {
-                EffortPicker(panel: $panel, title: launchTitle, levels: ["", "low", "medium", "high", "xhigh"], value: effort) {
+                EffortPicker(panel: $panel, title: launchTitle, levels: levels, value: selectedEffort) {
                     effort = $0
                 }
             }
@@ -299,18 +316,19 @@ struct NewThread: View {
         let folder = path.trimmingCharacters(in: .whitespacesAndNewlines)
         let target = machine
         let launch = options ? choice : nil
+        let requested = launch == nil || selectedEffort.isEmpty ? nil : selectedEffort
         Task {
             defer { creating = false }
             guard fleet.connectedStore(target) === store,
                   await store.createSession(directory: folder.isEmpty ? nil : folder,
-                                            harness: launch?.harness, model: launch?.model),
+                                            harness: launch?.harness, model: launch?.model, effort: requested),
                   let ref = store.selectedSession?.ref,
                   let thread = fleet.threads.first(where: { $0.id.gatewayID == target && $0.id.session == ref })
             else {
                 failure = store.notice ?? "Creation wasn’t confirmed. Check this machine’s threads before retrying."
                 return
             }
-            open(thread.id, prompt, images, effort)
+            open(thread.id, prompt, images, demo ? effort : "")
         }
     }
 }

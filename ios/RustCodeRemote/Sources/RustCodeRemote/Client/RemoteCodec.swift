@@ -14,8 +14,9 @@ public enum RemoteCommand: Sendable, Equatable {
     /// First frame of every other connection. Answered by `.handshake(.authenticated)`.
     case authenticate(device: DeviceIdentity, deviceToken: String)
     case subscribeSessions
+    case subscribeSavedSessions
     case listDirectories(path: String?)
-    case createSession(path: String?, harness: String? = nil, model: String? = nil)
+    case createSession(path: String?, harness: String? = nil, model: String? = nil, effort: String? = nil)
     case projects
     case organize(String, ThreadAction)
     case attachSession(SessionRef, resume: ResumeCursor?)

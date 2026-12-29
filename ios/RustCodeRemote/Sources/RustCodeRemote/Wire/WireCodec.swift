@@ -103,12 +103,14 @@ public struct WireCodec: RemoteCodec {
             preconditionFailure("handshake frames are not protocol requests")
         case .listDirectories(let path):
             return WireRequest(requestID: requestID.rawValue, operation: .listDirectories(.init(path: path)))
-        case .createSession(let path, let harness, let model):
-            return WireRequest(requestID: requestID.rawValue, operation: .createSession(.init(path: path, harness: harness, model: model)))
+        case .createSession(let path, let harness, let model, let effort):
+            return WireRequest(requestID: requestID.rawValue, operation: .createSession(.init(path: path, harness: harness, model: model, effort: effort)))
         case .projects:
             return WireRequest(requestID: requestID.rawValue, operation: .listProjects)
         case .organize(let id, let action):
             return WireRequest(requestID: requestID.rawValue, operation: action.operation(id))
+        case .subscribeSavedSessions:
+            return WireRequest(requestID: requestID.rawValue, operation: .subscribeSavedSessions)
         case .subscribeSessions:
             return WireRequest(requestID: requestID.rawValue, operation: .subscribeSessions)
         case .attachSession(let session, let resume):

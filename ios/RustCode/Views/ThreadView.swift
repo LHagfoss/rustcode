@@ -9,6 +9,8 @@ struct ThreadView: View {
     @Binding var images: [PromptImage]
     @State private var reviewing = false
     @State private var showingInfo = false
+    @State private var sent = 0
+    @State private var historyRetry: HistoryCursor?
 
     private func owner() -> RemoteStore? {
         guard let store = fleet.owner(of: id), store.attached?.session == id.session else { return nil }
@@ -89,11 +91,12 @@ struct ThreadView: View {
         .navigationTitle(fleet.displayName(id.gatewayID))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Thread info", systemImage: "info.circle") { showingInfo = true }
-                    .popover(isPresented: $showingInfo) {
+                Button("Thread info", systemImage: "ellipsis") { showingInfo = true }
+                    .sheet(isPresented: $showingInfo) {
                         if let store = displayedStore {
                             ThreadInfo(fleet: fleet, store: store, id: id)
-                                .presentationCompactAdaptation(.popover)
+                                .presentationDetents([.fraction(0.65), .large])
+                                .presentationDragIndicator(.visible)
                         }
                     }
                     .onChange(of: showingInfo) { _, shown in
@@ -119,13 +122,24 @@ struct ThreadView: View {
         let working = store.connection == .connected && snapshot.isRunning && snapshot.pendingApproval == nil && snapshot.pendingQuestion == nil
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
-                if snapshot.historyCursor != nil {
-                    Button("Load earlier messages") {
-                        Task { await owner()?.loadEarlierHistory() }
+                if let cursor = snapshot.historyCursor, store.connection == .connected {
+                    Group {
+                        if historyRetry == cursor {
+                            Button("Retry earlier messages") { historyRetry = nil }
+                        } else {
+                            ProgressView().controlSize(.small)
+                                .onScrollVisibilityChange(threshold: 0.1) { visible in
+                                    guard visible, !store.isLoadingHistory,
+                                          let current = owner(), current.attached?.historyCursor == cursor else { return }
+                                    Task {
+                                        await current.loadEarlierHistory()
+                                        if current.attached?.historyCursor == cursor { historyRetry = cursor }
+                                    }
+                                }
+                        }
                     }
-                    .font(.subheadline)
-                    .disabled(store.isLoadingHistory || store.connection != .connected)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .id(cursor)
                 }
                 ForEach(rows) { row in
                     if row.activity {
@@ -145,7 +159,7 @@ struct ThreadView: View {
             .padding(.vertical, 16)
             .textSelection(.enabled)
         }
-        .modifier(TranscriptScrolling())
+        .modifier(TranscriptScrolling(sent: sent))
     }
 
     @ViewBuilder
@@ -165,13 +179,15 @@ struct ThreadView: View {
                     guard let request = firstSend, request.id == id else { return nil }
                     firstSend = nil
                     return request.effort
-                }, draft: $draft, images: $images)
+                }, draft: $draft, images: $images, sent: $sent)
             }
         }
     }
 }
 
 private struct TranscriptScrolling: ViewModifier {
+    let sent: Int
+    @State private var awayFromLatest = false
     @State private var position = ScrollPosition(idType: String.self)
     @State private var phase = ScrollPhase.idle
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -180,12 +196,20 @@ private struct TranscriptScrolling: ViewModifier {
         let height: CGFloat
         let contentHeight: CGFloat
         let atBottom: Bool
+        let showLatest: Bool
 
         init(_ geometry: ScrollGeometry) {
             height = geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
             contentHeight = geometry.contentSize.height
             let bottom = geometry.contentOffset.y + geometry.containerSize.height - geometry.contentInsets.bottom
             atBottom = bottom >= contentHeight - 12
+            showLatest = bottom < contentHeight - 48
+        }
+    }
+
+    private func latest() {
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) {
+            position.scrollTo(edge: .bottom)
         }
     }
 
@@ -194,9 +218,28 @@ private struct TranscriptScrolling: ViewModifier {
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .defaultScrollAnchor(.top, for: .alignment)
             .scrollPosition($position)
+            .overlay(alignment: .bottom) {
+                if awayFromLatest {
+                    Button(action: latest) {
+                        Label("Latest", systemImage: "arrow.down")
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 16).frame(height: 44)
+                            .glassSurface(in: Capsule(), interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 8)
+                    .transition(.opacity)
+                }
+            }
+            .onChange(of: sent) { latest() }
             .scrollDismissesKeyboard(.interactively)
             .onScrollPhaseChange { _, next in phase = next }
             .onScrollGeometryChange(for: Viewport.self) { Viewport($0) } action: { previous, current in
+                if awayFromLatest != current.showLatest {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                        awayFromLatest = current.showLatest
+                    }
+                }
                 guard previous.height > 0, current.height > 0, phase == .idle || phase == .animating else { return }
                 let resizing = previous.height != current.height
                 guard previous.atBottom || (resizing && phase == .animating && position.edge == .bottom),

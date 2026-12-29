@@ -582,6 +582,7 @@ fn create_request(request_id: &str, harness: &str) -> RemoteRequest {
             path: Some("/tmp/project".to_owned()),
             harness: Some(harness.to_owned()),
             model: None,
+            effort: None,
         },
     }
 }

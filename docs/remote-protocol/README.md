@@ -1053,7 +1053,7 @@ Discovery does not pair a device or grant access; a
 [connection request](#connection-requests) only asks the owner.
 
 Authenticated clients can use `list_directories { path? }` to browse existing
-folders (default `~/`) and `create_session { path?, harness?, model? }` to
+folders (default `~/`) and `create_session { path?, harness?, model?, effort? }` to
 create a session there. The latter returns `session_created { session }`.
 `path` must lie inside the home folder or a configured `[remote] roots`
 folder, or be exactly the `path` of a project `list_projects` reports, wherever
@@ -1211,6 +1211,10 @@ owning desktop. The reply may also include `machine_icon` (a glyph name) and
 profile names). An empty array means no cached listing for that harness.
 Optional `model_labels` maps harness IDs to model IDs and their catalog display names.
 Use the ID for requests even when the displayed name changes.
+Optional `model_efforts` and `model_defaults` use the same keys to give the
+available effort IDs and preferred effort ID. Only send `effort` with a
+listed harness and model that offers that exact level. The desktop validates
+the selection before starting the thread. Omit it on older gateways.
 The optional `sidebar_sessions` supplements creation-ordered history pages
 with recently updated, pinned, snoozed and in-progress threads across pages.
 Merge by session ID without advancing the history cursor.
