@@ -85,6 +85,11 @@ impl std::fmt::Debug for ConnectCode {
 }
 
 impl ConnectCode {
+    pub(crate) fn permits_address(&self, address: &str) -> bool {
+        crate::registry::may_send_secrets(address)
+            && !(self.tls_fingerprint().is_some() && crate::transport::is_tls(address))
+    }
+
     /// What `pair` with `method: "machine"` presents.
     pub fn secret(&self) -> &Secret {
         match self {
@@ -305,6 +310,8 @@ mod tests {
         assert_eq!(parsed.routes()[0].address, "100.92.13.44:17879");
         assert_eq!(parsed.tls_fingerprint(), Some("ab".repeat(32).as_str()));
         assert_eq!(parsed.routes()[0].kind, "overlay");
+        assert!(parsed.permits_address(&parsed.routes()[0].address));
+        assert!(!parsed.permits_address("wss://studio.example.com"));
         // Without its prefix, and with stray whitespace around it.
         let bare = written.strip_prefix(LINK_PREFIX).unwrap();
         assert_eq!(parse(&format!("  {bare}\n")).unwrap(), parsed);
