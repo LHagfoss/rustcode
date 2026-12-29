@@ -394,7 +394,8 @@ test("Tab scopes just one palette search", async ({ page }) => {
   await expect(page.getByRole("option", { name: /pricing/ })).toBeVisible();
   await input.press("Tab");
   await input.press("Escape");
-  await expect(page.getByRole("button", { name: /Tidy the pricing/ })).toBeVisible();
+  const list = page.getByRole("navigation", { name: "Thread list" });
+  await expect(list.getByRole("button", { name: /Tidy the pricing/ })).toBeVisible();
 });
 
 test("palette exposes unavailable commands", async ({ page }) => {
