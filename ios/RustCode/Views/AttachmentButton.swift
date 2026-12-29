@@ -5,58 +5,66 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct AttachmentButton: View {
-    @Binding var images: [PromptImage]
-    @Binding var importing: Bool
-    @Binding var notice: String?
+    @Binding var panel: ComposerPanel?
+    let importing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var options = false
-    @State private var recents = false
-    @State private var library = false
-    @State private var files = false
-    @State private var picked: PhotosPickerItem?
-    @State private var holdCount = 0
+
+    private var open: Bool { panel == .options || panel == .photos }
 
     var body: some View {
         Image(systemName: "plus")
             .font(.body.weight(.medium))
-            .rotationEffect(.degrees(options || recents ? 45 : 0))
-            .animation(reduceMotion ? nil : .snappy, value: options || recents)
+            .rotationEffect(.degrees(open ? 45 : 0))
+            .animation(reduceMotion ? nil : .smooth, value: open)
             .opacity(importing ? 0 : 1)
             .frame(width: 44, height: 44)
             .overlay { if importing { ProgressView() } }
             .contentShape(Circle())
             .gesture(LongPressGesture(minimumDuration: 0.35).exclusively(before: TapGesture()).onEnded { value in
                 switch value {
-                case .first: showRecents()
-                case .second: options = true
+                case .first: panel = .photos
+                case .second: panel = open ? nil : .options
                 }
             })
             .accessibilityLabel("Add attachment")
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { options = true }
-            .accessibilityAction(named: "Recent photos") { showRecents() }
-            .sensoryFeedback(.impact(weight: .medium), trigger: holdCount)
-            .disabled(importing || images.count >= 4)
-            .popover(isPresented: $options) {
-                VStack(alignment: .leading, spacing: 0) {
-                    action("Photo Library", "photo.on.rectangle") { library = true }
-                    action("Recent Photos", "clock") { showRecents() }
-                    action("Choose Image File", "folder") { files = true }
+            .accessibilityAction { panel = open ? nil : .options }
+            .accessibilityAction(named: "Recent photos") { panel = .photos }
+            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.45), trigger: panel == .photos) { _, shown in shown }
+            .disabled(importing)
+    }
+}
+
+struct AttachmentPanel: View {
+    @Binding var panel: ComposerPanel?
+    @Binding var images: [PromptImage]
+    @Binding var importing: Bool
+    @Binding var notice: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var library = false
+    @State private var files = false
+    @State private var picked: PhotosPickerItem?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if panel == .options {
+                HStack {
+                    action("Photos", "photo.on.rectangle") { library = true }
+                    action("Recents", "clock") { panel = .photos }
+                    action("Files", "folder") { files = true }
                 }
-                .padding(12)
-                .presentationCompactAdaptation(.popover)
-            }
-            .popover(isPresented: $recents) {
+                .padding(.vertical, 8)
+            } else if panel == .photos {
                 RecentPhotos { asset in
-                    recents = false
+                    panel = nil
                     load { await photo(asset, size: 2560) }
                 } browse: {
-                    recents = false
+                    panel = nil
                     library = true
                 }
-                .frame(width: 274).padding(10)
-                .presentationCompactAdaptation(.popover)
             }
+        }
+        .frame(maxWidth: .infinity)
             .photosPicker(isPresented: $library, selection: $picked, matching: .images, preferredItemEncoding: .compatible)
             .onChange(of: picked) {
                 guard let item = picked else { return }
@@ -79,18 +87,16 @@ struct AttachmentButton: View {
 
     private func action(_ title: String, _ symbol: String, perform: @escaping () -> Void) -> some View {
         Button {
-            options = false
+            panel = nil
             perform()
         } label: {
-            Label(title, systemImage: symbol).frame(width: 210, alignment: .leading)
-                .frame(minHeight: 44).contentShape(Rectangle())
+            VStack(spacing: 7) {
+                Image(systemName: symbol).font(.title3)
+                Text(title).font(.caption.weight(.medium))
+            }
+            .frame(maxWidth: .infinity, minHeight: 55).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-
-    private func showRecents() {
-        holdCount += 1
-        recents = true
     }
 
     private func load(_ read: @escaping @MainActor () async -> Data?) {
@@ -103,7 +109,7 @@ struct AttachmentButton: View {
                 return
             }
             notice = nil
-            withAnimation(reduceMotion ? nil : .snappy) { images.append(image) }
+            withAnimation(reduceMotion ? nil : .smooth) { images.append(image) }
         }
     }
 }
@@ -145,14 +151,9 @@ private struct RecentPhotos: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            HStack {
-                Text("Recents").fontWeight(.semibold)
-                Spacer()
-                Button("Browse", action: browse)
-            }
-            .font(.subheadline)
             if loading { ProgressView().frame(height: 76) }
             else if assets.isEmpty {
+                Button("Browse Photos", action: browse)
                 Text("Browse Photos to choose an image, or allow access to recent photos in Settings.")
                     .font(.callout).foregroundStyle(.secondary)
             } else {
@@ -169,8 +170,7 @@ private struct RecentPhotos: View {
                 .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: .bottomLeading).combined(with: .opacity))
             }
         }
-        .padding(12)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 22))
+        .padding(6)
         .task {
             let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
             guard !Task.isCancelled else { return }
@@ -180,7 +180,7 @@ private struct RecentPhotos: View {
             options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
             options.fetchLimit = 12
             let result = PHAsset.fetchAssets(with: .image, options: options)
-            withAnimation(reduceMotion ? nil : .snappy) {
+            withAnimation(reduceMotion ? nil : .smooth) {
                 assets = (0..<result.count).map { result.object(at: $0) }
             }
         }
@@ -196,7 +196,7 @@ private struct PhotoTile: View {
             if let preview { Image(uiImage: preview).resizable().scaledToFill() }
             else { Image(systemName: "icloud").foregroundStyle(.secondary) }
         }
-        .frame(width: 76, height: 76)
+        .frame(width: 94, height: 94)
         .background(.fill.quaternary).clipShape(.rect(cornerRadius: 14))
         .task(id: asset.localIdentifier) {
             if let data = await photo(asset, size: 200) { preview = UIImage(data: data) }
@@ -213,7 +213,7 @@ struct AttachmentPreviews: View {
             HStack {
                 ForEach(images) { image in
                     Button {
-                        withAnimation(reduceMotion ? nil : .snappy) { images.removeAll { $0.id == image.id } }
+                        withAnimation(reduceMotion ? nil : .smooth) { images.removeAll { $0.id == image.id } }
                     } label: {
                         if let preview = UIImage(data: image.data) {
                             Image(uiImage: preview).resizable().scaledToFill().frame(width: 64, height: 64)

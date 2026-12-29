@@ -12,6 +12,8 @@ struct NewThread: View {
     let location: StartLocation
     @Binding var managing: Bool
     let open: (FleetThread.ID, String, [PromptImage], String) -> Void
+    @State private var panel: ComposerPanel?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var effort = ""
     @State private var images: [PromptImage] = []
     @State private var importing = false
@@ -38,22 +40,20 @@ struct NewThread: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 12) {
-                    if !focused {
-                        Image(systemName: "square.and.pencil")
-                            .font(.system(size: 34, weight: .medium))
-                            .frame(width: 76, height: 76)
-                            .background(.fill.quaternary, in: Circle())
-                        Text("What’s next?").font(.title.bold())
-                        Text("Choose a machine and project. Tap the arrow to send.")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                            .frame(maxWidth: 280)
-                    }
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 34, weight: .medium))
+                        .frame(width: focused ? 52 : 76, height: focused ? 52 : 76)
+                        .background(.fill.quaternary, in: Circle())
+                    Text("What’s next?").font(.title.bold())
+                    Text("Choose a machine and project. Tap the arrow to send.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .frame(maxWidth: 280)
                 }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .containerRelativeFrame(.vertical)
                 .contentShape(Rectangle())
-                .onTapGesture { focused = false }
+                .onTapGesture { focused = false; panel = nil }
             }
             .scrollDismissesKeyboard(.interactively)
             if let failure {
@@ -223,48 +223,54 @@ struct NewThread: View {
 
     private var launchPicker: some View {
         let title = model.isEmpty ? (harness.isEmpty ? "Default model" : harness + " default") : model
-        let choices = recentChoices
-        return Group {
-            if !options {
-                Button { focused = false; showingModel = true } label: { ModelLabel(title: title, harness: harness) }
-            } else {
-                modelMenu(title, choices: choices)
-            }
-        }
-        .accessibilityLabel(title)
+        return Button {
+            if options { panel = panel == .models ? nil : .models }
+            else { focused = false; showingModel = true }
+        } label: { ModelLabel(title: title, harness: harness) }
+        .buttonStyle(.plain)
+        .accessibilityLabel(modelTitle(title))
         .accessibilityIdentifier("start-model")
         .sensoryFeedback(.selection, trigger: model)
     }
 
-    private func modelMenu(_ title: String, choices: [LaunchChoice]) -> some View {
-        Menu {
-            Button("Machine default", systemImage: harness.isEmpty ? "checkmark" : "desktopcomputer") { use(nil) }
-            ForEach(Array(Set(choices.map(\.harness))).sorted(), id: \.self) { name in
-                Section(name) {
-                    ForEach(choices.filter { $0.harness == name }, id: \.self) { choice in
-                        Button { use(choice) } label: {
-                            Label(choice.model, systemImage: harness == name && model == choice.model ? "checkmark" : harnessIcon(name))
-                        }
-                    }
+    private var modelList: some View {
+        let choices = recentChoices
+        return ModelList(count: choices.count + 2) {
+            ModelRow(title: "Machine default", harness: nil, selected: harness.isEmpty) { use(nil); panel = nil }
+            ForEach(choices, id: \.self) { choice in
+                ModelRow(title: choice.model, harness: choice.harness,
+                         selected: harness == choice.harness && model == choice.model) {
+                    use(choice)
+                    panel = nil
                 }
             }
-            Button("More Options…", systemImage: "slider.horizontal.3") { focused = false; showingModel = true }
-        } label: {
-            ModelLabel(title: title, harness: harness)
+            Button("More Options…", systemImage: "slider.horizontal.3") {
+                panel = nil
+                focused = false
+                showingModel = true
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }
+    }
+
+    private func effortControl(expanded: Bool) -> some View {
+        EffortPicker(panel: $panel, expanded: expanded, levels: ["", "low", "medium", "high", "xhigh"], value: effort) { effort = $0 }
     }
 
     private var composer: some View {
         VStack(alignment: .trailing, spacing: 8) {
+            AttachmentPanel(panel: $panel, images: $images, importing: $importing, notice: $failure)
+            if panel == .models { modelList }
+            effortControl(expanded: true)
             if !images.isEmpty { AttachmentPreviews(images: $images) }
             TextField("What would you like to do?", text: $prompt, axis: .vertical)
                 .lineLimit(1...5).focused($focused)
                 .padding(.horizontal, 12).padding(.top, 8)
                 .accessibilityIdentifier("first-message")
             HStack(spacing: 4) {
-                AttachmentButton(images: $images, importing: $importing, notice: $failure)
+                AttachmentButton(panel: $panel, importing: importing).disabled(images.count >= 4)
                 launchPicker
-                EffortPicker(levels: ["", "low", "medium", "high", "xhigh"], value: effort) { effort = $0 }
+                effortControl(expanded: false)
                 Spacer(minLength: 0)
                 Button { create() } label: {
                     Group {
@@ -284,6 +290,7 @@ struct NewThread: View {
             }
         }
         .padding(8)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.34), value: panel)
         .glassSurface(in: RoundedRectangle(cornerRadius: 28), interactive: true)
     }
 
@@ -306,6 +313,7 @@ struct NewThread: View {
 
     private func choose(_ id: String, folder: String) {
         if id != machine {
+            panel = nil
             machine = id
             harness = ""
             model = ""

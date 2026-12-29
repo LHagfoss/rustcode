@@ -65,7 +65,7 @@ thread and send the prompt. Blank messages cannot start threads.
 Auto keeps the host effort. An explicit effort must be confirmed before the
 first message sends. An unsupported choice leaves the draft ready to edit. When the
 thread supports model changes, tap the model name below the message field.
-Tap the effort beside it and drag the slider to change reasoning. Each choice takes
+Tap the effort beside it and drag the inline slider. Release to apply the nearest level. Each choice takes
 effect immediately. Changing model keeps a compatible effort and otherwise
 uses the provider default or the first available level. For a fixed effort, tap the dial to see the model constraint.
 
@@ -77,7 +77,7 @@ onto another to place it before that project, or use Move to Top and Reset
 Project Order. Order is local to this installation. The v1 client cannot move
 threads between repositories, rename on the server or create a git worktree.
 
-Tap plus for Photos or image files. Hold plus for the twelve latest accessible
+Tap plus for inline Photos, Recents and Files controls. Tap again to close. Hold plus for the twelve latest accessible
 photos. Recents requests Photos access and respects limited access. Browse works
 without granting library access. Attach up to four images on supporting threads.
 Only images in a submitted message are uploaded. During a turn,
@@ -152,3 +152,5 @@ and use the workflow’s Xcode commands for simulator reproduction. Check the
 exported demo attachments, keyboard, VoiceOver, project drops, photo picker and
 background recovery on iPhone before distribution. Signing and a two-machine
 private-network check with a physical phone remain separate from simulator CI.
+
+Harness marks reuse the desktop artwork and attribution in `apps/desktop/src/ui/HarnessIcon.tsx`. They identify their respective integrations.

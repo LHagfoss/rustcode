@@ -12,6 +12,7 @@ struct ComposerBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focused: Bool
     @State private var preparing = false
+    @State private var panel: ComposerPanel?
     @State private var importing = false
     @State private var sending = false
     @State private var steering = false
@@ -21,6 +22,21 @@ struct ComposerBar: View {
     private var canSend: Bool {
         !preparing && !sending && !importing && !store.hasPendingSettings &&
         (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
+    }
+
+    @ViewBuilder
+    private func picker(expanded: Bool) -> some View {
+        if let settings = snapshot.settings, !snapshot.isRunning {
+            ModelPicker(panel: $panel, expanded: expanded, settings: settings, harness: store.savedByID[snapshot.session.sessionID]?.harness) { model, effort in
+                Task {
+                    guard let current = owner(), current.attached?.session == snapshot.session else { return }
+                    if !(await current.setSessionSettings(model: model, reasoningEffort: effort)) {
+                        current.notice = "Couldn’t change settings. Check the current turn."
+                    }
+                }
+            }
+            .disabled(!settings.canChange || store.hasPendingSettings || sending)
+        }
     }
 
     var body: some View {
@@ -38,6 +54,12 @@ struct ComposerBar: View {
                 Button("Delivery unconfirmed · Check status") { Task { await owner()?.checkStatus(of: pending.id) } }
                     .font(.footnote).frame(minHeight: 44)
             }
+            if store.supportsImageUpload {
+                AttachmentPanel(panel: $panel, images: $images, importing: $importing,
+                                notice: Binding(get: { store.notice }, set: { store.notice = $0 }))
+                    .disabled(sending)
+            }
+            picker(expanded: true)
             if !images.isEmpty { AttachmentPreviews(images: $images).disabled(sending) }
             ZStack(alignment: .bottom) {
                 TextField(snapshot.isRunning ? "Add a follow-up" : "Message RustCode", text: $draft, axis: .vertical)
@@ -52,21 +74,9 @@ struct ComposerBar: View {
                     .accessibilityIdentifier("reply-draft")
                 HStack(spacing: 4) {
                     if store.supportsImageUpload {
-                        AttachmentButton(images: $images, importing: $importing,
-                                         notice: Binding(get: { store.notice }, set: { store.notice = $0 }))
-                            .disabled(sending)
+                        AttachmentButton(panel: $panel, importing: importing).disabled(sending || images.count >= 4)
                     }
-                    if let settings = snapshot.settings, !snapshot.isRunning {
-                        ModelPicker(settings: settings, harness: store.savedByID[snapshot.session.sessionID]?.harness) { model, effort in
-                            Task {
-                                guard let current = owner(), current.attached?.session == snapshot.session else { return }
-                                if !(await current.setSessionSettings(model: model, reasoningEffort: effort)) {
-                                    current.notice = "Couldn’t change settings. Check the current turn."
-                                }
-                            }
-                        }
-                        .disabled(!settings.canChange || store.hasPendingSettings || sending)
-                    }
+                    picker(expanded: false)
                     if snapshot.isRunning {
                         if snapshot.canSteer {
                             Menu {
@@ -124,10 +134,11 @@ struct ComposerBar: View {
             }
         }
         .padding(6)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.34), value: panel)
         .glassSurface(in: RoundedRectangle(cornerRadius: compact ? 30 : 24), interactive: true)
         .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: compact)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
-        .onChange(of: snapshot.activeTurnID) { steering = false }
+        .onChange(of: snapshot.activeTurnID) { steering = false; panel = nil }
     }
 
     private func send() {
@@ -136,6 +147,7 @@ struct ComposerBar: View {
         let attachments = images
         let turn = snapshot.activeTurnID
         let mode: SendMode = snapshot.isRunning ? (steering && snapshot.canSteer ? .steer : .queue) : .automatic
+        panel = nil
         sending = true
         store.notice = nil
         Task {

@@ -1,7 +1,85 @@
 import RustCodeRemote
 import SwiftUI
 
+enum ComposerPanel {
+    case models, effort, options, photos
+}
+
+func modelTitle(_ raw: String) -> String {
+    let name = String(raw.split(separator: "/").last ?? "")
+    let key = name.lowercased()
+    let aliases = ["opus": "Opus 5.5", "sonnet": "Sonnet 5", "haiku": "Haiku 5.5", "fable": "Fable 5.2"]
+    if let alias = aliases[key] { return alias }
+    var parts = key.split { $0 == "-" || $0 == " " }.map(String.init)
+    guard let first = parts.first, ["claude", "gpt", "gemini"].contains(first) else { return name }
+    if first == "claude", parts.count > 1 {
+        parts.removeFirst()
+        if parts.count >= 3, Int(parts[1]) != nil, parts[2].count == 1, Int(parts[2]) != nil {
+            let minor = parts.remove(at: 2)
+            parts[1] += "." + minor
+        }
+    }
+    return parts.map { $0 == "gpt" ? "GPT" : $0.capitalized }.joined(separator: " ")
+        .replacingOccurrences(of: "Flash Lite", with: "Flash-Lite")
+}
+
+struct HarnessMark: View {
+    let harness: String?
+    var body: some View {
+        let key = harness?.lowercased() ?? ""
+        let names = ["codex": "OPENAI", "openai": "OPENAI", "claude": "CLAUDE", "claude-code": "CLAUDE",
+                     "gemini": "GEMINI", "gemini-cli": "GEMINI", "opencode": "OPENCODE", "pi": "PI"]
+        Group {
+            if let name = names[key] {
+                Image("Mark" + name).renderingMode(name == "PI" ? .original : .template).resizable().scaledToFit()
+                    .foregroundStyle(name == "CLAUDE" ? Color.orange : name == "GEMINI" ? .blue : .primary)
+            } else if key == "rustcode" {
+                Image("Logo").resizable().scaledToFit()
+            } else { Image(systemName: harnessIcon(harness)) }
+        }
+        .frame(width: 17, height: 17).accessibilityHidden(true)
+    }
+}
+
+struct ModelRow: View {
+    let title: String
+    let harness: String?
+    let selected: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            HStack(spacing: 10) {
+                HarnessMark(harness: harness)
+                Text(modelTitle(title)).font(.subheadline.weight(.medium))
+                Spacer()
+                if let harness, !harness.isEmpty { Text(harness).font(.caption).foregroundStyle(.secondary) }
+                if selected { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.tint) }
+            }
+            .lineLimit(1).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(modelTitle(title))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+struct ModelList<Content: View>: View {
+    let count: Int
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) { content() }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: CGFloat(min(count, 4) * 44))
+        .padding(.horizontal, 12)
+    }
+}
+
 struct ModelPicker: View {
+    @Binding var panel: ComposerPanel?
+    let expanded: Bool
     let settings: SessionSettings
     let harness: String?
     let apply: (String, String) -> Void
@@ -10,6 +88,7 @@ struct ModelPicker: View {
     }
 
     private func choose(_ model: SessionModelChoice) {
+        panel = nil
         guard model.id != settings.selectedModel, let first = model.reasoningEfforts.first else { return }
         let levels = model.reasoningEfforts
         let fallback = levels.contains("default") ? "default" : first
@@ -19,25 +98,28 @@ struct ModelPicker: View {
     var body: some View {
         let title = [selected?.model, settings.selectedModel].compactMap { $0 }.first { !$0.isEmpty } ?? "Model"
         let levels = selected?.reasoningEfforts ?? []
-        HStack(spacing: 4) {
-            Menu {
+        if expanded && panel == .models {
+            ModelList(count: settings.models.count) {
                 ForEach(settings.models, id: \.id) { model in
-                    Button { choose(model) } label: {
-                        Label(model.model.isEmpty ? model.id : model.model,
-                              systemImage: model.id == settings.selectedModel ? "checkmark" : harnessIcon(harness))
-                    }
-                    .disabled(model.reasoningEfforts.isEmpty)
+                    ModelRow(title: model.model.isEmpty ? model.id : model.model, harness: harness,
+                             selected: model.id == settings.selectedModel) { choose(model) }
+                        .disabled(model.reasoningEfforts.isEmpty)
                 }
-            } label: {
-                ModelLabel(title: title, harness: harness)
             }
-            .disabled(settings.models.isEmpty)
-            .accessibilityLabel("Model")
-            .accessibilityValue(title)
-            .accessibilityIdentifier("model-picker")
-            EffortPicker(levels: levels, value: settings.reasoningEffort) { apply(settings.selectedModel, $0) }
+        } else {
+            if !expanded {
+                Button { panel = panel == .models ? nil : .models } label: { ModelLabel(title: title, harness: harness) }
+                    .buttonStyle(.plain)
+                    .disabled(settings.models.isEmpty)
+                    .accessibilityLabel("Model")
+                    .accessibilityValue(modelTitle(title))
+                    .accessibilityIdentifier("model-picker")
+                    .sensoryFeedback(.selection, trigger: settings.selectedModel)
+            }
+            EffortPicker(panel: $panel, expanded: expanded, levels: levels, value: settings.reasoningEffort) {
+                apply(settings.selectedModel, $0)
+            }
         }
-        .sensoryFeedback(.selection, trigger: settings.selectedModel)
     }
 }
 
@@ -47,8 +129,8 @@ struct ModelLabel: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: harnessIcon(harness))
-            Text(title).lineLimit(1).truncationMode(.middle)
+            HarnessMark(harness: harness)
+            Text(modelTitle(title)).lineLimit(1).truncationMode(.middle)
             Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
         }
         .foregroundStyle(.primary)
@@ -58,12 +140,13 @@ struct ModelLabel: View {
 }
 
 struct EffortPicker: View {
+    @Binding var panel: ComposerPanel?
+    let expanded: Bool
     let levels: [String]
     let value: String
     let apply: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var preview: Int?
-    @State private var choosingEffort = false
+    @State private var preview: Double?
 
     private func label(_ level: String) -> String {
         level.isEmpty ? "Auto" : SessionModelChoice.effortLabel(level)
@@ -71,61 +154,59 @@ struct EffortPicker: View {
 
     var body: some View {
         let index = levels.firstIndex(of: value) ?? 0
-        Button {
-            preview = nil
-            choosingEffort = true
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "dial.medium")
-                    .rotationEffect(.degrees(reduceMotion ? 0 : Double(index) * 45))
-                    .animation(reduceMotion ? nil : .snappy, value: index)
-                Text(label(value)).lineLimit(1).contentTransition(.numericText())
-            }
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 10).frame(minHeight: 32)
-            .glassSurface(in: Capsule(), interactive: true)
-            .frame(minHeight: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .layoutPriority(1)
-        .accessibilityLabel("Reasoning effort")
-        .accessibilityValue(label(value))
-        .accessibilityIdentifier("effort-picker")
-        .popover(isPresented: $choosingEffort) {
-            Group {
+        if expanded {
+            if panel == .effort {
                 if levels.count > 1 {
-                    effortSlider(levels, index: index)
+                    effortSlider(levels, index: index).onDisappear { preview = nil }
                 } else {
-                    Text("This model uses the machine’s default effort.").font(.subheadline).padding()
+                    Text("This model has a fixed effort.").font(.subheadline).padding()
                 }
             }
-            .frame(width: 268).padding(10)
-            .presentationCompactAdaptation(.popover)
+        } else {
+            Button {
+                panel = panel == .effort ? nil : .effort
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "dial.medium")
+                        .rotationEffect(.degrees(reduceMotion ? 0 : Double(index) * 45))
+                        .animation(reduceMotion ? nil : .smooth, value: index)
+                    Text(label(value)).lineLimit(1).contentTransition(.numericText())
+                }
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 10).frame(minHeight: 32)
+                .background(.fill.quaternary, in: Capsule())
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .layoutPriority(1)
+            .accessibilityLabel("Reasoning effort")
+            .accessibilityValue(label(value))
+            .accessibilityIdentifier("effort-picker")
         }
     }
 
     private func chooseEffort(_ level: String) {
-        choosingEffort = false
+        panel = nil
         if level != value { apply(level) }
     }
 
     private func effortSlider(_ levels: [String], index: Int) -> some View {
-        let position = min(preview ?? index, levels.count - 1)
+        let progress = min(preview ?? Double(index), Double(levels.count - 1))
+        let position = Int(progress.rounded())
         let label = self.label(levels[position])
         return VStack(spacing: 4) {
             HStack {
                 Image(systemName: "dial.medium")
-                    .rotationEffect(.degrees(reduceMotion ? 0 : Double(position) * 45))
-                    .animation(reduceMotion ? nil : .snappy, value: position)
+                    .rotationEffect(.degrees(reduceMotion ? 0 : progress * 45))
                 Text("Effort")
                 Spacer()
                 Text(label).foregroundStyle(.secondary)
             }
             .font(.subheadline.weight(.medium))
-            Slider(value: Binding(get: { Double(position) }, set: { preview = Int($0.rounded()) }),
-                   in: 0...Double(levels.count - 1), step: 1) { editing in
-                if !editing, let preview, levels.indices.contains(preview) {
-                    chooseEffort(levels[preview])
+            Slider(value: Binding(get: { progress }, set: { preview = $0 }),
+                   in: 0...Double(levels.count - 1)) { editing in
+                if !editing, let preview {
+                    chooseEffort(levels[min(Int(preview.rounded()), levels.count - 1)])
                 }
             }
             .accessibilityLabel("Reasoning effort")
@@ -134,10 +215,9 @@ struct EffortPicker: View {
                 let next = position + (direction == .increment ? 1 : -1)
                 if levels.indices.contains(next) { chooseEffort(levels[next]) }
             }
-            .sensoryFeedback(.selection, trigger: position)
+            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.3), trigger: position)
         }
         .padding(12)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 18))
     }
 }
 
