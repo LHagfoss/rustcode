@@ -106,7 +106,7 @@ fn an_entry_carries_what_the_sidebar_shows() {
         config.path(),
         &pinned,
         "harness.json",
-        serde_json::json!({"harness": "codex", "model": "gpt-5.5"}),
+        serde_json::json!({"harness": "codex", "model": "gpt-5.5", "title": "Current title"}),
     );
     SessionStore::new(config.path())
         .save_session_scheduled_job(&pinned, "nightly")
@@ -136,7 +136,7 @@ fn an_entry_carries_what_the_sidebar_shows() {
     });
 
     let first = find(&entries, &pinned);
-    assert_eq!(first.title, "Pinned and snoozed");
+    assert_eq!(first.title, "Current title");
     assert!(first.pinned);
     assert_eq!(first.status.as_deref(), Some("review"));
     assert!(
@@ -260,6 +260,22 @@ fn a_root_or_the_data_folder_is_no_project() {
 }
 
 #[test]
+fn sidebar_finds_old_threads_with_recent_activity_across_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let now = rfc3339(chrono::Utc::now());
+    let mut entries = vec![listed("settled", None, "done", &now); 101];
+    entries.push(listed("active", None, "idle", &now));
+    entries.push(listed("older", None, "idle", "2020-01-01T00:00:00Z"));
+    let RemoteResult::Projects {
+        sidebar_sessions, ..
+    } = list_projects(dir.path(), &entries).unwrap()
+    else {
+        panic!("expected projects")
+    };
+    assert_eq!(sidebar_sessions, vec![entries[101].clone()]);
+}
+
+#[test]
 fn projects_include_host_artwork_and_only_enabled_harnesses() {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path();
@@ -288,6 +304,7 @@ fn projects_include_host_artwork_and_only_enabled_harnesses() {
         projects,
         machine_icon,
         launch_models,
+        model_labels,
         ..
     } = list_projects(config, &entries).unwrap()
     else {
@@ -297,6 +314,8 @@ fn projects_include_host_artwork_and_only_enabled_harnesses() {
     assert_eq!(projects[0].icon.as_deref(), Some("Code:Blue"));
     assert_eq!(launch_models.get("codex").unwrap(), &["gpt-6"]);
     assert!(!launch_models.contains_key("pi"));
+    assert_eq!(model_labels["codex"]["gpt-6"], "GPT 6");
+    assert!(!model_labels.contains_key("pi"));
 }
 
 #[test]

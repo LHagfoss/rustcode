@@ -165,6 +165,20 @@ private actor StubClient: RemoteClient {
         await withCheckedContinuation { settleReply = $0 }
     }
 
+    func projects() async throws -> WireProjects {
+        let raw = #"""
+        {"projects":[],"model_labels":{"claude-code":{"opus":"Opus 5.6"}},
+         "sidebar_sessions":[{"session_id":"older","title":"Renamed","message_count":1,"state":"saved"}]}
+        """#
+        return try JSONDecoder().decode(WireProjects.self, from: Data(raw.utf8))
+    }
+    private var page: SavedSessionPage?
+    func set(page: SavedSessionPage) { self.page = page }
+    func listSavedSessions(cursor: String?, limit: Int, query: String?) async throws -> SavedSessionPage {
+        guard let page else { throw RemoteError.connectionClosed }
+        return page
+    }
+
     var capabilities: Set<String> = []
     func set(capabilities: Set<String>) { self.capabilities = capabilities }
     func hostCapabilities() async -> Set<String> { capabilities }
@@ -327,6 +341,28 @@ private final class DelayLog: Sendable {
             sleep: { [delays] delay in delays.append(delay) },
             randomUnit: { 0.5 }
         )
+    }
+
+    @Test func historyFailureDoesNotReplaceChatNoticeOrLoseOlderActiveRows() async throws {
+        let client = StubClient()
+        await client.set(capabilities: [HostCapability.savedSessions, "projects"])
+        let store = makeStore(client)
+        store.bootstrap()
+        try #require(await waitUntil { store.sessions.first?.id == "s1" })
+        _ = try await store.projects()
+        store.notice = "Draft retained"
+        await store.loadSavedSessions()
+        #expect(store.historyError != nil)
+        #expect(store.notice == "Draft retained")
+        #expect(store.modelLabels["claude-code"]?["opus"] == "Opus 5.6")
+        #expect(store.recentSessions.map(\.id) == ["older"])
+        let row = SavedSession(id: "older", title: "Current", state: .saved)
+        await client.set(page: SavedSessionPage(sessions: [row]))
+        await store.loadSavedSessions()
+        #expect(store.historyError == nil)
+        #expect(store.recentSessions == [row])
+        #expect(makeSession("older").displayTitle(saved: row) == "Current")
+        await store.suspend()
     }
 
     @Test func settlementWaitsForTheOwningMachine() async throws {

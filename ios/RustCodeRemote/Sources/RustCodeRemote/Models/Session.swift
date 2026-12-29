@@ -50,6 +50,11 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
     /// When the newest transcript message was written, if the host says.
     public var lastActiveAt: Date?
     public var parentID: String?
+    public func displayTitle(saved: SavedSession?) -> String {
+        guard let saved, saved.id == id, !saved.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return displayTitle }
+        return saved.title
+    }
+
     public var displayTitle: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Thread \(id.prefix(8))" : title
     }

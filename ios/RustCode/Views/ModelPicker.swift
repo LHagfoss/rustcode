@@ -15,10 +15,11 @@ func harnessTitle(_ id: String) -> String {
     }
 }
 
-func modelTitle(_ raw: String) -> String {
+func modelTitle(_ raw: String, labels: [String: String]? = nil) -> String {
+    if let label = labels?[raw], !label.isEmpty { return label }
     let name = String(raw.split(separator: "/").last ?? "")
     let key = name.lowercased()
-    let aliases = ["opus": "Opus 5.5", "sonnet": "Sonnet 5", "haiku": "Haiku 5.5", "fable": "Fable 5.2"]
+    let aliases = ["opus": "Opus", "sonnet": "Sonnet", "haiku": "Haiku", "fable": "Fable"]
     if let alias = aliases[key] { return alias }
     var parts = key.split { $0 == "-" || $0 == " " }.map(String.init)
     guard let first = parts.first else { return name }
@@ -67,6 +68,7 @@ struct HarnessMark: View {
 struct ModelRow: View {
     let title: String
     let harness: String?
+    var labels: [String: String]? = nil
     let selected: Bool
     let choose: () -> Void
 
@@ -74,7 +76,7 @@ struct ModelRow: View {
         Button(action: choose) {
             HStack(spacing: 10) {
                 HarnessMark(harness: harness, model: title)
-                Text(modelTitle(title)).font(.body.weight(selected ? .semibold : .regular))
+                Text(modelTitle(title, labels: labels)).font(.body.weight(selected ? .semibold : .regular))
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 4)
                 if selected { Image(systemName: "checkmark").font(.subheadline.bold()) }
@@ -85,7 +87,7 @@ struct ModelRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(modelTitle(title))
+        .accessibilityLabel(modelTitle(title, labels: labels))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -167,6 +169,7 @@ struct ModelPicker: View {
     let expanded: Bool
     let settings: SessionSettings
     let harness: String?
+    let labels: [String: String]?
     let apply: (String, String) -> Void
     private var selected: SessionModelChoice? {
         settings.models.first { $0.id == settings.selectedModel }
@@ -185,16 +188,16 @@ struct ModelPicker: View {
         let levels = selected?.reasoningEfforts ?? []
         if expanded {
             if panel == .effort {
-                EffortPicker(panel: $panel, title: modelTitle(title), levels: levels, value: settings.reasoningEffort) {
+                EffortPicker(panel: $panel, title: modelTitle(title, labels: labels), levels: levels, value: settings.reasoningEffort) {
                     apply(settings.selectedModel, $0)
                 }
             }
         } else {
-            ModelControl(panel: $panel, title: modelTitle(title), effort: settings.reasoningEffort, identifier: "model-picker") {
+            ModelControl(panel: $panel, title: modelTitle(title, labels: labels), effort: settings.reasoningEffort, identifier: "model-picker") {
                 ModelList(panel: $panel) {
                     if let harness { ModelGroupTitle(harness: harness) }
                     ForEach(settings.models, id: \.id) { model in
-                        ModelRow(title: model.model.isEmpty ? model.id : model.model, harness: harness,
+                        ModelRow(title: model.model.isEmpty ? model.id : model.model, harness: harness, labels: labels,
                                  selected: model.id == settings.selectedModel) { choose(model) }
                             .disabled(model.reasoningEfforts.isEmpty)
                     }

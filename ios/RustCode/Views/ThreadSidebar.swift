@@ -169,6 +169,7 @@ struct ThreadSidebar: View {
                 if let store = fleet.connectedStore(id) {
                     Color.clear
                         .id(ObjectIdentifier(store))
+                        .id(store.listingEpoch)
                         .task { _ = try? await store.projects() }
                         .task(id: term) {
                             guard store.supportsSavedSessions else { return }
@@ -185,8 +186,8 @@ struct ThreadSidebar: View {
             for id in machines {
                 guard let store = fleet.connectedStore(id) else { continue }
                 Task { _ = try? await store.projects() }
-                guard store.supportsSavedSessions, !store.isLoadingSavedSessions, !store.savedSessions.isEmpty,
-                      store.savedSessions.count <= RemoteStore.savedSessionsPageSize else { continue }
+                guard store.supportsSavedSessions, !store.isLoadingSavedSessions,
+                      store.historyError != nil || store.savedSessions.count <= RemoteStore.savedSessionsPageSize else { continue }
                 Task { await store.loadSavedSessions(query: term) }
             }
         }
@@ -247,7 +248,7 @@ struct ThreadSidebar: View {
             guard let store = fleet.connectedStore(id) else { continue }
             for thread in live where thread.id.gatewayID == id {
                 let info = store.savedByID[thread.summary.id]
-                let title = aliases[key(thread)] ?? thread.summary.displayTitle
+                let title = aliases[key(thread)] ?? thread.summary.displayTitle(saved: info)
                 let tokens = [title, thread.summary.id, thread.summary.workspace, thread.host.name, info?.title ?? "", info?.sidebarFolder ?? "", store.projectNames[info?.project ?? thread.summary.workspace] ?? ""]
                 guard term.isEmpty || tokens.contains(where: { $0.localizedStandardContains(term) }) else { continue }
                 result.append(SidebarItem(id: .init(machine: id, session: thread.summary.id),
@@ -649,8 +650,9 @@ struct ThreadSidebar: View {
 
     private func liveRow(_ thread: FleetThread, inProject: Bool) -> some View {
         Button { if open { select(thread.id) } } label: {
-            threadLabel(aliases[key(thread)] ?? thread.summary.displayTitle, machine: thread.id.gatewayID,
-                        info: fleet.owner(of: thread.id)?.savedByID[thread.summary.id], live: thread)
+            let info = fleet.owner(of: thread.id)?.savedByID[thread.summary.id]
+            threadLabel(aliases[key(thread)] ?? thread.summary.displayTitle(saved: info), machine: thread.id.gatewayID,
+                        info: info, live: thread)
             .background(.primary.opacity(selection == thread.id ? 0.08 : 0), in: .rect(cornerRadius: 16))
             .contentShape(Rectangle())
         }
@@ -690,7 +692,7 @@ struct ThreadSidebar: View {
                 Spacer(minLength: 4)
                 let model = [live?.summary.model, info?.model].compactMap { $0 }.first { !$0.isEmpty } ?? ""
                 let harness = live?.summary.harness ?? info?.harness
-                if !model.isEmpty { Text(modelTitle(model)).truncationMode(.middle) }
+                if !model.isEmpty { Text(modelTitle(model, labels: fleet.store(for: machine)?.modelLabels[harness ?? ""])).truncationMode(.middle) }
                 if harness != nil || !model.isEmpty { HarnessMark(harness: harness, model: model) }
             }
             .font(.caption2).foregroundStyle(.secondary)

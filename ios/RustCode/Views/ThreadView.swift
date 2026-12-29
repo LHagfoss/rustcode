@@ -103,7 +103,7 @@ struct ThreadView: View {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 2) {
                     if let thread = fleet.store(for: id.gatewayID)?.sessions.first(where: { $0.ref == id.session }) {
-                        Text(thread.displayTitle).font(.headline).lineLimit(1)
+                        Text(thread.displayTitle(saved: displayedStore?.savedByID[thread.id])).font(.headline).lineLimit(1)
                     }
                     Text(fleet.displayName(id.gatewayID)).font(.caption).foregroundStyle(.secondary)
                 }

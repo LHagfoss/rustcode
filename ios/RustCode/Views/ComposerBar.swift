@@ -28,7 +28,7 @@ struct ComposerBar: View {
         let live = store.selectedSession
         let harness = live?.harness ?? saved?.harness
         if let settings = snapshot.settings, !snapshot.isRunning {
-            ModelPicker(panel: $panel, expanded: expanded, settings: settings, harness: harness) { model, effort in
+            ModelPicker(panel: $panel, expanded: expanded, settings: settings, harness: harness, labels: store.modelLabels[harness ?? ""]) { model, effort in
                 Task {
                     guard let current = owner(), current.attached?.session == snapshot.session else { return }
                     if !(await current.setSessionSettings(model: model, reasoningEffort: effort)) {
@@ -40,7 +40,7 @@ struct ComposerBar: View {
         } else if !expanded, !snapshot.isRunning, let model = [live?.model, saved?.model].compactMap({ $0 }).first(where: { !$0.isEmpty }) {
             HStack(spacing: 5) {
                 HarnessMark(harness: harness, model: model)
-                Text(modelTitle(model)).font(.subheadline.weight(.medium)).lineLimit(1)
+                Text(modelTitle(model, labels: store.modelLabels[harness ?? ""])).font(.subheadline.weight(.medium)).lineLimit(1)
             }
             .foregroundStyle(.secondary)
             .padding(.leading, store.supportsImageUpload ? 0 : 12)

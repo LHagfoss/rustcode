@@ -185,7 +185,7 @@ struct NewThread: View {
         panel = nil
     }
 
-    private var launchTitle: String { choice.map { modelTitle($0.model) } ?? "Model" }
+    private var launchTitle: String { choice.map { modelTitle($0.model, labels: store?.modelLabels[$0.harness]) } ?? "Model" }
 
     private var launchPicker: some View {
         ModelControl(panel: $panel, title: launchTitle, effort: effort, identifier: "start-model") {
@@ -199,7 +199,7 @@ struct NewThread: View {
                         if let first = group.first {
                             ModelGroupTitle(harness: first.harness)
                             ForEach(group, id: \.self) { item in
-                                ModelRow(title: item.model, harness: item.harness, selected: choice == item) {
+                                ModelRow(title: item.model, harness: item.harness, labels: store?.modelLabels[item.harness], selected: choice == item) {
                                     select(item)
                                 }
                             }

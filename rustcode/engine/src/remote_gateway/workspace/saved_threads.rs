@@ -187,8 +187,10 @@ pub(super) fn entry(
         state: live.state,
         open_in,
         parent,
-        title: meta
-            .title
+        title: harness_field("title")
+            .filter(|s| !s.trim().is_empty() && !metadata.as_ref().is_some_and(|m| m.user_titled))
+            .as_deref()
+            .unwrap_or(&meta.title)
             .chars()
             .take(MAX_SAVED_SESSION_TITLE_CHARS)
             .collect(),
@@ -251,7 +253,9 @@ pub(super) fn projects(entries: &[RemoteSavedSession]) -> Vec<RemoteProject> {
     projects
 }
 
-fn launch_models(config: &Path) -> BTreeMap<String, Vec<String>> {
+type ModelLabels = BTreeMap<String, BTreeMap<String, String>>;
+
+fn launch_models(config: &Path, labels: &mut ModelLabels) -> BTreeMap<String, Vec<String>> {
     let (_, _, settings) = crate::config::load_config_from(config);
     let mut cached = crate::harness::cache::catalog_in(config);
     let mut groups = BTreeMap::new();
@@ -267,7 +271,16 @@ fn launch_models(config: &Path) -> BTreeMap<String, Vec<String>> {
                 .unwrap_or_default()
                 .models
                 .into_iter()
-                .map(|m| m.id)
+                .map(|m| {
+                    let name = m.name.trim();
+                    if !name.is_empty() && name != m.id {
+                        labels
+                            .entry(harness.id.clone())
+                            .or_default()
+                            .insert(m.id.clone(), name.to_owned());
+                    }
+                    m.id
+                })
                 .collect()
         };
         groups.insert(harness.id, models);
@@ -291,12 +304,19 @@ pub(super) fn list_projects(config: &Path, entries: &[RemoteSavedSession]) -> Re
         kept += 1;
     }
     all.truncate(kept);
-    let mut launch_models = launch_models(config);
+    let mut model_labels = ModelLabels::new();
+    let mut launch_models = launch_models(config, &mut model_labels);
     let size = serde_json::to_vec(&launch_models)?.len();
     if bytes + size + 128 > FRAME_BUDGET {
         launch_models.clear();
     } else {
         bytes += size + 128;
+    }
+    let size = serde_json::to_vec(&model_labels)?.len() + 24;
+    if !launch_models.is_empty() && bytes + size <= FRAME_BUDGET {
+        bytes += size;
+    } else {
+        model_labels.clear();
     }
     let mut sidebar_folders: Vec<_> = crate::threads::folders::Sidebar::read(config)
         .folders()
@@ -314,6 +334,35 @@ pub(super) fn list_projects(config: &Path, entries: &[RemoteSavedSession]) -> Re
     } else {
         sidebar_folders.clear();
     }
+    let cutoff = rfc3339(chrono::Utc::now() - chrono::Duration::days(3));
+    let mut candidates: Vec<_> = entries
+        .iter()
+        .filter(|row| {
+            row.status.as_deref() != Some("done")
+                && (row.pinned
+                    || row.snoozed_until.is_some()
+                    || matches!(
+                        row.status.as_deref(),
+                        Some("running" | "needs_input" | "review")
+                    )
+                    || row.updated_at.as_ref().is_some_and(|date| date >= &cutoff))
+        })
+        .collect();
+    candidates.sort_by(|a, b| {
+        b.pinned
+            .cmp(&a.pinned)
+            .then_with(|| b.updated_at.cmp(&a.updated_at))
+    });
+    let mut sidebar_sessions = Vec::new();
+    bytes += 24;
+    for row in candidates {
+        let size = serde_json::to_vec(row)?.len() + 1;
+        if bytes + size > FRAME_BUDGET {
+            break;
+        }
+        bytes += size;
+        sidebar_sessions.push(row.clone());
+    }
     let mut appearance = crate::threads::appearance::Appearance::read(config).unwrap_or_default();
     for project in &mut all {
         if let Some(icon) = appearance.icons.remove(&project.path) {
@@ -327,7 +376,9 @@ pub(super) fn list_projects(config: &Path, entries: &[RemoteSavedSession]) -> Re
     Ok(RemoteResult::Projects {
         projects: all,
         launch_models,
+        model_labels,
         sidebar_folders,
+        sidebar_sessions,
         machine_icon: appearance.machine,
         truncated,
     })

@@ -1523,6 +1523,15 @@
                 "null"
               ]
             },
+            "model_labels": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "object"
+            },
             "projects": {
               "items": {
                 "$ref": "#/$defs/RemoteProject"
@@ -1532,6 +1541,12 @@
             "sidebar_folders": {
               "items": {
                 "$ref": "#/$defs/RemoteSidebarFolder"
+              },
+              "type": "array"
+            },
+            "sidebar_sessions": {
+              "items": {
+                "$ref": "#/$defs/RemoteSavedSession"
               },
               "type": "array"
             },

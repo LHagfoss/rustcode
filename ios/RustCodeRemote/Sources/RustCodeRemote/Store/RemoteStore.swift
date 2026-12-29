@@ -77,12 +77,23 @@ public final class RemoteStore {
     public private(set) var savedSessions: [SavedSession] = [] {
         didSet {
             if savedSessionsQuery.isEmpty { history = savedSessions }
-            savedByID = Dictionary(history.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            if !savedSessionsQuery.isEmpty {
-                for item in savedSessions { savedByID[item.id] = item }
-            }
+            indexHistory()
         }
     }
+    private var sidebarSessions: [SavedSession] = [] {
+        didSet { indexHistory() }
+    }
+
+    private func indexHistory() {
+        savedByID = Dictionary(sidebarSessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for item in history { savedByID[item.id] = item }
+        if !savedSessionsQuery.isEmpty {
+            for item in savedSessions { savedByID[item.id] = item }
+        }
+    }
+
+    public private(set) var listingEpoch = 0
+    public private(set) var modelLabels: [String: [String: String]] = [:]
     public private(set) var history: [SavedSession] = []
     public private(set) var savedByID: [String: SavedSession] = [:]
     public private(set) var sidebarFolders: [WireSidebarFolder] = []
@@ -328,7 +339,7 @@ public final class RemoteStore {
 
     public func organize(_ id: String, action: ThreadAction) async throws {
         guard connection == .connected, hostCapabilities.contains(action.rawValue),
-              sessions.contains(where: { $0.id == id }) || savedSessions.contains(where: { $0.id == id }),
+              sessions.contains(where: { $0.id == id }) || savedByID[id] != nil,
               changesInFlight.insert(id).inserted else { throw RemoteError.rejected(.unsupportedOperation) }
         let generation = hostGeneration
         defer { if generation == hostGeneration { changesInFlight.remove(id) } }
@@ -342,8 +353,11 @@ public final class RemoteStore {
     public func projects() async throws -> WireProjects {
         guard connection == .connected, hostCapabilities.contains("projects") else { throw RemoteError.rejected(.unsupportedOperation) }
         let generation = hostGeneration
+        let epoch = listingEpoch
         let result = try await client.projects()
-        guard hostGeneration == generation, connection == .connected else { throw RemoteError.notConnected }
+        guard !Task.isCancelled, epoch == listingEpoch, hostGeneration == generation, connection == .connected else { throw RemoteError.notConnected }
+        sidebarSessions = result.sidebarSessions?.map(WireCodec.savedSession) ?? []
+        modelLabels = result.modelLabels ?? [:]
         sidebarFolders = result.sidebarFolders ?? []
         machineIcon = result.machineIcon
         launchModels = result.launchModels
@@ -413,7 +427,9 @@ public final class RemoteStore {
     /// the Mac holds without sharing them.
     public var recentSessions: [SavedSession] {
         let live = Set(sessions.map(\.id))
-        return savedSessions.filter { $0.state != .shared && !live.contains($0.id) }
+        var seen = live
+        let rows = savedSessionsQuery.isEmpty ? savedSessions + sidebarSessions : savedSessions
+        return rows.filter { seen.insert($0.id).inserted }
     }
 
     /// Lists the host's saved sessions from the newest, for `query` (empty for all). Does
@@ -422,7 +438,6 @@ public final class RemoteStore {
         guard connection == .connected, supportsSavedSessions else { return }
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         savedSessionsGeneration &+= 1
-        savedSessionsCursor = nil
         await fetchSavedSessions(after: nil, query: query, generation: savedSessionsGeneration, replacing: true)
     }
 
@@ -443,7 +458,7 @@ public final class RemoteStore {
                 limit: Self.savedSessionsPageSize,
                 query: query.isEmpty ? nil : query
             )
-            guard host == hostGeneration, generation == savedSessionsGeneration else { return }
+            guard !Task.isCancelled, connection == .connected, host == hostGeneration, generation == savedSessionsGeneration else { return }
             historyError = nil
             if replacing {
                 savedSessionsQuery = query
@@ -457,10 +472,9 @@ public final class RemoteStore {
             }
             savedSessionsCursor = page.nextCursor
         } catch {
-            guard host == hostGeneration, generation == savedSessionsGeneration else { return }
+            guard !Task.isCancelled, connection == .connected, host == hostGeneration, generation == savedSessionsGeneration else { return }
             // The live list still works; say why the saved ones are missing.
             historyError = "Couldn’t load saved threads. \((error as? RemoteError)?.errorDescription ?? error.localizedDescription)"
-            notice = historyError
         }
     }
 
@@ -896,6 +910,8 @@ public final class RemoteStore {
         savedSessionsQuery = ""
         savedSessions = []
         projectNames = [:]
+        sidebarSessions = []
+        modelLabels = [:]
         sidebarFolders = []
         machineIcon = nil
         launchModels = nil
@@ -1053,6 +1069,9 @@ public final class RemoteStore {
                 try Task.checkCancellation()
                 hostCapabilities = await client.hostCapabilities()
                 try Task.checkCancellation()
+                savedSessionsGeneration &+= 1
+                isLoadingSavedSessions = false
+                listingEpoch &+= 1
                 connection = .connected
                 reconnect.registerSuccess()
                 let watch = Task { [weak self] in

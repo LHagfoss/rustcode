@@ -10,6 +10,7 @@ public struct LaunchChoice: Codable, Hashable, Sendable {
     }
 
     public func available(in catalog: [String: [String]]?) -> Bool {
+        guard !(harness == "claude-code" && model == "default") else { return false }
         guard let catalog else { return true }
         guard let models = catalog[harness] else { return false }
         return models.isEmpty || models.contains(model)

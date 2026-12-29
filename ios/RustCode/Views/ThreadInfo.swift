@@ -40,7 +40,7 @@ struct ThreadInfo: View {
                 LabeledContent("Model") {
                     HStack(spacing: 5) {
                         HarnessMark(harness: harness, model: model)
-                        Text(modelTitle(model))
+                        Text(modelTitle(model, labels: store.modelLabels[harness ?? ""]))
                     }
                 }
             }

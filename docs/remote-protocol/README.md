@@ -1209,6 +1209,11 @@ A project may include `icon`, a PNG data URL or a `Symbol:Color` pair from the
 owning desktop. The reply may also include `machine_icon` (a glyph name) and
 `launch_models` (enabled harness IDs mapped to cached model IDs or built-in
 profile names). An empty array means no cached listing for that harness.
+Optional `model_labels` maps harness IDs to model IDs and their catalog display names.
+Use the ID for requests even when the displayed name changes.
+The optional `sidebar_sessions` supplements creation-ordered history pages
+with recently updated, pinned, snoozed and in-progress threads across pages.
+Merge by session ID without advancing the history cursor.
 The optional `sidebar_folders` array includes each named folder’s `key`,
 `label` and `rank`, even when empty. Membership stays scoped to the connected
 machine. These fields may be omitted to fit the frame. Listing
