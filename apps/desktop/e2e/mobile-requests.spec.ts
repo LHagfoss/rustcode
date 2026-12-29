@@ -83,7 +83,11 @@ test("the phone keeps both approvals offline and redirects only the first after 
   await page.getByRole("button", { name: /^Add the login form/ }).click();
   const dock = page.getByRole("region", { name: "Pending requests" });
   await expect(dock).toContainText("Destructive");
-  await expect(page.getByRole("log").locator(".shiki").first()).toBeVisible();
+  const log = page.getByRole("log");
+  const edit = log.getByRole("button", { name: /LoginForm\.tsx/ }).first();
+  await expect(edit).toHaveAttribute("aria-expanded", "false");
+  await edit.click();
+  await expect(log.locator(".shiki").first()).toBeVisible();
   await context.setOffline(true);
   await expect(dock).toHaveCount(0);
   await context.setOffline(false);

@@ -733,10 +733,10 @@ describe("the mirror under the field", () => {
   });
 });
 
-test("Escape leaves drafts alone and only deliberate history keys recall sent text", () => {
+test("Escape clears only idle drafts and only deliberate history keys recall sent text", () => {
   const up = { key: "ArrowUp", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false };
   const escapeKey = { ...up, key: "Escape" };
-  expect(composerNavigation(escapeKey, false, false)).toBeNull();
+  expect(composerNavigation(escapeKey, false, false)).toBe("clear");
   expect(composerNavigation(escapeKey, false, true)).toBe("stop");
   expect(composerNavigation(escapeKey, true, true)).toBe("cancelQueue");
   expect(composerNavigation(up, false, false)).toBe("queue");

@@ -17,22 +17,21 @@ export const emptyQuestionDraft: QuestionDraft = { ticked: [], text: "", attachm
 
 const drafts = new Map<string, QuestionDraft>();
 
-const keyOf = (request: Pick<PermissionRequest, "sessionId" | "rpcId">) =>
-  `${request.sessionId}\u0000${request.rpcId}`;
+type DraftRequest = Pick<PermissionRequest, "sessionId" | "rpcId" | "toolCallId">;
 
-export function questionDraft(request: Pick<PermissionRequest, "sessionId" | "rpcId">): QuestionDraft {
-  return drafts.get(keyOf(request)) ?? emptyQuestionDraft;
+export const questionKey = (request: DraftRequest) =>
+  `${request.sessionId}\u0000${request.toolCallId || `rpc:${request.rpcId}`}`;
+
+export function questionDraft(request: DraftRequest): QuestionDraft {
+  return drafts.get(questionKey(request)) ?? emptyQuestionDraft;
 }
 
-export function saveQuestionDraft(
-  request: Pick<PermissionRequest, "sessionId" | "rpcId">,
-  draft: QuestionDraft,
-) {
+export function saveQuestionDraft(request: DraftRequest, draft: QuestionDraft) {
   const empty = !draft.ticked.length && !draft.text && !draft.attachments.length;
-  if (empty) drafts.delete(keyOf(request));
-  else drafts.set(keyOf(request), draft);
+  if (empty) drafts.delete(questionKey(request));
+  else drafts.set(questionKey(request), draft);
 }
 
-export function dropQuestionDraft(request: Pick<PermissionRequest, "sessionId" | "rpcId">) {
-  drafts.delete(keyOf(request));
+export function dropQuestionDraft(request: DraftRequest) {
+  drafts.delete(questionKey(request));
 }

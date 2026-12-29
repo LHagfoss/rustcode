@@ -12,8 +12,8 @@ import { primaryModifier } from "../lib/platform";
 // not the message. What waits for the thread is not here: queued messages are rows at the end of the transcript
 // (ui/QueuedMessages.tsx), and one of them is edited in this field. Keys follow
 // the SwiftUI app: ⏎ send (or queue while running), ⇧⏎ newline, ⌘⏎ steer, Esc
-// closes suggestions, then leaves a queued edit, then clears the draft, then twice
-// stops the turn.
+// closes suggestions, then leaves a queued edit, then clears an idle draft or stops
+// a running turn on the second press.
 
 import { lazy, memo, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -121,6 +121,7 @@ const LinkChip = lazy(() => import("./LinkChip").then((m) => ({ default: m.LinkC
 const ComposerDrawer = lazy(() => import("./ComposerDrawer"));
 const SendLaterDialog = lazy(() => import("./SendLaterDialog").then((m) => ({ default: m.SendLaterDialog })));
 
+import { StopConfirmHint } from "./StopConfirmHint";
 import { useMentionSources } from "./useMentionSources";
 
 export { PermissionMenu } from "./ComposerFooter";
@@ -912,7 +913,15 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     if (!el) return;
     const navigation = composerNavigation(e, !!queuedEdit, running);
     if (e.key === "Escape") {
-      if (overlayOpen()) return;
+      if (overlayOpen() || e.repeat) return;
+      if (navigation === "clear" && !editing && (draft || hasExtras(extras))) {
+        e.preventDefault();
+        history.current = null;
+        setDraft(key, "");
+        setExtras(key, () => emptyExtras);
+        setCaret(0);
+        return;
+      }
       if (navigation === "cancelQueue") {
         e.preventDefault();
         cancelQueuedEdit(key);
@@ -1287,6 +1296,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
               {thread && <ThreadPermissionChip threadId={thread.id} compact={compact} />}
               {!offline && <DictationButton dictation={dictation} />}
               <div className="ml-1 flex shrink-0 items-center gap-1.5">
+                {running && stopArmedAt !== null && <StopConfirmHint />}
                 <ComposerPrimaryActions
                   action={primaryAction({
                     editingQueued: !!queuedEdit,
@@ -1301,7 +1311,6 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
                   savesAsNew={queueEditMissing}
                   stopping={stopping}
                   stopBlocked={starting ? null : cancelReason}
-                  confirmingStop={stopArmedAt !== null}
                   feedbackNonce={actionPulse}
                   onSend={() => send(false)}
                   onStop={() => {

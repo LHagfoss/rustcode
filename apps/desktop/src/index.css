@@ -1141,7 +1141,7 @@
 }
 
 .rc-command-palette[role="dialog"][data-state="open"] {
-  animation: rc-pop 105ms var(--ease-snappy);
+  animation: rc-fade 105ms var(--ease-snappy);
 }
 
 [role="dialog"][data-state="closed"] {

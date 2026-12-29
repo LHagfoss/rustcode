@@ -122,6 +122,14 @@ test("the palette opens with common actions before recent threads", async ({ pag
   await expect(palette.getByRole("option").first()).toContainText("New thread");
   await expect(palette.getByRole("combobox")).toHaveAttribute("aria-activedescendant", /.+/);
   await expect(palette.getByText("Recent threads", { exact: true })).toBeVisible();
+  const input = palette.getByRole("combobox");
+  const actions = palette.getByRole("group", { name: "Actions", exact: true }).getByRole("option");
+  await expect(actions.nth(1)).toHaveAccessibleName("New thread in a worktree");
+  await expect(actions.first()).toHaveAttribute("aria-selected", "true");
+  await input.press("ArrowRight");
+  await expect(actions.nth(1)).toHaveAttribute("aria-selected", "true");
+  await input.press("ArrowLeft");
+  await expect(actions.first()).toHaveAttribute("aria-selected", "true");
   await palette.getByText("Switch theme", { exact: true }).click();
   const themes = palette.getByLabel("Filter themes");
   await expect(themes).toBeVisible();
