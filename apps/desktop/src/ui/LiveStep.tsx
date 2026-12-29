@@ -269,7 +269,7 @@ export const ActivityList = memo(function ActivityList({
  * Live status and finished turn disclosure.
  */
 export function WorkingRow({
-  compact,
+  activity,
   steps,
   failed,
   expanded,
@@ -285,7 +285,7 @@ export function WorkingRow({
   awaitingApproval,
   awaitingAnswer,
 }: {
-  compact?: boolean;
+  activity?: import("../state/thread").TranscriptItem;
   steps?: number;
   failed?: number;
   expanded?: boolean;
@@ -334,8 +334,8 @@ export function WorkingRow({
   });
 
   const elapsed = elapsedMs ?? (startedAt ? Math.max(0, now - startedAt) : undefined);
-  const label =
-    working && compact && startedAt && motionAllowed() ? workingLabel(startedAt, elapsed ?? 0) : "Working…";
+  const label = workingLabel(activity);
+  const generic = label === "Working…";
   const status = working ? label : phase;
   const prevPhase = useRef(status);
 
@@ -386,10 +386,10 @@ export function WorkingRow({
               <span aria-hidden>
                 <WaveText
                   className="rc-wave-line tabular"
-                  text={time ? `${label.replace(/…$/, "")} for ${time}` : label}
+                  text={time ? `${label.replace(/…$/, "")} ${generic ? "for" : "·"} ${time}` : label}
                 />
               </span>
-              <span className="sr-only">{time ? "Working" : "Working…"}</span>
+              <span className="sr-only">{time ? label.replace(/…$/, "") : label}</span>
             </>
           )}
         </span>
@@ -397,7 +397,7 @@ export function WorkingRow({
           {time && done && <span className="sr-only">{stopped || failedTurn ? " after " : " for "}</span>}
           {time && (
             <span className={working ? "sr-only" : "text-fg-faint"}>
-              {working && "for "}
+              {working && (generic ? "for " : "elapsed ")}
               {time}
             </span>
           )}

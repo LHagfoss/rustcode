@@ -172,7 +172,7 @@ function ThreadButton({
       events={link?.events}
     />
   );
-  const row = "flex min-w-0 flex-1 items-start gap-2 rounded-chip text-left text-callout text-fg-muted";
+  const row = "flex min-w-0 items-start gap-2 rounded-chip text-left text-callout text-fg-muted";
   const body = (
     <>
       <RowMark>
@@ -201,7 +201,7 @@ function ThreadButton({
         )}
       </Tooltip>
       {link && (
-        <div className="pointer-events-none relative flex shrink-0 items-center opacity-0 @max-md:col-start-2 @max-md:row-span-2 group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+        <div className="pointer-events-none relative order-last flex shrink-0 items-center opacity-0 @max-md:col-start-2 @max-md:row-span-2 group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
           {target && (
             <Tooltip label="Show beside this thread">
               <button
