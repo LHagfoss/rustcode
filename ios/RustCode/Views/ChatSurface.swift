@@ -47,50 +47,98 @@ extension View {
     }
 }
 
-extension View {
-    func composerPopup<Popup: View>(_ panel: Binding<ComposerPanel?>, @ViewBuilder popup: () -> Popup) -> some View {
-        modifier(ComposerPopup(panel: panel, popup: popup()))
+private struct ComposerOverlay {
+    let bounds: Anchor<CGRect>
+    let panel: ComposerPanel?
+    let dismiss: () -> Void
+    let popup: AnyView
+}
+
+private struct ComposerOverlayKey: PreferenceKey {
+    static var defaultValue: ComposerOverlay? { nil }
+    static func reduce(value: inout ComposerOverlay?, nextValue: () -> ComposerOverlay?) {
+        if let next = nextValue() { value = next }
     }
 }
 
-private struct ComposerPopup<Popup: View>: ViewModifier {
-    @Binding var panel: ComposerPanel?
-    let popup: Popup
+extension View {
+    func composerPopup<Popup: View>(_ panel: Binding<ComposerPanel?>, @ViewBuilder popup: () -> Popup) -> some View {
+        let view = AnyView(popup())
+        return anchorPreference(key: ComposerOverlayKey.self, value: .bounds) { bounds in
+            ComposerOverlay(bounds: bounds, panel: panel.wrappedValue, dismiss: { panel.wrappedValue = nil }, popup: view)
+        }
+        .onChange(of: panel.wrappedValue) { previous, current in
+            if current != nil { ComposerHaptics.shared.pulse() }
+            else if previous != nil { ComposerHaptics.shared.pulse(short: true) }
+        }
+    }
+
+    func composerOverlayHost() -> some View {
+        overlayPreferenceValue(ComposerOverlayKey.self) { overlay in
+            if let overlay {
+                GeometryReader { proxy in
+                    ComposerPopup(overlay: overlay, bounds: proxy[overlay.bounds])
+                }
+            }
+        }
+    }
+}
+
+private struct ComposerPopup: View {
+    let overlay: ComposerOverlay
+    @Environment(\.colorScheme) private var colorScheme
+    let bounds: CGRect
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    func body(content: Content) -> some View {
+    var body: some View {
+        let panel = overlay.panel
         let photos = panel == .photos
-        let alignment: Alignment = photos ? .bottom : panel == .options ? .topLeading : .top
-        content
-            .blur(radius: panel == .effort ? 3 : 0)
-            .opacity(photos ? 0 : 1)
-            .allowsHitTesting(!photos)
-            .accessibilityHidden(photos)
-            .overlay(alignment: alignment) {
-                VStack(spacing: 0) {
-                    popup
-                    if photos {
-                        HStack {
-                            Button { panel = nil } label: {
-                                Image(systemName: "plus").rotationEffect(.degrees(45))
-                                    .frame(width: 44, height: 44).contentShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Close recent photos")
-                            Spacer()
+        let width = min(bounds.width, panel == .options ? 210 : photos ? bounds.width : 332)
+        Color.clear.allowsHitTesting(false)
+        .overlay {
+            if panel != nil {
+                Button(action: overlay.dismiss) {
+                    Rectangle().fill(.ultraThinMaterial)
+                        .overlay(Color.black.opacity(colorScheme == .dark ? 0.48 : 0.04))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .ignoresSafeArea()
+                .accessibilityLabel("Dismiss controls")
+                .accessibilityIdentifier("dismiss-composer-panel")
+                .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                overlay.popup
+                if photos {
+                    HStack {
+                        Button(action: overlay.dismiss) {
+                            AttachmentSymbol(open: true)
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Close recent photos")
+                        Spacer()
                     }
                 }
-                .padding(panel == nil ? 0 : 6)
-                .frame(maxWidth: photos ? .infinity : panel == .models ? 360 : panel == .options ? 204 : 306)
-                .fixedSize(horizontal: false, vertical: true)
-                .glassSurface(in: RoundedRectangle(cornerRadius: photos ? 28 : 23))
-                .alignmentGuide(.top) { $0.height + 10 }
-                .opacity(panel == nil ? 0 : 1)
-                .accessibilityAction(.escape) { panel = nil }
             }
-            .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: panel)
-            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.32), trigger: panel) { _, next in next != nil }
-            .zIndex(panel == nil ? 0 : 1)
+            .padding(panel == .effort ? 0 : 5)
+            .frame(width: width)
+            .fixedSize(horizontal: false, vertical: true)
+            .background {
+                if photos || panel == .options {
+                    Color.clear.glassSurface(in: RoundedRectangle(cornerRadius: 27))
+                }
+            }
+            .scaleEffect(reduceMotion || panel != nil ? 1 : 0.94, anchor: .bottom)
+            .opacity(panel == nil ? 0 : 1)
+            .allowsHitTesting(panel != nil)
+            .accessibilityHidden(panel == nil)
+            .alignmentGuide(.top) { $0.height }
+            .offset(x: panel == .options ? bounds.minX : bounds.midX - width / 2, y: bounds.maxY)
+        }
+        .accessibilityAction(.escape, overlay.dismiss)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.34), value: panel)
     }
 }

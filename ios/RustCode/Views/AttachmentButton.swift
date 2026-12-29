@@ -4,6 +4,20 @@ import RustCodeRemote
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct AttachmentSymbol: View {
+    let open: Bool
+
+    var body: some View {
+        ZStack {
+            Capsule().fill(Color(uiColor: .label)).frame(width: 18, height: 2)
+            Capsule().fill(Color(uiColor: .label)).frame(width: 2, height: 18)
+        }
+        .rotationEffect(.degrees(open ? 45 : 0))
+        .frame(width: 44, height: 44)
+        .contentShape(Circle())
+    }
+}
+
 struct AttachmentButton: View {
     @Binding var panel: ComposerPanel?
     let importing: Bool
@@ -12,20 +26,17 @@ struct AttachmentButton: View {
     private var open: Bool { panel == .options || panel == .photos }
 
     var body: some View {
-        Image(systemName: "plus")
-            .font(.body.weight(.medium))
-            .rotationEffect(.degrees(open ? 45 : 0))
+        AttachmentSymbol(open: open)
             .animation(reduceMotion ? nil : .smooth, value: open)
             .opacity(importing ? 0 : 1)
-            .frame(width: 44, height: 44)
             .overlay { if importing { ProgressView() } }
-            .contentShape(Circle())
             .gesture(LongPressGesture(minimumDuration: 0.35).exclusively(before: TapGesture()).onEnded { value in
                 switch value {
                 case .first: panel = .photos
                 case .second: panel = open ? nil : .options
                 }
             })
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel("Add attachment")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { panel = open ? nil : .options }

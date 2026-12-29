@@ -41,7 +41,7 @@ struct NewThread: View {
                 VStack(spacing: 12) {
                     Image(systemName: "square.and.pencil")
                         .font(.system(size: 34, weight: .medium))
-                        .frame(width: focused ? 52 : 76, height: focused ? 52 : 76)
+                        .frame(width: 76, height: 76)
                         .background(.fill.quaternary, in: Circle())
                     Text("What’s next?").font(.title.bold())
                     Text("Choose a machine and project. Tap the arrow to send.")
@@ -96,10 +96,13 @@ struct NewThread: View {
                 choose(fleet.gatewayIDs.first ?? "", folder: machine.isEmpty ? path : "")
             }
         }
-        .sheet(isPresented: $showingModel, onDismiss: {
-            if model.isEmpty || harness.isEmpty { restoreChoice(recentChoices) }
-            else { rememberChoice() }
-        }) { launchOptions }
+        .onChange(of: panel) { previous, current in
+            if previous == .models && current == nil && showingModel {
+                showingModel = false
+                if model.isEmpty || harness.isEmpty { restoreChoice(recentChoices) }
+                else { rememberChoice() }
+            }
+        }
         .alert("Project Path", isPresented: $editingPath) {
             TextField("Default folder", text: $manualPath)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -146,7 +149,7 @@ struct NewThread: View {
             }
             .navigationTitle("Model")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { showingModel = false } }
+            .toolbar { Button("Done") { panel = nil } }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -242,23 +245,20 @@ struct NewThread: View {
         customModel = false
     }
 
+    private var launchTitle: String { model.isEmpty ? "Model" : modelTitle(model) }
+
     private var launchPicker: some View {
-        let title = model.isEmpty ? "Model" : model
-        return Button {
-            if options { panel = panel == .models ? nil : .models }
-            else { focused = false; showingModel = true }
-        } label: { ModelLabel(title: title, harness: harness) }
-        .buttonStyle(.plain)
-        .accessibilityLabel(modelTitle(title))
-        .accessibilityIdentifier("start-model")
-        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.32), trigger: model)
+        ModelControl(panel: $panel, title: launchTitle, effort: effort, identifier: "start-model") {
+            if showingModel || !options { launchOptions }
+            else { modelList }
+        }
     }
 
     private var modelList: some View {
         let current = LaunchChoice(harness: harness, model: model)
         let recent = recentChoices
         let choices = model.isEmpty || recent.contains(current) ? recent : [current] + recent
-        return ModelList(count: choices.count + 1) {
+        return ModelList(panel: $panel) {
             ForEach(choices, id: \.self) { choice in
                 ModelRow(title: choice.model, harness: choice.harness,
                          selected: harness == choice.harness && model == choice.model) {
@@ -268,16 +268,10 @@ struct NewThread: View {
                 }
             }
             Button("More Options…", systemImage: "slider.horizontal.3") {
-                panel = nil
-                focused = false
                 showingModel = true
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }
-    }
-
-    private func effortControl(expanded: Bool) -> some View {
-        EffortPicker(panel: $panel, expanded: expanded, title: model.isEmpty ? "Effort" : modelTitle(model), levels: ["", "low", "medium", "high", "xhigh"], value: effort) { effort = $0 }
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -298,7 +292,6 @@ struct NewThread: View {
                     AttachmentButton(panel: $panel, importing: importing).disabled(images.count >= 4)
                     if !compact {
                         launchPicker
-                        effortControl(expanded: false)
                     }
                     Spacer(minLength: 0)
                     Button { create() } label: {
@@ -324,8 +317,11 @@ struct NewThread: View {
         .animation(reduceMotion ? nil : .smooth(duration: 0.42), value: compact)
         .composerPopup($panel) {
             AttachmentPanel(panel: $panel, images: $images, importing: $importing, notice: $failure)
-            if panel == .models { modelList }
-            effortControl(expanded: true)
+            if panel == .effort {
+                EffortPicker(panel: $panel, title: launchTitle, levels: ["", "low", "medium", "high", "xhigh"], value: effort) {
+                    effort = $0
+                }
+            }
         }
         .onChange(of: focused) { if focused { panel = nil } }
     }

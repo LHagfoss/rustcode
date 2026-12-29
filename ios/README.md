@@ -63,11 +63,11 @@ a harness and model ID from recent history or manual entry. The host validates
 the selection. A headless gateway uses its default owner. Tap the arrow to create a
 thread and send the prompt. Blank messages cannot start threads.
 Auto keeps the host effort. An explicit effort must be confirmed before the
-first message sends. An unsupported choice leaves the draft ready to edit. When the
-thread supports model changes, tap the model name below the message field.
-Tap the effort beside it and drag the floating slider. Release to apply the nearest level. Tap effort again to dismiss. Each choice takes
-effect immediately. Changing model keeps a compatible effort and otherwise
-uses the provider default or the first available level. For a fixed effort, tap the dial to see the model constraint.
+first message sends. An unsupported choice leaves the draft ready to edit. Tap the message field to expand the composer.
+Tap the combined model and effort label to show the slider over the composer.
+Release to apply the nearest level. Tap outside to dismiss, or tap the title
+above the slider for the model sheet. Models with a fixed effort still offer
+the model sheet. Changing models preserves a compatible effort where possible.
 
 Scheduled runs stay searchable and are hidden from the normal list unless selected or awaiting input. Project marks use the RustCode logo or tinted initials. Custom desktop artwork is local to the desktop.
 
@@ -77,7 +77,7 @@ onto another to place it before that project, or use Move to Top and Reset
 Project Order. Order is local to this installation. The v1 client cannot move
 threads between repositories, rename on the server or create a git worktree.
 
-Tap plus for floating Photos, Recents and Files controls. Tap again to close. Hold plus for the twelve latest accessible
+Tap plus for floating Photos, Recents and Files controls. Tap outside to close. Hold plus for the twelve latest accessible
 photos. Close the full-width tray with the X. Recents requests Photos access and respects limited access. Browse works
 without granting library access. Attach up to four images on supporting threads.
 Only images in a submitted message are uploaded. During a turn,

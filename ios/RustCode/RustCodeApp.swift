@@ -93,6 +93,7 @@ private struct Inbox: View {
                         }
                     }
                 }
+                .composerOverlayHost()
                 .sensoryFeedback(.impact(weight: .light), trigger: open)
                 .sensoryFeedback(.selection, trigger: selection) { _, id in id != nil }
                 .onChange(of: selection) {
