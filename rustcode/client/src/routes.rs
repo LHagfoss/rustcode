@@ -271,8 +271,8 @@ where
 /// inside [`RaceSettings::lan_grace`], the overlay routes start too, followed
 /// by SSH and relay routes. Each group starts sooner if all active routes
 /// fail. A race with an SSH route gets at
-/// least [`SSH_RACE_DEADLINE`]. A public route is never raced: the caller
-/// refuses it before a credential travels.
+/// least [`SSH_RACE_DEADLINE`]. Only enabled TLS tunnels join the final
+/// public wave. Plain public addresses never receive credentials.
 pub async fn race<T, F, Fut>(routes: &[Route], settings: &RaceSettings, dial: F) -> Race<T>
 where
     F: Fn(Route) -> Fut + Sync,
@@ -282,7 +282,7 @@ where
     let wave = |kinds: &[RouteKind]| -> VecDeque<Route> {
         ordered
             .iter()
-            .filter(|route| kinds.contains(&route.kind))
+            .filter(|route| kinds.contains(&route.kind) && route.is_dialable())
             .cloned()
             .collect()
     };
@@ -291,6 +291,7 @@ where
         wave(&[RouteKind::Lan]),
         wave(&[RouteKind::Vpn, RouteKind::Tailscale]),
         wave(&[RouteKind::Ssh, RouteKind::Relay]),
+        wave(&[RouteKind::Public]),
     ]
     .into_iter()
     .filter(|wave| !wave.is_empty())
@@ -679,6 +680,34 @@ mod tests {
             attempted.into_inner().unwrap(),
             [RouteKind::Lan, RouteKind::Lan, RouteKind::Vpn]
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_secure_public_tunnel_is_tried_after_private_routes_fail() {
+        let tunnel = Route::new("wss://studio.example.com");
+        let mut disabled = Route::new("wss://disabled.example.com");
+        disabled.off = true;
+        let local = lan("192.168.1.20:17879");
+        let routes = [
+            Route::new("ws://plain.example.com"),
+            disabled,
+            tunnel.clone(),
+            local.clone(),
+        ];
+        let attempts = std::sync::Mutex::new(Vec::new());
+        let outcome = race(&routes, &settings(), |route| {
+            attempts.lock().unwrap().push(route.clone());
+            async move {
+                if route.kind == RouteKind::Lan {
+                    Err(DialFailure::unreachable("offline"))
+                } else {
+                    Ok(())
+                }
+            }
+        })
+        .await;
+        assert!(matches!(outcome, Race::Won { route, .. } if route == tunnel));
+        assert_eq!(attempts.into_inner().unwrap(), [local, tunnel]);
     }
 
     #[tokio::test(start_paused = true)]
