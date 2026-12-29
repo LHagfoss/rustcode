@@ -107,7 +107,7 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send + Sync> Stream for T {}
 type Socket = WebSocketStream<Box<dyn Stream>>;
 
 /// One TLS configuration for the process, built on first use.
-fn tls_connector() -> Result<tokio_rustls::TlsConnector> {
+pub(crate) fn tls_connector() -> Result<tokio_rustls::TlsConnector> {
     static CONFIG: OnceLock<Result<Arc<tokio_rustls::rustls::ClientConfig>, String>> =
         OnceLock::new();
     let config = CONFIG.get_or_init(|| {

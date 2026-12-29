@@ -1,0 +1,24 @@
+name: Connect relay
+
+on:
+    pull_request:
+        paths:
+            - services/connect/**
+            - rustcode/client/src/connect.rs
+            - rustcode/engine/src/remote_relay/**
+            - .github/workflows/connect.yml
+
+permissions:
+    contents: read
+
+jobs:
+    relay:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+            - name: Test Workers relay in an isolated runtime
+              working-directory: services/connect
+              run: |
+                  npm install --no-save --ignore-scripts --no-audit --no-fund miniflare@5.20261019.2-beta
+                  node --test relay.test.cjs

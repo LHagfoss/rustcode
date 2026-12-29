@@ -94,6 +94,11 @@ runs on any always-on host with a public address (a VPS) and only copies
 bytes: the gateway's pinned TLS and the device-key challenge run end to end
 through it ([ADR 0013](../adr/0013-machine-relay-and-nat-traversal.md)).
 
+For the [RustCode Connect private pilot](../../services/connect/README.md),
+use `rc machines relay connect` on a host without a relay. The pilot requires
+host approval and existing device pairing. Use `rc machines relay status`
+to inspect the registration and `rc machines relay leave` to opt out.
+
 On the VPS:
 
 ```sh

@@ -1029,6 +1029,8 @@ the agent (`ssh-add`), and an unknown host key must be accepted once in a termin
 
 #[derive(clap::Subcommand, Debug)]
 pub enum RelayCommands {
+    /// Enable the private RustCode Connect pilot for this gateway
+    Connect,
     /// Register with the relay whose link `rc remote relay` printed
     #[command(after_help = "Example:
   rc machines relay join 'rustcode-relay://relay.example.com:17880?fp=…&secret=…'")]
