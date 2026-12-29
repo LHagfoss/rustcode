@@ -36,19 +36,18 @@ thread on itself or its own delegates, such as `merge_when_green`, asks nobody
 ## What still asks at Full access
 
 Each of these has one reason, and Settings › Permissions › "Still asks at Full
-access" lists the same three:
+access" lists both categories.
 
 | What | Why | Where it is approved |
 | --- | --- | --- |
 | Questions and plan reviews | Only the user can answer them. | The card in the thread, the toast that opens it, or the thread opened from Dashboard › Needs you. |
-| A delegate on a named account | Starting a thread on a signed-in account spends that account's usage, and a thread's access does not cover spending another login. A delegate on the caller's own named login (the same harness with no `account`, or the same one named) is not asked. | The card, once per thread (kept in Settings › Permissions › Remembered approvals), or for all delegates with Settings › Delegation › "Let delegates use my named accounts without asking". That switch (on by default) covers named accounts at every access, and the default sign-in of a harness with named accounts for a thread at Full access on the same machine; otherwise that sign-in is approved per thread. |
 | Outside agents | An app connected under Settings › Outside agents is not one of the user's threads. | Its card in the app, or `rc outside update <name> --ask false`. |
 
-When the engine answers a call itself because no RustCode window hosts the
-thread's tools (`docs/orchestrator.md` › *No app attached*), the account
-question is still asked with the thread's own approval card when the thread is
-open in the app. A thread with no window to ask in is refused, and the refusal
-says to retry with the thread open, or names the trust switch.
+Full access covers named and default delegate accounts across paired machines.
+At Ask and Auto-edit, Settings › Delegation › “Let delegates use my named
+accounts without asking” trusts named logins by default. Turning it off
+requires approval per thread for another login. A saved start grant alone
+does not authorize an account change.
 
 ## What access does not control
 
@@ -81,8 +80,8 @@ on there. A refusal is shown instead, with where to change it.
 | --- | --- | --- |
 | Thread access (built-in harness tools) | `rustcode/engine/src/acp/permissions.rs` | Yes |
 | A harness's approval requests | `acp/clients_access.rs`, `acp/permissions.rs` (`external_tool_approver`), `harness/session.rs`, `apps/desktop/src/state/permissions.ts` | Yes |
-| Orchestration hosted by the app | `apps/desktop/src/state/host.ts` (`permitted`) | Yes, except accounts the trust switch does not cover |
-| Orchestration with no app hosting | `rustcode/engine/src/orchestration/local_threads.rs` | Only at Full; accounts the trust switch does not cover ask with the thread's card or are refused |
+| Orchestration hosted by the app | `apps/desktop/src/state/host.ts` (`permitted`) | Yes |
+| Orchestration with no app hosting | `rustcode/engine/src/orchestration/local_threads.rs` | Only at Full for RustCode threads |
 | Management tools | `rustcode/engine/src/manage.rs` (`gate`) | Asked with the thread's card; with no window, refused with the command to run |
 | Outside agents | `rustcode/engine/src/orchestration/outside.rs` | No |
 | Command guard | `rustcode/engine/src/command_guard.rs` | No (a project rule) |

@@ -47,10 +47,6 @@ export const ALWAYS_ASKS: { title: string; why: string }[] = [
     why: "The agent asks you something or wants you to approve its plan: only you can answer.",
   },
   {
-    title: "A delegate on a named account",
-    why: "Starting a thread on a signed-in account spends that account's usage. Trusted across your machines by default; turn off Settings › Delegation › Let delegates use my named accounts without asking to approve each account per thread.",
-  },
-  {
     title: "Outside apps",
     why: "An app connected under Outside agents is not one of your threads, so a thread's access does not cover it.",
   },
@@ -76,10 +72,6 @@ export function harnessDenialText(denial: HarnessDenial): string {
   const why = denial.reason ? `${denial.layer}: ${denial.reason}` : denial.layer;
   return `${denial.by} refused this itself (${why}). ${denial.change}.`;
 }
-
-/** Why a card asks although the thread's access would cover the work: an account to spend on. */
-export const ACCOUNT_PROMPT_WHY =
-  "This thread has Full access, but the new thread would spend an account this thread has not used yet.";
 
 export function parsePermissionMode(value: unknown): PermissionMode {
   return value === "edits" || value === "full" ? value : "ask";
@@ -111,20 +103,6 @@ export function delegateMode(
   sameMachine: boolean,
 ): PermissionMode {
   return parent === "full" && sameMachine ? "full" : effectiveMode(parent, projectDefault);
-}
-
-/**
- * Whether a delegate may spend a harness login without a card of its own. Only while the user trusts
- * delegates with logins at all (Settings › Delegation): then a named account is covered everywhere,
- * and the unnamed default sign-in for a Full-access thread on the same machine.
- */
-export function accountCovered(login: {
-  trusted: boolean;
-  named: boolean;
-  mode: PermissionMode;
-  sameMachine: boolean;
-}): boolean {
-  return login.trusted && (login.named || (login.mode === "full" && login.sameMachine));
 }
 
 /** Tool kinds "Ask" lets through: reading and searching files, as its description promises. */

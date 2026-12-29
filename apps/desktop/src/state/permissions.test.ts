@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { PermissionRequest } from "../acp/types";
 import {
-  accountCovered,
   autoAnswer,
   delegateMode,
   delegationAllowed,
@@ -163,19 +162,6 @@ describe("what Full access on the parent settles", () => {
           parent === "full" ? "full" : effectiveMode(parent, standard),
         );
         expect(delegateMode(parent, standard, false)).toBe(effectiveMode(parent, standard));
-      }
-    }
-  });
-
-  test("a delegate's login needs no card only when trusted, and unnamed only at Full here", () => {
-    for (const mode of modes) {
-      for (const sameMachine of [true, false]) {
-        for (const named of [true, false]) {
-          expect(accountCovered({ trusted: false, named, mode, sameMachine })).toBe(false);
-          expect(accountCovered({ trusted: true, named, mode, sameMachine })).toBe(
-            named || (mode === "full" && sameMachine),
-          );
-        }
       }
     }
   });

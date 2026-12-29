@@ -483,7 +483,6 @@
 13 apps/desktop/src/ui/EarlierAttempts.tsx
 4 apps/desktop/src/ui/ForwardTakeover.tsx
 3 apps/desktop/src/ui/GitActions.tsx
-3 apps/desktop/src/ui/GrantWhy.tsx
 1 apps/desktop/src/ui/HandoffRow.tsx
 17 apps/desktop/src/ui/HarnessIcon.tsx
 27 apps/desktop/src/ui/Harnesses.tsx

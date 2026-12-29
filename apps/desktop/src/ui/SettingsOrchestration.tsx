@@ -200,7 +200,7 @@ function OrchestrationDetailsGroup() {
               ? () => void trustAccounts.set(SETTINGS_DEFAULTS.trustDelegateAccounts)
               : undefined
           }
-          subtitle="Turn this off to approve account use once per thread. This applies across your machines."
+          subtitle="Turn this off to approve named accounts per thread in Ask and Auto-edit. Full access always allows named and default accounts across your machines."
         >
           <ScopedValue
             mixed={trustAccounts.mixed}

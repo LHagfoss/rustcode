@@ -9,7 +9,6 @@ import { type GrantAsk, type Link, type LinkState, linkStatusText } from "../sta
 import { modeLabel } from "../state/permissions";
 import { selectThread, useApp } from "../state/store";
 import { formatDuration } from "../state/thread";
-import { GrantWhy } from "./GrantWhy";
 
 const AgentRow = lazy(() => import("./AgentViews").then((m) => ({ default: m.AgentRow })));
 
@@ -204,7 +203,6 @@ export function GrantDialog() {
           <Dialog.Title className="font-semibold text-body wrap-anywhere">
             “{grant.callerTitle}” wants to {verb(grant)}
           </Dialog.Title>
-          {!grant.onceOnly && <GrantWhy grant={grant} />}
           <div className="flex flex-col gap-1.5 text-callout text-fg-muted">
             {starts && <StartPlan grant={grant} />}
             {grant.kind === "message" && (

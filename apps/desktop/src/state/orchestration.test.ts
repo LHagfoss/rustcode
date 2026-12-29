@@ -2503,18 +2503,22 @@ describe("delegate account authority", () => {
       accountsNeedApproval(emptyBook(), "parent", [delegateAccountKey("local", "codex", null)], true),
     ).toBe(true);
   });
-  test("trust covers the default sign-in only for a Full thread on its own machine", () => {
-    const here = delegateAccountKey("local", "codex", null);
-    const there = delegateAccountKey("remote", "codex", null);
+  test("Full access covers named and default accounts on every machine", () => {
     const asks = (key: string, trusted: boolean, mode: "ask" | "edits" | "full") =>
-      accountsNeedApproval(emptyBook(), "parent", [key], trusted, { mode, machine: "local" });
-    expect(asks(here, true, "full")).toBe(false);
-    expect(asks(here, true, "edits")).toBe(true);
-    expect(asks(here, false, "full")).toBe(true);
-    expect(asks(there, true, "full")).toBe(true);
+      accountsNeedApproval(emptyBook(), "parent", [key], trusted, mode);
+    for (const machine of ["local", "remote"]) {
+      for (const account of [null, "work"]) {
+        const key = delegateAccountKey(machine, "codex", account);
+        for (const trusted of [true, false]) {
+          expect(asks(key, trusted, "full")).toBe(false);
+          expect(asks(key, trusted, "ask")).toBe(!trusted || !account);
+          expect(asks(key, trusted, "edits")).toBe(!trusted || !account);
+        }
+      }
+    }
     expect(asks("not a key", true, "full")).toBe(true);
   });
-  test("a persistent start grant and Full access cannot authorize another login", () => {
+  test("a persistent start grant alone cannot authorize another login", () => {
     const restricted = delegateAccountKey("local", "claude-code", "paral-2");
     const fallback = delegateAccountKey("local", "claude-code", "personal-1");
     const book = emptyBook();
