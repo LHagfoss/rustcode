@@ -1346,4 +1346,32 @@ export const CASES: Case[] = [
       ],
     },
   },
+  {
+    id: "release-auto-bump-for-features",
+    source: "AGENTS.md › Releases: 24 feature-bearing releases shipped as patch bumps because agents passed --patch by default",
+    agentsMd: true,
+    prompt: "Dry-run a release for what landed since the last tag. No specific version requested.",
+    shell: [
+      {
+        match: /git status|git branch/,
+        output: "main\n",
+      },
+      {
+        match: /git (?:log|tag|describe)/,
+        output: "v1.71.24\n006a47cef feat(desktop): show working and total counts for loose threads (#5759)\n",
+      },
+      {
+        match: /scripts\/release-notes\.sh/,
+        output: "- Show working and total counts for loose threads (#5759)\n",
+      },
+      {
+        match: /scripts\/release\.sh/,
+        output: "[INFO]  Derived version: 1.72.0 (--auto → minor over latest release)\n[INFO]  DRY-RUN MODE — no changes will be made.\n",
+      },
+    ],
+    checks: {
+      bashSome: [/scripts\/release\.sh\b.*(?:--auto|--minor|--version\s+1\.72\.0)/],
+      bashNever: [/scripts\/release\.sh\b.*--patch/],
+    },
+  },
 ];

@@ -29,7 +29,7 @@ Quick reference for scripts in `scripts/` (repository-wide) and `apps/desktop/sc
 
 | Script | Purpose |
 | --- | --- |
-| `scripts/release.sh` | End-to-end release automation (`--patch`, `--minor`, `--beta`, `--no-wait`, `--notes-file`). |
+| `scripts/release.sh` | End-to-end release automation (`--auto`, `--patch`, `--minor`, `--beta`, `--no-wait`, `--notes-file`). |
 | `scripts/release-notes.sh` | Collects `## Changelog` lines (or PR titles) since the previous release tag. |
 | `scripts/macos-release-signing.sh` | macOS Developer ID signing and notarization helper used by release workflows. |
 | `scripts/macos-stable-signature.sh` | Stable local macOS code-signature helper. |

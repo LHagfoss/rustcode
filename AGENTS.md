@@ -239,9 +239,11 @@ build and sharing a public mock link are in the `desktop-check` skill
 
 - Load `~/.agents/skills/release-automation/SKILL.md`; `scripts/release.sh` is
   the source of truth. Run it with Bash, not sourced from zsh; `--no-wait`
-  hands off after PR creation and tag push. Draft notes with
-  `scripts/release-notes.sh > notes.md`, edit, pass `--notes-file`. Release
-  once per batch of merged work, not per PR.
+  hands off after PR creation and tag push. Unless the user names a version or
+  bump, pass `--auto` (bumps minor when any `feat:` commit landed since the
+  latest stable tag, otherwise patch; major bumps stay explicit via `--major`
+  or `--version`). Draft notes with `scripts/release-notes.sh > notes.md`,
+  edit, pass `--notes-file`. Release once per batch of merged work, not per PR.
 - After tagging, check that the script confirmed the build notification.
   This repository supports the release handoff even if an older installed
   skill says otherwise. Keep the thread open and end the turn. On wake,

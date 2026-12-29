@@ -3,7 +3,7 @@
 #
 # Usage:
 #   scripts/release.sh --version 0.52.0 [--date 2026-09-04] [--category Features] [--notes-file NOTES.md] [--dry-run] [--yes]
-#   scripts/release.sh --patch|--minor|--major [--category Fixes] [--notes-file NOTES.md] [--yes]
+#   scripts/release.sh --auto|--patch|--minor|--major [--category Fixes] [--notes-file NOTES.md] [--yes]
 #   scripts/release.sh --version 0.52.0 --from-phase tag [--merge-commit SHA] [--yes]
 #   scripts/release.sh --help
 #
@@ -26,6 +26,7 @@ REPO_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 VERSION=""
 DATE=""
 CATEGORY="Features"
+CATEGORY_SET=false
 NOTES_FILE=""
 DRY_RUN=false
 YES=false
@@ -155,12 +156,16 @@ Required:
                        that Homebrew and the updaters skip.
 
 Optional:
+  --auto               Derive bump from commits since the latest stable tag:
+                       minor when any feat commit landed, otherwise patch
+                       (major bumps stay explicit; defaults category to Fixes
+                       on patch releases)
   --patch              Derive version: patch bump over max(latest tag, Cargo.toml)
   --minor              Derive version: minor bump over max(latest tag, Cargo.toml)
   --major              Derive version: major bump over max(latest tag, Cargo.toml)
   --beta               Derive the next beta of the upcoming release, e.g.
                        0.115.0-beta.3 after 0.115.0-beta.2. Cut as many as
-                       needed; the next --patch/--minor ships 0.115.0 itself.
+                       needed; the next --auto/--patch/--minor ships 0.115.0 itself.
   --date DATE          Release date (YYYY-MM-DD), defaults to today
   --category CATEGORY  Changelog category (Features|Fixes|Chores|…); default: Features
   --notes-file FILE    Path to a file containing changelog notes
@@ -183,10 +188,11 @@ Optional:
   --help               Show this help message
 
 Examples:
+  scripts/release.sh --auto --notes-file release-notes.md --no-wait --yes
   scripts/release.sh --version 0.52.0 --yes
   scripts/release.sh --patch --category Fixes --notes-file release-notes.md --yes
   scripts/release.sh --version 0.52.0 --category Fixes --notes-file release-notes.md
-  scripts/release.sh --patch --dry-run
+  scripts/release.sh --auto --dry-run
   scripts/release.sh --beta --notes-file notes.md --yes
   scripts/release.sh --version 0.52.0 --from-phase tag --yes
 EOF
@@ -202,7 +208,7 @@ parse_args() {
                 case "$1" in
                     --version) VERSION="$2" ;;
                     --date) DATE="$2" ;;
-                    --category) CATEGORY="$2" ;;
+                    --category) CATEGORY="$2"; CATEGORY_SET=true ;;
                     --notes-file) NOTES_FILE="$2" ;;
                 esac
                 shift 2
@@ -211,9 +217,9 @@ parse_args() {
             --yes)        YES=true; shift ;;
             --no-wait)    NO_WAIT=true; shift ;;
             --full-verify) FULL_VERIFY=true; shift ;;
-            --patch|--minor|--major|--beta)
+            --auto|--patch|--minor|--major|--beta)
                 if [[ -n "$BUMP_PART" ]]; then
-                    die "Only one of --patch, --minor, --major, --beta may be given."
+                    die "Only one of --auto, --patch, --minor, --major, --beta may be given."
                 fi
                 BUMP_PART="${1#--}"; shift ;;
             --from-phase)
@@ -251,6 +257,14 @@ parse_args() {
     if [[ -z "$VERSION" && "$BUMP_PART" == beta ]]; then
         VERSION="$(derive_beta_version)"
         info "Derived version: $VERSION (next beta)"
+    elif [[ -z "$VERSION" && "$BUMP_PART" == auto ]]; then
+        local detected_part
+        detected_part="$(detect_bump_part)"
+        VERSION="$(derive_bump_version "$detected_part")"
+        if ! $CATEGORY_SET && [[ "$detected_part" == patch ]]; then
+            CATEGORY="Fixes"
+        fi
+        info "Derived version: $VERSION (--auto → $detected_part over latest release)"
     elif [[ -z "$VERSION" && -n "$BUMP_PART" ]]; then
         VERSION="$(derive_bump_version "$BUMP_PART")"
         info "Derived version: $VERSION (--$BUMP_PART over latest release)"
@@ -342,11 +356,43 @@ latest_tag_version() {
         max_version
 }
 
+# Classify commit subjects on stdin as `minor` (any Conventional Commit feat)
+# or `patch` (fixes, chores, refactors, perf, docs, reverts). Major bumps stay
+# explicit via --major or --version.
+detect_bump_part_from_subjects() {
+    local subject feat_re='^feat(\([^)]+\))?!?:[[:space:]]'
+    while IFS= read -r subject; do
+        if [[ "$subject" =~ $feat_re ]]; then
+            printf 'minor\n'
+            return 0
+        fi
+    done
+    printf 'patch\n'
+}
+
+# Latest stable release tag reachable from REF (default HEAD), or empty.
+latest_stable_tag() {
+    local ref="${1:-HEAD}"
+    git -C "$REPO_ROOT" describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude '*-*' "$ref" 2>/dev/null || true
+}
+
+# Derive minor vs patch from commits since the latest stable release tag.
+detect_bump_part() {
+    local ref="${1:-HEAD}"
+    local since
+    since="$(latest_stable_tag "$ref")"
+    if [[ -z "$since" ]]; then
+        printf 'patch\n'
+        return 0
+    fi
+    git -C "$REPO_ROOT" log --format='%s' "$since..$ref" | detect_bump_part_from_subjects
+}
+
 # Next beta of the upcoming release: X.Y.Z-beta.N, where X.Y.Z is what
-# --patch would ship and N is one past the highest beta already tagged for it.
+# --auto would ship and N is one past the highest beta already tagged for it.
 derive_beta_version() {
     local core n=0 tag num
-    core="$(derive_bump_version patch)"
+    core="$(derive_bump_version "$(detect_bump_part)")"
     while IFS= read -r tag; do
         num="${tag##*-beta.}"
         [[ "$num" =~ ^[0-9]+$ ]] && (( 10#$num > n )) && n=$((10#$num))
@@ -369,6 +415,37 @@ bump_version() {
     printf '%s.%s.%s\n' "$major" "$minor" "$patch"
 }
 
+# Derive the next version from BASE and PART. After a beta, keep its target
+# version unless PART asks for a larger bump (e.g. a feat landing after a
+# patch beta upgrades 1.71.25-beta.1 to 1.72.0).
+derive_version_from_base() {
+    local base="$1" part="$2"
+    if [[ "$base" == *-* ]]; then
+        local core="${base%%-*}" major minor patch
+        IFS='.' read -r major minor patch <<< "$core"
+        case "$part" in
+            patch) printf '%s\n' "$core" ;;
+            minor)
+                if [[ "$patch" -eq 0 ]]; then
+                    printf '%s\n' "$core"
+                else
+                    bump_version "$core" minor
+                fi
+                ;;
+            major)
+                if [[ "$minor" -eq 0 && "$patch" -eq 0 ]]; then
+                    printf '%s\n' "$core"
+                else
+                    bump_version "$core" major
+                fi
+                ;;
+            *) return 1 ;;
+        esac
+        return
+    fi
+    bump_version "$base" "$part"
+}
+
 # Derive the next version: bump PART over the greater of the latest tag
 # and the current package version.
 derive_bump_version() {
@@ -380,12 +457,7 @@ derive_bump_version() {
     if [[ -n "${tag:-}" ]] && semver_gt "$tag" "$current"; then
         base="$tag"
     fi
-    # After a beta, the next release is that version itself.
-    if [[ "$base" == *-* ]]; then
-        printf '%s\n' "${base%%-*}"
-        return
-    fi
-    bump_version "$base" "$part"
+    derive_version_from_base "$base" "$part"
 }
 
 # ── Validation ───────────────────────────────────────────────────────────────
@@ -1478,6 +1550,18 @@ run_tests() {
        semver_gt 0.115.0-beta.10 0.115.0-beta.9 && \
        [[ "$(printf '0.115.0-beta.2\n0.115.0\n0.114.9\n' | max_version)" == "0.115.0" ]] && \
        [[ "$(printf '0.115.0-beta.1\n0.114.9\n' | max_version)" == "0.115.0-beta.1" ]] && \
+       [[ "$(derive_version_from_base 1.72.0-beta.2 patch)" == "1.72.0" ]] && \
+       [[ "$(derive_version_from_base 1.72.0-beta.2 minor)" == "1.72.0" ]] && \
+       [[ "$(derive_version_from_base 1.71.25-beta.1 patch)" == "1.71.25" ]] && \
+       [[ "$(derive_version_from_base 1.71.25-beta.1 minor)" == "1.72.0" ]] && \
+       [[ "$(derive_version_from_base 1.71.25-beta.1 major)" == "2.0.0" ]] && \
+       [[ "$(derive_version_from_base 2.0.0-beta.1 major)" == "2.0.0" ]] && \
+       [[ "$(printf 'fix(desktop): typo\nchore(ci): tidy\nperf(engine): cache\n' | detect_bump_part_from_subjects)" == "patch" ]] && \
+       [[ "$(printf '' | detect_bump_part_from_subjects)" == "patch" ]] && \
+       [[ "$(printf 'Revert "feat(desktop): new panel"\n' | detect_bump_part_from_subjects)" == "patch" ]] && \
+       [[ "$(printf 'fix(ios): align row\nfeat(desktop): add panel\n' | detect_bump_part_from_subjects)" == "minor" ]] && \
+       [[ "$(printf 'feat: add flag\n' | detect_bump_part_from_subjects)" == "minor" ]] && \
+       [[ "$(printf 'feat(engine)!: drop old field\n' | detect_bump_part_from_subjects)" == "minor" ]] && \
        ! bump_version 1.2.3 bogus >/dev/null 2>&1; then
         info "  ✓ bumps, pre-release ordering and invalid input correct"
     else
