@@ -74,8 +74,8 @@ The draft stays visible underneath the controls. Opening the keyboard follows
 the latest message if you’re at the bottom and keeps your place in older messages.
 Release to apply the nearest level. Tap outside to dismiss, or tap the title
 above the slider for the model sheet. When the machine lists fewer than two
-levels, the slider offers common levels to try. Auto leaves the new thread’s
-effort unspecified. A rejected change keeps the last confirmed settings.
+levels, the slider offers common levels to try. The first stop is Off when the machine
+offers it, otherwise Low when available. A rejected change keeps the last confirmed settings.
 Swipe a notice up or tap its close button to dismiss it.
 
 Scheduled runs stay searchable and are hidden from the normal list unless selected or awaiting input. Updated desktops and gateways supply the machine icon and saved project artwork.

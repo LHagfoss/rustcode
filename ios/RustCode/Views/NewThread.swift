@@ -206,13 +206,14 @@ struct NewThread: View {
     }
 
     private var selectedEffort: String {
-        levels.contains(effort) ? effort : initialEffort
+        if levels.contains(effort) { return effort }
+        return levels.contains(initialEffort) ? initialEffort : (levels.first ?? "")
     }
 
     private var initialEffort: String {
         if let choice, let preferred = store?.modelDefaults[choice.harness]?[choice.model],
            advertised.contains(preferred) { return preferred }
-        return advertised.first ?? ""
+        return ""
     }
 
     private var launchTitle: String { choice.map { modelTitle($0.model, labels: store?.modelLabels[$0.harness]) } ?? "Model" }

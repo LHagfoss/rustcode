@@ -67,12 +67,12 @@ public struct SessionModelChoice: Hashable, Sendable {
         return values.sorted { rank($0) < rank($1) }
     }
 
-    /// How an effort level reads in the picker: `Default` for the provider default,
+    /// How an effort level reads in the picker: `Off` for the desktop default,
     /// `xHigh` (not the awkward `Xhigh`), else the first letter capitalised.
     /// The wire value is unchanged.
     public static func effortLabel(_ effort: String) -> String {
         switch effort {
-        case "default": return "Default"
+        case "default", "none", "off": return "Off"
         case "xhigh": return "xHigh"
         default: return effort.prefix(1).uppercased() + effort.dropFirst()
         }

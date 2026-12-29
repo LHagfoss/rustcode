@@ -131,10 +131,6 @@ struct ModelList<Content: View>: View {
     }
 }
 
-private func effortLabel(_ value: String) -> String {
-    value.isEmpty ? "Auto" : SessionModelChoice.effortLabel(value)
-}
-
 struct ModelControl<Models: View>: View {
     @Binding var panel: ComposerPanel?
     let title: String
@@ -146,7 +142,9 @@ struct ModelControl<Models: View>: View {
         Button { panel = .effort } label: {
             HStack(spacing: 5) {
                 Text(title).fontWeight(.semibold).truncationMode(.middle)
-                Text(effortLabel(effort)).foregroundStyle(.secondary).layoutPriority(1)
+                if !effort.isEmpty && effort != "auto" {
+                    Text(SessionModelChoice.effortLabel(effort)).foregroundStyle(.secondary).layoutPriority(1)
+                }
             }
             .font(.subheadline)
             .lineLimit(1)
@@ -154,7 +152,7 @@ struct ModelControl<Models: View>: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Model and effort")
-        .accessibilityValue(title + ", " + effortLabel(effort))
+        .accessibilityValue(effort.isEmpty || effort == "auto" ? title : title + ", " + SessionModelChoice.effortLabel(effort))
         .accessibilityIdentifier(identifier)
         .sheet(isPresented: Binding(get: { panel == .models }, set: { shown in
             if !shown && panel == .models { panel = nil }
@@ -179,8 +177,9 @@ struct ModelPicker: View {
     private func choose(_ model: SessionModelChoice) {
         panel = nil
         guard model.id != settings.selectedModel else { return }
-        let levels = model.reasoningEfforts
-        let fallback = levels.contains("default") ? "default" : (levels.first ?? (settings.reasoningEffort.isEmpty ? "default" : settings.reasoningEffort))
+        let levels = SessionModelChoice.pickerEfforts(model.reasoningEfforts, current: "", harness: harness)
+            .filter { model.reasoningEfforts.contains($0) }
+        let fallback = levels.first ?? "low"
         apply(model.id, levels.contains(settings.reasoningEffort) ? settings.reasoningEffort : fallback)
     }
 
@@ -220,7 +219,7 @@ struct EffortPicker: View {
         let index = levels.firstIndex(of: value) ?? 0
         let progress = min(max(preview ?? Double(index), 0), Double(max(levels.count - 1, 0)))
         let position = Int(progress.rounded())
-        let label = effortLabel(levels.indices.contains(position) ? levels[position] : value)
+        let label = SessionModelChoice.effortLabel(levels.indices.contains(position) ? levels[position] : value)
         VStack(spacing: 18) {
             Button { panel = .models } label: {
                 HStack(spacing: 5) {

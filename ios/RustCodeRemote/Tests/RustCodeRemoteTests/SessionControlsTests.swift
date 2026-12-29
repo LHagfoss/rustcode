@@ -66,8 +66,12 @@ import Testing
         #expect(label(30 * 24 * 3600) == "14 Sep")
     }
 
-    @Test func incompleteEffortListsKeepAutoAndAllowExplicitRequests() {
-        #expect(SessionModelChoice.pickerEfforts([], current: "", harness: "codex") == ["", "low", "medium", "high", "xhigh"])
+    @Test func effortSliderStartsAtOffOnlyWhenAdvertised() {
+        #expect(SessionModelChoice.pickerEfforts([], current: "", harness: "codex") == ["low", "medium", "high", "xhigh"])
+        #expect(SessionModelChoice.effortLabel("default") == "Off")
+        #expect(SessionModelChoice.pickerEfforts(["auto", "high", "low"], current: "default", harness: nil) == ["low", "high"])
+        #expect(SessionModelChoice.pickerEfforts(["none", "default", "low"], current: "", harness: nil) == ["none", "low"])
+        #expect(SessionModelChoice.pickerEfforts(["minimal", "low", "high"], current: "auto", harness: nil) == ["low", "high"])
         #expect(SessionModelChoice.pickerEfforts(["default"], current: "default", harness: "claude-code") == ["default", "low", "medium", "high", "max"])
         #expect(SessionModelChoice.pickerEfforts(["low", "ultra"], current: "low", harness: "codex") == ["low", "ultra"])
     }

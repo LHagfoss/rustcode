@@ -2,7 +2,10 @@ import Foundation
 
 extension SessionModelChoice {
     public static func pickerEfforts(_ advertised: [String], current: String, harness: String?) -> [String] {
-        var levels = orderedEfforts(advertised)
+        let off = ["off", "none", "default"]
+        var levels = orderedEfforts(advertised.filter { !$0.isEmpty && $0 != "auto" })
+        let supportedOff = levels.first { off.contains($0) }
+        levels.removeAll { off.contains($0) && $0 != supportedOff }
         if levels.count < 2 {
             let extra = switch harness {
             case "claude-code", "claude": ["low", "medium", "high", "max"]
@@ -11,7 +14,10 @@ extension SessionModelChoice {
             }
             levels = orderedEfforts(levels + extra.filter { !levels.contains($0) })
         }
-        if !levels.contains(current) { levels.insert(current, at: 0) }
+        if !current.isEmpty, current != "auto", !off.contains(current), !levels.contains(current) {
+            levels = orderedEfforts(levels + [current])
+        }
+        if supportedOff == nil, levels.contains("low") { levels.removeAll { $0 == "minimal" } }
         return levels
     }
 }
