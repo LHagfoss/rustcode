@@ -1,6 +1,6 @@
 [package]
 name = "terminal-tool-protocol"
-version = "1.71.22"
+version = "1.71.23"
 edition = "2024"
 license = "Apache-2.0"
 

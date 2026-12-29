@@ -1,3 +1,24 @@
+## [v1.71.23](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.23) - 2026-12-29
+
+### Features
+- Browse grouped iPhone thread history, start a thread with one tap and drag to adjust reasoning effort. (#5724)
+- Cmd+K opens faster on first use and puts quick actions above recent threads with project icons and timestamps. (#5728)
+- Compact chat stays steady during tool calls. Detailed chat lists calls with output and changes available on click. (#5726)
+- Press Escape to clear an idle draft and its attachments. While a thread works, press Escape twice to stop it without losing your draft. (#5732)
+- The background now blurs immediately as you open an image. (#5731)
+- Keep your answer and keyboard focus when an agent finishes its turn while you’re typing in a question. (#5734)
+- Darken the composer slightly in dark mode and bring back visible blur behind desktop popups. Speed up switching between Model, Effort and Account. (#5727)
+- Cmd+K keeps the first result visible when you type a search. (#5736)
+- Use Cmd/Ctrl+P to pin the open thread and Cmd/Ctrl+W to settle it. Typing single letters no longer changes threads or reviews. (#5737)
+- Ask Question sends pasted images directly to Codex, preserves pasted code formatting and skips confirmed answers after a restart. Recovered reply fragments are labeled as partial. (#5739)
+- Desktop and CLI connections now try saved secure public tunnels when other routes fail. (#5742)
+- Desktop control now leaves your mouse and keyboard alone by default. Turn off Never take my cursor on the controlled computer to allow foreground requests. (#5743)
+- Paired computers can opt into the private RustCode Connect pilot to reconnect through Cloudflare without an inbound port. (#5746)
+- Drag threads clear of the macOS window controls, see where folders will land, and preview the matching folder for new threads. Empty folders stay hidden until needed. (#5748)
+- Scroll over effort in the desktop composer to raise or lower it one level. (#5749)
+- iPhone can pair and reconnect through secure WebSocket gateway URLs supplied by a QR code. (#5745)
+- Compact chat keeps delegates next to their status and names the current activity while you work. (#5751)
+- iPhone chat keeps the composer visible under smoother attachment and effort controls, shows models by harness and folds tool activity. The sidebar syncs desktop folders and icons, confirms settle changes and adds Thread info. Desktop closes a chat settled on another device. New Thread uses the machine’s effort choices. Chat loads earlier messages on scroll and adds a floating Latest button. (#5730)
 ## [v1.71.22](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.22) - 2026-12-28
 
 ### Features
