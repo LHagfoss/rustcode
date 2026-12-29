@@ -184,9 +184,11 @@ final class FleetTests: XCTestCase {
         XCTAssertEqual(shelf.value as? String, "Collapsed")
         capture("Settled")
         shelf.tap()
+        XCTAssertEqual(shelf.value as? String, "Expanded")
         let parser = app.buttons["MacBook-demo-saved-parser"]
         XCTAssertTrue(parser.waitForExistence(timeout: 10))
         shelf.tap()
+        XCTAssertEqual(shelf.value as? String, "Collapsed")
         XCTAssertTrue(parser.waitForNonExistence(timeout: 5))
         let search = app.textFields["Search threads"]
         XCTAssertFalse(search.exists)

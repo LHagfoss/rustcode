@@ -410,14 +410,18 @@ struct ThreadSidebar: View {
                 .accessibilityIdentifier("settled-shelf")
                 .accessibilityValue(showSettled ? "Expanded" : "Collapsed")
                 .sensoryFeedback(.selection, trigger: showSettled)
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) { rows(done) }
+                ZStack(alignment: .top) {
+                    if showSettled {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 2) { rows(done) }
+                        }
+                        .onScrollGeometryChange(for: Bool.self, of: atEnd) { _, reached in
+                            if reached { loadEarlier() }
+                        }
+                        .transition(.opacity)
+                    }
                 }
-                .accessibilityHidden(!showSettled)
                 .allowsHitTesting(showSettled)
-                .onScrollGeometryChange(for: Bool.self, of: atEnd) { _, reached in
-                    if showSettled && reached { loadEarlier() }
-                }
                 .frame(height: height)
                 .frame(height: showSettled ? height : 0, alignment: .top)
                 .clipped()
