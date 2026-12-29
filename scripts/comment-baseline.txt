@@ -120,8 +120,8 @@
 4 apps/desktop/src/lib/highlightThemes.ts
 6 apps/desktop/src/lib/hover.test.ts
 5 apps/desktop/src/lib/intent.ts
-17 apps/desktop/src/lib/keys.test.ts
-20 apps/desktop/src/lib/keys.ts
+15 apps/desktop/src/lib/keys.test.ts
+17 apps/desktop/src/lib/keys.ts
 2 apps/desktop/src/lib/latest.test.ts
 4 apps/desktop/src/lib/latest.ts
 3 apps/desktop/src/lib/links.test.ts
@@ -548,7 +548,7 @@
 4 apps/desktop/src/ui/SettingsAbout.tsx
 5 apps/desktop/src/ui/SettingsScope.tsx
 13 apps/desktop/src/ui/ShortcutSettings.tsx
-135 apps/desktop/src/ui/Sidebar.tsx
+117 apps/desktop/src/ui/Sidebar.tsx
 2 apps/desktop/src/ui/SidebarDensitySetting.tsx
 2 apps/desktop/src/ui/SidebarThreadMenu.tsx
 17 apps/desktop/src/ui/SidebarThreadRow.tsx

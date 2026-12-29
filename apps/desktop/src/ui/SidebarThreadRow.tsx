@@ -636,11 +636,7 @@ export const ThreadRow = memo(function ThreadRow({
                   <AlarmClock size={14} />
                 </RowButton>
               ) : done ? (
-                <RowButton
-                  label="Unsettle"
-                  hint={settleKey}
-                  onClick={() => void setThreadStatus(session.id, "idle")}
-                >
+                <RowButton label="Unsettle" onClick={() => void setThreadStatus(session.id, "idle")}>
                   <CornerUpLeft size={14} />
                 </RowButton>
               ) : (

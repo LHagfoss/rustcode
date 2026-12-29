@@ -10,7 +10,6 @@ import {
   conflictingCommands,
   formatBinding,
   type KeyEventLike,
-  listCommandFor,
   parseBinding,
   parseOverrides,
   RESERVED_BINDINGS,
@@ -101,8 +100,8 @@ describe("shortcut bindings", () => {
       "find-in-thread": "mod+f",
       "toggle-model-picker": "mod+m",
       "stop-turn": "mod+.",
-      "pin-thread": "p",
-      "settle-thread": "d",
+      "pin-thread": "mod+p",
+      "settle-current-thread": "mod+w",
       "zoom-in": "mod+=",
       "zoom-out": "mod+-",
       "zoom-actual": "mod+0",
@@ -136,22 +135,14 @@ describe("matching", () => {
     expect(bindingProblem("toggle-model-picker", "mod+m")).toBeNull();
   });
 
-  test("the list's marking keys are answered by the list, never by the window", () => {
+  test("thread shortcuts require modifiers and work app-wide", () => {
     expect(commandFor({}, press("p"))).toBeNull();
     expect(commandFor({}, press("d"))).toBeNull();
-    expect(listCommandFor({}, press("p"))).toBe("pin-thread");
-    expect(listCommandFor({}, press("d"))).toBe("settle-thread");
-    // A shifted or modified key is not the bare one, and the app's own keys are not the list's.
-    expect(listCommandFor({}, press("P", { shiftKey: true }))).toBeNull();
-    expect(listCommandFor({}, cmd("b"))).toBeNull();
-  });
-
-  test("a list key moves with its remap, and leaves the bare one free", () => {
+    expect(commandFor({}, cmd("p"))).toBe("pin-thread");
+    expect(commandFor({}, cmd("w"))).toBe("settle-current-thread");
     const overrides = { "pin-thread": "mod+shift+p" };
-    expect(listCommandFor(overrides, cmd("P", { shiftKey: true }))).toBe("pin-thread");
-    expect(listCommandFor(overrides, press("p"))).toBeNull();
-    // Still the list's own key: the window does not pick it up either way.
-    expect(commandFor(overrides, cmd("P", { shiftKey: true }))).toBeNull();
+    expect(commandFor(overrides, cmd("P", { shiftKey: true }))).toBe("pin-thread");
+    expect(commandFor(overrides, cmd("p"))).toBeNull();
   });
 
   test("composer keys never fire a changeable command", () => {
@@ -169,8 +160,8 @@ describe("matching", () => {
   });
 
   test("a composing letter neither settles nor pins the row the list has", () => {
-    expect(listCommandFor({}, press("d", { isComposing: true }))).toBeNull();
-    expect(listCommandFor({}, press("p", { keyCode: 229 }))).toBeNull();
+    expect(commandFor({}, cmd("w", { isComposing: true }))).toBeNull();
+    expect(commandFor({}, cmd("p", { keyCode: 229 }))).toBeNull();
   });
 
   test("a hint reads the binding, or the command's own display", () => {
@@ -188,14 +179,13 @@ describe("what a binding may be", () => {
     expect(bindingProblem("new-thread", "mod+alt+n")).toBeNull();
   });
 
-  test("a bare letter is usable for a list key, and for nothing else", () => {
-    expect(bindingProblem("pin-thread", "p")).toBeNull();
-    expect(bindingProblem("settle-thread", "d")).toBeNull();
+  test("bare letters are invalid even for pinning", () => {
+    expect(bindingProblem("pin-thread", "p")).toContain("function key");
     expect(bindingProblem("new-thread", "p")).toContain("function key");
     expect(bindingProblem("pin-thread", "mod+b")).toBeNull();
   });
 
-  test("a list key is one printable character, not a key a row already answers", () => {
+  test("pinning rejects bare navigation keys", () => {
     for (const key of [
       "tab",
       "backspace",
@@ -336,14 +326,14 @@ describe("stored overrides", () => {
     expect(parseOverrides(JSON.stringify({ jobs: "" }))).toEqual({});
   });
 
-  test("a list key keeps a bare override; no other command does", () => {
-    expect(parseOverrides(JSON.stringify({ "pin-thread": "q" }))).toEqual({ "pin-thread": "q" });
+  test("old bare overrides are dropped", () => {
+    expect(parseOverrides(JSON.stringify({ "pin-thread": "q" }))).toEqual({});
     expect(parseOverrides(JSON.stringify({ "new-thread": "q" }))).toEqual({});
-    // Its own default is not an override.
+    // The old sidebar settle command is gone.
     expect(parseOverrides(JSON.stringify({ "settle-thread": "d" }))).toEqual({});
   });
 
-  test("a stored list key that is not a printable character is dropped", () => {
+  test("stored bare navigation keys are dropped", () => {
     for (const key of ["tab", "space", "backspace", "delete", "home", "end", "pagedown", "up"]) {
       expect(parseOverrides(JSON.stringify({ "pin-thread": key }))).toEqual({});
       expect(parseOverrides(JSON.stringify({ "settle-thread": key }))).toEqual({});

@@ -51,12 +51,11 @@ const PAGE_NAMES: Record<SettingsSection, string> = {
 
 /**
  * The shortcuts ⌘K can run: the window's commands. The composer's keys, the approval digits, the
- * thread list's letters and the find bar belong to what has focus, and ⌘K itself is open already.
+ * find bar belong to what has focus, and ⌘K itself is open already.
  */
 export function runnableCommands(): AppCommand[] {
   return APP_COMMANDS.filter(
     (c) =>
-      !c.list &&
       c.group !== "Composer" &&
       !c.id.startsWith("composer-") &&
       !["answer-approval", "find-in-thread", "command-palette"].includes(c.id),
