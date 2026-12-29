@@ -167,6 +167,7 @@ struct ModelControl<Models: View>: View {
 struct ModelPicker: View {
     @Binding var panel: ComposerPanel?
     let expanded: Bool
+    let pendingEffort: String?
     let settings: SessionSettings
     let harness: String?
     let labels: [String: String]?
@@ -188,7 +189,7 @@ struct ModelPicker: View {
         let levels = SessionModelChoice.pickerEfforts(selected?.reasoningEfforts ?? [], current: settings.reasoningEffort, harness: harness)
         if expanded {
             if panel == .effort {
-                EffortPicker(panel: $panel, title: modelTitle(title, labels: labels), levels: levels, value: settings.reasoningEffort) {
+                EffortPicker(panel: $panel, title: modelTitle(title, labels: labels), levels: levels, value: pendingEffort ?? settings.reasoningEffort) {
                     apply(settings.selectedModel, $0.isEmpty ? "default" : $0)
                 }
             }
@@ -213,11 +214,11 @@ struct EffortPicker: View {
     let value: String
     let apply: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var preview: Double?
+    @GestureState private var preview: Double?
 
     var body: some View {
         let index = levels.firstIndex(of: value) ?? 0
-        let progress = min(preview ?? Double(index), Double(max(levels.count - 1, 0)))
+        let progress = min(max(preview ?? Double(index), 0), Double(max(levels.count - 1, 0)))
         let position = Int(progress.rounded())
         let label = effortLabel(levels.indices.contains(position) ? levels[position] : value)
         VStack(spacing: 18) {
@@ -235,7 +236,8 @@ struct EffortPicker: View {
             .accessibilityIdentifier("choose-model")
             if levels.count > 1 {
                 effortSlider(progress: progress, label: label)
-                    .onChange(of: value) { preview = nil }
+                    .animation(reduceMotion || preview != nil ? nil : .spring(duration: 0.34, bounce: 0.15), value: preview == nil)
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: value)
                     .onChange(of: position) { ComposerHaptics.shared.pulse(.step) }
             }
         }
@@ -244,16 +246,22 @@ struct EffortPicker: View {
     }
 
     private func chooseEffort(_ level: String) {
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) {
-            preview = nil
-        }
         if level != value { apply(level) }
     }
 
     private func effortSlider(progress: Double, label: String) -> some View {
         GeometryReader { geo in
-            let step = max(0, geo.size.width - 48) / Double(levels.count - 1)
+            let last = Double(levels.count - 1)
+            let step = max(1, (geo.size.width - 72) / last)
             let offset = progress * step
+            let overflow = ((preview ?? progress) - progress) * step
+            let stretch = reduceMotion ? 0 : 10 * overflow / (42 + abs(overflow))
+            let center = 36 + Double(levels.firstIndex(of: value) ?? 0) * step
+            let position: (DragGesture.Value) -> Double = { drag in
+                let grab = drag.startLocation.x - center
+                let correction = abs(grab) <= 20 ? grab : 0
+                return (drag.location.x - correction - 36) / step
+            }
             ZStack(alignment: .leading) {
                 Capsule().fill(Color(red: 0.30, green: 0.65, blue: 0.96)).frame(width: offset + 48)
                 ForEach(levels.indices, id: \.self) { i in
@@ -265,15 +273,22 @@ struct EffortPicker: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 48)
+            .padding(12)
+            .glassSurface(in: Capsule())
+            .scaleEffect(x: 1 + abs(stretch) / max(1, geo.size.width), y: 1 - abs(stretch) / 240)
+            .offset(x: stretch / 2)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                preview = min(Double(levels.count - 1), max(0, (drag.location.x - 24) / max(step, 1)))
-            }.onEnded { drag in
-                let end = Int(((drag.location.x - 24) / max(step, 1)).rounded())
-                chooseEffort(levels[min(levels.count - 1, max(0, end))])
-            })
+            .gesture(DragGesture(minimumDistance: 0)
+                .updating($preview) { drag, state, transaction in
+                    transaction.disablesAnimations = true
+                    state = position(drag)
+                }
+                .onEnded { drag in
+                    let end = min(last, max(0, position(drag))).rounded()
+                    chooseEffort(levels[Int(end)])
+                })
         }
-        .frame(height: 48)
+        .frame(height: 72)
         .accessibilityRepresentation {
             Slider(value: Binding(get: { progress }, set: { next in
                 chooseEffort(levels[min(levels.count - 1, max(0, Int(next.rounded())))])
@@ -281,8 +296,6 @@ struct EffortPicker: View {
             .accessibilityLabel("Reasoning effort")
             .accessibilityValue(label)
         }
-        .padding(12)
-        .glassSurface(in: Capsule())
     }
 }
 

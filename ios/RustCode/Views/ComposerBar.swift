@@ -10,6 +10,7 @@ struct ComposerBar: View {
     @Binding var draft: String
     @Binding var images: [PromptImage]
     @FocusState private var focused: Bool
+    @State private var pendingEffort: String?
     @State private var preparing = false
     @State private var panel: ComposerPanel?
     @State private var importing = false
@@ -31,8 +32,10 @@ struct ComposerBar: View {
         let live = store.selectedSession
         let harness = live?.harness ?? saved?.harness
         if !snapshot.isRunning, let settings = store.pickerSettings {
-            ModelPicker(panel: $panel, expanded: expanded, settings: settings, harness: harness, labels: store.modelLabels[harness ?? ""]) { model, effort in
+            ModelPicker(panel: $panel, expanded: expanded, pendingEffort: pendingEffort, settings: settings, harness: harness, labels: store.modelLabels[harness ?? ""]) { model, effort in
+                if model == settings.selectedModel { pendingEffort = effort }
                 Task {
+                    defer { if !store.hasPendingSettings { pendingEffort = nil } }
                     guard let current = owner(), current.attached?.session == snapshot.session else { return }
                     if !(await current.setSessionSettings(model: model, reasoningEffort: effort)), current.notice == nil {
                         current.notice = "Couldn’t change settings. Check the current turn."
@@ -111,6 +114,8 @@ struct ComposerBar: View {
         }
         .toastNotice(Binding(get: { store.notice }, set: { store.notice = $0 }))
         .disabled(preparing)
+        .onChange(of: store.hasPendingSettings) { if !store.hasPendingSettings { pendingEffort = nil } }
+        .onChange(of: snapshot.session) { pendingEffort = nil }
         .onAppear {
             guard let effort = consumeFirstSend(), !snapshot.isRunning else { return }
             guard !effort.isEmpty, snapshot.settings?.reasoningEffort != effort else { send(); return }

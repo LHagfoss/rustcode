@@ -10,11 +10,11 @@ final class FleetTests: XCTestCase {
     }
 
     @MainActor
-    private func dragEffort(_ slider: XCUIElement, to fraction: CGFloat) {
+    private func dragEffort(_ slider: XCUIElement, from start: CGFloat = 0, to fraction: CGFloat) {
         let inset = slider.frame.height / 2
         let track = max(0, slider.frame.width - 2 * inset)
         let left = slider.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-        let thumb = left.withOffset(CGVector(dx: inset, dy: 0))
+        let thumb = left.withOffset(CGVector(dx: inset + start * track, dy: 0))
         thumb.press(forDuration: 0.05, thenDragTo: left.withOffset(CGVector(dx: inset + fraction * track, dy: 0)))
     }
 
@@ -227,6 +227,10 @@ final class FleetTests: XCTestCase {
         dragEffort(slider, to: 1)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "choose-model", "Model, High")).firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(slider.isHittable)
+        dragEffort(slider, from: 1, to: -0.15)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "choose-model", "Model, Default")).firstMatch.waitForExistence(timeout: 5))
+        dragEffort(slider, to: 1.15)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "choose-model", "Model, High")).firstMatch.waitForExistence(timeout: 5))
         capture("Floating effort")
         backdrop.tap()
         XCTAssertTrue(slider.waitForNonExistence(timeout: 5))
