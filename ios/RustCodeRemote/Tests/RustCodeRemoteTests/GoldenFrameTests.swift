@@ -195,7 +195,7 @@ enum Contract {
         // The QR payload has exactly the fields the DTO reads.
         let qr = try Contract.schema("pairing-qr")
         let properties = try #require(qr["properties"] as? [String: Any])
-        #expect(Set(properties.keys) == ["protocol_version", "address", "gateway_id", "credential", "host_name", "alternates", "sealed_key", "relay"])
+        #expect(Set(properties.keys) == ["protocol_version", "address", "gateway_id", "credential", "host_name", "alternates", "sealed_key", "relay", "connect_invite"])
     }
 
     @Test func theDTOsKnowExactlyWhatTheSchemasAllow() throws {

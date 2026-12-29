@@ -1127,6 +1127,12 @@ public final class RemoteStore {
                 if let ready { identity = ready.identity }
                 else { identity = try await client.connect(using: credential) }
                 try Task.checkCancellation()
+                if identity.offersConnect, credential.relay == nil,
+                   self.credential?.host.gatewayID == credential.host.gatewayID {
+                    credential.relay = ConnectDial.route
+                    self.credential?.relay = ConnectDial.route
+                    if let current = self.credential, !isDemo { try? credentials.save(current) }
+                }
                 currentInstanceID = identity.instanceID
                 adoptIdentity(identity, for: credential)
                 let receiptStream = await client.receiptUpdates()

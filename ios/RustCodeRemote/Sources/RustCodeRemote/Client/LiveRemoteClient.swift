@@ -68,13 +68,14 @@ public actor LiveRemoteClient: RemoteClient {
     private(set) var activeRoute: Route?
     private var lastDirect: (gatewayID: String, address: HostAddress)?
 
+    private let makeConnectTransport: @Sendable (ConnectDial) -> any RemoteTransport
     private let fetchChallenge: RelayDial.Fetch
     private let ephemeral: @Sendable () -> Curve25519.KeyAgreement.PrivateKey
 
     func alternateClient() -> LiveRemoteClient {
         LiveRemoteClient(protected: protected, codec: codec, requestTimeout: requestTimeout,
                          sessionStartTimeout: sessionStartTimeout, transport: makeTransport,
-                         fetchChallenge: fetchChallenge, ephemeral: ephemeral, installID: installID)
+                         connectTransport: makeConnectTransport, fetchChallenge: fetchChallenge, ephemeral: ephemeral, installID: installID)
     }
 
     func cursor(for ref: SessionRef, sequence: UInt64) -> ResumeCursor? {
@@ -104,11 +105,13 @@ public actor LiveRemoteClient: RemoteClient {
         requestTimeout: Duration = .seconds(20),
         sessionStartTimeout: Duration = .seconds(75),
         transport: @escaping TransportFactory,
+        connectTransport: @escaping @Sendable (ConnectDial) -> any RemoteTransport = { ConnectTransport($0) },
         fetchChallenge: @escaping RelayDial.Fetch = RelayDial.fetch,
         ephemeral: @escaping @Sendable () -> Curve25519.KeyAgreement.PrivateKey = { .init() },
         installID: @escaping @Sendable () -> String? = { nil }
     ) {
         self.protected = protected
+        self.makeConnectTransport = connectTransport
         self.fetchChallenge = fetchChallenge
         self.ephemeral = ephemeral
         self.installID = installID
@@ -130,8 +133,12 @@ public actor LiveRemoteClient: RemoteClient {
             }
             let installation = installID()
             return try await withGateway([target.address] + (qr.alternates ?? []).prefix(4).compactMap { try? HostAddress.parse($0) },
-                                         gatewayID: qr.gatewayID, pin: pin) { session, route in
-                guard case .direct(let address) = route else { throw RemoteError.notConnected }
+                                         gatewayID: qr.gatewayID, pin: pin, relay: try ConnectDial.invite(qr)) { session, route in
+                let address: HostAddress
+                switch route {
+                case .direct(let value): address = value
+                case .relay: address = target.address
+                }
                 var session = session
                 let stored = try await session.register(qr: qr, address: address, name: deviceName, installID: installation)
                 return (stored, nil)
@@ -187,9 +194,10 @@ public actor LiveRemoteClient: RemoteClient {
                 var session = session
                 let reply = try await session.authenticate(deviceID: host.device.id, key: key)
                 let instance = try await session.startMobile(member: credential.routingMember)
-                let identity = ConnectionIdentity(gatewayID: host.gatewayID, instanceID: instance ?? reply.instanceID,
+                var identity = ConnectionIdentity(gatewayID: host.gatewayID, instanceID: instance ?? reply.instanceID,
                                                   hostName: instance == nil ? reply.hostName : host.name,
                                                   linkExpiresAt: WireCodec.linkExpiry(reply.expiresAt))
+                identity.offersConnect = reply.routes?.contains { $0.kind == "relay" && $0.address == ConnectDial.route } == true
                 return (identity, (session, reply.wireNames == WireNames.thread))
             }
         }
@@ -433,11 +441,23 @@ public actor LiveRemoteClient: RemoteClient {
         await teardown(with: .connectionClosed)
         var seen = Set<HostAddress>()
         var routes = addresses.prefix(5).filter { seen.insert($0).inserted }.map(Route.direct)
+        if relay?.address == ConnectDial.route {
+            routes.removeAll { route in
+                if case .direct(let address) = route { return address.network == .loopback }
+                return false
+            }
+        }
         if relay != nil { routes.append(.relay) }
         for (index, route) in routes.enumerated() {
             try Task.checkCancellation()
             guard ticket == attempt else { throw RemoteError.connectionClosed }
-            let socket = makeTransport()
+            let connect: ConnectDial?
+            if route == .relay, let relay, relay.address == ConnectDial.route {
+                connect = try ConnectDial(machine: gatewayID, key: relay.key)
+            } else {
+                connect = nil
+            }
+            let socket = connect.map(makeConnectTransport) ?? makeTransport()
             pending = socket
             defer { if ticket == attempt { pending = nil } }
             let endpoint: ConnectionEndpoint
@@ -447,7 +467,8 @@ public actor LiveRemoteClient: RemoteClient {
             case .relay:
                 guard let relay else { throw RemoteError.notConnected }
                 do {
-                    endpoint = try await relay.endpoint(machine: gatewayID, fetch: fetchChallenge)
+                    if let connect { endpoint = connect.endpoint }
+                    else { endpoint = try await relay.endpoint(machine: gatewayID, fetch: fetchChallenge) }
                 } catch {
                     await socket.close()
                     try Task.checkCancellation()

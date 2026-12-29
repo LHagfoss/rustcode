@@ -19,6 +19,17 @@
       },
       "type": "array"
     },
+    "connect_invite": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Secret"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Temporary Ed25519 seed for opening a Connect pipe during this pairing only."
+    },
     "credential": {
       "$ref": "#/$defs/Secret"
     },

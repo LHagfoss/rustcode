@@ -25,6 +25,16 @@ a separate scripted transcript using X25519 private inputs of 32 repeated
 bytes (static 1, initiator 2, responder 3) with the gateway prologue.
 These tests do not exercise a live gateway or iPhone network policies.
 
+## RustCode Connect
+
+Only `rustcode-connect://connect.rustcode.download` selects the hosted relay.
+The phone uses system-trusted WSS without redirects. During first pairing,
+a short-lived QR invite authenticates the pipe. The phone pins the gateway
+and completes the same sealed handshake as on LAN before sending the QR
+credential. Reconnect uses the phone's registered Keychain key. Keep the
+whole QR private. Neither the invite seed nor the credential goes to the
+Worker. See the [wire format](../docs/remote-protocol/README.md#rustcode-connect-pilot).
+
 ## Fleet enrollment
 
 For multiple entries, independent phone links and rollback, follow the
