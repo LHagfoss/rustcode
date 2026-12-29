@@ -840,7 +840,7 @@
 1 rustcode/engine/src/evidence.rs
 24 rustcode/engine/src/fleet.rs
 1 rustcode/engine/src/git_actions.rs
-52 rustcode/engine/src/harness/acp_child.rs
+49 rustcode/engine/src/harness/acp_child.rs
 46 rustcode/engine/src/harness/acp_child_tests.rs
 7 rustcode/engine/src/harness/background.rs
 5 rustcode/engine/src/harness/build_env.rs

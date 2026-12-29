@@ -230,6 +230,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn machine_commands_refuse_direct_input_outside_projects() {
+        let dir = tempfile::tempdir().unwrap();
+        let answer = exec(
+            MachineExecRequest {
+                command: "swift -e 'import Cocoa; if false { CGEvent(source:nil)?.post(tap:.cghidEventTap) }'"
+                    .into(),
+                cwd: Some(dir.path().to_string_lossy().into_owned()),
+                timeout_secs: Some(15),
+            },
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(answer["success"], false);
+        assert!(answer["output"].as_str().unwrap().contains("desktop-input"));
+    }
+
+    #[tokio::test]
     async fn machine_commands_still_obey_the_target_command_policy() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join(".git")).unwrap();

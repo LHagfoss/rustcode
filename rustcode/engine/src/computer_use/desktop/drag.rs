@@ -102,6 +102,7 @@ pub(super) async fn subject(
         return Err("Hyprland keeps your pointer and keyboard. Use an accessibility ref or use computer_open for a private desktop.".into());
     }
     let approval = Some(joined(&apps).approval_for(op));
+    settings.check_input(approval.as_ref())?;
     Ok(Some(Subject { apps, approval }))
 }
 

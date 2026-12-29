@@ -587,8 +587,7 @@ fn disallow_subagent_tool(meta: &mut Value) {
 /// its socket is not built) there is nothing to delegate through, so Claude
 /// Code keeps its own subagent tool rather than losing delegation entirely.
 ///
-/// A project with a command policy also gets the `PreToolUse` hook that
-/// enforces it (`docs/command-guard.md`).
+/// The Bash hook checks desktop input and any project policy (`docs/command-guard.md`).
 fn with_session_meta(
     mut params: Value,
     harness: &ResolvedHarness,
@@ -597,14 +596,7 @@ fn with_session_meta(
     if harness.id != "claude-code" {
         return params;
     }
-    // A project with a command policy gets Claude Code's `PreToolUse` hook
-    // that applies it (`crate::command_guard`), unless the session already
-    // carries settings of its own.
-    let guard = params
-        .get("cwd")
-        .and_then(Value::as_str)
-        .filter(|cwd| crate::command_guard::has_policy(std::path::Path::new(cwd)))
-        .and_then(|_| crate::command_guard::claude_code_settings(options.thread_id.as_deref()));
+    let guard = crate::command_guard::claude_code_settings(options.thread_id.as_deref());
     if options.orchestrator.is_none() && guard.is_none() {
         return params;
     }

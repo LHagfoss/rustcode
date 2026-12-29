@@ -2,7 +2,7 @@
 //! It is approved once and every step counts toward the turn's action cap, so
 //! an app that asks before each action refuses it.
 
-use super::{App, DesktopSettings, Op, drag::Subject, execute, has_grant, off, op_for};
+use super::{App, DesktopSettings, Op, drag::Subject, execute, has_grant, op_for};
 use serde_json::{Map, Value, json};
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
@@ -86,23 +86,24 @@ impl Plan {
     }
 
     /// Run the call, and answer with the action whose window `after` shows.
-    /// `granted` is the thread grant a batch runs on; it stops when that ends.
+    /// A batch stops when the grant it started with ends.
     pub async fn run(
         &self,
         tool: &str,
         args: &Value,
         session_id: &str,
-        granted: Option<&App>,
+        approval: Option<&App>,
         cancel: &CancellationToken,
     ) -> (Result<Value, String>, Op) {
         if self.steps.is_empty() {
             return (execute(tool, &self.op, args, cancel).await, self.op.clone());
         }
         let started = Instant::now();
+        let granted = approval.filter(|app| has_grant(session_id, app));
         let mut report = Report::default();
         let mut shown = self.op.clone();
         for step in &self.steps {
-            let outcome = match may_continue(started, session_id, granted, cancel) {
+            let outcome = match may_continue(started, session_id, approval, granted, cancel) {
                 Ok(()) => {
                     if !matches!(step.op, Op::Snapshot { .. }) {
                         shown = step.op.clone();
@@ -146,6 +147,7 @@ pub(super) fn redacted(args: &Value) -> Value {
 fn may_continue(
     started: Instant,
     session_id: &str,
+    approval: Option<&App>,
     granted: Option<&App>,
     cancel: &CancellationToken,
 ) -> Result<(), String> {
@@ -158,9 +160,7 @@ fn may_continue(
             TIME_LIMIT.as_secs()
         ));
     }
-    if !DesktopSettings::load().enabled {
-        return Err(off());
-    }
+    DesktopSettings::load().check_input(approval)?;
     if granted.is_some_and(|app| !has_grant(session_id, app)) {
         return Err("app_denied: the user ended this thread's access to the app".into());
     }
@@ -441,7 +441,18 @@ mod tests {
             {"action": "wait", "query": "Save"},
             {"action": "key", "key": "return"},
         ]);
-        assert!(Plan::of(TOOL, &args).unwrap().op.foreground());
+        let plan = Plan::of(TOOL, &args).unwrap();
+        assert!(plan.op.foreground());
+        let app = App {
+            key: "editor".into(),
+            name: "Editor".into(),
+            sensitive: false,
+        };
+        assert!(
+            DesktopSettings::default()
+                .check_input(Some(&app.approval_for(&plan.op)))
+                .is_err()
+        );
     }
 
     #[test]
@@ -556,10 +567,10 @@ mod tests {
             sensitive: false,
         };
         let now = Instant::now();
-        let ended = may_continue(now, "batch-no-grant", Some(&app), &cancel);
+        let ended = may_continue(now, "batch-no-grant", None, Some(&app), &cancel);
         assert!(ended.is_err());
         cancel.cancel();
-        let cancelled = may_continue(now, "batch-no-grant", None, &cancel);
+        let cancelled = may_continue(now, "batch-no-grant", None, None, &cancel);
         assert_eq!(cancelled.unwrap_err(), "Cancelled");
     }
 

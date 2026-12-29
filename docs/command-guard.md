@@ -10,11 +10,24 @@ no waiting on CI with a `sleep` of 20 seconds or more, `gh run watch` or
 
 See `docs/permissions.md` for how the guard sits beside the other permission layers.
 
+## Desktop input
+
+The built-in `desktop-input` rule applies even without a project policy.
+It refuses common direct input commands such as `cliclick`, `xdotool click`,
+Swift event posting, AppleScript UI scripting and Python mouse automation.
+Use [desktop control](computer-use.md) on the target machine instead.
+`run_machine_command` applies this check on the machine running the command,
+including paired requests and Full access.
+
+This check recognizes command text. It cannot police arbitrary programs,
+script files or commands an external harness runs without consulting
+RustCode. The harness coverage below also applies to this rule.
+
 ## The policy file
 
 `.rustcode/command-policy.toml`, found by walking up from the directory a
 command runs in and stopping at the repository root (`.git`). Without the
-file, nothing changes. A file that does not parse is logged to `debug.log` and
+file, only the built-in rule applies. A file that does not parse is logged to `debug.log` and
 ignored, so a typo never blocks every command; the unit tests of this
 repository's file keep it valid.
 
@@ -112,7 +125,7 @@ mistakes, not an agent set on getting around it.
 | Harness | How | Rewrite |
 | --- | --- | --- |
 | RustCode (built-in) | In the exec tool (`run_command`), as the command is about to run. | Runs the rewritten command; its output starts with a line naming the rule. |
-| Claude Code | A `PreToolUse` hook on `Bash` (and post-call hooks for hints), added to the session when the project has a policy (`_meta.claudeCode.options.settings`, running the hidden `rc guard-command`). Unix only. | Run rewritten: the hook returns `updatedInput`, and Claude Code applies its normal permission rules to the new command. |
+| Claude Code | A `PreToolUse` hook on `Bash` (and post-call hooks for hints), added unless the session supplies its own settings (`_meta.claudeCode.options.settings`, running the hidden `rc guard-command`). Unix only. | Run rewritten: the hook returns `updatedInput`, and Claude Code applies its normal permission rules to the new command. |
 | Pi | A `tool_call` handler in RustCode's Pi extension asks `rc guard-command` before each `bash` call, and a `tool_result` handler adds hints. Unix only. | Run rewritten: the handler changes the call's command in place. |
 | Codex, Gemini CLI, OpenCode | Through the approval request the harness sends (`session/request_permission`): a command the policy refuses is rejected without asking the user. | Rejected, and noted in `debug.log`. |
 

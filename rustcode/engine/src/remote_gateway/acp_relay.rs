@@ -316,7 +316,8 @@ fn remote_frame_refusal(
             .get("params")
             .and_then(|params| params.get("values"))
             .and_then(|values| values.get("desktop-control"))
-        && setting.get("enabled").and_then(Value::as_bool) != Some(false)
+        && (setting.get("enabled").and_then(Value::as_bool) != Some(false)
+            || setting.get("background_only").is_some())
     {
         return Some(
             "desktop-control can only be enabled on this computer, never remotely".to_owned(),
@@ -1187,6 +1188,17 @@ mod tests {
             remote_frame_refusal(
                 super::super::access::Access::Full,
                 &enable,
+                "_rustcode/settings/set"
+            )
+            .is_some()
+        );
+        let relax = json!({
+            "params": {"values": {"desktop-control": {"enabled": false, "background_only": false}}}
+        });
+        assert!(
+            remote_frame_refusal(
+                super::super::access::Access::Full,
+                &relax,
                 "_rustcode/settings/set"
             )
             .is_some()

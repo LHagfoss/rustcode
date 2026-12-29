@@ -65,6 +65,20 @@ pub(super) fn blank_bodies(text: &str) -> String {
     out
 }
 
+pub(super) fn body_at(command: &str) -> Option<&str> {
+    let (line, body) = command.split_once('\n')?;
+    let (before, after) = line.split_once("<<")?;
+    let heredoc = opened(before, after)?;
+    let mut end = 0;
+    for line in body.split_inclusive('\n') {
+        if line.trim() == heredoc.delimiter {
+            break;
+        }
+        end += line.len();
+    }
+    Some(&body[..end])
+}
+
 /// The here-document whose operator `<<` follows `before` (the command so far)
 /// and precedes `after`, when `after` starts with a delimiter.
 fn opened(before: &str, after: &str) -> Option<Heredoc> {

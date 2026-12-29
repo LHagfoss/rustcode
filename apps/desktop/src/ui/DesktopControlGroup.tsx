@@ -16,6 +16,7 @@ type Patch = {
   max_actions_per_turn?: number;
   sensitive_apps?: string[];
   keep_screenshots?: boolean;
+  background_only?: boolean;
 };
 
 function strings(value: unknown): string[] {
@@ -89,7 +90,7 @@ export function DesktopControlGroup() {
       footer={
         portal
           ? "Keyboard, pointer and app launching are unavailable. Turn desktop control off to stop sharing."
-          : "The first action on an app in a thread asks you; allow the app for the thread to stop asking. Password managers, system settings and the apps you list ask every time. Full access allows it without asking. Turn this off to end it at once."
+          : "Full access skips approval for ordinary background actions. Other threads ask the first time they use an app. Password managers, system settings and apps you list always ask. Turn off Desktop control to end access."
       }
     >
       {!supported && (
@@ -180,6 +181,21 @@ function Limits({
   }
   return (
     <>
+      {typeof settings.background_only === "boolean" &&
+        settings.backend !== "wayland-portal" &&
+        settings.backend !== "hyprland" && (
+          <Row
+            title="Never take my cursor"
+            subtitle="Block foreground mouse and keyboard input on this computer, even with Full access. Turn off to allow approval requests."
+          >
+            <Switch
+              label="Never take my cursor"
+              checked={settings.background_only}
+              disabled={pending}
+              onChange={(on) => save({ background_only: on })}
+            />
+          </Row>
+        )}
       <Row
         title="Actions per turn"
         subtitle="An agent stops after this many app actions until you send another message."
