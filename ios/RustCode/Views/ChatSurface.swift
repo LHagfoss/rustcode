@@ -67,10 +67,19 @@ private struct ComposerOverlayKey: PreferenceKey {
 }
 
 extension View {
+    func composerBackdrop(_ visible: Bool) -> some View {
+        compositingGroup()
+            .blur(radius: visible ? 6 : 0)
+            .animation(.easeInOut(duration: 0.24), value: visible)
+            .accessibilityHidden(visible)
+    }
+
     func composerPopup<Popup: View>(_ panel: Binding<ComposerPanel?>, @ViewBuilder popup: () -> Popup) -> some View {
         let view = AnyView(popup())
         return self
-            .blur(radius: panel.wrappedValue == nil ? 0 : 8)
+            .compositingGroup()
+            .blur(radius: panel.wrappedValue == nil ? 0 : 9)
+            .opacity(panel.wrappedValue == nil ? 1 : 0.55)
             .animation(.easeInOut(duration: 0.24), value: panel.wrappedValue != nil)
             .anchorPreference(key: ComposerOverlayKey.self, value: .bounds) { bounds in
                 ComposerOverlay(bounds: bounds, panel: panel.wrappedValue, dismiss: { panel.wrappedValue = nil }, popup: view)
@@ -103,6 +112,9 @@ private struct ComposerPopup: View {
         Color.clear.allowsHitTesting(false)
             .overlay {
                 if overlay.panel == .effort || overlay.panel == .photos {
+                    KeyboardEdgeBlur()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                     Rectangle()
                         .fill(.ultraThinMaterial)
                         .opacity(0.86)
@@ -134,5 +146,56 @@ private struct ComposerPopup: View {
             }
             .accessibilityAddTraits(.isModal)
             .accessibilityAction(.escape, overlay.dismiss)
+    }
+}
+
+private struct KeyboardEdgeBlur: UIViewRepresentable {
+    func makeUIView(context: Context) -> EdgeView { EdgeView() }
+    func updateUIView(_ view: EdgeView, context: Context) { view.setNeedsLayout() }
+
+    final class EdgeView: UIView {
+        private var backdrop: UIWindow?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            backdrop?.isHidden = true
+            backdrop = nil
+            setNeedsLayout()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let window, let scene = window.windowScene else { return }
+            let top = convert(bounds, to: window).maxY
+            let height = window.bounds.maxY - top
+            guard height > window.safeAreaInsets.bottom + 60 else {
+                backdrop?.isHidden = true
+                return
+            }
+            let layerWindow = backdrop ?? makeBackdrop(in: scene)
+            backdrop = layerWindow
+            layerWindow.frame = window.convert(CGRect(x: 0, y: top, width: window.bounds.width,
+                                                      height: min(112, height)), to: scene.coordinateSpace)
+            layerWindow.isHidden = false
+        }
+
+        private func makeBackdrop(in scene: UIWindowScene) -> UIWindow {
+            let overlay = UIWindow(windowScene: scene)
+            overlay.windowLevel = .alert + 1001
+            overlay.isUserInteractionEnabled = false
+            overlay.accessibilityElementsHidden = true
+            overlay.backgroundColor = .clear
+            overlay.isOpaque = false
+            let controller = UIHostingController(rootView:
+                Rectangle().fill(.regularMaterial)
+                    .overlay(ChatSurface.background.opacity(0.55))
+                    .mask(LinearGradient(colors: [.black, .black.opacity(0.7), .clear],
+                                         startPoint: .top, endPoint: .bottom))
+            )
+            controller.safeAreaRegions = []
+            controller.view.backgroundColor = .clear
+            overlay.rootViewController = controller
+            return overlay
+        }
     }
 }

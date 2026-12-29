@@ -9,6 +9,7 @@ struct ThreadView: View {
     @Binding var images: [PromptImage]
     @State private var reviewing = false
     @State private var showingInfo = false
+    @State private var panel: ComposerPanel?
     @State private var sent = 0
     @State private var awayFromLatest = false
     @State private var historyRetry: HistoryCursor?
@@ -34,6 +35,7 @@ struct ThreadView: View {
                 VStack(spacing: 0) {
                     if let snapshot = store.attached, snapshot.session == id.session {
                         transcript(snapshot, store: store)
+                            .composerBackdrop(panel != nil)
                             .floatingBottomBar {
                                 VStack(spacing: 8) {
                                     if owner() != nil {
@@ -187,7 +189,8 @@ struct ThreadView: View {
                     guard let request = firstSend, request.id == id else { return nil }
                     firstSend = nil
                     return request.effort
-                }, draft: $draft, images: $images, sent: $sent)
+                }, draft: $draft, images: $images, panel: $panel, sent: $sent)
+                .onDisappear { panel = nil }
             }
         }
     }

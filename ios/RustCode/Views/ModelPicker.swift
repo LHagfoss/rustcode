@@ -141,13 +141,18 @@ struct ModelControl<Models: View>: View {
     var body: some View {
         Button { panel = .effort } label: {
             HStack(spacing: 5) {
-                Text(title).fontWeight(.semibold).truncationMode(.middle)
+                Text(title).fontWeight(.medium).truncationMode(.tail)
+                    .foregroundStyle(.primary)
                 if !effort.isEmpty && effort != "auto" {
                     Text(SessionModelChoice.effortLabel(effort)).foregroundStyle(.secondary).layoutPriority(1)
                 }
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
             .font(.subheadline)
             .lineLimit(1)
+            .minimumScaleFactor(0.9)
             .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -47,6 +47,7 @@ struct NewThread: View {
                 .onTapGesture { focused = false; panel = nil }
             }
             .scrollDismissesKeyboard(.interactively)
+            .composerBackdrop(panel != nil)
             if store == nil {
                 Button { managing = true } label: {
                     Label(machine.isEmpty ? "Connect a machine" : fleet.connectionState(machine).label + " · Check connection",
@@ -249,7 +250,9 @@ struct NewThread: View {
             if !images.isEmpty { AttachmentPreviews(images: $images) }
             VStack(alignment: .leading, spacing: 0) {
                 TextField("Message RustCode", text: $prompt, axis: .vertical)
-                    .lineLimit(1...5).focused($focused)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1...6).focused($focused)
+                    .opacity(panel == nil ? 1 : 0.05)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("first-message")

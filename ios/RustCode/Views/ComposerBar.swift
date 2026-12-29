@@ -12,7 +12,7 @@ struct ComposerBar: View {
     @FocusState private var focused: Bool
     @State private var pendingEffort: String?
     @State private var preparing = false
-    @State private var panel: ComposerPanel?
+    @Binding var panel: ComposerPanel?
     @State private var importing = false
     @State private var sending = false
     @State private var steering = false
@@ -57,15 +57,20 @@ struct ComposerBar: View {
                 TextField(snapshot.isRunning ? "Add a follow-up" : "Message RustCode", text: $draft, axis: .vertical)
                     .focused($focused)
                     .textFieldStyle(.plain)
-                    .lineLimit(1...7)
+                    .lineLimit(1...6)
+                    .opacity(panel == nil ? 1 : 0.05)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 11)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("reply-draft")
                 HStack(spacing: 4) {
-                    if store.supportsImageUpload {
-                        AttachmentButton(panel: $panel, importing: importing).disabled(sending || images.count >= 4)
-                    }
+                    AttachmentButton(panel: Binding(get: { panel }, set: { next in
+                        if next != nil && !store.supportsImageUpload {
+                            store.notice = "Attachments unavailable. Update RustCode on this machine and reconnect."
+                        } else {
+                            panel = next
+                        }
+                    }), importing: importing)
+                    .disabled(sending || images.count >= 4)
                     picker(expanded: false)
                     if snapshot.isRunning && hasDraft {
                         if snapshot.canSteer {
@@ -105,7 +110,9 @@ struct ComposerBar: View {
                                 .frame(width: 44, height: 44)
                                 .overlay { if sending { ProgressView() } }
                         }
+                        .buttonStyle(.plain)
                         .disabled(!canSend)
+                        .opacity(canSend ? 1 : 0.35)
                         .accessibilityLabel(snapshot.isRunning ? (steering && snapshot.canSteer ? "Steer" : "Queue") : "Send")
                         .accessibilityIdentifier("send-reply")
                     }

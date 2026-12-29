@@ -105,6 +105,13 @@ final class FleetTests: XCTestCase {
         draft.tap()
         XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 10))
         XCTAssertEqual(button.value as? String, "demo-model, Off")
+        let add = app.buttons["Add attachment"]
+        XCTAssertTrue(add.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertLessThanOrEqual(add.frame.maxX, button.frame.minX + 1)
+        add.tap()
+        XCTAssertTrue(app.buttons["Files"].waitForExistence(timeout: 5))
+        app.buttons["dismiss-composer-panel"].tap()
+        XCTAssertTrue(app.buttons["Files"].waitForNonExistence(timeout: 5))
         capture("Composer")
         button.tap()
         let slider = app.sliders["Reasoning effort"]
