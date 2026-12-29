@@ -450,9 +450,15 @@ test("dragging selected threads across folders moves the selection in sidebar or
     await page.mouse.move(box.x + 20, box.y + 10);
     await target.locator("[data-project-handle]").hover();
     await expect(target).toHaveAttribute("data-drop-into", "");
-    if (cancel) await page.keyboard.press("Escape");
+    if (cancel) {
+      await source.first().focus();
+      await page.keyboard.press("Escape");
+    }
     await page.mouse.up();
-    if (cancel) await expect(target).toBeHidden();
+    if (cancel) {
+      await expect(target).toBeHidden();
+      await expect(page.getByText("2 selected", { exact: true })).toBeVisible();
+    }
   }
   const moved = target.locator("[data-row-id]");
   await expect(moved).toHaveCount(2);

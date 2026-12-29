@@ -991,7 +991,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     if (!action) return;
     if (action?.kind === "clear") {
       e.preventDefault();
-      clearSelection();
+      if (!drag.draggedId && !projectDrag.draggedId) clearSelection();
       return;
     }
     if (action?.kind === "move") {
