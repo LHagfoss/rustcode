@@ -389,6 +389,15 @@ private final class DelayLog: Sendable {
         await store.suspend()
     }
 
+    @Test func effortUsesOnlyAnAdvertisedDefaultWhenTheSessionOmitsIt() {
+        var settings = SessionSettings(models: [.init(id: "m", model: "m", reasoningEfforts: ["low", "high"])],
+                                       selectedModel: "m", reasoningEffort: "", canChange: true)
+        #expect(settings.displayEffort(defaultEffort: "high") == "high")
+        #expect(settings.displayEffort(defaultEffort: "max").isEmpty)
+        settings.reasoningEffort = "low"
+        #expect(settings.displayEffort(defaultEffort: "high") == "low")
+    }
+
     @Test func settlementWaitsForTheOwningMachine() async throws {
         let client = StubClient()
         await client.set(capabilities: ["thread_settle"])

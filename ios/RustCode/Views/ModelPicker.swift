@@ -223,15 +223,16 @@ struct ModelPicker: View {
         let id = settings.selectedModel
         let label = labels?[id] ?? selected?.model
         let title = id.isEmpty ? "Model" : modelTitle(id, labels: label.map { [id: $0] })
-        let levels = SessionModelChoice.pickerEfforts(selected?.reasoningEfforts ?? [], current: settings.reasoningEffort, harness: harness)
+        let effort = pendingEffort ?? settings.displayEffort(defaultEffort: store.modelDefaults[harness ?? ""]?[id])
+        let levels = SessionModelChoice.pickerEfforts(selected?.reasoningEfforts ?? [], current: effort, harness: harness)
         if expanded {
             if panel == .effort {
-                EffortPicker(panel: $panel, title: title, levels: levels, value: pendingEffort ?? settings.reasoningEffort, fastMode: fastMode) {
+                EffortPicker(panel: $panel, title: title, levels: levels, value: effort, fastMode: fastMode) {
                     apply(settings.selectedModel, $0.isEmpty ? "default" : $0)
                 }
             }
         } else {
-            ModelControl(panel: $panel, title: title, effort: settings.reasoningEffort, identifier: "model-picker") {
+            ModelControl(panel: $panel, title: title, effort: effort.isEmpty ? "Effort" : effort, identifier: "model-picker") {
                 let choices = settings.models.map { LaunchChoice(harness: harness ?? "", model: $0.id) }
                 let names = Dictionary(settings.models.map { ($0.id, $0.model) }, uniquingKeysWith: { first, _ in first })
                 ModelList(panel: $panel, groups: [choices], store: store,

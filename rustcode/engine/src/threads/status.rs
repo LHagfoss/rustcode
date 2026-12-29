@@ -102,8 +102,17 @@ fn store(session_id: &str, status: Status) -> Result<(), String> {
     crate::sessions::save_session_status(session_id, value)
 }
 
-fn watched() -> &'static Mutex<std::collections::HashSet<String>> {
-    static IDS: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
+pub(crate) fn listed_pin(session_id: &str) -> bool {
+    let value = pinned(session_id);
+    watched()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(session_id.to_owned(), value);
+    value
+}
+
+fn watched() -> &'static Mutex<HashMap<String, bool>> {
+    static IDS: OnceLock<Mutex<HashMap<String, bool>>> = OnceLock::new();
     IDS.get_or_init(Default::default)
 }
 
@@ -123,11 +132,11 @@ pub(crate) fn start_watching() {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .iter()
-                .cloned()
+                .map(|(id, initial_pin)| (id.clone(), *initial_pin))
                 .collect();
             let changes = tokio::task::spawn_blocking(move || {
                 ids.into_iter()
-                    .map(|id| {
+                    .map(|(id, initial_pin)| {
                         let workspace = crate::sessions::load_session_workspace(&id)
                             .map(|w| (w.cwd, w.task_workspace_id));
                         let state = (
@@ -136,17 +145,21 @@ pub(crate) fn start_watching() {
                             workspace,
                             crate::sessions::load_session_repo(&id),
                             crate::worktrees::list_meta(&id),
+                            pinned(&id),
                         );
-                        (id, state)
+                        (id, initial_pin, state)
                     })
                     .collect::<Vec<_>>()
             })
             .await;
             let Ok(changes) = changes else { continue };
-            for (id, state) in changes {
+            for (id, initial_pin, state) in changes {
                 let before = previous.insert(id.clone(), state.clone());
                 if before.as_ref().is_none_or(|old| old.0 != state.0) {
                     notify(&id, false);
+                }
+                if before.as_ref().map_or(initial_pin, |old| old.5) != state.5 {
+                    announce(&id, pin_update(pinned(&id)));
                 }
                 if before.as_ref().is_none_or(|old| old.1 != state.1) {
                     notify_snooze(&id);
@@ -171,7 +184,8 @@ pub(crate) fn snapshot(session_id: &str) -> (Status, bool) {
     watched()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .insert(session_id.to_owned());
+        .entry(session_id.to_owned())
+        .or_default();
     let live = live()
         .lock()
         .unwrap_or_else(|error| error.into_inner())

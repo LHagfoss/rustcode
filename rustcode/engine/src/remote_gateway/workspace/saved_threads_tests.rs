@@ -510,7 +510,7 @@ async fn a_subscriber_is_answered_then_told_of_each_change() {
         "pin.json",
         serde_json::json!({"pinned": true}),
     );
-    watch.wake.notify_one();
+    watch.changed();
     let RemoteFrame::SavedSessionsChanged(changed) = next_frame(&mut queue).await else {
         panic!("not a change frame");
     };
@@ -519,7 +519,7 @@ async fn a_subscriber_is_answered_then_told_of_each_change() {
     assert!(changed.sessions[0].pinned);
 
     watch.unsubscribe(7);
-    watch.wake.notify_one();
+    watch.changed();
     tokio::time::timeout(Duration::from_secs(10), async {
         while watch.subscribers().running {
             tokio::time::sleep(Duration::from_millis(20)).await;

@@ -77,7 +77,7 @@ struct ComposerBar: View {
                 HStack(spacing: 4) {
                     AttachmentButton(panel: Binding(get: { panel }, set: { next in
                         if next != nil && !store.supportsImageUpload {
-                            store.notice = "Attachments unavailable. Update RustCode on this machine and reconnect."
+                            store.notice = "This thread’s host hasn’t enabled image uploads."
                         } else {
                             panel = next
                         }

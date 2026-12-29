@@ -1,6 +1,6 @@
 //! External-harness remote sharing: prompt mirroring, queueing, and mutations.
 
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 use agent_client_protocol::schema::v1::{
     ContentBlock, RequestPermissionOutcome, RequestPermissionResponse, SessionUpdate, TextContent,
@@ -69,13 +69,14 @@ impl HarnessShare {
 
     /// Run one prompt on the harness, as the app's own prompt does, and then
     /// the next one a device queued while it ran.
-    fn start_prompt(self: &Arc<Self>, text: String) {
-        self.start_prompt_with_receipt(text, None);
+    fn start_prompt(self: &Arc<Self>, text: String, images: Vec<PathBuf>) {
+        self.start_prompt_with_receipt(text, images, None);
     }
 
     fn start_prompt_with_receipt(
         self: &Arc<Self>,
         text: String,
+        images: Vec<PathBuf>,
         delivery: Option<crate::acp::queued_prompt::Delivery>,
     ) {
         let busy = if delivery
@@ -105,7 +106,10 @@ impl HarnessShare {
         self.mirror.note_prompt_applied();
         let share = Arc::clone(self);
         tokio::spawn(async move {
-            let blocks = vec![ContentBlock::Text(TextContent::new(text))];
+            let blocks = crate::harness::follow_up::answer_blocks(
+                vec![ContentBlock::Text(TextContent::new(text))],
+                &images,
+            );
             let result =
                 if let Some(receipt) = delivery.as_ref().filter(|receipt| receipt.is_follow_up()) {
                     share
@@ -162,10 +166,10 @@ impl HarnessShare {
             self.start_stored_follow_up();
             return;
         }
-        let Some(text) = self.mirror.take_queue() else {
+        let Some((text, images)) = self.mirror.take_queue() else {
             return;
         };
-        self.start_prompt(text);
+        self.start_prompt(text, images);
     }
 
     pub(super) fn start_stored_follow_up(self: &Arc<Self>) -> bool {
@@ -242,7 +246,7 @@ impl HarnessShare {
                 let _ = clients.update(update);
             }
         }
-        self.start_prompt_with_receipt(text, Some(delivery));
+        self.start_prompt_with_receipt(text, vec![], Some(delivery));
         true
     }
 
@@ -303,7 +307,25 @@ pub(super) async fn harness_mutation(
     request: &RemoteRequest,
 ) -> Result<RemoteResult, RemoteError> {
     share.mirror.check(registration, request)?;
+    let images = |prompt: &str, steer: bool| {
+        let capabilities = crate::harness::capabilities(&share.external.harness);
+        crate::remote::ops::harness_images(
+            &share.session_id,
+            request,
+            prompt,
+            capabilities.images && (!steer || capabilities.steering.attachments),
+        )
+    };
     match &request.operation {
+        RemoteOperation::UploadImage { .. } => {
+            if !crate::harness::capabilities(&share.external.harness).images {
+                return Err(RemoteError::new(
+                    RemoteErrorCode::UnsupportedOperation,
+                    "This harness does not accept images.",
+                ));
+            }
+            crate::remote::ops::upload_image(&share.session_id, request).await
+        }
         RemoteOperation::SetSessionSettings {
             model,
             reasoning_effort,
@@ -375,7 +397,7 @@ pub(super) async fn harness_mutation(
                     "a turn is already running on this session",
                 ));
             }
-            share.start_prompt(prompt.clone());
+            share.start_prompt(prompt.clone(), images(prompt, false)?);
             Ok(RemoteResult::PromptAccepted {
                 disposition: PromptDisposition::Started,
             })
@@ -387,7 +409,7 @@ pub(super) async fn harness_mutation(
                     "no turn is running on this session",
                 ));
             }
-            if !share.mirror.queue(prompt.clone()) {
+            if !share.mirror.queue(prompt.clone(), images(prompt, false)?) {
                 return Err(RemoteError::new(
                     RemoteErrorCode::RateLimited,
                     "too many prompts are already queued on this thread",
@@ -404,7 +426,10 @@ pub(super) async fn harness_mutation(
                     "this harness does not accept steering a running turn",
                 ));
             }
-            let blocks = vec![ContentBlock::Text(TextContent::new(prompt.clone()))];
+            let blocks = crate::harness::follow_up::answer_blocks(
+                vec![ContentBlock::Text(TextContent::new(prompt.clone()))],
+                &images(prompt, true)?,
+            );
             if share.external.steer(&blocks).await {
                 share.echo_prompt(prompt);
                 share.mirror.note_prompt(prompt);

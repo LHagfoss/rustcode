@@ -54,7 +54,7 @@ struct ThreadSidebar: View {
     private var machines: [String] { fleet.gatewayIDs.filter { filter == nil || $0 == filter } }
 
     @State private var error: String?
-    @State private var settling: FleetThread?
+    @State private var pending: [SidebarItem.ID: ThreadAction] = [:]
     @AppStorage("sidebarProjectOrder") private var order = Data()
     @State private var aliases: [String: String] = [:]
     @State private var renaming: FleetThread?
@@ -213,10 +213,6 @@ struct ThreadSidebar: View {
             aliases = aliases.filter { item in fleet.gatewayIDs.contains { item.key.hasPrefix($0 + ":") } }
         }
         .toastNotice($error)
-        .alert("Settle Thread?", isPresented: Binding(get: { settling != nil }, set: { if !$0 { settling = nil } }), presenting: settling) { thread in
-            Button("Settle") { change(thread, .settle) }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text($0.summary.displayTitle) }
         .alert("Rename on This Device", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { thread in
             TextField("Title", text: $title)
             Button("Save") {
@@ -229,17 +225,23 @@ struct ThreadSidebar: View {
 
     private func key(_ thread: FleetThread) -> String { thread.id.gatewayID + ":" + thread.summary.id }
 
-    private func flags(_ thread: FleetThread) -> ThreadFlags {
-        fleet.owner(of: thread.id)?.flags(thread.summary.id) ?? ThreadFlags()
+    private func flags(_ store: RemoteStore, _ machine: String, _ id: String) -> ThreadFlags {
+        var result = store.flags(id)
+        if let action = pending[.init(machine: machine, session: id)] { result.apply(action) }
+        return result
     }
 
-    private func change(_ thread: FleetThread, _ action: ThreadAction) {
+    private func change(_ store: RemoteStore, _ machine: String, _ id: String, _ action: ThreadAction) {
+        let key = SidebarItem.ID(machine: machine, session: id)
+        guard pending[key] == nil else { return }
+        pending[key] = action
         Task {
-            guard let store = fleet.owner(of: thread.id) else {
+            defer { pending[key] = nil }
+            guard fleet.connectedStore(machine) === store else {
                 error = "This thread is no longer connected."
                 return
             }
-            do { try await store.organize(thread.summary.id, action: action) }
+            do { try await store.organize(id, action: action) }
             catch { self.error = error.localizedDescription }
         }
     }
@@ -264,13 +266,13 @@ struct ThreadSidebar: View {
                 let tokens = [title, thread.summary.id, thread.summary.workspace, thread.host.name, info?.title ?? "", info?.sidebarFolder ?? "", store.projectNames[info?.project ?? thread.summary.workspace] ?? ""]
                 guard term.isEmpty || tokens.contains(where: { $0.localizedStandardContains(term) }) else { continue }
                 result.append(SidebarItem(id: .init(machine: id, session: thread.summary.id),
-                                          live: thread, metadata: info, flags: store.flags(thread.summary.id)))
+                                          live: thread, metadata: info, flags: flags(store, id, thread.summary.id)))
             }
             for item in store.recentSessions {
                 let tokens = [item.title, item.id, item.workspace ?? "", item.project ?? "", item.sidebarFolder ?? ""]
                 guard term.isEmpty || store.savedSessionsQuery == term || tokens.contains(where: { $0.localizedStandardContains(term) }) else { continue }
                 result.append(SidebarItem(id: .init(machine: id, session: item.id),
-                                          live: nil, metadata: item, flags: store.flags(item.id)))
+                                          live: nil, metadata: item, flags: flags(store, id, item.id)))
             }
         }
         return result.sorted { $0.date > $1.date }
@@ -610,26 +612,18 @@ struct ThreadSidebar: View {
         .buttonStyle(.plain)
         .disabled(store.reopeningSessionID != nil)
         .contextMenu {
-            let pinned = store.flags(item.id).pinned
+            let pinned = flags(store, id, item.id).pinned
             let action: ThreadAction = pinned ? .unpin : .pin
             if store.hostCapabilities.contains(action.rawValue) {
                 Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") {
-                    Task {
-                        guard fleet.connectedStore(id) === store else { return }
-                        do { try await store.organize(item.id, action: action) }
-                        catch { self.error = error.localizedDescription }
-                    }
+                    change(store, id, item.id, action)
                 }
             }
-            let settled = store.flags(item.id).settled
+            let settled = flags(store, id, item.id).settled
             let status: ThreadAction = settled ? .reopen : .settle
             if store.hostCapabilities.contains(status.rawValue), !["running", "needs_input"].contains(item.status) {
                 Button(settled ? "Reopen" : "Settle", systemImage: settled ? "arrow.uturn.left" : "checkmark") {
-                    Task {
-                        guard fleet.connectedStore(id) === store else { return }
-                        do { try await store.organize(item.id, action: status) }
-                        catch { self.error = error.localizedDescription }
-                    }
+                    change(store, id, item.id, status)
                 }
             }
             if let path = item.workspace {
@@ -642,9 +636,14 @@ struct ThreadSidebar: View {
         .accessibilityIdentifier(id + "-" + item.id)
     }
 
+    private func threadFlags(_ thread: FleetThread) -> ThreadFlags {
+        guard let store = fleet.owner(of: thread.id) else { return ThreadFlags() }
+        return flags(store, thread.id.gatewayID, thread.summary.id)
+    }
+
     @ViewBuilder
     private func actions(_ thread: FleetThread) -> some View {
-        let state = flags(thread)
+        let state = threadFlags(thread)
         let pin: ThreadAction = state.pinned ? .unpin : .pin
         let settle: ThreadAction = state.settled ? .reopen : .settle
         if let store = fleet.owner(of: thread.id) {
@@ -653,11 +652,11 @@ struct ThreadSidebar: View {
                 renaming = thread
             }
             if store.hostCapabilities.contains(pin.rawValue) {
-                Button(state.pinned ? "Unpin" : "Pin", systemImage: state.pinned ? "pin.slash" : "pin") { change(thread, pin) }
+                Button(state.pinned ? "Unpin" : "Pin", systemImage: state.pinned ? "pin.slash" : "pin") { change(store, thread.id.gatewayID, thread.summary.id, pin) }
             }
             if store.hostCapabilities.contains(settle.rawValue) && thread.summary.activity == .idle {
                 Button(state.settled ? "Reopen" : "Settle", systemImage: state.settled ? "arrow.uturn.left" : "checkmark") {
-                    if state.settled { change(thread, settle) } else { settling = thread }
+                    change(store, thread.id.gatewayID, thread.summary.id, settle)
                 }
             }
             Button("New Thread Here", systemImage: "square.and.pencil") {
