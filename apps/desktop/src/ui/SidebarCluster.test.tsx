@@ -47,20 +47,13 @@ describe("sidebar navigation", () => {
   });
 
   test("offers sort and filter once beside Threads with or without folders", () => {
+    const counts = { hidden: { working: 1, needs: 0, finished: 0 }, items: [{ id: "thread", cwd: "/repo" }] };
     const loose = (key: string) => (
-      <LooseThreads
-        mixed
-        group={{
-          key,
-          label: key,
-          hidden: { working: 1, needs: 0, finished: 0 },
-          items: [{ id: "thread", cwd: "/repo" }],
-        }}
-      >
+      <LooseThreads mixed group={{ key, label: key, ...counts }}>
         Thread
       </LooseThreads>
     );
-    for (const heading of [<ThreadsHeading key="flat" total={1} working={1} />, loose("unassigned")]) {
+    for (const heading of [<ThreadsHeading key="flat" group={counts} />, loose("unassigned")]) {
       const html = renderToStaticMarkup(
         <Tooltip.Provider>
           {loose("loose-pinned")}
@@ -69,7 +62,7 @@ describe("sidebar navigation", () => {
         </Tooltip.Provider>,
       );
       expect(html.match(/aria-label="1 thread is working"/g)).toHaveLength(2);
-      expect(html.match(/1 total/g)).toHaveLength(2);
+      expect(html.match(/tabular-nums">1</g)).toHaveLength(2);
       for (const label of ["Sort threads", "Filter threads", "New thread"]) {
         expect(html.split(`aria-label="${label}"`)).toHaveLength(2);
         expect(html.indexOf(`aria-label="${label}"`)).toBeGreaterThan(html.lastIndexOf("Threads"));

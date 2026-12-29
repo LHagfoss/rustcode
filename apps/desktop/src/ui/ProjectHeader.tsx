@@ -25,7 +25,7 @@ const FolderMenuItems = lazy(() => import("./FolderMenu"));
 const STATUS_PILL =
   "inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full px-1.5 font-semibold text-caption leading-none tabular-nums";
 
-export function WorkingPill({ count }: { count: number }) {
+export function workingPill(count = 0) {
   return count > 0 ? (
     <span
       role="img"
@@ -53,7 +53,7 @@ export function HiddenStatusPills({ counts }: { counts?: HiddenCounts }) {
           {counts.needs}
         </span>
       )}
-      <WorkingPill count={counts.working} />
+      {workingPill(counts.working)}
       {counts.finished > 0 && (
         <span
           role="img"
