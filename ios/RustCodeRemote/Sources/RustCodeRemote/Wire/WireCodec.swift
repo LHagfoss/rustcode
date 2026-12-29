@@ -44,10 +44,10 @@ public struct WireCodec: RemoteCodec {
 
     public func endpoint(for address: HostAddress) throws -> ConnectionEndpoint {
         var components = URLComponents()
-        components.scheme = "ws"
+        components.scheme = address.securePath == nil ? "ws" : "wss"
         components.host = address.host.contains(":") ? "[\(address.host)]" : address.host
         components.port = address.port
-        components.path = "/"
+        components.path = address.securePath?.rawValue ?? "/"
         guard let url = components.url else {
             throw RemoteError.transport("\(address) is not a usable address.")
         }

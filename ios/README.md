@@ -15,6 +15,18 @@ Machines and tap a computer to retry, manage trusted routes or forget it.
 Forget clears the local pairing and drafts for that machine. Drafts stay in memory across reconnection, keyed by
 gateway and thread registration. They do not survive app termination.
 
+### Secure gateway URLs
+
+A sealed QR can list `wss://gateway.example/ws` as its address or an alternate.
+HTTPS spelling also opens WSS. Secure URLs accept root or `/ws`, default to port
+443 and retain the path and TLS on reconnect. Use an explicit `/ws` for the public
+gateway listener. User information, query strings and fragments are rejected.
+
+URLSession checks the endpoint certificate with system trust and refuses
+redirects. The phone still verifies the gateway Noise key and authenticates with
+the paired device key inside the socket. Existing host and port records keep their
+direct route. Scan a new QR to add a secure route to an older pairing.
+
 ## Use multiple entries
 
 Keep your direct pairings and existing hub grants. Follow the
