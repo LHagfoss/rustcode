@@ -636,9 +636,9 @@ pub enum HostRouteKind {
     /// A public address or name. Plain LAN traffic is unencrypted, so a
     /// client should prefer the other kinds.
     Public,
-    /// `rustcode-relay://host:port`, a relay this machine is registered with
-    /// ([`crate::remote_relay`]). A device dials it with the machine's TLS pin
-    /// and its own device key, so the relay carries bytes it cannot read.
+    /// A self-hosted relay or RustCode Connect. A device dials it with the
+    /// machine's TLS pin and its own device key so the relay cannot read
+    /// the session.
     Relay,
 }
 

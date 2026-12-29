@@ -96,6 +96,28 @@ describe("the thread list kept for a machine", () => {
     expect(back[0]?.title).toBe("Thread new");
   });
 
+  test("a full legacy cache cannot confirm historical mirror rows", () => {
+    const sessions = Array.from({ length: MAX_CACHED_THREADS }, (_, i) => row(String(i), i));
+    const historical = [row("removed", 0)];
+    expect(listedMirrorRows(STUDIO, historical)).toEqual(historical);
+    disk.setItem(LIST_KEY_PREFIX + STUDIO, JSON.stringify({ sessions }));
+    expect(listedMirrorRows(STUDIO, historical)).toEqual([]);
+    disk.setItem(LIST_KEY_PREFIX + STUDIO, JSON.stringify({ sessions, overflow: ["known"] }));
+    const known = row("known", 1, { status: "done" });
+    expect(listedMirrorRows(STUDIO, [...historical, known])).toEqual([known]);
+  });
+
+  test("the last live list overrides stale mirror statuses beyond the cached rows", () => {
+    saveThreadList(STUDIO, [
+      ...Array.from({ length: MAX_CACHED_THREADS }, (_, i) => row(String(i), i + 10)),
+      row("settled", 3, { status: "done" }),
+      row("review", 2, { status: "review" }),
+      row("reopened", 1, { status: "running" }),
+    ]);
+    const rows = [row("reopened", 1, { status: "done" }), row("settled", 3), row("review", 2)];
+    expect(listedMirrorRows(STUDIO, rows).map((r) => r.status)).toEqual([undefined, "done", "review"]);
+  });
+
   test("keeps the 200 newest threads, and a newer list replaces the older one", () => {
     saveThreadList(
       STUDIO,

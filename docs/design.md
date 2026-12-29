@@ -249,7 +249,7 @@ tooltips, dialogs, toasts, the composer and the lightbox. `--rc-glass-alpha`
 `--rc-transparency` (Settings › Appearance › Transparency, 0–60%, default 28%,
 so 72%). The fills are
 steps off it — `--rc-glass-bg` (`surface-2` at `--rc-glass-alpha`),
-`--rc-glass-bg-strong` at `--rc-glass-alpha-strong` (98%, near solid so nothing behind competes with the rows) for popovers, menus
+`--rc-glass-bg-strong` at `--rc-glass-alpha-strong` (84%, so the blur shows through behind readable rows) for popovers, menus
 and floating pills, `--rc-glass-faint-bg` at `--rc-glass-alpha-faint` (24%) for
 a new thread's cards. The filter is not a token: `saturate(1.15) blur(9px)` is
 written once, literally, in the `glass-filter` utility, and every surface that
@@ -266,7 +266,7 @@ platform.
 Headers use a lighter blur (`saturate(1.15) blur(5px)`, `header-glass-filter`)
 tinted with the pane instead of a surface
 (`--rc-glass-pane`, `bg` at 62% with a 52% legibility floor; 42% with `.rc-frost` over a new thread's
-banner), through `.rc-header-glass`. Composer and strong glass surfaces likewise keep legibility floors (`52%` and `84%`) at high Window transparency while staying unchanged at default transparency and on opaque platforms. On Windows, `:root[data-platform="windows"]` raises `--rc-separator` to 8% (`var(--rc-fill)`) so dark pane borders stay discernible without changing macOS or Linux. Settings › Appearance › Effects & layout › Window transparency adjusts the
+banner), through `.rc-header-glass`. The Windows composer keeps a `52%` legibility floor at high Window transparency. On Windows, `:root[data-platform="windows"]` raises `--rc-separator` to 8% (`var(--rc-fill)`) so dark pane borders stay discernible without changing macOS or Linux. Settings › Appearance › Effects & layout › Window transparency adjusts the
 sidebar, main pane, side panel, cards and floating surfaces together. It
 appears when the desktop shell supplies native material: macOS vibrancy
 or Windows 11 Mica. The pane tint keeps 8% of its theme color at the maximum.
@@ -310,7 +310,9 @@ and Esc closes the drawer. Everything in the card starts on one left edge: the f
 the thumbnails and the hint rows at 16px (`px-4`); the tray at 8px (`px-2`), because its
 controls carry 8px of their own, which puts their icons on that same edge.
 
-The first Escape shows "Esc again to stop" beside the Stop button and keeps focus in the message
+Escape in the idle message field clears the draft and its attachments. While a turn runs,
+Escape keeps the draft intact. The first Escape shows "Esc again to stop" beside Stop or Queue
+and keeps focus in the message
 field. A line under the hint counts down the two-second window (hidden under reduced motion).
 A second Escape within that window stops the turn. The hint clears when its window expires or the
 turn ends.
@@ -374,7 +376,8 @@ Short activity headers, alerts and file summaries fit their content up to
 36rem. The chevron follows the label. Agent cards share a 28rem cap.
 Delegate starts and results use up to 42rem, with the status under the
 title below 28rem. Requests have up to 36rem for controls. A narrower
-lane takes precedence. Event dividers have short rules on each side.
+lane takes precedence. Event lines sit left-aligned without flanking rules,
+and finished `Worked` folds open directly to a flat single-rail list of steps.
 Replies, code, diffs and interactive output can use the whole lane.
 
 Settings › Chat › Chat width moves that one cap and nothing else: Wide is
@@ -407,7 +410,7 @@ The chat reads on two named line heights that follow the text size:
 `leading-chat` (body + 10px, 24px at Default) for replies and sent messages,
 and `leading-chat-sub` (callout + 7px, 20px) for a row's secondary line. Its
 rhythm is tight, then airy (`ui/transcriptHeight.ts`): the steps of the work
-(tool rows, thoughts, groups) sit 4px apart, 4px below `Worked for …` for a step or 8px for prose,
+(tool rows, thoughts, groups) sit 4px apart, 4px below `Worked …` for a step or 8px for prose,
 other items of a turn 12px apart, a reply's blocks 10px apart, the footer 16px
 under the answer and turns 28px apart. A footer between an answer and
 an automatic update keeps 4px on either side, with room for its controls. Sent messages, steers and answers use `px-4 py-3` on
@@ -861,7 +864,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   or a turn that ended unseen.
   Section and folder headers are one 32px line of `text-body` (`14px`).
   Section labels use `fg-muted`. Folder labels use `fg` with an open or closed
-  folder icon, status pills or a count when folded, then the chevron.
+  folder icon, status pills, a plain count of remaining threads, then the chevron.
+  Both open and folded folders omit zero counts.
   The folder's three-dot button and right-click menu share the same actions.
 - **Sidebar rows:** T3 Code's (MIT), in this app's colours (`ui/SidebarRowLayout.tsx`
   `RowLayout`, `state/sidebarRows.ts` `rowVariant`). Where a row is drawn picks its layout:
@@ -1212,10 +1216,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   point right when closed and down when open. The icon can carry accent,
   waiting or success color while the label still names the state. An
   answered question appears with a sent bubble below it. Forks, side chats, switches,
-  and handoffs use the centered divider (`ui/NoticeShell.tsx`). Informational notices align with activity.
+  and handoffs use a left-aligned line (`ui/NoticeShell.tsx`). Informational notices align with activity.
   Pull request notices use a check for passing checks, a merge icon for
   merges, a speech bubble for reviews or comments and a red X for failures
-  or conflicts. Keep failures outside grouped updates. Restored GitHub
+  or conflicts. Keep the latest failure visible. Earlier repeated failures for the same checks
+  can fold together. Restored GitHub
   access alone says nothing about check results. Wrap notices with issue and
   pull request links so every link stays visible.
 - **Tool group.** In Compact, consecutive finished calls can share a row
@@ -1257,12 +1262,14 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   completion notice stays where it arrived. A standalone thread has no such
   return message.
   Command previews omit shell wrappers and redundant changes to the current
-  folder. Open a step to see the command and output.
+  folder. In Compact mode, Trace shows calls with recorded timing.
+  Switch to Detailed mode to inspect an individual command and its output,
+  including calls missing from Trace.
   A tool awaiting approval and the latest reply stay visible. A turn with steps keeps a `Worked`
   header with its duration. Open it to review the steps along an indented rule. A stopped turn
   shows “Stopped by you” and its duration once, in the header when present.
   Failed turns retain their divider and outcome. A turn that wrote no answer keeps its time in
-  the header (`Worked for 4s · 09:55 PM`) and has no footer, since there is
+  the header (`Worked 4s · 09:55 PM`) and has no footer, since there is
   nothing under it to copy or fork. A direct answer with no steps keeps the
   timestamp in its footer. From five seconds onward, the footer includes
   the duration too. This keeps a delegate result next to the reply it prompted.
@@ -1293,10 +1300,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   chip (which also holds *Rewind to before turn N*). The two sources are
   picked once per turn, so the numbers can't disagree. The newest finished
   turn keeps the line in view above its footer, and so does a turn with
-  nothing folded: a turn whose work was only a reply has no `Worked for 2m`
+  nothing folded: a turn whose work was only a reply has no `Worked 2m`
   row to hold the line, and hiding it there would lose the turn's changes
   entirely. An older turn that did fold keeps its line as the last row
-  inside its `Worked for 2m`, so it is there when the turn is opened and out
+  inside its `Worked 2m`, so it is there when the turn is opened and out
   of the way when scrolling past (and its rewind goes with it). The right
   panel's Changes view is the thread's own and stays as it is.
   Opening the fold shows the steps in order,

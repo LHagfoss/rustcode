@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { withComposerAppCommands } from "./commands";
 import {
   carriesExtras,
   commandSubmission,
@@ -370,6 +371,13 @@ describe("command suggestions", () => {
   ];
 
   test("names that start with what is typed come first, then the ones that contain it", () => {
+    const menu = withComposerAppCommands(commands);
+    expect(commandSuggestions("", menu).map((c) => c.name)).toEqual([
+      ...commands.map((c) => c.name),
+      "/report",
+      "/triage",
+    ]);
+    expect(commandSuggestions("triage", menu)[0]?.name).toBe("/triage");
     expect(commandSuggestions("re", commands).map((c) => c.name)).toEqual(["/review", "/release-automation"]);
     expect(commandSuggestions("status", commands).map((c) => c.name)).toEqual(["/status"]);
     expect(commandSuggestions("", commands).map((c) => c.name)).toEqual([
@@ -725,10 +733,10 @@ describe("the mirror under the field", () => {
   });
 });
 
-test("Escape leaves drafts alone and only deliberate history keys recall sent text", () => {
+test("Escape clears only idle drafts and only deliberate history keys recall sent text", () => {
   const up = { key: "ArrowUp", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false };
   const escapeKey = { ...up, key: "Escape" };
-  expect(composerNavigation(escapeKey, false, false)).toBeNull();
+  expect(composerNavigation(escapeKey, false, false)).toBe("clear");
   expect(composerNavigation(escapeKey, false, true)).toBe("stop");
   expect(composerNavigation(escapeKey, true, true)).toBe("cancelQueue");
   expect(composerNavigation(up, false, false)).toBe("queue");

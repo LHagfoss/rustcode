@@ -54,7 +54,7 @@ export function ChatBackgroundGroup() {
     setBannerVisibility(BANNER_VISIBILITY_DEFAULT);
   };
   return (
-    <Group title="Chat background">
+    <Group embedded title="Chat background">
       <Row
         title="Picture"
         reset={banner.name !== BANNER_NAME_DEFAULT ? reset : undefined}

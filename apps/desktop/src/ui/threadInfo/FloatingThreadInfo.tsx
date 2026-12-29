@@ -92,6 +92,9 @@ const METER_GRID_STYLE = { gridTemplateColumns: "auto minmax(2rem, 1fr) auto" } 
 
 const ROW_BASE = "flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-caption text-fg";
 
+const VALUE_BUTTON =
+  "-mr-1.5 flex min-h-6 min-w-0 items-center gap-1.5 rounded-md px-1.5 hover:bg-fill data-[state=open]:bg-fill";
+
 function CompactAction({ tip, ...props }: ComponentProps<"button"> & { tip?: string }) {
   return (
     <Tooltip label={tip} side="left">
@@ -113,33 +116,31 @@ export function CompactRow({
   tip?: string;
   wrap?: (body: ReactElement) => ReactNode;
 }) {
-  const content = (
-    <>
-      <span className="mr-auto shrink-0 text-fg-muted">{label}</span>
-      {children}
-    </>
-  );
+  const caption = <span className="mr-auto shrink-0 text-fg-muted">{label}</span>;
   if (!onClick && !wrap) {
     return (
       <Tooltip label={tip} side="left">
         <div className={ROW_BASE} tabIndex={tip ? 0 : undefined}>
-          {content}
+          {caption}
+          {children}
         </div>
       </Tooltip>
     );
   }
   const Hint = wrap ? ChevronDown : ChevronRight;
   const body = (
-    <CompactAction
-      tip={tip}
-      onClick={onClick}
-      className={cx(ROW_BASE, "hover:bg-fill data-[state=open]:bg-fill")}
-    >
-      {content}
+    <CompactAction tip={tip} onClick={onClick} className={VALUE_BUTTON}>
+      <span className="sr-only">{label}</span>
+      {children}
       <Hint size={wrap ? 11 : 12} className="shrink-0 text-fg-muted" />
     </CompactAction>
   );
-  return wrap ? wrap(body) : body;
+  return (
+    <div className={ROW_BASE}>
+      {caption}
+      {wrap ? wrap(body) : body}
+    </div>
+  );
 }
 
 export function branchTip(branch: string, value: Pick<HTMLElement, "scrollWidth" | "clientWidth">) {
@@ -341,39 +342,49 @@ export function CompactUsage({
         </CompactAction>
       )}
       {!pairedContext && (
-        <CompactAction
-          data-floating-thread-stats={stats.length === 0 || undefined}
-          aria-label={usageLabel([context])}
-          tip={ctx ? contextTip : USAGE_ACTION}
-          onClick={dockDetails}
-          className={cx(ROW_BASE, "hover:bg-fill")}
-        >
+        <div className={ROW_BASE}>
           <span className="mr-auto text-fg-muted">Context</span>
-          {gauge}
-          <span className="font-medium tabular">{contextValue}</span>
-        </CompactAction>
+          <CompactAction
+            data-floating-thread-stats={stats.length === 0 || undefined}
+            aria-label={usageLabel([context])}
+            tip={ctx ? contextTip : USAGE_ACTION}
+            onClick={dockDetails}
+            className={VALUE_BUTTON}
+          >
+            {gauge}
+            <span className="font-medium tabular">{contextValue}</span>
+          </CompactAction>
+        </div>
       )}
       {limits.length > 0 && (
         <div style={METER_GRID_STYLE} className="grid w-full gap-x-2.5 border-border border-t pt-1">
           {limits.map(({ title, label, left, tip, tone, runsOut, tick }, i) => (
-            <CompactAction
+            <div
               key={label ?? title + i}
-              aria-label={usageLabel([{ label: title, value: `${left}% left` }])}
-              tip={tip}
-              onClick={dockDetails}
-              className="col-span-full grid min-h-5 grid-cols-subgrid items-center rounded-md px-1.5 text-left text-caption hover:bg-fill"
+              className="col-span-full grid grid-cols-subgrid items-center px-1.5 text-caption"
             >
               <span className="max-w-14 truncate text-fg-muted">{title}</span>
-              <Meter fraction={left / 100} remaining thin tick={tick} tone={tone} />
-              <span
-                className={cx(
-                  "text-right font-medium tabular",
-                  tone === "danger" ? "text-danger" : runsOut || tone === "warn" ? "text-warning" : "text-fg",
-                )}
+              <CompactAction
+                aria-label={usageLabel([{ label: title, value: `${left}% left` }])}
+                tip={tip}
+                onClick={dockDetails}
+                className="-mx-1.5 col-span-2 grid min-h-5 grid-cols-subgrid items-center rounded-md px-1.5 text-left text-caption hover:bg-fill"
               >
-                {left}% left
-              </span>
-            </CompactAction>
+                <Meter fraction={left / 100} remaining thin tick={tick} tone={tone} />
+                <span
+                  className={cx(
+                    "text-right font-medium tabular",
+                    tone === "danger"
+                      ? "text-danger"
+                      : runsOut || tone === "warn"
+                        ? "text-warning"
+                        : "text-fg",
+                  )}
+                >
+                  {left}% left
+                </span>
+              </CompactAction>
+            </div>
           ))}
         </div>
       )}
@@ -441,12 +452,12 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
           )}
           <CompactMachineRow info={info} />
           <CompactProjectRow info={info} />
-          <div className="relative flex items-center">
-            <span className="pointer-events-none absolute left-1.5 text-caption text-fg-muted">Access</span>
+          <div className={ROW_BASE}>
+            <span className="mr-auto text-fg-muted">Access</span>
             <PermissionMenu
               threadId={info.id}
               dense
-              className="w-full justify-end gap-1.5! rounded-md! pl-14! [&>span]:truncate [&:not(.text-warning)>span]:text-fg"
+              className="-mr-1.5 min-w-0 shrink! gap-1.5! rounded-md! [&>span]:truncate [&:not(.text-warning)>span]:text-fg"
             />
           </div>
           <CompactGitRows

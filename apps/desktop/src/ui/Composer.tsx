@@ -12,8 +12,8 @@ import { primaryModifier } from "../lib/platform";
 // not the message. What waits for the thread is not here: queued messages are rows at the end of the transcript
 // (ui/QueuedMessages.tsx), and one of them is edited in this field. Keys follow
 // the SwiftUI app: ⏎ send (or queue while running), ⇧⏎ newline, ⌘⏎ steer, Esc
-// closes suggestions, then leaves a queued edit, then clears the draft, then twice
-// stops the turn.
+// closes suggestions, then leaves a queued edit, then clears an idle draft or stops
+// a running turn on the second press.
 
 import { lazy, memo, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -112,15 +112,16 @@ import { DeclineNotice, redirectFor } from "./DeclineNotice";
 import { DictationButton, MicrophoneNotice, useDictation } from "./Dictation";
 import { overFolderDrop, overQuestionDrop } from "./folderDropTarget";
 import { Paperclip, Pencil, Sparkles, X } from "./icons";
-import { LinkChip } from "./LinkChip";
 import { ModelPicker } from "./ModelPicker";
 import { useMachineMentions } from "./machineMentions";
 import { cx, Pill, Tooltip } from "./primitives";
 import { QueuedAnnouncer } from "./QueuedAnnouncer";
 
+const LinkChip = lazy(() => import("./LinkChip").then((m) => ({ default: m.LinkChip })));
 const ComposerDrawer = lazy(() => import("./ComposerDrawer"));
 const SendLaterDialog = lazy(() => import("./SendLaterDialog").then((m) => ({ default: m.SendLaterDialog })));
 
+import { StopConfirmHint } from "./StopConfirmHint";
 import { useMentionSources } from "./useMentionSources";
 
 export { PermissionMenu } from "./ComposerFooter";
@@ -521,6 +522,23 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
   }, []);
 
   const redirect = redirectFor(thread?.permissions[0], running);
+  const requestId = redirect?.request.rpcId;
+  const drafting = !queuedEdit && !editing && (!!draft.trim() || hasExtras(extras));
+  const [guard, setGuard] = useState({
+    key,
+    requestId,
+    drafting,
+    phase: "ready" as "ready" | "hold" | "confirm",
+  });
+  if (key !== guard.key || requestId !== guard.requestId || drafting !== guard.drafting) {
+    const hold =
+      key === guard.key &&
+      guard.drafting &&
+      drafting &&
+      requestId !== undefined &&
+      requestId !== guard.requestId;
+    setGuard({ key, requestId, drafting, phase: hold ? "hold" : "ready" });
+  }
   // A suggested next prompt (lib/nextPrompt.ts): ghost text in an empty field after a completed
   // turn, when Settings › Chat turns it on. Typing hides it, Tab puts it in the field to edit,
   // Escape dismisses it for that turn. It is never sent on its own.
@@ -885,13 +903,25 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
       e.preventDefault();
       // A held Enter sends one message, not one a frame.
       if (e.repeat) return;
+      if (guard.phase === "hold") {
+        setGuard({ ...guard, phase: "confirm" });
+        return;
+      }
       send(primaryModifier(e));
       return;
     }
     if (!el) return;
     const navigation = composerNavigation(e, !!queuedEdit, running);
     if (e.key === "Escape") {
-      if (overlayOpen()) return;
+      if (overlayOpen() || e.repeat) return;
+      if (navigation === "clear" && !editing && (draft || hasExtras(extras))) {
+        e.preventDefault();
+        history.current = null;
+        setDraft(key, "");
+        setExtras(key, () => emptyExtras);
+        setCaret(0);
+        return;
+      }
       if (navigation === "cancelQueue") {
         e.preventDefault();
         cancelQueuedEdit(key);
@@ -975,7 +1005,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
               : decision?.action === "interruptRestart"
                 ? `⏎ to queue · ${formatBinding("mod+enter")} to stop and send now`
                 : "Queue a follow-up…"
-            : "Ask anything…";
+            : "Ask anything…  @ files and agents · # threads · / commands";
 
   // The drawer over the box: the commands `/` is looking for, the threads `#` is, or the agents and
   // files `@` is. A token that matches nothing still opens it and says so, where the field is about
@@ -1106,6 +1136,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
           {declines && (
             <DeclineNotice
               redirect={declines}
+              confirm={guard.phase === "confirm"}
               waiting={thread?.permissions.filter((p) => !p.question).length ?? 0}
             />
           )}
@@ -1164,13 +1195,14 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
             {extras.links.map((url) => (
               // The field's own 6px of top padding: the chip takes the first line box's height
               // (`variant="token"`), so it sits on that line rather than above it.
-              <LinkChip
-                key={url}
-                url={url}
-                variant="token"
-                className={cx("rc-in", !stackedTokens && "mt-1.5")}
-                onRemove={() => change((e) => ({ ...e, links: e.links.filter((l) => l !== url) }))}
-              />
+              <Suspense key={url} fallback={<span className="text-fg-muted">Link…</span>}>
+                <LinkChip
+                  url={url}
+                  variant="token"
+                  className={cx("rc-in", !stackedTokens && "mt-1.5")}
+                  onRemove={() => change((e) => ({ ...e, links: e.links.filter((l) => l !== url) }))}
+                />
+              </Suspense>
             ))}
             <div
               ref={fieldBox}
@@ -1264,6 +1296,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
               {thread && <ThreadPermissionChip threadId={thread.id} compact={compact} />}
               {!offline && <DictationButton dictation={dictation} />}
               <div className="ml-1 flex shrink-0 items-center gap-1.5">
+                {running && stopArmedAt !== null && <StopConfirmHint />}
                 <ComposerPrimaryActions
                   action={primaryAction({
                     editingQueued: !!queuedEdit,
@@ -1278,7 +1311,6 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
                   savesAsNew={queueEditMissing}
                   stopping={stopping}
                   stopBlocked={starting ? null : cancelReason}
-                  confirmingStop={stopArmedAt !== null}
                   feedbackNonce={actionPulse}
                   onSend={() => send(false)}
                   onStop={() => {

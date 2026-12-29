@@ -282,7 +282,8 @@ for (const density of ["compact", "detailed"]) {
         const gap = page.locator("[data-drop-preview][data-gap]");
         await expect(gap).toBeVisible();
         const slot = (await gap.boundingBox())!;
-        expect(box.x - source.x).toBe(14);
+        expect(box.x).toBe(source.x);
+        expect(box.width).toBe(source.width);
         expect(slot.x).toBeCloseTo(box.x + 2, 0);
         expect((await row.boundingBox())!.x).toBeCloseTo(box.x, 0);
         expect(slot.y).toBeCloseTo(box.y, 0);
@@ -416,4 +417,29 @@ test("returning from loose threads keeps the shifted empty folder under the poin
   expect((await header.boundingBox())!.y).toBeCloseTo(shifted.y, 0);
   await page.mouse.up();
   await expect(website.locator('[data-row-id="mock-thread-1"]')).toBeVisible();
+});
+
+test("dragging selected threads across folders moves the selection in sidebar order", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "rustcode.sidebar.threadFolders",
+      JSON.stringify([
+        { key: "folder-a", label: "Launch", ids: ["mock-thread-1", "mock-thread-claude"] },
+        { key: "folder-b", label: "Website", ids: [] },
+      ]),
+    );
+    localStorage.setItem("rustcode.sidebar.folded", JSON.stringify(["project:folder-b"]));
+  });
+  await page.goto("/");
+  const source = page.locator('[data-project-id="folder-a"] [data-row-id]');
+  const target = page.locator('[data-project-id="folder-b"]');
+  await source.last().click({ modifiers: ["Meta"] });
+  await source.first().click({ modifiers: ["Meta"] });
+  await expect(page.getByText("2 selected", { exact: true })).toBeVisible();
+  await source.last().dragTo(target.locator("[data-project-handle]"));
+  const moved = target.locator("[data-row-id]");
+  await expect(moved).toHaveCount(2);
+  await expect(moved.first()).toHaveAttribute("data-row-id", "mock-thread-1");
+  await expect(moved.last()).toHaveAttribute("data-row-id", "mock-thread-claude");
+  await expect(source).toHaveCount(0);
 });

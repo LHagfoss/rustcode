@@ -40,6 +40,7 @@ use tokio_util::sync::CancellationToken;
 #[serde(default)]
 pub struct DesktopSettings {
     pub enabled: bool,
+    pub background_only: bool,
     /// How many `computer_*` calls on an app one turn may make; the user's
     /// next message starts the count again.
     pub max_actions_per_turn: u32,
@@ -54,6 +55,7 @@ impl Default for DesktopSettings {
     fn default() -> Self {
         Self {
             enabled: true,
+            background_only: true,
             max_actions_per_turn: DEFAULT_MAX_ACTIONS,
             sensitive_apps: Vec::new(),
             keep_screenshots: false,
@@ -62,6 +64,17 @@ impl Default for DesktopSettings {
 }
 
 impl DesktopSettings {
+    fn check_input(&self, approval: Option<&App>) -> Result<(), String> {
+        if !self.enabled {
+            return Err(off());
+        }
+        if self.background_only && approval.is_some_and(|app| app.key.ends_with(FOREGROUND_SUFFIX))
+        {
+            return Err("foreground_disabled: Never take my cursor is on for this computer. Use background input only. If that failed, stop and tell the user. Do not retry through a shell.".into());
+        }
+        Ok(())
+    }
+
     fn is_sensitive(&self, key: &str) -> bool {
         SENSITIVE.contains(&key)
             || self
@@ -181,7 +194,7 @@ pub fn all_tools() -> Vec<Value> {
     );
     let foreground = property(
         "boolean",
-        "On Hyprland omit this. Host input is restricted to accessibility refs and computer_open uses a private cursor. Elsewhere set true to bring the app to the front and use real input. Retry once only after verifying the background action failed and repeating it is safe: background input reaches most apps, Chromium and Electron ones included, behind the user's windows. Open and save panels, sheets and other modal panels need it from the start, as background input can hide them. Takes the user's pointer and focus; asks the user first",
+        "Never take my cursor blocks foreground input by default. If blocked, stop and report it. On Hyprland omit this. Host input is restricted to accessibility refs and computer_open uses a private cursor. Elsewhere set true to bring the app to the front and use real input. Retry once only after verifying the background action failed and repeating it is safe: background input reaches most apps, Chromium and Electron ones included, behind the user's windows. Open and save panels, sheets and other modal panels need it from the start, as background input can hide them. Takes the user's pointer and focus; asks the user first",
     );
     let target_window = property(
         "integer",
@@ -654,6 +667,7 @@ async fn ask(
         RequestPermissionOutcome::Selected(choice) => Some(choice.option_id.to_string()),
         _ => None,
     });
+    DesktopSettings::load().check_input(Some(app))?;
     match choice.as_deref() {
         Some("allow") => Ok(()),
         Some(APP_OPTION) => {
@@ -1019,10 +1033,6 @@ async fn bridge_scoped(call: BridgeCall, cancel: &CancellationToken) -> Result<V
         }
     }
     subject.claim(&call.session_id)?;
-    let granted = subject
-        .approval
-        .as_ref()
-        .filter(|approval| has_grant(&call.session_id, approval));
     drag::starting(&op, &call.session_id, &subject)?;
     let remote = call
         .caller_machine
@@ -1031,7 +1041,13 @@ async fn bridge_scoped(call: BridgeCall, cancel: &CancellationToken) -> Result<V
         .filter(|value| !value.is_empty());
     let started = Instant::now();
     let (outcome, shown) = plan
-        .run(&call.tool, &call.args, &call.session_id, granted, cancel)
+        .run(
+            &call.tool,
+            &call.args,
+            &call.session_id,
+            subject.approval.as_ref(),
+            cancel,
+        )
         .await;
     drag::finished(&op, &call.session_id, outcome.is_ok(), cancel);
     let action_ms = started.elapsed().as_millis();
@@ -1130,15 +1146,8 @@ async fn run(
     {
         let asker = asker.ok_or("No approval channel is attached; nothing was run")?;
         ask(request, asker, approval, cancel).await?;
-        if !DesktopSettings::load().enabled {
-            return Err(off());
-        }
     }
     subject.claim(&request.session_id)?;
-    let granted = subject
-        .approval
-        .as_ref()
-        .filter(|approval| has_grant(&request.session_id, approval));
     count_actions(
         &request.session_id,
         plan.actions(),
@@ -1151,7 +1160,7 @@ async fn run(
             &request.tool,
             &request.args,
             &request.session_id,
-            granted,
+            subject.approval.as_ref(),
             cancel,
         )
         .await;
@@ -1215,6 +1224,7 @@ pub(crate) fn settings_value() -> Value {
     let settings = DesktopSettings::load();
     let mut value = computer_worker::permissions(false);
     value["enabled"] = json!(settings.enabled);
+    value["background_only"] = json!(settings.background_only);
     value["max_actions_per_turn"] = json!(settings.max_actions_per_turn);
     value["sensitive_apps"] = json!(settings.sensitive_apps);
     value["built_in_sensitive_apps"] = json!(SENSITIVE);
@@ -1247,6 +1257,10 @@ pub(crate) fn save_settings(value: &Value) -> Result<(), String> {
         #[cfg(target_os = "linux")]
         super::desktop_worker::agent::close(None);
         stopped();
+    } else if value["background_only"] == true {
+        for apps in grants().apps.values_mut() {
+            apps.retain(|key| !key.ends_with(FOREGROUND_SUFFIX));
+        }
     }
     Ok(())
 }
@@ -1277,9 +1291,13 @@ fn with_settings(text: &str, value: &Value) -> Result<String, String> {
             toml::Value::Integer(cap as i64),
         );
     }
-    if let Some(keep) = value.get("keep_screenshots").filter(|v| !v.is_null()) {
-        let keep = keep.as_bool().ok_or("keep_screenshots must be a boolean")?;
-        section.insert("keep_screenshots".into(), toml::Value::Boolean(keep));
+    for key in ["background_only", "keep_screenshots"] {
+        if let Some(field) = value.get(key).filter(|v| !v.is_null()) {
+            let on = field
+                .as_bool()
+                .ok_or_else(|| format!("{key} must be a boolean"))?;
+            section.insert(key.into(), toml::Value::Boolean(on));
+        }
     }
     if let Some(apps) = value.get("sensitive_apps").filter(|v| !v.is_null()) {
         let apps = apps
@@ -1341,12 +1359,17 @@ mod tests {
         let file: toml::Table = toml::from_str(&saved).unwrap();
         let settings: DesktopSettings = file["desktop_control"].clone().try_into().unwrap();
         assert_eq!(settings.max_actions_per_turn, 30);
+        assert!(settings.background_only);
+        assert!(with_settings(&saved, &json!({"enabled": true, "background_only": 1})).is_err());
+        let saved =
+            with_settings(&saved, &json!({"enabled": true, "background_only": false})).unwrap();
         assert!(!settings.keep_screenshots);
         let kept =
             with_settings(&saved, &json!({"enabled": true, "keep_screenshots": true})).unwrap();
         let file: toml::Table = toml::from_str(&kept).unwrap();
         let reloaded: DesktopSettings = file["desktop_control"].clone().try_into().unwrap();
         assert!(reloaded.keep_screenshots);
+        assert!(!reloaded.background_only);
         assert_eq!(reloaded.max_actions_per_turn, 30);
         assert_eq!(
             settings.sensitive_apps,
@@ -1600,6 +1623,20 @@ mod tests {
             .covered_by_full_access(&background)
         );
         let front = discord.approval_for(&foreground);
+        let mut settings = DesktopSettings::default();
+        assert!(
+            settings
+                .check_input(Some(&discord.approval_for(&background)))
+                .is_ok()
+        );
+        assert!(
+            settings
+                .check_input(Some(&front))
+                .unwrap_err()
+                .contains("foreground_disabled")
+        );
+        settings.background_only = false;
+        assert!(settings.check_input(Some(&front)).is_ok());
         assert_eq!(front.key, "com.hnc.Discord#foreground");
         assert!(front.name.starts_with("Discord in the foreground"));
         grants()

@@ -787,7 +787,7 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
           label="Model"
           tooltip={displayName ?? label}
           onOpenAutoFocus={(event) => event.preventDefault()}
-          className="flex flex-col overflow-clip! p-0!"
+          className="rc-model-picker flex flex-col overflow-clip! p-0!"
           style={{ maxHeight: CARD_MAX, maxWidth: "var(--radix-popper-available-width)" }}
           trigger={
             <button
@@ -863,7 +863,7 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
             role="dialog"
             label="Effort"
             tooltip={`Effort: ${effortTriggerLabel}`}
-            className="flex flex-col overflow-clip! p-0!"
+            className="rc-model-picker flex flex-col overflow-clip! p-0!"
             style={{ maxHeight: CARD_MAX, maxWidth: "var(--radix-popper-available-width)" }}
             trigger={
               <button
@@ -917,7 +917,7 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
             role="menu"
             label="Account"
             tooltip={accountTooltip(accountRows)}
-            className="flex flex-col overflow-clip! p-0!"
+            className="rc-model-picker flex flex-col overflow-clip! p-0!"
             style={{ maxHeight: CARD_MAX, maxWidth: "var(--radix-popper-available-width)" }}
             trigger={
               <button

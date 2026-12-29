@@ -11,8 +11,8 @@ See [gateway security](SECURITY.md) for direct connection requirements.
 
 Each direct pairing uses its own LiveRemoteClient and device-only Keychain item.
 The fleet index lives in Application Support/RustCode/machines.json. Open
-Machines to retry or confirm Forget. Forget clears the local pairing and
-drafts for that machine. Drafts stay in memory across reconnection, keyed by
+Machines and tap a computer to retry, manage trusted routes or forget it.
+Forget clears the local pairing and drafts for that machine. Drafts stay in memory across reconnection, keyed by
 gateway and thread registration. They do not survive app termination.
 
 ## Use multiple entries
@@ -34,15 +34,36 @@ Drag from the left edge of a conversation or tap the sidebar button to show
 Threads. Tap the exposed chat or swipe left to return without leaving the
 thread. Needs You stays above the collapsible projects. The filter menu
 switches between Projects and Recent and limits the list to a machine.
-Use Machines at the bottom to check individual connections and pair devices.
+Live and saved threads appear together. The phone uses project names and
+sidebar folders from the host when available. Tap Settled to expand or hide
+finished threads. Counts reflect the pages loaded. Search queries connected
+machines for older matches, including settled threads. Tap Load earlier under
+a machine’s results to continue browsing, or pull down to refresh.
 
-Tap New Thread or hold a project and choose New Thread Here. Choose Project
-groups folders by computer. Browse Folders shows the selected machine’s allowed
+Machines shows direct pairings and computers shared through a hub, including
+offline members the hub reports. Desktop pairings alone don’t grant phone
+access. Tap Missing a machine? for guidance. Tap Add Machine
+to scan or paste a pairing code. If you have no machines, the connection
+screen opens directly.
+
+The app opens on New Thread. To start another draft, tap New Thread in
+the sidebar, or hold a project and
+choose New Thread Here. Above the composer, select the machine, then
+the project. Changing machines clears the folder and launch options.
+The Project menu includes recent folders, All Projects grouped by computer,
+Browse Folders and Enter Path. While offline, you can enter a path and write
+a draft. Reconnect before creating the thread. Swipe down to dismiss the
+keyboard. Tap Default model to pick a recent model or see the machine’s launch options.
+Browse Folders shows the selected machine’s allowed
 directories, including existing worktrees. A desktop hosting threads can accept
 a harness and model ID from recent history or manual entry. The host validates
-the selection. A headless gateway uses its default owner. Create opens the new
-thread with your draft ready to review. It does not send the prompt. Tap the
-composer to see the attached thread’s model and effort choices when available.
+the selection. A headless gateway uses its default owner. Tap the arrow to create a
+thread and send the prompt. Leave it blank to open an empty thread. When the
+thread supports model changes, tap the model name below the message field.
+Tap the effort beside it and drag the slider to change reasoning. Each choice takes
+effect immediately. Changing model keeps a compatible effort and otherwise
+uses the provider default or the first available level. The effort control
+appears only when there are multiple levels.
 
 Hold an idle thread to pin, settle or reopen it when the gateway supports the
 action. Rename on This Device sets a temporary sidebar label. Drag a project
@@ -76,7 +97,8 @@ is blocked. Allow Local Network access when prompted.
 ## Offline demo
 
 Enable `-demo` in the scheme’s Run arguments for an isolated simulator demo.
-Add `-empty` alongside it to start with no demo machines. Neither demo mode
+Add `-empty` alongside it to start with no demo machines. Use
+`-demo-offline` with `-demo` to simulate a connection timeout. No demo mode
 opens the production index, uses Keychain credentials or contacts a gateway.
 
 The demo starts with Studio and MacBook. Search across machines or filter
@@ -115,8 +137,8 @@ turn or production configuration is required. It checks the binary on PATH.
 
 SwiftPM currently imports Apple CryptoKit and Security. The existing
 [macOS CI jobs](../.github/workflows/ios-ci.yml) run the package tests, build
-the iOS target and exercise the offline demo, including new-thread draft
-review. Run `swift test --package-path ios/RustCodeRemote --jobs 2` on macOS
+the iOS target and exercise the offline demo, including first-message
+delivery. Run `swift test --package-path ios/RustCodeRemote --jobs 2` on macOS
 and use the workflow’s Xcode commands for simulator reproduction. Check the
 exported demo attachments, keyboard, VoiceOver, project drops, photo picker and
 background recovery on iPhone before distribution. Signing and a two-machine

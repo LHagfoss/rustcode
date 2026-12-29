@@ -146,7 +146,7 @@
         },
         {
           "const": "relay",
-          "description": "`rustcode-relay://host:port`, a relay this machine is registered with\n([`crate::remote_relay`]). A device dials it with the machine's TLS pin\nand its own device key, so the relay carries bytes it cannot read.",
+          "description": "A self-hosted relay or RustCode Connect. A device dials it with the\nmachine's TLS pin and its own device key so the relay cannot read\nthe session.",
           "type": "string"
         }
       ]

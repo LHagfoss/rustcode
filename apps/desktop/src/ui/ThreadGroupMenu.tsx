@@ -1,8 +1,9 @@
 import type { ContextMenu, DropdownMenu } from "radix-ui";
 import type { SessionSummary } from "../acp/types";
+import { changeFolder } from "../state/changeFolder";
 import { byProjectName, projectDrop, sidebarProjects } from "../state/sidebarGroups";
 import { moveThread, moveThreadToMachine, useApp } from "../state/store";
-import { changeFolder, projectFoldersForThreads, useFolders } from "../state/threadFolders";
+import { projectFoldersForThreads, useFolders } from "../state/threadFolders";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { openGroupEditor } from "./FolderControls";
 import { ChevronRight, Folder, FolderOpen, FolderPlus } from "./icons";
@@ -32,7 +33,7 @@ export function ThreadGroupMenu({
       <Menu.Sub>
         <Menu.SubTrigger className={menuItem}>
           <Folder size={13} />
-          Add to folder
+          {grouped ? "Move to folder" : "Add to folder"}
           <ChevronRight size={12} className="ml-auto text-fg-muted" />
         </Menu.SubTrigger>
         <Menu.Portal>
@@ -60,7 +61,8 @@ export function ThreadGroupMenu({
                   onClick={(e) => onFile?.(e.detail === 0 ? f.key : undefined)}
                   onSelect={() => move(f.label)}
                 >
-                  <Folder size={13} /> {f.label}
+                  <Folder size={13} /> {f.label}{" "}
+                  {f.shelf && <span className="ml-auto text-caption text-fg-muted">Reopen</span>}
                 </Menu.Item>
               ))}
           </Menu.SubContent>

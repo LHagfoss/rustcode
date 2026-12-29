@@ -1,0 +1,12 @@
+{
+  "name": "rustcode-connect",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "connect.rustcode.download", "custom_domain": true }],
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [{ "name": "RELAYS", "class_name": "MachineRelay" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MachineRelay"] }]
+}

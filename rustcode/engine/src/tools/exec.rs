@@ -635,7 +635,7 @@ fn run_command_output_inner(
     explicit_workspace_root: Option<Option<std::path::PathBuf>>,
     path: Option<&std::ffi::OsStr>,
 ) -> Result<super::ToolExecutionOutput, String> {
-    use crate::command_guard::{Verdict, check, hint, record_violation, refusal};
+    use crate::command_guard::{Verdict, check_at, hint, record_violation, refusal};
     let Some(command_str) = args.get("command").and_then(Value::as_str) else {
         return run_command_output_unguarded(
             args,
@@ -668,9 +668,7 @@ fn run_command_output_inner(
                 .collect()
         })
         .unwrap_or_default();
-    let verdict = guard_dir
-        .as_deref()
-        .map_or(Verdict::Allow, |dir| check(dir, command_str, &guard_env));
+    let verdict = check_at(guard_dir.as_deref(), command_str, &guard_env);
     let thread_id = get_active_session_id().unwrap_or_default();
     let with_hint = |result: Result<super::ToolExecutionOutput, String>| {
         let Some(dir) = guard_dir.as_deref() else {

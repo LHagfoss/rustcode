@@ -1,8 +1,9 @@
 import type { JsonObject } from "../acp/jsonrpc";
+import { changeFolder } from "./changeFolder";
 import { permitted } from "./host";
 import { manageTarget } from "./hostManage";
 import { failure, failureJson, isFailure, type parseCall, type RuleThread } from "./orchestration";
-import { awaitingTitle, changeFolder, fileThreads, readFolders, saveFolders } from "./threadFolders";
+import { awaitingTitle, fileThreads, readFolders, saveFolders } from "./threadFolders";
 
 function words(text: string) {
   return ` ${
@@ -42,7 +43,7 @@ export async function organizeFolders(
     names.push(target.title);
   }
   if (action !== "list") {
-    const detail = `Sidebar folders on this desktop: ${action} “${name}”${names.length ? ` (${names.join(", ")})` : ""}${action === "delete" ? ". Threads stay in the list outside folders." : ` at position ${position}.`}`;
+    const detail = `Shared sidebar folders: ${action} “${name}”${names.length ? ` (${names.join(", ")})` : ""}${action === "delete" ? ". Threads stay in the list outside folders." : ` at position ${position}.`}`;
     const no = await permitted(caller, JSON.stringify([folder, call.targets]), {
       kind: "organize",
       caller: caller.id,

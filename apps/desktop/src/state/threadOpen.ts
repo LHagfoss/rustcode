@@ -205,6 +205,7 @@ export function startNewThreadFromContext(folderKey?: string) {
     const cwd = folder?.defaultCwd;
     const candidates = cwd ? sessions : sessions.filter((t) => ids.has(t.id) && !t.workspaceUnknown && t.cwd);
     if (cwd || candidates.length) return startFromLatest(candidates, cwd, folderKey);
+    if (folder) return startNewThread(HOME_FOLDER, newThreadHost, folderKey);
   }
   if (!selectedId && !folderKey && s.view.kind === "chat" && !s.settings && !pendingSetup) {
     return startNewThread(
@@ -224,7 +225,11 @@ export function startNewThreadFromContext(folderKey?: string) {
   startNewThread(
     selected?.cwd || s.projectCwd || undefined,
     splitThreadKey(selectedId).host,
-    folderKey ?? folders.find((f) => f.key !== "unassigned" && f.ids.includes(selectedId))?.key,
+    folderKey ??
+      projectFoldersForThreads(
+        folders,
+        sessions.filter((t) => t.id === selectedId),
+      ).find((f) => f.key !== "unassigned" && f.ids.includes(selectedId))?.key,
   );
 }
 

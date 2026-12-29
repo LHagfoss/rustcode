@@ -1,0 +1,59 @@
+import type { SessionSummary } from "../acp/types";
+import { pruneSeen } from "./recap";
+import type { ProjectGroup } from "./sidebarGroups";
+import { PREF, readPref, writePref } from "./sidebarPrefs";
+import type { SectionId } from "./sidebarRows";
+import {
+  type Folder,
+  folderGroups,
+  groupSections,
+  projectFoldersForThreads,
+  readFolders,
+  saveFolders,
+} from "./threadFolders";
+
+export type FolderShelf = { ids: string[]; until?: number };
+export type FolderSection = { id: SectionId; items: SessionSummary[]; projects?: ProjectGroup[] };
+
+export function markRestored(ids: string[]) {
+  const restored = { ...readPref<Record<string, number>>(PREF.restored, {}) };
+  for (const id of ids) restored[id] = Date.now();
+  writePref(PREF.restored, pruneSeen(restored));
+}
+
+export function setFolderShelf(key: string, shelf?: FolderShelf) {
+  saveFolders(readFolders().map((f) => (f.key === key ? { ...f, shelf } : f)));
+}
+
+export function arrangeFolders(folders: Folder[], sections: FolderSection[], manual: boolean, now: number) {
+  const section = (id: SectionId) => sections.find((s) => s.id === id)!;
+  const threads = section("threads");
+  const pinned = section("pinned");
+  const active = [...threads.items, ...pinned.items];
+  const effective = projectFoldersForThreads(folders, active);
+  const activeIds = new Set(active.map((t) => t.id));
+  const reopened: string[] = [];
+  const shelves = { settled: [] as Folder[], snoozed: [] as Folder[] };
+  const visible = effective.filter((f) => {
+    if (!f.shelf) return true;
+    if ((f.shelf.until && f.shelf.until <= now) || f.ids.some((id) => activeIds.has(id))) {
+      reopened.push(f.key);
+      return true;
+    }
+    shelves[f.shelf.until ? "snoozed" : "settled"].push({ ...f, ids: f.shelf.ids });
+    return false;
+  });
+  const groups = groupSections(visible, threads.items, pinned.items, manual);
+  threads.projects = groups.active;
+  threads.items = groups.threads;
+  pinned.items = groups.pinnedItems;
+  pinned.projects = groups.pinned;
+  for (const id of ["settled", "snoozed"] as const) {
+    if (!shelves[id].length) continue;
+    const target = section(id);
+    const grouped = folderGroups(shelves[id], target.items);
+    target.items = grouped.pop()!.items;
+    target.projects = grouped;
+  }
+  return reopened;
+}

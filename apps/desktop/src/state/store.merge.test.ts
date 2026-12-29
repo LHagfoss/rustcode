@@ -174,12 +174,14 @@ describe("merges, worktrees and dropped waits with the mock engine", () => {
 
   test("an own-PR merge returns after one approval while the engine continues", async () => {
     const { parent, transport } = await stagedMerge();
-    const pending = answerOrchestration({
-      sessionId: parent,
-      tool: "merge_when_green",
-      callId: "own-merge",
-      args: { number: 2790 },
-    });
+    const requestMerge = (callId: string) =>
+      answerOrchestration({
+        sessionId: parent,
+        tool: "merge_when_green",
+        callId,
+        args: { number: 2790 },
+      });
+    const pending = requestMerge("own-merge");
     await until(() => useApp.getState().grant !== null, 3000);
     expect(transport.asked(Method.pullMerge)).toHaveLength(0);
     resolveGrant("once");
@@ -187,7 +189,17 @@ describe("merges, worktrees and dropped waits with the mock engine", () => {
     expect(transport.asked(Method.pullMerge)).toHaveLength(1);
     orchestrationCallDropped({ sessionId: parent, callId: "own-merge" });
     expect(transport.asked(Method.pullMergeCancel)).toHaveLength(0);
+    expect(await requestMerge("same-merge")).toMatchObject({ number: 2790, state: "watching" });
+    expect(transport.asked(Method.pullMerge)).toHaveLength(1);
     transport.release();
+    await until(() => selected()?.queue.length === 1);
+    const retry = requestMerge("new-merge");
+    await until(() => useApp.getState().grant !== null);
+    resolveGrant("once");
+    expect(await retry).toMatchObject({ number: 2790, state: "watching" });
+    expect(transport.asked(Method.pullMerge)).toHaveLength(2);
+    transport.release();
+    await until(() => selected()?.queue.length === 2);
   });
 
   test("a merge by number reaches a pull request on another branch after approval", async () => {

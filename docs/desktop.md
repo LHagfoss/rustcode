@@ -39,9 +39,41 @@ even when all the threads belong to one project.
 
 Choose **New folder** beside **Folders** or right-click threads and choose **Add to folder**.
 **Sort threads** and **Filter threads** sit beside **Threads**.
-Folders live on this desktop and can include threads from different machines.
-Right-click a folder heading or click its three-dot button to set a default
-directory, pin or unpin its threads, rename the folder or delete it.
+Folders can include threads from different machines. Paired desktops with
+Full access share folder names, membership, manual order and removals from
+folders automatically. A desktop exchanges the layout with its engine and
+connected peers on edits, connection, focus and every 15 seconds. Edits made
+offline travel on reconnect. A computer can pass the layout on to another
+paired computer, including folder names and machine-qualified thread IDs.
+Each computer still needs its own access to see the threads.
+
+Existing folders are imported on first sync. Independently created folders
+with the same name stay separate and receive numbered labels on desktop.
+The newest edit to a folder or a thread's placement wins. Deleting a folder
+removes it across the paired desktops and keeps the threads. Default
+directories, filters, folds, sort mode, selection and the folder’s own
+Settled or Snoozed placement stay local. Changes to individual thread
+status, pins and snooze times go to each thread’s host. Older
+engines keep their local behavior. The phone shows the shared folders of
+saved threads on its connected host. Edit folders from desktop.
+
+Set a default project when creating a folder or use its three-dot menu later.
+The plus on a folder starts a thread in its default directory, otherwise in its
+newest member’s project. An empty folder without a default starts at Home.
+In the new thread’s project picker, choose **No project** to use the current
+machine’s home directory. **Sidebar folder** lets you choose **Automatic**,
+**Keep loose** or a specific folder. Choosing a folder with a local default
+also selects that project on this machine. You can change the project again
+without changing where the thread appears.
+
+Right-click a heading or open its three-dot menu to pin, rename or delete a
+folder. **Settle folder** and **Snooze folder** move the folder and its listed
+threads together, even when the folder is empty. Open **Settled** or **Snoozed**
+and choose **Reopen folder** or **Wake folder** to bring them back. A new
+active thread filed by you, automatic matching or an agent brings the folder
+back in its previous order. Older settled threads stay settled. Deleting a
+folder leaves its threads and files intact.
+
 **Filter threads → Create folders from repositories** imports repository groups
 as editable folders. The same action is in the command palette. If you previously
 enabled grouping by project, the desktop imports your groups once. Repeating
@@ -52,8 +84,10 @@ Worktrees follow their main checkout. If there is no match, the first title
 and opening message can place a new thread when exactly one folder name
 matches as whole words. Other threads stay under **Threads**.
 
-Drag threads between folders or choose **Remove from folder** to keep them
-loose. A closed folder highlights its name and shows a compact preview near
+Choose **Select threads** on a folder, then Cmd-click (Ctrl-click on Windows
+or Linux) to toggle individual rows. Drag a selected row to move the selection
+into another folder, **New folder** or **Threads**. **Remove from folder**
+keeps threads loose. A closed folder highlights its name and shows a compact preview near
 the pointer. Open folders and **Threads** show a gap where the thread will land.
 Inside a folder the gap lines up with its indented threads. Press Escape to cancel.
 Folders stay above **Threads** in every sort order. Opening a loose
@@ -134,8 +168,8 @@ machines. The filter menu identifies machines whose live list is unavailable.
 
 It is one flat
 list: every thread sits in the same sections, in the order this
-computer's own use, with no machine heading and no folder unless Group by
-project is on. A thread that runs on another machine carries that machine's
+computer's own use, with no machine heading. Editable folders can group
+threads across machines. A thread that runs on another machine carries that machine's
 glyph (a laptop for macOS, a monitor for Windows, a terminal for Linux, a
 question mark when it has not said) and its name in muted text on its row
 (hover: `Runs on ‹name›`); a thread on this computer carries nothing. A delegate
@@ -194,8 +228,10 @@ computer's disk, through its own engine (`state/machineMirror.ts`, `docs/data-st
 from each, filled in for every thread while the machine is connected, not only
 the ones opened here (`state/mirrorBackfill.ts`), without the web view's caps, so a wiped web view, a reinstall or a
 machine that is wiped or removed does not take its threads with it. If the app starts while a machine
-is away, the mirror fills gaps beyond the 200 cached rows using the IDs from
-the last complete list when available. Once that machine has
+is away, the mirror fills gaps beyond the 200 cached rows using the IDs and
+settlement or review status from the last complete list. Older caches with
+only IDs use the mirrored status. Caches without an index show just their
+saved rows until reconnect. With no cache, the mirror provides recovery. Once that machine has
 sent a complete list, disconnects use its latest list and the local transcript
 index. Historical titles absent from that list stay out. **Continue on machine →
 Continue here** can use a disk copy directly without opening the chat first.

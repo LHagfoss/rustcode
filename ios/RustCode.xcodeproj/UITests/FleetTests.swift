@@ -2,22 +2,137 @@ import XCTest
 
 final class FleetTests: XCTestCase {
     @MainActor
-    func testNewThreadKeepsDraftForReview() {
+    private func openSidebar(_ app: XCUIApplication) {
+        let sidebar = app.navigationBars.buttons["Show Threads"]
+        XCTAssertTrue(sidebar.waitForExistence(timeout: 20))
+        sidebar.tap()
+        XCTAssertTrue(app.buttons["manage-machines"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testOfflineDraft() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-demo-offline"]
+        app.launch()
+        let field = app.descendants(matching: .any)["first-message"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["create-thread"].isEnabled)
+        XCTAssertEqual(app.buttons["start-model"].label, "Default model")
+        field.tap()
+        field.typeText("Keep this draft")
+        capture("Offline")
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.56)))
+        XCTAssertTrue(app.staticTexts["What’s next?"].waitForExistence(timeout: 5))
+        let project = app.buttons["start-project"]
+        project.tap()
+        app.buttons["Enter Path"].tap()
+        let alert = app.alerts["Project Path"]
+        alert.textFields.firstMatch.typeText("/work/project")
+        alert.buttons["Use Folder"].tap()
+        XCTAssertEqual(project.value as? String, "/work/project")
+        XCTAssertEqual(field.value as? String, "Keep this draft")
+        app.buttons["start-model"].tap()
+        XCTAssertTrue(app.navigationBars["Model"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testPicker() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-demo"]
         app.launch()
-        XCTAssertTrue(app.buttons["MacBook-demo-backoff"].waitForExistence(timeout: 20))
+        openSidebar(app)
         app.buttons["New Thread"].tap()
+        XCTAssertTrue(app.buttons["start-project"].waitForExistence(timeout: 10))
+        openSidebar(app)
+        let notes = app.buttons["MacBook-demo-notes"]
+        XCTAssertTrue(notes.waitForExistence(timeout: 20))
+        capture("Sidebar")
+        notes.tap()
+        let button = app.buttons["model-picker"]
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        let effort = app.buttons["effort-picker"]
+        XCTAssertEqual(button.value as? String, "demo-model")
+        XCTAssertEqual(effort.value as? String, "Off")
+        capture("Composer")
+        effort.tap()
+        let high = app.sliders["Reasoning effort"]
+        XCTAssertTrue(high.waitForExistence(timeout: 10))
+        capture("Picker")
+        high.adjust(toNormalizedSliderPosition: 1)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "effort-picker", "High")).firstMatch.waitForExistence(timeout: 10))
+        button.tap()
+        let fast = app.buttons["demo-fast-model"]
+        XCTAssertTrue(fast.waitForExistence(timeout: 10))
+        capture("Models")
+        fast.tap()
+        XCTAssertTrue(effort.waitForNonExistence(timeout: 10))
+        XCTAssertEqual(button.value as? String, "demo-fast-model")
+        button.tap()
+        app.buttons["demo-model"].tap()
+        XCTAssertTrue(effort.waitForExistence(timeout: 10))
+        XCTAssertEqual(effort.value as? String, "Off")
+    }
+
+    @MainActor
+    func testSettledAndHistorySearch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+        openSidebar(app)
+        let shelf = app.buttons["settled-shelf"]
+        app.swipeUp()
+        XCTAssertTrue(shelf.waitForExistence(timeout: 10))
+        if shelf.value as? String == "Expanded" { shelf.tap() }
+        XCTAssertEqual(shelf.value as? String, "Collapsed")
+        capture("Settled")
+        shelf.tap()
+        let parser = app.buttons["MacBook-demo-saved-parser"]
+        XCTAssertTrue(parser.waitForExistence(timeout: 10))
+        shelf.tap()
+        XCTAssertTrue(parser.waitForNonExistence(timeout: 5))
+        let search = app.textFields["Search threads"]
+        search.tap()
+        search.typeText("pairing guide")
+        XCTAssertTrue(app.buttons["MacBook-demo-saved-docs"].waitForExistence(timeout: 10))
+        capture("Search")
+    }
+
+    @MainActor
+    func testNewThreadSendsFirstMessage() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+        XCTAssertTrue(app.navigationBars["New Thread"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["create-thread"].wait(for: \.isEnabled, toEqual: true, timeout: 10))
         let prompt = app.descendants(matching: .any)["first-message"].firstMatch
         XCTAssertTrue(prompt.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.sheets.firstMatch.exists)
+        let machine = app.buttons["start-machine"]
+        XCTAssertTrue(machine.waitForExistence(timeout: 5))
+        let project = app.buttons["start-project"]
+        XCTAssertTrue(project.exists)
+        capture("NewThread")
+        project.tap()
+        app.buttons["~/code/rustcode"].firstMatch.tap()
+        XCTAssertEqual(project.value as? String, "~/code/rustcode")
         prompt.tap()
-        prompt.typeText("Review before sending")
+        prompt.typeText("First message from iPhone")
+        machine.tap()
+        app.buttons["Studio"].firstMatch.tap()
+        XCTAssertEqual(machine.value as? String, "Studio")
+        XCTAssertEqual(project.value as? String, "Default folder")
+        XCTAssertEqual(prompt.value as? String, "First message from iPhone")
         capture("Demo New Thread")
         app.buttons["create-thread"].tap()
         let draft = app.descendants(matching: .any)["reply-draft"].firstMatch
         XCTAssertTrue(draft.waitForExistence(timeout: 10))
-        XCTAssertEqual(draft.value as? String, "Review before sending")
+        XCTAssertTrue(app.staticTexts["First message from iPhone"].waitForExistence(timeout: 10))
+        XCTAssertNotEqual(draft.value as? String, "First message from iPhone")
     }
 
     @MainActor
@@ -26,6 +141,7 @@ final class FleetTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo"]
         app.launch()
+        openSidebar(app)
 
         let mac = app.buttons["MacBook-demo-backoff"]
         let studio = app.buttons["Studio-demo-backoff"]
@@ -69,12 +185,13 @@ final class FleetTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo"]
         app.launch()
+        openSidebar(app)
         let machines = app.buttons["manage-machines"]
         XCTAssertTrue(machines.waitForExistence(timeout: 20))
         machines.tap()
         let picker = app.buttons["preferred-entry"]
         XCTAssertTrue(picker.waitForExistence(timeout: 10))
-        capture("Demo Entry Routes")
+        capture("Machines")
         picker.tap()
         app.buttons["Studio"].firstMatch.tap()
         XCTAssertTrue(picker.waitForExistence(timeout: 10))
@@ -87,17 +204,21 @@ final class FleetTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "-empty"]
         app.launch()
+        openSidebar(app)
         let machines = app.buttons["manage-machines"]
         XCTAssertTrue(machines.waitForExistence(timeout: 20))
         machines.tap()
         let addLab = app.buttons["Add Lab"]
         XCTAssertTrue(addLab.waitForExistence(timeout: 10))
+        capture("Connect")
         addLab.tap()
+        let lab = app.buttons["machine-Lab"]
+        XCTAssertTrue(lab.waitForExistence(timeout: 10))
         let forget = app.buttons["Forget"]
-        XCTAssertTrue(forget.waitForExistence(timeout: 10))
         app.buttons["Done"].tap()
         XCTAssertTrue(app.buttons["Lab-demo-backoff"].waitForExistence(timeout: 10))
         machines.tap()
+        lab.tap()
         XCTAssertTrue(forget.waitForExistence(timeout: 10))
         forget.tap()
         let confirm = app.alerts.buttons["Forget"]

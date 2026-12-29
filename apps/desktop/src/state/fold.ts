@@ -610,7 +610,7 @@ export function groupTools(rows: FoldRow[], open: ReadonlySet<string>, live = fa
   let i = 0;
   while (i < rows.length) {
     const row = rows[i]!;
-    if ((i >= liveFrom && !row.inFold) || !groupable(row)) {
+    if (i >= liveFrom || row.inFold || !groupable(row)) {
       out.push(row);
       i++;
       continue;
@@ -625,14 +625,8 @@ export function groupTools(rows: FoldRow[], open: ReadonlySet<string>, live = fa
     const calls = run.filter((r) => r.item.kind === "tool").length;
     const notices = run.flatMap(({ item }) => (item.kind === "notice" ? [item] : []));
     const mixed = notices.some((item) => item.text !== notices[0]?.text);
-    const singlePermission =
-      row.inFold &&
-      calls === 1 &&
-      notices.length === 1 &&
-      (notices[0]!.count ?? 1) === 1 &&
-      run.some(({ item }) => item.kind === "tool" && item.status === "completed");
     const accessRun = mixed || (notices.length > 0 && calls > 0);
-    if (singlePermission || (!accessRun && (run.length < GROUP_MIN || calls === 0))) {
+    if (!accessRun && (run.length < GROUP_MIN || calls === 0)) {
       out.push(...run);
     } else {
       const key = `tools-${run[0]!.key}`;
@@ -645,7 +639,7 @@ export function groupTools(rows: FoldRow[], open: ReadonlySet<string>, live = fa
         label: activityLabel(toolKinds, notices),
         kind: dominantKind(toolKinds),
       };
-      out.push({ key, group, inFold: row.inFold });
+      out.push({ key, group });
       if (group.open) for (const r of run) out.push({ ...r, inFold: key });
     }
     i = j;

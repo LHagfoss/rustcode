@@ -1,3 +1,33 @@
+## [v1.71.22](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.22) - 2026-12-28
+
+### Features
+- Switch from Account to Model or Effort in one click. The narrower picker shows all seven effort levels and preserves label capitalization. (#5713, #5711)
+- Keep older threads from appearing active at startup when a paired machine is offline. (#5716)
+- See thread status counts and the remaining thread count in open and collapsed folders. (#5719)
+- Drag project threads using the full row width and see them slide between folder positions. (#5714)
+- Keep the latest reply visible above the composer after sending a long message. (#5721)
+- See elapsed time below live activity in compact chat and expand thoughts on demand. (#5717)
+- Keep the Tokens header in place and align background controls in Appearance settings. (#5720)
+- Highlight only the clickable area when hovering over Thread info controls. (#5722)
+## [v1.71.21](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.21) - 2026-12-28
+
+### Features
+- Pair an iPhone to a fleet hub to browse projects, start threads on connected computers and manage conversations from a new composer. (#5685)
+- Desktop, CLI and iPhone can reconnect to an online machine through another authorized fleet peer and remember a preferred entry. (#5687)
+- Compact chat now shows the latest live thought and running tool call below Working when no assistant reply has arrived yet, and expands live steps to ten rows instead of four. (#5690)
+- Removed the blue outline around the desktop composer during keyboard navigation. (#5693)
+- The composer hides Markdown markers as soon as you finish an inline format and reveals them when you edit it. (#5694)
+- Restored the lighter Nightly Black composer and brought back the earlier glass transparency outside Windows. (#5689)
+- Cmd+N keeps your project when you start another thread immediately after sending a prompt. (#5695)
+- Pi now shows an error when credentials fail or a prompt ends without output. (#5698)
+- Sync appearance across paired desktops, hide offline threads without copies and continue a saved conversation directly from the sidebar. (#5704)
+- Switch agents immediately in the desktop model picker. Hold Shift while choosing a model to review the conversation or edit pinned instructions. (#5702)
+- Chat scrolls to the latest message when you queue a message or answer a question. (#5707)
+- Share sidebar folders and manual thread order across paired desktops and show filed threads under their folders on the phone. (#5700)
+- Find commands and effort levels more easily, read wrapped diffs in Changes and keep your draft when a new approval arrives. (#5710)
+- Desktop chat avoids duplicate merge waits, names the failing check and groups repeated failure replies. (#5709)
+- Settle, snooze or reopen whole folders, drag selected threads together and choose a sidebar folder independently of the project when starting a thread. (#5699)
+- Open Worked once to see the steps in Compact mode. Chat also aligns status lines and avoids duplicate delegate rows. (#5705)
 ## [v1.71.20](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.20) - 2026-12-27
 
 ### Features

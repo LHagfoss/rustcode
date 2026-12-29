@@ -762,7 +762,7 @@ pub const UPDATE_LOOP: Tool = Tool {
 
 pub const RUN_MACHINE_COMMAND: Tool = Tool {
     name: crate::orchestration::RUN_MACHINE_COMMAND,
-    description: "Run a shell command directly on any machine in the fleet (like SSH, over RustCode's paired connection or hub link) and return its output. Pass `machine` (id or name from list_machines) for another machine, or omit it for this machine. Respects the target's command policy and the caller's access level.",
+    description: "Run a shell command locally or on a paired machine under its command policy and your access level. Never drive apps via shell. Use computer_* with machine for desktop input, including Device Hub. If blocked, stop and report it.",
     arguments: r#"{"command": "uptime && df -h", "machine": "lagosvps", "cwd": "/home/lucas/code/rustcode", "timeout_secs": 60}"#,
     handler: orchestration_unavailable,
     requires_confirmation: false,

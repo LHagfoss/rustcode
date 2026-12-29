@@ -157,6 +157,9 @@ test.describe("keyboard shortcuts", () => {
     await page.keyboard.press("Meta+k");
     const palette = page.getByRole("dialog");
     await expect(palette.getByLabel("Search threads and actions")).toBeFocused();
+    await page.keyboard.type("D");
+    await expect(palette.getByRole("option").first()).toContainText("Thread details");
+    await expect(palette.getByRole("option").first()).toBeInViewport({ ratio: 1 });
     await page.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);
   });

@@ -2,7 +2,7 @@
 // fixed tree, so Browse Folders… on a paired machine has something to walk, and a folder made
 // there shows up in its parent the next time it is listed.
 
-import type { JsonObject } from "./jsonrpc";
+import { type JsonObject, obj, str } from "./jsonrpc";
 
 const HOME = "/home/me";
 const tree = new Map<string, string[]>([
@@ -51,4 +51,19 @@ export function mockCreate(params: JsonObject): JsonObject {
     created: true,
     initialized: init,
   };
+}
+
+export class MockFolders {
+  private rows: JsonObject = {};
+  private revision = 0;
+
+  sync(params: JsonObject): JsonObject {
+    for (const [key, value] of Object.entries(obj(params.rows) ?? {})) {
+      if ((str(obj(value)?.stamp) ?? "") <= (str(obj(this.rows[key])?.stamp) ?? "")) continue;
+      this.rows[key] = value;
+      this.revision++;
+    }
+    const revision = String(this.revision);
+    return params.revision === revision ? { revision } : { revision, rows: { ...this.rows } };
+  }
 }

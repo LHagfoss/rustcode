@@ -10,6 +10,8 @@
 //! reconnects with a backoff while the relay is down and lets go when the
 //! file goes away.
 
+mod connect;
+
 use super::pin::{pinned_connector, server_name};
 use super::protocol::{
     JoinLink, PROTOCOL_VERSION, Reply, Request, Role, read_frame, signed_message, write_frame,
@@ -123,6 +125,28 @@ impl RelayLink {
     }
 
     fn save(config_dir: &Path, link: &JoinLink, hub: Option<String>) -> Result<Self> {
+        Self::save_link(config_dir, link.to_string(), hub)
+    }
+
+    pub fn enable_connect(config_dir: &Path) -> Result<Self> {
+        if let Some(saved) = Self::load(config_dir)? {
+            if saved.is_connect() {
+                return Ok(saved);
+            }
+            bail!("already registered with a relay; leave it before enabling Connect");
+        }
+        Self::save_link(config_dir, rustcode_client::connect::ROUTE.to_owned(), None)
+    }
+
+    pub fn is_connect(&self) -> bool {
+        self.link == rustcode_client::connect::ROUTE
+    }
+
+    pub fn public_key(&self) -> Result<String> {
+        Ok(URL_SAFE_NO_PAD.encode(self.key_pair()?.public_key().as_ref()))
+    }
+
+    fn save_link(config_dir: &Path, link: String, hub: Option<String>) -> Result<Self> {
         let key = match Self::load(config_dir)? {
             Some(saved) => saved.key,
             None => {
@@ -133,11 +157,7 @@ impl RelayLink {
                 URL_SAFE_NO_PAD.encode(document.as_ref())
             }
         };
-        let saved = Self {
-            link: link.to_string(),
-            key,
-            hub,
-        };
+        let saved = Self { link, key, hub };
         publish_private_json(&Self::path(config_dir), &saved)?;
         Ok(saved)
     }
@@ -285,6 +305,9 @@ async fn link_once<H: Host>(
     stop: &CancellationToken,
     established: &mut bool,
 ) -> Result<()> {
+    if saved.is_connect() {
+        return connect::serve(config_dir, saved, machine_id, host, stop).await;
+    }
     let link = saved.join_link()?;
     let key = saved.key_pair()?;
     let address = link.address();
@@ -463,5 +486,29 @@ mod tests {
         let high = backoff.next_delay(false, 1.0);
         assert_eq!(low, Duration::from_millis(1600));
         assert_eq!(high, Duration::from_millis(4800));
+    }
+}
+
+#[cfg(test)]
+mod connect_tests {
+    use super::*;
+
+    #[test]
+    fn connect_is_opt_in_and_does_not_replace_an_existing_relay() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let link = RelayLink::enable_connect(path).unwrap();
+        assert!(link.is_connect());
+        assert_eq!(link.public_key().unwrap().len(), 43);
+        assert_eq!(RelayLink::enable_connect(path).unwrap(), link);
+        assert!(RelayLink::leave(path).unwrap());
+        let own = JoinLink::parse(&format!(
+            "rustcode-relay://example.org:17880?fp={}&secret=s",
+            "ab".repeat(32)
+        ))
+        .unwrap();
+        let saved = RelayLink::join(path, &own).unwrap();
+        assert!(RelayLink::enable_connect(path).is_err());
+        assert_eq!(RelayLink::load(path).unwrap(), Some(saved));
     }
 }

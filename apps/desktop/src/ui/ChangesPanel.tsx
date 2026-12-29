@@ -20,6 +20,7 @@ import {
   stageKindOf,
 } from "../state/gitActions";
 import { changesOn } from "../state/machineChanges";
+import { usePref } from "../state/sidebarPrefs";
 import { errorText, request, setView, toast, useApp } from "../state/store";
 import { isRunning } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
@@ -27,7 +28,7 @@ import { CopyButton } from "./CopyButton";
 import { Patch } from "./DiffView";
 import { GitActionsButton, useGitState } from "./GitActions";
 import { ChevronRight, CircleCheck, Code, Minus, Plus, RefreshCw } from "./icons";
-import { Maximize2, Minimize2 } from "./iconsExtra";
+import { Maximize2, Minimize2, TextWrap } from "./iconsExtra";
 import { ClusterButton, cx, Spinner, Tooltip } from "./primitives";
 import { QuoteSelection } from "./QuoteSelection";
 import { DiffCount } from "./Rows";
@@ -96,6 +97,7 @@ function FileSection({
   file,
   chunk,
   editorRoot,
+  wrap,
   collapsed,
   onToggle,
   stageKind,
@@ -106,6 +108,7 @@ function FileSection({
   file: GitChanges["files"][number];
   chunk: string[] | undefined;
   editorRoot?: string;
+  wrap: boolean;
   collapsed: boolean;
   onToggle: () => void;
   stageKind?: StageKind;
@@ -207,7 +210,7 @@ function FileSection({
       {!collapsed &&
         (lines.length ? (
           <div className="mt-1 mb-3">
-            <Patch lines={lines} path={file.path} />
+            <Patch lines={lines} path={file.path} wrap={wrap} />
           </div>
         ) : (
           <p className="mb-2 px-2 py-1 text-caption text-fg-faint">
@@ -228,6 +231,7 @@ export function ChangesPanel() {
   const place = cwd ? `${host}\u0000${cwd}` : undefined;
   const [gitRead, refreshGit, applyGitState] = useGitState(local ? cwd : undefined, running);
   const [stagingBusy, setStagingBusy] = useState(false);
+  const [wrap, setWrap] = usePref("rustcode.changes.wrap", true);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   // What was read, and for which folder: an answer for another thread's folder
   // is not drawn with this thread's name, even for the frame before it is
@@ -389,6 +393,16 @@ export function ChangesPanel() {
         )}
         {allFileKeys.length > 0 && (
           <ClusterButton
+            label="Wrap long lines"
+            tooltip={wrap ? "Disable line wrap" : "Wrap lines"}
+            on={wrap}
+            onClick={() => setWrap(!wrap)}
+          >
+            <TextWrap size={14} />
+          </ClusterButton>
+        )}
+        {allFileKeys.length > 0 && (
+          <ClusterButton
             label={allExpanded ? "Collapse all files" : "Expand all files"}
             tooltip={allExpanded ? "Collapse all files" : "Expand all files"}
             onClick={toggleAllFiles}
@@ -453,6 +467,7 @@ export function ChangesPanel() {
                       file={file}
                       chunk={chunks[file.path]}
                       editorRoot={local && hasShell() ? cwd : undefined}
+                      wrap={wrap}
                       collapsed={!expanded.has(key)}
                       onToggle={() => toggleFile(key)}
                       stageKind={stageKindOf(gitFilesByPath.get(file.path))}
@@ -490,6 +505,7 @@ export function ChangesPanel() {
                       file={file}
                       chunk={chunks[file.path]}
                       editorRoot={local && hasShell() ? cwd : undefined}
+                      wrap={wrap}
                       collapsed={!expanded.has(key)}
                       onToggle={() => toggleFile(key)}
                       stageKind={canStage ? "unstaged" : undefined}

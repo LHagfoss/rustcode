@@ -21,7 +21,7 @@ fills in the same saved machines.
 | `rc machines revoke-everywhere <name-or-id>` | For a lost or stolen computer: revoke its device records on this computer and on every saved machine that answers (`_rustcode/remote/revoke_machine`, matched by the computer's host id), print one line per machine (*revoked*, *was not paired there*, or why not), then forget it here. A machine that does not answer keeps the pairing: revoke it there. |
 | `rc machines discover [--secs <n>] [--json]` | Machines on this network whose record lists `caps=desktops`: name, address and machine id. |
 | `rc machines route list <machine> [--json]` | That machine's routes: the address (`ssh://<host>` for an SSH one), the kind and whether it is on, off, or added here by hand. `--json` prints the saved `Route` records. |
-| `rc machines route add <machine> (--ssh <host> [--port <n>] [--identity <key>] [--gateway-port <n>] \| --address <address>) [--json]` | Add a way to reach it: an SSH route through this computer's own `ssh` (`user@host` or a `~/.ssh/config` alias, and RustCode's port there, 17879 by default), or a network address. A public address is refused, as the app refuses it: RustCode never sends a sign-in over one unencrypted. The app tests the new route; `rc machines list` tests routes from the terminal. |
+| `rc machines route add <machine> (--ssh <host> [--port <n>] [--identity <key>] [--gateway-port <n>] \| --address <address>) [--json]` | Add a way to reach it: an SSH route through this computer's own `ssh` (`user@host` or a `~/.ssh/config` alias, and RustCode's port there, 17879 by default), or a network address. A plain public address is refused: RustCode never sends a sign-in over one unencrypted. The app tests the new route; `rc machines list` tests routes from the terminal. |
 | `rc machines route off <machine> <route>`, `route on <machine> <route>` | Stop using a route, or use it again. The last route on stays on: a machine needs a way in. |
 | `rc machines route remove <machine> <route>` | Remove a route. One the machine reports itself comes back on its next connection, so turn that one off instead. |
 | `rc machines hosts [--json]` | The concrete `Host` aliases this computer's `~/.ssh/config` and its `Include`s define (wildcards and `Match` blocks skipped): the alias, where it signs in (`user@address:port`, the port left out when it is 22) and whether a saved machine already reaches it by that name. With `--json` for a script. |
@@ -68,7 +68,11 @@ phone app's. Because a
 *public* address has no trusted network around it, this client refuses to pair
 over a plain `ws://` one, or to send a saved machine's token to one, and says
 so instead. A `wss://` public address is allowed: TLS protects it as far as
-the tunnel's edge, and the tunnel provider can read it.
+the tunnel's edge, and the tunnel provider can read it. The desktop and CLI
+try enabled secure public tunnels in the last group, after LAN, overlay
+and SSH or relay routes start. A connect code that pins the gateway
+certificate requires a direct address for pairing. The tunnel presents
+a different certificate.
 
 - The command line pairs as a **desktop** client, because that is the pairing
   the machine's owner grants ACP access to when accepting the request. A

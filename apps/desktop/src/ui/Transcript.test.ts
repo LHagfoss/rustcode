@@ -11,16 +11,9 @@ import {
   withWorkflowMark,
 } from "../state/thread";
 import { ActivityList, LIVE_LIST_CAP, LiveThoughtRow, shouldFollowActivity, WorkingRow } from "./LiveStep";
-import { compactTurn } from "./liveTurn";
+import { compactTurn, listActivityRuns } from "./liveTurn";
 import { ActivityDetail, TurnEndRow, TurnFoldRow, UserRow } from "./Rows";
-import {
-  estimatedRowHeight,
-  queueRows,
-  type Row,
-  rowGap,
-  shouldRevealFocus,
-  turnFoldHasRule,
-} from "./Transcript";
+import { estimatedRowHeight, queueRows, type Row, rowGap, shouldRevealFocus } from "./Transcript";
 import { measuredRowHeight } from "./transcriptHeight";
 
 test("approval resizes respect manual reading until focus or keyboard expansion resumes", () => {
@@ -77,7 +70,15 @@ test("progress remains readable prose after a tool starts", () => {
 
 test("the live timer rounds elapsed time like the thread total", () => {
   const header = renderToStaticMarkup(createElement(WorkingRow, { startedAt: 1000, now: 375800 }));
-  expect(header).toContain("6m 15s");
+  expect(header).toContain("for 6m 15s");
+  expect(header).toContain("Working for 6m 15s");
+  expect(header).toContain("rc-wave-line");
+});
+
+test("working stays expandable without a chevron", () => {
+  const header = renderToStaticMarkup(createElement(WorkingRow, { now: 0, steps: 2, expanded: false }));
+  expect(header).toContain('aria-expanded="false"');
+  expect(header).not.toContain("<svg");
 });
 
 test("only the live phase has status when there are no steps", () => {
@@ -262,12 +263,12 @@ test("compact activity follows a progress report when work resumes after it", ()
   const closed = [...rows];
   expect(compactTurn(closed, 1, false).header).toBe(4);
   expect(closed.map((row) => row.key)).toEqual(["start", "statuses", "progress", "report"]);
-  expect(compactTurn(rows, 1, true)).toEqual({ count: 2, failed: 0, header: 4 });
+  expect(compactTurn(rows, 1, true)).toEqual({ count: 2, failed: 0, header: 5 });
   expect(rows.map((row) => row.key)).toEqual(["start", "statuses", "progress", "report", "live-steps"]);
   expect(rows[4]?.activity?.map((item) => item.id)).toEqual(["first", "next"]);
 });
 
-test("compact mode keeps the latest thought and running tool visible when no reply follows", () => {
+test("compact mode keeps the latest thought stable while calls run", () => {
   const runningTool: Row = {
     key: "live",
     item: { kind: "tool", id: "live", title: "bash", status: "in_progress", diffs: [] },
@@ -281,13 +282,15 @@ test("compact mode keeps the latest thought and running tool visible when no rep
     runningTool,
   ];
   const closed = [...rows];
-  expect(compactTurn(closed, 1, false)).toEqual({ count: 4, failed: 0, header: 1 });
-  expect(closed.map((row) => row.key)).toEqual(["start", "t2", "live-active-live"]);
+  expect(compactTurn(closed, 1, false)).toEqual({ count: 4, failed: 0, header: 2 });
+  expect(closed.map((row) => row.key)).toEqual(["start", "t2"]);
   expect(closed[1]?.liveThought).toBe(true);
-  expect(closed[2]?.activity?.map((item) => item.id)).toEqual(["live"]);
+  const finished = [...rows.slice(0, -1), tool("live")];
+  compactTurn(finished, 1, false);
+  expect(finished).toEqual(closed);
 
   const expanded = [...rows];
-  expect(compactTurn(expanded, 1, true)).toEqual({ count: 4, failed: 0, header: 1 });
+  expect(compactTurn(expanded, 1, true)).toEqual({ count: 4, failed: 0, header: 4 });
   expect(expanded.map((row) => row.key)).toEqual(["start", "live-steps", "t2", "live-steps-done-after"]);
   expect(expanded[1]?.activity?.map((item) => item.id)).toEqual(["t1", "read"]);
   expect(expanded[2]?.liveThought).toBe(true);
@@ -299,12 +302,12 @@ test("compact mode keeps the latest thought and running tool visible when no rep
     tool("read"),
     { key: "reply", item: { kind: "assistant", id: "reply", text: "Here is the fix." } },
   ];
-  expect(compactTurn(replied, 1, false)).toEqual({ count: 2, failed: 0, header: 1 });
+  expect(compactTurn(replied, 1, false)).toEqual({ count: 2, failed: 0, header: 2 });
   expect(replied.map((row) => row.key)).toEqual(["start", "reply"]);
   expect(replied.some((row) => row.liveThought)).toBe(false);
 });
 
-test("live thought renders readable prose and folds only when long", () => {
+test("compact thoughts keep streaming prose behind a disclosure", () => {
   const shortHtml = renderToStaticMarkup(
     createElement(LiveThoughtRow, {
       item: {
@@ -319,8 +322,8 @@ test("live thought renders readable prose and folds only when long", () => {
     }),
   );
   expect(shortHtml).toContain("Thinking…");
-  expect(shortHtml).toContain("Checking cache keys.");
-  expect(shortHtml).not.toContain("Show full thought");
+  expect(shortHtml).not.toContain("Checking cache keys.");
+  expect(shortHtml).toContain('aria-expanded="false"');
 
   const longHtml = renderToStaticMarkup(
     createElement(LiveThoughtRow, {
@@ -329,7 +332,7 @@ test("live thought renders readable prose and folds only when long", () => {
     }),
   );
   expect(longHtml).toContain("Thought");
-  expect(longHtml).toContain("Show full thought");
+  expect(longHtml).not.toContain("x ".repeat(20));
 });
 
 const thought = (id: string, text: string, done: boolean): Row => ({
@@ -386,17 +389,24 @@ describe("the air above a transcript row", () => {
     expect(rowGap([fold, user("m2")], 1)).toBe(28);
   });
 
-  test("a closed fold drops its hairline when a steered message or divider follows it", () => {
-    const closedFold = { key: "f", fold: { key: "f", open: false } } as Row;
-    const openFold = { key: "f", fold: { key: "f", open: true } } as Row;
-    const reply: Row = { key: "r", item: { kind: "assistant", id: "r", text: "Done." } };
-    const steered: Row = { key: "s", item: { kind: "user", id: "s", text: "pivot", steered: true } };
-    const notice: Row = { key: "n", item: { kind: "notice", id: "n", text: "Compacted", tone: "info" } };
-    expect(turnFoldHasRule([closedFold, reply], 0)).toBe(true);
-    expect(turnFoldHasRule([openFold, steered], 0)).toBe(true);
-    expect(turnFoldHasRule([closedFold, steered], 0)).toBe(false);
-    expect(turnFoldHasRule([closedFold, notice], 0)).toBe(false);
-    expect(turnFoldHasRule([closedFold], 0)).toBe(false);
+  test("open and closed folds keep the same header without a trailing rule", () => {
+    for (const open of [false, true]) {
+      const fold = {
+        key: "f",
+        open,
+        answered: false,
+        elapsedMs: 300,
+        steps: 1,
+        tools: 1,
+        failed: 0,
+        files: 0,
+      };
+      const html = renderToStaticMarkup(createElement(TurnFoldRow, { fold, onToggle: () => {} }));
+      expect(html).toContain(`aria-expanded="${open}"`);
+      expect(html).toContain("Worked");
+      expect(html).toContain("1s");
+      expect(html).not.toContain("after:bg-border");
+    }
   });
 });
 
@@ -437,7 +447,7 @@ describe("the height a row is reserved at", () => {
     expect(estimatedRowHeight(thought("t", "x".repeat(2_000), false))).toBe(24);
     expect(estimatedRowHeight(thought("t", "x".repeat(2_000), true))).toBe(24);
     expect(estimatedRowHeight({ ...thought("t", "Checking cache keys.", false), liveThought: true })).toBe(
-      48,
+      28,
     );
     expect(
       rowGap(
@@ -558,4 +568,25 @@ describe("a steered message (issue 3711)", () => {
     expect(second).toContain("rounded-tr-md");
     expect(second).not.toContain("rounded-br-md");
   });
+});
+
+test("detailed history retains every call in order without absorbing text", () => {
+  const calls = Array.from({ length: 20 }, (_, i) => tool(String(i)));
+  const rows = [...calls, thought("note", "Checking", true), tool("last")];
+  listActivityRuns(rows, "detailed");
+  expect(rows.map((row) => row.key)).toEqual(["calls-0", "note", "calls-last"]);
+  expect(rows[0]?.activity?.map((item) => item.id)).toEqual(calls.map((row) => row.key));
+});
+
+test("compact history scrolls mixed steps together and leaves the reply outside", () => {
+  const update: Row = { key: "update", item: { kind: "assistant", id: "update", text: "Checking" } };
+  const folded = [tool("first"), update, thought("t", "Review", true), tool("last")].map((row) => ({
+    ...row,
+    inFold: "fold-end",
+  }));
+  const reply: Row = { key: "reply", item: { kind: "assistant", id: "reply", text: "Done" } };
+  const rows = [...folded, reply, tool("live")];
+  listActivityRuns(rows, "compact");
+  expect(rows.map((row) => row.key)).toEqual(["calls-first", "reply", "live"]);
+  expect(rows[0]?.activity?.map((item) => item.id)).toEqual(["first", "update", "t", "last"]);
 });

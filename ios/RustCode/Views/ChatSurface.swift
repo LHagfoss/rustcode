@@ -12,9 +12,9 @@ enum ChatSurface {
 
 extension View {
     @ViewBuilder
-    func glassSurface(in shape: some Shape) -> some View {
+    func glassSurface(in shape: some Shape, interactive: Bool = false) -> some View {
         if #available(iOS 26, *) {
-            glassEffect(.regular, in: shape)
+            glassEffect(.regular.interactive(interactive), in: shape)
         } else {
             background {
                 shape

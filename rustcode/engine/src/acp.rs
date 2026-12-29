@@ -1663,11 +1663,12 @@ async fn dispatch_request(
                 // it runs on if the client goes, and only its answer
                 // is lost.
                 spawn_turn(async move {
-                    let result = if delivery
-                        .as_ref()
-                        .is_some_and(queued_prompt::Delivery::is_follow_up)
+                    let result = if let Some(receipt) =
+                        delivery.as_ref().filter(|receipt| receipt.is_follow_up())
                     {
-                        external.prompt_follow_up(request.prompt).await
+                        external
+                            .prompt_follow_up(receipt.answer_blocks(request.prompt))
+                            .await
                     } else {
                         external.prompt(request.prompt).await
                     };

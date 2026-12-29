@@ -12,7 +12,7 @@ upstream mobile client (see `THIRD_PARTY_NOTICES.md`).
 
 Status: the protocol client, connection manager, pairing, saved hosts, the
 shared UI primitives and the screens are in place — the pairing onboarding, the
-project-grouped thread list of every thread on the host (a saved one is reopened
+thread list grouped by shared folder or, when absent, by project (a saved one is reopened
 when tapped), the thread view with approvals, questions, a steer/queue composer,
 and a changes sheet for a host that shares its workspaces' uncommitted changes.
 

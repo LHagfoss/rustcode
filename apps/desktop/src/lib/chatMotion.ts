@@ -7,7 +7,7 @@ export const MOTION_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 export const FEEDBACK_MS = 120;
 
 /** Duration for subtle arrival of newly appearing chat items. */
-export const ARRIVAL_MS = 120;
+export const ARRIVAL_MS = 220;
 
 /** Maximum age for a live item timestamp to be considered newly arrived rather than restored history. */
 export const ARRIVAL_WINDOW_MS = 2_000;
@@ -118,7 +118,7 @@ export function animateActionFeedback(el: HTMLElement | null): Animation | null 
   });
 }
 
-/** Subtle 120ms entrance for a genuinely new live chat item. */
+/** Subtle entrance for a genuinely new live chat item. */
 export function animateArrival(el: HTMLElement | null, slidePx = 4): Animation | null {
   if (!el || typeof el.animate !== "function") return null;
   const keyframes: Keyframe[] = motionAllowed()
@@ -128,7 +128,7 @@ export function animateArrival(el: HTMLElement | null, slidePx = 4): Animation |
       ]
     : [{ opacity: 0 }, { opacity: 1 }];
   return el.animate(keyframes, {
-    duration: ARRIVAL_MS,
+    duration: motionAllowed() ? ARRIVAL_MS : FEEDBACK_MS,
     easing: snappyEasing(el),
   });
 }

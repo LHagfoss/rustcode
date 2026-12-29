@@ -134,8 +134,8 @@ pub(super) fn answer(
             &request.delivery_id,
             &request.tool_call_id,
             Some(&fingerprint),
-            || {
-                let reply = super::questions::question_reply(&request.response, &prompt)
+            |images| {
+                let reply = super::questions::reply_with_images(&request.response, &prompt, images)
                     .ok_or_else(|| {
                         std::io::Error::new(
                             std::io::ErrorKind::InvalidInput,

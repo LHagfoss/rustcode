@@ -1,6 +1,6 @@
 import { type ThreadAction, threadActions } from "../state/transcriptDelegates";
 import { ActivityList, LiveThoughtRow } from "./LiveStep";
-import { compactTurn } from "./liveTurn";
+import { compactTurn, listActivityRuns } from "./liveTurn";
 import { NoticeShell } from "./NoticeShell";
 import { StatusGroupRow } from "./StatusGroupRow";
 // The virtualized transcript. Rows are measured as they render; the view
@@ -23,6 +23,7 @@ import { type Checkpoint, checkpointsByTurn } from "../acp/v2";
 import {
   followsEnd,
   hasNewTurn,
+  hasSubmission,
   latestBehavior,
   REPORT_EXPAND,
   revealKeyboardFocus,
@@ -126,20 +127,13 @@ import { plainPreview, type RailNode, TimelineRail, type Turn, timelineTurns } f
 import { TurnChanges } from "./TurnChanges";
 import { TurnTrace } from "./TurnTrace";
 import { paintMatches, searchable, selecting } from "./transcriptFind";
-import {
-  estimatedRowHeight,
-  flowRow,
-  isUserBubble,
-  measuredRowHeight,
-  rowGap,
-  turnFoldHasRule,
-} from "./transcriptHeight";
+import { estimatedRowHeight, flowRow, isUserBubble, measuredRowHeight, rowGap } from "./transcriptHeight";
 import { insertThreadStatus, prepareRequestHistory, SettledBar } from "./transcriptRequests";
 import { useTurnSettle } from "./transcriptTiming";
 import { UpdatesRow } from "./UpdatesRow";
 
 export { queueRows } from "./queueRows";
-export { estimatedRowHeight, rowGap, turnFoldHasRule } from "./transcriptHeight";
+export { estimatedRowHeight, rowGap } from "./transcriptHeight";
 
 type FocusInset = number | null | "reading";
 
@@ -158,6 +152,7 @@ export type Row = {
     steps: number;
     failed?: number;
     stepKey: string;
+    compact?: boolean;
     expanded: boolean;
     done?: boolean;
     elapsedMs?: number;
@@ -474,6 +469,7 @@ function TranscriptInner({
       out.splice(lastEnd < 0 ? out.length : lastEnd + 1, 0, ...rowsFor);
     }
     prepareRequestHistory(out, thread);
+    if (!searching && detail !== "hidden") listActivityRuns(out, detail);
     if (showResolved) out.push({ key: "resolved", resolved: true });
     if (report && !peek) out.push({ key: "report", report });
     // A quiet turn is the app's own (an automatic compaction): it draws no working line, so the
@@ -500,6 +496,7 @@ function TranscriptInner({
           steps: count || steps.length,
           failed,
           stepKey,
+          compact,
           expanded,
           done: !running,
           elapsedMs: settleEnd?.elapsedMs,
@@ -773,8 +770,10 @@ function TranscriptInner({
         const top = threadEnd(el);
         const behavior = latestBehavior(top - el.scrollTop, el.clientHeight);
         if (behavior) return el.scrollTo({ top, behavior });
+        virtualizer.scrollToIndex(Math.max(0, rows.length - 1), { align: "end" });
+      } else {
+        toBottom();
       }
-      virtualizer.scrollToIndex(Math.max(0, rows.length - 1), { align: "end" });
       requestAnimationFrame(() => {
         if (pinned.current) toBottom();
       });
@@ -876,14 +875,21 @@ function TranscriptInner({
 
   // Sending a message follows it down, even from a view scrolled up to read.
   const reportOpen = !!report && !peek;
-  const sentTurns = useRef({ thread: thread.id, turns, active, reportOpen });
+  const queue = thread.queue;
+  const answer = resolved?.allowed ? resolved.at : undefined;
+  const sentTurns = useRef({ thread: thread.id, turns, active, reportOpen, queue, answer });
   useLayoutEffect(() => {
     const before = sentTurns.current;
-    sentTurns.current = { thread: thread.id, turns, active, reportOpen };
+    sentTurns.current = { thread: thread.id, turns, active, reportOpen, queue, answer };
     if (before.thread !== thread.id) return;
     const opened = before.active && reportOpen && !before.reportOpen;
-    if (opened || hasNewTurn(before.turns, turns)) followLatest();
-  }, [turns, thread.id, active, reportOpen, followLatest]);
+    if (
+      opened ||
+      (active && before.active && hasSubmission(before, queue, answer)) ||
+      hasNewTurn(before.turns, turns)
+    )
+      followLatest();
+  }, [turns, thread.id, active, reportOpen, queue, answer, followLatest]);
   const [readTurn, setReadTurn] = useSettledState(0);
   const [lastOnScreen, setLastOnScreen] = useSettledState(0);
   // How a turn was answered, read when the minimap asks: the rail does not redraw as a reply streams.
@@ -1243,11 +1249,7 @@ function TranscriptInner({
                         />
                       )}
                       {row.fold ? (
-                        <TurnFoldRow
-                          fold={row.fold}
-                          onToggle={toggleFold}
-                          rule={turnFoldHasRule(rows, v.index)}
-                        />
+                        <TurnFoldRow fold={row.fold} onToggle={toggleFold} />
                       ) : row.statusGroup ? (
                         <StatusGroupRow
                           group={row.statusGroup}
@@ -1306,6 +1308,7 @@ function TranscriptInner({
                         <WorkingRow
                           startedAt={thread.turn?.startedAt ?? thread.enginePhase?.startedAt}
                           now={now}
+                          compact={row.working.compact}
                           steps={row.working.steps}
                           failed={row.working.failed}
                           expanded={row.working.expanded}
@@ -1320,6 +1323,7 @@ function TranscriptInner({
                           cwd={thread.cwd}
                           Detail={ActivityDetail}
                           steps={row.activity}
+                          history={!!row.inFold}
                           open={open}
                           onToggle={toggleFold}
                         />
@@ -1351,7 +1355,11 @@ function TranscriptInner({
                       ) : item?.kind === "thought" && row.liveThought ? (
                         <LiveThoughtRow item={item} live={!item.done && v.index === writingAt} />
                       ) : item?.kind === "thought" ? (
-                        <ThoughtRow item={item} live={!item.done && v.index === writingAt} />
+                        <ThoughtRow
+                          item={item}
+                          live={!item.done && v.index === writingAt}
+                          inFold={inFold && !nested}
+                        />
                       ) : item?.kind === "tool" && (subagentOf(item) || subagentSteps.has(item.id)) ? (
                         <SubagentRow
                           item={item}
@@ -1365,6 +1373,7 @@ function TranscriptInner({
                           item={item}
                           cwd={thread.cwd}
                           threadId={thread.id}
+                          foldKey={row.inFold}
                           query={currentRow === v.index ? find?.query.trim() : undefined}
                         />
                       ) : item?.kind === "notice" ? (
@@ -1396,6 +1405,7 @@ function TranscriptInner({
                       <div
                         className={cx(
                           "mx-auto w-full max-w-[var(--rc-chat-content-max-width)]",
+                          inFold && "pl-8",
                           LANE_MOTION,
                           "rc-expand",
                         )}

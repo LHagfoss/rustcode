@@ -197,8 +197,9 @@ pick an answer (↑/↓ or 1–9), write one, or attach files to it — Attach f
 paste or drop an image or a file, alone or beside an answer or words. Each
 waiting question keeps its own draft (`state/questionDrafts.ts`) across thread
 switches and a failed send. Files go in the answer's `_meta.rustcode.answer.attachments`;
-the engine saves images where the thread runs and the agent reads every file
-as a path, or its content for a small one, at the end of the answer
+the engine saves images where the thread runs and includes them in asynchronous
+Codex answers as image inputs. Text-only replies retain image markers. Other
+files arrive as paths or inline content at the end of the answer
 (`rustcode/engine/src/acp/questions.rs`), so every harness gets them. A thread
 on another computer takes images and small files but not one known only by a
 path here, and an engine that does not list `attachments` in `answerKinds`

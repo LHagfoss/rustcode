@@ -14,9 +14,8 @@
 //! `{"text"?, "options"?, "attachments": [...]}`, each file `{name, path}`,
 //! `{name, text}` (its content) or `{name, mimeType, data}` (a base64 image).
 //! The engine saves each image where the thread runs, the same store a
-//! prompt's images go to, and the agent reads the answer as text that ends
-//! with the files' paths and the content of any sent inline, so every harness
-//! gets them whether or not it reads images.
+//! prompt's images go to. Stored markers work as paths for text-only
+//! replies and as image blocks for asynchronous Codex answers.
 
 use super::clients::SessionClients;
 use agent_client_protocol::schema::v1::{
@@ -145,6 +144,7 @@ fn answer_with_files(
         parts.push(text.trim().to_owned());
     }
     let mut paths = Vec::new();
+    let mut images = Vec::new();
     let mut inline = Vec::new();
     for file in files {
         let name = file
@@ -154,13 +154,15 @@ fn answer_with_files(
         if let Some(path) = file.get("path").and_then(|path| path.as_str()) {
             paths.push(format!("- `{path}`"));
         } else if let Some(text) = file.get("text").and_then(|text| text.as_str()) {
-            inline.push(format!("Attached file `{name}`:\n```\n{text}\n```"));
+            let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+            let fence = "`".repeat(3.max(longest + 1));
+            inline.push(format!("Attached file `{name}`:\n{fence}\n{text}\n{fence}"));
         } else if let Some(data) = file.get("data").and_then(|data| data.as_str()) {
             let mime = file
                 .get("mimeType")
                 .and_then(|mime| mime.as_str())
                 .unwrap_or("");
-            let saved = image_extension(mime)
+            let saved = crate::controller::image_extension(mime)
                 .ok_or_else(|| format!("{mime} is not PNG, JPEG, GIF or WebP"))
                 .and_then(|extension| {
                     if data.len() > MAX_ENCODED_IMAGE_LEN {
@@ -171,12 +173,13 @@ fn answer_with_files(
                         .map_err(|error| format!("it is not valid base64: {error}"))?;
                     save_image(&bytes, extension).map_err(|error| error.to_string())
                 });
-            paths.push(match saved {
-                Ok(path) => format!("- `{}` ({name})", path.display()),
-                Err(why) => format!("- {name} (could not be saved: {why})"),
-            });
+            match saved {
+                Ok(path) => images.push(crate::controller::image_marker(&path)),
+                Err(why) => paths.push(format!("- {name} (could not be saved: {why})")),
+            }
         }
     }
+    parts.extend(images);
     if !paths.is_empty() {
         parts.push(format!("Attached files:\n{}", paths.join("\n")));
     }
@@ -185,14 +188,16 @@ fn answer_with_files(
     (!text.is_empty()).then_some(crate::controller::QuestionReply::Custom(text))
 }
 
-fn image_extension(mime: &str) -> Option<&'static str> {
-    match mime.to_ascii_lowercase().as_str() {
-        "image/png" => Some("png"),
-        "image/jpeg" | "image/jpg" => Some("jpg"),
-        "image/gif" => Some("gif"),
-        "image/webp" => Some("webp"),
-        _ => None,
-    }
+pub(crate) fn reply_with_images(
+    response: &RequestPermissionResponse,
+    prompt: &crate::controller::QuestionPrompt,
+    images: &mut Vec<std::path::PathBuf>,
+) -> Option<crate::controller::QuestionReply> {
+    question_reply_with(response, prompt, &mut |bytes, extension| {
+        let path = crate::controller::save_image_attachment(bytes, extension)?;
+        images.push(path.clone());
+        Ok(path)
+    })
 }
 
 /// The client's answer, or `None` when it cancelled, rejected or named an
@@ -436,7 +441,7 @@ mod tests {
                 "attachments": [
                     {"name": "shot.png", "mimeType": "image/png", "data": "aGk="},
                     {"name": "log.txt", "path": "/repo/log.txt"},
-                    {"name": "notes.md", "text": "# Notes"},
+                    {"name": "notes.md", "text": "# Notes\n```"},
                 ],
             })),
             &prompt(),
@@ -445,7 +450,7 @@ mod tests {
         assert_eq!(
             reply,
             Some(QuestionReply::Custom(
-                "Large\n\nAttached files:\n- `/store/shot.png` (shot.png)\n- `/repo/log.txt`\n\nAttached file `notes.md`:\n```\n# Notes\n```".to_owned()
+                "Large\n\n![image](file:///store/shot.png)\n\nAttached files:\n- `/repo/log.txt`\n\nAttached file `notes.md`:\n````\n# Notes\n```\n````".to_owned()
             ))
         );
         assert_eq!(saved, [(b"hi".to_vec(), "png".to_owned())]);

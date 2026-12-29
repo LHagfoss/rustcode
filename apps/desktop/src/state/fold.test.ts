@@ -597,14 +597,14 @@ describe("changes once a newer turn exists", () => {
     expect(footerChangeTurns(ends, { last: newestTurnEnd(rows), folded })).toEqual(["e2"]);
   });
 
-  test("a run of calls folded into a group still ends the fold on its last step", () => {
+  test("an opened fold keeps its calls flat without nesting a second tool group", () => {
     const rows = foldTurns(
       [{ kind: "user", id: "u", text: "go" }, tool("a"), tool("b"), end("e")],
       false,
       new Set([turnFoldKey("e")]),
     );
-    // Opened, the group lists its calls: the fold ends on the last of them, not on its header.
-    const grouped = groupTools(rows, new Set(["tools-a"]));
+    const grouped = groupTools(rows, new Set());
+    expect(grouped.some((row) => "group" in row)).toBe(false);
     expect(grouped[foldEnds(grouped)[turnFoldKey("e")]!]).toMatchObject({ item: { id: "b" } });
   });
 });
@@ -635,16 +635,16 @@ describe("repeated notices", () => {
     expect(keys(foldTurns(items, false, new Set(), { showTools: false }))).toContain("allowed");
   });
 
-  test("Worked keeps the summary for repeated permissions and failed calls", () => {
+  test("Worked keeps repeated permissions and failed calls flat inside its fold", () => {
     const shown = new Set(["fold-e"]);
     const grouped = (call: TranscriptItem, permission: TranscriptItem) =>
       groupTools(foldTurns([user("u"), call, permission, reply("a"), end("e")], false, shown), shown);
-    expect(grouped(tool("read"), notice("allowed-x").item!)[2]).toMatchObject({
-      group: { label: "2 actions allowed by Full access · Read 1 file" },
-    });
-    expect(grouped(tool("read", "failed"), notice("allowed").item!)[2]).toMatchObject({
-      group: { failed: 1 },
-    });
+    const withRepeat = grouped(tool("read"), notice("allowed-x").item!);
+    expect(withRepeat.some((row) => "group" in row)).toBe(false);
+    expect(withRepeat[2]).toMatchObject({ key: "read", inFold: "fold-e" });
+    expect(withRepeat[3]).toMatchObject({ key: "allowed-x", inFold: "fold-e" });
+    const withFailure = grouped(tool("read", "failed"), notice("allowed").item!);
+    expect(withFailure[2]).toMatchObject({ key: "read", inFold: "fold-e" });
   });
 
   test("mixed access notices fold together after a turn and between live calls", () => {

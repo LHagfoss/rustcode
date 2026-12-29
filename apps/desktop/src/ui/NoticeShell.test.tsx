@@ -10,10 +10,12 @@ function render(node: React.ReactElement): string {
 }
 
 describe("transcript divider rows", () => {
-  test("NoticeShell renders as a single-line hairline divider without pill fill or wrapping", () => {
+  test("NoticeShell renders as a quiet left-aligned single-line meta row without whiskers or pill fill", () => {
     const html = render(<NoticeShell>Context compacted</NoticeShell>);
-    expect(html).toContain("bg-border");
     expect(html).toContain("whitespace-nowrap");
+    expect(html).not.toContain("mx-auto");
+    expect(html).not.toContain("w-10");
+    expect(html).not.toContain("bg-border");
     expect(html).not.toContain("bg-fill-subtle");
     expect(html).not.toContain("flex-wrap");
   });

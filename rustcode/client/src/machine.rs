@@ -892,7 +892,7 @@ impl Connector {
             "{} has no route to try; add one",
             machine.name
         );
-        // A public route would carry the tokens in the clear; it is not tried
+        // A plain public route would carry tokens in the clear; it is not tried
         // at all, and a machine reachable only that way says why (#2651).
         let routes: Vec<Route> = machine
             .routes
@@ -1092,10 +1092,14 @@ impl Connector {
         );
         let usable: Vec<Route> = routes
             .iter()
-            .filter(|route| may_send_secrets(&route.address))
+            .filter(|route| code.permits_address(&route.address))
             .cloned()
             .collect();
         if usable.is_empty() {
+            ensure!(
+                !routes.iter().any(Route::is_tls),
+                "a pinned connect code needs a direct gateway address, not a tunnel URL"
+            );
             return Err(plain_ws_refusal(&routes[0].address));
         }
         let usable =

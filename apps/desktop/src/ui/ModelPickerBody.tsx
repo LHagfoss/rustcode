@@ -244,6 +244,26 @@ function EffortSlider({
             />
           </div>
         </div>
+        <div className="mt-1 flex justify-between gap-1">
+          {levels.map((level, i) => (
+            <button
+              type="button"
+              key={level}
+              tabIndex={-1}
+              className={cx(
+                "min-w-0 truncate py-1 hover:text-fg",
+                levels.length > 5 ? "text-[calc(var(--text-caption)-1px)]" : "text-caption",
+                i === activeIdx ? "font-medium text-fg" : "text-fg-muted",
+              )}
+              onClick={() => {
+                track.current?.focus();
+                void commitStep(i);
+              }}
+            >
+              {effortLabel(level)}
+            </button>
+          ))}
+        </div>
       </div>
     </MotionRoot>
   );
@@ -392,7 +412,10 @@ export function EffortPickerBody({
         if (event.target instanceof HTMLElement && event.target.getAttribute("role") === "slider") return;
         menuKeys(event);
       }}
-      style={{ width: showLevels ? "min(244px, calc(100vw - 32px))" : undefined, minWidth: 184 }}
+      style={{
+        width: showLevels ? `min(${Math.max(260, levels.length * 50)}px, calc(100vw - 32px))` : undefined,
+        minWidth: 184,
+      }}
       className="scroll-stable min-h-0 flex-1 overscroll-contain p-2"
     >
       {effortReason && (

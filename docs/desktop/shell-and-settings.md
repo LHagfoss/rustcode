@@ -468,10 +468,9 @@ Part of [docs/desktop.md](../desktop.md).
   Dragging a row slides the others aside to show where it lands, and the list
   scrolls near its edges.
   ↑ ↓ move through the rows without opening them, ⏎ opens the
-  one the keyboard is on, and P pins (or unpins) it while D settles (or
-  unsettles) it — the picked rows when there are several — with the same
-  toast and Undo; Shift+F10 and the ContextMenu key open the row's menu, and
-  the keys are rebindable in Settings › Keyboard.
+  focused row. Shift+F10 and the ContextMenu key open its menu.
+  Cmd/Ctrl+P toggles pinning for the open thread and Cmd/Ctrl+W settles it.
+  Use the selection bar for bulk actions.
   Clicking the open thread again keeps the caret in the message or question
   answer field so typing D still enters text. Double-click or F2 renames. Settling is marking a thread Settled, with an
   Undo toast (the row, the selection bar, the chat's menu and the palette

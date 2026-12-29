@@ -40,6 +40,7 @@ export function startedLinks(items: readonly TranscriptItem[], links: readonly L
     if (!id && (message || !target)) {
       if (item.status === "pending" || item.status === "in_progress")
         (message ? messages : pending).push(item);
+      else if (!message && item.status === "completed") pending.push(item);
       continue;
     }
     if (!target) continue;
@@ -51,13 +52,17 @@ export function startedLinks(items: readonly TranscriptItem[], links: readonly L
     claimed.add(link);
   }
   for (const item of pending) {
-    const { prompt, harness } = argsOf(item);
-    if (!prompt) continue;
+    const { prompt, title, harness } = argsOf(item);
+    if (!prompt && !title) continue;
+    const matchText = (l: Link) =>
+      typeof prompt === "string" && l.message
+        ? l.message === prompt
+        : typeof title === "string" && l.targetTitle === title;
     const candidates = links.filter(
       (l) =>
         l.started &&
         !l.fanOut &&
-        l.message === prompt &&
+        matchText(l) &&
         (!harness || !l.harness || l.harness === harness) &&
         !claimed.has(l),
     );
@@ -65,8 +70,11 @@ export function startedLinks(items: readonly TranscriptItem[], links: readonly L
       candidates.length > 1 &&
       (harness ||
         candidates.some((l) => l.harness) ||
-        pending.filter((call) => !out.has(call.id) && argsOf(call).prompt === prompt).length !==
-          candidates.length)
+        pending.filter(
+          (call) =>
+            !out.has(call.id) &&
+            ((prompt && argsOf(call).prompt === prompt) || (title && argsOf(call).title === title)),
+        ).length !== candidates.length)
     )
       continue;
     const link = candidates.pop();

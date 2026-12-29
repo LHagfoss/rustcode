@@ -17,7 +17,6 @@ import { Method } from "../acp/types";
 import { clip } from "../lib/clip";
 import { setDiffMode, useDiffLayout, useDiffWidth } from "../lib/diffMode";
 import { comparisonBase, shortRef } from "../lib/gitRef";
-import { isImeEvent } from "../lib/ime";
 import { type GitCommit, gitChanges, gitCommitChanges, gitCommits, openInEditor } from "../lib/native";
 import { opError, opRunning, useOp } from "../lib/op";
 import { hasShell } from "../lib/shell";
@@ -661,27 +660,6 @@ export function Review({ threadId }: { threadId: string }) {
     const next = stepFile(order, path, 1, (p) => p === path || viewedOf(p) === "viewed", true);
     if (next) setSelected(next);
   };
-  const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
-  keys.current = (e) => {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (isImeEvent(e)) return;
-    const target = e.target as HTMLElement | null;
-    if (target?.closest("input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']"))
-      return;
-    if ((e.key === "j" || e.key === "k") && order.length) {
-      const next = stepFile(order, selected, e.key === "j" ? 1 : -1);
-      if (next) setSelected(next);
-    } else if (e.key === "v" && selected) toggleViewed(selected);
-    else if ((e.key === "n" || e.key === "p") && orderedComments.length > 0) {
-      jumpComment(e.key === "n" ? 1 : -1);
-    } else return;
-    e.preventDefault();
-  };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => keys.current(e);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
   const file = files?.find((f) => f.path === selected);
   const folded = collapsed ?? (file ? viewedOf(file.path) === "viewed" : false);
   useEffect(() => {
@@ -850,7 +828,7 @@ export function Review({ threadId }: { threadId: string }) {
                 ? `${activeCommentIndex + 1} of ${orderedComments.length}`
                 : `${orderedComments.length}`}
             </span>
-            <Tooltip label="Previous comment (P)">
+            <Tooltip label="Previous comment">
               <button
                 type="button"
                 aria-label="Previous comment"
@@ -860,7 +838,7 @@ export function Review({ threadId }: { threadId: string }) {
                 <ChevronUp size={12} />
               </button>
             </Tooltip>
-            <Tooltip label="Next comment (N)">
+            <Tooltip label="Next comment">
               <button
                 type="button"
                 aria-label="Next comment"
@@ -895,7 +873,7 @@ export function Review({ threadId }: { threadId: string }) {
             <span className="shrink-0 font-semibold text-body">Files</span>
             <span className="shrink-0 text-caption text-fg-muted tabular">{files?.length ?? 0}</span>
             {files && files.length > 0 && (
-              <Tooltip label="J and K move between files, V marks one viewed">
+              <Tooltip label="Mark a file viewed to move to the next unread file">
                 <span className="shrink-0 text-caption text-fg-muted tabular">
                   · {viewedCount} of {files.length} viewed
                 </span>
@@ -1007,7 +985,7 @@ export function Review({ threadId }: { threadId: string }) {
                   <span className="shrink-0 text-caption text-fg-muted max-[1300px]:hidden">
                     Click a line number to comment, Shift-click another to cover a range
                   </span>
-                  <Tooltip label="Mark viewed (V)">
+                  <Tooltip label="Mark viewed">
                     <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-caption text-fg-muted hover:text-fg">
                       <input
                         type="checkbox"

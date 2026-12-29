@@ -44,7 +44,8 @@ export const DROP_INTO_ATTR = "data-drop-into";
 const EDGE = 40;
 const MAX_SCROLL_STEP = 14;
 /** How fast the rows slide aside. */
-const SLIDE = "transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+const SLIDE_TIMING = "150ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+const SLIDE = `transform ${SLIDE_TIMING}`;
 
 interface Press {
   id: string;
@@ -204,7 +205,12 @@ export function useThreadDrag({
         const owner = p.gapOwner;
         const fromLoose = owner?.dataset.projectId === "unassigned";
         const neighbor = fromLoose ? owner.previousElementSibling : owner?.nextElementSibling;
-        if (!outside && owner && neighbor instanceof HTMLElement && neighbor.hasAttribute("data-indented")) {
+        if (
+          !outside &&
+          owner &&
+          neighbor instanceof HTMLElement &&
+          neighbor.hasAttribute("data-thread-folder")
+        ) {
           const box = owner.getBoundingClientRect();
           const top = layoutTop(neighbor, listEl);
           const between = fromLoose ? top > p.top && p.lastY < box.top : top < p.top && p.lastY >= box.bottom;
@@ -280,10 +286,10 @@ export function useThreadDrag({
         gapZone.style.setProperty("--drop-end", gap ? `${gap.end}px` : hold ? `${-hold}px` : "");
       }
       p.drop = key ? { key, index: slot?.index ?? 0 } : slot && { index: slot.index };
-      const indent = gap && zone?.hasAttribute("data-indented") ? "var(--folder-indent)" : "";
-      p.el.style.marginInlineStart = gap ? `calc(${indent || "0px"} - var(--home-indent, 0px))` : "";
       if (preview) {
-        preview.style.marginInlineStart = indent;
+        const glide = gap && preview.hasAttribute("data-gap") && !p.reduced;
+        p.el.style.transition = glide ? SLIDE : "";
+        preview.style.transition = glide ? `top ${SLIDE_TIMING}` : "";
         preview.hidden = !slot || (!zone && !folder);
         preview.toggleAttribute("data-gap", !!gap);
         preview.style.height = gap ? `${p.room}px` : "";
@@ -423,7 +429,7 @@ export function useThreadDrag({
       const preview = opts.current.list.current?.querySelector<HTMLElement>("[data-drop-preview]");
       if (preview) {
         preview.hidden = true;
-        preview.style.marginInlineStart = "";
+        preview.style.transition = "";
         preview.removeAttribute("data-gap");
         preview.style.removeProperty("height");
       }
@@ -431,7 +437,6 @@ export function useThreadDrag({
       if (p.capture.hasPointerCapture(p.pointerId)) p.capture.releasePointerCapture(p.pointerId);
       const { style } = p.el;
       style.visibility = "";
-      style.marginInlineStart = "";
       style.transform = "";
       style.zIndex = "";
       style.willChange = "";

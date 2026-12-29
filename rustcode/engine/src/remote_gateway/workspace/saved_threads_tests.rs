@@ -70,6 +70,7 @@ fn listed(id: &str, project: Option<&str>, status: &str, updated: &str) -> Remot
         harness: None,
         model: None,
         scheduled_job: None,
+        ..RemoteSavedSession::default()
     }
 }
 

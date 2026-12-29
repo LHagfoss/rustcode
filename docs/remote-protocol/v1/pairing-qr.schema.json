@@ -38,7 +38,7 @@
       "type": "integer"
     },
     "relay": {
-      "description": "`rustcode-relay://host:port` of the relay this machine is registered\nwith, for a device that reaches none of the addresses: it dials the\nrelay's HTTP entry with `gateway_id` as the machine.",
+      "description": "Optional relay route for this gateway. Use the HTTP entry for\n`rustcode-relay://host:port` or the Connect WebSocket protocol for\n`rustcode-connect://connect.rustcode.download`. Ignore unknown schemes.",
       "type": [
         "string",
         "null"

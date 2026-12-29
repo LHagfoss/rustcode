@@ -191,7 +191,7 @@
     --rc-code-bg: #111111;
     --rc-scrollbar: #ffffff26;
     --rc-shadow-color: #00000040;
-    --rc-composer-hue: color-mix(in srgb, #ffffff 3%, var(--rc-bg));
+    --rc-composer-hue: color-mix(in srgb, #ffffff 1.5%, var(--rc-bg));
   }
 }
 
@@ -220,7 +220,7 @@
   --rc-code-bg: #111111;
   --rc-scrollbar: #ffffff26;
   --rc-shadow-color: #00000040;
-  --rc-composer-hue: color-mix(in srgb, #ffffff 3%, var(--rc-bg));
+  --rc-composer-hue: color-mix(in srgb, #ffffff 1.5%, var(--rc-bg));
 }
 
 /* Component defaults can be overridden by desktop theme roles. */
@@ -1141,12 +1141,20 @@
 }
 
 .rc-command-palette[role="dialog"][data-state="open"] {
-  animation: rc-pop 105ms var(--ease-snappy);
+  animation: rc-fade 105ms var(--ease-snappy);
 }
 
 [role="dialog"][data-state="closed"] {
   animation: rc-out 120ms ease-in forwards;
   transform-origin: var(--radix-popper-transform-origin);
+}
+
+.rc-model-picker[data-state="open"] {
+  animation: rc-fade 75ms ease-out;
+}
+
+.rc-model-picker[data-state="closed"] {
+  animation: none;
 }
 
 /* Dialog overlays fade. */
@@ -1392,7 +1400,7 @@
   --rc-composer-hue: color-mix(in srgb, #ffffff 6%, var(--rc-sidebar));
   /* The two steps a denser or a thinner surface takes are read off the same alpha: a step up for
      popovers, menus and floating pills, and a third of it for a new thread's cards. */
-  --rc-glass-alpha-strong: max(84%, var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26);
+  --rc-glass-alpha-strong: 84%;
   --rc-glass-alpha-faint: calc(var(--rc-glass-alpha) / 3);
   --rc-glass-bg: color-mix(in srgb, var(--rc-surface-2) var(--rc-glass-alpha), transparent);
   --rc-glass-bg-strong: color-mix(in srgb, var(--rc-surface-2) var(--rc-glass-alpha-strong), transparent);

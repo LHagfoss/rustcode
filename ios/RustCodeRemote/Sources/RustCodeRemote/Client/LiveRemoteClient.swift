@@ -350,7 +350,9 @@ public actor LiveRemoteClient: RemoteClient {
         return session
     }
 
-    public func hostCapabilities() async -> Set<String> { capabilities }
+    public func hostCapabilities() async -> Set<String> {
+        sealed?.watchingFleet == true ? capabilities.union(["mobile_fleet"]) : capabilities
+    }
 
     public func listSavedSessions(cursor: String?, limit: Int, query: String?) async throws -> SavedSessionPage {
         let reply = try await request(.listSavedSessions(cursor: cursor, limit: limit, query: query))

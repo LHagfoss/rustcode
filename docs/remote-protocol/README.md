@@ -391,6 +391,28 @@ registered with when the code was made. A device that reaches neither
 `address` nor an alternate dials the relay's HTTP entry (below) with
 `gateway_id` as the machine id. It is absent while the machine has no relay.
 
+### RustCode Connect pilot
+
+A second optional relay value is exactly
+`rustcode-connect://connect.rustcode.download`. Ignore unsupported relay
+schemes and retain direct routes. Connect requires an existing pairing.
+Use WSS on port 443 at that fixed host, with a verified certificate and
+no redirects. Open `/v1/<gateway_id>/client` with `X-RustCode-Key` set to
+the paired device public key. Receive a JSON text `challenge` containing
+`relay_id` and `challenge`, then send `{"type":"prove","signature":"…"}`
+using the same signed bytes as the self-hosted relay's client role.
+Wait for `{"type":"connected"}`. Only binary frames follow. They form a
+byte stream carrying the gateway's pinned TLS or a sealed gateway WebSocket.
+An outer frame can contain any part of the stream, up to 65536 bytes.
+Never send a token on the outer connection.
+
+The host uses `/v1/<gateway_id>/member` with its approved relay key and
+the member role. After `registered` it sends `allowed_keys` and waits for
+a second `registered` before advertising the route. An `open` message
+names a one-use `pipe` to redeem at `/v1/<gateway_id>/pipe` using the
+`X-RustCode-Pipe` header. The host end carries binary frames immediately.
+See [pilot operations](../../services/connect/README.md).
+
 ### Through a relay
 
 A machine registered with a relay (`docs/adr/0013-machine-relay-and-nat-traversal.md`)
@@ -1152,10 +1174,12 @@ written), `message_count` and `state`. Hosts that list `projects` or
 | `harness` | `rustcode` for the built-in harness, else the harness id (`claude-code`, `codex`, `pi`, …). |
 | `model` | The model or model profile recorded for the thread, when known. |
 | `scheduled_job` | The scheduled job this thread is a run of. The desktop app shows these under the job, not in the sidebar; a client that mirrors the sidebar hides them. |
+| `sidebar_key`, `sidebar_folder` | Stable grouping key and display label of a filed thread. `unassigned` means deliberately loose. |
+| `sidebar_order`, `sidebar_position` | Signed integer ranks of the folder and the thread within it. Smaller ranks come first. |
 
-All of them are optional to a client: an older host sends none. Unread marks
-and the sidebar's manual order live only in the desktop app's own storage, so
-no device sees them.
+All of them are optional. Older hosts omit them. Use the workspace for
+project actions even when a sidebar folder is present. Unread marks stay
+local.
 
 `state` says what a client can do with the thread:
 

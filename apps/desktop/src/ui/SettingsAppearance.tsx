@@ -34,7 +34,7 @@ import { Check, Layers, LayoutGrid, Minus, Plus, Rows3, SunMoon } from "./icons"
 import { LiveBackgroundGroup } from "./LiveBackgroundGroup";
 import { cx, noTextHelpers, Switch } from "./primitives";
 import { SettingsPreviewChoice } from "./SettingsPreviewChoice";
-import { SettingsSubpages } from "./SettingsSubpages";
+import { SettingsDisclosure, SettingsSubpages } from "./SettingsSubpages";
 import { SidebarDensitySetting, SidebarToolbarSetting } from "./SidebarDensitySetting";
 import { RowLayout } from "./SidebarRowLayout";
 import { Action, Choice, fieldClass, Group, Row, Slider } from "./settingsKit";
@@ -419,10 +419,10 @@ export function AppearancePage() {
           headed: true,
           preview: "Live and chat backgrounds",
           content: (
-            <>
+            <div>
               <LiveBackgroundGroup />
               <ChatBackgroundGroup />
-            </>
+            </div>
           ),
         },
       ]}
@@ -483,18 +483,20 @@ function WebLayoutSetting() {
 function TokenList({ theme }: { theme: Theme | undefined }) {
   const visible = [...TOKENS, ...ROLES.filter((role) => theme?.tokens[role])];
   return (
-    <Group title="Tokens" collapsible>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-2 p-3">
-        {visible.map((t) => (
-          <div key={t} className="flex items-center gap-2 rounded-lg bg-surface-2 px-2 py-1.5">
-            <span
-              className="size-4 shrink-0 rounded-xs ring-1 ring-inset ring-fg/10"
-              style={{ background: `var(${cssName(t)})` }}
-            />
-            <span className="truncate font-mono text-caption text-fg-muted">{t}</span>
-          </div>
-        ))}
-      </div>
-    </Group>
+    <SettingsDisclosure title="Tokens">
+      <Group>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-2 p-3">
+          {visible.map((t) => (
+            <div key={t} className="flex items-center gap-2 rounded-lg bg-surface-2 px-2 py-1.5">
+              <span
+                className="size-4 shrink-0 rounded-xs ring-1 ring-inset ring-fg/10"
+                style={{ background: `var(${cssName(t)})` }}
+              />
+              <span className="truncate font-mono text-caption text-fg-muted">{t}</span>
+            </div>
+          ))}
+        </div>
+      </Group>
+    </SettingsDisclosure>
   );
 }

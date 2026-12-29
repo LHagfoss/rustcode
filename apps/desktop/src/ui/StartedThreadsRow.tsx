@@ -281,7 +281,7 @@ export function StartedThreadsRow({
     entries.every((entry) => entry.link?.started || entry.outcome || entry.launch === "started");
   const child = (entry: Entry) => <ThreadButton key={entry.id} entry={entry} onInspect={setInspect} />;
   return (
-    <div className={delegateGroup}>
+    <div className={entries.length === 1 ? "@container w-full min-w-0 max-w-xl" : delegateGroup}>
       {entries.length === 1 ? (
         <ThreadButton single entry={latest} onInspect={setInspect} />
       ) : (

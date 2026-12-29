@@ -48,7 +48,7 @@ export function estimatedRowHeight(row: Row | undefined, hidden = false): number
   // The status card: a header line, then two lines a delegate.
   if (item.kind === "status") return 34 + item.rows.length * 44;
   // Thoughts start collapsed; the virtualizer measures the row when expanded.
-  if (item.kind === "thought") return row.liveThought ? Math.min(240, 28 + lines(item.text, 72) * 20) : 24;
+  if (item.kind === "thought") return row.liveThought ? 28 : 24;
   // A sent bubble: its pictures and files above it, 12px of padding each way, its text, and the
   // 24px line under it that holds the time (shown on hover, laid out always). A long one folds at
   // `COLLAPSED_MESSAGE_HEIGHT` and keeps its "Show full message" pill, so its estimate never
@@ -105,22 +105,12 @@ export function isUserBubble(row: Row | undefined): boolean {
   return row?.item?.kind === "user" && !row.item.wake && !row.item.continued;
 }
 
-/** Whether a turn fold draws its trailing hairline: only when it opens or leads into its own turn's content. */
-export function turnFoldHasRule(rows: readonly Row[], index: number): boolean {
-  const fold = rows[index]?.fold;
-  if (!fold) return false;
-  if (fold.open) return true;
-  const next = rows[index + 1];
-  if (!next || next.fold) return false;
-  const kind = next.item?.kind;
-  return kind !== "user" && kind !== "notice" && kind !== "switch";
-}
-
 export function rowGap(rows: readonly Row[], index: number): number {
   if (index <= 0 || rows[index]?.linked || rows[index]?.settled) return 0;
   if (isWakeRow(rows[index]) && (isWakeRow(rows[index - 1]) || rows[index - 1]?.item?.kind === "turnEnd"))
     return FLOW_GAP;
   if (rows[index]?.item?.kind === "turnEnd" && isWakeRow(rows[index + 1])) return FLOW_GAP;
+  if (rows[index]?.working && (rows[index - 1]?.activity || rows[index - 1]?.liveThought)) return FLOW_GAP;
   if ((rows[index]?.activity || rows[index]?.liveThought) && rows[index - 1]?.working) return FLOW_GAP;
   if (rows[index]?.inFold && (rows[index - 1]?.fold || rows[index - 1]?.inFold)) return FLOW_GAP;
   const item = rows[index]?.item;

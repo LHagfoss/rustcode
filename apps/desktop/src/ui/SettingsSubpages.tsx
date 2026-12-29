@@ -184,15 +184,9 @@ export function SettingsSubpages({
         {children}
         {pages.map((page) =>
           page.preview ? (
-            <details key={page.title} data-settings-subpage={page.title}>
-              <SettingsSummary className="gap-3 px-4 py-3 hover:bg-fill-subtle">
-                <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                  <span className="block font-medium text-body text-fg">{page.title}</span>
-                  <span className="block text-callout text-fg-muted">{page.preview}</span>
-                </span>
-              </SettingsSummary>
+            <SettingsDisclosure key={page.title} title={page.title} preview={page.preview}>
               {page.content}
-            </details>
+            </SettingsDisclosure>
           ) : (
             <section
               key={page.title}
@@ -207,5 +201,31 @@ export function SettingsSubpages({
         )}
       </ResetRegion>
     </div>
+  );
+}
+
+export function SettingsDisclosure({
+  title,
+  preview,
+  children,
+}: {
+  title: string;
+  preview?: string;
+  children: ReactNode;
+}) {
+  return (
+    <details
+      data-settings-subpage={preview ? title : undefined}
+      data-setting={preview ? undefined : title}
+      className="rc-settings-disclosure"
+    >
+      <SettingsSummary className="gap-3 px-4 py-3 hover:bg-fill-subtle">
+        <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <span className="block font-medium text-body text-fg">{title}</span>
+          {preview && <span className="block text-callout text-fg-muted">{preview}</span>}
+        </span>
+      </SettingsSummary>
+      {children}
+    </details>
   );
 }

@@ -120,8 +120,8 @@
 4 apps/desktop/src/lib/highlightThemes.ts
 6 apps/desktop/src/lib/hover.test.ts
 5 apps/desktop/src/lib/intent.ts
-17 apps/desktop/src/lib/keys.test.ts
-20 apps/desktop/src/lib/keys.ts
+15 apps/desktop/src/lib/keys.test.ts
+17 apps/desktop/src/lib/keys.ts
 2 apps/desktop/src/lib/latest.test.ts
 4 apps/desktop/src/lib/latest.ts
 3 apps/desktop/src/lib/links.test.ts
@@ -244,7 +244,7 @@
 18 apps/desktop/src/state/fleet.ts
 6 apps/desktop/src/state/fleetUsage.test.ts
 14 apps/desktop/src/state/fleetUsage.ts
-19 apps/desktop/src/state/fold.test.ts
+18 apps/desktop/src/state/fold.test.ts
 29 apps/desktop/src/state/fold.ts
 2 apps/desktop/src/state/folderDrop.test.ts
 4 apps/desktop/src/state/folderDrop.ts
@@ -265,7 +265,7 @@
 15 apps/desktop/src/state/headerButtons.ts
 2 apps/desktop/src/state/host.test.ts
 75 apps/desktop/src/state/host.ts
-30 apps/desktop/src/state/hostDelegates.ts
+24 apps/desktop/src/state/hostDelegates.ts
 26 apps/desktop/src/state/hostLinkTurns.ts
 21 apps/desktop/src/state/hostMachines.ts
 64 apps/desktop/src/state/hostManage.ts
@@ -538,7 +538,7 @@
 49 apps/desktop/src/ui/RightPanel.tsx
 9 apps/desktop/src/ui/RollingNumber.tsx
 5 apps/desktop/src/ui/Rows.test.ts
-43 apps/desktop/src/ui/Rows.tsx
+42 apps/desktop/src/ui/Rows.tsx
 5 apps/desktop/src/ui/ScheduledMessages.tsx
 3 apps/desktop/src/ui/SchemeWarning.tsx
 9 apps/desktop/src/ui/ScopedHarnesses.tsx
@@ -548,7 +548,7 @@
 4 apps/desktop/src/ui/SettingsAbout.tsx
 5 apps/desktop/src/ui/SettingsScope.tsx
 13 apps/desktop/src/ui/ShortcutSettings.tsx
-135 apps/desktop/src/ui/Sidebar.tsx
+117 apps/desktop/src/ui/Sidebar.tsx
 2 apps/desktop/src/ui/SidebarDensitySetting.tsx
 2 apps/desktop/src/ui/SidebarThreadMenu.tsx
 17 apps/desktop/src/ui/SidebarThreadRow.tsx
@@ -840,7 +840,7 @@
 1 rustcode/engine/src/evidence.rs
 24 rustcode/engine/src/fleet.rs
 1 rustcode/engine/src/git_actions.rs
-52 rustcode/engine/src/harness/acp_child.rs
+49 rustcode/engine/src/harness/acp_child.rs
 46 rustcode/engine/src/harness/acp_child_tests.rs
 7 rustcode/engine/src/harness/background.rs
 5 rustcode/engine/src/harness/build_env.rs

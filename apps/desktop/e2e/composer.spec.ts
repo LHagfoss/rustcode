@@ -72,6 +72,21 @@ test("focuses the text line when switching to an empty draft", async ({ page }) 
   await expect.poll(() => draftOf(field)).toBe("Hello");
 });
 
+test("a new approval cannot consume a draft intended for the previous request", async ({ page }) => {
+  await openThread(page, "Add the login form");
+  const dock = page.getByRole("region", { name: "Pending requests" });
+  const field = composer(page);
+  await field.fill("Check validation first");
+  await dock.getByRole("button", { name: /^Deny/ }).click();
+  await expect(dock.getByLabel("Approval needed", { exact: true })).toHaveCount(1);
+  await field.press("Enter");
+  await expect(page.getByText("Press Enter again to deny this request and redirect the agent")).toBeVisible();
+  await expect.poll(() => draftOf(field)).toBe("Check validation first");
+  await field.press("Enter");
+  await expect(dock).toHaveCount(0);
+  await expect.poll(() => draftOf(field)).toBe("");
+});
+
 async function checkSlashCommands(page: Page) {
   await composer(page).fill("/");
   const commands = page.getByRole("listbox", { name: "Commands" });
@@ -427,7 +442,7 @@ test("a held Enter after a paste adds no line beneath the chip", async ({ page }
   await expect(chip).toBeVisible();
 });
 
-test("keeps typed draft after opening Usage and pressing Escape repeatedly", async ({ page }) => {
+test("Escape closes Usage before clearing the idle draft and attachments", async ({ page }) => {
   const field = composer(page);
   await expect(field).toHaveAttribute("contenteditable", "true");
   await field.pressSequentially("First sentence. Second sentence.");
@@ -436,9 +451,13 @@ test("keeps typed draft after opening Usage and pressing Escape repeatedly", asy
   await page.getByRole("textbox", { name: "Search settings" }).focus();
   await page.keyboard.press("Escape");
   await expect(field).toBeVisible();
-  await field.focus();
-  for (let i = 0; i < 3; i++) await page.keyboard.press("Escape");
   await expect.poll(() => draftOf(field)).toBe("First sentence. Second sentence.");
+  await pasteScreenshot(page, "idle.png");
+  const remove = page.getByRole("button", { name: /^Remove idle\.png/ });
+  await expect(remove).toBeVisible();
+  await field.press("Escape");
+  await expect.poll(() => draftOf(field)).toBe("");
+  await expect(remove).toHaveCount(0);
 });
 
 test("dismissing a failed turn leaves recovery available for the next identical failure", async ({
@@ -459,11 +478,19 @@ for (const width of [640, 980, 981]) {
     await openThread(page, "Fix the composer focus ring");
     await page.setViewportSize({ width, height: 760 });
     await send(page, "keep working");
-    await expect(page.getByText("Keep the turn running", { exact: true }).last()).toBeVisible();
+    const call = page.getByRole("log").getByRole("button", { name: /In progress.*Keep the turn running/ });
+    await expect(call).toBeVisible();
+    await composer(page).pressSequentially("Follow up");
+    await pasteScreenshot(page, "working.png");
+    const remove = page.getByRole("button", { name: /^Remove working\.png/ });
+    await expect(remove).toBeVisible();
     await composer(page).press("Escape");
     await expect(page.getByText("again to stop", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Queue message" })).toBeVisible();
     await composer(page).press("Escape");
     await expect(page.getByText("Stopped by you", { exact: true }).last()).toBeVisible();
+    await expect.poll(() => draftOf(composer(page))).toBe("Follow up");
+    await expect(remove).toBeVisible();
     await expect(page.getByText("1 check failed")).toHaveCount(0);
   });
 }

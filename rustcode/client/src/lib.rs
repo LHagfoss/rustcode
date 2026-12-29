@@ -33,6 +33,7 @@
 //! line all use the same paired-machine connection.
 
 pub mod config;
+pub mod connect;
 pub mod connect_code;
 pub mod device_key;
 pub mod discovery;

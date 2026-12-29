@@ -14,6 +14,7 @@ import { canOpenTerminal, openFolderInEditor, openPath, openTerminalAt, pickFold
 import { fileManagerName } from "../lib/platform";
 import { hasShell } from "../lib/shell";
 import { pickProject } from "../state/folders";
+import { HOME_FOLDER } from "../state/machineOrigins";
 import { openNewProject } from "../state/newProject";
 import { registeredProjects } from "../state/projectBook";
 import { isCurrentProject, moveBlockedReason } from "../state/projectPick";
@@ -72,6 +73,7 @@ export function useMoveBlockedReason(thread?: ThreadState): string | undefined {
  * list into a wall of wrapping text. "Choose Folder…" ("Browse Folders…" on a paired machine) is
  * the last project row, and the last thing the arrow keys reach before the folder's own actions.
  */
+const DraftFolder = lazy(() => import("./DraftFolder"));
 const EMPTY_SESSIONS: readonly SessionSummary[] = [];
 
 export function ProjectPicker({
@@ -148,6 +150,11 @@ export function ProjectPicker({
       >
         {open && (
           <>
+            {!thread && (
+              <Suspense fallback={null}>
+                <DraftFolder />
+              </Suspense>
+            )}
             {thread && <FolderActions cwd={cwd} host={host} remote={!!threadMachine} />}
             {thread && (
               // The path is the trigger's and Copy Path's already: one line says what a row does, or why
@@ -241,6 +248,12 @@ export function ProjectPicker({
               )}
             </div>
             {all.length > 0 && <div className={menuSeparator} />}
+            {!thread && (
+              <CardMenuItem onSelect={() => choose(HOME_FOLDER)}>
+                <Folder size={13} className="text-fg-muted" /> No project
+                <span className="ml-auto text-caption text-fg-muted">Home folder</span>
+              </CardMenuItem>
+            )}
             <CardMenuItem onSelect={() => openNewProject({ host })}>
               <FolderPlus size={13} className="text-fg-muted" /> New Project…
             </CardMenuItem>

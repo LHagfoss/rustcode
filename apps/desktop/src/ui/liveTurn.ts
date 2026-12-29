@@ -1,8 +1,26 @@
 import { isActivity, type LiveActivity } from "../state/fold";
 import type { Row } from "./Transcript";
 
-function isActiveTool(item: LiveActivity): boolean {
-  return item.kind === "tool" && item.status !== "completed" && item.status !== "failed";
+export function listActivityRuns(rows: Row[], detail: "compact" | "detailed") {
+  let write = 0;
+  let steps: LiveActivity[] | undefined;
+  let fold: string | undefined;
+  for (const row of rows) {
+    const item = row.item;
+    const eligible = detail === "compact" ? row.inFold?.startsWith("fold-") : item?.kind === "tool";
+    if (eligible && item && isActivity(item, true, !!row.approval)) {
+      if (!steps || fold !== row.inFold) {
+        fold = row.inFold;
+        steps = [];
+        rows[write++] = { key: `calls-${row.key}`, activity: steps, inFold: row.inFold };
+      }
+      steps.push(item);
+    } else {
+      steps = undefined;
+      rows[write++] = row;
+    }
+  }
+  rows.length = write;
 }
 
 export function compactTurn(rows: Row[], start: number, expanded: boolean) {
@@ -29,7 +47,6 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
   const conversation: Row[] = [];
   const trailing: Row[] = [];
   let steps: LiveActivity[] | undefined;
-  let activeSteps: LiveActivity[] | undefined;
   for (let i = start; i < rows.length; i++) {
     const row = rows[i]!;
     const item = row.item;
@@ -37,7 +54,6 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
       anchored = true;
       leading = 0;
       steps = undefined;
-      activeSteps = undefined;
       for (const before of conversation) rows[write++] = before;
       conversation.length = 0;
       for (const after of trailing) rows[write++] = after;
@@ -54,22 +70,12 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
     } else if (i === latestThought && item?.kind === "thought") {
       if (!anchored) leading = conversation.length;
       steps = undefined;
-      activeSteps = undefined;
       trailing.push({ ...row, liveThought: true });
     } else if (item && isActivity(item, i !== latest, false)) {
       if (!anchored) leading = conversation.length;
       count++;
       if (item.kind === "tool" && item.status === "failed") failed++;
-      if (!expanded) {
-        if (isActiveTool(item)) {
-          if (!activeSteps) {
-            activeSteps = [];
-            trailing.push({ key: `live-active-${item.id}`, activity: activeSteps });
-          }
-          activeSteps.push(item);
-        }
-        continue;
-      }
+      if (!expanded) continue;
       if (latestThought >= 0 && i > latestThought) {
         if (!steps) {
           steps = [];
@@ -97,5 +103,5 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
   for (let i = leading; i < conversation.length; i++) rows[write++] = conversation[i]!;
   for (const row of trailing) rows[write++] = row;
   rows.length = write;
-  return { count, failed, header };
+  return { count, failed, header: anchored ? header : rows.length };
 }

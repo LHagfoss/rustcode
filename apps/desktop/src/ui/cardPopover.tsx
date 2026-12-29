@@ -274,6 +274,12 @@ export function CardPopover({
               const active = document.activeElement;
               if (active && active !== document.body) return;
             }
+            if (
+              document.activeElement?.closest(
+                '[data-radix-popper-content-wrapper], [aria-haspopup][aria-expanded="true"]',
+              )
+            )
+              return;
             pill.current?.focus();
           }}
           style={style}

@@ -122,11 +122,27 @@ test("the palette opens with common actions before recent threads", async ({ pag
   await expect(palette.getByRole("option").first()).toContainText("New thread");
   await expect(palette.getByRole("combobox")).toHaveAttribute("aria-activedescendant", /.+/);
   await expect(palette.getByText("Recent threads", { exact: true })).toBeVisible();
+  const input = palette.getByRole("combobox");
+  const actions = palette.getByRole("group", { name: "Actions", exact: true }).getByRole("option");
+  await expect(actions.nth(1)).toHaveAccessibleName("New thread in a worktree");
+  await expect(actions.first()).toHaveAttribute("aria-selected", "true");
+  await input.press("ArrowRight");
+  await expect(actions.nth(1)).toHaveAttribute("aria-selected", "true");
+  await input.press("ArrowLeft");
+  await expect(actions.first()).toHaveAttribute("aria-selected", "true");
   await palette.getByText("Switch theme", { exact: true }).click();
   const themes = palette.getByLabel("Filter themes");
   await expect(themes).toBeVisible();
   await themes.press("Backspace");
-  await expect(palette.getByLabel("Search threads and actions")).toBeVisible();
+  const search = palette.getByLabel("Search threads and actions");
+  await expect(search).toBeVisible();
+  await search.fill("login");
+  await expect(palette.getByRole("option").filter({ hasText: "Add the login form" }).first()).toBeVisible();
+  await expect(palette.getByRole("option").filter({ hasText: "Settings ›" })).toHaveCount(2);
+  await search.fill("dark mode toggle");
+  await expect(palette.getByRole("option").filter({ hasText: "Add a dark mode toggle" })).toContainText(
+    "Settled",
+  );
 });
 
 test("Settings takes focus from a narrow thread sheet", async ({ page }) => {

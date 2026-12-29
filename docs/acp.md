@@ -94,11 +94,18 @@ question's answers (`question_option_<index>`, kind `allow_once`) plus
 a chain is sent in turn, each at most once.
 
 The request carries `_meta.rustcode` with `kind: "question"`, `version: 2`, the
-`questionId` and `answerKinds: ["options", "text"]`, and the full question in
+`questionId` and `answerKinds: ["options", "text", "attachments"]`, and the full question in
 `toolCall.rawInput`. A RustCode-aware client can answer with several options or
 free text by selecting any answer option and adding `_meta.rustcode.answer`:
 `{"options": ["A", "B"]}` or `{"text": "..."}`. The engine validates that answer
 like a terminal answer; one it cannot take cancels the question.
+
+An answer can include `attachments` beside text and options. The engine saves
+pasted images on the thread’s computer and records the same image markers as
+a regular prompt. Asynchronous Codex answers and their follow-ups include the
+images as input blocks. Only images saved with the answer batch are eligible.
+Text-only replies retain the markers, and inline files use Markdown fences
+longer than any backtick run in the file.
 
 Codex can emit asynchronous questions just as its turn completes. RustCode
 advertises `_meta.rustcode.followUpQuestions: 1` and sends a revisioned
@@ -122,9 +129,10 @@ If two clients race to send a saved answer, the losing prompt receives
 `deliveryId`. It removes its own pending copy and follows the winning turn.
 If the engine exits while a question is active, reopening the thread recovers
 the unanswered portion as a follow-up; an ownership lock prevents a load from
-recovering a question whose original turn is still alive. If a steer or queued
-follow-up was interrupted after delivery began, its receipt is unconfirmed: a
-recovery question shows the saved answers and asks before sending them again.
+recovering a question whose original turn is still alive. A successful Codex steer is
+recorded immediately so a restart skips that item even if the turn is still
+running. If a steer or queued follow-up was interrupted before confirmation,
+RustCode shows the saved answers and asks before sending them again.
 When an interrupted delivery is retried, a new delivery ID is issued and
 `followUpReplaces` lists the old IDs; clients clear their obsolete queued copies.
 Sending a normal prompt dismisses unanswered follow-ups, but keeps interrupted
@@ -277,6 +285,18 @@ The contract is in [orchestrator.md](orchestrator.md); the requests are:
   "priority", "blocked_reason"}]}`): `{"todos", "writable"}`. Replaces the
   thread's to-dos; an empty list clears them. Clients get the new list as a
   `plan` update (threads access).
+- `_rustcode/folders/sync` (Full access over the relay) merges optional
+  `rows` into the engine's private `sidebar/folders.json`. Send an empty
+  object to read. A reply contains `revision` and the merged rows, omitting
+  rows when the caller supplied that revision and nothing changed. Each
+  folder ID maps to a label and optional repository name. Each
+  `host/thread` key maps to a folder ID or `unassigned`, with `loose` for
+  deliberate removals. Each `order:section` holds manually ordered `ids`.
+  Every row has an integer `rank` and a `stamp` (14 decimal digits of
+  logical milliseconds followed by a UUID). Greater stamps win per key.
+  A row without its former label or assignment retains a deletion. Desktop
+  seeds preexisting layouts at time zero. The serialized layout is bounded
+  to 800 KiB to fit a relay frame. No workspace paths are exchanged.
 - `_rustcode/session/show` (`{"session_id", "machine", "shown": bool}`):
   `{"shownOn": {"<fleet id>": bool}}`. Whether the computer with that fleet id
   lists the thread; a computer with no entry lists its own threads only. Kept in
