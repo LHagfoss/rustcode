@@ -168,7 +168,8 @@ Part of [docs/desktop.md](../desktop.md).
   shows the limits the last thread learnt. The chat header no longer repeats
   them.
 - **Model picker.** Click the model name to search across harnesses. Use ↑↓
-  and Enter to select a model. Click the effort beside the model to open
+  and Enter to select a model. Scroll up or down over the effort beside the
+  model to raise or lower it one level. Click the effort to open
   its slider. Click a level by name, drag the thumb or use the arrow keys.
   Home and End jump to the lowest and highest levels. Esc closes the picker.
   Each model remembers its effort across logins for the same harness,
