@@ -7,7 +7,6 @@
 
 import {
   createContext,
-  type KeyboardEvent,
   type MouseEvent,
   memo,
   useCallback,
@@ -660,16 +659,6 @@ export function PullDiff({
     },
     [canOpenLine, cwd, local],
   );
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !orderedConversations.length) return;
-    const target = e.target as HTMLElement | null;
-    if (target?.closest("input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']"))
-      return;
-    if (e.key === "n" || e.key === "p") {
-      e.preventDefault();
-      jumpConversation(e.key === "n" ? 1 : -1);
-    }
-  };
   const general = useMemo(
     () => (detail ? feedbackItems(detail).filter((item) => item.kind !== "line") : []),
     [detail],
@@ -682,12 +671,7 @@ export function PullDiff({
   const elsewhere = files ? conversations.filter((c) => !shown.has(c.path)) : [];
   return (
     <CompletionSource.Provider value={completion}>
-      <div
-        ref={containerRef}
-        tabIndex={-1}
-        onKeyDown={onKeyDown}
-        className="flex flex-col gap-2 outline-none"
-      >
+      <div ref={containerRef} tabIndex={-1} className="flex flex-col gap-2 outline-none">
         <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-fg-muted">
           <span className="min-w-0">
             {files ? `${count(files.length, "file")} · ` : ""}
@@ -702,7 +686,7 @@ export function PullDiff({
                     ? `${activeIndex + 1} of ${orderedConversations.length}`
                     : `${orderedConversations.length}`}
                 </span>
-                <Tooltip label="Previous comment (P)">
+                <Tooltip label="Previous comment">
                   <button
                     type="button"
                     aria-label="Previous comment"
@@ -712,7 +696,7 @@ export function PullDiff({
                     <ChevronUp size={12} />
                   </button>
                 </Tooltip>
-                <Tooltip label="Next comment (N)">
+                <Tooltip label="Next comment">
                   <button
                     type="button"
                     aria-label="Next comment"

@@ -20,6 +20,7 @@ import {
   setView,
   startNewThread,
   toast,
+  togglePin,
   toggleRightPanel,
   toggleSidebar,
   useApp,
@@ -39,6 +40,9 @@ function zoom(direction: 1 | -1 | 0) {
 export function runShortcut(command: string): boolean {
   const s = useApp.getState();
   switch (command) {
+    case "pin-thread":
+      if (s.selectedId) togglePin(s.selectedId);
+      return true;
     case "settle-current-thread":
       // A thread that is settled already closes for a new thread instead of settling again.
       if (s.selectedId && statusOf(s, s.selectedId) === "done") leaveSettledThreads([s.selectedId]);

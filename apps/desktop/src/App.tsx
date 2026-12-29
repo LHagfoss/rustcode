@@ -135,7 +135,8 @@ function useShortcuts() {
       const command = shortcutFor(e);
       if (
         command &&
-        ((e.repeat && (command === "toggle-model-picker" || command === "toggle-panel")) ||
+        ((e.repeat &&
+          (command === "toggle-model-picker" || command === "toggle-panel" || command === "pin-thread")) ||
           (command === "settle-current-thread" && (e.repeat || focusedDraftField()?.value)) ||
           runShortcut(command))
       ) {
