@@ -37,6 +37,9 @@ const DIAL_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// The `host:port` of a relay route, or `None` for any other address.
 pub fn route_target(address: &str) -> Option<&str> {
+    if address == crate::connect::ROUTE {
+        return Some(crate::connect::TARGET);
+    }
     let target = address.trim().strip_prefix(SCHEME)?.strip_prefix("://")?;
     (!target.is_empty() && !target.contains(['?', '/'])).then_some(target)
 }
@@ -73,7 +76,11 @@ impl Bridge {
         let failure = Arc::new(Mutex::new(None));
         let (stop, mut stopped) = tokio::sync::oneshot::channel::<()>();
         let accepted_failure = Arc::clone(&failure);
-        let target = relay.clone();
+        let target = if route == crate::connect::ROUTE {
+            route.to_owned()
+        } else {
+            relay.clone()
+        };
         let machine_id = machine_id.to_owned();
         tokio::spawn(async move {
             loop {
@@ -190,6 +197,16 @@ async fn carry(
     key: Arc<DeviceKey>,
     failure: Arc<Mutex<Option<String>>>,
 ) {
+    if relay == crate::connect::ROUTE {
+        match tokio::time::timeout(DIAL_TIMEOUT, crate::connect::dial(&machine_id, &key)).await {
+            Ok(Ok(stream)) => {
+                let _ = stream.forward(socket).await;
+            }
+            Ok(Err(error)) => *lock_failure(&failure) = Some(format!("Connect: {error:#}")),
+            Err(_) => *lock_failure(&failure) = Some("Connect timed out".into()),
+        }
+        return;
+    }
     match tokio::time::timeout(DIAL_TIMEOUT, dial(&relay, &machine_id, &key)).await {
         Ok(Ok(mut pipe)) => {
             let _ = socket.set_nodelay(true);
@@ -280,6 +297,11 @@ mod tests {
 
     #[test]
     fn only_a_relay_route_names_a_relay() {
+        assert_eq!(
+            route_target(crate::connect::ROUTE),
+            Some(crate::connect::TARGET)
+        );
+        assert_eq!(route_target("rustcode-connect://other.example.com"), None);
         assert_eq!(
             route_target("rustcode-relay://relay.example.com:17880"),
             Some("relay.example.com:17880")

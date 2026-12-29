@@ -12,6 +12,10 @@ use crate::cli::RelayCommands;
 
 pub fn run(config_dir: &Path, command: &RelayCommands) -> Result<()> {
     match command {
+        RelayCommands::Connect => {
+            let saved = RelayLink::enable_connect(config_dir)?;
+            show_connect(config_dir, &saved, false)?;
+        }
         RelayCommands::Join { link } => {
             let link = JoinLink::parse(link)?;
             RelayLink::join(config_dir, &link)?;
@@ -32,6 +36,9 @@ pub fn run(config_dir: &Path, command: &RelayCommands) -> Result<()> {
         }
         RelayCommands::Status { json } => {
             let saved = RelayLink::load(config_dir)?;
+            if let Some(link) = saved.as_ref().filter(|link| link.is_connect()) {
+                return show_connect(config_dir, link, *json);
+            }
             let from_hub = saved.as_ref().and_then(|saved| saved.hub.clone());
             let link = saved.map(|saved| saved.join_link()).transpose()?;
             if *json {
@@ -61,6 +68,30 @@ pub fn run(config_dir: &Path, command: &RelayCommands) -> Result<()> {
                     ),
                 }
             }
+        }
+    }
+    Ok(())
+}
+
+fn show_connect(config_dir: &Path, saved: &RelayLink, json: bool) -> Result<()> {
+    use rustcode::remote_gateway::lifecycle::RemoteLifecycle;
+    let gateway = RemoteLifecycle::new(config_dir)
+        .running_registration()
+        .map(|r| r.gateway_id);
+    let key = saved.public_key()?;
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({"relay": {
+                "address": rustcode_client::connect::ROUTE, "gateway_id": gateway, "public_key": key
+            }})
+        );
+    } else {
+        println!("RustCode Connect is configured. The private pilot requires host approval.");
+        if let Some(id) = gateway {
+            println!("Gateway ID: {id}\nRelay public key: {key}");
+        } else {
+            println!("Run rc remote start, then rc machines relay status to see the gateway ID.");
         }
     }
     Ok(())

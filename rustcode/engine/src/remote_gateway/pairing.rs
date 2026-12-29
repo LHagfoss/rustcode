@@ -102,9 +102,9 @@ pub struct QrPayload {
     /// The gateway's X25519 key for sealed connections, unpadded base64url.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sealed_key: Option<String>,
-    /// `rustcode-relay://host:port` of the relay this machine is registered
-    /// with, for a device that reaches none of the addresses: it dials the
-    /// relay's HTTP entry with `gateway_id` as the machine.
+    /// Optional relay route for this gateway. Use the HTTP entry for
+    /// `rustcode-relay://host:port` or the Connect WebSocket protocol for
+    /// `rustcode-connect://connect.rustcode.download`. Ignore unknown schemes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay: Option<String>,
 }
