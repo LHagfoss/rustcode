@@ -71,6 +71,7 @@ prompts, messages) is never rewritten.
 | `session_id` | `thread_id` | field |
 | `session` | `thread` | field |
 | `sessions` | `threads` | field, and `kind` of the list push frame |
+| `sidebar_sessions` | `sidebar_threads` | sidebar field in the projects result |
 | `subscribe_sessions`, `list_sessions`, `list_saved_sessions`, `subscribe_saved_sessions` | `subscribe_threads`, `list_threads`, `list_saved_threads`, `subscribe_saved_threads` | operation `type` |
 | `create_session`, `attach_session`, `detach_session`, `resume_session`, `set_session_settings` | `create_thread`, `attach_thread`, `detach_thread`, `resume_thread`, `set_thread_settings` | operation `type` |
 | `sessions`, `saved_sessions`, `saved_sessions_subscribed`, `session_created`, `session_resumed`, `session_settings_updated` | `threads`, `saved_threads`, `saved_threads_subscribed`, `thread_created`, `thread_resumed`, `thread_settings_updated` | result `type` |

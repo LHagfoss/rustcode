@@ -39,6 +39,17 @@ import Testing
         #expect(result["sessions"] == nil)
     }
 
+    @Test func sidebarSessionsUseNegotiatedThreadNames() throws {
+        let frame = #"{"projects":[],"sidebar_sessions":[{"session_id":"older","title":"sidebar_sessions","message_count":1,"state":"saved"}]}"#
+        let translated = WireNames.toThreadNames(frame)
+        let fields = try object(translated)
+        let rows = try #require(fields["sidebar_threads"] as? [[String: Any]])
+        #expect(rows.first?["thread_id"] as? String == "older")
+        let restored = WireNames.toSessionNames(translated)
+        let result = try JSONDecoder().decode(WireProjects.self, from: Data(restored.utf8))
+        #expect(result.sidebarSessions?.first?.title == "sidebar_sessions")
+    }
+
     @Test func savedThreadSubscriptionUsesGatewayNames() throws {
         for (path, tag) in [
             ("requests/subscribe_saved_sessions", "subscribe_saved_threads"),
