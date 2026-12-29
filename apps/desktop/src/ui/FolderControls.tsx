@@ -84,7 +84,14 @@ export function LooseThreads({
       data-drop-label="Loose"
       className="min-h-8 rounded-lg data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40"
     >
-      {(active || (mixed && group.items.length > 0)) && <ThreadsHeading create={active} mixed={mixed} />}
+      {(active || (mixed && group.items.length > 0)) && (
+        <ThreadsHeading
+          total={group.items.length}
+          working={group.hidden?.working}
+          create={active}
+          mixed={mixed}
+        />
+      )}
       {children}
     </div>
   );

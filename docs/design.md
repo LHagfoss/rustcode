@@ -866,6 +866,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Section labels use `fg-muted`. Folder labels use `fg` with an open or closed
   folder icon, status pills, a plain count of remaining threads, then the chevron.
   Both open and folded folders omit zero counts.
+  The Threads heading shows the working count and full total for its loose rows.
   The folder's three-dot button and right-click menu share the same actions.
 - **Sidebar rows:** T3 Code's (MIT), in this app's colours (`ui/SidebarRowLayout.tsx`
   `RowLayout`, `state/sidebarRows.ts` `rowVariant`). Where a row is drawn picks its layout:

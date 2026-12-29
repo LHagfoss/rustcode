@@ -1297,7 +1297,9 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                               setShowEmpty={setShowEmpty}
                             />
                           )}
-                          {section.id === "threads" && !section.projects && <ThreadsHeading />}
+                          {section.id === "threads" && !section.projects && (
+                            <ThreadsHeading total={section.items.length} working={section.hidden?.working} />
+                          )}
                           {section.id === "threads" && !listing && !filtered.length && (
                             <div className="px-2 py-3 text-body text-fg-muted">
                               {unavailable
