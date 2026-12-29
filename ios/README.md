@@ -50,14 +50,17 @@ Loose threads appear below named folders. Idle threads move to Settled after
 three days unless pinned, selected or awaiting review. Search includes delegated
 threads. The phone does not read desktop-local visibility or idle preferences.
 Live and saved threads appear together. The phone uses project names and
-sidebar folders from the host when available. Tap Settled above Machines
+sidebar folders from the host when available. Tap Settled at the bottom of Threads
 to expand or hide finished threads. Counts reflect the pages loaded.
 Tap the magnifying glass in Threads to search connected machines, including
 settled threads. Scroll to the bottom for older results or pull down to refresh.
 
-Machines shows direct pairings and computers shared through a hub, including
+Tap the status under Threads to open Machines. It shows direct pairings and computers shared through a hub, including
 offline members the hub reports. Desktop pairings alone don’t grant phone
-access. Tap Missing a machine? for guidance. Tap Add Machine
+access. A shared computer depends on its paired entry staying online.
+After the first grant, open Missing a machine? and reconnect the paired entry
+if offered. A subscribed entry refreshes its roster every 15 seconds.
+For independent access, pair directly over a reachable route. Tap Add Machine
 to scan or paste a pairing code. If you have no machines, the connection
 screen opens directly.
 

@@ -24,8 +24,12 @@ struct Machines: View {
                             ForEach(fleet.entries, id: \.self) { machineRow($0) }
                         }
                         if !shared.isEmpty {
-                            Section("Shared through a paired machine") {
+                            Section {
                                 ForEach(shared, id: \.self) { machineRow($0) }
+                            } header: {
+                                Text("Shared through a paired machine")
+                            } footer: {
+                                Text("The computer sharing a machine must stay online. To use it independently, pair it directly with this iPhone.")
                             }
                         }
                         Section {
@@ -34,8 +38,17 @@ struct Machines: View {
                             }
                             DisclosureGroup("Missing a machine?") {
                                 Text("Desktop pairings stay on that computer. Pair another machine directly with this iPhone, or allow this phone through a hub on both computers.")
-                                if !fleet.entries.contains(where: { fleet.connectedStore($0)?.hostCapabilities.contains("mobile_fleet") == true }) {
-                                    Text("No connected machine is sharing a fleet. Check the gateway version and hub settings on your computer.")
+                                if !demo {
+                                    let pending = fleet.entries.filter { fleet.needsRosterReconnect($0) }
+                                    Text("Shared machines update every 15 seconds while connected.")
+                                    if !pending.isEmpty {
+                                        Text("Just enabled sharing? Reconnect the paired computer to check for new machines.")
+                                    }
+                                    ForEach(pending, id: \.self) { entry in
+                                        Button("Reconnect " + fleet.entryName(entry)) {
+                                            Task { await fleet.reconnectForRoster(entry) }
+                                        }
+                                    }
                                 }
                             }
                             .font(.subheadline)

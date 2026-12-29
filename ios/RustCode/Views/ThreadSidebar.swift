@@ -116,8 +116,18 @@ struct ThreadSidebar: View {
                         Label("Add Machine", systemImage: "plus.circle")
                     } else {
                         Circle().fill(connected == ids.count ? .green : .orange).frame(width: 7, height: 7)
-                        Text(ids.count == 1 ? fleet.displayName(ids[0]) : "\(connected) of \(ids.count) machines connected")
-                        if ids.count == 1 && connected == 0 { Text("Offline") }
+                        if ids.count == 1 {
+                            Text(fleet.displayName(ids[0]))
+                            if connected == 0 { Text("Offline") }
+                        } else if ids.count == 2 && connected == 2 {
+                            ViewThatFits(in: .horizontal) {
+                                Text(ids.map { fleet.member($0)?.name ?? fleet.displayName($0) }.joined(separator: " · "))
+                                    .fixedSize()
+                                Text("2 machines connected")
+                            }
+                        } else {
+                            Text("\(connected) of \(ids.count) machines connected")
+                        }
                     }
                     Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
                 }
