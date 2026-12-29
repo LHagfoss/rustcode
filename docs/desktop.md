@@ -38,6 +38,10 @@ even when all the threads belong to one project.
 ## Thread folders
 
 Choose **New folder** beside **Folders** or right-click threads and choose **Add to folder**.
+Empty folders stay hidden in the active list until you drag a thread or choose
+**Show empty folders** beside **Folders**. Choose **Hide empty folders** to tuck
+them away again. Creating a folder shows it so you can use its plus right away.
+The new-thread picker and **Add to folder** always include empty folders.
 **Sort threads** and **Filter threads** sit beside **Threads**.
 Folders can include threads from different machines. Paired desktops with
 Full access share folder names, membership, manual order and removals from
@@ -62,7 +66,12 @@ The plus on a folder starts a thread in its default directory, otherwise in its
 newest member’s project. An empty folder without a default starts at Home.
 In the new thread’s project picker, choose **No project** to use the current
 machine’s home directory. **Sidebar folder** lets you choose **Automatic**,
-**Keep loose** or a specific folder. Choosing a folder with a local default
+**Keep loose** or a specific folder. Automatic previews the matching folder
+as you change projects. A unique default directory takes priority over a
+repository or folder name. If no match exists, a draft started from a filed
+thread can use its folder while the project and computer stay the same.
+A specific folder or **Keep loose** overrides automatic placement.
+Choosing a folder with a local default
 also selects that project on this machine. You can change the project again
 without changing where the thread appears.
 
@@ -92,11 +101,12 @@ the pointer. Open folders and **Threads** show a gap where the thread will land.
 Inside a folder the gap lines up with its indented threads. Press Escape to cancel.
 Folders stay above **Threads** in every sort order. Opening a loose
 thread collapses the folders. Drag a folder by its heading to move it with its
-visible threads. The line shows where it will land.
+visible threads. The other folders slide aside to show where it will land.
 
 Drop a thread into Pinned, Threads or Settled to change its status. Dropping
 a snoozed or settled thread into a folder also brings it back. The actions
 above the list let you snooze a thread or make a new folder while dragging.
+On macOS they appear below the window controls.
 Dragging never changes the working directory.
 Use **Move to project** to change it. Confirming a move away from a worktree
 leaves files and local commits in the original worktree. On the phone web
@@ -109,7 +119,7 @@ with it. Shift-click headings to keep several open.
 The **+** on a folder starts a thread there. Choose **Set default directory…**
 to use a local directory and its latest thread settings. Otherwise the folder
 follows its newest thread, including machine, directory, harness and model
-when available. An empty folder follows the current thread.
+when available. An empty folder without a default starts at Home.
 
 Agents connected to this desktop can use `organize_threads` with `folder_action` set to
 `list`, `create`, `reorder`, `move` or `delete`. Give the `folder` name except for list,
@@ -201,7 +211,7 @@ page) lists a whole machine, and **Show hidden on this computer** (also in ⌘K)
 draws everything so you can pick. Hiding only leaves a thread out of the sidebar,
 Board, Recent threads and the phone layout's All machines list: ⌘K and agents
 still find it, and the Needs you inbox and Dock badge still count it. Use **Filter threads → Repository visibility** to hide or restore a repository on this computer. Settling is the way to take a thread out of every list. A thread on a connected paired machine also has
-**Delete on ‹machine›**, which removes it there for good after a confirmation. New thread and ⌘N reuse the current thread’s folder and machine, even while the first prompt is still starting. Press ⌘N or New thread again to keep the draft loose and use the default folder on this computer or home if unset. On a paired machine the second press uses its home folder. ⌘⇧N always starts here in the configured default folder. The draft's Run on selector picks another machine (each with its status and address, and *Add machine…* at the end), and Settings › Machines keeps the
+**Delete on ‹machine›**, which removes it there for good after a confirmation. New thread and ⌘N reuse the current thread’s folder and machine, even while the first prompt is still starting. Press ⌘N or New thread again to return to automatic placement and use the default folder on this computer or home if unset. On a paired machine the second press uses its home folder. ⌘⇧N always starts here in the configured default folder. The draft's Run on selector picks another machine (each with its status and address, and *Add machine…* at the end), and Settings › Machines keeps the
 pairing, Reconnect and each machine's own page. A machine that is away while
 the app retries it on its own reads **Reconnecting…** rather than Offline (in
 Settings › Machines and in the notice of its open thread), because it is coming

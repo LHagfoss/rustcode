@@ -2,8 +2,8 @@ import { lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
 import type { ProjectGroup } from "../state/sidebarGroups";
-import { AlarmClock, CircleCheck, CornerUpLeft, FolderPlus, Pin, PinOff } from "./icons";
-import { Tooltip } from "./primitives";
+import { AlarmClock, CircleCheck, CornerUpLeft, Eye, EyeOff, FolderPlus, Pin, PinOff } from "./icons";
+import { cx, Tooltip } from "./primitives";
 import { ThreadsHeading } from "./SidebarTitlebar";
 import { TOOL_BUTTON } from "./SidebarToolbar";
 
@@ -25,19 +25,40 @@ export function GroupDialog() {
   );
 }
 
-export function FolderHeading() {
+export function FolderHeading({
+  hasEmpty,
+  showEmpty,
+  setShowEmpty,
+}: {
+  hasEmpty?: boolean;
+  showEmpty?: boolean;
+  setShowEmpty?: (value: boolean) => void;
+}) {
+  const label = showEmpty ? "Hide empty folders" : "Show empty folders";
   return (
     <div
       data-drag-part
       className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub"
     >
-      Folders
+      <span className="flex-1">Folders</span>
+      {hasEmpty && (
+        <Tooltip label={label}>
+          <button
+            type="button"
+            aria-label={label}
+            className={TOOL_BUTTON}
+            onClick={() => setShowEmpty?.(!showEmpty)}
+          >
+            {showEmpty ? <EyeOff size={16} /> : <Eye size={16} />}
+          </button>
+        </Tooltip>
+      )}
       <Tooltip label="New folder">
         <button
           type="button"
           aria-label="New folder"
           className={TOOL_BUTTON}
-          onClick={() => openGroupEditor([])}
+          onClick={() => openGroupEditor([], undefined, () => setShowEmpty?.(true))}
         >
           <FolderPlus size={16} />
         </button>
@@ -88,10 +109,12 @@ export function LooseDropSpace({ home }: { home?: string }) {
 }
 
 export function ThreadDropActions({
+  mac,
   home,
   title,
   preview,
 }: {
+  mac: boolean;
   home?: string;
   title?: string | null;
   preview: React.RefObject<HTMLDivElement | null>;
@@ -101,21 +124,27 @@ export function ThreadDropActions({
 
   const pinLabel = active ? "Pin" : pinned ? "Unpin" : "Return to active";
   const target =
-    "flex min-h-9 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm font-medium text-caption text-fg-muted data-[drop-into]:bg-knob data-[drop-into]:text-knob-fg data-[drop-into]:shadow-knob";
+    "flex min-h-9 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm font-medium text-caption text-fg-muted data-[drop-into]:bg-knob data-[drop-into]:text-knob-fg data-[drop-into]:shadow-knob";
   return (
     <>
-      <div className="elevated absolute inset-x-3 bottom-full z-30 flex gap-1 rounded-md p-1">
+      <div
+        className={cx(
+          "elevated absolute inset-x-3 bottom-full z-30 flex gap-1 rounded-md p-1",
+          mac && "translate-y-8",
+        )}
+      >
         <div
           data-project-id={active ? "drop-pin" : "drop-active"}
           data-drop-label={pinLabel}
           className={target}
         >
           {active ? <Pin size={14} /> : pinned ? <PinOff size={14} /> : <CornerUpLeft size={14} />}
-          {pinLabel}
+          {active || pinned ? pinLabel : "Activate"}
         </div>
         <div data-project-id="drop-new-folder" data-drop-label="New folder" className={target}>
           <FolderPlus size={14} />
-          New folder
+          <span className="hidden @min-[280px]:inline whitespace-nowrap">New folder</span>
+          <span className="@min-[280px]:hidden">Folder</span>
         </div>
         {home !== "settled" && home !== "snoozed" && (
           <div data-project-id="drop-snooze" className={target}>
