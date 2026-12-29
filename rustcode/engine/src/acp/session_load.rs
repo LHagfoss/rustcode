@@ -84,7 +84,7 @@ pub(super) fn session_info(
         "snoozedUntil",
         serde_json::json!(crate::threads::status::snoozed_until(&session_id)),
     );
-    let pinned = crate::threads::status::pinned(&session_id);
+    let pinned = crate::threads::status::listed_pin(&session_id);
     extra = crate::worktrees::merge_rustcode_meta(Some(extra), "pinned", pinned.into());
     let shown_on = crate::threads::visibility::list_meta(metadata.as_ref());
     extra = crate::worktrees::merge_rustcode_meta(Some(extra), "shownOn", shown_on);

@@ -91,20 +91,7 @@ pub async fn apply_session_mutation(
                 return Err(stale_session());
             }
             ensure_image_support(&state)?;
-            let device = request.authenticated_device_id.clone().ok_or_else(|| {
-                error(
-                    RemoteErrorCode::InvalidRequest,
-                    "image uploads require an authenticated device",
-                )
-            })?;
-            let root = super::images::root(&registration.session_id).map_err(image_error)?;
-            let operation = request.operation.clone();
-            let result = tokio::task::spawn_blocking(move || {
-                super::images::upload(&root, &device, &operation)
-            })
-            .await
-            .map_err(|e| image_error(e.into()))?
-            .map_err(image_error)?;
+            let result = upload_image(&registration.session_id, request).await?;
             Ok(SessionMutation::done(result))
         }
 
@@ -1075,8 +1062,44 @@ async fn ensure_session(
     }
 }
 
-/// Queue or steer a remote prompt. The session check, the running-turn check
-/// and the enqueue share one lock, and the terminal's draft is not touched.
+pub(crate) async fn upload_image(
+    session_id: &str,
+    request: &RemoteRequest,
+) -> Result<RemoteResult, RemoteError> {
+    let device = request.authenticated_device_id.clone().ok_or_else(|| {
+        error(
+            RemoteErrorCode::InvalidRequest,
+            "image uploads require an authenticated device",
+        )
+    })?;
+    let root = super::images::root(session_id).map_err(image_error)?;
+    let operation = request.operation.clone();
+    tokio::task::spawn_blocking(move || super::images::upload(&root, &device, &operation))
+        .await
+        .map_err(|e| image_error(e.into()))?
+        .map_err(image_error)
+}
+
+pub(crate) fn harness_images(
+    session_id: &str,
+    request: &RemoteRequest,
+    prompt: &str,
+    supported: bool,
+) -> Result<Vec<std::path::PathBuf>, RemoteError> {
+    if !prompt.contains("![image](file://") {
+        return Ok(Vec::new());
+    }
+    if !supported {
+        return Err(error(
+            RemoteErrorCode::UnsupportedOperation,
+            "This harness does not accept images.",
+        ));
+    }
+    let root = super::images::root(session_id).map_err(image_error)?;
+    super::images::validate_prompt(&root, request.authenticated_device_id.as_deref(), prompt)
+        .map_err(image_error)
+}
+
 fn image_error(error: anyhow::Error) -> RemoteError {
     RemoteError::new(
         RemoteErrorCode::InvalidRequest,
@@ -1091,6 +1114,8 @@ fn ensure_image_support(state: &AppState) -> Result<(), RemoteError> {
     }
 }
 
+/// Queue or steer a remote prompt. The session check, the running-turn check
+/// and the enqueue share one lock, and the terminal's draft is not touched.
 async fn accept_prompt(
     state: &Arc<Mutex<AppState>>,
     registration: &SessionRegistration,

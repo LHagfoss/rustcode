@@ -1251,44 +1251,30 @@ impl FrameRouter for WorkspaceRouter {
                     },
                 );
             }
-            RemoteOperation::PinThread { session_id } => {
+            RemoteOperation::PinThread { session_id }
+            | RemoteOperation::UnpinThread { session_id }
+            | RemoteOperation::SettleThread { session_id }
+            | RemoteOperation::UnsettleThread { session_id } => {
                 let session_id = session_id.clone();
+                let watch = self.watch.clone();
+                let operation = request.operation.clone();
                 spawn_host(
                     sink,
                     request.request_id.clone(),
                     true,
                     RemoteErrorCode::InvalidRequest,
-                    move || pin_thread(&session_id, true),
-                );
-            }
-            RemoteOperation::UnpinThread { session_id } => {
-                let session_id = session_id.clone();
-                spawn_host(
-                    sink,
-                    request.request_id.clone(),
-                    true,
-                    RemoteErrorCode::InvalidRequest,
-                    move || pin_thread(&session_id, false),
-                );
-            }
-            RemoteOperation::SettleThread { session_id } => {
-                let session_id = session_id.clone();
-                spawn_host(
-                    sink,
-                    request.request_id.clone(),
-                    true,
-                    RemoteErrorCode::InvalidRequest,
-                    move || settle_thread(&session_id, true),
-                );
-            }
-            RemoteOperation::UnsettleThread { session_id } => {
-                let session_id = session_id.clone();
-                spawn_host(
-                    sink,
-                    request.request_id.clone(),
-                    true,
-                    RemoteErrorCode::InvalidRequest,
-                    move || settle_thread(&session_id, false),
+                    move || {
+                        let result = match operation {
+                            RemoteOperation::PinThread { .. } => pin_thread(&session_id, true),
+                            RemoteOperation::UnpinThread { .. } => pin_thread(&session_id, false),
+                            RemoteOperation::SettleThread { .. } => {
+                                settle_thread(&session_id, true)
+                            }
+                            _ => settle_thread(&session_id, false),
+                        }?;
+                        watch.changed();
+                        Ok(result)
+                    },
                 );
             }
             RemoteOperation::CreateSession { .. } | RemoteOperation::ResumeSession { .. } => {

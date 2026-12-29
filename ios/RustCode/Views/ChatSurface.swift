@@ -7,9 +7,7 @@ enum ChatSurface {
         return visible ? .timingCurve(0.22, 0.8, 0.25, 1, duration: 0.30) : .easeInOut(duration: 0.24)
     }
 
-    static let background = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 0.07, alpha: 1) : .systemBackground
-    })
+    static let background = sidebar
     static let sidebar = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark ? .black : .systemBackground
     })

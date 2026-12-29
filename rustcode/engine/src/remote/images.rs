@@ -273,17 +273,20 @@ pub(super) fn upload(
     })
 }
 
-pub(super) fn validate_prompt(root: &Path, device: Option<&str>, prompt: &str) -> Result<()> {
+pub(super) fn validate_prompt(
+    root: &Path,
+    device: Option<&str>,
+    prompt: &str,
+) -> Result<Vec<PathBuf>> {
     let expanded = rustcode_core::paste::expand(prompt);
     if !expanded.contains(MARKER) {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let device = device.context("image prompts require an authenticated device")?;
     let directory = device_directory(&root.canonicalize()?, device);
-    let mut count = 0;
+    let mut paths = Vec::new();
     for suffix in expanded.split(MARKER).skip(1) {
-        count += 1;
-        ensure!(count <= 8, "a prompt may contain at most 8 images");
+        ensure!(paths.len() < 8, "a prompt may contain at most 8 images");
         let (path, _) = suffix
             .split_once(')')
             .context("incomplete image reference")?;
@@ -309,8 +312,9 @@ pub(super) fn validate_prompt(root: &Path, device: Option<&str>, prompt: &str) -
             file.metadata()?.len() == metadata.total_bytes,
             "uploaded image changed"
         );
+        paths.push(path.to_owned());
     }
-    Ok(())
+    Ok(paths)
 }
 
 #[cfg(test)]
@@ -365,7 +369,9 @@ mod tests {
         assert_eq!(upload(&root, "device-a", &first).unwrap(), reply);
         assert_eq!(upload(&root, "device-a", &last).unwrap(), final_reply);
         let marker = reference(final_reply);
-        validate_prompt(&root, Some("device-a"), &marker).unwrap();
+        let paths = validate_prompt(&root, Some("device-a"), &marker).unwrap();
+        assert_eq!(paths.len(), 1);
+        assert_eq!(crate::controller::image_marker(&paths[0]), marker);
         assert!(validate_prompt(&root, Some("device-b"), &marker).is_err());
         assert!(validate_prompt(&root, None, &marker).is_err());
         let other = temp.path().join("other-session");

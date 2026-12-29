@@ -1462,8 +1462,10 @@ uploads. Send `attachment_id` (1–64 ASCII letters/digits, hyphens or underscor
 `mime_type`, byte `offset`, `total_bytes`, and `data_base64` in an `upload_image`
 operation. Each decoded chunk is at most 128 KiB, each image at most 8 MiB and
 4096 × 4096 pixels. Full image decoding checks the actual format and pixel limits.
-An owner rejects uploads when neither the selected model nor a configured vision
-fallback can handle images; selecting another model does not submit a turn.
+The built-in owner rejects uploads when neither the model nor a vision fallback
+can handle images. External harnesses advertise uploads when they support image
+input. They receive the validated images as ACP content blocks, including for
+queued messages. Steering with images also requires attachment support during a turn.
 
 `image_uploaded` replies contain `attachment_id`, `next_offset`, `total_bytes`,
 and `complete`. Only the final reply includes `prompt_reference`. Append that

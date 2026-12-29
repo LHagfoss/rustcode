@@ -124,12 +124,13 @@ struct Mirror {
     /// Turns finished on this thread, as the session list counts them.
     turns: u64,
     last_turn: Option<RemoteTurnTiming>,
-    queue: VecDeque<String>,
+    queue: VecDeque<(String, Vec<PathBuf>)>,
     /// Pending permission requests, by the harness's own identities: two can
     /// wait at once, and answering one must not drop the other.
     approvals: Vec<PendingApproval>,
     questions: Vec<PendingQuestion>,
     next_permission: u64,
+    images: bool,
     /// Whether this harness takes a message mid-turn (`_meta.rustcode.steer`).
     can_steer: bool,
     /// Bumped whenever a message is rewritten in place, so a client can tell
@@ -669,18 +670,18 @@ impl HarnessMirror {
         self.lock().dirty
     }
 
-    pub(crate) fn take_queue(&self) -> Option<String> {
+    pub(crate) fn take_queue(&self) -> Option<(String, Vec<PathBuf>)> {
         self.lock().queue.pop_front()
     }
 
     /// Queue a prompt for the end of the running turn. `false` when the
     /// device already has as many queued as one thread takes.
-    pub(crate) fn queue(&self, text: String) -> bool {
+    pub(crate) fn queue(&self, text: String, images: Vec<PathBuf>) -> bool {
         let mut state = self.lock();
         if state.queue.len() >= MAX_QUEUED_PROMPTS || self.closed.load(Ordering::Acquire) {
             return false;
         }
-        state.queue.push_back(text);
+        state.queue.push_back((text, images));
         state.touch();
         true
     }
@@ -895,6 +896,10 @@ impl HarnessMirror {
         !state.queue.is_empty() && state.turn.is_none()
     }
 
+    pub(crate) fn enable_images(&self, supported: bool) {
+        self.lock().images = supported;
+    }
+
     /// Whether this harness takes a message mid-turn.
     pub(crate) fn can_steer(&self) -> bool {
         self.lock().can_steer
@@ -962,7 +967,7 @@ impl HarnessMirror {
             state
                 .queue
                 .iter()
-                .map(|text| RemotePendingPrompt {
+                .map(|(text, _)| RemotePendingPrompt {
                     kind: RemotePendingPromptKind::Queue,
                     text: bound_text(text, limits.label_bytes, None),
                 })
@@ -983,6 +988,9 @@ impl HarnessMirror {
             super::projection::bound_settings(s, limits.frame_bytes / 4)
         });
         let mut capabilities = Vec::new();
+        if state.images {
+            capabilities.push("upload_image".to_owned());
+        }
         if settings.is_some() {
             capabilities.push("harness_settings".to_owned());
             if let Some(on) = state.fast {
@@ -1755,9 +1763,9 @@ mod tests {
     fn the_queue_is_bounded_and_dropped_when_sharing_ends() {
         let mirror = mirror();
         for index in 0..MAX_QUEUED_PROMPTS {
-            assert!(mirror.queue(format!("queued {index}")));
+            assert!(mirror.queue(format!("queued {index}"), vec![]));
         }
-        assert!(!mirror.queue("one too many".to_owned()));
+        assert!(!mirror.queue("one too many".to_owned(), vec![]));
         let snapshot = mirror.snapshot(&registration(), 1, &ProjectionLimits::default());
         assert_eq!(snapshot.pending_prompts.len(), MAX_QUEUED_PROMPTS);
         assert_eq!(snapshot.omitted.pending_prompts, 0);
@@ -1778,7 +1786,7 @@ mod tests {
             mirror.note_prompt(&format!("prompt {index} {}", "x".repeat(2_000)));
         }
         for index in 0..40 {
-            mirror.queue(format!("queued {index}"));
+            mirror.queue(format!("queued {index}"), vec![]);
         }
         let limits = ProjectionLimits {
             transcript_items: 40,
@@ -1929,14 +1937,32 @@ mod tests {
     }
 
     #[test]
+    fn only_image_capable_harnesses_offer_uploads_and_keep_queued_images() {
+        let mirror = mirror();
+        let uploads = || {
+            mirror
+                .snapshot(&registration(), 1, &ProjectionLimits::default())
+                .capabilities
+                .iter()
+                .any(|c| c == "upload_image")
+        };
+        assert!(!uploads());
+        mirror.enable_images(true);
+        assert!(uploads());
+        let paths = vec![PathBuf::from("first.png"), PathBuf::from("second.jpg")];
+        assert!(mirror.queue("see both".into(), paths.clone()));
+        assert_eq!(mirror.take_queue(), Some(("see both".into(), paths)));
+    }
+
+    #[test]
     fn a_queued_prompt_waits_for_the_running_turn() {
         let mirror = mirror();
         assert!(mirror.sync_turn(true));
-        mirror.queue("next".to_owned());
+        mirror.queue("next".to_owned(), vec![]);
         assert!(!mirror.wants_prompt(), "the turn is still running");
         assert!(mirror.sync_turn(false));
         assert!(mirror.wants_prompt());
-        assert_eq!(mirror.take_queue().as_deref(), Some("next"));
+        assert_eq!(mirror.take_queue(), Some(("next".to_owned(), vec![])));
         let snapshot = mirror.snapshot(&registration(), 1, &ProjectionLimits::default());
         assert!(snapshot.pending_prompts.is_empty());
     }

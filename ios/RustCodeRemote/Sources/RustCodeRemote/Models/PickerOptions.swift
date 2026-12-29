@@ -64,3 +64,12 @@ extension RemoteStore {
         return settings
     }
 }
+
+extension SessionSettings {
+    public func displayEffort(defaultEffort: String?) -> String {
+        if !reasoningEffort.isEmpty && reasoningEffort != "auto" { return reasoningEffort }
+        guard let value = defaultEffort, value != "auto",
+              models.first(where: { $0.id == selectedModel })?.reasoningEfforts.contains(value) == true else { return "" }
+        return value
+    }
+}

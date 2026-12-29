@@ -642,6 +642,10 @@ pub(super) struct SavedWatch {
 type Scan = Arc<dyn Fn() -> Vec<RemoteSavedSession> + Send + Sync>;
 
 impl SavedWatch {
+    pub(super) fn changed(&self) {
+        self.wake.notify_one();
+    }
+
     fn subscribers(&self) -> std::sync::MutexGuard<'_, Subscribers> {
         self.subscribers
             .lock()
