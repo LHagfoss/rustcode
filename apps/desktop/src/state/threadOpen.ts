@@ -18,6 +18,7 @@ import {
 } from "../acp/types";
 import { parseWorktree, type Worktree, worktreeWorkflow } from "../acp/v2";
 import { afterPaint } from "../lib/frame";
+import { noteAction } from "../lib/freezeActions";
 import { dismissOverlays } from "../lib/overlays";
 import { shellCall } from "../lib/shell";
 import { titleFrom } from "../lib/title";
@@ -160,6 +161,7 @@ if (typeof window !== "undefined") {
 }
 
 export function selectThread(id: string | null) {
+  noteAction("navigate");
   // The pending row is not a session: opening it shows the new thread it will become, and sends
   // nothing to the engine with its client id.
   const selection = setupSelection(get(), id);

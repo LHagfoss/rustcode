@@ -30,7 +30,7 @@ pub fn record_webview(event: &str, detail: &str) {
     record_in("webview.log", event, detail);
 }
 
-fn record_in(file: &str, event: &str, detail: &str) {
+pub(crate) fn record_in(file: &str, event: &str, detail: &str) {
     let Some(dir) = crate::diagnostics::config_dir() else {
         return;
     };
