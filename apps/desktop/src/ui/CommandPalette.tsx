@@ -755,6 +755,7 @@ export function CommandPalette({
   ]);
 
   const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const option = input.current?.closest("[cmdk-root]")?.querySelector("[data-glide-current]");
     if (option) input.current?.setAttribute("aria-activedescendant", option.id);
@@ -768,9 +769,13 @@ export function CommandPalette({
   }, [results, firstValue]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset active highlight when query, sort, scope or page changes
-  useEffect(() => {
+  useLayoutEffect(() => {
     navigated.current = false;
     setActiveValue(firstValue);
+    const frame = requestAnimationFrame(() => {
+      if (!navigated.current && list.current) list.current.scrollTop = 0;
+    });
+    return () => cancelAnimationFrame(frame);
   }, [q, sort, scope, page, firstValue]);
 
   useLayoutEffect(() => {
@@ -981,6 +986,7 @@ export function CommandPalette({
               <Kbd>Esc</Kbd>
             </div>
             <Command.List
+              ref={list}
               aria-label="Results"
               className={cx(
                 "overflow-y-auto scroll-py-2 px-3 py-2",
