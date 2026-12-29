@@ -151,7 +151,7 @@ private struct RecentPhotos: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            if loading { ProgressView().frame(height: 76) }
+            if loading { ProgressView().frame(height: 110) }
             else if assets.isEmpty {
                 Button("Browse Photos", action: browse)
                 Text("Browse Photos to choose an image, or allow access to recent photos in Settings.")
@@ -196,7 +196,7 @@ private struct PhotoTile: View {
             if let preview { Image(uiImage: preview).resizable().scaledToFill() }
             else { Image(systemName: "icloud").foregroundStyle(.secondary) }
         }
-        .frame(width: 94, height: 94)
+        .frame(width: 110, height: 110)
         .background(.fill.quaternary).clipShape(.rect(cornerRadius: 14))
         .task(id: asset.localIdentifier) {
             if let data = await photo(asset, size: 200) { preview = UIImage(data: data) }

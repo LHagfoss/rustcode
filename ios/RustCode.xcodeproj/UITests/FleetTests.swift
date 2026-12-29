@@ -18,7 +18,7 @@ final class FleetTests: XCTestCase {
         let field = app.descendants(matching: .any)["first-message"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 20))
         XCTAssertFalse(app.buttons["create-thread"].isEnabled)
-        XCTAssertEqual(app.buttons["start-model"].label, "Default model")
+        XCTAssertEqual(app.buttons["start-model"].label, "Model")
         field.tap()
         field.typeText("Keep this draft")
         XCTAssertTrue(app.staticTexts["What’s next?"].isHittable)
@@ -64,6 +64,7 @@ final class FleetTests: XCTestCase {
         capture("Picker")
         high.adjust(toNormalizedSliderPosition: 1)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "effort-picker", "High")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(high.isHittable)
         button.tap()
         let fast = app.buttons["demo-fast-model"]
         XCTAssertTrue(fast.waitForExistence(timeout: 10))
@@ -147,6 +148,10 @@ final class FleetTests: XCTestCase {
         XCTAssertTrue(slider.waitForExistence(timeout: 10))
         slider.adjust(toNormalizedSliderPosition: 0.75)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "effort-picker", "High")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(slider.isHittable)
+        capture("Floating effort")
+        effort.tap()
+        XCTAssertTrue(slider.waitForNonExistence(timeout: 5))
         capture("Demo New Thread")
         app.buttons["create-thread"].tap()
         let draft = app.descendants(matching: .any)["reply-draft"].firstMatch

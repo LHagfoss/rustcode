@@ -633,8 +633,8 @@ struct ThreadSidebar: View {
                 Text(fleet.displayName(machine))
                 if live == nil && info?.state == .open { Text("· Open elsewhere") }
                 Spacer(minLength: 4)
-                if let model = info?.model { Text(model).truncationMode(.middle) }
-                if let harness = info?.harness { Image(systemName: harnessIcon(harness)).accessibilityLabel(harness) }
+                if let model = info?.model { Text(modelTitle(model)).truncationMode(.middle) }
+                if let harness = info?.harness { HarnessMark(harness: harness).accessibilityLabel(harnessTitle(harness)) }
             }
             .font(.caption2).foregroundStyle(.secondary)
         }

@@ -56,7 +56,7 @@ the project. Changing machines clears the folder and launch options.
 The Project menu includes recent folders, All Projects grouped by computer,
 Browse Folders and Enter Path. While offline, you can enter a path and write
 a draft. Reconnect before creating the thread. Swipe down to dismiss the
-keyboard. Tap Default model to pick a recent model or see the machine’s launch options.
+keyboard. On machines with launch options, the first recent model is selected until you choose one. The phone remembers that choice separately for each machine.
 Browse Folders shows the selected machine’s allowed
 directories, including existing worktrees. A desktop hosting threads can accept
 a harness and model ID from recent history or manual entry. The host validates
@@ -65,7 +65,7 @@ thread and send the prompt. Blank messages cannot start threads.
 Auto keeps the host effort. An explicit effort must be confirmed before the
 first message sends. An unsupported choice leaves the draft ready to edit. When the
 thread supports model changes, tap the model name below the message field.
-Tap the effort beside it and drag the inline slider. Release to apply the nearest level. Each choice takes
+Tap the effort beside it and drag the floating slider. Release to apply the nearest level. Tap effort again to dismiss. Each choice takes
 effect immediately. Changing model keeps a compatible effort and otherwise
 uses the provider default or the first available level. For a fixed effort, tap the dial to see the model constraint.
 
@@ -77,8 +77,8 @@ onto another to place it before that project, or use Move to Top and Reset
 Project Order. Order is local to this installation. The v1 client cannot move
 threads between repositories, rename on the server or create a git worktree.
 
-Tap plus for inline Photos, Recents and Files controls. Tap again to close. Hold plus for the twelve latest accessible
-photos. Recents requests Photos access and respects limited access. Browse works
+Tap plus for floating Photos, Recents and Files controls. Tap again to close. Hold plus for the twelve latest accessible
+photos. Close the full-width tray with the X. Recents requests Photos access and respects limited access. Browse works
 without granting library access. Attach up to four images on supporting threads.
 Only images in a submitted message are uploaded. During a turn,
 stop it or queue a follow-up. Switch to Steer for mid-turn input where offered.

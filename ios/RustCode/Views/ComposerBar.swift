@@ -54,12 +54,6 @@ struct ComposerBar: View {
                 Button("Delivery unconfirmed · Check status") { Task { await owner()?.checkStatus(of: pending.id) } }
                     .font(.footnote).frame(minHeight: 44)
             }
-            if store.supportsImageUpload {
-                AttachmentPanel(panel: $panel, images: $images, importing: $importing,
-                                notice: Binding(get: { store.notice }, set: { store.notice = $0 }))
-                    .disabled(sending)
-            }
-            picker(expanded: true)
             if !images.isEmpty { AttachmentPreviews(images: $images).disabled(sending) }
             ZStack(alignment: .bottom) {
                 TextField(snapshot.isRunning ? "Add a follow-up" : "Message RustCode", text: $draft, axis: .vertical)
@@ -134,8 +128,16 @@ struct ComposerBar: View {
             }
         }
         .padding(6)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.34), value: panel)
         .glassSurface(in: RoundedRectangle(cornerRadius: compact ? 30 : 24), interactive: true)
+        .composerPopup($panel) {
+            if store.supportsImageUpload {
+                AttachmentPanel(panel: $panel, images: $images, importing: $importing,
+                                notice: Binding(get: { store.notice }, set: { store.notice = $0 }))
+                    .disabled(sending)
+            }
+            picker(expanded: true)
+        }
+        .onChange(of: focused) { if focused { panel = nil } }
         .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: compact)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
         .onChange(of: snapshot.activeTurnID) { steering = false; panel = nil }

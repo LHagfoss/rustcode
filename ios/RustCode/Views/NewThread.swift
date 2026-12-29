@@ -13,7 +13,6 @@ struct NewThread: View {
     @Binding var managing: Bool
     let open: (FleetThread.ID, String, [PromptImage], String) -> Void
     @State private var panel: ComposerPanel?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var effort = ""
     @State private var images: [PromptImage] = []
     @State private var importing = false
@@ -78,6 +77,9 @@ struct NewThread: View {
             }
         })
         .disabled(creating)
+        .onChange(of: recentChoices, initial: true) { _, choices in
+            if harness.isEmpty && !customHarness { restoreChoice(choices) }
+        }
         .onChange(of: model) { effort = "" }
         .onChange(of: harness) { effort = "" }
         .sensoryFeedback(.selection, trigger: machine) { previous, _ in !previous.isEmpty }
@@ -94,7 +96,10 @@ struct NewThread: View {
                 choose(fleet.gatewayIDs.first ?? "", folder: machine.isEmpty ? path : "")
             }
         }
-        .sheet(isPresented: $showingModel) { launchOptions }
+        .sheet(isPresented: $showingModel, onDismiss: {
+            if model.isEmpty || harness.isEmpty { restoreChoice(recentChoices) }
+            else { rememberChoice() }
+        }) { launchOptions }
         .alert("Project Path", isPresented: $editingPath) {
             TextField("Default folder", text: $manualPath)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -123,19 +128,19 @@ struct NewThread: View {
                 if let store, options {
                     Section {
                         choice("Harness", value: $harness, choices: harnesses(store), custom: $customHarness)
-                            .onChange(of: harness) { model = ""; customModel = false }
+                            .onChange(of: harness) { model = models(store).first ?? ""; customModel = false }
                         if !harness.isEmpty {
                             choice("Model", value: $model, choices: models(store), custom: $customModel)
                         }
                     } footer: {
-                        Text("Choose a harness to select a model, or use the machine’s default.")
+                        Text("Choose a harness and model or enter their IDs.")
                     }
                 } else {
                     Section {
-                        Label("Default model", systemImage: "checkmark")
+                        Label("Model selection unavailable", systemImage: "info.circle")
                     } footer: {
                         Text(store == nil ? "Connect a machine to see its model options." :
-                            "This machine starts with its default model. You can change it after creating the thread if supported.")
+                            "This machine does not support selecting a model before creation.")
                     }
                 }
             }
@@ -199,7 +204,7 @@ struct NewThread: View {
         .padding(.vertical, 10)
     }
 
-    private struct LaunchChoice: Hashable {
+    private struct LaunchChoice: Hashable, Codable {
         let harness: String
         let model: String
     }
@@ -214,15 +219,31 @@ struct NewThread: View {
         }
     }
 
-    private func use(_ choice: LaunchChoice?) {
-        harness = choice?.harness ?? ""
-        model = choice?.model ?? ""
+    private var choiceKey: String { "newThread.model." + machine }
+
+    private func rememberChoice() {
+        guard options, !harness.isEmpty, !model.isEmpty else { return }
+        let choice = LaunchChoice(harness: harness, model: model)
+        UserDefaults.standard.set(try? JSONEncoder().encode(choice), forKey: choiceKey)
+    }
+
+    private func restoreChoice(_ choices: [LaunchChoice]) {
+        guard options else { return }
+        let saved = UserDefaults.standard.data(forKey: choiceKey).flatMap {
+            try? JSONDecoder().decode(LaunchChoice.self, from: $0)
+        }
+        if let choice = saved ?? choices.first { use(choice) }
+    }
+
+    private func use(_ choice: LaunchChoice) {
+        harness = choice.harness
+        model = choice.model
         customHarness = false
         customModel = false
     }
 
     private var launchPicker: some View {
-        let title = model.isEmpty ? (harness.isEmpty ? "Default model" : harness + " default") : model
+        let title = model.isEmpty ? "Model" : model
         return Button {
             if options { panel = panel == .models ? nil : .models }
             else { focused = false; showingModel = true }
@@ -234,13 +255,15 @@ struct NewThread: View {
     }
 
     private var modelList: some View {
-        let choices = recentChoices
-        return ModelList(count: choices.count + 2) {
-            ModelRow(title: "Machine default", harness: nil, selected: harness.isEmpty) { use(nil); panel = nil }
+        let current = LaunchChoice(harness: harness, model: model)
+        let recent = recentChoices
+        let choices = model.isEmpty || recent.contains(current) ? recent : [current] + recent
+        return ModelList(count: choices.count + 1) {
             ForEach(choices, id: \.self) { choice in
                 ModelRow(title: choice.model, harness: choice.harness,
                          selected: harness == choice.harness && model == choice.model) {
                     use(choice)
+                    rememberChoice()
                     panel = nil
                 }
             }
@@ -259,9 +282,6 @@ struct NewThread: View {
 
     private var composer: some View {
         VStack(alignment: .trailing, spacing: 8) {
-            AttachmentPanel(panel: $panel, images: $images, importing: $importing, notice: $failure)
-            if panel == .models { modelList }
-            effortControl(expanded: true)
             if !images.isEmpty { AttachmentPreviews(images: $images) }
             TextField("What would you like to do?", text: $prompt, axis: .vertical)
                 .lineLimit(1...5).focused($focused)
@@ -290,8 +310,13 @@ struct NewThread: View {
             }
         }
         .padding(8)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.34), value: panel)
         .glassSurface(in: RoundedRectangle(cornerRadius: 28), interactive: true)
+        .composerPopup($panel) {
+            AttachmentPanel(panel: $panel, images: $images, importing: $importing, notice: $failure)
+            if panel == .models { modelList }
+            effortControl(expanded: true)
+        }
+        .onChange(of: focused) { if focused { panel = nil } }
     }
 
     private func targetLabel(_ text: String, icon: String) -> some View {
@@ -319,6 +344,7 @@ struct NewThread: View {
             model = ""
             customHarness = false
             customModel = false
+            restoreChoice(recentChoices)
         }
         path = folder
         failure = nil
@@ -327,17 +353,16 @@ struct NewThread: View {
     @ViewBuilder
     private func choice(_ label: String, value: Binding<String>, choices: [String], custom: Binding<Bool>) -> some View {
         Menu {
-            Button("Use Default") { custom.wrappedValue = false; value.wrappedValue = "" }
             if !choices.isEmpty {
                 Section("Recently Used") {
                     ForEach(choices, id: \.self) { item in
-                        Button(item) { custom.wrappedValue = false; value.wrappedValue = item }
+                        Button(label == "Model" ? modelTitle(item) : harnessTitle(item)) { custom.wrappedValue = false; value.wrappedValue = item }
                     }
                 }
             }
             Button("Enter ID…") { custom.wrappedValue = true; value.wrappedValue = "" }
         } label: {
-            LabeledContent(label, value: value.wrappedValue.isEmpty ? "Default" : value.wrappedValue)
+            LabeledContent(label, value: value.wrappedValue.isEmpty ? "Choose" : (label == "Model" ? modelTitle(value.wrappedValue) : harnessTitle(value.wrappedValue)))
         }
         if custom.wrappedValue {
             TextField(label + " ID", text: value).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -353,7 +378,7 @@ struct NewThread: View {
     }
 
     private var canSend: Bool {
-        !creating && !importing && store != nil &&
+        !creating && !importing && store != nil && (!options || (!model.isEmpty && !harness.isEmpty)) &&
         (!prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
     }
 

@@ -5,13 +5,32 @@ enum ComposerPanel {
     case models, effort, options, photos
 }
 
+func harnessTitle(_ id: String) -> String {
+    switch id.lowercased() {
+    case "claude-code", "claude": "Claude Code"
+    case "gemini-cli": "Gemini CLI"
+    case "opencode": "OpenCode"
+    case "rustcode": "RustCode"
+    default: id.capitalized
+    }
+}
+
 func modelTitle(_ raw: String) -> String {
     let name = String(raw.split(separator: "/").last ?? "")
     let key = name.lowercased()
     let aliases = ["opus": "Opus 5.5", "sonnet": "Sonnet 5", "haiku": "Haiku 5.5", "fable": "Fable 5.2"]
     if let alias = aliases[key] { return alias }
     var parts = key.split { $0 == "-" || $0 == " " }.map(String.init)
-    guard let first = parts.first, ["claude", "gpt", "gemini"].contains(first) else { return name }
+    guard let first = parts.first else { return name }
+    if first.hasPrefix("glm") {
+        let version = first.dropFirst(3)
+        let number = version.count == 2 && version.allSatisfy(\.isNumber)
+            ? String(version.prefix(1)) + "." + version.suffix(1) : String(version)
+        parts.removeFirst()
+        return (["GLM", number] + parts.map { $0 == "unc" ? "UNC" : $0.capitalized })
+            .filter { !$0.isEmpty }.joined(separator: " ")
+    }
+    guard ["claude", "gpt", "gemini"].contains(first) else { return name }
     if first == "claude", parts.count > 1 {
         parts.removeFirst()
         if parts.count >= 3, Int(parts[1]) != nil, parts[2].count == 1, Int(parts[2]) != nil {
@@ -35,9 +54,9 @@ struct HarnessMark: View {
                     .foregroundStyle(name == "CLAUDE" ? Color.orange : name == "GEMINI" ? .blue : .primary)
             } else if key == "rustcode" {
                 Image("Logo").resizable().scaledToFit()
-            } else { Image(systemName: harnessIcon(harness)) }
+            } else { Image(systemName: harnessIcon(harness)).resizable().scaledToFit() }
         }
-        .frame(width: 17, height: 17).accessibilityHidden(true)
+        .frame(width: 17, height: 17).padding(2).fixedSize().accessibilityHidden(true)
     }
 }
 
@@ -53,7 +72,7 @@ struct ModelRow: View {
                 HarnessMark(harness: harness)
                 Text(modelTitle(title)).font(.subheadline.weight(.medium))
                 Spacer()
-                if let harness, !harness.isEmpty { Text(harness).font(.caption).foregroundStyle(.secondary) }
+                if let harness, !harness.isEmpty { Text(harnessTitle(harness)).font(.caption).foregroundStyle(.secondary) }
                 if selected { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.tint) }
             }
             .lineLimit(1).frame(minHeight: 44).contentShape(Rectangle())
@@ -157,7 +176,9 @@ struct EffortPicker: View {
         if expanded {
             if panel == .effort {
                 if levels.count > 1 {
-                    effortSlider(levels, index: index).onDisappear { preview = nil }
+                    effortSlider(levels, index: index)
+                        .onChange(of: value) { preview = nil }
+                        .onDisappear { preview = nil }
                 } else {
                     Text("This model has a fixed effort.").font(.subheadline).padding()
                 }
@@ -186,7 +207,7 @@ struct EffortPicker: View {
     }
 
     private func chooseEffort(_ level: String) {
-        panel = nil
+        preview = levels.firstIndex(of: level).map { Double($0) }
         if level != value { apply(level) }
     }
 
