@@ -122,19 +122,30 @@ function reveal(parent: Root | Element, state: RevealState, now: number, walk: W
 function splitWords(text: string, state: RevealState, now: number, walk: Walk): ElementContent[] {
   const out: ElementContent[] = [];
   let at = 0;
-  for (const match of text.matchAll(/\S+/g)) {
-    const birth = birthOf(state.births, walk.words++, now, walk.fresh);
-    if (!stillFading(birth, now)) continue;
-    const from = match.index;
-    if (from > at) out.push({ type: "text", value: text.slice(at, from) });
+  let start = 0;
+  let end = 0;
+  let pending: number | undefined;
+  function flush() {
+    if (pending === undefined) return;
+    if (start > at) out.push({ type: "text", value: text.slice(at, start) });
     out.push({
       type: "element",
       tagName: "span",
-      properties: { className: ["rc-reveal"], dataBirth: Math.round(birth) },
-      children: [{ type: "text", value: match[0] }],
+      properties: { className: ["rc-reveal"], dataBirth: Math.round(pending) },
+      children: [{ type: "text", value: text.slice(start, end) }],
     });
-    at = from + match[0].length;
+    at = end;
+    pending = undefined;
   }
+  for (const match of text.matchAll(/\S+/g)) {
+    const birth = birthOf(state.births, walk.words++, now, walk.fresh);
+    if (birth !== pending) flush();
+    if (!stillFading(birth, now)) continue;
+    if (pending === undefined) start = match.index;
+    pending = birth;
+    end = match.index + match[0].length;
+  }
+  flush();
   if (at === 0) return [{ type: "text", value: text }];
   if (at < text.length) out.push({ type: "text", value: text.slice(at) });
   return out;
