@@ -56,7 +56,7 @@ private final class CipherBox: Sendable {
                   let plain = try? pair.client.open(raw),
                   let json = try? JSONSerialization.jsonObject(with: plain) as? [String: Any],
                   let reqID = json["request_id"] as? String else { return [] }
-            let sessions = #"{"protocol_version":1,"kind":"response","request_id":"\#(reqID)","result":{"type":"sessions","sessions":[]}}"#
+            let sessions = #"{"kind":"response","protocol_version":1,"request_id":"\#(reqID)","result":{"type":"sessions","gateway_id":"gw","instance_id":"i","sessions":[],"subscribed":true}}"#
             guard let sealed = try? pair.host.seal(Data(sessions.utf8)) else { return [] }
             return [sealed.gatewayText]
         }
