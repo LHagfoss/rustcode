@@ -284,7 +284,7 @@ export default function ComposerDrawer({
     <div
       ref={drawerRef}
       className={cx(
-        "rc-composer-drawer rc-drawer-in absolute inset-x-2 bottom-[calc(100%-1rem)] z-0 flex flex-col gap-0.5 overflow-y-auto px-2 pt-2 pb-5",
+        "rc-composer-drawer rc-drawer-in absolute z-0 flex flex-col gap-0.5 overflow-y-auto px-2 pt-2 pb-5",
         commands ? "max-h-[16.5rem] scroll-pb-5" : "max-h-64",
         !commands && drawerRows.length > 6 && "fade-bottom [--rc-fade:20px]",
       )}
