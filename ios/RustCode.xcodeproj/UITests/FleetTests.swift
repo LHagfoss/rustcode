@@ -18,8 +18,8 @@ final class FleetTests: XCTestCase {
         let field = app.descendants(matching: .any)["first-message"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 20))
         XCTAssertFalse(app.buttons["create-thread"].isEnabled)
-        XCTAssertEqual(app.buttons["start-model"].label, "Model")
         field.tap()
+        XCTAssertTrue(app.buttons["start-model"].waitForExistence(timeout: 5))
         field.typeText("Keep this draft")
         XCTAssertTrue(app.staticTexts["What’s next?"].isHittable)
         capture("Offline")
@@ -34,6 +34,7 @@ final class FleetTests: XCTestCase {
         alert.buttons["Use Folder"].tap()
         XCTAssertEqual(project.value as? String, "/work/project")
         XCTAssertEqual(field.value as? String, "Keep this draft")
+        field.tap()
         app.buttons["start-model"].tap()
         XCTAssertTrue(app.navigationBars["Model"].waitForExistence(timeout: 5))
     }
@@ -52,6 +53,7 @@ final class FleetTests: XCTestCase {
         XCTAssertTrue(notes.waitForExistence(timeout: 20))
         capture("Sidebar")
         notes.tap()
+        app.descendants(matching: .any)["reply-draft"].firstMatch.tap()
         let button = app.buttons["model-picker"]
         XCTAssertTrue(button.waitForExistence(timeout: 10))
         let effort = app.buttons["effort-picker"]
@@ -121,7 +123,6 @@ final class FleetTests: XCTestCase {
         let project = app.buttons["start-project"]
         XCTAssertTrue(project.exists)
         let effort = app.buttons["effort-picker"]
-        XCTAssertEqual(effort.value as? String, "Auto")
         XCTAssertTrue(app.buttons["Add attachment"].exists)
         capture("NewThread")
         app.buttons["Add attachment"].tap()
@@ -143,6 +144,7 @@ final class FleetTests: XCTestCase {
         XCTAssertEqual(machine.value as? String, "Studio")
         XCTAssertEqual(project.value as? String, "Default folder")
         XCTAssertEqual(prompt.value as? String, "First message from iPhone")
+        XCTAssertEqual(effort.value as? String, "Auto")
         effort.tap()
         let slider = app.sliders["Reasoning effort"]
         XCTAssertTrue(slider.waitForExistence(timeout: 10))

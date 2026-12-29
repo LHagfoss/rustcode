@@ -60,38 +60,37 @@ private struct ComposerPopup<Popup: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         let photos = panel == .photos
-        let alignment: Alignment = photos ? .bottom : panel == .options ? .topLeading : panel == .effort ? .topTrailing : .top
+        let alignment: Alignment = photos ? .bottom : panel == .options ? .topLeading : .top
         content
+            .blur(radius: panel == .effort ? 3 : 0)
             .opacity(photos ? 0 : 1)
             .allowsHitTesting(!photos)
             .accessibilityHidden(photos)
             .overlay(alignment: alignment) {
                 VStack(spacing: 0) {
+                    popup
                     if photos {
                         HStack {
-                            Text("Recents").font(.subheadline.weight(.semibold))
-                            Spacer()
                             Button { panel = nil } label: {
-                                Image(systemName: "xmark").font(.subheadline.bold())
-                                    .frame(width: 30, height: 30).background(.fill.tertiary, in: Circle())
-                                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                                Image(systemName: "plus").rotationEffect(.degrees(45))
+                                    .frame(width: 44, height: 44).contentShape(Circle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Close recent photos")
+                            Spacer()
                         }
-                        .padding(.leading, 12)
                     }
-                    popup
                 }
                 .padding(panel == nil ? 0 : 6)
-                .frame(maxWidth: photos ? .infinity : panel == .models ? 360 : 288)
+                .frame(maxWidth: photos ? .infinity : panel == .models ? 360 : panel == .options ? 204 : 306)
                 .fixedSize(horizontal: false, vertical: true)
                 .glassSurface(in: RoundedRectangle(cornerRadius: photos ? 28 : 23))
                 .alignmentGuide(.top) { $0.height + 10 }
                 .opacity(panel == nil ? 0 : 1)
                 .accessibilityAction(.escape) { panel = nil }
             }
-            .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: panel)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: panel)
+            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.32), trigger: panel) { _, next in next != nil }
             .zIndex(panel == nil ? 0 : 1)
     }
 }

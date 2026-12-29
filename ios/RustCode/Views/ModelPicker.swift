@@ -133,9 +133,9 @@ struct ModelPicker: View {
                     .accessibilityLabel("Model")
                     .accessibilityValue(modelTitle(title))
                     .accessibilityIdentifier("model-picker")
-                    .sensoryFeedback(.selection, trigger: settings.selectedModel)
+                    .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.32), trigger: settings.selectedModel)
             }
-            EffortPicker(panel: $panel, expanded: expanded, levels: levels, value: settings.reasoningEffort) {
+            EffortPicker(panel: $panel, expanded: expanded, title: modelTitle(title), levels: levels, value: settings.reasoningEffort) {
                 apply(settings.selectedModel, $0)
             }
         }
@@ -161,6 +161,7 @@ struct ModelLabel: View {
 struct EffortPicker: View {
     @Binding var panel: ComposerPanel?
     let expanded: Bool
+    var title: String = "Effort"
     let levels: [String]
     let value: String
     let apply: (String) -> Void
@@ -207,7 +208,9 @@ struct EffortPicker: View {
     }
 
     private func chooseEffort(_ level: String) {
-        preview = levels.firstIndex(of: level).map { Double($0) }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) {
+            preview = levels.firstIndex(of: level).map { Double($0) }
+        }
         if level != value { apply(level) }
     }
 
@@ -216,27 +219,46 @@ struct EffortPicker: View {
         let position = Int(progress.rounded())
         let label = self.label(levels[position])
         return VStack(spacing: 4) {
-            HStack {
-                Image(systemName: "dial.medium")
-                    .rotationEffect(.degrees(reduceMotion ? 0 : progress * 45))
-                Text("Effort")
-                Spacer()
-                Text(label).foregroundStyle(.secondary)
-            }
-            .font(.subheadline.weight(.medium))
-            Slider(value: Binding(get: { progress }, set: { preview = $0 }),
-                   in: 0...Double(levels.count - 1)) { editing in
-                if !editing, let preview {
-                    chooseEffort(levels[min(Int(preview.rounded()), levels.count - 1)])
+            Button { panel = .models } label: {
+                HStack(spacing: 6) {
+                    Text(title).fontWeight(.semibold).lineLimit(1)
+                    Text(label).foregroundStyle(.secondary).contentTransition(.numericText())
+                    Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.secondary)
                 }
+                .font(.subheadline).frame(minHeight: 36)
             }
-            .accessibilityLabel("Reasoning effort")
-            .accessibilityValue(label)
-            .accessibilityAdjustableAction { direction in
-                let next = position + (direction == .increment ? 1 : -1)
-                if levels.indices.contains(next) { chooseEffort(levels[next]) }
+            .buttonStyle(.plain)
+            GeometryReader { geo in
+                let step = max(0, geo.size.width - 44) / Double(levels.count - 1)
+                let offset = progress * step
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.fill.tertiary)
+                    Capsule().fill(.blue.gradient).frame(width: offset + 44)
+                    ForEach(levels.indices, id: \.self) { i in
+                        Circle().fill(.primary.opacity(0.32)).frame(width: 7, height: 7)
+                            .offset(x: 18.5 + Double(i) * step)
+                    }
+                    Circle().fill(.white).shadow(color: .black.opacity(0.16), radius: 3, y: 1)
+                        .frame(width: 36, height: 36).offset(x: offset + 4)
+                }
+                .frame(height: 44).padding(.vertical, 4)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                    preview = min(Double(levels.count - 1), max(0, (drag.location.x - 22) / max(step, 1)))
+                }.onEnded { drag in
+                    let end = Int(((drag.location.x - 22) / max(step, 1)).rounded())
+                    chooseEffort(levels[min(levels.count - 1, max(0, end))])
+                })
             }
-            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.3), trigger: position)
+            .frame(height: 52)
+            .accessibilityRepresentation {
+                Slider(value: Binding(get: { progress }, set: { next in
+                    chooseEffort(levels[min(levels.count - 1, max(0, Int(next.rounded())))])
+                }), in: 0...Double(levels.count - 1), step: 1)
+                .accessibilityLabel("Reasoning effort")
+                .accessibilityValue(label)
+            }
+            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.24), trigger: position)
         }
         .padding(12)
     }

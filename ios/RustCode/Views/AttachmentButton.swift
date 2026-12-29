@@ -30,7 +30,6 @@ struct AttachmentButton: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { panel = open ? nil : .options }
             .accessibilityAction(named: "Recent photos") { panel = .photos }
-            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.45), trigger: panel == .photos) { _, shown in shown }
             .disabled(importing)
     }
 }
@@ -48,7 +47,7 @@ struct AttachmentPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             if panel == .options {
-                HStack {
+                VStack(spacing: 1) {
                     action("Photos", "photo.on.rectangle") { library = true }
                     action("Recents", "clock") { panel = .photos }
                     action("Files", "folder") { files = true }
@@ -90,11 +89,12 @@ struct AttachmentPanel: View {
             panel = nil
             perform()
         } label: {
-            VStack(spacing: 7) {
-                Image(systemName: symbol).font(.title3)
-                Text(title).font(.caption.weight(.medium))
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.body).frame(width: 32, height: 32).background(.fill.quaternary, in: Circle())
+                Text(title).font(.subheadline.weight(.medium))
+                Spacer()
             }
-            .frame(maxWidth: .infinity, minHeight: 55).contentShape(Rectangle())
+            .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

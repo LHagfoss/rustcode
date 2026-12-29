@@ -251,7 +251,7 @@ struct NewThread: View {
         .buttonStyle(.plain)
         .accessibilityLabel(modelTitle(title))
         .accessibilityIdentifier("start-model")
-        .sensoryFeedback(.selection, trigger: model)
+        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.32), trigger: model)
     }
 
     private var modelList: some View {
@@ -277,40 +277,51 @@ struct NewThread: View {
     }
 
     private func effortControl(expanded: Bool) -> some View {
-        EffortPicker(panel: $panel, expanded: expanded, levels: ["", "low", "medium", "high", "xhigh"], value: effort) { effort = $0 }
+        EffortPicker(panel: $panel, expanded: expanded, title: model.isEmpty ? "Effort" : modelTitle(model), levels: ["", "low", "medium", "high", "xhigh"], value: effort) { effort = $0 }
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var compact: Bool { !focused && prompt.isEmpty && images.isEmpty && panel != .effort && panel != .models }
+
     private var composer: some View {
-        VStack(alignment: .trailing, spacing: 8) {
+        VStack(spacing: 0) {
             if !images.isEmpty { AttachmentPreviews(images: $images) }
-            TextField("What would you like to do?", text: $prompt, axis: .vertical)
-                .lineLimit(1...5).focused($focused)
-                .padding(.horizontal, 12).padding(.top, 8)
-                .accessibilityIdentifier("first-message")
-            HStack(spacing: 4) {
-                AttachmentButton(panel: $panel, importing: importing).disabled(images.count >= 4)
-                launchPicker
-                effortControl(expanded: false)
-                Spacer(minLength: 0)
-                Button { create() } label: {
-                    Group {
-                        if creating {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "arrow.up.circle.fill").font(.system(size: 34))
-                        }
+            ZStack(alignment: .bottom) {
+                TextField("Message RustCode", text: $prompt, axis: .vertical)
+                    .lineLimit(1...5).focused($focused)
+                    .multilineTextAlignment(compact ? .center : .leading)
+                    .padding(.horizontal, compact ? 48 : 12)
+                    .frame(minHeight: 44)
+                    .padding(.bottom, compact ? 0 : 44)
+                    .accessibilityIdentifier("first-message")
+                HStack(spacing: 4) {
+                    AttachmentButton(panel: $panel, importing: importing).disabled(images.count >= 4)
+                    if !compact {
+                        launchPicker
+                        effortControl(expanded: false)
                     }
-                    .frame(width: 44, height: 44)
+                    Spacer(minLength: 0)
+                    Button { create() } label: {
+                        Group {
+                            if creating {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "arrow.up.circle.fill").font(.system(size: 31))
+                            }
+                        }
+                        .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Send")
+                    .disabled(!canSend)
+                    .opacity(canSend ? 1 : 0.35)
+                    .accessibilityIdentifier("create-thread")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Send")
-                .disabled(!canSend)
-                .opacity(canSend ? 1 : 0.35)
-                .accessibilityIdentifier("create-thread")
             }
         }
-        .padding(8)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 28), interactive: true)
+        .padding(5)
+        .glassSurface(in: RoundedRectangle(cornerRadius: compact ? 27 : 24))
+        .animation(reduceMotion ? nil : .smooth(duration: 0.42), value: compact)
         .composerPopup($panel) {
             AttachmentPanel(panel: $panel, images: $images, importing: $importing, notice: $failure)
             if panel == .models { modelList }

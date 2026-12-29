@@ -18,7 +18,7 @@ struct ComposerBar: View {
     @State private var steering = false
     @State private var sent = 0
 
-    private var compact: Bool { snapshot.settings == nil && !focused && draft.isEmpty && images.isEmpty && !snapshot.isRunning }
+    private var compact: Bool { panel != .models && panel != .effort && !focused && draft.isEmpty && images.isEmpty && !snapshot.isRunning }
     private var canSend: Bool {
         !preparing && !sending && !importing && !store.hasPendingSettings &&
         (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
@@ -59,6 +59,7 @@ struct ComposerBar: View {
                 TextField(snapshot.isRunning ? "Add a follow-up" : "Message RustCode", text: $draft, axis: .vertical)
                     .focused($focused)
                     .textFieldStyle(.plain)
+                    .multilineTextAlignment(compact ? .center : .leading)
                     .lineLimit(1...7)
                     .padding(.leading, compact && store.supportsImageUpload ? 50 : 12)
                     .padding(.trailing, compact ? 50 : 12)
@@ -70,7 +71,7 @@ struct ComposerBar: View {
                     if store.supportsImageUpload {
                         AttachmentButton(panel: $panel, importing: importing).disabled(sending || images.count >= 4)
                     }
-                    picker(expanded: false)
+                    if !compact { picker(expanded: false) }
                     if snapshot.isRunning {
                         if snapshot.canSteer {
                             Menu {
@@ -99,7 +100,7 @@ struct ComposerBar: View {
                     }
                     Button(action: send) {
                         Image(systemName: "arrow.up.circle.fill")
-                            .font(.system(size: 34)).opacity(sending ? 0.2 : 1)
+                            .font(.system(size: 31)).opacity(sending ? 0.2 : 1)
                             .frame(width: 44, height: 44)
                             .overlay { if sending { ProgressView() } }
                     }
@@ -127,8 +128,8 @@ struct ComposerBar: View {
                 send()
             }
         }
-        .padding(6)
-        .glassSurface(in: RoundedRectangle(cornerRadius: compact ? 30 : 24), interactive: true)
+        .padding(5)
+        .glassSurface(in: RoundedRectangle(cornerRadius: compact ? 27 : 24))
         .composerPopup($panel) {
             if store.supportsImageUpload {
                 AttachmentPanel(panel: $panel, images: $images, importing: $importing,
@@ -138,7 +139,7 @@ struct ComposerBar: View {
             picker(expanded: true)
         }
         .onChange(of: focused) { if focused { panel = nil } }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: compact)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.42), value: compact)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
         .onChange(of: snapshot.activeTurnID) { steering = false; panel = nil }
     }
