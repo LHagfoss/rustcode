@@ -1,5 +1,6 @@
 import { type AcpConnection, type Json, obj, str } from "../acp/jsonrpc";
 import { V2Method } from "../acp/v2";
+import { appPlatform } from "../lib/platform";
 import { useFleet } from "./fleet";
 import {
   type FolderRows,
@@ -9,7 +10,8 @@ import {
   recordFolders,
   recordOrder,
 } from "./folderReplica";
-import { machineLinks, onMachineLinks } from "./machines";
+import { localIdentity, machineGlyph, machineLinks, onMachineLinks, platformIcon } from "./machines";
+import { onProjectAppearanceChanged, publishAppearance } from "./projectAppearance";
 import { PREF, readPref, writePref } from "./sidebarPrefs";
 import { applySectionOrder, onManualOrder } from "./threadActions";
 import { applyFolders, onFoldersSaved, readFolders } from "./threadFolders";
@@ -95,7 +97,13 @@ export function startFolderSync() {
     writePref(storage, seed);
     return seed;
   }
-  async function visit(connection: AcpConnection, self: string, rows: FolderRows) {
+  async function visit(
+    connection: AcpConnection,
+    self: string,
+    rows: FolderRows,
+    host: string,
+    glyph: string,
+  ) {
     if (reading.has(connection)) {
       pending.add(connection);
       return;
@@ -103,6 +111,7 @@ export function startFolderSync() {
     reading.add(connection);
     try {
       const received = await exchange(connection, rows);
+      await publishAppearance(connection, host, glyph).catch(() => undefined);
       if (!received || readPref(PREF.selfHost, "") !== self) return;
       const before = replica(self);
       const next = mergeRows(before, received);
@@ -129,8 +138,12 @@ export function startFolderSync() {
     if (!self) return;
     const rows = replica(self);
     const local = connectionFor(LOCAL_HOST);
-    if (local) void visit(local, self, rows);
-    for (const { connection } of machineLinks()) if (connection) void visit(connection, self, rows);
+    const platform = appPlatform();
+    const glyph = localIdentity().icon ?? platformIcon(platform === "mac" ? "macos" : platform);
+    if (local) void visit(local, self, rows, LOCAL_HOST, glyph);
+    for (const { connection, machine } of machineLinks()) {
+      if (connection) void visit(connection, self, rows, machine.id, machineGlyph(machine));
+    }
   }
   onManualOrder((section, ids) => {
     const self = readPref<string>(PREF.selfHost, "");
@@ -150,6 +163,7 @@ export function startFolderSync() {
       if (state.host?.hostId !== before.host?.hostId) soon();
     });
     onMachineLinks(soon);
+    onProjectAppearanceChanged(soon);
     window.addEventListener("focus", soon);
     window.addEventListener("storage", (e) => {
       if (e.key === storage) soon();

@@ -1374,10 +1374,12 @@ async fn a_desktop_share_offers_thread_options_and_takes_the_new_thread() {
             path,
             harness,
             model,
+            effort,
         } => {
             assert_eq!(path.as_deref(), Some("/tmp"));
             assert_eq!(harness.as_deref(), Some("claude-code"));
             assert_eq!(model.as_deref(), Some("sonnet"));
+            assert_eq!(effort, None);
         }
         other => panic!("the desktop app was asked for {other:?}"),
     }
@@ -1429,6 +1431,7 @@ fn hub_create(hub: &Arc<SessionHub>, phone: &mut Device, request_id: &str) -> St
             path: Some("/tmp".into()),
             harness: Some("claude-code".into()),
             model: Some("sonnet".into()),
+            effort: None,
         },
     };
     hub.forward_host_request(&phone.context, &phone.sink, request)
@@ -1459,6 +1462,7 @@ async fn without_a_desktop_share_no_owner_is_asked_and_nothing_is_offered() {
             path: Some("/tmp".into()),
             harness: None,
             model: None,
+            effort: None,
         },
     };
     let untouched = hub

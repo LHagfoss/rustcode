@@ -23,6 +23,14 @@ export function openKeyStorage(name: string): Promise<IDBDatabase | undefined> {
   }).catch(() => undefined);
 }
 
+export function listStorageKeys(database: IDBDatabase): Promise<IDBValidKey[]> {
+  return new Promise((resolve, reject) => {
+    const request = database.transaction(STORE).objectStore(STORE).getAllKeys();
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
 export function readQueueStorage(database: IDBDatabase, key: string): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const request = database.transaction(STORE).objectStore(STORE).get(key);

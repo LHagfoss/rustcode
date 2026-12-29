@@ -20,6 +20,7 @@ public enum WireNames {
         ("session_id", "thread_id"),
         ("session", "thread"),
         ("sessions", "threads"),
+        ("sidebar_sessions", "sidebar_threads"),
     ]
 
     static let tagFields: Set<String> = ["type", "kind", "code", "reason"]

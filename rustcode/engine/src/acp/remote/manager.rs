@@ -92,6 +92,7 @@ pub(crate) struct ThreadStart {
     pub harness: Option<String>,
     /// The model on that harness; absent is the harness's own choice.
     pub model: Option<String>,
+    pub effort: Option<String>,
 }
 
 type ThreadHost = Arc<
@@ -228,6 +229,7 @@ impl RemoteManager {
             path,
             harness,
             model,
+            effort,
         } = request.operation
         else {
             reply.send(
@@ -246,6 +248,7 @@ impl RemoteManager {
             path,
             harness,
             model,
+            effort,
         })
         .await;
         reply.send(match started {

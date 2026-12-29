@@ -878,7 +878,7 @@ pub(crate) fn builtin_models() -> Vec<HarnessModel> {
     profile_models(&config.models)
 }
 
-fn profile_models(profiles: &[crate::config::ModelProfile]) -> Vec<HarnessModel> {
+pub(crate) fn profile_models(profiles: &[crate::config::ModelProfile]) -> Vec<HarnessModel> {
     profiles
         .iter()
         .map(|profile| {

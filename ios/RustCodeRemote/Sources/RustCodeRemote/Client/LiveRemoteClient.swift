@@ -48,6 +48,15 @@ public actor LiveRemoteClient: RemoteClient {
     private var rosterDeadline: Task<Void, Never>?
     private var roster = AsyncStream<[HubMember]>.makeStream(bufferingPolicy: .bufferingNewest(1))
 
+    private var savedChanges = AsyncStream<WireSavedSessionsChanged>.makeStream()
+
+    func savedUpdates() async throws -> AsyncStream<WireSavedSessionsChanged> {
+        let stream = savedChanges.stream
+        let reply = try await request(.subscribeSavedSessions)
+        guard case .savedSessionsSubscribed = reply else { throw Self.unexpected(reply) }
+        return stream
+    }
+
     func memberUpdates() -> AsyncStream<[HubMember]> { roster.stream }
     private var pending: (any RemoteTransport)?
     private var attempt = 0
@@ -260,13 +269,13 @@ public actor LiveRemoteClient: RemoteClient {
     }
 
     public func createSession(directory: String?, requestID: RequestID) async throws -> SessionSummary {
-        try await createSession(directory: directory, harness: nil, model: nil, requestID: requestID)
+        try await createSession(directory: directory, harness: nil, model: nil, effort: nil, requestID: requestID)
     }
 
-    public func createSession(directory: String?, harness: String?, model: String?, requestID: RequestID) async throws -> SessionSummary {
+    public func createSession(directory: String?, harness: String?, model: String?, effort: String?, requestID: RequestID) async throws -> SessionSummary {
         mutations.insert(requestID)
         defer { mutations.remove(requestID) }
-        let reply = try await request(.createSession(path: directory, harness: harness, model: model), id: requestID, timeout: sessionStartTimeout)
+        let reply = try await request(.createSession(path: directory, harness: harness, model: model, effort: effort), id: requestID, timeout: sessionStartTimeout)
         guard case .sessionCreated(let session) = reply else { throw Self.unexpected(reply) }
         return session
     }
@@ -686,7 +695,9 @@ public actor LiveRemoteClient: RemoteClient {
             replaySnapshotIDs[session] = nil
             updateContinuations.removeValue(forKey: session)?
                 .finish(throwing: RemoteError.sessionClosed(reason))
-        case .gatewayUpdate, .savedSessionsChanged, .unknown:
+        case .savedSessionsChanged(let change):
+            savedChanges.continuation.yield(change)
+        case .gatewayUpdate, .unknown:
             // A newer host may send frames this version does not know. They carry nothing
             // this client could act on.
             break
@@ -720,6 +731,8 @@ public actor LiveRemoteClient: RemoteClient {
         sealed = nil
         rosterDeadline?.cancel()
         rosterDeadline = nil
+        savedChanges.continuation.finish()
+        savedChanges = AsyncStream<WireSavedSessionsChanged>.makeStream()
         roster.continuation.finish()
         roster = AsyncStream<[HubMember]>.makeStream(bufferingPolicy: .bufferingNewest(1))
         generation += 1

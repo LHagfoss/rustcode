@@ -67,6 +67,7 @@ struct LineCodec: RemoteCodec {
         case .pair: "pair"
         case .authenticate: "authenticate"
         case .subscribeSessions: "subscribe"
+        case .subscribeSavedSessions: "subscribe-saved"
         case .listDirectories: "directories"
         case .projects: "projects"
         case .organize(let id, let action): "\(action.rawValue):\(id)"

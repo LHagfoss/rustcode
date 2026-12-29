@@ -108,6 +108,10 @@ actor DemoMachine: RemoteClient {
         await client.detach(session)
     }
 
+    func getChanges(_ session: SessionRef) async throws -> SessionChanges {
+        try await client.getChanges(session)
+    }
+
     func getHistory(_ session: SessionRef, before cursor: HistoryCursor, limit: Int) async throws -> HistoryPage {
         try await client.getHistory(session, before: cursor, limit: limit)
     }

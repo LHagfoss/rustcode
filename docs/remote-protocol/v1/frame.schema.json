@@ -1157,6 +1157,12 @@
     "RemoteProject": {
       "description": "One project as `list_projects` and `saved_sessions_changed` report it.",
       "properties": {
+        "icon": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "name": {
           "description": "The folder's name, as the desktop app's sidebar labels it.",
           "type": "string"
@@ -1502,9 +1508,66 @@
         {
           "description": "The answer to `list_projects`.",
           "properties": {
+            "launch_models": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            "machine_icon": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "model_defaults": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "object"
+            },
+            "model_efforts": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              "type": "object"
+            },
+            "model_labels": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "object"
+            },
             "projects": {
               "items": {
                 "$ref": "#/$defs/RemoteProject"
+              },
+              "type": "array"
+            },
+            "sidebar_folders": {
+              "items": {
+                "$ref": "#/$defs/RemoteSidebarFolder"
+              },
+              "type": "array"
+            },
+            "sidebar_sessions": {
+              "items": {
+                "$ref": "#/$defs/RemoteSavedSession"
               },
               "type": "array"
             },
@@ -2243,6 +2306,26 @@
         "protocol_version",
         "gateway_id",
         "sessions"
+      ],
+      "type": "object"
+    },
+    "RemoteSidebarFolder": {
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "rank": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "rank"
       ],
       "type": "object"
     },

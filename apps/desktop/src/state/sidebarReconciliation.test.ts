@@ -37,6 +37,8 @@ describe("sidebar reconciliation", () => {
     await whenStatusReady();
     const id = useApp.getState().sessions[0]!.id;
     useApp.setState((s) => ({ statusMarks: { ...s.statusMarks, [id]: "review" } }));
+    selectThread(id);
+    await openThread(id);
     const observations: string[] = [];
     const stop = useApp.subscribe((state) => {
       if (state.sessions.find((row) => row.id === id)?.status === "done")
@@ -54,6 +56,7 @@ describe("sidebar reconciliation", () => {
       },
     });
     stop();
+    expect(useApp.getState().selectedId).toBeNull();
     expect(useApp.getState().sessions.find((row) => row.id === id)?.statusVersion).toBe(4);
     expect(observations.length).toBeGreaterThan(0);
     expect(observations.every((status) => status === "done")).toBe(true);

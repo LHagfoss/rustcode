@@ -82,6 +82,12 @@
         },
         {
           "properties": {
+            "effort": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "harness": {
               "description": "The harness to start the thread on (`claude-code`, `codex`, `pi`,\n…); absent is the host's default. Requires\n[`host_capability::THREAD_CREATE_OPTIONS`].",
               "type": [

@@ -47,6 +47,7 @@ public struct WireThreadParent: Codable, Equatable, Sendable {
 }
 
 public struct WireProject: Codable, Equatable, Sendable {
+    public var icon: String?
     public var name: String
     public var path: String
     public var threadCount: UInt64
@@ -55,7 +56,7 @@ public struct WireProject: Codable, Equatable, Sendable {
     public var updatedAt: String?
 
     enum CodingKeys: String, CodingKey {
-        case name
+        case name, icon
         case path
         case threadCount = "thread_count"
         case running
@@ -64,9 +65,33 @@ public struct WireProject: Codable, Equatable, Sendable {
     }
 }
 
+public struct WireSidebarFolder: Codable, Equatable, Sendable {
+    public var key: String
+    public var label: String
+    public var rank: Int64
+}
+
 public struct WireProjects: Codable, Equatable, Sendable {
     public var projects: [WireProject]
     public var truncated: Bool?
+    public var modelEfforts: [String: [String: [String]]]?
+    public var modelDefaults: [String: [String: String]]?
+    public var modelLabels: [String: [String: String]]?
+    public var sidebarSessions: [WireSavedSession]?
+    public var sidebarFolders: [WireSidebarFolder]?
+    public var machineIcon: String?
+    public var launchModels: [String: [String]]?
+
+    enum CodingKeys: String, CodingKey {
+        case projects, truncated
+        case modelEfforts = "model_efforts"
+        case modelDefaults = "model_defaults"
+        case modelLabels = "model_labels"
+        case sidebarSessions = "sidebar_sessions"
+        case sidebarFolders = "sidebar_folders"
+        case machineIcon = "machine_icon"
+        case launchModels = "launch_models"
+    }
 }
 
 public struct WireSavedSessionsChanged: Codable, Equatable, Sendable {

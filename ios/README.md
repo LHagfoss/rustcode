@@ -45,12 +45,15 @@ action. Pull down to refresh threads or tap Retry in Machines.
 Drag from the left edge of a conversation or tap the sidebar button to show
 Threads. Tap the exposed chat or swipe left to return without leaving the
 thread. Needs You stays above the collapsible projects. The filter menu
-switches between Projects and Recent and limits the list to a machine.
+switches between Folders (default), Projects and Recent and limits the list to a machine.
+Loose threads appear below named folders. Idle threads move to Settled after
+three days unless pinned, selected or awaiting review. Search includes delegated
+threads. The phone does not read desktop-local visibility or idle preferences.
 Live and saved threads appear together. The phone uses project names and
-sidebar folders from the host when available. Tap Settled to expand or hide
-finished threads. Counts reflect the pages loaded. Search queries connected
-machines for older matches, including settled threads. Tap Load earlier under
-a machine’s results to continue browsing, or pull down to refresh.
+sidebar folders from the host when available. Tap Settled above Machines
+to expand or hide finished threads. Counts reflect the pages loaded.
+Tap the magnifying glass in Threads to search connected machines, including
+settled threads. Scroll to the bottom for older results or pull down to refresh.
 
 Machines shows direct pairings and computers shared through a hub, including
 offline members the hub reports. Desktop pairings alone don’t grant phone
@@ -65,17 +68,30 @@ the project. Changing machines clears the folder and launch options.
 The Project menu includes recent folders, All Projects grouped by computer,
 Browse Folders and Enter Path. While offline, you can enter a path and write
 a draft. Reconnect before creating the thread. Swipe down to dismiss the
-keyboard. Tap Default model to pick a recent model or see the machine’s launch options.
+keyboard. On machines with launch options, the first recent model is selected until you choose one. The phone remembers that choice separately for each machine.
 Browse Folders shows the selected machine’s allowed
 directories, including existing worktrees. A desktop hosting threads can accept
-a harness and model ID from recent history or manual entry. The host validates
-the selection. A headless gateway uses its default owner. Tap the arrow to create a
-thread and send the prompt. Leave it blank to open an empty thread. When the
-thread supports model changes, tap the model name below the message field.
-Tap the effort beside it and drag the slider to change reasoning. Each choice takes
-effect immediately. Changing model keeps a compatible effort and otherwise
-uses the provider default or the first available level. The effort control
-appears only when there are multiple levels.
+a harness and model ID. The picker groups models by harness, with recent
+choices first. Updated gateways include their cached model lists. Older hosts supply choices through recent threads. The host
+validates the selection. A headless gateway uses its default owner. Tap the arrow to create a
+thread and send the prompt. Blank messages cannot start threads.
+New Thread uses the connected machine’s effort levels and preferred effort
+for each model. The desktop validates the selection during creation. Older
+gateways without the catalog choose the effort themselves. Existing threads
+show the current model and let the machine validate changes while idle.
+When the gateway offers saved thread updates the sidebar merges changes
+by ID on each connection, preserving loaded pages and their cursor.
+Tap the combined model and effort label to show the slider over the composer.
+The draft stays visible underneath the controls. Opening the keyboard follows
+the latest message if you’re at the bottom and keeps your place in older messages.
+Release to apply the nearest level. Tap outside to dismiss, or tap the title
+above the slider for the model sheet. When the machine lists fewer than two
+levels, the slider offers common levels to try. The first stop is Off when the machine
+offers it, otherwise Low when available. A rejected change keeps the last confirmed settings.
+Swipe a notice up or tap its close button to dismiss it.
+
+Scheduled runs stay searchable and are hidden from the normal list unless selected or awaiting input. Updated desktops and gateways supply the machine icon and saved project artwork.
+The RustCode logo or tinted initials appear when no artwork is available.
 
 Hold an idle thread to pin, settle or reopen it when the gateway supports the
 action. Rename on This Device sets a temporary sidebar label. Drag a project
@@ -83,11 +99,18 @@ onto another to place it before that project, or use Move to Top and Reset
 Project Order. Order is local to this installation. The v1 client cannot move
 threads between repositories, rename on the server or create a git worktree.
 
-Attach up to four JPEG or PNG photos on supporting threads. During a turn,
-stop it or queue a follow-up. Switch to Steer for mid-turn input where offered.
+Tap plus for floating Photos, Recents and Files controls. Tap outside to close. Hold plus for the twelve latest accessible
+photos. Close the full-width tray with the X. Recents requests Photos access and respects limited access. Browse works
+without granting library access. Attach up to four images on supporting threads.
+Only images in a submitted message are uploaded. During a turn,
+Stop replaces Send in an empty composer. Type a follow-up to queue it or
+switch to Steer for mid-turn input where offered. Scroll up to load earlier
+messages automatically. Tap Latest or send a message to return to the bottom.
 If delivery is uncertain, check the receipt before sending again.
 
-The chat header shows the thread and machine. Expand tools to see their
+Tap the ellipsis in the chat header to see the machine, project, branch,
+model and activity details available for this thread. Tap a collapsed activity
+row to reveal consecutive tools and thoughts. Expand individual calls to see their
 details and use the copy button in a code block to copy the whole snippet.
 A temporary disconnect keeps the current conversation visible with a
 connection status in place of the composer until the machine reconnects.
@@ -155,3 +178,5 @@ and use the workflow’s Xcode commands for simulator reproduction. Check the
 exported demo attachments, keyboard, VoiceOver, project drops, photo picker and
 background recovery on iPhone before distribution. Signing and a two-machine
 private-network check with a physical phone remain separate from simulator CI.
+
+Harness marks reuse the desktop artwork and attribution in `apps/desktop/src/ui/HarnessIcon.tsx`. They identify their respective integrations.

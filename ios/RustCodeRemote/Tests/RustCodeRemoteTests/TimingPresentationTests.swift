@@ -41,6 +41,25 @@ import Testing
             TranscriptItem(id: "a2", .assistant(AssistantText(text: "Second", turn: completed)))
         ]
         #expect(TimingPresentation.footerOwners(items: items, lastTurn: completed) == ["a2": completed])
+        let second = TranscriptItem(id: "two", items[1].content)
+        let rows = CompactRow.group([items[0], items[1], second, items[2]])
+        #expect(rows.map(\.id) == ["a1", "tool", "a2"])
+        #expect(rows[1].activity && rows[1].items == [items[1], second])
+    }
+
+    @Test func emptyPhasesAndToolTurnIDsDoNotSplitActivity() {
+        let tool = TranscriptItem.Content.tool(ToolCall(name: "read", summary: "", status: .succeeded))
+        let rows = CompactRow.group([
+            TranscriptItem(id: "a", tool, turn: TurnTiming(turnID: "one")),
+            TranscriptItem(id: "empty", .assistant(.init(text: " \n"))),
+            TranscriptItem(id: "b", tool, turn: TurnTiming(turnID: "two")),
+            TranscriptItem(id: "thought", .assistant(.init(text: "<think>checking</think>"))),
+            TranscriptItem(id: "answer", .assistant(.init(text: "Here it is."))),
+            TranscriptItem(id: "user", .user("Next")),
+            TranscriptItem(id: "c", tool)
+        ])
+        #expect(rows.map(\.id) == ["a", "answer", "user", "c"])
+        #expect(rows.first?.items.map(\.id) == ["a", "b", "thought"])
     }
 
     @Test func lastTurnWithoutTranscriptContentStillHasATerminalFooter() {

@@ -10,6 +10,7 @@ import {
   recordOrder,
 } from "./folderReplica";
 import { folderExchange } from "./folderSync";
+import { publishAppearance, recordProjectIcon } from "./projectAppearance";
 import {
   type Folder,
   fileThreads,
@@ -117,4 +118,23 @@ test("sync preserves local shelves and drops members filed elsewhere by a peer",
   const refreshed = projectFolders(moved, local, "here");
   expect(refreshed[0]?.shelf).toEqual({ ids: ["work", "implicit"], until: 12345 });
   expect(refreshed[1]?.shelf).toEqual({ ids: [] });
+});
+
+test("phone icons go only to their project owner, once per connection or change", async () => {
+  const calls: JsonObject[] = [];
+  const peer = {
+    request: async (_: string, params: JsonObject) => {
+      calls.push(params);
+    },
+  } as unknown as AcpConnection;
+  recordProjectIcon("other", "/private", "Code:Red");
+  recordProjectIcon("studio", "/code/app", "Globe:Green");
+  await publishAppearance(peer, "studio", "laptop");
+  await publishAppearance(peer, "studio", "laptop");
+  recordProjectIcon("studio", "/code/app", "");
+  await publishAppearance(peer, "studio", "laptop");
+  expect(calls).toEqual([
+    { appearance: { machine: "laptop", icons: { "/code/app": "Globe:Green" } } },
+    { appearance: { machine: "laptop", icons: { "/code/app": "" } } },
+  ]);
 });

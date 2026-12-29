@@ -33,7 +33,9 @@ discards the preview. **Reset to initials** restores the original marks.
 
 This desktop keeps a small copy for each project path and machine. Each
 thread shows its own project icon. Folder headings always show a folder,
-even when all the threads belong to one project.
+even when all the threads belong to one project. The desktop sends saved
+icons and resets to the project’s machine for its paired phones. Reopen
+Threads on the phone to refresh. This requires an updated desktop and gateway.
 
 ## Thread folders
 

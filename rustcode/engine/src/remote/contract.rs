@@ -621,6 +621,7 @@ pub fn golden_requests() -> Vec<(&'static str, RemoteRequest)> {
                     path: Some("~/projects".into()),
                     harness: Some("claude-code".into()),
                     model: Some("sonnet".into()),
+                    effort: None,
                 },
             ),
         ),
@@ -1459,6 +1460,13 @@ pub fn golden_frames() -> Vec<(String, RemoteFrame)> {
             None,
             RemoteResult::Projects {
                 projects: vec![golden_project()],
+                machine_icon: None,
+                launch_models: Default::default(),
+                model_labels: Default::default(),
+                model_efforts: Default::default(),
+                model_defaults: Default::default(),
+                sidebar_folders: Vec::new(),
+                sidebar_sessions: Vec::new(),
                 truncated: false,
             },
         ),
@@ -1909,6 +1917,7 @@ fn golden_saved_session() -> RemoteSavedSession {
 
 fn golden_project() -> RemoteProject {
     RemoteProject {
+        icon: None,
         path: "/Users/example/projects/parser".to_owned(),
         name: "parser".to_owned(),
         thread_count: 12,

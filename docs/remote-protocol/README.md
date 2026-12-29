@@ -71,6 +71,7 @@ prompts, messages) is never rewritten.
 | `session_id` | `thread_id` | field |
 | `session` | `thread` | field |
 | `sessions` | `threads` | field, and `kind` of the list push frame |
+| `sidebar_sessions` | `sidebar_threads` | sidebar field in the projects result |
 | `subscribe_sessions`, `list_sessions`, `list_saved_sessions`, `subscribe_saved_sessions` | `subscribe_threads`, `list_threads`, `list_saved_threads`, `subscribe_saved_threads` | operation `type` |
 | `create_session`, `attach_session`, `detach_session`, `resume_session`, `set_session_settings` | `create_thread`, `attach_thread`, `detach_thread`, `resume_thread`, `set_thread_settings` | operation `type` |
 | `sessions`, `saved_sessions`, `saved_sessions_subscribed`, `session_created`, `session_resumed`, `session_settings_updated` | `threads`, `saved_threads`, `saved_threads_subscribed`, `thread_created`, `thread_resumed`, `thread_settings_updated` | result `type` |
@@ -1075,7 +1076,7 @@ Discovery does not pair a device or grant access; a
 [connection request](#connection-requests) only asks the owner.
 
 Authenticated clients can use `list_directories { path? }` to browse existing
-folders (default `~/`) and `create_session { path?, harness?, model? }` to
+folders (default `~/`) and `create_session { path?, harness?, model?, effort? }` to
 create a session there. The latter returns `session_created { session }`.
 `path` must lie inside the home folder or a configured `[remote] roots`
 folder, or be exactly the `path` of a project `list_projects` reports, wherever
@@ -1226,6 +1227,24 @@ thread's turn runs or waits on the user), `needs_input` (a thread waits on an
 approval or question) and `updated_at`. A folder the desktop app knows before
 its first thread, and the sidebar's manual project order, live only in the app
 and are not listed.
+
+A project may include `icon`, a PNG data URL or a `Symbol:Color` pair from the
+owning desktop. The reply may also include `machine_icon` (a glyph name) and
+`launch_models` (enabled harness IDs mapped to cached model IDs or built-in
+profile names). An empty array means no cached listing for that harness.
+Optional `model_labels` maps harness IDs to model IDs and their catalog display names.
+Use the ID for requests even when the displayed name changes.
+Optional `model_efforts` and `model_defaults` use the same keys to give the
+available effort IDs and preferred effort ID. Only send `effort` with a
+listed harness and model that offers that exact level. The desktop validates
+the selection before starting the thread. Omit it on older gateways.
+The optional `sidebar_sessions` supplements creation-ordered history pages
+with recently updated, pinned, snoozed and in-progress threads across pages.
+Merge by session ID without advancing the history cursor.
+The optional `sidebar_folders` array includes each named folder’s `key`,
+`label` and `rank`, even when empty. Membership stays scoped to the connected
+machine. These fields may be omitted to fit the frame. Listing
+projects never starts a harness. The host validates choices at launch.
 
 ```json
 {"protocol_version": 1, "request_id": "req-projects", "operation": {"type": "list_projects"}}

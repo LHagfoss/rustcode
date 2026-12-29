@@ -20,6 +20,7 @@ const KEYS: &[(&str, &str)] = &[
     ("session_id", "thread_id"),
     ("session", "thread"),
     ("sessions", "threads"),
+    ("sidebar_sessions", "sidebar_threads"),
 ];
 
 /// Fields whose string value is a protocol tag.

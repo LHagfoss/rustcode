@@ -84,6 +84,7 @@ public enum WireOperation: Codable, Equatable, Sendable {
         public var path: String?
         public var harness: String?
         public var model: String?
+        public var effort: String?
     }
 
     public struct AttachSession: Codable, Equatable, Sendable {

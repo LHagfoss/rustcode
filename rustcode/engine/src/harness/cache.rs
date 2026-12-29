@@ -72,6 +72,10 @@ fn read_in(dir: &Path) -> CacheFile {
     file
 }
 
+pub(crate) fn catalog_in(dir: &Path) -> BTreeMap<String, CachedHarness> {
+    read_in(dir).harnesses
+}
+
 /// The cached entry of `id` in `dir`.
 pub(crate) fn load_in(dir: &Path, id: &str) -> Option<CachedHarness> {
     read_in(dir).harnesses.remove(id)
