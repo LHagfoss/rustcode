@@ -47,9 +47,7 @@ struct NewThread: View {
                 .onTapGesture { focused = false; panel = nil }
             }
             .scrollDismissesKeyboard(.interactively)
-            if let failure {
-                Text(failure).font(.footnote).foregroundStyle(.red)
-            } else if store == nil {
+            if store == nil {
                 Button { managing = true } label: {
                     Label(machine.isEmpty ? "Connect a machine" : fleet.connectionState(machine).label + " · Check connection",
                           systemImage: machine.isEmpty ? "plus.circle" : "wifi.slash")
@@ -74,6 +72,7 @@ struct NewThread: View {
             }
         })
         .disabled(creating)
+        .toastNotice($failure)
         .onChange(of: modelGroups.first?.first, initial: true) { _, first in
             if choice == nil { restoreChoice(first) }
         }
@@ -169,7 +168,7 @@ struct NewThread: View {
     }
 
     private var modelGroups: [[LaunchChoice]] {
-        guard let store, options else { return [] }
+        guard let store else { return [] }
         return LaunchChoice.groups(history: store.history, live: store.sessions, catalog: store.launchModels, including: choice)
     }
 
@@ -184,6 +183,11 @@ struct NewThread: View {
     }
 
     private func select(_ model: LaunchChoice) {
+        guard options else {
+            panel = nil
+            failure = "Update RustCode on the machine to start a thread with this model."
+            return
+        }
         choice = model
         UserDefaults.standard.set(try? JSONEncoder().encode(model), forKey: choiceKey)
         panel = nil
@@ -192,14 +196,23 @@ struct NewThread: View {
     private var levels: [String] {
         if demo { return DemoRemoteClient.efforts }
         guard let choice else { return [] }
+        return SessionModelChoice.pickerEfforts(advertised, current: initialEffort, harness: choice.harness)
+    }
+
+    private var advertised: [String] {
+        if demo { return DemoRemoteClient.efforts }
+        guard let choice else { return [] }
         return SessionModelChoice.orderedEfforts(store?.modelEfforts[choice.harness]?[choice.model] ?? [])
     }
 
     private var selectedEffort: String {
-        if levels.contains(effort) { return effort }
+        levels.contains(effort) ? effort : initialEffort
+    }
+
+    private var initialEffort: String {
         if let choice, let preferred = store?.modelDefaults[choice.harness]?[choice.model],
-           levels.contains(preferred) { return preferred }
-        return levels.first ?? ""
+           advertised.contains(preferred) { return preferred }
+        return advertised.first ?? ""
     }
 
     private var launchTitle: String { choice.map { modelTitle($0.model, labels: store?.modelLabels[$0.harness]) } ?? "Model" }
@@ -207,7 +220,7 @@ struct NewThread: View {
     private var launchPicker: some View {
         ModelControl(panel: $panel, title: launchTitle, effort: selectedEffort, identifier: "start-model") {
             ModelList(panel: $panel) {
-                if options {
+                if store != nil {
                     let groups = modelGroups
                     if groups.isEmpty {
                         ContentUnavailableView("No models available", systemImage: "cpu")
@@ -224,8 +237,7 @@ struct NewThread: View {
                     }
                 } else {
                     ContentUnavailableView("Model selection unavailable", systemImage: "desktopcomputer",
-                        description: Text(store == nil ? "Connect a machine to see its models." :
-                            "This machine chooses the model when you start a thread."))
+                        description: Text("Connect a machine to see its models."))
                 }
             }
         }

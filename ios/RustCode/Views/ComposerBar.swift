@@ -30,38 +30,21 @@ struct ComposerBar: View {
         let saved = store.savedByID[snapshot.session.sessionID]
         let live = store.selectedSession
         let harness = live?.harness ?? saved?.harness
-        if let settings = snapshot.settings, !snapshot.isRunning {
+        if !snapshot.isRunning, let settings = store.pickerSettings {
             ModelPicker(panel: $panel, expanded: expanded, settings: settings, harness: harness, labels: store.modelLabels[harness ?? ""]) { model, effort in
                 Task {
                     guard let current = owner(), current.attached?.session == snapshot.session else { return }
-                    if !(await current.setSessionSettings(model: model, reasoningEffort: effort)) {
+                    if !(await current.setSessionSettings(model: model, reasoningEffort: effort)), current.notice == nil {
                         current.notice = "Couldn’t change settings. Check the current turn."
                     }
                 }
             }
-            .disabled(!settings.canChange || store.hasPendingSettings || sending)
-        } else if !expanded, !snapshot.isRunning, let model = [live?.model, saved?.model].compactMap({ $0 }).first(where: { !$0.isEmpty }) {
-            HStack(spacing: 5) {
-                HarnessMark(harness: harness, model: model)
-                Text(modelTitle(model, labels: store.modelLabels[harness ?? ""])).font(.subheadline.weight(.medium)).lineLimit(1)
-            }
-            .foregroundStyle(.secondary)
-            .padding(.leading, store.supportsImageUpload ? 0 : 12)
-            .accessibilityHint("This thread’s model is set on the machine.")
+            .disabled(store.hasPendingSettings || sending)
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let notice = store.notice {
-                HStack {
-                    Text(notice).font(.footnote).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Dismiss", systemImage: "xmark.circle") { store.notice = nil }
-                        .labelStyle(.iconOnly).frame(width: 44, height: 44)
-                }
-                .padding(.horizontal, 10)
-            }
             if let pending = store.visibleRequests.first(where: \.isUncertain) {
                 Button("Delivery unconfirmed · Check status") { Task { await owner()?.checkStatus(of: pending.id) } }
                     .font(.footnote).frame(minHeight: 44)
@@ -126,6 +109,7 @@ struct ComposerBar: View {
                 }
             }
         }
+        .toastNotice(Binding(get: { store.notice }, set: { store.notice = $0 }))
         .disabled(preparing)
         .onAppear {
             guard let effort = consumeFirstSend(), !snapshot.isRunning else { return }

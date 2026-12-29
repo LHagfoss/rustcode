@@ -1170,6 +1170,8 @@ private final class DelayLog: Sendable {
         await store.loadEarlierHistory()
         #expect(store.selectedSession?.turnCount == total)
         #expect(await store.setSessionSettings(model: "demo-fast", reasoningEffort: "high") == false)
+        #expect(store.notice?.contains("model or effort") == true)
+        #expect(store.attached?.settings?.selectedModel != "demo-fast")
         #expect(await store.setSessionSettings(model: "demo-fast", reasoningEffort: "default"))
         #expect(await waitUntil { store.attached?.settings?.selectedModel == "demo-fast" })
         #expect(store.attached?.settings?.reasoningEffort == "default")

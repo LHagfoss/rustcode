@@ -198,9 +198,7 @@ struct ThreadSidebar: View {
             }
             aliases = aliases.filter { item in fleet.gatewayIDs.contains { item.key.hasPrefix($0 + ":") } }
         }
-        .alert("Couldn’t update thread", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-            Button("OK") { error = nil }
-        } message: { Text(error ?? "") }
+        .toastNotice($error)
         .alert("Settle Thread?", isPresented: Binding(get: { settling != nil }, set: { if !$0 { settling = nil } }), presenting: settling) { thread in
             Button("Settle") { change(thread, .settle) }
             Button("Cancel", role: .cancel) {}

@@ -177,19 +177,19 @@ struct ModelPicker: View {
 
     private func choose(_ model: SessionModelChoice) {
         panel = nil
-        guard model.id != settings.selectedModel, let first = model.reasoningEfforts.first else { return }
+        guard model.id != settings.selectedModel else { return }
         let levels = model.reasoningEfforts
-        let fallback = levels.contains("default") ? "default" : first
+        let fallback = levels.contains("default") ? "default" : (levels.first ?? (settings.reasoningEffort.isEmpty ? "default" : settings.reasoningEffort))
         apply(model.id, levels.contains(settings.reasoningEffort) ? settings.reasoningEffort : fallback)
     }
 
     var body: some View {
         let title = [selected?.model, settings.selectedModel].compactMap { $0 }.first { !$0.isEmpty } ?? "Model"
-        let levels = SessionModelChoice.orderedEfforts(selected?.reasoningEfforts ?? [])
+        let levels = SessionModelChoice.pickerEfforts(selected?.reasoningEfforts ?? [], current: settings.reasoningEffort, harness: harness)
         if expanded {
             if panel == .effort {
                 EffortPicker(panel: $panel, title: modelTitle(title, labels: labels), levels: levels, value: settings.reasoningEffort) {
-                    apply(settings.selectedModel, $0)
+                    apply(settings.selectedModel, $0.isEmpty ? "default" : $0)
                 }
             }
         } else {
@@ -199,11 +199,9 @@ struct ModelPicker: View {
                     ForEach(settings.models, id: \.id) { model in
                         ModelRow(title: model.model.isEmpty ? model.id : model.model, harness: harness, labels: labels,
                                  selected: model.id == settings.selectedModel) { choose(model) }
-                            .disabled(model.reasoningEfforts.isEmpty)
                     }
                 }
             }
-            .disabled(settings.models.isEmpty)
         }
     }
 }
@@ -239,8 +237,6 @@ struct EffortPicker: View {
                 effortSlider(progress: progress, label: label)
                     .onChange(of: value) { preview = nil }
                     .onChange(of: position) { ComposerHaptics.shared.pulse(.step) }
-            } else {
-                Text("Fixed effort").font(.callout).foregroundStyle(.secondary).frame(height: 52)
             }
         }
         .frame(maxWidth: 340)
@@ -249,7 +245,7 @@ struct EffortPicker: View {
 
     private func chooseEffort(_ level: String) {
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) {
-            preview = levels.firstIndex(of: level).map { Double($0) }
+            preview = nil
         }
         if level != value { apply(level) }
     }

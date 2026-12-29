@@ -430,7 +430,7 @@ public final class RemoteStore {
     public func createSession(directory: String? = nil, harness: String? = nil, model: String? = nil, effort: String? = nil) async -> Bool {
         guard connection == .connected else { return false }
         guard (harness == nil && model == nil && effort == nil) || (harness != nil && hostCapabilities.contains(HostCapability.threadCreateOptions)) else {
-            notice = "This host no longer supports that harness choice."
+            notice = "Update RustCode on the machine to start a thread with this model."
             return false
         }
         let retried = pendingCreation.flatMap { $0.directory == directory && $0.harness == harness && $0.model == model && $0.effort == effort ? $0 : nil }
@@ -876,9 +876,9 @@ public final class RemoteStore {
     @discardableResult
     public func setSessionSettings(model: String, reasoningEffort: String) async -> Bool {
         guard let snapshot = attached, !snapshot.isRunning,
-              let settings = snapshot.settings, settings.canChange,
-              let choice = settings.models.first(where: { $0.id == model }),
-              choice.reasoningEfforts.contains(reasoningEffort) else { return false }
+              let settings = pickerSettings,
+              settings.models.contains(where: { $0.id == model }),
+              !reasoningEffort.isEmpty else { return false }
         return await perform(.settings, in: snapshot.session, key: "settings", desiredModel: model, desiredEffort: reasoningEffort) { client, id in
             try await client.setSessionSettings(model: model, reasoningEffort: reasoningEffort, in: snapshot.session, requestID: id)
         }
@@ -1454,13 +1454,18 @@ public final class RemoteStore {
     private func settle(_ receipt: RequestReceipt) -> Bool {
         if let result = receipt.commandResult,
            pendingMutations[receipt.requestID]?.session == attached?.session { commandResult = result }
+        let pendingSettings = pendingMutations[receipt.requestID]?.key == "settings"
         if receipt.state.isFinal {
             if performing.contains(receipt.requestID) { finalReceipts[receipt.requestID] = receipt }
             pendingMutations[receipt.requestID] = nil
         }
         if case .rejected(let rejection) = receipt.state {
             receipts.dismiss(receipt.requestID)
-            notice = rejection.message
+            if rejection == .unsupportedOperation, pendingSettings {
+                notice = "This machine doesn’t support that model or effort for this thread."
+            } else {
+                notice = rejection.message
+            }
             return false
         }
         receipts.record(receipt)

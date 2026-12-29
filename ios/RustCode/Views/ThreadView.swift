@@ -10,6 +10,7 @@ struct ThreadView: View {
     @State private var reviewing = false
     @State private var showingInfo = false
     @State private var sent = 0
+    @State private var awayFromLatest = false
     @State private var historyRetry: HistoryCursor?
 
     private func owner() -> RemoteStore? {
@@ -158,8 +159,15 @@ struct ThreadView: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 16)
             .textSelection(.enabled)
+            .overlay(alignment: .bottom) {
+                Color.clear.frame(height: 48)
+                    .allowsHitTesting(false)
+                    .onScrollVisibilityChange(threshold: 0.1) { visible in
+                        awayFromLatest = !visible
+                    }
+            }
         }
-        .modifier(TranscriptScrolling(sent: sent))
+        .modifier(TranscriptScrolling(sent: sent, awayFromLatest: awayFromLatest))
     }
 
     @ViewBuilder
@@ -187,7 +195,7 @@ struct ThreadView: View {
 
 private struct TranscriptScrolling: ViewModifier {
     let sent: Int
-    @State private var awayFromLatest = false
+    let awayFromLatest: Bool
     @State private var position = ScrollPosition(idType: String.self)
     @State private var phase = ScrollPhase.idle
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -196,14 +204,12 @@ private struct TranscriptScrolling: ViewModifier {
         let height: CGFloat
         let contentHeight: CGFloat
         let atBottom: Bool
-        let showLatest: Bool
 
         init(_ geometry: ScrollGeometry) {
             height = geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
             contentHeight = geometry.contentSize.height
             let bottom = geometry.contentOffset.y + geometry.containerSize.height - geometry.contentInsets.bottom
             atBottom = bottom >= contentHeight - 12
-            showLatest = bottom < contentHeight - 48
         }
     }
 
@@ -231,15 +237,11 @@ private struct TranscriptScrolling: ViewModifier {
                     .transition(.opacity)
                 }
             }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: awayFromLatest)
             .onChange(of: sent) { latest() }
             .scrollDismissesKeyboard(.interactively)
             .onScrollPhaseChange { _, next in phase = next }
             .onScrollGeometryChange(for: Viewport.self) { Viewport($0) } action: { previous, current in
-                if awayFromLatest != current.showLatest {
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
-                        awayFromLatest = current.showLatest
-                    }
-                }
                 guard previous.height > 0, current.height > 0, phase == .idle || phase == .animating else { return }
                 let resizing = previous.height != current.height
                 guard previous.atBottom || (resizing && phase == .animating && position.edge == .bottom),

@@ -1,0 +1,46 @@
+import Foundation
+
+extension SessionModelChoice {
+    public static func pickerEfforts(_ advertised: [String], current: String, harness: String?) -> [String] {
+        var levels = orderedEfforts(advertised)
+        if levels.count < 2 {
+            let extra = switch harness {
+            case "claude-code", "claude": ["low", "medium", "high", "max"]
+            case "codex": ["low", "medium", "high", "xhigh"]
+            default: ["low", "medium", "high"]
+            }
+            levels = orderedEfforts(levels + extra.filter { !levels.contains($0) })
+        }
+        if !levels.contains(current) { levels.insert(current, at: 0) }
+        return levels
+    }
+}
+
+extension RemoteStore {
+    public var pickerSettings: SessionSettings? {
+        guard let snapshot = attached else { return nil }
+        let saved = savedByID[snapshot.session.sessionID]
+        let live = selectedSession
+        let harness = live?.harness ?? saved?.harness
+        var settings = snapshot.settings ?? SessionSettings(
+            models: [], selectedModel: "", reasoningEffort: "", canChange: false
+        )
+        if settings.selectedModel.isEmpty {
+            settings.selectedModel = [live?.model, saved?.model].compactMap { $0 }.first { !$0.isEmpty } ?? ""
+        }
+        guard !settings.selectedModel.isEmpty else { return nil }
+        if let harness {
+            let groups = LaunchChoice.groups(history: history, live: sessions, catalog: launchModels)
+            for item in groups.first(where: { $0.first?.harness == harness }) ?? [] {
+                guard !settings.models.contains(where: { $0.model == item.model || $0.id == item.model }) else { continue }
+                settings.models.append(SessionModelChoice(id: item.model, model: item.model,
+                    reasoningEfforts: modelEfforts[harness]?[item.model] ?? []))
+            }
+        }
+        if !settings.models.contains(where: { $0.id == settings.selectedModel }) {
+            settings.models.insert(SessionModelChoice(id: settings.selectedModel, model: settings.selectedModel,
+                                                     reasoningEfforts: []), at: 0)
+        }
+        return settings
+    }
+}

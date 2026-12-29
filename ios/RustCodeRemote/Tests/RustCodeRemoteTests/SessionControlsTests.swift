@@ -66,6 +66,12 @@ import Testing
         #expect(label(30 * 24 * 3600) == "14 Sep")
     }
 
+    @Test func incompleteEffortListsKeepAutoAndAllowExplicitRequests() {
+        #expect(SessionModelChoice.pickerEfforts([], current: "", harness: "codex") == ["", "low", "medium", "high", "xhigh"])
+        #expect(SessionModelChoice.pickerEfforts(["default"], current: "default", harness: "claude-code") == ["default", "low", "medium", "high", "max"])
+        #expect(SessionModelChoice.pickerEfforts(["low", "ultra"], current: "low", harness: "codex") == ["low", "ultra"])
+    }
+
     @Test func settingsCommandUsesExactHostProfileAndEffort() throws {
         let encoded = try WireCodec().encode(.setSessionSettings(SessionRef(sessionID: "s", registrationEpoch: 7), model: "profile-id", reasoningEffort: "default"), requestID: RequestID("r"))
         let request = try JSONDecoder().decode(WireRequest.self, from: Data(encoded.utf8))

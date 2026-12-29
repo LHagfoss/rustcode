@@ -62,9 +62,9 @@ final class FleetTests: XCTestCase {
         let project = app.buttons["start-project"]
         XCTAssertTrue(project.waitForExistence(timeout: 10))
         openSidebar(app)
-        let notes = app.buttons["MacBook-demo-notes"]
-        XCTAssertTrue(notes.waitForExistence(timeout: 10))
-        notes.swipeLeft()
+        let row = app.buttons["MacBook-demo-backoff"]
+        XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        row.swipeLeft()
         XCTAssertTrue(project.wait(for: \.isHittable, toEqual: true, timeout: 10))
         XCTAssertFalse(app.descendants(matching: .any)["reply-draft"].firstMatch.exists)
     }
@@ -93,10 +93,10 @@ final class FleetTests: XCTestCase {
         let latest = app.buttons["Latest"]
         let earlier = app.staticTexts["What changed in the sandbox since last week?"]
         for _ in 0..<4 {
-            if earlier.exists { break }
+            if earlier.isHittable { break }
             app.swipeDown()
         }
-        XCTAssertTrue(earlier.waitForExistence(timeout: 10))
+        XCTAssertTrue(earlier.wait(for: \.isHittable, toEqual: true, timeout: 10))
         XCTAssertTrue(latest.waitForExistence(timeout: 5))
         latest.tap()
         XCTAssertTrue(latest.waitForNonExistence(timeout: 10))
@@ -123,7 +123,13 @@ final class FleetTests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "model-picker", "demo-fast-model, Default")).firstMatch.waitForExistence(timeout: 10))
         button.tap()
         XCTAssertTrue(title.waitForExistence(timeout: 10))
-        XCTAssertFalse(slider.exists)
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        dragEffort(slider, to: 1)
+        let toast = app.staticTexts["This machine doesn’t support that model or effort for this thread."]
+        XCTAssertTrue(toast.waitForExistence(timeout: 10))
+        XCTAssertEqual(title.value as? String, "demo-fast-model, Default")
+        app.buttons["dismiss-toast"].firstMatch.tap()
+        XCTAssertTrue(toast.waitForNonExistence(timeout: 5))
         title.tap()
         app.buttons["demo-model"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "model-picker", "demo-model, Default")).firstMatch.waitForExistence(timeout: 10))
