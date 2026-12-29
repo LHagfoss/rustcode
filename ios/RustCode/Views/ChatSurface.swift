@@ -66,20 +66,10 @@ private struct ComposerOverlayKey: PreferenceKey {
     }
 }
 
-private struct ComposerVisibilityKey: PreferenceKey {
-    static let defaultValue = false
-
-    static func reduce(value: inout Bool, nextValue: () -> Bool) {
-        value = value || nextValue()
-    }
-}
-
 extension View {
     func composerPopup<Popup: View>(_ panel: Binding<ComposerPanel?>, @ViewBuilder popup: () -> Popup) -> some View {
         let view = AnyView(popup())
-        let visible = panel.wrappedValue != nil
-        return allowsHitTesting(!visible)
-            .preference(key: ComposerVisibilityKey.self, value: visible)
+        return self
             .anchorPreference(key: ComposerOverlayKey.self, value: .bounds) { bounds in
                 ComposerOverlay(bounds: bounds, panel: panel.wrappedValue, dismiss: { panel.wrappedValue = nil }, popup: view)
             }
@@ -89,29 +79,15 @@ extension View {
     }
 
     func composerOverlayHost() -> some View {
-        modifier(ComposerOverlayHost())
-    }
-}
-
-private struct ComposerOverlayHost: ViewModifier {
-    @State private var visible = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        content
-            .blur(radius: visible ? 4 : 0)
-            .animation(ChatSurface.panelFade(visible: visible, reduceMotion: reduceMotion), value: visible)
-            .accessibilityHidden(visible)
-            .onPreferenceChange(ComposerVisibilityKey.self) { visible = $0 }
-            .overlayPreferenceValue(ComposerOverlayKey.self) { overlay in
-                if let overlay {
-                    GeometryReader { proxy in
-                        ComposerPopup(overlay: overlay, bounds: proxy[overlay.bounds])
-                    }
-                    .allowsHitTesting(overlay.panel != nil)
-                    .accessibilityHidden(overlay.panel == nil)
+        overlayPreferenceValue(ComposerOverlayKey.self) { overlay in
+            if let overlay {
+                GeometryReader { proxy in
+                    ComposerPopup(overlay: overlay, bounds: proxy[overlay.bounds])
                 }
+                .allowsHitTesting(overlay.panel != nil)
+                .accessibilityHidden(overlay.panel == nil)
             }
+        }
     }
 }
 
@@ -124,16 +100,27 @@ private struct ComposerPopup: View {
         let visible = overlay.panel != nil
         Color.clear.allowsHitTesting(false)
             .overlay {
+                if overlay.panel == .effort || overlay.panel == .photos {
+                    Rectangle()
+                        .fill(.ultraThinMaterial)
+                        .opacity(0.86)
+                        .mask(LinearGradient(colors: [.clear, .black, .black, .black, .clear], startPoint: .top, endPoint: .bottom))
+                        .frame(height: bounds.height + 170)
+                        .position(x: bounds.midX, y: bounds.midY - 5)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
                 if visible {
                     Button(action: overlay.dismiss) {
                         Color.clear.contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .ignoresSafeArea()
+                    .ignoresSafeArea(.container)
                     .accessibilityLabel("Dismiss controls")
                     .accessibilityIdentifier("dismiss-composer-panel")
                 }
             }
+            .animation(ChatSurface.panelFade(visible: visible, reduceMotion: reduceMotion), value: overlay.panel)
             .overlay(alignment: .topLeading) {
                 ZStack(alignment: .bottom) {
                     overlay.popup
@@ -143,6 +130,7 @@ private struct ComposerPopup: View {
                 .animation(ChatSurface.panelFade(visible: visible, reduceMotion: reduceMotion), value: overlay.panel)
                 .offset(x: bounds.minX, y: bounds.minY)
             }
+            .accessibilityAddTraits(.isModal)
             .accessibilityAction(.escape, overlay.dismiss)
     }
 }

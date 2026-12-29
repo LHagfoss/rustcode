@@ -37,15 +37,10 @@ struct NewThread: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(spacing: 12) {
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 34, weight: .medium))
-                        .frame(width: 76, height: 76)
-                        .background(.fill.quaternary, in: Circle())
-                    Text("What’s next?").font(.title.bold())
-                    Text("Choose a machine and project. Tap the arrow to send.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        .frame(maxWidth: 280)
+                VStack(spacing: 6) {
+                    Text("What’s next?").font(.title3.weight(.medium))
+                    Text(path.isEmpty ? "Choose a project to get started." : "Describe the task below.")
+                        .font(.title3).foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
@@ -65,6 +60,8 @@ struct NewThread: View {
                 .foregroundStyle(.secondary)
             }
             targets
+                .blur(radius: panel == .effort || panel == .photos ? 9 : 0)
+                .animation(.easeInOut(duration: 0.22), value: panel)
             composer
         }
         .padding(.horizontal, 16)
@@ -289,7 +286,6 @@ struct NewThread: View {
                 }
             }
         }
-        .onChange(of: focused) { if focused { panel = nil } }
     }
 
     private func targetLabel(_ text: String, icon: String) -> some View {

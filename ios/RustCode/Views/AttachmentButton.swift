@@ -59,13 +59,13 @@ struct AttachmentPanel: View {
         ZStack(alignment: .bottomLeading) {
             if panel == .options {
                 VStack(spacing: 1) {
-                    action("Photos", "photo.on.rectangle") { panel = nil; library = true }
+                    action("Photos", "photo") { panel = nil; library = true }
                     action("Recents", "clock") { panel = .photos }
-                    action("Files", "folder") { panel = nil; files = true }
+                    action("Files", "paperclip") { panel = nil; files = true }
                 }
-                .padding(.vertical, 13).padding(.horizontal, 5)
-                .frame(maxWidth: 210)
-                .glassSurface(in: RoundedRectangle(cornerRadius: 27))
+                .padding(.vertical, 12).padding(.horizontal, 13)
+                .frame(maxWidth: 280)
+                .glassSurface(in: RoundedRectangle(cornerRadius: 44))
                 .transition(.opacity)
             } else if panel == .photos {
                 VStack(alignment: .leading, spacing: 0) {
@@ -80,9 +80,8 @@ struct AttachmentPanel: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("Close recent photos")
                 }
-                .padding(5)
-                .frame(maxWidth: .infinity)
-                .glassSurface(in: RoundedRectangle(cornerRadius: 27))
+                .padding(.bottom, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .transition(.opacity)
             }
         }
@@ -109,12 +108,12 @@ struct AttachmentPanel: View {
 
     private func action(_ title: String, _ symbol: String, perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol).font(.body).frame(width: 32, height: 32).background(.fill.quaternary, in: Circle())
-                Text(title).font(.subheadline.weight(.medium))
+            HStack(spacing: 16) {
+                Image(systemName: symbol).font(.title2).frame(width: 44, height: 44).background(.fill.quaternary, in: Circle())
+                Text(title).font(.title3)
                 Spacer()
             }
-            .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+            .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 64).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -171,14 +170,14 @@ private struct RecentPhotos: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            if loading { ProgressView().frame(height: 110) }
+            if loading { ProgressView().frame(height: 80) }
             else if assets.isEmpty {
                 Button("Browse Photos", action: browse)
                 Text("Browse Photos to choose an image, or allow access to recent photos in Settings.")
                     .font(.callout).foregroundStyle(.secondary)
             } else {
                 ScrollView(.horizontal) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 10) {
                         ForEach(assets, id: \.localIdentifier) { asset in
                             Button { select(asset) } label: { PhotoTile(asset: asset) }
                                 .accessibilityLabel("Attach photo")
@@ -190,7 +189,7 @@ private struct RecentPhotos: View {
                 .transition(.opacity)
             }
         }
-        .padding(6)
+        .padding(.vertical, 12)
         .task {
             let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
             guard !Task.isCancelled else { return }
@@ -216,7 +215,7 @@ private struct PhotoTile: View {
             if let preview { Image(uiImage: preview).resizable().scaledToFill() }
             else { Image(systemName: "icloud").foregroundStyle(.secondary) }
         }
-        .frame(width: 110, height: 110)
+        .frame(width: 80, height: 80)
         .background(.fill.quaternary).clipShape(.rect(cornerRadius: 14))
         .task(id: asset.localIdentifier) {
             if let data = await photo(asset, size: 200) { preview = UIImage(data: data) }

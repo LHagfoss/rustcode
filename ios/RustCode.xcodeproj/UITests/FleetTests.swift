@@ -169,12 +169,27 @@ final class FleetTests: XCTestCase {
         XCTAssertTrue(control.isHittable)
         XCTAssertTrue(app.buttons["Add attachment"].exists)
         capture("NewThread")
+        prompt.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 10))
+        let keyboardTop = keyboard.frame.minY
         app.buttons["Add attachment"].coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.15)).tap()
         XCTAssertTrue(app.buttons["Files"].waitForExistence(timeout: 5))
+        XCTAssertTrue(keyboard.exists)
+        XCTAssertLessThanOrEqual(app.buttons["Files"].frame.maxY, keyboardTop + 1)
         capture("Attachment options")
         let backdrop = app.buttons["dismiss-composer-panel"]
         backdrop.tap()
         XCTAssertTrue(app.buttons["Files"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(keyboard.exists)
+        control.tap()
+        let effort = app.sliders["Reasoning effort"]
+        XCTAssertTrue(effort.waitForExistence(timeout: 5))
+        XCTAssertTrue(keyboard.exists)
+        XCTAssertLessThanOrEqual(effort.frame.maxY, keyboardTop + 1)
+        backdrop.tap()
+        XCTAssertTrue(effort.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(keyboard.exists)
         project.tap()
         app.buttons["~/code/rustcode"].firstMatch.tap()
         XCTAssertEqual(project.value as? String, "~/code/rustcode")

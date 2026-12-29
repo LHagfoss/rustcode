@@ -219,14 +219,14 @@ struct EffortPicker: View {
         let progress = min(preview ?? Double(index), Double(max(levels.count - 1, 0)))
         let position = Int(progress.rounded())
         let label = effortLabel(levels.indices.contains(position) ? levels[position] : value)
-        VStack(spacing: 4) {
+        VStack(spacing: 18) {
             Button { panel = .models } label: {
                 HStack(spacing: 5) {
                     Text(title).fontWeight(.semibold).lineLimit(1)
                     Text(label).foregroundStyle(.secondary).contentTransition(.numericText())
                     Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
                 }
-                .font(.body).frame(minHeight: 44).contentShape(Rectangle())
+                .font(.title3).frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Choose model")
@@ -240,9 +240,7 @@ struct EffortPicker: View {
                 Text("Fixed effort").font(.callout).foregroundStyle(.secondary).frame(height: 52)
             }
         }
-        .padding(6)
-        .frame(maxWidth: 332)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .frame(maxWidth: 340)
         .transition(.opacity)
     }
 
@@ -255,28 +253,28 @@ struct EffortPicker: View {
 
     private func effortSlider(progress: Double, label: String) -> some View {
         GeometryReader { geo in
-            let step = max(0, geo.size.width - 52) / Double(levels.count - 1)
+            let step = max(0, geo.size.width - 48) / Double(levels.count - 1)
             let offset = progress * step
             ZStack(alignment: .leading) {
-                Capsule().fill(.fill.secondary)
-                Capsule().fill(.blue.gradient).frame(width: offset + 52)
+                Capsule().fill(Color(red: 0.30, green: 0.65, blue: 0.96)).frame(width: offset + 48)
                 ForEach(levels.indices, id: \.self) { i in
-                    Circle().fill(.primary.opacity(0.46)).frame(width: 7, height: 7)
-                        .offset(x: 22.5 + Double(i) * step)
+                    Circle().fill(Color(uiColor: .label).opacity(0.3)).frame(width: 12, height: 12)
+                        .offset(x: 18 + Double(i) * step)
                 }
                 Circle().fill(.white).shadow(color: .black.opacity(0.16), radius: 3, y: 1)
-                    .frame(width: 44, height: 44).offset(x: offset + 4)
+                    .frame(width: 40, height: 40).offset(x: offset + 4)
             }
-            .frame(height: 52)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 48)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                preview = min(Double(levels.count - 1), max(0, (drag.location.x - 26) / max(step, 1)))
+                preview = min(Double(levels.count - 1), max(0, (drag.location.x - 24) / max(step, 1)))
             }.onEnded { drag in
-                let end = Int(((drag.location.x - 26) / max(step, 1)).rounded())
+                let end = Int(((drag.location.x - 24) / max(step, 1)).rounded())
                 chooseEffort(levels[min(levels.count - 1, max(0, end))])
             })
         }
-        .frame(height: 52)
+        .frame(height: 48)
         .accessibilityRepresentation {
             Slider(value: Binding(get: { progress }, set: { next in
                 chooseEffort(levels[min(levels.count - 1, max(0, Int(next.rounded())))])
@@ -284,6 +282,8 @@ struct EffortPicker: View {
             .accessibilityLabel("Reasoning effort")
             .accessibilityValue(label)
         }
+        .padding(12)
+        .glassSurface(in: Capsule())
     }
 }
 

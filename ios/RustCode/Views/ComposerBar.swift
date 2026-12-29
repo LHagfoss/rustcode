@@ -144,7 +144,6 @@ struct ComposerBar: View {
             }
             picker(expanded: true)
         }
-        .onChange(of: focused) { if focused { panel = nil } }
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
         .onChange(of: snapshot.activeTurnID) { steering = false; panel = nil }
     }
