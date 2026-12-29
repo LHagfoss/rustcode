@@ -15,34 +15,6 @@ func harnessTitle(_ id: String) -> String {
     }
 }
 
-func modelTitle(_ raw: String, labels: [String: String]? = nil) -> String {
-    if let label = labels?[raw], !label.isEmpty { return label }
-    let name = String(raw.split(separator: "/").last ?? "")
-    let key = name.lowercased()
-    let aliases = ["opus": "Opus", "sonnet": "Sonnet", "haiku": "Haiku", "fable": "Fable"]
-    if let alias = aliases[key] { return alias }
-    var parts = key.split { $0 == "-" || $0 == " " }.map(String.init)
-    guard let first = parts.first else { return name }
-    if first.hasPrefix("glm") {
-        let version = first.dropFirst(3)
-        let number = version.count == 2 && version.allSatisfy(\.isNumber)
-            ? String(version.prefix(1)) + "." + version.suffix(1) : String(version)
-        parts.removeFirst()
-        return (["GLM", number] + parts.map { $0 == "unc" ? "UNC" : $0.capitalized })
-            .filter { !$0.isEmpty }.joined(separator: " ")
-    }
-    guard ["claude", "gpt", "gemini"].contains(first) else { return name }
-    if first == "claude", parts.count > 1 {
-        parts.removeFirst()
-        if parts.count >= 3, Int(parts[1]) != nil, parts[2].count == 1, Int(parts[2]) != nil {
-            let minor = parts.remove(at: 2)
-            parts[1] += "." + minor
-        }
-    }
-    return parts.map { $0 == "gpt" ? "GPT" : $0.capitalized }.joined(separator: " ")
-        .replacingOccurrences(of: "Flash Lite", with: "Flash-Lite")
-}
-
 struct HarnessMark: View {
     let harness: String?
     var model = ""
@@ -68,17 +40,21 @@ struct HarnessMark: View {
 struct ModelRow: View {
     let title: String
     let harness: String?
-    var labels: [String: String]? = nil
+    let model: String
+    let showHarness: Bool
     let selected: Bool
     let choose: () -> Void
 
     var body: some View {
         Button(action: choose) {
             HStack(spacing: 10) {
-                HarnessMark(harness: harness, model: title)
-                Text(modelTitle(title, labels: labels)).font(.body.weight(selected ? .semibold : .regular))
-                    .multilineTextAlignment(.leading)
+                HarnessMark(harness: harness, model: model)
+                Text(title).font(.subheadline.weight(selected ? .semibold : .regular))
+                    .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 4)
+                if showHarness, let harness {
+                    Text(harnessTitle(harness)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
                 if selected { Image(systemName: "checkmark").font(.subheadline.bold()) }
             }
             .frame(minHeight: 44)
@@ -87,16 +63,17 @@ struct ModelRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(modelTitle(title, labels: labels))
+        .accessibilityLabel(title)
+        .accessibilityHint(showHarness ? harnessTitle(harness ?? "") : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
 struct ModelGroupTitle: View {
-    let harness: String
+    let title: String
 
     var body: some View {
-        Text(harnessTitle(harness))
+        Text(title)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.secondary)
             .accessibilityAddTraits(.isHeader)
@@ -105,15 +82,67 @@ struct ModelGroupTitle: View {
     }
 }
 
-struct ModelList<Content: View>: View {
+struct ModelList: View {
     @Binding var panel: ComposerPanel?
-    @ViewBuilder let content: () -> Content
+    let groups: [[LaunchChoice]]
+    let store: RemoteStore
+    let selected: LaunchChoice?
+    var names: [String: String] = [:]
+    let choose: (LaunchChoice) -> Void
+    @State private var query = ""
+
+    private func title(_ item: LaunchChoice) -> String {
+        let label = store.modelLabels[item.harness]?[item.model] ?? names[item.model]
+        return modelTitle(item.model, labels: label.map { [item.model: $0] })
+    }
+
+    private func row(_ item: LaunchChoice, showHarness: Bool = false) -> some View {
+        ModelRow(title: title(item), harness: item.harness, model: item.model,
+                 showHarness: showHarness, selected: item == selected) { choose(item) }
+    }
 
     var body: some View {
-        VStack(spacing: 12) {
-            ScrollView {
-                LazyVStack(spacing: 1) { content() }
+        let models = groups.flatMap { $0 }
+        let terms = query.split(whereSeparator: \.isWhitespace)
+        let recent = terms.isEmpty ? LaunchChoice.recent(history: store.history, live: store.sessions, available: Set(models)) : []
+        let matches = groups.map { group in
+            group.filter { item in
+                guard !terms.isEmpty else { return !recent.contains(item) }
+                let text = harnessTitle(item.harness) + " " + item.model + " " + title(item)
+                return terms.allSatisfy { text.localizedStandardContains(String($0)) }
             }
+        }.filter { !$0.isEmpty }
+        VStack(spacing: 8) {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search models", text: $query)
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                if !query.isEmpty {
+                    Button("Clear", systemImage: "xmark.circle.fill") { query = "" }
+                        .labelStyle(.iconOnly)
+                }
+            }
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .background(.fill.quaternary, in: Capsule())
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    if !recent.isEmpty {
+                        ModelGroupTitle(title: "Recent")
+                        ForEach(recent, id: \.self) { row($0, showHarness: groups.count > 1) }
+                    }
+                    ForEach(matches, id: \.self) { group in
+                        if let first = group.first, !first.harness.isEmpty {
+                            ModelGroupTitle(title: harnessTitle(first.harness))
+                        }
+                        ForEach(group, id: \.self) { row($0) }
+                    }
+                    if matches.isEmpty && recent.isEmpty {
+                        ContentUnavailableView("No models found", systemImage: "magnifyingglass")
+                    }
+                }
+            }
+            .id(query)
+            .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.basedOnSize)
             Button { panel = nil } label: {
                 Text("Done").font(.body.weight(.semibold))
@@ -126,7 +155,7 @@ struct ModelList<Content: View>: View {
         .padding(.horizontal, 16)
         .padding(.top, 20)
         .padding(.bottom, 10)
-        .presentationDetents([.fraction(0.64), .large])
+        .presentationDetents([.fraction(0.78), .large])
         .presentationDragIndicator(.visible)
     }
 }
@@ -171,9 +200,11 @@ struct ModelPicker: View {
     @Binding var panel: ComposerPanel?
     let expanded: Bool
     let pendingEffort: String?
+    let store: RemoteStore
     let settings: SessionSettings
     let harness: String?
     let labels: [String: String]?
+    let fastMode: Binding<Bool>?
     let apply: (String, String) -> Void
     private var selected: SessionModelChoice? {
         settings.models.first { $0.id == settings.selectedModel }
@@ -189,22 +220,23 @@ struct ModelPicker: View {
     }
 
     var body: some View {
-        let title = [selected?.model, settings.selectedModel].compactMap { $0 }.first { !$0.isEmpty } ?? "Model"
+        let id = settings.selectedModel
+        let label = labels?[id] ?? selected?.model
+        let title = id.isEmpty ? "Model" : modelTitle(id, labels: label.map { [id: $0] })
         let levels = SessionModelChoice.pickerEfforts(selected?.reasoningEfforts ?? [], current: settings.reasoningEffort, harness: harness)
         if expanded {
             if panel == .effort {
-                EffortPicker(panel: $panel, title: modelTitle(title, labels: labels), levels: levels, value: pendingEffort ?? settings.reasoningEffort) {
+                EffortPicker(panel: $panel, title: title, levels: levels, value: pendingEffort ?? settings.reasoningEffort, fastMode: fastMode) {
                     apply(settings.selectedModel, $0.isEmpty ? "default" : $0)
                 }
             }
         } else {
-            ModelControl(panel: $panel, title: modelTitle(title, labels: labels), effort: settings.reasoningEffort, identifier: "model-picker") {
-                ModelList(panel: $panel) {
-                    if let harness { ModelGroupTitle(harness: harness) }
-                    ForEach(settings.models, id: \.id) { model in
-                        ModelRow(title: model.model.isEmpty ? model.id : model.model, harness: harness, labels: labels,
-                                 selected: model.id == settings.selectedModel) { choose(model) }
-                    }
+            ModelControl(panel: $panel, title: title, effort: settings.reasoningEffort, identifier: "model-picker") {
+                let choices = settings.models.map { LaunchChoice(harness: harness ?? "", model: $0.id) }
+                let names = Dictionary(settings.models.map { ($0.id, $0.model) }, uniquingKeysWith: { first, _ in first })
+                ModelList(panel: $panel, groups: [choices], store: store,
+                          selected: choices.first { $0.model == settings.selectedModel }, names: names) { item in
+                    if let model = settings.models.first(where: { $0.id == item.model }) { choose(model) }
                 }
             }
         }
@@ -216,6 +248,7 @@ struct EffortPicker: View {
     let title: String
     let levels: [String]
     let value: String
+    let fastMode: Binding<Bool>?
     let apply: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var preview: Double?
@@ -243,6 +276,16 @@ struct EffortPicker: View {
                     .animation(reduceMotion || preview != nil ? nil : .spring(duration: 0.34, bounce: 0.15), value: preview == nil)
                     .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: value)
                     .onChange(of: position) { ComposerHaptics.shared.pulse(.step) }
+            }
+            if let fastMode {
+                Toggle(isOn: fastMode) {
+                    Label("Fast mode", systemImage: "bolt")
+                        .font(.subheadline.weight(.medium))
+                }
+                .padding(.horizontal, 18)
+                .frame(minHeight: 52)
+                .glassSurface(in: Capsule())
+                .accessibilityHint("Uses your plan’s allowance faster")
             }
         }
         .frame(maxWidth: 340)

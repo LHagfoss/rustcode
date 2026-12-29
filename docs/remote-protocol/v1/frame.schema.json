@@ -1508,6 +1508,15 @@
         {
           "description": "The answer to `list_projects`.",
           "properties": {
+            "fast_models": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
             "launch_models": {
               "additionalProperties": {
                 "items": {

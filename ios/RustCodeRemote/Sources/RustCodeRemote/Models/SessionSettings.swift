@@ -62,7 +62,7 @@ public struct SessionModelChoice: Hashable, Sendable {
     }
 
     public static func orderedEfforts(_ values: [String]) -> [String] {
-        let order = ["off", "none", "default", "minimal", "low", "medium", "high", "xhigh", "max"]
+        let order = ["off", "none", "default", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
         func rank(_ value: String) -> Int { order.firstIndex(of: value.lowercased()) ?? order.count }
         return values.sorted { rank($0) < rank($1) }
     }

@@ -540,6 +540,8 @@ pub enum RemoteResult {
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         launch_models: std::collections::BTreeMap<String, Vec<String>>,
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        fast_models: std::collections::BTreeMap<String, Vec<String>>,
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         model_efforts:
             std::collections::BTreeMap<String, std::collections::BTreeMap<String, Vec<String>>>,
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]

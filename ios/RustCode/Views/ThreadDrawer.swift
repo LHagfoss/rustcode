@@ -3,24 +3,31 @@ import SwiftUI
 
 struct ThreadDrawer<Sidebar: View, Detail: View>: View {
     @Binding var open: Bool
-    @ViewBuilder var sidebar: () -> Sidebar
-    @ViewBuilder var detail: () -> Detail
+    let sidebar: Sidebar
+    let detail: Detail
+
+    init(open: Binding<Bool>, @ViewBuilder sidebar: () -> Sidebar, @ViewBuilder detail: () -> Detail) {
+        _open = open
+        self.sidebar = sidebar()
+        self.detail = detail()
+    }
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState(resetTransaction: Transaction(animation: UIAccessibility.isReduceMotionEnabled ? nil : .snappy(duration: 0.26)))
     private var drag = Drag()
 
     private struct Drag {
         var horizontal: Bool?
-        var offset: CGFloat = 0
+        var position: CGFloat?
     }
 
     var body: some View {
         GeometryReader { bounds in
             let width = min(bounds.size.width * 0.86, 380)
-            let x = min(width, max(0, (open ? width : 0) + drag.offset))
+            let x = min(width, max(0, drag.position ?? (open ? width : 0)))
             let progress = x / max(1, width)
             ZStack(alignment: .leading) {
-                sidebar()
+                sidebar
                     .frame(width: width)
                     .offset(x: x - width)
                     .disabled(drag.horizontal == true)
@@ -28,7 +35,7 @@ struct ThreadDrawer<Sidebar: View, Detail: View>: View {
                     .accessibilityHidden(!open)
                     .accessibilityAction(.escape) { open = false }
 
-                detail()
+                detail
                     .background(ChatSurface.background.ignoresSafeArea())
                     .disabled(open)
                     .accessibilityHidden(open)
@@ -44,7 +51,6 @@ struct ThreadDrawer<Sidebar: View, Detail: View>: View {
                     .clipShape(ChatScreenShape(radius: 30 * progress,
                                                topInset: bounds.safeAreaInsets.top,
                                                bottomInset: bounds.safeAreaInsets.bottom))
-                    .shadow(color: .black.opacity(0.16 * progress), radius: 14, x: -3)
                     .offset(x: x)
             }
             .background(ChatSurface.sidebar.ignoresSafeArea())
@@ -59,7 +65,7 @@ struct ThreadDrawer<Sidebar: View, Detail: View>: View {
     }
 
     private func gesture(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 10)
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
             .updating($drag) { value, state, transaction in
                 guard open || value.startLocation.x < 38 else { return }
                 if state.horizontal == nil {
@@ -67,12 +73,14 @@ struct ThreadDrawer<Sidebar: View, Detail: View>: View {
                 }
                 guard state.horizontal == true else { return }
                 transaction.animation = nil
-                state.offset = value.translation.width
+                state.position = (open ? width : 0) + value.translation.width
             }
             .onEnded { value in
                 guard open || value.startLocation.x < 38, drag.horizontal != false,
                       abs(value.translation.width) > abs(value.translation.height) * 1.4 else { return }
-                open = (open ? width : 0) + value.predictedEndTranslation.width > width / 2
+                let position = (open ? width : 0) + value.translation.width
+                let momentum = min(width * 0.4, max(-width * 0.4, value.velocity.width * 0.16))
+                open = position + momentum > width / 2
             }
     }
 }

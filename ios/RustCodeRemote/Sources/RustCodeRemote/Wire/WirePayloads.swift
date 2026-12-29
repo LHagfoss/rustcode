@@ -74,6 +74,7 @@ public struct WireSidebarFolder: Codable, Equatable, Sendable {
 public struct WireProjects: Codable, Equatable, Sendable {
     public var projects: [WireProject]
     public var truncated: Bool?
+    public var fastModels: [String: [String]]?
     public var modelEfforts: [String: [String: [String]]]?
     public var modelDefaults: [String: [String: String]]?
     public var modelLabels: [String: [String: String]]?
@@ -84,6 +85,7 @@ public struct WireProjects: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case projects, truncated
+        case fastModels = "fast_models"
         case modelEfforts = "model_efforts"
         case modelDefaults = "model_defaults"
         case modelLabels = "model_labels"

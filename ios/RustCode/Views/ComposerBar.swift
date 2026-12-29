@@ -6,7 +6,7 @@ struct ComposerBar: View {
     let store: RemoteStore
     let snapshot: SessionSnapshot
     let owner: () -> RemoteStore?
-    let consumeFirstSend: () -> String?
+    let consumeFirstSend: () -> FirstSend?
     @Binding var draft: String
     @Binding var images: [PromptImage]
     @FocusState private var focused: Bool
@@ -31,8 +31,19 @@ struct ComposerBar: View {
         let saved = store.savedByID[snapshot.session.sessionID]
         let live = store.selectedSession
         let harness = live?.harness ?? saved?.harness
-        if !snapshot.isRunning, let settings = store.pickerSettings {
-            ModelPicker(panel: $panel, expanded: expanded, pendingEffort: pendingEffort, settings: settings, harness: harness, labels: store.modelLabels[harness ?? ""]) { model, effort in
+        if let settings = store.pickerSettings {
+            let fast = snapshot.fastMode.map { enabled in
+                Binding(get: { enabled }, set: { next in
+                    Task {
+                        guard let current = owner(), current.attached?.session == snapshot.session else { return }
+                        guard !snapshot.isRunning else { current.notice = "Change Fast mode after this turn finishes."; return }
+                        await current.setFastMode(next)
+                    }
+                })
+            }
+            ModelPicker(panel: $panel, expanded: expanded, pendingEffort: pendingEffort, store: store, settings: settings, harness: harness, labels: store.modelLabels[harness ?? ""], fastMode: fast) { model, effort in
+                guard !snapshot.isRunning else { store.notice = "Change model or effort after this turn finishes."; return }
+                let effort = model != settings.selectedModel && snapshot.capabilities.contains("harness_settings") ? "default" : effort
                 if model == settings.selectedModel { pendingEffort = effort }
                 Task {
                     defer { if !store.hasPendingSettings { pendingEffort = nil } }
@@ -54,10 +65,11 @@ struct ComposerBar: View {
             }
             if !images.isEmpty { AttachmentPreviews(images: $images).disabled(sending) }
             VStack(alignment: .leading, spacing: 0) {
-                TextField(snapshot.isRunning ? "Add a follow-up" : "Message RustCode", text: $draft, axis: .vertical)
+                ComposerInput(placeholder: snapshot.isRunning ? "Add a follow-up" : "Message RustCode", text: $draft,
+                              images: $images, importing: $importing,
+                              enabled: store.supportsImageUpload && !sending,
+                              notice: Binding(get: { store.notice }, set: { store.notice = $0 }))
                     .focused($focused)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...6)
                     .opacity(panel == nil ? 1 : 0.05)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
@@ -124,7 +136,23 @@ struct ComposerBar: View {
         .onChange(of: store.hasPendingSettings) { if !store.hasPendingSettings { pendingEffort = nil } }
         .onChange(of: snapshot.session) { pendingEffort = nil }
         .onAppear {
-            guard let effort = consumeFirstSend(), !snapshot.isRunning else { return }
+            guard let request = consumeFirstSend(), !snapshot.isRunning else { return }
+            if request.fast {
+                preparing = true
+                Task {
+                    defer { preparing = false }
+                    guard let current = owner(), current.attached?.session == snapshot.session,
+                          await current.setFastMode(true), owner() === current,
+                          current.attached?.session == snapshot.session, !current.hasPendingSettings else {
+                        store.notice = "Fast mode wasn’t confirmed. Check the picker and send your draft."
+                        return
+                    }
+                    preparing = false
+                    send()
+                }
+                return
+            }
+            let effort = request.effort
             guard !effort.isEmpty, snapshot.settings?.reasoningEffort != effort else { send(); return }
             preparing = true
             Task {

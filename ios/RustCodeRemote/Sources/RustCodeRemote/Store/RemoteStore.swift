@@ -93,6 +93,7 @@ public final class RemoteStore {
     }
 
     public private(set) var listingEpoch = 0
+    public private(set) var fastModels: [String: [String]] = [:]
     public private(set) var modelEfforts: [String: [String: [String]]] = [:]
     public private(set) var modelDefaults: [String: [String: String]] = [:]
     public private(set) var modelLabels: [String: [String: String]] = [:]
@@ -401,6 +402,7 @@ public final class RemoteStore {
         let result = try await client.projects()
         guard !Task.isCancelled, epoch == listingEpoch, hostGeneration == generation, connection == .connected else { throw RemoteError.notConnected }
         sidebarSessions = result.sidebarSessions?.map(WireCodec.savedSession) ?? []
+        fastModels = result.fastModels ?? [:]
         modelEfforts = result.modelEfforts ?? [:]
         modelDefaults = result.modelDefaults ?? [:]
         modelLabels = result.modelLabels ?? [:]
@@ -662,7 +664,12 @@ public final class RemoteStore {
             if attached?.session == snapshot.session, attached?.historyCursor == cursor {
                 attached?.prepend(page)
             }
+        } catch RemoteError.rejected(.other("stale_cursor", _)) {
+            if attached?.session == snapshot.session, attached?.historyCursor == cursor {
+                retryAttachment()
+            }
         } catch {
+            guard attached?.session == snapshot.session, attached?.historyCursor == cursor else { return }
             notice = error.localizedDescription
         }
     }
@@ -874,6 +881,19 @@ public final class RemoteStore {
     }
 
     @discardableResult
+    public func setFastMode(_ enabled: Bool) async -> Bool {
+        guard let snapshot = attached, !snapshot.isRunning, let current = snapshot.fastMode else {
+            notice = "Fast mode isn’t available for this thread."
+            return false
+        }
+        if current == enabled { return true }
+        let command = enabled ? "/fast on" : "/fast off"
+        return await perform(.settings, in: snapshot.session, key: "settings") { client, id in
+            try await client.executeCommand(command, in: snapshot.session, requestID: id)
+        }
+    }
+
+    @discardableResult
     public func setSessionSettings(model: String, reasoningEffort: String) async -> Bool {
         guard let snapshot = attached, !snapshot.isRunning,
               let settings = pickerSettings,
@@ -962,6 +982,7 @@ public final class RemoteStore {
         savedSessions = []
         projectNames = [:]
         sidebarSessions = []
+        fastModels = [:]
         modelEfforts = [:]
         modelDefaults = [:]
         modelLabels = [:]
@@ -1458,7 +1479,7 @@ public final class RemoteStore {
     /// - Returns: false when the owner rejected the request.
     @discardableResult
     private func settle(_ receipt: RequestReceipt) -> Bool {
-        if let result = receipt.commandResult,
+        if let result = receipt.commandResult, pendingMutations[receipt.requestID]?.key != "settings",
            pendingMutations[receipt.requestID]?.session == attached?.session { commandResult = result }
         let pendingSettings = pendingMutations[receipt.requestID]?.key == "settings"
         if receipt.state.isFinal {

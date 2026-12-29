@@ -126,6 +126,12 @@ final class FleetTests: XCTestCase {
         let fast = app.buttons["demo-fast-model"]
         XCTAssertTrue(fast.waitForExistence(timeout: 10))
         capture("Models")
+        let search = app.textFields["Search models"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("fast")
+        XCTAssertTrue(app.buttons["demo-model"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(fast.wait(for: \.isHittable, toEqual: true, timeout: 5))
         fast.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "model-picker", "demo-fast-model, Off")).firstMatch.waitForExistence(timeout: 10))
         button.tap()
@@ -143,6 +149,27 @@ final class FleetTests: XCTestCase {
     }
 
     @MainActor
+    func testFolderCollapseSurvivesRelaunch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+        openSidebar(app)
+        let folder = app.buttons["sidebar-group-security"]
+        XCTAssertTrue(folder.waitForExistence(timeout: 10))
+        if folder.value as? String == "Collapsed" { folder.tap() }
+        folder.tap()
+        XCTAssertEqual(folder.value as? String, "Collapsed")
+        app.terminate()
+        app.launch()
+        openSidebar(app)
+        XCTAssertTrue(folder.waitForExistence(timeout: 10))
+        XCTAssertEqual(folder.value as? String, "Collapsed")
+        folder.tap()
+        XCTAssertEqual(folder.value as? String, "Expanded")
+    }
+
+    @MainActor
     func testSettledAndHistorySearch() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -152,14 +179,16 @@ final class FleetTests: XCTestCase {
         let shelf = app.buttons["settled-shelf"]
         XCTAssertTrue(shelf.waitForExistence(timeout: 10))
         XCTAssertTrue(shelf.isHittable)
-        XCTAssertLessThan(shelf.frame.maxY, app.buttons["manage-machines"].frame.minY + 1)
+        XCTAssertLessThan(app.buttons["manage-machines"].frame.maxY, shelf.frame.minY)
         if shelf.value as? String == "Expanded" { shelf.tap() }
         XCTAssertEqual(shelf.value as? String, "Collapsed")
         capture("Settled")
         shelf.tap()
+        XCTAssertEqual(shelf.value as? String, "Expanded")
         let parser = app.buttons["MacBook-demo-saved-parser"]
         XCTAssertTrue(parser.waitForExistence(timeout: 10))
         shelf.tap()
+        XCTAssertEqual(shelf.value as? String, "Collapsed")
         XCTAssertTrue(parser.waitForNonExistence(timeout: 5))
         let search = app.textFields["Search threads"]
         XCTAssertFalse(search.exists)
