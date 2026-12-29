@@ -378,9 +378,7 @@ describe("design system", () => {
     expect(winPlatform).toContain("--rc-separator: var(--rc-fill);");
     expect(css).toContain("--rc-composer-alpha: calc(var(--rc-glass-alpha) * 0.78);");
     expect(winPlatform).toContain("--rc-composer-alpha: max(52%, var(--rc-glass-alpha) * 0.78);");
-    expect(css).toContain(
-      "--rc-glass-alpha-strong: max(84%, var(--rc-glass-alpha) + var(--rc-window-tint) * 0.26);",
-    );
+    expect(css).toContain("--rc-glass-alpha-strong: 84%;");
     expect(css).toContain(
       "--rc-glass-pane: color-mix(in srgb, var(--rc-bg) max(52%, var(--rc-window-tint) * 0.62), transparent);",
     );
