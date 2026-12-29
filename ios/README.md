@@ -60,8 +60,7 @@ keyboard. On machines with launch options, the first recent model is selected un
 Browse Folders shows the selected machine’s allowed
 directories, including existing worktrees. A desktop hosting threads can accept
 a harness and model ID. The picker groups models by harness, with recent
-choices first. Updated gateways include their cached model lists. On older
-hosts or before discovery, you can also enter a model ID manually. The host
+choices first. Updated gateways include their cached model lists. Older hosts supply choices through recent threads. The host
 validates the selection. A headless gateway uses its default owner. Tap the arrow to create a
 thread and send the prompt. Blank messages cannot start threads.
 Auto keeps the host effort. An explicit effort must be confirmed before the

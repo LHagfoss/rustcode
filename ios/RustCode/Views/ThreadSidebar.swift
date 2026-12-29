@@ -263,6 +263,25 @@ struct ThreadSidebar: View {
         return result.sorted { $0.date > $1.date }
     }
 
+    private var folders: [Project: (label: String, rank: Int64)] {
+        guard grouping == "Folders", term.isEmpty else { return [:] }
+        var result: [Project: (label: String, rank: Int64)] = [:]
+        for id in machines {
+            guard let store = fleet.connectedStore(id) else { continue }
+            if store.sidebarFolders.isEmpty {
+                for item in store.savedByID.values {
+                    guard let key = item.sidebarKey, key != "unassigned", let label = item.sidebarFolder else { continue }
+                    let project = Project(machine: "", path: "", folderKey: key)
+                    if result[project] == nil { result[project] = (label, item.sidebarOrder ?? .max) }
+                }
+            }
+            for folder in store.sidebarFolders {
+                result[Project(machine: "", path: "", folderKey: folder.key)] = (folder.label, folder.rank)
+            }
+        }
+        return result
+    }
+
     @ViewBuilder
     private var content: some View {
         let visible = items
@@ -280,9 +299,15 @@ struct ThreadSidebar: View {
         let groups = Dictionary(grouping: grouped, by: \.group)
         let preferred = (try? JSONDecoder().decode([Project].self, from: order)) ?? []
         var seen = Set<Project>()
-        let ordered = grouped.sorted { ($0.metadata?.sidebarOrder ?? .max) < ($1.metadata?.sidebarOrder ?? .max) }
-        let paths = (preferred + ordered.map(\.group))
-            .filter { groups[$0] != nil && seen.insert($0).inserted }
+        let catalog = folders
+        let keys = catalog.keys.sorted { ($0.folderKey ?? "") < ($1.folderKey ?? "") }
+        let ordered = (grouped.map(\.group) + keys).sorted {
+            let lhs = catalog[$0]?.rank ?? groups[$0]?.first?.metadata?.sidebarOrder ?? .max
+            let rhs = catalog[$1]?.rank ?? groups[$1]?.first?.metadata?.sidebarOrder ?? .max
+            return lhs < rhs
+        }
+        let paths = (preferred + ordered)
+            .filter { (groups[$0] != nil || catalog[$0] != nil) && seen.insert($0).inserted }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
                 if !urgent.isEmpty {
@@ -296,7 +321,7 @@ struct ThreadSidebar: View {
                 if !paths.isEmpty {
                     heading(grouping)
                     ForEach(paths, id: \.self) { path in
-                        projectRows(path, children: groups[path] ?? [], paths: paths)
+                        projectRows(path, children: groups[path] ?? [], paths: paths, label: catalog[path]?.label)
                     }
                 }
                 let loose = recent.filter { groups[$0.group] == nil }
@@ -326,7 +351,7 @@ struct ThreadSidebar: View {
                         }
                     }
                 }
-                if visible.isEmpty && !machines.contains(where: { fleet.connectedStore($0)?.isLoadingSavedSessions == true || fleet.connectedStore($0)?.historyError != nil }) {
+                if paths.isEmpty && visible.isEmpty && !machines.contains(where: { fleet.connectedStore($0)?.isLoadingSavedSessions == true || fleet.connectedStore($0)?.historyError != nil }) {
                     if !term.isEmpty {
                         ContentUnavailableView.search(text: term)
                     } else {
@@ -392,11 +417,11 @@ struct ThreadSidebar: View {
     }
 
     @ViewBuilder
-    private func projectRows(_ path: Project, children items: [SidebarItem], paths: [Project]) -> some View {
+    private func projectRows(_ path: Project, children items: [SidebarItem], paths: [Project], label: String?) -> some View {
         let children = items.sorted {
             ($0.metadata?.sidebarPosition ?? .max) < ($1.metadata?.sidebarPosition ?? .max)
         }
-        let name = (path.folderKey == nil ? nil : children.first?.metadata?.sidebarFolder) ??
+        let name = label ?? (path.folderKey == nil ? nil : children.first?.metadata?.sidebarFolder) ??
             fleet.store(for: path.machine)?.projectNames[path.path] ?? projectName(path.path)
         let hidden = term.isEmpty ? collapsed.contains(path) : searchCollapsed.contains(path)
         Button {
@@ -422,7 +447,7 @@ struct ThreadSidebar: View {
                         .padding(.horizontal, 6).padding(.vertical, 3).foregroundStyle(.blue)
                         .background(.blue.opacity(0.12), in: Capsule())
                 }
-                Text(children.count, format: .number).font(.caption).foregroundStyle(.secondary)
+                if !children.isEmpty { Text(children.count, format: .number).font(.caption).foregroundStyle(.secondary) }
                 Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.secondary)
                     .rotationEffect(.degrees(hidden ? 0 : 90))
             }
@@ -453,6 +478,9 @@ struct ThreadSidebar: View {
             return true
         }
         if !hidden {
+            if children.isEmpty {
+                Text("No active threads here").font(.footnote).foregroundStyle(.secondary).padding(.leading, 32)
+            }
             let limited = children.count > 5 && term.isEmpty && !expanded.contains(path)
             rows(limited ? Array(children.prefix(5)) : children, inProject: !path.machine.isEmpty)
             if children.count > 5 && term.isEmpty {

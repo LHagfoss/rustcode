@@ -1209,7 +1209,9 @@ A project may include `icon`, a PNG data URL or a `Symbol:Color` pair from the
 owning desktop. The reply may also include `machine_icon` (a glyph name) and
 `launch_models` (enabled harness IDs mapped to cached model IDs or built-in
 profile names). An empty array means no cached listing for that harness.
-These fields are optional and may be omitted to fit the frame. Listing
+The optional `sidebar_folders` array includes each named folder’s `key`,
+`label` and `rank`, even when empty. Membership stays scoped to the connected
+machine. These fields may be omitted to fit the frame. Listing
 projects never starts a harness. The host validates choices at launch.
 
 ```json

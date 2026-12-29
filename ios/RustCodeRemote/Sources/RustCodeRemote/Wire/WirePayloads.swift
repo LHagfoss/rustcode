@@ -65,14 +65,22 @@ public struct WireProject: Codable, Equatable, Sendable {
     }
 }
 
+public struct WireSidebarFolder: Codable, Equatable, Sendable {
+    public var key: String
+    public var label: String
+    public var rank: Int64
+}
+
 public struct WireProjects: Codable, Equatable, Sendable {
     public var projects: [WireProject]
     public var truncated: Bool?
+    public var sidebarFolders: [WireSidebarFolder]?
     public var machineIcon: String?
     public var launchModels: [String: [String]]?
 
     enum CodingKeys: String, CodingKey {
         case projects, truncated
+        case sidebarFolders = "sidebar_folders"
         case machineIcon = "machine_icon"
         case launchModels = "launch_models"
     }

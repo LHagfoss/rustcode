@@ -1461,6 +1461,7 @@ pub fn golden_frames() -> Vec<(String, RemoteFrame)> {
                 projects: vec![golden_project()],
                 machine_icon: None,
                 launch_models: Default::default(),
+                sidebar_folders: Vec::new(),
                 truncated: false,
             },
         ),

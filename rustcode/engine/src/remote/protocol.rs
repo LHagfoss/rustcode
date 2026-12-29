@@ -537,6 +537,8 @@ pub enum RemoteResult {
         machine_icon: Option<String>,
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         launch_models: std::collections::BTreeMap<String, Vec<String>>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sidebar_folders: Vec<RemoteSidebarFolder>,
         /// More than [`MAX_PROJECTS`] projects, or more than one frame holds,
         /// exist; the least recently updated were left out.
         truncated: bool,
@@ -1068,6 +1070,13 @@ pub struct RemoteSavedSession {
     /// threads under the job, not in the sidebar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled_job: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RemoteSidebarFolder {
+    pub key: String,
+    pub label: String,
+    pub rank: i64,
 }
 
 /// One project as `list_projects` and `saved_sessions_changed` report it.

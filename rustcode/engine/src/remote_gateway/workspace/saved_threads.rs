@@ -298,6 +298,22 @@ pub(super) fn list_projects(config: &Path, entries: &[RemoteSavedSession]) -> Re
     } else {
         bytes += size + 128;
     }
+    let mut sidebar_folders: Vec<_> = crate::threads::folders::Sidebar::read(config)
+        .folders()
+        .map(
+            |(key, label, rank)| crate::remote::protocol::RemoteSidebarFolder {
+                key: key.to_owned(),
+                label: label.to_owned(),
+                rank,
+            },
+        )
+        .collect();
+    let size = serde_json::to_vec(&sidebar_folders)?.len() + 24;
+    if bytes + size <= FRAME_BUDGET {
+        bytes += size;
+    } else {
+        sidebar_folders.clear();
+    }
     let mut appearance = crate::threads::appearance::Appearance::read(config).unwrap_or_default();
     for project in &mut all {
         if let Some(icon) = appearance.icons.remove(&project.path) {
@@ -311,6 +327,7 @@ pub(super) fn list_projects(config: &Path, entries: &[RemoteSavedSession]) -> Re
     Ok(RemoteResult::Projects {
         projects: all,
         launch_models,
+        sidebar_folders,
         machine_icon: appearance.machine,
         truncated,
     })

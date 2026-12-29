@@ -48,7 +48,7 @@ struct HarnessMark: View {
     var body: some View {
         let key = LaunchChoice.mark(for: model, harness: harness)?.lowercased() ?? ""
         let names = ["codex": "OPENAI", "openai": "OPENAI", "claude": "CLAUDE", "claude-code": "CLAUDE",
-                     "gemini": "GEMINI", "gemini-cli": "GEMINI", "opencode": "OPENCODE", "pi": "PI"]
+                     "antigravity": "GEMINI", "gemini": "GEMINI", "gemini-cli": "GEMINI", "opencode": "OPENCODE", "pi": "PI"]
         Group {
             if names[key] == "GEMINI" {
                 Image("MarkGEMINI").renderingMode(.template).resizable().scaledToFit()
@@ -79,7 +79,7 @@ struct ModelRow: View {
                 Spacer(minLength: 4)
                 if selected { Image(systemName: "checkmark").font(.subheadline.bold()) }
             }
-            .frame(minHeight: 50)
+            .frame(minHeight: 44)
             .padding(.horizontal, 12)
             .background(.primary.opacity(selected ? 0.075 : 0), in: .rect(cornerRadius: 16))
             .contentShape(Rectangle())
@@ -99,7 +99,7 @@ struct ModelGroupTitle: View {
             .foregroundStyle(.secondary)
             .accessibilityAddTraits(.isHeader)
             .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
     }
 }
 
@@ -110,7 +110,7 @@ struct ModelList<Content: View>: View {
     var body: some View {
         VStack(spacing: 12) {
             ScrollView {
-                LazyVStack(spacing: 4) { content() }
+                LazyVStack(spacing: 1) { content() }
             }
             .scrollBounceBehavior(.basedOnSize)
             Button { panel = nil } label: {
@@ -124,7 +124,7 @@ struct ModelList<Content: View>: View {
         .padding(.horizontal, 16)
         .padding(.top, 20)
         .padding(.bottom, 10)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.fraction(0.64), .large])
         .presentationDragIndicator(.visible)
     }
 }

@@ -30,12 +30,14 @@ import Testing
 
     @Test func projectAppearanceAndLaunchCatalogAreOptionalAndScoped() throws {
         let legacy = try JSONDecoder().decode(WireProjects.self, from: Data(#"{"projects":[]}"#.utf8))
-        #expect(legacy.machineIcon == nil && legacy.launchModels == nil)
+        #expect(legacy.sidebarFolders == nil && legacy.machineIcon == nil && legacy.launchModels == nil)
         let raw = #"""
         {"projects":[{"path":"/repo","name":"Repo","thread_count":1,"running":false,"needs_input":false,"icon":"Globe:Green"}],
+         "sidebar_folders":[{"key":"folder-a","label":"Empty","rank":-10}],
          "machine_icon":"server","launch_models":{"pi":[],"codex":["gpt-6","gpt-6-astra"]}}
         """#
         let page = try JSONDecoder().decode(WireProjects.self, from: Data(raw.utf8))
+        #expect(page.sidebarFolders == [WireSidebarFolder(key: "folder-a", label: "Empty", rank: -10)])
         #expect(page.machineIcon == "server" && page.projects.first?.icon == "Globe:Green")
         let old = SavedSession(id: "a", title: "", state: .saved, harness: "codex", model: "removed")
         let recent = SavedSession(id: "b", title: "", state: .saved, harness: "pi", model: "custom")

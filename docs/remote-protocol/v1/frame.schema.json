@@ -1529,6 +1529,12 @@
               },
               "type": "array"
             },
+            "sidebar_folders": {
+              "items": {
+                "$ref": "#/$defs/RemoteSidebarFolder"
+              },
+              "type": "array"
+            },
             "truncated": {
               "description": "More than [`MAX_PROJECTS`] projects, or more than one frame holds,\nexist; the least recently updated were left out.",
               "type": "boolean"
@@ -2264,6 +2270,26 @@
         "protocol_version",
         "gateway_id",
         "sessions"
+      ],
+      "type": "object"
+    },
+    "RemoteSidebarFolder": {
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "rank": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "rank"
       ],
       "type": "object"
     },

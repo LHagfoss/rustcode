@@ -134,6 +134,11 @@ public enum SidebarSection: Sendable {
             return .active
         }
         let last = max(live?.lastActiveAt ?? .distantPast, saved?.updatedAt ?? .distantPast)
+        if !searching && last == .distantPast && (live?.turnCount ?? 0) == 0 && (saved?.messageCount ?? 0) == 0 &&
+            (live?.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            (saved?.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .nested
+        }
         if last != .distantPast && now.timeIntervalSince(last) >= 3 * 86400 { return .settled }
         return .active
     }

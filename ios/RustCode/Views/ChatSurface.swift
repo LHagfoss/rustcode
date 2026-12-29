@@ -70,6 +70,8 @@ extension View {
     func composerPopup<Popup: View>(_ panel: Binding<ComposerPanel?>, @ViewBuilder popup: () -> Popup) -> some View {
         let view = AnyView(popup())
         return self
+            .blur(radius: panel.wrappedValue == nil ? 0 : 8)
+            .animation(.easeInOut(duration: 0.24), value: panel.wrappedValue != nil)
             .anchorPreference(key: ComposerOverlayKey.self, value: .bounds) { bounds in
                 ComposerOverlay(bounds: bounds, panel: panel.wrappedValue, dismiss: { panel.wrappedValue = nil }, popup: view)
             }

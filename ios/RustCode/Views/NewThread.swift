@@ -20,9 +20,6 @@ struct NewThread: View {
     @State private var path = ""
     @State private var prompt = ""
     @State private var choice: LaunchChoice?
-    @State private var enteringModel = false
-    @State private var manualHarness = ""
-    @State private var manualModel = ""
     @State private var choosing = false
     @State private var editingPath = false
     @State private var manualPath = ""
@@ -196,21 +193,11 @@ struct NewThread: View {
                 if options {
                     let groups = modelGroups
                     if groups.isEmpty {
-                        Button("Enter model ID", systemImage: "keyboard", action: enterModel)
-                            .frame(minHeight: 50)
+                        ContentUnavailableView("No models available", systemImage: "cpu")
                     }
                     ForEach(groups, id: \.self) { group in
                         if let first = group.first {
-                            HStack {
-                                ModelGroupTitle(harness: first.harness)
-                                if first == groups.first?.first {
-                                    Button(action: enterModel) {
-                                        Image(systemName: "keyboard").frame(width: 44, height: 44)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("Enter model ID")
-                                }
-                            }
+                            ModelGroupTitle(harness: first.harness)
                             ForEach(group, id: \.self) { item in
                                 ModelRow(title: item.model, harness: item.harness, selected: choice == item) {
                                     select(item)
@@ -224,25 +211,7 @@ struct NewThread: View {
                             "This machine chooses the model when you start a thread."))
                 }
             }
-            .alert("Enter model ID", isPresented: $enteringModel) {
-                TextField("Harness ID", text: $manualHarness).textInputAutocapitalization(.never).autocorrectionDisabled()
-                TextField("Model ID", text: $manualModel).textInputAutocapitalization(.never).autocorrectionDisabled()
-                Button("Cancel", role: .cancel) {}
-                Button("Use Model") { select(manualChoice) }
-                    .disabled(manualChoice.harness.isEmpty || manualChoice.model.isEmpty || !manualChoice.available(in: store?.launchModels))
-            }
         }
-    }
-
-    private func enterModel() {
-        manualHarness = choice?.harness ?? ""
-        manualModel = ""
-        enteringModel = true
-    }
-
-    private var manualChoice: LaunchChoice {
-        LaunchChoice(harness: manualHarness.trimmingCharacters(in: .whitespacesAndNewlines),
-                     model: manualModel.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     private var composer: some View {

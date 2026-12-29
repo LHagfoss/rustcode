@@ -3,6 +3,22 @@ import Testing
 @testable import RustCodeRemote
 
 @Suite struct SavedSessionWireTests {
+    @Test func hideOnlyInactiveUntitledShellsWithoutHistory() {
+        var shell = SessionSummary(ref: .init(sessionID: "empty", registrationEpoch: 1),
+                                   title: "", workspace: "", model: "", turnCount: 0)
+        func section(selected: Bool = false) -> SidebarSection {
+            SidebarSection.placement(live: shell, saved: nil, flags: ThreadFlags(),
+                                     selected: selected, searching: false, now: .now)
+        }
+        #expect(section() == .nested)
+        #expect(section(selected: true) == .active)
+        shell.activity = .running
+        #expect(section() == .active)
+        shell.activity = .idle
+        shell.turnCount = 1
+        #expect(section() == .active)
+    }
+
     private func golden(_ name: String) throws -> RemoteMessage {
         let url = Contract.root.appendingPathComponent("golden/frames/\(name).json")
         return try WireCodec().decode(String(contentsOf: url, encoding: .utf8))
