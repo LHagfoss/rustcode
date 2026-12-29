@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { refreshMachineThreads } from "../state/machines";
 import type { ProjectGroup } from "../state/sidebarGroups";
 import { PREF, usePref } from "../state/sidebarPrefs";
@@ -5,7 +6,7 @@ import { setSwitcher, toggleSidebar, useApp, useShortcutHint } from "../state/st
 import { startNewThreadFromContext } from "../state/threadOpen";
 import { PanelLeft, Search, SquarePen } from "./icons";
 import { workingPill } from "./ProjectHeader";
-import { ChromeButton, ClusterButton } from "./primitives";
+import { ChromeButton, ClusterButton, cx } from "./primitives";
 import { FilterMenu, SortMenu } from "./SidebarToolbar";
 import { TitlebarRow } from "./Titlebar";
 
@@ -58,23 +59,50 @@ export function ThreadsHeading({
   create?: boolean;
   mixed?: boolean;
 }) {
-  const total = group.items.length;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const showActions = menuOpen || globalThis.matchMedia?.("(hover: none)").matches;
+  const counts = group.items.length > 0 && (
+    <span className="flex items-center gap-1.5">
+      {workingPill(group.hidden?.working)}
+      <span className="font-normal tabular-nums">{group.items.length}</span>
+    </span>
+  );
   const [toolbar] = usePref(PREF.toolbar, true);
   const [onlyProject] = usePref(PREF.onlyProject, false);
   const hasProject = useApp((s) => !!s.projectCwd);
   const newKey = useShortcutHint("new-thread");
   return (
     <div data-drag-part className={mixed ? "mt-2 border-border border-t pt-1" : undefined}>
-      <div className="flex min-h-8 flex-wrap items-center pl-2 font-medium text-fg-muted text-sub">
+      <div className="group flex min-h-8 items-center pl-2 font-medium text-fg-muted text-sub">
         Threads
-        {create && (
-          <div className="ml-2 flex items-center gap-1">
-            {toolbar && (
+        <div className="ml-auto flex items-center gap-1">
+          <div className="relative">
+            {create && toolbar ? (
               <>
-                <SortMenu />
-                <FilterMenu filtering={onlyProject && hasProject} />
+                <div
+                  className={cx(
+                    "flex items-center gap-1 transition-opacity",
+                    !showActions &&
+                      "opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100",
+                  )}
+                >
+                  <SortMenu onOpenChange={setMenuOpen} />
+                  <FilterMenu onOpenChange={setMenuOpen} filtering={onlyProject && hasProject} />
+                </div>
+                <div
+                  className={cx(
+                    "pointer-events-none absolute inset-0 flex items-center justify-end transition-opacity group-hover:opacity-0 group-has-[:focus-visible]:opacity-0",
+                    showActions && "opacity-0",
+                  )}
+                >
+                  {counts}
+                </div>
               </>
+            ) : (
+              counts
             )}
+          </div>
+          {create && (
             <ChromeButton
               label="New thread"
               tooltip={newKey ? `New thread (${newKey})` : undefined}
@@ -82,14 +110,8 @@ export function ThreadsHeading({
             >
               <SquarePen size={16} />
             </ChromeButton>
-          </div>
-        )}
-        {total > 0 && (
-          <div className="ml-auto flex items-center gap-1.5 pr-7">
-            {workingPill(group.hidden?.working)}
-            <span className="font-normal tabular-nums">{total}</span>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );
