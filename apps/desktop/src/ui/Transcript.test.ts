@@ -231,6 +231,23 @@ test("one compact turn keeps the conversation and the latest progress in place",
   expect(uninterrupted.map((row) => row.key)).toEqual(["u", "progress"]);
 });
 
+test("compact delegates follow progress and fold into history only after success", () => {
+  const delegate: Row = { key: "delegate", threads: [{ id: "review" }] };
+  const progress: Row = { key: "progress", item: { kind: "assistant", id: "p", text: "Checking" } };
+  const rows = [user("u"), tool("one"), delegate, progress, tool("two")];
+  const active = [...rows];
+  expect(compactTurn(active, 1, false).header).toBe(3);
+  expect(active.map((r) => r.key)).toEqual(["u", "progress", "delegate"]);
+  const steered = [user("u"), user("pivot"), delegate, progress, tool("two")];
+  expect(compactTurn(steered, 1, false).header).toBe(4);
+  expect(steered.map((r) => r.key)).toEqual(["u", "pivot", "progress", "delegate"]);
+  const done = [...rows];
+  expect(compactTurn(done, 1, false, ["review"])).toEqual({ count: 3, failed: 0, header: 2 });
+  expect(done.map((r) => r.key)).toEqual(["u", "progress"]);
+  compactTurn(rows, 1, true, ["review"]);
+  expect(rows).toContain(delegate);
+});
+
 test("a steer stays between the live steps before and after the change of direction", () => {
   const steer: Row = {
     key: "steer",

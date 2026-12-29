@@ -23,7 +23,12 @@ export function listActivityRuns(rows: Row[], detail: "compact" | "detailed") {
   rows.length = write;
 }
 
-export function compactTurn(rows: Row[], start: number, expanded: boolean) {
+export function compactTurn(
+  rows: Row[],
+  start: number,
+  expanded: boolean,
+  completed: readonly string[] = [],
+) {
   let latest = -1;
   let latestThought = -1;
   for (let i = rows.length - 1; i >= start; i--) {
@@ -44,7 +49,9 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
   let write = start;
   let leading = 0;
   let anchored = false;
+  let hasDelegate = false;
   const conversation: Row[] = [];
+  const delegates: Row[] = [];
   const trailing: Row[] = [];
   let steps: LiveActivity[] | undefined;
   for (let i = start; i < rows.length; i++) {
@@ -52,10 +59,13 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
     const item = row.item;
     if (row.approval || item?.kind === "user" || item?.kind === "question") {
       anchored = true;
+      hasDelegate = false;
       leading = 0;
       steps = undefined;
       for (const before of conversation) rows[write++] = before;
       conversation.length = 0;
+      for (const delegate of delegates) rows[write++] = delegate;
+      delegates.length = 0;
       for (const after of trailing) rows[write++] = after;
       trailing.length = 0;
       rows[write++] = row;
@@ -67,6 +77,15 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
       }
       steps = undefined;
       if (expanded) rows[write++] = row;
+    } else if (row.threads) {
+      hasDelegate = true;
+      steps = undefined;
+      if (row.threads.every((action) => completed.includes(action.id))) {
+        count += row.threads.length;
+        if (expanded) rows[write++] = row;
+      } else {
+        delegates.push(row);
+      }
     } else if (i === latestThought && item?.kind === "thought") {
       if (!anchored) leading = conversation.length;
       steps = undefined;
@@ -101,7 +120,8 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
     for (let i = 0; i < leading; i++) rows[start + i] = conversation[i]!;
   }
   for (let i = leading; i < conversation.length; i++) rows[write++] = conversation[i]!;
+  for (const delegate of delegates) rows[write++] = delegate;
   for (const row of trailing) rows[write++] = row;
   rows.length = write;
-  return { count, failed, header: anchored ? header : rows.length };
+  return { count, failed, header: anchored && !hasDelegate ? header : rows.length };
 }

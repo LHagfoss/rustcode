@@ -1,3 +1,5 @@
+import { useShallow } from "zustand/react/shallow";
+import { stateOf } from "../state/host";
 import { type ThreadAction, threadActions } from "../state/transcriptDelegates";
 import { ActivityList, LiveThoughtRow } from "./LiveStep";
 import { compactTurn, listActivityRuns } from "./liveTurn";
@@ -412,6 +414,17 @@ function TranscriptInner({
       ),
     [visible, links, thread.id, running],
   );
+  const completed = useApp(
+    useShallow((s) => {
+      const ids: string[] = [];
+      if (running && detail === "compact") {
+        for (const action of started.values()) {
+          if ((action.link ? stateOf(s, action.link) : action.outcome) === "done") ids.push(action.id);
+        }
+      }
+      return ids;
+    }),
+  );
   const recapOpen = useApp((s) => !peek && s.chatRecaps && !!s.recaps[thread.id]);
   const rows = useMemo<Row[]>(() => {
     const baseGrouped = cachedFoldedRows<Row>(
@@ -486,7 +499,7 @@ function TranscriptInner({
       const compact = running && !searching && detail === "compact";
       const expanded = compact ? shown.has(stepKey) : !shown.has(stepKey);
       const { count, failed, header } = compact
-        ? compactTurn(out, at, expanded)
+        ? compactTurn(out, at, expanded, completed)
         : { count: 0, failed: 0, header: liveHeaderIndex(out, running ? liveActivityStart(out, at) : at) };
       const steps = running && !searching && detail === "hidden" ? compactLiveSteps(out, header) : [];
       if (expanded && steps.length) out.splice(header, 0, { key: "live-steps", activity: steps });
@@ -525,6 +538,7 @@ function TranscriptInner({
     visible,
     subagentSteps,
     started,
+    completed,
     links,
     thread,
     running,
@@ -1308,7 +1322,7 @@ function TranscriptInner({
                         <WorkingRow
                           startedAt={thread.turn?.startedAt ?? thread.enginePhase?.startedAt}
                           now={now}
-                          compact={row.working.compact}
+                          activity={row.working.compact ? thread.items.at(-1) : undefined}
                           steps={row.working.steps}
                           failed={row.working.failed}
                           expanded={row.working.expanded}
