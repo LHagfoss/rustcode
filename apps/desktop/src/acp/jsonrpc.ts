@@ -1,6 +1,8 @@
 // JSON-RPC 2.0 peer for ACP over newline-delimited JSON. Transport-agnostic:
 // feed it lines with `receive`, and it writes lines through `write`.
 
+import { timeRequest } from "../lib/freezeActions";
+
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
 export type RpcId = number | string;
@@ -41,6 +43,7 @@ export class TimeoutError extends Error {
 }
 
 interface Pending {
+  finishTiming?: () => void;
   resolve: (value: Json) => void;
   reject: (error: Error) => void;
   timer?: ReturnType<typeof setTimeout>;
@@ -68,7 +71,11 @@ export class AcpConnection {
     if (this.closedReason !== null) return Promise.reject(new ConnectionClosedError(this.closedReason));
     const id = this.nextId++;
     return new Promise<T>((resolve, reject) => {
-      const entry: Pending = { resolve: resolve as (value: Json) => void, reject };
+      const entry: Pending = {
+        finishTiming: timeRequest(method),
+        resolve: resolve as (value: Json) => void,
+        reject,
+      };
       if (timeoutMs !== undefined) {
         entry.timer = setTimeout(() => {
           this.pending.delete(id);
@@ -151,6 +158,7 @@ export class AcpConnection {
   private settle(id: number): Pending | undefined {
     const waiter = this.pending.get(id);
     if (!waiter) return undefined;
+    waiter.finishTiming?.();
     this.pending.delete(id);
     if (waiter.timer) clearTimeout(waiter.timer);
     return waiter;

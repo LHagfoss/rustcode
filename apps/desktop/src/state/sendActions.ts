@@ -4,6 +4,7 @@
 
 import { type JsonObject, obj, str } from "../acp/jsonrpc";
 import { Method } from "../acp/types";
+import { noteAction } from "../lib/freezeActions";
 import { inheritedModeOf, permissionModeOf, setPermissionMode } from "./approvals";
 import { noteTyping } from "./autoCompactRun";
 import {
@@ -203,6 +204,7 @@ export async function submit(
   confirmed = false,
 ): Promise<boolean> {
   // A worktree still setting up owns the new-thread screen: sending again must not make a second.
+  noteAction("send");
   const trimmed = text.trim();
   if (!trimmed && !hasExtras(extras)) return false;
   // A command the app answers itself, typed alone or left as a bare token.
@@ -299,6 +301,7 @@ export function sendToThread(
     wakeOnWrite(id);
   }
   if (isRunning(thread)) {
+    noteAction("queue");
     updateThread(id, (t) => ({
       ...t,
       queue: [
@@ -558,6 +561,7 @@ async function queueMessage(
     if (sent) toast(QUEUE_REASON[reason]);
     return sent;
   }
+  noteAction("queue");
   updateThread(id, (t) => ({
     ...t,
     queue: [...t.queue, { id: newQueuedPromptId(), text, queuedAt: Date.now() }],
@@ -660,6 +664,7 @@ async function steerInto(
   sender?: string,
   link?: string,
 ): Promise<SteerOutcome> {
+  noteAction("steer");
   const thread = get().threads[id];
   const conn = connectionForThread(id);
   if (!conn || threadOffline(id)) return "unreachable";
