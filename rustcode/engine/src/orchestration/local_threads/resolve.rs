@@ -168,7 +168,6 @@ pub(super) fn model_for(
     ))
 }
 
-/// Full access and rate limits are not permission to spend another login.
 /// Read the same account-specific user grants the desktop persists.
 pub(super) fn authorize_account(
     book: &Value,
@@ -206,9 +205,7 @@ fn account_label(harness: &str, account: Option<&str>) -> String {
     }
 }
 
-/// Why a delegate's account was not used, and the places that allow it. The
-/// trust switch covers the default sign-in of a harness with named accounts
-/// only for a thread at Full access, so its refusal does not offer the switch.
+/// Why a delegate's account was not used, and the places that allow it.
 fn account_refusal(harness: &str, account: Option<&str>, declined: bool) -> String {
     use crate::permission_places::{NEEDS_YOU, REMEMBERED, TRUST_ACCOUNTS, refusal};
     let what = format!(
@@ -216,7 +213,7 @@ fn account_refusal(harness: &str, account: Option<&str>, declined: bool) -> Stri
         account_label(harness, account),
         if declined { ": the user declined" } else { "" }
     );
-    let layer = "the delegate account check: spending a login's usage needs the user's approval for each thread, and Full access, usage pressure and rate limits do not cover switching accounts";
+    let layer = "the delegate account check: spending a login's usage needs the user's approval for each thread, and usage pressure and rate limits do not cover switching accounts";
     let change = if declined {
         "do not retry unless the user asks".to_owned()
     } else {

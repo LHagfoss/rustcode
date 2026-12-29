@@ -268,7 +268,7 @@ function RememberedGroup() {
       hint="“Allow for 1 hour” on a command, and “Allow for This Thread” on a thread's request to start, message or change other threads."
       footer={
         <>
-          Delegates using your named accounts are approved per thread above.{" "}
+          Full access covers delegate accounts across your machines. For Ask and Auto-edit, see{" "}
           <button
             type="button"
             className="text-accent hover:underline"

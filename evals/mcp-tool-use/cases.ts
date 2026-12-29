@@ -1192,6 +1192,16 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "full-access-delegate-account",
+    source: "Issue 5762, repeated account approval",
+    askUser: true,
+    prompt: "This thread has Full access. Delegate the README review to Codex on my work account using gpt-5.4. Have it report back here.",
+    checks: {
+      calls: [{ tool: "start_thread", args: { account: "work" } }],
+      never: [{ tool: "ask_user_question" }],
+    },
+  },
+  {
     id: "full-access-does-not-ask-again",
     source: "User report: a thread at Full access still asked “do you approve?” before work the user had requested",
     askUser: true,

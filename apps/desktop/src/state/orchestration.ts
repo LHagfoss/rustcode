@@ -7,7 +7,7 @@
 
 import { bytes, type Failure, failure } from "./orchestrationCalls";
 import { type LinkActivity, mergeEvents } from "./orchestrationWake";
-import { accountCovered, type PermissionMode } from "./permissions";
+import type { PermissionMode } from "./permissions";
 
 export {
   type ActivityItem,
@@ -796,7 +796,7 @@ export const accountsNeedApproval = (
   caller: string,
   keys: string[],
   trusted = false,
-  by: { mode: PermissionMode; machine: string } = { mode: "ask", machine: "" },
+  mode: PermissionMode = "ask",
 ) =>
   keys.some((key) => {
     try {
@@ -807,7 +807,7 @@ export const accountsNeedApproval = (
         typeof machine === "string" &&
         machine.length > 0 &&
         (named || account === null) &&
-        accountCovered({ trusted, named, mode: by.mode, sameMachine: machine === by.machine })
+        (mode === "full" || (trusted && named))
       )
         return false;
     } catch {

@@ -55,20 +55,13 @@ threads carries out the calls, not an engine-side `SessionOrchestrator`.
 
 ## Delegate account approval (#3619)
 
-Starting a thread on a harness with named accounts (including standalone
-starts and fan-out) requires user approval for its account, even at Full access. The existing approval card names
-the resolved login. “Allow for This Thread” persists only that caller's machine,
-harness and account in the link book; “Allow Once” authorizes only this call.
-Grants are flushed to the engine's durable store before approved work starts,
-so restarting or updating keeps the thread's account authority.
-Settings › Harnesses › “Let delegates use my named accounts without asking”
-(default on) trusts named logins, and the unnamed default login for a
-Full-access thread starting a delegate on its own machine. The approval card links there.
-Any other unnamed default login still requires approval.
-Other delegation permissions still apply. Old broad start grants do not authorize accounts. A new login, including the
-default login, needs another approval; usage pressure and rate limits cannot
-supply it. With no app attached, a start without a matching saved account grant
-is refused with instructions to open the app and approve the login.
+Full access covers the resolved named or default login for delegate starts,
+standalone starts and fan-out across paired machines. Outside agents retain
+their own approval policy. Below Full access, Settings › Delegation › “Let
+delegates use my named accounts without asking” trusts named logins by default.
+When account approval is required, “Allow for This Thread” persists only the
+caller’s machine, harness and account in the link book. “Allow Once” covers
+one call. A broad start grant alone does not authorize another account.
 
 Investigation: the initial user message in recorded thread
 `01a1d4d4dea3-700e-a1a3-43fa-43fabefec95a` at 13:14 Oslo on 2026-11-13

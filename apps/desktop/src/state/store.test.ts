@@ -1382,9 +1382,9 @@ describe("what a delegated thread may do without asking", () => {
     expect(answer.account).toBe("work");
     expect(useApp.getState().grant).toBeNull();
   });
-  test("Full access and a saved account approval cannot authorize a fallback", async () => {
+  test("a saved account approval cannot authorize a fallback below Full access", async () => {
     const parent = await ready();
-    setPermissionMode(parent, "full");
+    setPermissionMode(parent, "ask");
     await addHarnessAccount("codex", "work", "Paral 2");
     await addHarnessAccount("codex", "home", "Personal 1");
     const startOn = (account: string) =>
@@ -1404,6 +1404,9 @@ describe("what a delegated thread may do without asking", () => {
     resolveGrant("deny");
     expect((await fallback).error).toMatchObject({ code: "denied" });
     expect(useApp.getState().links.links).toHaveLength(count);
+    setPermissionMode(parent, "full");
+    expect((await startOn("home")).account).toBe("home");
+    expect(useApp.getState().grant).toBeNull();
   });
 
   test("fan_out runs one task on each login it names", async () => {
