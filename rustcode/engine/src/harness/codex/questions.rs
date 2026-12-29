@@ -6,6 +6,7 @@ use super::super::rpc::{RpcError, RpcPeer};
 use super::super::session::{Output, OutputSender, PermissionCancellation};
 use super::{STEER_TIMEOUT, State, is_agent_thread, lock, str_field};
 use crate::controller::{QuestionPrompt, QuestionReply};
+use agent_client_protocol::schema::v1::{ContentBlock, TextContent};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
@@ -381,6 +382,7 @@ pub(super) async fn ask_async_user(
     batch: AsyncQuestionBatch,
     cancel: tokio_util::sync::CancellationToken,
 ) {
+    let mut direct_images = Vec::new();
     let mut answers = Vec::with_capacity(batch.prompts.len());
     for (index, prompt) in batch.prompts.iter().enumerate() {
         let mut request = crate::acp::questions::numbered(
@@ -437,12 +439,13 @@ pub(super) async fn ask_async_user(
                     })
                     .is_ok()
         };
+        let mut images = Vec::new();
         let reply = if sent {
             tokio::select! {
                 biased;
                 response = &mut answer => response
                     .ok()
-                    .map(|response| crate::acp::questions::question_reply(&response, prompt)),
+                    .map(|response| crate::acp::questions::reply_with_images(&response, prompt, &mut images)),
                 stored = async {
                     match &store {
                         Some(store) => store.wait_for_answer(&batch.delivery_id, &tool_call_id).await,
@@ -452,7 +455,7 @@ pub(super) async fn ask_async_user(
                 () = cancel.cancelled() => {
                     registration.close();
                     if registration.try_recv().is_ok() {
-                        answer.await.ok().map(|response| crate::acp::questions::question_reply(&response, prompt))
+                        answer.await.ok().map(|response| crate::acp::questions::reply_with_images(&response, prompt, &mut images))
                     } else {
                         None
                     }
@@ -467,7 +470,10 @@ pub(super) async fn ask_async_user(
                     let _ = store.answer(&batch.delivery_id, &tool_call_id, &labels.join(", "));
                 }
                 Some(Some(QuestionReply::Custom(text))) if !text.trim().is_empty() => {
-                    let _ = store.answer(&batch.delivery_id, &tool_call_id, text);
+                    let _ = store.answer_with(&batch.delivery_id, &tool_call_id, None, |saved| {
+                        saved.extend_from_slice(&images);
+                        Ok(text.clone())
+                    });
                 }
                 Some(None) => {
                     let _ = store.dismiss(&batch.delivery_id, &tool_call_id);
@@ -475,6 +481,7 @@ pub(super) async fn ask_async_user(
                 _ => {}
             }
         }
+        direct_images.extend(images);
         let stored = store
             .as_ref()
             .and_then(|store| store.delivery(&batch.delivery_id).ok().flatten())
@@ -547,15 +554,18 @@ pub(super) async fn ask_async_user(
     if !still_active {
         return;
     }
+    let mut steering_store = None;
     if let Some(session_id) = lock(&state).question_store_session.clone()
         && let Ok(store) = crate::harness::follow_up::Store::for_session(&session_id)
     {
         match store.delivery(&batch.delivery_id) {
-            Ok(Some(_)) => {
+            Ok(Some(record)) => {
+                direct_images.extend(record.images);
                 if let Err(error) = store.mark_steering(&batch.delivery_id, &batch.item_id) {
                     crate::dbg_log!("could not record Codex question delivery: {error}");
                     return;
                 }
+                steering_store = Some(store);
             }
             Ok(None) => {}
             Err(error) => {
@@ -565,12 +575,16 @@ pub(super) async fn ask_async_user(
         }
     }
     let text = format_async_answers(&answers);
+    let input = crate::harness::follow_up::answer_blocks(
+        vec![ContentBlock::Text(TextContent::new(text))],
+        &direct_images,
+    );
     match peer
         .request_within(
             "turn/steer",
             json!({
                 "threadId": batch.thread_id,
-                "input": [{ "type": "text", "text": text, "text_elements": [] }],
+                "input": super::input_items(&input),
                 "expectedTurnId": batch.turn_id,
             }),
             STEER_TIMEOUT,
@@ -578,8 +592,12 @@ pub(super) async fn ask_async_user(
         .await
     {
         Ok(_) => {
-            let mut guard = lock(&state);
-            guard
+            if let Some(store) = steering_store
+                && let Err(error) = store.confirm_steer(&batch.delivery_id, &batch.item_id)
+            {
+                crate::dbg_log!("could not confirm Codex answer: {error}");
+            }
+            lock(&state)
                 .pending_async_questions
                 .retain(|pending| pending.item_id != batch.item_id);
         }

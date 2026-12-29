@@ -528,7 +528,13 @@ impl Transcript {
                     .get_or_insert_with(|| "interrupted".to_owned());
             }
         }
-        history.extend(self.reply_so_far());
+        if let Some(mut partial) = self.reply_so_far() {
+            if !self.reply.trim().is_empty() {
+                let start = partial.content.len() - self.reply.len();
+                partial.content.insert_str(start, "*Partial reply*\n\n");
+            }
+            history.push(partial);
+        }
         history
     }
 }

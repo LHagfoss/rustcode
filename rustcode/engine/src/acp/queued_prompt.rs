@@ -43,6 +43,16 @@ impl Delivery {
         self.follow_up.is_some()
     }
 
+    pub(super) fn answer_blocks(
+        &self,
+        prompt: Vec<agent_client_protocol::schema::v1::ContentBlock>,
+    ) -> Vec<agent_client_protocol::schema::v1::ContentBlock> {
+        match &self.follow_up {
+            Some(delivery) => crate::harness::follow_up::answer_blocks(prompt, &delivery.images),
+            None => prompt,
+        }
+    }
+
     fn new(path: PathBuf, session_id: &str, delivery_id: &str) -> Self {
         Self {
             path,

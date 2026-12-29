@@ -1430,6 +1430,8 @@ mod tests {
             phase: Phase::FollowUp,
             questions: vec![entry(0, "database", Some("Yes")), entry(1, "tests", None)],
             attempted_items: Vec::new(),
+            images: Vec::new(),
+            confirmed_items: Vec::new(),
             recovery_decision: None,
             previous_delivery_ids: Vec::new(),
             answer_fingerprints: std::collections::HashMap::new(),
