@@ -549,6 +549,7 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
     const merged = { ...effective, model: model ?? null, effort: effort ?? null, ...next };
     pickNewThreadChoice(harnesses ? normalizeDefault(harnesses, merged) : merged, host);
   };
+  const lastEffortWheel = useRef(-Infinity);
   const effortQueue = useRef(effortWriteQueue());
   const pickEffort = (value: string) => {
     if (!thread) {
@@ -870,6 +871,16 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
                 type="button"
                 ref={setEffortTrigger}
                 aria-label="Effort"
+                onWheel={(event) => {
+                  const { deltaX, deltaY, ctrlKey, timeStamp } = event;
+                  if (ctrlKey || Math.abs(deltaY) <= Math.abs(deltaX)) return;
+                  if (effortOpen || effortReason || efforts.length < 2) return;
+                  const elapsed = timeStamp - lastEffortWheel.current;
+                  lastEffortWheel.current = timeStamp;
+                  if (event.deltaMode === 0 && Math.abs(deltaY) < 80 && elapsed < 150) return;
+                  const next = efforts[effortIdx - Math.sign(deltaY)];
+                  if (next) void pickEffort(next);
+                }}
                 onPointerEnter={() => void loadModelPickerBody()}
                 onFocus={() => void loadModelPickerBody()}
                 className="group flex h-8 shrink-0 items-center gap-1 rounded-full pr-2 pl-1 font-medium text-callout text-fg-muted transition-[padding-left] duration-150 ease-out hover:bg-fill hover:pl-[9px] hover:text-fg focus-visible:pl-[9px] data-[state=open]:bg-fill-strong data-[state=open]:pl-[9px] data-[state=open]:text-fg motion-reduce:transition-none"

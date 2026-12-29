@@ -224,3 +224,14 @@ test("switches directly from the account picker to effort and model", async ({ p
     await expect(page.getByRole("dialog", { name, exact: true })).toBeVisible();
   }
 });
+
+test("scrolls the effort button in both directions without opening the picker", async ({ page }) => {
+  const effort = page.getByRole("button", { name: "Effort", exact: true });
+  await expect(effort).toHaveText("Medium");
+  await effort.hover();
+  await page.mouse.wheel(0, -100);
+  await expect(effort).toHaveText("High");
+  await page.mouse.wheel(0, 100);
+  await expect(effort).toHaveText("Medium");
+  await expect(page.getByRole("dialog", { name: "Effort" })).toBeHidden();
+});
