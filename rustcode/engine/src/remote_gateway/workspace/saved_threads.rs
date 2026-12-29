@@ -262,6 +262,7 @@ fn launch_models(
     labels: &mut ModelLabels,
     efforts: &mut ModelEfforts,
     defaults: &mut ModelLabels,
+    fast: &mut BTreeMap<String, Vec<String>>,
 ) -> BTreeMap<String, Vec<String>> {
     let (_, _, settings) = crate::config::load_config_from(config);
     let mut cached = crate::harness::cache::catalog_in(config);
@@ -278,6 +279,11 @@ fn launch_models(
         let models = models
             .into_iter()
             .map(|m| {
+                if m.fast && harness.id == "codex" {
+                    fast.entry(harness.id.clone())
+                        .or_default()
+                        .push(m.id.clone());
+                }
                 if !m.efforts.is_empty() {
                     if let Some(value) = m.default_effort.filter(|v| m.efforts.contains(v)) {
                         defaults
@@ -321,35 +327,6 @@ pub(super) fn list_projects(config: &Path, entries: &[RemoteSavedSession]) -> Re
         kept += 1;
     }
     all.truncate(kept);
-    let mut model_labels = ModelLabels::new();
-    let mut model_efforts = ModelEfforts::new();
-    let mut model_defaults = ModelLabels::new();
-    let mut launch_models = launch_models(
-        config,
-        &mut model_labels,
-        &mut model_efforts,
-        &mut model_defaults,
-    );
-    let size = serde_json::to_vec(&launch_models)?.len();
-    if bytes + size + 128 > FRAME_BUDGET {
-        launch_models.clear();
-    } else {
-        bytes += size + 128;
-    }
-    let size = serde_json::to_vec(&model_labels)?.len() + 24;
-    if !launch_models.is_empty() && bytes + size <= FRAME_BUDGET {
-        bytes += size;
-    } else {
-        model_labels.clear();
-    }
-    let size =
-        serde_json::to_vec(&model_efforts)?.len() + serde_json::to_vec(&model_defaults)?.len() + 48;
-    if !launch_models.is_empty() && bytes + size <= FRAME_BUDGET {
-        bytes += size;
-    } else {
-        model_efforts.clear();
-        model_defaults.clear();
-    }
     let mut sidebar_folders: Vec<_> = crate::threads::folders::Sidebar::read(config)
         .folders()
         .map(
@@ -395,6 +372,70 @@ pub(super) fn list_projects(config: &Path, entries: &[RemoteSavedSession]) -> Re
         bytes += size;
         sidebar_sessions.push(row.clone());
     }
+    let mut fast_models = BTreeMap::new();
+    let mut model_labels = ModelLabels::new();
+    let mut model_efforts = ModelEfforts::new();
+    let mut model_defaults = ModelLabels::new();
+    let mut launch_models = launch_models(
+        config,
+        &mut model_labels,
+        &mut model_efforts,
+        &mut model_defaults,
+        &mut fast_models,
+    );
+    let mut size = serde_json::to_vec(&launch_models)?.len() + 128;
+    if bytes + size > FRAME_BUDGET {
+        let mut largest = launch_models
+            .iter()
+            .map(|(id, models)| Ok((serde_json::to_vec(models)?.len(), id.clone())))
+            .collect::<Result<Vec<_>>>()?;
+        largest.sort();
+        while bytes + size > FRAME_BUDGET {
+            let Some((length, id)) = largest.pop() else {
+                launch_models.clear();
+                break;
+            };
+            launch_models.insert(id.clone(), Vec::new());
+            model_efforts.remove(&id);
+            model_labels.remove(&id);
+            model_defaults.remove(&id);
+            fast_models.remove(&id);
+            size -= length - 2;
+        }
+    }
+    bytes += size;
+    let mut sizes = model_efforts
+        .iter()
+        .map(|(id, values)| {
+            let size = serde_json::to_vec(values)?.len()
+                + serde_json::to_vec(&model_defaults.get(id))?.len()
+                + 2 * serde_json::to_vec(id)?.len()
+                + 6;
+            Ok((size, id.clone()))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    sizes.sort();
+    bytes += 48;
+    for (size, id) in sizes {
+        if launch_models.is_empty() || bytes + size > FRAME_BUDGET {
+            model_efforts.remove(&id);
+            model_defaults.remove(&id);
+        } else {
+            bytes += size;
+        }
+    }
+    let size = serde_json::to_vec(&fast_models)?.len() + 24;
+    if !launch_models.is_empty() && bytes + size <= FRAME_BUDGET {
+        bytes += size;
+    } else {
+        fast_models.clear();
+    }
+    let size = serde_json::to_vec(&model_labels)?.len() + 24;
+    if !launch_models.is_empty() && bytes + size <= FRAME_BUDGET {
+        bytes += size;
+    } else {
+        model_labels.clear();
+    }
     let mut appearance = crate::threads::appearance::Appearance::read(config).unwrap_or_default();
     for project in &mut all {
         if let Some(icon) = appearance.icons.remove(&project.path) {
@@ -408,6 +449,7 @@ pub(super) fn list_projects(config: &Path, entries: &[RemoteSavedSession]) -> Re
     Ok(RemoteResult::Projects {
         projects: all,
         launch_models,
+        fast_models,
         model_labels,
         model_efforts,
         model_defaults,

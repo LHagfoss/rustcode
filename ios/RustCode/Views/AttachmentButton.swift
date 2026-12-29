@@ -61,6 +61,12 @@ struct AttachmentPanel: View {
                 VStack(spacing: 1) {
                     action("Photos", "photo") { panel = nil; library = true }
                     action("Recents", "clock") { panel = .photos }
+                    if UIPasteboard.general.hasImages {
+                        action("Paste Image", "doc.on.clipboard") {
+                            panel = nil
+                            load { UIPasteboard.general.image?.pngData() }
+                        }
+                    }
                     action("Files", "paperclip") { panel = nil; files = true }
                 }
                 .padding(.vertical, 12).padding(.horizontal, 13)
@@ -130,6 +136,94 @@ struct AttachmentPanel: View {
             notice = nil
             withAnimation(reduceMotion ? nil : .smooth) { images.append(image) }
         }
+    }
+}
+
+struct ComposerInput: UIViewRepresentable {
+    let placeholder: String
+    @Binding var text: String
+    @Binding var images: [PromptImage]
+    @Binding var importing: Bool
+    let enabled: Bool
+    @Binding var notice: String?
+
+    final class Editor: UITextView, UITextViewDelegate {
+        var input: ComposerInput?
+        let hint = UILabel()
+
+        func textViewDidChange(_ textView: UITextView) {
+            hint.isHidden = !text.isEmpty
+            input?.text = text
+            invalidateIntrinsicContentSize()
+        }
+
+        override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+            if action == #selector(paste(_:)), UIPasteboard.general.hasImages { return true }
+            return super.canPerformAction(action, withSender: sender)
+        }
+
+        override func paste(_ sender: Any?) {
+            guard UIPasteboard.general.hasImages, let input else { return super.paste(sender) }
+            guard input.enabled, !input.importing else {
+                input.notice = "Attachments aren’t available right now."
+                return
+            }
+            guard let pasted = UIPasteboard.general.images, !pasted.isEmpty else {
+                input.notice = "Couldn’t read that image."
+                return
+            }
+            guard input.images.count + pasted.count <= 4 else {
+                input.notice = "Attach up to four images per message."
+                return
+            }
+            input.importing = true
+            Task {
+                defer { input.importing = false }
+                for photo in pasted {
+                    guard let data = photo.pngData(), let image = await prepareImage(data) else {
+                        input.notice = "Couldn’t paste that image. Try an image up to 8 MB."
+                        continue
+                    }
+                    guard window != nil else { return }
+                    input.images.append(image)
+                }
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> Editor {
+        let view = Editor()
+        view.delegate = view
+        view.backgroundColor = .clear
+        view.font = .preferredFont(forTextStyle: .body)
+        view.adjustsFontForContentSizeCategory = true
+        view.textContainer.lineFragmentPadding = 0
+        view.textContainerInset = UIEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
+        view.hint.font = view.font
+        view.hint.adjustsFontForContentSizeCategory = true
+        view.hint.textColor = .placeholderText
+        view.hint.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(view.hint)
+        NSLayoutConstraint.activate([
+            view.hint.leadingAnchor.constraint(equalTo: view.frameLayoutGuide.leadingAnchor),
+            view.hint.centerYAnchor.constraint(equalTo: view.frameLayoutGuide.centerYAnchor)
+        ])
+        return view
+    }
+
+    func updateUIView(_ view: Editor, context: Context) {
+        view.input = self
+        view.hint.text = placeholder
+        view.accessibilityLabel = placeholder
+        view.isEditable = context.environment.isEnabled
+        if view.text != text && view.markedTextRange == nil { view.text = text }
+        view.hint.isHidden = !view.text.isEmpty
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Editor, context: Context) -> CGSize? {
+        guard let width = proposal.width, let font = uiView.font else { return nil }
+        let size = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        return CGSize(width: width, height: min(max(44, size.height), ceil(font.lineHeight * 6) + 20))
     }
 }
 

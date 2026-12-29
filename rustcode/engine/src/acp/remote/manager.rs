@@ -557,6 +557,7 @@ impl RemoteManager {
                 .steering
                 .live,
         ));
+        mirror.set_options(&external.config_options().await);
         let registration = SessionRegistration {
             session_id: session_id.clone(),
             registration_epoch: next_registration_epoch(),

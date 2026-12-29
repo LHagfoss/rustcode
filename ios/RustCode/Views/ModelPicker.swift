@@ -16,7 +16,7 @@ func harnessTitle(_ id: String) -> String {
 }
 
 func modelTitle(_ raw: String, labels: [String: String]? = nil) -> String {
-    if let label = labels?[raw], !label.isEmpty { return label }
+    if let label = labels?[raw], !label.isEmpty, label.lowercased() != raw.lowercased() { return label }
     let name = String(raw.split(separator: "/").last ?? "")
     let key = name.lowercased()
     let aliases = ["opus": "Opus", "sonnet": "Sonnet", "haiku": "Haiku", "fable": "Fable"]
@@ -174,6 +174,7 @@ struct ModelPicker: View {
     let settings: SessionSettings
     let harness: String?
     let labels: [String: String]?
+    let fastMode: Binding<Bool>?
     let apply: (String, String) -> Void
     private var selected: SessionModelChoice? {
         settings.models.first { $0.id == settings.selectedModel }
@@ -193,7 +194,7 @@ struct ModelPicker: View {
         let levels = SessionModelChoice.pickerEfforts(selected?.reasoningEfforts ?? [], current: settings.reasoningEffort, harness: harness)
         if expanded {
             if panel == .effort {
-                EffortPicker(panel: $panel, title: modelTitle(title, labels: labels), levels: levels, value: pendingEffort ?? settings.reasoningEffort) {
+                EffortPicker(panel: $panel, title: modelTitle(title, labels: labels), levels: levels, value: pendingEffort ?? settings.reasoningEffort, fastMode: fastMode) {
                     apply(settings.selectedModel, $0.isEmpty ? "default" : $0)
                 }
             }
@@ -216,6 +217,7 @@ struct EffortPicker: View {
     let title: String
     let levels: [String]
     let value: String
+    let fastMode: Binding<Bool>?
     let apply: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var preview: Double?
@@ -243,6 +245,16 @@ struct EffortPicker: View {
                     .animation(reduceMotion || preview != nil ? nil : .spring(duration: 0.34, bounce: 0.15), value: preview == nil)
                     .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: value)
                     .onChange(of: position) { ComposerHaptics.shared.pulse(.step) }
+            }
+            if let fastMode {
+                Toggle(isOn: fastMode) {
+                    Label("Fast mode", systemImage: "bolt")
+                        .font(.subheadline.weight(.medium))
+                }
+                .padding(.horizontal, 18)
+                .frame(minHeight: 52)
+                .glassSurface(in: Capsule())
+                .accessibilityHint("Uses your plan’s allowance faster")
             }
         }
         .frame(maxWidth: 340)

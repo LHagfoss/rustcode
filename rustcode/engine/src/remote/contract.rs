@@ -1462,6 +1462,7 @@ pub fn golden_frames() -> Vec<(String, RemoteFrame)> {
                 projects: vec![golden_project()],
                 machine_icon: None,
                 launch_models: Default::default(),
+                fast_models: Default::default(),
                 model_labels: Default::default(),
                 model_efforts: Default::default(),
                 model_defaults: Default::default(),

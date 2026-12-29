@@ -108,7 +108,30 @@ struct ThreadSidebar: View {
                 .glassSurface(in: Capsule())
             }
             .padding(.leading, 8)
-            .padding(.bottom, 14)
+            Button { managing = true } label: {
+                let ids = fleet.gatewayIDs
+                let connected = ids.filter { fleet.connectedStore($0) != nil }.count
+                HStack(spacing: 6) {
+                    if ids.isEmpty {
+                        Label("Add Machine", systemImage: "plus.circle")
+                    } else {
+                        Circle().fill(connected == ids.count ? .green : .orange).frame(width: 7, height: 7)
+                        Text(ids.count == 1 ? fleet.displayName(ids[0]) : "\(connected) of \(ids.count) machines connected")
+                        if ids.count == 1 && connected == 0 { Text("Offline") }
+                    }
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Machines")
+            .accessibilityIdentifier("manage-machines")
+            .padding(.leading, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if searching {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -136,31 +159,7 @@ struct ThreadSidebar: View {
                 .accessibilityHint("Show all machines")
             }
             content
-            Button { managing = true } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: fleet.gatewayIDs.isEmpty ? "plus.circle" : "laptopcomputer")
-                        .font(.body.weight(.medium))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(fleet.gatewayIDs.isEmpty ? "Add Machine" : "Machines").font(.body.weight(.medium))
-                        if !fleet.gatewayIDs.isEmpty {
-                            let connected = fleet.gatewayIDs.filter { fleet.connectedStore($0) != nil }.count
-                            HStack(spacing: 6) {
-                                Circle().fill(connected == fleet.gatewayIDs.count ? .green : .orange).frame(width: 7, height: 7)
-                                Text("\(connected) of \(fleet.gatewayIDs.count) connected").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .glassSurface(in: Capsule())
-            .padding(.vertical, 6)
-            .accessibilityIdentifier("manage-machines")
+
         }
         .padding(.horizontal, 12)
         .background(ChatSurface.sidebar)
@@ -375,13 +374,16 @@ struct ThreadSidebar: View {
         }
         if term.isEmpty && !done.isEmpty {
             Divider()
-            Button { showSettled.toggle() } label: {
+            Button {
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) { showSettled.toggle() }
+            } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle").foregroundStyle(.secondary)
                     Text("Settled").font(.subheadline.weight(.semibold))
                     Spacer()
                     Text(done.count, format: .number).font(.caption).foregroundStyle(.secondary)
-                    Image(systemName: showSettled ? "chevron.down" : "chevron.right")
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(showSettled ? 90 : 0))
                         .font(.caption.bold()).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 10).frame(minHeight: 46).contentShape(Rectangle())
@@ -390,14 +392,15 @@ struct ThreadSidebar: View {
             .accessibilityIdentifier("settled-shelf")
             .accessibilityValue(showSettled ? "Expanded" : "Collapsed")
             .sensoryFeedback(.selection, trigger: showSettled)
-            if showSettled {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) { rows(done) }
-                }
-                .frame(maxHeight: 318)
-                .onScrollGeometryChange(for: Bool.self, of: atEnd) { _, reached in
-                    if reached { loadEarlier() }
-                }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) { rows(done) }
+            }
+            .frame(maxHeight: showSettled ? min(318, CGFloat(done.count) * 84) : 0, alignment: .top)
+            .clipped()
+            .accessibilityHidden(!showSettled)
+            .allowsHitTesting(showSettled)
+            .onScrollGeometryChange(for: Bool.self, of: atEnd) { _, reached in
+                if showSettled && reached { loadEarlier() }
             }
         }
     }

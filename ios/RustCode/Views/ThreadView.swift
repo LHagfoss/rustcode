@@ -188,7 +188,7 @@ struct ThreadView: View {
                 ComposerBar(store: store, snapshot: snapshot, owner: owner, consumeFirstSend: {
                     guard let request = firstSend, request.id == id else { return nil }
                     firstSend = nil
-                    return request.effort
+                    return request
                 }, draft: $draft, images: $images, panel: $panel, sent: $sent)
                 .onDisappear { panel = nil }
             }

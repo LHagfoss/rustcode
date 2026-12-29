@@ -327,6 +327,16 @@ import Testing
         #expect(await transport.isClosed == false)
     }
 
+    @Test func oversizedHistoryRetriesWithASmallerPage() async throws {
+        let (client, transport) = makeClient([
+            "authenticate": ["authenticated"], "history-large": ["oversize"], "history": ["page"]
+        ])
+        try await client.connect(using: makeCredential())
+        let page = try await client.getHistory(ref, before: HistoryCursor("c"), limit: 20)
+        #expect(page.nextCursor == HistoryCursor("older"))
+        #expect(await transport.sent.count == 3)
+    }
+
     @Test func anUnknownResultFailsOnlyThatRequest() async throws {
         let (client, transport) = makeClient(["authenticate": ["authenticated"], "history": ["mystery"]])
         try await client.connect(using: makeCredential())

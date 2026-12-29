@@ -34,10 +34,11 @@ import Testing
         let raw = #"""
         {"projects":[{"path":"/repo","name":"Repo","thread_count":1,"running":false,"needs_input":false,"icon":"Globe:Green"}],
          "sidebar_folders":[{"key":"folder-a","label":"Empty","rank":-10}],
-         "machine_icon":"server","launch_models":{"pi":[],"codex":["gpt-6","gpt-6-astra"]}}
+         "fast_models":{"codex":["gpt-6-astra"]},"machine_icon":"server","launch_models":{"pi":[],"codex":["gpt-6","gpt-6-astra"]}}
         """#
         let page = try JSONDecoder().decode(WireProjects.self, from: Data(raw.utf8))
         #expect(page.sidebarFolders == [WireSidebarFolder(key: "folder-a", label: "Empty", rank: -10)])
+        #expect(page.fastModels?["codex"] == ["gpt-6-astra"])
         #expect(page.machineIcon == "server" && page.projects.first?.icon == "Globe:Green")
         let old = SavedSession(id: "a", title: "", state: .saved, harness: "codex", model: "removed")
         let recent = SavedSession(id: "b", title: "", state: .saved, harness: "pi", model: "custom")
@@ -67,6 +68,9 @@ import Testing
     }
 
     @Test func effortSliderStartsAtOffOnlyWhenAdvertised() {
+        #expect(SessionModelChoice.pickerEfforts(["persistent", "ultra", "max", "medium", "low", "xhigh", "high"],
+                                                  current: "medium", harness: "codex") ==
+                ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"])
         #expect(SessionModelChoice.pickerEfforts([], current: "", harness: "codex") == ["low", "medium", "high", "xhigh"])
         #expect(SessionModelChoice.effortLabel("default") == "Off")
         #expect(SessionModelChoice.pickerEfforts(["auto", "high", "low"], current: "default", harness: nil) == ["low", "high"])

@@ -29,6 +29,32 @@ pub(super) struct HarnessShare {
 }
 
 impl HarnessShare {
+    async fn change_option(
+        &self,
+        id: &str,
+        value: serde_json::Value,
+    ) -> Result<Vec<agent_client_protocol::schema::v1::SessionConfigOption>, RemoteError> {
+        if !self.mirror.accepts_settings() || crate::threads::status::is_active(&self.session_id) {
+            return Err(RemoteError::new(
+                RemoteErrorCode::Busy,
+                "Wait for the current turn to finish.",
+            ));
+        }
+        let options = self.external.set_config(id, value).await.map_err(|_| {
+            RemoteError::new(
+                RemoteErrorCode::InvalidRequest,
+                "The harness rejected this setting.",
+            )
+        })?;
+        self.mirror.set_options(&options);
+        if let Some(clients) = &self.clients {
+            let _ = clients.update(SessionUpdate::ConfigOptionUpdate(
+                agent_client_protocol::schema::v1::ConfigOptionUpdate::new(options.clone()),
+            ));
+        }
+        Ok(options)
+    }
+
     /// Show the app a prompt a device sent, as if it had been typed in the
     /// chat: ACP has no other way to tell a client about a message it did not
     /// send.
@@ -278,6 +304,70 @@ pub(super) async fn harness_mutation(
 ) -> Result<RemoteResult, RemoteError> {
     share.mirror.check(registration, request)?;
     match &request.operation {
+        RemoteOperation::SetSessionSettings {
+            model,
+            reasoning_effort,
+        } => {
+            use crate::remote::harness::settings::settings;
+            let options = share.external.config_options().await;
+            let invalid = || {
+                RemoteError::new(
+                    RemoteErrorCode::InvalidRequest,
+                    "Choose an available model or effort.",
+                )
+            };
+            let current = settings(&options).ok_or_else(invalid)?;
+            let updated = if model != &current.selected_model {
+                if reasoning_effort != "default"
+                    || !options.iter().any(|o| {
+                        o.id.0.as_ref() == "model"
+                            && crate::harness::acp_child::select_values(o)
+                                .1
+                                .iter()
+                                .any(|(id, _)| id == model)
+                    })
+                {
+                    return Err(invalid());
+                }
+                share
+                    .change_option("model", serde_json::json!(model))
+                    .await?
+            } else {
+                if !current.models[0]
+                    .reasoning_efforts
+                    .contains(reasoning_effort)
+                {
+                    return Err(invalid());
+                }
+                share
+                    .change_option("effort", serde_json::json!(reasoning_effort))
+                    .await?
+            };
+            Ok(RemoteResult::SessionSettingsUpdated {
+                settings: settings(&updated).ok_or_else(invalid)?,
+            })
+        }
+        RemoteOperation::ExecuteCommand { command }
+            if share.external.harness.id == "codex"
+                && matches!(command.as_str(), "/fast on" | "/fast off") =>
+        {
+            if crate::remote::harness::settings::fast(&share.external.config_options().await)
+                .is_none()
+            {
+                return Err(RemoteError::new(
+                    RemoteErrorCode::UnsupportedOperation,
+                    "Fast mode unavailable.",
+                ));
+            }
+            share
+                .change_option("fast", serde_json::json!(command == "/fast on"))
+                .await?;
+            Ok(RemoteResult::CommandExecuted {
+                command: command.clone(),
+                title: "Fast mode".into(),
+                output: if command == "/fast on" { "on" } else { "off" }.to_owned(),
+            })
+        }
         RemoteOperation::SubmitPrompt { prompt } => {
             if crate::threads::status::is_active(&share.session_id) {
                 return Err(RemoteError::new(
