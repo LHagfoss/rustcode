@@ -73,42 +73,45 @@ export function ThreadsHeading({
   const newKey = useShortcutHint("new-thread");
   return (
     <div data-drag-part className={mixed ? "mt-2 border-border border-t pt-1" : undefined}>
-      <div className="group flex min-h-8 items-center gap-1 pl-2 font-medium text-fg-muted text-sub">
+      <div className="group flex min-h-8 items-center pl-2 font-medium text-fg-muted text-sub">
         Threads
-        <div className="relative ml-auto">
-          {create && toolbar ? (
-            <>
-              <div
-                className={cx(
-                  "flex items-center gap-1 transition-opacity",
-                  !showActions && "opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100",
-                )}
-              >
-                <SortMenu onOpenChange={setMenuOpen} />
-                <FilterMenu onOpenChange={setMenuOpen} filtering={onlyProject && hasProject} />
-              </div>
-              <div
-                className={cx(
-                  "pointer-events-none absolute inset-0 flex items-center justify-end transition-opacity group-hover:opacity-0 group-has-[:focus-visible]:opacity-0",
-                  showActions && "opacity-0",
-                )}
-              >
-                {counts}
-              </div>
-            </>
-          ) : (
-            counts
+        <div className="ml-auto flex items-center gap-1">
+          <div className="relative">
+            {create && toolbar ? (
+              <>
+                <div
+                  className={cx(
+                    "flex items-center gap-1 transition-opacity",
+                    !showActions &&
+                      "opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100",
+                  )}
+                >
+                  <SortMenu onOpenChange={setMenuOpen} />
+                  <FilterMenu onOpenChange={setMenuOpen} filtering={onlyProject && hasProject} />
+                </div>
+                <div
+                  className={cx(
+                    "pointer-events-none absolute inset-0 flex items-center justify-end transition-opacity group-hover:opacity-0 group-has-[:focus-visible]:opacity-0",
+                    showActions && "opacity-0",
+                  )}
+                >
+                  {counts}
+                </div>
+              </>
+            ) : (
+              counts
+            )}
+          </div>
+          {create && (
+            <ChromeButton
+              label="New thread"
+              tooltip={newKey ? `New thread (${newKey})` : undefined}
+              onClick={() => startNewThreadFromContext()}
+            >
+              <SquarePen size={16} />
+            </ChromeButton>
           )}
         </div>
-        {create && (
-          <ChromeButton
-            label="New thread"
-            tooltip={newKey ? `New thread (${newKey})` : undefined}
-            onClick={() => startNewThreadFromContext()}
-          >
-            <SquarePen size={16} />
-          </ChromeButton>
-        )}
       </div>
     </div>
   );
