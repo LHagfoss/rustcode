@@ -830,7 +830,14 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const anchor = useRef<string | null>(null);
   const list = useRef<HTMLElement>(null);
   const viewportHub = useListViewportHub(list);
-  const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, sections, layout, picked);
+  const [showEmpty, setShowEmpty] = useState(false);
+  const projects = sections.find((s) => s.id === "threads")?.projects;
+  const hasEmpty = projects?.some((p) => p.key !== "unassigned" && !p.items.length);
+  useEffect(() => {
+    if (!hasEmpty) setShowEmpty(false);
+  }, [hasEmpty]);
+  const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, sections, layout, picked, showEmpty);
+  const reserveActions = mac && !!drag.draggedId;
   const dragTitle =
     drag.draggedId &&
     (picked.has(drag.draggedId) && picked.size > 1
@@ -1217,7 +1224,9 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
           <div className="relative flex min-h-0 flex-1 flex-col" inert={settingsOpen} data-glide-group>
             {toolbarOn && <ProjectFilterChip />}
             <GroupDialog />
-            {drag.draggedId && <ThreadDropActions home={dragHome} preview={drag.preview} title={dragTitle} />}
+            {drag.draggedId && (
+              <ThreadDropActions mac={mac} home={dragHome} preview={drag.preview} title={dragTitle} />
+            )}
             <nav
               ref={list}
               // One tab stop for the whole list (the row the keyboard is on), ↑ ↓ through its rows,
@@ -1235,7 +1244,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
               style={{ maskImage: fade, WebkitMaskImage: fade }}
             >
               <DropPreview />
-              <div className="relative flex min-h-full flex-col">
+              <div className={cx("relative flex min-h-full flex-col", reserveActions && "pt-8")}>
                 <GlideHighlight
                   clip
                   radius={SIDEBAR_ROW_RADIUS}
@@ -1246,6 +1255,10 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                 {listing && <ThreadRowsSkeleton compact={compact} />}
                 <div className="relative flex flex-1 flex-col">
                   {sections.map((section) => {
+                    const groups =
+                      section.id === "threads" && !showEmpty && !drag.draggedId
+                        ? section.projects?.filter((p) => p.key === "unassigned" || p.items.length)
+                        : section.projects;
                     const open = isOpen(section.id);
                     const shelf = isShelf(section.id, layoutMode);
                     return (
@@ -1277,7 +1290,13 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                               onToggle={() => toggle(section.id)}
                             />
                           )}
-                          {section.id === "threads" && (toolbarOn || custom) && <FolderHeading />}
+                          {section.id === "threads" && (toolbarOn || custom) && !reserveActions && (
+                            <FolderHeading
+                              hasEmpty={hasEmpty}
+                              showEmpty={showEmpty}
+                              setShowEmpty={setShowEmpty}
+                            />
+                          )}
                           {section.id === "threads" && !section.projects && <ThreadsHeading />}
                           {section.id === "threads" && !listing && !filtered.length && (
                             <div className="px-2 py-3 text-body text-fg-muted">
@@ -1290,7 +1309,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                           )}
                           <div className={cx(shelf && open && "pt-1 pb-2")}>
                             {open &&
-                              section.projects?.map((p, index) => {
+                              groups?.map((p, index) => {
                                 if (p.key === "unassigned" || p.key === "loose-pinned") {
                                   return (
                                     <LooseThreads mixed={index > 0} group={p} key={p.key}>

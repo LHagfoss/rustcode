@@ -28,6 +28,7 @@ export function useFolderDrag(
   sections: { id: string; projects?: ProjectGroup[] }[],
   layout: SidebarOrder,
   picked: ReadonlySet<string>,
+  showEmpty: boolean,
 ) {
   const [sort] = useSidebarSort();
 
@@ -110,7 +111,12 @@ export function useFolderDrag(
       const section = sections.find((s) => s.projects?.some((p) => p.key === key));
       const ids =
         section?.projects
-          ?.filter((p) => p.key !== "unassigned" && p.key !== "loose-pinned")
+          ?.filter(
+            (p) =>
+              p.key !== "unassigned" &&
+              p.key !== "loose-pinned" &&
+              (section.id !== "threads" || showEmpty || p.items.length),
+          )
           .map((p) => p.key) ?? [];
       return { key: "projects", ids };
     },

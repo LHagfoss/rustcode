@@ -135,8 +135,9 @@ export function ProjectHeader({
           <span
             className={cx(
               "flex shrink-0 items-center gap-1.5",
-              onNew && "group-hover:opacity-0 group-has-[:focus-visible]:opacity-0",
+              onNew && !dragging && "group-hover:opacity-0 group-has-[:focus-visible]:opacity-0",
               onNew &&
+                !dragging &&
                 (group
                   ? "group-hover:min-w-12 group-has-[:focus-visible]:min-w-12"
                   : "group-hover:min-w-6 group-has-[:focus-visible]:min-w-6"),
@@ -156,7 +157,7 @@ export function ProjectHeader({
           )}
         />
       </button>
-      {onNew && (
+      {onNew && !dragging && (
         <span
           data-row-actions
           className={cx(

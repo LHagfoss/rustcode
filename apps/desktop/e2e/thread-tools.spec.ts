@@ -131,7 +131,7 @@ test("keyboard filing into a closed folder returns focus to its header", async (
   await page.reload();
   const folder = page.locator('[data-project-id="folder-b"]');
   const header = folder.locator("[data-project-handle]");
-  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await expect(header).toBeHidden();
   const row = '[data-row-id="mock-thread-claude"]';
   await page.locator(row).press("Shift+F10");
   const add = page.getByRole("menuitem", { name: "Add to folder" });
@@ -277,6 +277,7 @@ test("thread actions share the top row without moving the list or Settings", asy
     const pin = (await page.locator('[data-project-id="drop-pin"]').boundingBox())!;
     const box = (await target.boundingBox())!;
     expect(box.y).toBe(pin.y);
+    if (await page.locator('html[data-platform="mac"]').count()) expect(box.y).toBeGreaterThanOrEqual(48);
     expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await expect(target).toHaveAttribute("data-drop-into", "");
