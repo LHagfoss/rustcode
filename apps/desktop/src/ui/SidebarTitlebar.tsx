@@ -1,8 +1,10 @@
 import { refreshMachineThreads } from "../state/machines";
+import type { ProjectGroup } from "../state/sidebarGroups";
 import { PREF, usePref } from "../state/sidebarPrefs";
 import { setSwitcher, toggleSidebar, useApp, useShortcutHint } from "../state/store";
 import { startNewThreadFromContext } from "../state/threadOpen";
 import { PanelLeft, Search, SquarePen } from "./icons";
+import { workingPill } from "./ProjectHeader";
 import { ChromeButton, ClusterButton } from "./primitives";
 import { FilterMenu, SortMenu } from "./SidebarToolbar";
 import { TitlebarRow } from "./Titlebar";
@@ -47,17 +49,26 @@ export function SidebarTitlebar({
   );
 }
 
-export function ThreadsHeading({ create = true, mixed }: { create?: boolean; mixed?: boolean }) {
+export function ThreadsHeading({
+  create = true,
+  mixed,
+  group,
+}: {
+  group: Pick<ProjectGroup, "items" | "hidden">;
+  create?: boolean;
+  mixed?: boolean;
+}) {
+  const total = group.items.length;
   const [toolbar] = usePref(PREF.toolbar, true);
   const [onlyProject] = usePref(PREF.onlyProject, false);
   const hasProject = useApp((s) => !!s.projectCwd);
   const newKey = useShortcutHint("new-thread");
   return (
     <div data-drag-part className={mixed ? "mt-2 border-border border-t pt-1" : undefined}>
-      <div className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub">
+      <div className="flex min-h-8 flex-wrap items-center pl-2 font-medium text-fg-muted text-sub">
         Threads
         {create && (
-          <div className="flex items-center gap-1">
+          <div className="ml-2 flex items-center gap-1">
             {toolbar && (
               <>
                 <SortMenu />
@@ -71,6 +82,12 @@ export function ThreadsHeading({ create = true, mixed }: { create?: boolean; mix
             >
               <SquarePen size={16} />
             </ChromeButton>
+          </div>
+        )}
+        {total > 0 && (
+          <div className="ml-auto flex items-center gap-1.5 pr-7">
+            {workingPill(group.hidden?.working)}
+            <span className="font-normal tabular-nums">{total}</span>
           </div>
         )}
       </div>
