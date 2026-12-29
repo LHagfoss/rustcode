@@ -1444,6 +1444,9 @@ async fn dispatch_request(
                     let config_id = request.config_id.0.to_string();
                     match external.set_config(&config_id, value).await {
                         Ok(options) => {
+                            if let Some(mirror) = server.remote.mirror(&session_id) {
+                                mirror.set_options(&options);
+                            }
                             // A model or effort picked in a thread is also the
                             // harness's choice for the next new thread.
                             if matches!(config_id.as_str(), "model" | "effort") {

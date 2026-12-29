@@ -1003,6 +1003,13 @@ in its settings log; they do not rewrite host-wide user defaults. Clients
 connected to older hosts must hide or disable these controls when `settings`
 is absent.
 
+Sessions advertising `harness_settings` accept one change per idle request.
+Send the current model and an advertised effort, or a different advertised
+model with `reasoning_effort` set to `default` to use its own effort selection.
+Codex sessions advertising `fast_mode_on` or `fast_mode_off` also accept
+`/fast on` and `/fast off` through `execute_command`. Read the new state
+from the next snapshot.
+
 Session rows may include `turn_count`, counted across the full host transcript
 using logical turn IDs (including the active turn), with unattributed legacy
 user prompts counted separately. Assistant/tool phases and client history
@@ -1232,6 +1239,7 @@ A project may include `icon`, a PNG data URL or a `Symbol:Color` pair from the
 owning desktop. The reply may also include `machine_icon` (a glyph name) and
 `launch_models` (enabled harness IDs mapped to cached model IDs or built-in
 profile names). An empty array means no cached listing for that harness.
+Optional `fast_models` maps harness IDs to the models offering Fast mode.
 Optional `model_labels` maps harness IDs to model IDs and their catalog display names.
 Use the ID for requests even when the displayed name changes.
 Optional `model_efforts` and `model_defaults` use the same keys to give the

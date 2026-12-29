@@ -1,5 +1,13 @@
 import Foundation
 
+extension SessionSnapshot {
+    public var fastMode: Bool? {
+        if capabilities.contains("fast_mode_on") { return true }
+        if capabilities.contains("fast_mode_off") { return false }
+        return nil
+    }
+}
+
 extension SessionModelChoice {
     public static func pickerEfforts(_ advertised: [String], current: String, harness: String?) -> [String] {
         let off = ["off", "none", "default"]
@@ -36,16 +44,22 @@ extension RemoteStore {
         }
         guard !settings.selectedModel.isEmpty else { return nil }
         if let harness {
+            let catalog = modelEfforts[harness] ?? [:]
+            for i in settings.models.indices where settings.models[i].reasoningEfforts.isEmpty {
+                let item = settings.models[i]
+                settings.models[i].reasoningEfforts = catalog[item.id] ?? catalog[item.model] ?? []
+            }
+            var known = Set(settings.models.flatMap { [$0.model, $0.id] })
             let groups = LaunchChoice.groups(history: history, live: sessions, catalog: launchModels)
             for item in groups.first(where: { $0.first?.harness == harness }) ?? [] {
-                guard !settings.models.contains(where: { $0.model == item.model || $0.id == item.model }) else { continue }
+                guard known.insert(item.model).inserted else { continue }
                 settings.models.append(SessionModelChoice(id: item.model, model: item.model,
                     reasoningEfforts: modelEfforts[harness]?[item.model] ?? []))
             }
         }
         if !settings.models.contains(where: { $0.id == settings.selectedModel }) {
             settings.models.insert(SessionModelChoice(id: settings.selectedModel, model: settings.selectedModel,
-                                                     reasoningEfforts: []), at: 0)
+                                                     reasoningEfforts: harness.flatMap { modelEfforts[$0]?[settings.selectedModel] } ?? []), at: 0)
         }
         return settings
     }

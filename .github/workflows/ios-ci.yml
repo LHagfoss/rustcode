@@ -69,7 +69,7 @@ jobs:
         run: xcrun simctl bootstatus "$DEVICE" -b 2>&1 | tee diagnostics/boot.log
       - name: Exercise offline demo
         id: demo
-        timeout-minutes: 12
+        timeout-minutes: 20
         shell: bash
         run: |
           xcodebuild test-without-building -project ios/RustCode.xcodeproj -scheme RustCode \

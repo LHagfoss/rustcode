@@ -12,8 +12,9 @@ struct NewThread: View {
     let demo: Bool
     let location: StartLocation
     @Binding var managing: Bool
-    let open: (FleetThread.ID, String, [PromptImage], String) -> Void
+    let open: (FleetThread.ID, String, [PromptImage], String, Bool) -> Void
     @State private var panel: ComposerPanel?
+    @State private var fast = false
     @State private var effort = ""
     @State private var images: [PromptImage] = []
     @State private var importing = false
@@ -80,7 +81,8 @@ struct NewThread: View {
         .onChange(of: store?.launchModels) {
             if choice?.available(in: store?.launchModels) != true { restoreChoice(modelGroups.first?.first) }
         }
-        .onChange(of: choice) { effort = "" }
+        .onChange(of: choice) { effort = ""; fast = false }
+        .onChange(of: machine) { fast = false }
         .sensoryFeedback(.selection, trigger: machine) { previous, _ in !previous.isEmpty }
         .sensoryFeedback(.selection, trigger: path)
         .sensoryFeedback(.impact(weight: .light), trigger: creating) { _, started in started }
@@ -194,6 +196,11 @@ struct NewThread: View {
         panel = nil
     }
 
+    private var offersFast: Bool {
+        guard options, let choice else { return false }
+        return store?.fastModels[choice.harness]?.contains(choice.model) == true
+    }
+
     private var levels: [String] {
         if demo { return DemoRemoteClient.efforts }
         guard let choice else { return [] }
@@ -221,26 +228,11 @@ struct NewThread: View {
 
     private var launchPicker: some View {
         ModelControl(panel: $panel, title: launchTitle, effort: selectedEffort, identifier: "start-model") {
-            ModelList(panel: $panel) {
-                if store != nil {
-                    let groups = modelGroups
-                    if groups.isEmpty {
-                        ContentUnavailableView("No models available", systemImage: "cpu")
-                    }
-                    ForEach(groups, id: \.self) { group in
-                        if let first = group.first {
-                            ModelGroupTitle(harness: first.harness)
-                            ForEach(group, id: \.self) { item in
-                                ModelRow(title: item.model, harness: item.harness, labels: store?.modelLabels[item.harness], selected: choice == item) {
-                                    select(item)
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    ContentUnavailableView("Model selection unavailable", systemImage: "desktopcomputer",
-                        description: Text("Connect a machine to see its models."))
-                }
+            if let store {
+                ModelList(panel: $panel, groups: modelGroups, store: store, selected: choice, choose: select)
+            } else {
+                ContentUnavailableView("Model selection unavailable", systemImage: "desktopcomputer",
+                    description: Text("Connect a machine to see its models."))
             }
         }
     }
@@ -249,9 +241,10 @@ struct NewThread: View {
         VStack(spacing: 0) {
             if !images.isEmpty { AttachmentPreviews(images: $images) }
             VStack(alignment: .leading, spacing: 0) {
-                TextField("Message RustCode", text: $prompt, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...6).focused($focused)
+                ComposerInput(placeholder: "Message RustCode", text: $prompt,
+                              images: $images, importing: $importing,
+                              enabled: !creating, notice: $failure)
+                    .focused($focused)
                     .opacity(panel == nil ? 1 : 0.05)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
@@ -283,7 +276,7 @@ struct NewThread: View {
         .composerPopup($panel) {
             AttachmentPanel(panel: $panel, images: $images, importing: $importing, notice: $failure)
             if panel == .effort {
-                EffortPicker(panel: $panel, title: launchTitle, levels: levels, value: selectedEffort) {
+                EffortPicker(panel: $panel, title: launchTitle, levels: levels, value: selectedEffort, fastMode: offersFast ? $fast : nil) {
                     effort = $0
                 }
             }
@@ -332,7 +325,8 @@ struct NewThread: View {
         let folder = path.trimmingCharacters(in: .whitespacesAndNewlines)
         let target = machine
         let launch = options ? choice : nil
-        let requested = launch == nil || selectedEffort.isEmpty ? nil : selectedEffort
+        let requested = launch != nil && (advertised.contains(selectedEffort) || !effort.isEmpty) ? selectedEffort : nil
+        let wantsFast = offersFast && fast
         Task {
             defer { creating = false }
             guard fleet.connectedStore(target) === store,
@@ -344,7 +338,7 @@ struct NewThread: View {
                 failure = store.notice ?? "Creation wasn’t confirmed. Check this machine’s threads before retrying."
                 return
             }
-            open(thread.id, prompt, images, demo ? effort : "")
+            open(thread.id, prompt, images, demo ? effort : "", wantsFast)
         }
     }
 }

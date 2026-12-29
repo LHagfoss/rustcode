@@ -16,6 +16,8 @@
 //! from a device shows up in the app and one sent in the app shows up on the
 //! device.
 
+pub(crate) mod settings;
+
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::Mutex as StdMutex;
@@ -38,11 +40,10 @@ use crate::controller::ApprovalChoice;
 
 use super::protocol::{
     OwnerHealth, REMOTE_PROTOCOL_VERSION, RemoteAnswer, RemoteApprovalAction, RemoteApprovalBatch,
-    RemoteAttention, RemoteError, RemoteErrorCode, RemoteHistoryPage, RemoteMessage,
-    RemoteMessageTool, RemoteOmitted, RemoteOperation, RemotePendingPrompt,
-    RemotePendingPromptKind, RemoteQuestion, RemoteQuestionOption, RemoteRequest, RemoteResult,
-    RemoteSessionInfo, RemoteSnapshot, RemoteThreadParent, RemoteTool, RemoteToolState, RemoteTurn,
-    RemoteTurnTiming, SessionActivity,
+    RemoteAttention, RemoteError, RemoteErrorCode, RemoteMessage, RemoteMessageTool, RemoteOmitted,
+    RemoteOperation, RemotePendingPrompt, RemotePendingPromptKind, RemoteQuestion,
+    RemoteQuestionOption, RemoteRequest, RemoteResult, RemoteSessionInfo, RemoteSnapshot,
+    RemoteThreadParent, RemoteTool, RemoteToolState, RemoteTurn, RemoteTurnTiming, SessionActivity,
 };
 
 /// Prompts a device may have queued on one thread. Past this the owner says
@@ -111,6 +112,8 @@ struct PendingApproval {
 
 #[derive(Default)]
 struct Mirror {
+    settings: Option<super::RemoteSessionSettings>,
+    fast: Option<bool>,
     history: Vec<ChatMessage>,
     /// Assistant text of the current segment, `<think>` included.
     live: String,
@@ -562,6 +565,10 @@ impl HarnessMirror {
     /// Note one update the harness sent, as the tee sink does before the app
     /// sees it.
     pub(crate) fn observe(&self, update: &SessionUpdate) {
+        if let SessionUpdate::ConfigOptionUpdate(change) = update {
+            self.set_options(&change.config_options);
+            return;
+        }
         let mut state = self.lock();
         match update {
             SessionUpdate::AgentMessageChunk(chunk) => {
@@ -969,16 +976,31 @@ impl HarnessMirror {
             .and_then(|store| store.recovered().ok())
             .and_then(|records| records.iter().find_map(remote_follow_up));
         let awaiting_question = follow_up.is_some() || !state.questions.is_empty();
+        let settings = state.settings.clone().and_then(|mut s| {
+            s.can_change = state.turn.is_none()
+                && state.queue.is_empty()
+                && self.busy.load(Ordering::Acquire) == 0;
+            super::projection::bound_settings(s, limits.frame_bytes / 4)
+        });
+        let mut capabilities = Vec::new();
+        if settings.is_some() {
+            capabilities.push("harness_settings".to_owned());
+            if let Some(on) = state.fast {
+                capabilities.push(if on { "fast_mode_on" } else { "fast_mode_off" }.to_owned());
+            }
+        }
         let mut snapshot = RemoteSnapshot {
             commands: Vec::new(),
-            capabilities: Vec::new(),
-            settings: None,
+            capabilities,
+            settings: settings.clone(),
             session: RemoteSessionInfo {
                 session_id: self.session_id.clone(),
                 registration_epoch: registration.registration_epoch,
                 title: self.title.clone(),
                 workspace: Some(self.cwd.display().to_string()),
-                model: self.model.clone(),
+                model: settings
+                    .map(|s| s.selected_model)
+                    .unwrap_or_else(|| self.model.clone()),
                 harness: Some(self.harness.clone()),
                 turn_count: Some(state.turns),
                 last_active_at: state.last_active_at.clone(),
@@ -1146,11 +1168,14 @@ impl HarnessMirror {
                 };
                 let count = (*limit as usize).clamp(1, limits.transcript_items);
                 let start = end.saturating_sub(count);
-                Ok(RemoteResult::History(RemoteHistoryPage {
-                    messages: project_messages(&state.history, &revision, start..end, limits),
-                    next_cursor: (start > 0).then(|| format!("{start}@{revision}")),
-                    history_revision: revision,
-                }))
+                Ok(RemoteResult::History(
+                    super::projection::bounded_history_page(
+                        project_messages(&state.history, &revision, start..end, limits),
+                        revision,
+                        start,
+                        limits,
+                    ),
+                ))
             }
             RemoteOperation::GetContent {
                 content_id,
@@ -1785,7 +1810,7 @@ mod tests {
                     registration_epoch: Some(3),
                     operation: RemoteOperation::GetHistory {
                         cursor: None,
-                        limit: 2,
+                        limit: 20,
                     },
                 },
                 &limits,
@@ -1794,7 +1819,16 @@ mod tests {
         else {
             panic!("a history page");
         };
-        assert_eq!(page.messages.len(), 2);
+        assert!(super::super::projection::encoded_len(&page) <= limits.frame_bytes);
+        assert_eq!(page.messages.last().unwrap().message_id, "m19");
+        assert_eq!(
+            page.next_cursor,
+            Some(format!(
+                "{}@{}",
+                20 - page.messages.len(),
+                page.history_revision
+            ))
+        );
     }
 
     #[test]

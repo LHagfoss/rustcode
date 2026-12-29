@@ -43,7 +43,8 @@ struct ThreadSidebar: View {
     @Binding var newThread: StartLocation?
     var select: (FleetThread.ID) -> Void
     @State private var query = ""
-    @State private var collapsed = Set<Project>()
+    @AppStorage("sidebarCollapsedProjects") private var collapsedData = Data()
+    @State private var showEmptyFolders = false
     @State private var expanded = Set<Project>()
     @State private var searchCollapsed = Set<Project>()
     @AppStorage("showSettledThreads") private var showSettled = false
@@ -81,6 +82,9 @@ struct ThreadSidebar: View {
                             Label("Projects", systemImage: "folder.badge.gearshape").tag("Projects")
                             Label("Recent", systemImage: "clock").tag("Recent")
                         }
+                        if grouping == "Folders" {
+                            Toggle("Show empty folders", isOn: $showEmptyFolders)
+                        }
                         Section("Machine") {
                             Picker("Machine", selection: $filter) {
                                 Text("All Machines").tag(String?.none)
@@ -108,7 +112,40 @@ struct ThreadSidebar: View {
                 .glassSurface(in: Capsule())
             }
             .padding(.leading, 8)
-            .padding(.bottom, 14)
+            Button { managing = true } label: {
+                let ids = fleet.gatewayIDs
+                let connected = ids.filter { fleet.connectedStore($0) != nil }.count
+                HStack(spacing: 6) {
+                    if ids.isEmpty {
+                        Label("Add Machine", systemImage: "plus.circle")
+                    } else {
+                        Circle().fill(connected == ids.count ? .green : .orange).frame(width: 7, height: 7)
+                        if ids.count == 1 {
+                            Text(fleet.displayName(ids[0]))
+                            if connected == 0 { Text("Offline") }
+                        } else if ids.count == 2 && connected == 2 {
+                            ViewThatFits(in: .horizontal) {
+                                Text(ids.map { fleet.member($0)?.name ?? fleet.displayName($0) }.joined(separator: " · "))
+                                    .fixedSize()
+                                Text("2 machines connected")
+                            }
+                        } else {
+                            Text("\(connected) of \(ids.count) machines connected")
+                        }
+                    }
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Machines")
+            .accessibilityIdentifier("manage-machines")
+            .padding(.leading, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if searching {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -136,33 +173,10 @@ struct ThreadSidebar: View {
                 .accessibilityHint("Show all machines")
             }
             content
-            Button { managing = true } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: fleet.gatewayIDs.isEmpty ? "plus.circle" : "laptopcomputer")
-                        .font(.body.weight(.medium))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(fleet.gatewayIDs.isEmpty ? "Add Machine" : "Machines").font(.body.weight(.medium))
-                        if !fleet.gatewayIDs.isEmpty {
-                            let connected = fleet.gatewayIDs.filter { fleet.connectedStore($0) != nil }.count
-                            HStack(spacing: 6) {
-                                Circle().fill(connected == fleet.gatewayIDs.count ? .green : .orange).frame(width: 7, height: 7)
-                                Text("\(connected) of \(fleet.gatewayIDs.count) connected").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .glassSurface(in: Capsule())
-            .padding(.vertical, 6)
-            .accessibilityIdentifier("manage-machines")
+
         }
         .padding(.horizontal, 12)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: showSettled)
         .background(ChatSurface.sidebar)
         .background {
             ForEach(fleet.gatewayIDs, id: \.self) { id in
@@ -296,6 +310,7 @@ struct ThreadSidebar: View {
         let recent = sections[.active] ?? []
         let grouped = recent.filter { grouping == "Projects" || (grouping == "Folders" && $0.group.folderKey != nil) }
         let groups = Dictionary(grouping: grouped, by: \.group)
+        let collapsed = (try? JSONDecoder().decode(Set<Project>.self, from: collapsedData)) ?? []
         let preferred = (try? JSONDecoder().decode([Project].self, from: order)) ?? []
         var seen = Set<Project>()
         let catalog = folders
@@ -306,7 +321,7 @@ struct ThreadSidebar: View {
             return lhs < rhs
         }
         let paths = (preferred + ordered)
-            .filter { (groups[$0] != nil || catalog[$0] != nil) && seen.insert($0).inserted }
+            .filter { (groups[$0] != nil || (showEmptyFolders && catalog[$0] != nil)) && seen.insert($0).inserted }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
                 if !urgent.isEmpty {
@@ -320,7 +335,7 @@ struct ThreadSidebar: View {
                 if !paths.isEmpty {
                     heading(grouping)
                     ForEach(paths, id: \.self) { path in
-                        projectRows(path, children: groups[path] ?? [], paths: paths, label: catalog[path]?.label)
+                        projectRows(path, children: groups[path] ?? [], paths: paths, label: catalog[path]?.label, collapsed: collapsed)
                     }
                 }
                 let loose = recent.filter { groups[$0.group] == nil }
@@ -374,30 +389,42 @@ struct ThreadSidebar: View {
             if reached { loadEarlier() }
         }
         if term.isEmpty && !done.isEmpty {
-            Divider()
-            Button { showSettled.toggle() } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle").foregroundStyle(.secondary)
-                    Text("Settled").font(.subheadline.weight(.semibold))
-                    Spacer()
-                    Text(done.count, format: .number).font(.caption).foregroundStyle(.secondary)
-                    Image(systemName: showSettled ? "chevron.down" : "chevron.right")
-                        .font(.caption.bold()).foregroundStyle(.secondary)
+            let height = min(318, CGFloat(done.count) * 96)
+            VStack(spacing: 0) {
+                Divider()
+                Button {
+                    showSettled.toggle()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle").foregroundStyle(.secondary)
+                        Text("Settled").font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Text(done.count, format: .number).font(.caption).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right")
+                            .rotationEffect(.degrees(showSettled ? 90 : 0))
+                            .font(.caption.bold()).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 10).frame(minHeight: 46).contentShape(Rectangle())
                 }
-                .padding(.horizontal, 10).frame(minHeight: 46).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("settled-shelf")
-            .accessibilityValue(showSettled ? "Expanded" : "Collapsed")
-            .sensoryFeedback(.selection, trigger: showSettled)
-            if showSettled {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) { rows(done) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("settled-shelf")
+                .accessibilityValue(showSettled ? "Expanded" : "Collapsed")
+                .sensoryFeedback(.selection, trigger: showSettled)
+                ZStack(alignment: .top) {
+                    if showSettled {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 2) { rows(done) }
+                        }
+                        .onScrollGeometryChange(for: Bool.self, of: atEnd) { _, reached in
+                            if reached { loadEarlier() }
+                        }
+                        .transition(.opacity)
+                    }
                 }
-                .frame(maxHeight: 318)
-                .onScrollGeometryChange(for: Bool.self, of: atEnd) { _, reached in
-                    if reached { loadEarlier() }
-                }
+                .allowsHitTesting(showSettled)
+                .frame(height: height)
+                .frame(height: showSettled ? height : 0, alignment: .top)
+                .clipped()
             }
         }
     }
@@ -416,7 +443,7 @@ struct ThreadSidebar: View {
     }
 
     @ViewBuilder
-    private func projectRows(_ path: Project, children items: [SidebarItem], paths: [Project], label: String?) -> some View {
+    private func projectRows(_ path: Project, children items: [SidebarItem], paths: [Project], label: String?, collapsed: Set<Project>) -> some View {
         let children = items.sorted {
             ($0.metadata?.sidebarPosition ?? .max) < ($1.metadata?.sidebarPosition ?? .max)
         }
@@ -426,7 +453,8 @@ struct ThreadSidebar: View {
         Button {
             withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
                 if term.isEmpty {
-                    if hidden { collapsed.remove(path) } else { collapsed.insert(path) }
+                    let updated = collapsed.symmetricDifference([path])
+                    if let data = try? JSONEncoder().encode(updated) { collapsedData = data }
                 } else {
                     if hidden { searchCollapsed.remove(path) } else { searchCollapsed.insert(path) }
                 }
@@ -455,6 +483,8 @@ struct ThreadSidebar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("sidebar-group-" + (path.folderKey ?? path.machine + path.path))
+        .accessibilityValue(hidden ? "Collapsed" : "Expanded")
         .accessibilityHint(path.path)
         .contextMenu {
             if !path.path.isEmpty {

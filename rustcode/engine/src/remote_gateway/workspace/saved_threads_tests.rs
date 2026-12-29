@@ -276,6 +276,43 @@ fn sidebar_finds_old_threads_with_recent_activity_across_pages() {
 }
 
 #[test]
+fn oversized_catalog_preserves_other_harness_efforts() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path();
+    std::fs::write(
+        config.join("config.toml"),
+        r#"version = 1
+[[harnesses]]
+id = "codex"
+enabled = true
+[[harnesses]]
+id = "pi"
+enabled = true
+"#,
+    )
+    .unwrap();
+    let catalog = serde_json::json!({
+        "fast_tiers_known":true, "claude_cli_aligned":true,
+        "harnesses":{"codex":{"models":[{"id":"astra","name":"Astra","efforts":["low","persistent"],"fast":true}]},
+                     "pi":{"models":[{"id":"large","name":"Large","efforts":["x".repeat(FRAME_BUDGET)]}]}}
+    });
+    std::fs::write(config.join("harness-models.json"), catalog.to_string()).unwrap();
+    let RemoteResult::Projects {
+        model_efforts,
+        fast_models,
+        launch_models,
+        ..
+    } = list_projects(config, &[]).unwrap()
+    else {
+        panic!("projects")
+    };
+    assert_eq!(launch_models["pi"], ["large"]);
+    assert!(!model_efforts.contains_key("pi"));
+    assert_eq!(model_efforts["codex"]["astra"], ["low", "persistent"]);
+    assert_eq!(fast_models["codex"], ["astra"]);
+}
+
+#[test]
 fn projects_include_host_artwork_and_only_enabled_harnesses() {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path();
@@ -288,7 +325,7 @@ fn projects_include_host_artwork_and_only_enabled_harnesses() {
         config.join("harness-models.json"),
         r#"{
         "fast_tiers_known":true, "claude_cli_aligned":true,
-        "harnesses":{"codex":{"models":[{"id":"gpt-6","name":"GPT 6","efforts":["low","ultra"],"default_effort":"low"}]},
+        "harnesses":{"codex":{"models":[{"id":"gpt-6","name":"GPT 6","efforts":["low","ultra"],"default_effort":"low","fast":true}]},
                      "pi":{"models":[{"id":"hidden","name":"Hidden"}]}}
     }"#,
     )
@@ -304,6 +341,7 @@ fn projects_include_host_artwork_and_only_enabled_harnesses() {
         projects,
         machine_icon,
         launch_models,
+        fast_models,
         model_labels,
         model_efforts,
         model_defaults,
@@ -318,6 +356,7 @@ fn projects_include_host_artwork_and_only_enabled_harnesses() {
     assert!(!launch_models.contains_key("pi"));
     assert_eq!(model_labels["codex"]["gpt-6"], "GPT 6");
     assert!(!model_labels.contains_key("pi"));
+    assert_eq!(fast_models["codex"], ["gpt-6"]);
     assert_eq!(model_efforts["codex"]["gpt-6"], ["low", "ultra"]);
     assert_eq!(model_defaults["codex"]["gpt-6"], "low");
 }

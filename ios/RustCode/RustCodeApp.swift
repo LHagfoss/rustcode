@@ -49,6 +49,7 @@ extension RemoteFleet {
 struct FirstSend {
     let id: FleetThread.ID
     let effort: String
+    let fast: Bool
 }
 
 private struct Inbox: View {
@@ -78,11 +79,11 @@ private struct Inbox: View {
                     NavigationStack {
                         Group {
                             if let location = newThread {
-                                NewThread(fleet: fleet, demo: demo, location: location, managing: $managing) { id, prompt, attachments, effort in
+                                NewThread(fleet: fleet, demo: demo, location: location, managing: $managing) { id, prompt, attachments, effort, fast in
                                     images[id] = attachments
                                     drafts[id] = prompt
                                     guard newThread?.id == location.id else { return }
-                                    firstSend = FirstSend(id: id, effort: effort)
+                                    firstSend = FirstSend(id: id, effort: effort, fast: fast)
                                     selection = id
                                     newThread = nil
                                     open = false

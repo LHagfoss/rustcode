@@ -333,7 +333,13 @@ public actor LiveRemoteClient: RemoteClient {
     }
 
     public func getHistory(_ session: SessionRef, before cursor: HistoryCursor, limit: Int) async throws -> HistoryPage {
-        let reply = try await request(.getHistory(session, before: cursor, limit: limit))
+        let reply: RemoteReply
+        do {
+            reply = try await request(.getHistory(session, before: cursor, limit: limit))
+        } catch RemoteError.rejected(.other(let code, let message)) where limit > 1 &&
+            (code == "frame_too_large" || (code == "internal" && message == "the answer does not fit in one frame")) {
+            return try await getHistory(session, before: cursor, limit: limit / 2)
+        }
         guard case .history(let page) = reply else { throw Self.unexpected(reply) }
         return page
     }
