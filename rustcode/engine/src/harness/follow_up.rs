@@ -43,6 +43,10 @@ pub(crate) struct Record {
     pub(crate) questions: Vec<Question>,
     #[serde(default)]
     pub(crate) attempted_items: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) images: Vec<PathBuf>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) confirmed_items: Vec<String>,
     #[serde(default)]
     pub(crate) recovery_decision: Option<bool>,
     #[serde(default)]
@@ -201,9 +205,72 @@ pub(crate) fn snapshot(id: &str) -> Vec<SessionUpdate> {
         .collect()
 }
 
+pub(crate) fn answer_blocks(prompt: Vec<ContentBlock>, images: &[PathBuf]) -> Vec<ContentBlock> {
+    split_images(prompt, images, |path| {
+        let mime = crate::controller::image_mime(path)?;
+        let image = agent_client_protocol::schema::v1::ImageContent::new("", mime)
+            .uri(format!("file://{}", path.display()));
+        let mut block = ContentBlock::Image(image);
+        crate::controller::materialize_images(std::slice::from_mut(&mut block)).ok()?;
+        Some(block)
+    })
+}
+
+fn split_images(
+    prompt: Vec<ContentBlock>,
+    images: &[PathBuf],
+    mut load: impl FnMut(&std::path::Path) -> Option<ContentBlock>,
+) -> Vec<ContentBlock> {
+    if images.is_empty()
+        || prompt
+            .iter()
+            .any(|block| matches!(block, ContentBlock::Image(_)))
+    {
+        return prompt;
+    }
+    let mut markers: HashMap<_, _> = images
+        .iter()
+        .map(|path| (crate::controller::image_marker(path), path))
+        .collect();
+    let mut blocks = Vec::new();
+    for block in prompt {
+        let ContentBlock::Text(text) = &block else {
+            blocks.push(block);
+            continue;
+        };
+        let mut rest = text.text.as_str();
+        let mut found = false;
+        while let Some((offset, marker)) = markers
+            .keys()
+            .filter_map(|marker| {
+                rest.find(marker.as_str())
+                    .map(|offset| (offset, marker.clone()))
+            })
+            .min_by_key(|(offset, _)| *offset)
+        {
+            let path = markers.remove(&marker).unwrap();
+            let Some(image) = load(path) else { continue };
+            let before = rest[..offset].trim_end_matches('\n');
+            if !before.is_empty() {
+                blocks.push(ContentBlock::Text(TextContent::new(before)));
+            }
+            blocks.push(image);
+            found = true;
+            rest = rest[offset + marker.len()..].trim_start_matches('\n');
+        }
+        if !found {
+            blocks.push(block);
+        } else if !rest.is_empty() {
+            blocks.push(ContentBlock::Text(TextContent::new(rest)));
+        }
+    }
+    blocks
+}
+
 pub(crate) struct ClaimedDelivery {
     store: Store,
     delivery_id: String,
+    pub(crate) images: Vec<PathBuf>,
     _owner: std::fs::File,
 }
 
@@ -223,6 +290,7 @@ impl ClaimedDelivery {
             store,
             delivery_id,
             _owner,
+            ..
         } = self;
         drop(_owner);
         store.recover()?;
@@ -283,6 +351,7 @@ impl Store {
             ClaimedDelivery {
                 store: self,
                 delivery_id: delivery_id.to_owned(),
+                images: record.images,
                 _owner: owner,
             },
         )))
@@ -337,12 +406,16 @@ impl Store {
                     return Ok((None, ()));
                 };
                 if record.phase == existing.phase {
-                    record.phase =
-                        if record.phase == Phase::Claimed || !record.attempted_items.is_empty() {
-                            Phase::Unconfirmed
-                        } else {
-                            Phase::FollowUp
-                        };
+                    record
+                        .questions
+                        .retain(|q| !record.confirmed_items.contains(&q.item_id));
+                    record.phase = if record.questions.is_empty() {
+                        Phase::Finished
+                    } else if record.phase == Phase::Claimed || !record.attempted_items.is_empty() {
+                        Phase::Unconfirmed
+                    } else {
+                        Phase::FollowUp
+                    };
                     bump(&mut record)?;
                 }
                 Ok((Some(record), ()))
@@ -505,6 +578,8 @@ impl Store {
                     phase: Phase::Active,
                     questions: Vec::new(),
                     attempted_items: Vec::new(),
+                    images: Vec::new(),
+                    confirmed_items: Vec::new(),
                     recovery_decision: None,
                     previous_delivery_ids: Vec::new(),
                     answer_fingerprints: HashMap::new(),
@@ -558,6 +633,9 @@ impl Store {
             }
             let mut questions = Vec::with_capacity(remaining.len());
             for item in remaining {
+                if record.confirmed_items.contains(&item.item_id) {
+                    continue;
+                }
                 let existing = record
                     .questions
                     .iter()
@@ -594,7 +672,7 @@ impl Store {
         tool_call_id: &str,
         answer: &str,
     ) -> io::Result<(AnswerResult, Record)> {
-        self.answer_with(delivery_id, tool_call_id, None, || Ok(answer.to_owned()))
+        self.answer_with(delivery_id, tool_call_id, None, |_| Ok(answer.to_owned()))
     }
 
     pub(crate) fn answer_with(
@@ -602,7 +680,7 @@ impl Store {
         delivery_id: &str,
         tool_call_id: &str,
         fingerprint: Option<&str>,
-        materialize: impl FnOnce() -> io::Result<String>,
+        materialize: impl FnOnce(&mut Vec<PathBuf>) -> io::Result<String>,
     ) -> io::Result<(AnswerResult, Record)> {
         self.edit(RecordKey::Delivery(delivery_id), |current| {
             let mut record = current.ok_or_else(|| invalid("question batch was not registered"))?;
@@ -627,7 +705,8 @@ impl Store {
                     || (record.questions[index].answer.is_none()
                         && matches!(record.phase, Phase::Active | Phase::FollowUp))
                 {
-                    let answer = materialize()?;
+                    let mut images = Vec::new();
+                    let answer = materialize(&mut images)?;
                     if answer.trim().is_empty() {
                         return Err(invalid("answer is empty"));
                     }
@@ -635,6 +714,7 @@ impl Store {
                         Some(previous) if previous == &answer => AnswerResult::Replayed,
                         Some(_) => AnswerResult::Conflict,
                         None => {
+                            record.images.extend(images);
                             record.questions[index].answer = Some(answer);
                             if let Some(fingerprint) = fingerprint {
                                 record
@@ -685,6 +765,7 @@ impl Store {
                 .filter(|question| question.item_id == item_id)
                 .collect();
             if record.phase != Phase::Active
+                || record.confirmed_items.iter().any(|id| id == item_id)
                 || questions.is_empty()
                 || questions.iter().any(|question| question.answer.is_none())
             {
@@ -692,6 +773,21 @@ impl Store {
             }
             if !record.attempted_items.iter().any(|item| item == item_id) {
                 record.attempted_items.push(item_id.to_owned());
+                bump(&mut record)?;
+            }
+            Ok((Some(record), ()))
+        })
+    }
+
+    pub(crate) fn confirm_steer(&self, delivery_id: &str, item_id: &str) -> io::Result<()> {
+        self.edit(RecordKey::Delivery(delivery_id), |current| {
+            let mut record = current.ok_or_else(|| invalid("question batch was not registered"))?;
+            if record.delivery_id == delivery_id
+                && record.phase == Phase::Active
+                && record.attempted_items.iter().any(|id| id == item_id)
+            {
+                record.attempted_items.retain(|id| id != item_id);
+                record.confirmed_items.push(item_id.to_owned());
                 bump(&mut record)?;
             }
             Ok((Some(record), ()))
@@ -838,6 +934,28 @@ mod tests {
         }
     }
 
+    #[test]
+    fn only_images_saved_with_the_answer_become_input_blocks() {
+        let text = |s: &str| ContentBlock::Text(TextContent::new(s));
+        let input = vec![text(
+            "Look\n\n![image](file:///saved.png)\n\n![image](file:///other.png)",
+        )];
+        let saved = [PathBuf::from("/saved.png")];
+        assert_eq!(split_images(input.clone(), &saved, |_| None), input);
+        let image = ContentBlock::Image(agent_client_protocol::schema::v1::ImageContent::new(
+            "QUJD",
+            "image/png",
+        ));
+        let blocks = split_images(input, &saved, |path| {
+            assert_eq!(path, saved[0]);
+            Some(image.clone())
+        });
+        assert_eq!(
+            blocks,
+            [text("Look"), image, text("![image](file:///other.png)")]
+        );
+    }
+
     #[tokio::test]
     async fn stored_answer_wakes_the_turn_without_a_client_reply() {
         for dismissed in [false, true] {
@@ -901,6 +1019,46 @@ mod tests {
         assert_eq!(recovered.questions[1].request, questions[1].request);
         assert!(recovered.questions[1].answer.is_none());
         assert_eq!(store.recover().unwrap().unwrap(), recovered);
+    }
+
+    #[test]
+    fn confirmed_steers_do_not_reappear_after_a_restart() {
+        for another in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = Store::in_directory(dir.path());
+            let owner = store.claim_owner().unwrap();
+            store
+                .register(
+                    "turn",
+                    "delivery",
+                    vec![question("message", "database", &["SQLite"])],
+                )
+                .unwrap();
+            store
+                .answer("delivery", "question:message:database", "SQLite")
+                .unwrap();
+            store.mark_steering("delivery", "message").unwrap();
+            store.confirm_steer("delivery", "message").unwrap();
+            if another {
+                store
+                    .register(
+                        "turn",
+                        "delivery",
+                        vec![question("other", "tests", &["Yes"])],
+                    )
+                    .unwrap();
+            }
+            drop(owner);
+            let record = Store::in_directory(dir.path()).recover().unwrap().unwrap();
+            assert!(record.attempted_items.is_empty());
+            if another {
+                assert_eq!(record.phase, Phase::FollowUp);
+                assert_eq!(record.questions, [question("other", "tests", &["Yes"])]);
+            } else {
+                assert_eq!(record.phase, Phase::Finished);
+                assert!(record.questions.is_empty());
+            }
+        }
     }
 
     #[test]
@@ -1077,7 +1235,8 @@ mod tests {
                         "delivery",
                         "question:message:file",
                         Some("same-image"),
-                        || {
+                        |images| {
+                            images.push(PathBuf::from("/saved/image.png"));
                             count.fetch_add(1, Ordering::SeqCst);
                             Ok("Attached image: /saved/image.png".to_owned())
                         },
@@ -1112,10 +1271,11 @@ mod tests {
                 "delivery",
                 "question:message:file",
                 Some("same-image"),
-                || panic!("a replay must not materialize the image again"),
+                |_| panic!("a replay must not materialize the image again"),
             )
             .unwrap();
         assert_eq!(replay.0, AnswerResult::Replayed);
+        assert_eq!(replay.1.images, [PathBuf::from("/saved/image.png")]);
         assert_eq!(
             replay.1.questions[0].answer.as_deref(),
             Some("Attached image: /saved/image.png")
@@ -1125,7 +1285,7 @@ mod tests {
                 "delivery",
                 "question:message:file",
                 Some("different-image"),
-                || panic!("a competing answer must not materialize an image"),
+                |_| panic!("a competing answer must not materialize an image"),
             )
             .unwrap();
         assert_eq!(conflict.0, AnswerResult::Conflict);

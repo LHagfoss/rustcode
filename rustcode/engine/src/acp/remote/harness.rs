@@ -80,14 +80,15 @@ impl HarnessShare {
         let share = Arc::clone(self);
         tokio::spawn(async move {
             let blocks = vec![ContentBlock::Text(TextContent::new(text))];
-            let result = if delivery
-                .as_ref()
-                .is_some_and(crate::acp::queued_prompt::Delivery::is_follow_up)
-            {
-                share.external.prompt_follow_up(blocks).await
-            } else {
-                share.external.prompt(blocks).await
-            };
+            let result =
+                if let Some(receipt) = delivery.as_ref().filter(|receipt| receipt.is_follow_up()) {
+                    share
+                        .external
+                        .prompt_follow_up(receipt.answer_blocks(blocks))
+                        .await
+                } else {
+                    share.external.prompt(blocks).await
+                };
             if let Some(delivery) = delivery {
                 let update = if result.is_err() {
                     delivery.finish_failed()

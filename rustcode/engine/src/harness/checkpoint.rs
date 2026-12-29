@@ -113,7 +113,7 @@ mod tests {
         let record = saved[2].tool_result.as_ref().unwrap();
         assert!(!record.pending);
         assert_eq!(record.error_kind.as_deref(), Some("interrupted"));
-        assert_eq!(saved[3].content, "Still going");
+        assert_eq!(saved[3].content, "*Partial reply*\n\nStill going");
 
         let live = transcript.history[2].tool_result.as_ref().unwrap();
         assert!(live.pending);
@@ -121,6 +121,7 @@ mod tests {
 
         transcript.observe(&status("call-1", ToolCallStatus::Completed));
         transcript.end_reply();
+        assert_eq!(transcript.history[3].content, "Still going");
         let roles: Vec<_> = transcript
             .history
             .iter()
