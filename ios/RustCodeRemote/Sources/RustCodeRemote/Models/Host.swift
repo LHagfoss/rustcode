@@ -201,6 +201,7 @@ public struct DeviceIdentity: Hashable, Sendable, Codable {
 /// Who answered the handshake. `gatewayID` is stable for a host; `instanceID` changes every
 /// time the gateway starts, which invalidates event cursors from before.
 public struct ConnectionIdentity: Hashable, Sendable {
+    var offersConnect = false
     public var gatewayID: String
     public var instanceID: String
     /// The host's own name, when it says. A label for display, never an identity.

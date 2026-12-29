@@ -107,6 +107,9 @@ pub struct QrPayload {
     /// `rustcode-connect://connect.rustcode.download`. Ignore unknown schemes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay: Option<String>,
+    /// Temporary Ed25519 seed for opening a Connect pipe during this pairing only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connect_invite: Option<Secret>,
 }
 
 /// Longest host name the QR payload carries.
@@ -129,6 +132,7 @@ pub fn qr_payload(
         alternates: alternates.to_vec(),
         sealed_key: None,
         relay: None,
+        connect_invite: None,
     })
     .expect("QR payload always serializes")
 }
@@ -152,6 +156,7 @@ pub enum ChallengeEnd {
 }
 
 struct Challenge {
+    connect_key: Option<String>,
     serial: u64,
     credential_digest: [u8; 32],
     code_digest: [u8; 32],
@@ -206,6 +211,7 @@ impl PairingState {
         let digits = format!("{number:0width$}", width = CODE_DIGITS);
         self.issued += 1;
         self.challenge = Some(Challenge {
+            connect_key: None,
             serial: self.issued,
             credential_digest: digest(credential.as_bytes()),
             code_digest: digest(digits.as_bytes()),
@@ -218,6 +224,24 @@ impl PairingState {
             code: Secret::new(format!("{}-{}", &digits[..4], &digits[4..])),
             lifetime: CHALLENGE_LIFETIME,
         }
+    }
+
+    pub(super) fn connect_invite(&mut self) -> Option<String> {
+        use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
+        let challenge = self.challenge.as_mut().filter(|c| c.bound_to.is_none())?;
+        let seed: [u8; 32] = rand::random();
+        let key = Ed25519KeyPair::from_seed_unchecked(&seed).ok()?;
+        let encoding = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        challenge.connect_key = Some(encoding.encode(key.public_key().as_ref()));
+        Some(encoding.encode(seed))
+    }
+
+    pub(super) fn connect_key(&self, now: Instant) -> Option<&str> {
+        self.challenge
+            .as_ref()
+            .filter(|_| self.is_open(now))?
+            .connect_key
+            .as_deref()
     }
 
     /// Whether a challenge could still be redeemed at `now`.

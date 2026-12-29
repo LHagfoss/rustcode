@@ -273,11 +273,13 @@ public struct WirePairingPayload: Codable, Equatable, Sendable {
     public var alternates: [String]?
     public var sealedKey: String?
     public var relay: String?
+    var connectInvite: String?
 
     enum CodingKeys: String, CodingKey {
         case alternates
         case sealedKey = "sealed_key"
         case relay
+        case connectInvite = "connect_invite"
         case protocolVersion = "protocol_version"
         case address
         case gatewayID = "gateway_id"

@@ -15,6 +15,21 @@ Machines and tap a computer to retry, manage trusted routes or forget it.
 Forget clears the local pairing and drafts for that machine. Drafts stay in memory across reconnection, keyed by
 gateway and thread registration. They do not survive app termination.
 
+### Reach a server without your laptop
+
+Pair the server itself, even if it already appears under **Shared through a
+paired machine**. On a server enrolled in [RustCode Connect](../services/connect/README.md),
+run `rc remote pair` and scan the private QR in **Machines → Add Machine**.
+The server should appear under **Paired with this iPhone**. Leave **Preferred
+Entry** on **Automatic**. The app tries direct routes before Connect and skips
+phone-local loopback addresses when Connect is available. You can use cellular
+with your laptop asleep while the server and its gateway stay online.
+
+An existing signed pairing learns Connect on its next authenticated connection
+when the gateway advertises it and no other relay is saved. Keep that pairing.
+Both ends need builds with phone Connect support. If an older QR has no invite,
+use a reachable direct address or generate a new QR on an updated gateway.
+
 ### Secure gateway URLs
 
 A sealed QR can list `wss://gateway.example/ws` as its address or an alternate.

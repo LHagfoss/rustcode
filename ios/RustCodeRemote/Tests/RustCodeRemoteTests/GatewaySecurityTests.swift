@@ -131,6 +131,64 @@ import Testing
         #expect(key.isValidSignature(signature, for: message))
     }
 
+    @Test func connectPairsLoopbackHostAndReconnectsWithThePhoneKey() async throws {
+        let machine = String(repeating: "a", count: 32)
+        let invite = Curve25519.Signing.PrivateKey()
+        let first = try await script(#"{"type":"paired","protocol_version":1,"gateway_id":"\#(machine)","instance_id":"i","device_id":"d","device_name":"phone","key_registered":true}"#, gateway: machine)
+        let second = try await script(#"{"type":"authenticated","protocol_version":1,"gateway_id":"\#(machine)","instance_id":"i","device_id":"d","device_name":"phone","routes":[{"kind":"relay","address":"\#(ConnectDial.route)"}]}"#, gateway: machine)
+        let sockets = TransportQueue([first, second])
+        let ephemeral = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: Data(repeating: 2, count: 32))
+        let client = LiveRemoteClient(
+            protected: true, codec: WireCodec(),
+            transport: { Issue.record("Never dial the phone's own loopback"); return ScriptedTransport(connectError: URLError(.badURL)) },
+            connectTransport: { _ in sockets.next() }, ephemeral: { ephemeral }
+        )
+        let qr = #"{"protocol_version":1,"gateway_id":"\#(machine)","address":"127.0.0.1:17879","sealed_key":"\#(pin)","credential":"one-use","relay":"\#(ConnectDial.route)","connect_invite":"\#(invite.rawRepresentation.gatewayText)"}"#
+        let stored = try await client.pair(.scanned(qr), deviceName: "phone")
+        #expect(await first.connectedURL?.absoluteString == "wss://connect.rustcode.download/v1/\(machine)/client")
+        #expect(await first.connectedHeaders == ["X-RustCode-Key": invite.publicKey.rawRepresentation.gatewayText])
+        #expect(stored.relay == ConnectDial.route)
+        #expect(stored.signingKey != invite.rawRepresentation)
+        let encoded = try JSONEncoder().encode(stored)
+        #expect(!String(decoding: encoded, as: UTF8.self).contains(invite.rawRepresentation.gatewayText))
+        let identity = try await client.connect(using: JSONDecoder().decode(StoredCredential.self, from: encoded))
+        #expect(identity.offersConnect && identity.gatewayID == machine)
+        #expect(await client.activeRoute == .relay)
+        guard case .pair(let pair) = try await request(first) else { Issue.record("Missing registration"); return }
+        let publicKey = try #require(pair.publicKey)
+        #expect(await second.connectedHeaders == ["X-RustCode-Key": publicKey])
+        await client.disconnect()
+    }
+
+    @Test func connectRestrictsDestinationsAndSignsOnlyRelayChallenges() throws {
+        let machine = String(repeating: "b", count: 32)
+        let signer = Curve25519.Signing.PrivateKey()
+        let dial = try ConnectDial(machine: machine, key: signer.rawRepresentation)
+        let challenge = "00000000-0000-4000-8000-000000000001"
+        let proof = try dial.proof(.string(#"{"type":"challenge","relay_id":"hub","challenge":"\#(challenge)"}"#))
+        let reply = try JSONDecoder().decode([String: String].self, from: Data(proof.utf8))
+        let signature = try Data(gatewayText: #require(reply["signature"]))
+        let bytes = Data("rustcode-relay-v1\0client\0hub\0\(challenge)\0\(machine)\0".utf8)
+        #expect(reply["type"] == "prove" && signer.publicKey.isValidSignature(signature, for: bytes))
+        #expect(throws: RemoteError.self) { try dial.proof(.string(#"{"type":"challenge","relay_id":"hub","challenge":"wrong"}"#)) }
+        #expect(throws: RemoteError.self) { try ConnectDial(machine: "../client", key: signer.rawRepresentation) }
+        #expect(RelayDial.validAddress(ConnectDial.route + ".example") == nil)
+        #expect(RelayDial.validAddress(ConnectDial.route + "/") == nil)
+    }
+
+    @Test func connectChunksStayBoundedAndPreserveMessageBoundaries() throws {
+        let text = String(repeating: "a", count: 65535) + "b"
+        let frames = try ConnectFrames.encode(text)
+        var decoder = ConnectFrames()
+        #expect(frames.map(\.count) == [65536, 2])
+        #expect(try decoder.receive(.data(frames[0])) == nil)
+        #expect(try decoder.receive(.data(frames[1])) == text)
+        #expect(throws: RemoteError.self) { try decoder.receive(.data(Data([2, 1]))) }
+        #expect(throws: RemoteError.self) { try decoder.receive(.string("unsealed")) }
+        #expect(throws: RemoteError.self) { try decoder.receive(.data(Data(count: 65537))) }
+        #expect(throws: RemoteError.self) { try ConnectFrames.encode(String(repeating: "x", count: 1024 * 1024 + 1)) }
+    }
+
     @Test func rejectsWrongPinAndIdentityBeforeRegistration() async throws {
         for wrongPin in [false, true] {
             let socket = try await script("", gateway: wrongPin ? "gw" : "other")

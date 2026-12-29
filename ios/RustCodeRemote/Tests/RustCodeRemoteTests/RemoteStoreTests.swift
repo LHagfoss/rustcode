@@ -118,7 +118,9 @@ private actor StubClient: RemoteClient {
             try connectResults.removeFirst().get()
         }
         let instance = instanceIDs.count > 1 ? instanceIDs.removeFirst() : instanceIDs[0]
-        return ConnectionIdentity(gatewayID: "gateway", instanceID: instance, hostName: hostName, linkExpiresAt: linkExpiresAt)
+        var identity = ConnectionIdentity(gatewayID: "gateway", instanceID: instance, hostName: hostName, linkExpiresAt: linkExpiresAt)
+        identity.offersConnect = offersConnect
+        return identity
     }
 
     func getContent(_ contentID: String, in session: SessionRef, offset: UInt64, maxBytes: Int) async throws -> ContentChunk {
@@ -143,6 +145,8 @@ private actor StubClient: RemoteClient {
     }
 
     private(set) var refreshCalls = 0
+    var offersConnect = false
+    func advertiseConnect() { offersConnect = true }
     var hostName: String?
     func set(hostName: String) { self.hostName = hostName }
     private(set) var dialed: [HostAddress] = []
@@ -979,6 +983,20 @@ private final class DelayLog: Sendable {
         #expect(store.selectedSessionID == nil)
         #expect(store.attached == nil)
         #expect(store.sessions.count == 1)
+    }
+
+    @Test func learnsConnectWithoutReplacingAnExistingRelay() async {
+        for relay in [nil, "rustcode-relay://relay.example:17880"] {
+            let client = StubClient()
+            await client.advertiseConnect()
+            var grant = makeCredential()
+            grant.relay = relay
+            let credentials = InMemoryCredentialStore(grant)
+            let store = makeStore(client, credentials: credentials)
+            store.bootstrap()
+            #expect(await waitUntil { store.connection == .connected })
+            #expect(credentials.load()?.relay == (relay ?? ConnectDial.route))
+        }
     }
 
     @Test func theHostsReportedNameReplacesTheAddressAndIsStored() async {

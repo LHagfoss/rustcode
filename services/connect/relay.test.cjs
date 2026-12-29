@@ -84,6 +84,26 @@ test("only registered machines and approved device keys can open a pipe", async 
   assert.equal((await relay.dial("client", user.key)).status, 403);
 });
 
+test("a registered phone replaces its temporary invite on the same host", async t => {
+  const relay = fixture(t);
+  const invite = identity();
+  const phone = identity();
+  const host = await register(relay, [invite.key]);
+  const pending = receive(host);
+  const transient = await relay.prove("client", invite);
+  assert.equal(JSON.parse(await pending).type, "open");
+  const closed = once(transient, "close");
+  const updated = receive(host);
+  host.send(JSON.stringify({ type: "allowed_keys", keys: [phone.key] }));
+  assert.equal(JSON.parse(await updated).type, "registered");
+  await closed;
+  assert.equal((await relay.dial("client", invite.key)).status, 403);
+  const open = receive(host);
+  const client = await relay.prove("client", phone);
+  assert.equal(JSON.parse(await open).type, "open");
+  client.close();
+});
+
 test("replacing a host cancels outstanding pipes and clears grants", async t => {
   const relay = fixture(t);
   const user = identity();

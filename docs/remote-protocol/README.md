@@ -396,15 +396,33 @@ registered with when the code was made. A device that reaches neither
 
 A second optional relay value is exactly
 `rustcode-connect://connect.rustcode.download`. Ignore unsupported relay
-schemes and retain direct routes. Connect requires an existing pairing.
+schemes and retain direct routes. A new gateway QR may include a secret
+`connect_invite` alongside this exact route. It is an independent 32-byte
+Ed25519 seed in unpadded base64url. Its public key joins the gateway's
+allowed keys only while the matching QR challenge is open. An invite
+opens a pipe only. The client must still verify the pinned gateway and
+redeem `credential` inside the sealed session. Generate a fresh device
+signing key on the phone for registration and discard the invite. Never
+store it in the device record. Without an invite, first pair directly.
+
 Use WSS on port 443 at that fixed host, with a verified certificate and
 no redirects. Open `/v1/<gateway_id>/client` with `X-RustCode-Key` set to
-the paired device public key. Receive a JSON text `challenge` containing
+the device public key (the invite public key during first pairing). Receive a JSON text `challenge` containing
 `relay_id` and `challenge`, then send `{"type":"prove","signature":"…"}`
 using the same signed bytes as the self-hosted relay's client role.
 Wait for `{"type":"connected"}`. Only binary frames follow. They form a
 byte stream carrying the gateway's pinned TLS or a sealed gateway WebSocket.
 An outer frame can contain any part of the stream, up to 65536 bytes.
+
+The native phone uses a message mode instead of sending a TLS stream.
+The first binary message is exactly the ASCII string `rustcode-mobile-v1`.
+The host adapter opens the local gateway WebSocket for this pipe. Each
+following binary message in either direction contains one flag byte (0 for
+more, 1 for final) and 1–65535 bytes of a gateway text frame. Reject unknown
+flags, empty chunks and invalid UTF-8 after reassembly. Limit client messages
+to 1 MiB and gateway responses to 4 MiB including the sealing overhead.
+The first text must open the ordinary sealed protocol. The adapter does
+not terminate the seal, and the worker only forwards binary messages.
 Never send a token on the outer connection.
 
 The host uses `/v1/<gateway_id>/member` with its approved relay key and

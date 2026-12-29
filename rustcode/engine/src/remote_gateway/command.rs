@@ -336,7 +336,16 @@ pub enum QrStyle {
 pub fn format_offer(offer: &OfferDetails, style: QrStyle) -> String {
     let panel = style == QrStyle::Panel;
     let mut blocks = Vec::new();
-    if offer.loopback_only && !panel {
+    let via_connect = offer.loopback_only
+        && serde_json::from_str::<super::pairing::QrPayload>(offer.qr_payload.expose()).is_ok_and(
+            |qr| {
+                qr.connect_invite.is_some()
+                    && qr.relay.as_deref() == Some(rustcode_client::connect::ROUTE)
+            },
+        );
+    if via_connect {
+        blocks.push("On iPhone, open Machines → Add Machine and scan the RustCode Connect QR. Keep this gateway private.".to_owned());
+    } else if offer.loopback_only && !panel {
         blocks.push(loopback_guidance(panel));
     }
     let code = match style {
@@ -364,6 +373,10 @@ pub fn format_offer(offer: &OfferDetails, style: QrStyle) -> String {
     }
     by_hand.push_str(&format!("\n  code:     {}", offer.code.expose()));
     match code {
+        Some(code) if via_connect => {
+            blocks.push(lifetime);
+            blocks.push(code);
+        }
         Some(code) if panel => {
             blocks.push(format!("{lifetime}\n{by_hand}"));
             blocks.push(code);
@@ -379,7 +392,7 @@ pub fn format_offer(offer: &OfferDetails, style: QrStyle) -> String {
             offer.qr_payload.expose()
         )),
     }
-    if offer.loopback_only && panel {
+    if offer.loopback_only && panel && !via_connect {
         blocks.push(loopback_guidance(true));
     }
     blocks.push("Asking for pairing details again replaces this challenge.".to_owned());
@@ -1002,6 +1015,17 @@ mod tests {
         assert!(local.contains("rc remote serve"));
         assert!(local.contains("[remote]"));
         assert!(local.contains("QR payload: "));
+
+        let mut connected = offer("127.0.0.1");
+        let mut qr: super::super::pairing::QrPayload =
+            serde_json::from_str(connected.qr_payload.expose()).unwrap();
+        qr.relay = Some(rustcode_client::connect::ROUTE.to_owned());
+        qr.connect_invite = Some(Secret::new("invite-value"));
+        connected.qr_payload = Secret::new(serde_json::to_string(&qr).unwrap());
+        let panel = format_offer(&connected, QrStyle::Panel);
+        assert!(panel.contains("RustCode Connect"));
+        assert!(!panel.contains("rc remote serve"));
+        assert!(!panel.contains("invite-value"));
 
         let mut mesh = offer("100.90.16.237");
         mesh.alternates = vec!["192.168.1.20:17879".to_owned()];
