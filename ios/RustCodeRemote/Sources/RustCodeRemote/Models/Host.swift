@@ -6,13 +6,22 @@ public struct HostAddress: Hashable, Sendable, Codable, CustomStringConvertible 
     public var host: String
     public var port: Int
 
+    enum SecurePath: String, Codable, Sendable {
+        case root = "/"
+        case gateway = "/ws"
+    }
+
+    private(set) var securePath: SecurePath?
+
     public init(host: String, port: Int) {
         self.host = host
         self.port = port
     }
 
     public var description: String {
-        host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)"
+        let authority = host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)"
+        guard let securePath else { return authority }
+        return "wss://\(authority)\(securePath.rawValue)"
     }
 
     public enum ParseError: Error, Equatable, Sendable {
@@ -23,10 +32,25 @@ public struct HostAddress: Hashable, Sendable, Codable, CustomStringConvertible 
     }
 
     /// Accepts `host:port`, `[v6]:port` and the same with a `ws://` prefix.
-    /// The port is required: a pairing code alone cannot locate the host.
+    /// Secure gateway URLs default to port 443 and retain their upgrade path.
     public static func parse(_ text: String) throws(ParseError) -> HostAddress {
         var rest = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        for scheme in ["ws://", "wss://", "http://", "https://"] where rest.lowercased().hasPrefix(scheme) {
+        if rest.lowercased().hasPrefix("wss://") || rest.lowercased().hasPrefix("https://") {
+            guard let parts = URLComponents(string: rest, encodingInvalidCharacters: false),
+                  let name = parts.host, !name.isEmpty, parts.user == nil, parts.password == nil,
+                  parts.query == nil, parts.fragment == nil,
+                  let path = SecurePath(rawValue: parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath)
+            else { throw .invalidHost }
+            let port = parts.port ?? 443
+            guard (1...65535).contains(port), !rest.dropLast(parts.path.count).hasSuffix(":") else {
+                throw .invalidPort
+            }
+            let host = name.hasPrefix("[") ? String(name.dropFirst().dropLast()) : name
+            var address = HostAddress(host: host, port: port)
+            address.securePath = path
+            return address
+        }
+        for scheme in ["ws://", "http://"] where rest.lowercased().hasPrefix(scheme) {
             rest.removeFirst(scheme.count)
         }
         if let slash = rest.firstIndex(of: "/") {
@@ -101,9 +125,10 @@ public struct HostAddress: Hashable, Sendable, Codable, CustomStringConvertible 
     public var isNetBird: Bool { network == .overlay }
 
     /// What protects the traffic on the way to this address. Authentication is not encryption:
-    /// only the overlay tunnel encrypts a plain WebSocket.
+    /// TLS protects the connection to the HTTPS endpoint, which may be a proxy.
     public var protection: TransportProtection {
-        switch network {
+        if securePath != nil { return .tls }
+        return switch network {
         case .loopback: .loopback
         case .overlay: .tunnelEncrypted
         case .privateLAN, .linkLocal, .localName: .unencryptedLAN
@@ -123,12 +148,13 @@ public struct HostAddress: Hashable, Sendable, Codable, CustomStringConvertible 
 }
 
 public enum TransportProtection: Sendable, Equatable {
+    case tls
     case loopback
     case tunnelEncrypted
     case unencryptedLAN
     case unencryptedOther
 
-    public var isEncrypted: Bool { self == .tunnelEncrypted || self == .loopback }
+    public var isEncrypted: Bool { self == .tls || self == .tunnelEncrypted || self == .loopback }
 }
 
 /// A host this device has paired with. Contains no secret; the device token lives in

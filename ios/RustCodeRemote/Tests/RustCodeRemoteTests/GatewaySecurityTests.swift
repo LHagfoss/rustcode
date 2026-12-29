@@ -141,6 +141,36 @@ import Testing
         }
     }
 
+    @Test func sealedWebSocketSurvivesPairAndReconnect() async throws {
+        let first = try await script(#"{"type":"paired","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone","key_registered":true}"#)
+        let second = try await script(#"{"type":"authenticated","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone"}"#)
+        let sockets = TransportQueue([first, second])
+        let client = LiveRemoteClient(protected: true, codec: WireCodec(), transport: { sockets.next() },
+                                      ephemeral: { try! .init(rawRepresentation: Data(repeating: 2, count: 32)) })
+        let qr = #"{"protocol_version":1,"address":"wss://edge.example/ws","gateway_id":"gw","credential":"one-use","sealed_key":"\#(pin)","alternates":["edge.example:443","https://other.example:8443/ws"]}"#
+        let paired = try await client.pair(.scanned(qr), deviceName: "phone")
+        let saved = try JSONDecoder().decode(StoredCredential.self, from: JSONEncoder().encode(paired))
+        #expect(saved.sealedKey == pin && saved.hasCompleteAuthentication)
+        #expect(saved.alternates?.map(\.description) == ["edge.example:443", "wss://other.example:8443/ws"])
+        #expect(await first.connectedURL?.absoluteString == "wss://edge.example:443/ws")
+        try await client.connect(using: saved)
+        #expect(await second.connectedURL?.absoluteString == "wss://edge.example:443/ws")
+        #expect(await second.sent.count == 3)
+        await client.disconnect()
+    }
+
+    @Test func secureAddressValidationAndLegacyDecoding() throws {
+        let direct = try JSONDecoder().decode(HostAddress.self, from: Data(#"{"host":"mac.local","port":17879}"#.utf8))
+        #expect(try WireCodec().endpoint(for: direct).url.absoluteString == "ws://mac.local:17879/")
+        let secure = try HostAddress.parse("https://example.com")
+        #expect(secure.protection == .tls)
+        #expect(try WireCodec().endpoint(for: secure).url.absoluteString == "wss://example.com:443/")
+        for invalid in ["wss://a:0/ws", "wss://a:65536/ws", "wss://a/private", "wss://u@a/ws",
+                        "wss://a/ws?token=hidden", "https://a/ws#fragment"] {
+            #expect(throws: HostAddress.ParseError.self) { try HostAddress.parse(invalid) }
+        }
+    }
+
     @Test func reconnectPrefersLastAuthenticatedDirectAddress() async throws {
         #expect(LiveRemoteClient.openBudget(hasFallback: true, timeout: .seconds(20)) == .seconds(3))
         #expect(LiveRemoteClient.openBudget(hasFallback: true, timeout: .seconds(1)) == .seconds(1))
