@@ -1,3 +1,9 @@
+## [v1.72.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.72.0) - 2026-12-29
+
+### Features
+- See how many loose threads are working and how many are listed beside Threads, and hover over Threads to swap the counts for Sort and Filter. (#5759, #5765)
+- Full access threads can start work on another account without waiting for approval. (#5764)
+- Pin and settle threads directly from iPhone, sync changes without opening the thread, and attach images to supported ADE conversations. (#5763)
 ## [v1.71.24](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.24) - 2026-12-29
 
 ### Features
