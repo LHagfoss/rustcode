@@ -38,10 +38,10 @@ Loose threads appear below named folders. Idle threads move to Settled after
 three days unless pinned, selected or awaiting review. Search includes delegated
 threads. The phone does not read desktop-local visibility or idle preferences.
 Live and saved threads appear together. The phone uses project names and
-sidebar folders from the host when available. Tap Settled to expand or hide
-finished threads. Counts reflect the pages loaded. Search queries connected
-machines for older matches, including settled threads. Tap Load earlier under
-a machine’s results to continue browsing, or pull down to refresh.
+sidebar folders from the host when available. Tap Settled above Machines
+to expand or hide finished threads. Counts reflect the pages loaded.
+Tap the magnifying glass in Threads to search connected machines, including
+settled threads. Scroll to the bottom for older results or pull down to refresh.
 
 Machines shows direct pairings and computers shared through a hub, including
 offline members the hub reports. Desktop pairings alone don’t grant phone
@@ -59,17 +59,22 @@ a draft. Reconnect before creating the thread. Swipe down to dismiss the
 keyboard. On machines with launch options, the first recent model is selected until you choose one. The phone remembers that choice separately for each machine.
 Browse Folders shows the selected machine’s allowed
 directories, including existing worktrees. A desktop hosting threads can accept
-a harness and model ID from recent history or manual entry. The host validates
-the selection. A headless gateway uses its default owner. Tap the arrow to create a
+a harness and model ID. The picker groups models by harness, with recent
+choices first. Updated gateways include their cached model lists. On older
+hosts or before discovery, you can also enter a model ID manually. The host
+validates the selection. A headless gateway uses its default owner. Tap the arrow to create a
 thread and send the prompt. Blank messages cannot start threads.
 Auto keeps the host effort. An explicit effort must be confirmed before the
-first message sends. An unsupported choice leaves the draft ready to edit. Tap the message field to expand the composer.
+first message sends. An unsupported choice leaves the draft ready to edit.
 Tap the combined model and effort label to show the slider over the composer.
+The draft stays visible underneath the controls. Opening the keyboard follows
+the latest message if you’re at the bottom and keeps your place in older messages.
 Release to apply the nearest level. Tap outside to dismiss, or tap the title
 above the slider for the model sheet. Models with a fixed effort still offer
 the model sheet. Changing models preserves a compatible effort where possible.
 
-Scheduled runs stay searchable and are hidden from the normal list unless selected or awaiting input. Project marks use the RustCode logo or tinted initials. Custom desktop artwork is local to the desktop.
+Scheduled runs stay searchable and are hidden from the normal list unless selected or awaiting input. Updated desktops and gateways supply the machine icon and saved project artwork.
+The RustCode logo or tinted initials appear when no artwork is available.
 
 Hold an idle thread to pin, settle or reopen it when the gateway supports the
 action. Rename on This Device sets a temporary sidebar label. Drag a project
@@ -84,7 +89,9 @@ Only images in a submitted message are uploaded. During a turn,
 stop it or queue a follow-up. Switch to Steer for mid-turn input where offered.
 If delivery is uncertain, check the receipt before sending again.
 
-The chat header shows the thread and machine. Tap Working or the step count to reveal consecutive tools. Expand individual calls to see their
+Tap the info button in the chat header to see the machine, project, branch,
+model and activity details available for this thread. Tap a collapsed activity
+row to reveal consecutive tools and thoughts. Expand individual calls to see their
 details and use the copy button in a code block to copy the whole snippet.
 A temporary disconnect keeps the current conversation visible with a
 connection status in place of the composer until the machine reconnects.

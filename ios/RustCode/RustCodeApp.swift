@@ -12,6 +12,28 @@ struct RustCodeApp: App {
 }
 
 extension RemoteFleet {
+    func machineSymbol(_ id: String) -> String {
+        switch store(for: id)?.machineIcon {
+        case "laptop": return "laptopcomputer"
+        case "server": return "server.rack"
+        case "studio": return "macmini"
+        case "desktop": return "display"
+        case "linux": return "terminal"
+        case "cloud": return "cloud"
+        case "tower": return "macpro.gen3"
+        case "phone": return "iphone"
+        default: break
+        }
+        let name = member(id)?.name ?? store(for: id)?.host?.name ?? ""
+        if name.localizedCaseInsensitiveContains("vps") || name.localizedCaseInsensitiveContains("server") {
+            return "server.rack"
+        }
+        if name.localizedCaseInsensitiveContains("studio") || name.localizedCaseInsensitiveContains("mini") {
+            return "macmini"
+        }
+        return "laptopcomputer"
+    }
+
     func displayName(_ id: String) -> String {
         if let member = member(id), let hub = hub(id) {
             return member.name + " via " + entryName(hub)
@@ -87,8 +109,10 @@ private struct Inbox: View {
                             ToolbarItem(placement: .topBarLeading) {
                                 Button("Show Threads", systemImage: "sidebar.left") { open = true }
                             }
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button("Machines", systemImage: "desktopcomputer") { managing = true }
+                            if selection == nil || newThread != nil {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    Button("Machines", systemImage: "laptopcomputer") { managing = true }
+                                }
                             }
                         }
                     }

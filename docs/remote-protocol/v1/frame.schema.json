@@ -1157,6 +1157,12 @@
     "RemoteProject": {
       "description": "One project as `list_projects` and `saved_sessions_changed` report it.",
       "properties": {
+        "icon": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "name": {
           "description": "The folder's name, as the desktop app's sidebar labels it.",
           "type": "string"
@@ -1502,6 +1508,21 @@
         {
           "description": "The answer to `list_projects`.",
           "properties": {
+            "launch_models": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            "machine_icon": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "projects": {
               "items": {
                 "$ref": "#/$defs/RemoteProject"

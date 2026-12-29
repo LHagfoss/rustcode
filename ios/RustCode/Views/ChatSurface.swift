@@ -2,6 +2,11 @@ import SwiftUI
 import UIKit
 
 enum ChatSurface {
+    static func panelFade(visible: Bool, reduceMotion: Bool) -> Animation? {
+        guard !reduceMotion else { return nil }
+        return visible ? .timingCurve(0.22, 0.8, 0.25, 1, duration: 0.30) : .easeInOut(duration: 0.24)
+    }
+
     static let background = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(white: 0.07, alpha: 1) : .systemBackground
     })
@@ -61,84 +66,83 @@ private struct ComposerOverlayKey: PreferenceKey {
     }
 }
 
+private struct ComposerVisibilityKey: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
 extension View {
     func composerPopup<Popup: View>(_ panel: Binding<ComposerPanel?>, @ViewBuilder popup: () -> Popup) -> some View {
         let view = AnyView(popup())
-        return anchorPreference(key: ComposerOverlayKey.self, value: .bounds) { bounds in
-            ComposerOverlay(bounds: bounds, panel: panel.wrappedValue, dismiss: { panel.wrappedValue = nil }, popup: view)
-        }
-        .onChange(of: panel.wrappedValue) { previous, current in
-            if current != nil { ComposerHaptics.shared.pulse() }
-            else if previous != nil { ComposerHaptics.shared.pulse(short: true) }
-        }
+        let visible = panel.wrappedValue != nil
+        return allowsHitTesting(!visible)
+            .preference(key: ComposerVisibilityKey.self, value: visible)
+            .anchorPreference(key: ComposerOverlayKey.self, value: .bounds) { bounds in
+                ComposerOverlay(bounds: bounds, panel: panel.wrappedValue, dismiss: { panel.wrappedValue = nil }, popup: view)
+            }
+            .onChange(of: panel.wrappedValue) { _, current in
+                ComposerHaptics.shared.pulse(current == nil ? .dismiss : .open)
+            }
     }
 
     func composerOverlayHost() -> some View {
-        overlayPreferenceValue(ComposerOverlayKey.self) { overlay in
-            if let overlay {
-                GeometryReader { proxy in
-                    ComposerPopup(overlay: overlay, bounds: proxy[overlay.bounds])
+        modifier(ComposerOverlayHost())
+    }
+}
+
+private struct ComposerOverlayHost: ViewModifier {
+    @State private var visible = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .blur(radius: visible ? 4 : 0)
+            .animation(ChatSurface.panelFade(visible: visible, reduceMotion: reduceMotion), value: visible)
+            .accessibilityHidden(visible)
+            .onPreferenceChange(ComposerVisibilityKey.self) { visible = $0 }
+            .overlayPreferenceValue(ComposerOverlayKey.self) { overlay in
+                if let overlay {
+                    GeometryReader { proxy in
+                        ComposerPopup(overlay: overlay, bounds: proxy[overlay.bounds])
+                    }
+                    .allowsHitTesting(overlay.panel != nil)
+                    .accessibilityHidden(overlay.panel == nil)
                 }
             }
-        }
     }
 }
 
 private struct ComposerPopup: View {
     let overlay: ComposerOverlay
-    @Environment(\.colorScheme) private var colorScheme
     let bounds: CGRect
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let panel = overlay.panel
-        let photos = panel == .photos
-        let width = min(bounds.width, panel == .options ? 210 : photos ? bounds.width : 332)
+        let visible = overlay.panel != nil
         Color.clear.allowsHitTesting(false)
-        .overlay {
-            if panel != nil {
-                Button(action: overlay.dismiss) {
-                    Rectangle().fill(.ultraThinMaterial)
-                        .overlay(Color.black.opacity(colorScheme == .dark ? 0.48 : 0.04))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .ignoresSafeArea()
-                .accessibilityLabel("Dismiss controls")
-                .accessibilityIdentifier("dismiss-composer-panel")
-                .transition(.opacity)
-            }
-        }
-        .overlay(alignment: .topLeading) {
-            VStack(spacing: 0) {
-                overlay.popup
-                if photos {
-                    HStack {
-                        Button(action: overlay.dismiss) {
-                            AttachmentSymbol(open: true)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Close recent photos")
-                        Spacer()
+            .overlay {
+                if visible {
+                    Button(action: overlay.dismiss) {
+                        Color.clear.contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .ignoresSafeArea()
+                    .accessibilityLabel("Dismiss controls")
+                    .accessibilityIdentifier("dismiss-composer-panel")
                 }
             }
-            .padding(panel == .effort ? 0 : 5)
-            .frame(width: width)
-            .fixedSize(horizontal: false, vertical: true)
-            .background {
-                if photos || panel == .options {
-                    Color.clear.glassSurface(in: RoundedRectangle(cornerRadius: 27))
+            .overlay(alignment: .topLeading) {
+                ZStack(alignment: .bottom) {
+                    overlay.popup
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: bounds.width, height: bounds.height, alignment: .bottom)
+                .animation(ChatSurface.panelFade(visible: visible, reduceMotion: reduceMotion), value: overlay.panel)
+                .offset(x: bounds.minX, y: bounds.minY)
             }
-            .scaleEffect(reduceMotion || panel != nil ? 1 : 0.94, anchor: .bottom)
-            .opacity(panel == nil ? 0 : 1)
-            .allowsHitTesting(panel != nil)
-            .accessibilityHidden(panel == nil)
-            .alignmentGuide(.top) { $0.height }
-            .offset(x: panel == .options ? bounds.minX : bounds.midX - width / 2, y: bounds.maxY)
-        }
-        .accessibilityAction(.escape, overlay.dismiss)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.34), value: panel)
+            .accessibilityAction(.escape, overlay.dismiss)
     }
 }

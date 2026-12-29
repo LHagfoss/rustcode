@@ -13,8 +13,8 @@ struct AttachmentSymbol: View {
             Capsule().fill(Color(uiColor: .label)).frame(width: 2, height: 18)
         }
         .rotationEffect(.degrees(open ? 45 : 0))
-        .frame(width: 44, height: 44)
-        .contentShape(Circle())
+        .frame(width: 50, height: 48)
+        .contentShape(Rectangle())
     }
 }
 
@@ -30,7 +30,7 @@ struct AttachmentButton: View {
             .animation(reduceMotion ? nil : .smooth, value: open)
             .opacity(importing ? 0 : 1)
             .overlay { if importing { ProgressView() } }
-            .gesture(LongPressGesture(minimumDuration: 0.35).exclusively(before: TapGesture()).onEnded { value in
+            .gesture(LongPressGesture(minimumDuration: 0.35, maximumDistance: 24).exclusively(before: TapGesture()).onEnded { value in
                 switch value {
                 case .first: panel = .photos
                 case .second: panel = open ? nil : .options
@@ -56,25 +56,37 @@ struct AttachmentPanel: View {
     @State private var picked: PhotosPickerItem?
 
     var body: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .bottomLeading) {
             if panel == .options {
                 VStack(spacing: 1) {
-                    action("Photos", "photo.on.rectangle") { library = true }
+                    action("Photos", "photo.on.rectangle") { panel = nil; library = true }
                     action("Recents", "clock") { panel = .photos }
-                    action("Files", "folder") { files = true }
+                    action("Files", "folder") { panel = nil; files = true }
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, 13).padding(.horizontal, 5)
+                .frame(maxWidth: 210)
+                .glassSurface(in: RoundedRectangle(cornerRadius: 27))
+                .transition(.opacity)
             } else if panel == .photos {
-                RecentPhotos { asset in
-                    panel = nil
-                    load { await photo(asset, size: 2560) }
-                } browse: {
-                    panel = nil
-                    library = true
+                VStack(alignment: .leading, spacing: 0) {
+                    RecentPhotos { asset in
+                        panel = nil
+                        load { await photo(asset, size: 2560) }
+                    } browse: {
+                        panel = nil
+                        library = true
+                    }
+                    Button { panel = nil } label: { AttachmentSymbol(open: true) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Close recent photos")
                 }
+                .padding(5)
+                .frame(maxWidth: .infinity)
+                .glassSurface(in: RoundedRectangle(cornerRadius: 27))
+                .transition(.opacity)
             }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
             .photosPicker(isPresented: $library, selection: $picked, matching: .images, preferredItemEncoding: .compatible)
             .onChange(of: picked) {
                 guard let item = picked else { return }
@@ -96,10 +108,7 @@ struct AttachmentPanel: View {
     }
 
     private func action(_ title: String, _ symbol: String, perform: @escaping () -> Void) -> some View {
-        Button {
-            panel = nil
-            perform()
-        } label: {
+        Button(action: perform) {
             HStack(spacing: 12) {
                 Image(systemName: symbol).font(.body).frame(width: 32, height: 32).background(.fill.quaternary, in: Circle())
                 Text(title).font(.subheadline.weight(.medium))
@@ -178,7 +187,7 @@ private struct RecentPhotos: View {
                     }
                 }
                 .scrollIndicators(.hidden)
-                .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: .bottomLeading).combined(with: .opacity))
+                .transition(.opacity)
             }
         }
         .padding(6)
@@ -191,7 +200,7 @@ private struct RecentPhotos: View {
             options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
             options.fetchLimit = 12
             let result = PHAsset.fetchAssets(with: .image, options: options)
-            withAnimation(reduceMotion ? nil : .smooth) {
+            withAnimation(ChatSurface.panelFade(visible: true, reduceMotion: reduceMotion)) {
                 assets = (0..<result.count).map { result.object(at: $0) }
             }
         }

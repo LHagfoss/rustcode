@@ -525,6 +525,7 @@ public struct WireCodec: RemoteCodec {
             title: info.title,
             workspace: info.workspace ?? "",
             model: info.model,
+            harness: info.harness,
             activity: activity,
             attention: SessionAttention(
                 pendingQuestions: info.attention.question ? 1 : 0,

@@ -7,7 +7,43 @@ final class ComposerHaptics {
     private var engine: CHHapticEngine?
     private var player: (any CHHapticPatternPlayer)?
 
-    func pulse(short: Bool = false) {
+    enum Feedback {
+        case open, dismiss, step
+
+        var duration: TimeInterval {
+            switch self {
+            case .open: 0.32
+            case .dismiss: 0.28
+            case .step: 0.14
+            }
+        }
+
+        var intensity: Float {
+            switch self {
+            case .open: 0.34
+            case .dismiss: 0.28
+            case .step: 0.23
+            }
+        }
+    }
+
+    private func intensityCurve(duration: TimeInterval) -> CHHapticParameterCurve {
+        let peak = duration * 0.12
+        var points: [CHHapticParameterCurve.ControlPoint] = [
+            .init(relativeTime: 0, value: 0),
+            .init(relativeTime: peak * 0.5, value: 0.55),
+            .init(relativeTime: peak, value: 1)
+        ]
+        for i in 1...12 {
+            let t = Double(i) / 12
+            let remaining = 1 - t
+            let strength = remaining * remaining * (remaining + 1.2 * t)
+            points.append(.init(relativeTime: peak + t * (duration - peak), value: Float(strength)))
+        }
+        return CHHapticParameterCurve(parameterID: .hapticIntensityControl, controlPoints: points, relativeTime: 0)
+    }
+
+    func pulse(_ feedback: Feedback) {
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
         do {
             if engine == nil {
@@ -18,28 +54,19 @@ final class ComposerHaptics {
             }
             guard let engine else { return }
             try engine.start()
-            let duration = short ? 0.085 : 0.17
-            let touch = CHHapticEvent(eventType: .hapticTransient, parameters: [
-                .init(parameterID: .hapticIntensity, value: short ? 0.68 : 0.82),
-                .init(parameterID: .hapticSharpness, value: 0.26)
-            ], relativeTime: 0)
-            let tail = CHHapticEvent(eventType: .hapticContinuous, parameters: [
-                .init(parameterID: .hapticIntensity, value: short ? 0.42 : 0.58),
-                .init(parameterID: .hapticSharpness, value: 0.09)
+            let duration = feedback.duration
+            let wave = CHHapticEvent(eventType: .hapticContinuous, parameters: [
+                .init(parameterID: .hapticIntensity, value: feedback.intensity),
+                .init(parameterID: .hapticSharpness, value: 0.02)
             ], relativeTime: 0, duration: duration)
-            let fade = CHHapticParameterCurve(parameterID: .hapticIntensityControl, controlPoints: [
-                .init(relativeTime: 0, value: 1),
-                .init(relativeTime: duration * 0.35, value: 0.65),
-                .init(relativeTime: duration, value: 0)
-            ], relativeTime: 0)
-            let pattern = try CHHapticPattern(events: [touch, tail], parameterCurves: [fade])
+            let pattern = try CHHapticPattern(events: [wave], parameterCurves: [intensityCurve(duration: duration)])
             try? player?.stop(atTime: CHHapticTimeImmediate)
             player = try engine.makePlayer(with: pattern)
             try player?.start(atTime: CHHapticTimeImmediate)
         } catch {
             player = nil
             engine = nil
-            UIImpactFeedbackGenerator(style: short ? .light : .medium).impactOccurred()
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: CGFloat(feedback.intensity))
         }
     }
 }

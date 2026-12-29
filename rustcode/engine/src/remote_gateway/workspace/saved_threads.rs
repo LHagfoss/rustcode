@@ -8,7 +8,7 @@
 
 use super::*;
 use rustcode_session::{SessionMeta, SessionMetadata, SessionStore};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::SystemTime;
 
@@ -222,6 +222,7 @@ pub(super) fn projects(entries: &[RemoteSavedSession]) -> Vec<RemoteProject> {
             continue;
         };
         let project = by_path.entry(path).or_insert_with(|| RemoteProject {
+            icon: None,
             path: path.to_owned(),
             name: Path::new(path).file_name().map_or_else(
                 || path.to_owned(),
@@ -250,8 +251,32 @@ pub(super) fn projects(entries: &[RemoteSavedSession]) -> Vec<RemoteProject> {
     projects
 }
 
+fn launch_models(config: &Path) -> BTreeMap<String, Vec<String>> {
+    let (_, _, settings) = crate::config::load_config_from(config);
+    let mut cached = crate::harness::cache::catalog_in(config);
+    let mut groups = BTreeMap::new();
+    for harness in crate::harness::resolve_all(&settings.harnesses)
+        .into_iter()
+        .filter(|h| h.enabled)
+    {
+        let models = if harness.id == crate::harness::BUILTIN_ID {
+            settings.models.iter().map(|m| m.name.clone()).collect()
+        } else {
+            cached
+                .remove(&harness.id)
+                .unwrap_or_default()
+                .models
+                .into_iter()
+                .map(|m| m.id)
+                .collect()
+        };
+        groups.insert(harness.id, models);
+    }
+    groups
+}
+
 /// The answer to `list_projects`, bounded to [`MAX_PROJECTS`] and one frame.
-pub(super) fn list_projects(entries: &[RemoteSavedSession]) -> Result<RemoteResult> {
+pub(super) fn list_projects(config: &Path, entries: &[RemoteSavedSession]) -> Result<RemoteResult> {
     let mut all = projects(entries);
     let mut truncated = all.len() > MAX_PROJECTS;
     all.truncate(MAX_PROJECTS);
@@ -266,8 +291,27 @@ pub(super) fn list_projects(entries: &[RemoteSavedSession]) -> Result<RemoteResu
         kept += 1;
     }
     all.truncate(kept);
+    let mut launch_models = launch_models(config);
+    let size = serde_json::to_vec(&launch_models)?.len();
+    if bytes + size + 128 > FRAME_BUDGET {
+        launch_models.clear();
+    } else {
+        bytes += size + 128;
+    }
+    let mut appearance = crate::threads::appearance::Appearance::read(config).unwrap_or_default();
+    for project in &mut all {
+        if let Some(icon) = appearance.icons.remove(&project.path) {
+            let size = icon.len() + 10;
+            if bytes + size <= FRAME_BUDGET {
+                project.icon = Some(icon);
+                bytes += size;
+            }
+        }
+    }
     Ok(RemoteResult::Projects {
         projects: all,
+        launch_models,
+        machine_icon: appearance.machine,
         truncated,
     })
 }

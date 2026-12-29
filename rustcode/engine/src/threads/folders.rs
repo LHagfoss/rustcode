@@ -32,6 +32,7 @@ type Rows = BTreeMap<String, Row>;
 #[request(method = "_rustcode/folders/sync", response = serde_json::Value)]
 pub(crate) struct SyncRequest {
     revision: Option<String>,
+    appearance: Option<super::appearance::Appearance>,
     #[serde(default)]
     rows: Rows,
 }
@@ -104,6 +105,9 @@ fn valid(key: &str, row: &Row) -> bool {
 }
 
 fn exchange(config: &Path, request: SyncRequest) -> Result<Value> {
+    if let Some(appearance) = request.appearance {
+        appearance.apply(config)?;
+    }
     let dir = config.join("sidebar");
     let _guard = if request.rows.is_empty() {
         None
@@ -227,6 +231,7 @@ mod tests {
         assert!(next["rows"]["folder-x"]["label"].is_null());
         assert_eq!(next["rows"]["folder-y"]["label"], "B");
         let probe = SyncRequest {
+            appearance: None,
             revision: Some(next["revision"].as_str().unwrap().into()),
             rows: Rows::new(),
         };

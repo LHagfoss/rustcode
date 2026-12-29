@@ -42,6 +42,7 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
     public var title: String
     public var workspace: String
     public var model: String
+    public var harness: String?
     public var activity: SessionActivity
     public var attention: SessionAttention
     /// The host's total logical turns, independent of the bounded transcript window.
@@ -61,6 +62,7 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
         title: String,
         workspace: String,
         model: String,
+        harness: String? = nil,
         activity: SessionActivity = .idle,
         attention: SessionAttention = SessionAttention(),
         health: SessionHealth = .healthy,
@@ -71,6 +73,7 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
         self.title = title
         self.workspace = workspace
         self.model = model
+        self.harness = harness
         self.activity = activity
         self.attention = attention
         self.health = health
@@ -418,12 +421,24 @@ public struct CompactRow: Identifiable, Sendable {
     public static func group(_ items: [TranscriptItem]) -> [Self] {
         var rows: [Self] = []
         for item in items {
-            let activity = switch item.content {
-            case .tool, .subagent: true
-            default: false
+            let activity: Bool
+            switch item.content {
+            case .tool, .subagent:
+                activity = true
+            case .assistant(let message):
+                let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if text.isEmpty { continue }
+                activity = text.hasPrefix("<think>") && !AssistantBlock.parse(text, isStreaming: message.isStreaming).contains {
+                    if case .markdown(let part) = $0 { return !part.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                    return false
+                }
+            case .notice(let message):
+                if message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+                activity = false
+            case .user:
+                activity = false
             }
-            if activity, rows.last?.activity == true,
-               rows.last?.items.last?.turn?.turnID == item.turn?.turnID {
+            if activity, rows.last?.activity == true {
                 rows[rows.count - 1].items.append(item)
             } else {
                 rows.append(Self(id: item.id, items: [item], activity: activity))

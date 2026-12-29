@@ -23,7 +23,8 @@ struct ThreadDrawer<Sidebar: View, Detail: View>: View {
                 sidebar()
                     .frame(width: width)
                     .offset(x: x - width)
-                    .allowsHitTesting(open)
+                    .disabled(drag.horizontal == true)
+                    .allowsHitTesting(open && drag.horizontal != true)
                     .accessibilityHidden(!open)
                     .accessibilityAction(.escape) { open = false }
 

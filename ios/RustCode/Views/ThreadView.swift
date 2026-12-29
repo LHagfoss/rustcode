@@ -8,6 +8,7 @@ struct ThreadView: View {
     @Binding var draft: String
     @Binding var images: [PromptImage]
     @State private var reviewing = false
+    @State private var showingInfo = false
 
     private func owner() -> RemoteStore? {
         guard let store = fleet.owner(of: id), store.attached?.session == id.session else { return nil }
@@ -87,6 +88,18 @@ struct ThreadView: View {
         .softNavigationChrome()
         .navigationTitle(fleet.displayName(id.gatewayID))
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Thread info", systemImage: "info.circle") { showingInfo = true }
+                    .popover(isPresented: $showingInfo) {
+                        if let store = displayedStore {
+                            ThreadInfo(fleet: fleet, store: store, id: id)
+                                .presentationCompactAdaptation(.popover)
+                        }
+                    }
+                    .onChange(of: showingInfo) { _, shown in
+                        ComposerHaptics.shared.pulse(shown ? .open : .dismiss)
+                    }
+            }
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 2) {
                     if let thread = fleet.store(for: id.gatewayID)?.sessions.first(where: { $0.ref == id.session }) {
@@ -105,7 +118,7 @@ struct ThreadView: View {
         let rows = CompactRow.group(snapshot.items)
         let working = store.connection == .connected && snapshot.isRunning && snapshot.pendingApproval == nil && snapshot.pendingQuestion == nil
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            LazyVStack(alignment: .leading, spacing: 10) {
                 if snapshot.historyCursor != nil {
                     Button("Load earlier messages") {
                         Task { await owner()?.loadEarlierHistory() }
@@ -132,9 +145,7 @@ struct ThreadView: View {
             .padding(.vertical, 16)
             .textSelection(.enabled)
         }
-        .defaultScrollAnchor(.bottom)
-        .defaultScrollAnchor(.top, for: .alignment)
-        .scrollDismissesKeyboard(.interactively)
+        .modifier(TranscriptScrolling())
     }
 
     @ViewBuilder
@@ -160,11 +171,60 @@ struct ThreadView: View {
     }
 }
 
+private struct TranscriptScrolling: ViewModifier {
+    @State private var position = ScrollPosition(idType: String.self)
+    @State private var phase = ScrollPhase.idle
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private struct Viewport: Equatable {
+        let height: CGFloat
+        let contentHeight: CGFloat
+        let atBottom: Bool
+
+        init(_ geometry: ScrollGeometry) {
+            height = geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
+            contentHeight = geometry.contentSize.height
+            let bottom = geometry.contentOffset.y + geometry.containerSize.height - geometry.contentInsets.bottom
+            atBottom = bottom >= contentHeight - 12
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(.top, for: .alignment)
+            .scrollPosition($position)
+            .scrollDismissesKeyboard(.interactively)
+            .onScrollPhaseChange { _, next in phase = next }
+            .onScrollGeometryChange(for: Viewport.self) { Viewport($0) } action: { previous, current in
+                guard previous.height > 0, current.height > 0, phase == .idle || phase == .animating else { return }
+                let resizing = previous.height != current.height
+                guard previous.atBottom || (resizing && phase == .animating && position.edge == .bottom),
+                      resizing || current.contentHeight > previous.contentHeight else { return }
+                withAnimation(resizing && !reduceMotion ? .smooth(duration: 0.32) : nil) {
+                    position.scrollTo(edge: .bottom)
+                }
+            }
+    }
+}
+
 private struct ActivityRow: View {
     let row: CompactRow
     let running: Bool
     @State private var expanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var label: String {
+        if running { return "Working…" }
+        if row.items.count == 1, let first = row.items.first {
+            switch first.content {
+            case .tool(let tool): return ToolPresentation.title(tool.name)
+            case .subagent(let agent): return agent.name
+            default: return "Thoughts"
+            }
+        }
+        return "\(row.items.count) steps"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -173,13 +233,13 @@ private struct ActivityRow: View {
             } label: {
                 HStack(spacing: 6) {
                     if running { ProgressView().controlSize(.mini) }
-                    Text(running ? "Working" : "\(row.items.count) " + (row.items.count == 1 ? "step" : "steps"))
+                    Text(label).lineLimit(1)
                     if row.items.contains(where: { if case .tool(let t) = $0.content { return t.status == .failed }; return false }) {
                         Image(systemName: "exclamationmark.circle").foregroundStyle(.orange).accessibilityLabel("Failed step")
                     }
                     Image(systemName: "chevron.right").font(.caption2).rotationEffect(.degrees(expanded ? 90 : 0))
                 }
-                .font(.subheadline).foregroundStyle(.secondary).frame(minHeight: 36).contentShape(Rectangle())
+                .font(.footnote.weight(.medium)).foregroundStyle(.secondary).frame(minHeight: 32).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .sensoryFeedback(.selection, trigger: expanded)
@@ -207,11 +267,10 @@ private struct TranscriptRow: View, Equatable {
     private var content: some View {
         switch item.content {
         case .user(let text):
-            Text(text)
-                .lineSpacing(2)
-                .padding(.horizontal, 15)
-                .padding(.vertical, 11)
-                .background(.primary.opacity(0.065), in: .rect(cornerRadius: 20))
+            UserMessage(text: text)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(.primary.opacity(0.065), in: .rect(cornerRadius: 18))
                 .padding(.leading, 36)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         case .assistant(let assistant):
@@ -219,7 +278,7 @@ private struct TranscriptRow: View, Equatable {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 switch block {
                 case .markdown(let text):
-                    MarkdownText(text: text).lineSpacing(3)
+                    MarkdownText(text: text).font(.callout).lineSpacing(2)
                 case .thinking(let text, let complete):
                     DisclosureGroup(complete ? "Thoughts" : "Thinking…") {
                         MarkdownText(text: text).font(.callout)
@@ -252,6 +311,23 @@ private struct TranscriptRow: View, Equatable {
             Label(agent.name + " · " + agent.task, systemImage: "person.2").font(.callout)
         case .notice(let message):
             Text(message).font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct UserMessage: View {
+    let text: String
+    @State private var expanded = false
+
+    var body: some View {
+        let long = text.count > 480 || text.split(separator: "\n", omittingEmptySubsequences: false).count > 8
+        VStack(alignment: .leading, spacing: 6) {
+            Text(text).font(.callout).lineSpacing(2)
+                .lineLimit(long && !expanded ? 6 : nil)
+            if long {
+                Button(expanded ? "Show less" : "Show more") { expanded.toggle() }
+                    .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+            }
         }
     }
 }

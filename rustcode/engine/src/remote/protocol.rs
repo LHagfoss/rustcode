@@ -533,6 +533,10 @@ pub enum RemoteResult {
     /// The answer to `list_projects`.
     Projects {
         projects: Vec<RemoteProject>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        machine_icon: Option<String>,
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        launch_models: std::collections::BTreeMap<String, Vec<String>>,
         /// More than [`MAX_PROJECTS`] projects, or more than one frame holds,
         /// exist; the least recently updated were left out.
         truncated: bool,
@@ -1069,6 +1073,8 @@ pub struct RemoteSavedSession {
 /// One project as `list_projects` and `saved_sessions_changed` report it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RemoteProject {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     /// The project's folder, the same value saved threads carry in `project`.
     pub path: String,
     /// The folder's name, as the desktop app's sidebar labels it.

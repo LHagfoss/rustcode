@@ -47,6 +47,7 @@ public struct WireThreadParent: Codable, Equatable, Sendable {
 }
 
 public struct WireProject: Codable, Equatable, Sendable {
+    public var icon: String?
     public var name: String
     public var path: String
     public var threadCount: UInt64
@@ -55,7 +56,7 @@ public struct WireProject: Codable, Equatable, Sendable {
     public var updatedAt: String?
 
     enum CodingKeys: String, CodingKey {
-        case name
+        case name, icon
         case path
         case threadCount = "thread_count"
         case running
@@ -67,6 +68,14 @@ public struct WireProject: Codable, Equatable, Sendable {
 public struct WireProjects: Codable, Equatable, Sendable {
     public var projects: [WireProject]
     public var truncated: Bool?
+    public var machineIcon: String?
+    public var launchModels: [String: [String]]?
+
+    enum CodingKeys: String, CodingKey {
+        case projects, truncated
+        case machineIcon = "machine_icon"
+        case launchModels = "launch_models"
+    }
 }
 
 public struct WireSavedSessionsChanged: Codable, Equatable, Sendable {

@@ -9,7 +9,6 @@ struct ComposerBar: View {
     let consumeFirstSend: () -> String?
     @Binding var draft: String
     @Binding var images: [PromptImage]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focused: Bool
     @State private var preparing = false
     @State private var panel: ComposerPanel?
@@ -18,7 +17,6 @@ struct ComposerBar: View {
     @State private var steering = false
     @State private var sent = 0
 
-    private var compact: Bool { panel != .models && panel != .effort && !focused && draft.isEmpty && images.isEmpty && !snapshot.isRunning }
     private var canSend: Bool {
         !preparing && !sending && !importing && !store.hasPendingSettings &&
         (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
@@ -26,8 +24,11 @@ struct ComposerBar: View {
 
     @ViewBuilder
     private func picker(expanded: Bool) -> some View {
+        let saved = store.savedByID[snapshot.session.sessionID]
+        let live = store.selectedSession
+        let harness = live?.harness ?? saved?.harness
         if let settings = snapshot.settings, !snapshot.isRunning {
-            ModelPicker(panel: $panel, expanded: expanded, settings: settings, harness: store.savedByID[snapshot.session.sessionID]?.harness) { model, effort in
+            ModelPicker(panel: $panel, expanded: expanded, settings: settings, harness: harness) { model, effort in
                 Task {
                     guard let current = owner(), current.attached?.session == snapshot.session else { return }
                     if !(await current.setSessionSettings(model: model, reasoningEffort: effort)) {
@@ -36,6 +37,14 @@ struct ComposerBar: View {
                 }
             }
             .disabled(!settings.canChange || store.hasPendingSettings || sending)
+        } else if !expanded, !snapshot.isRunning, let model = [live?.model, saved?.model].compactMap({ $0 }).first(where: { !$0.isEmpty }) {
+            HStack(spacing: 5) {
+                HarnessMark(harness: harness, model: model)
+                Text(modelTitle(model)).font(.subheadline.weight(.medium)).lineLimit(1)
+            }
+            .foregroundStyle(.secondary)
+            .padding(.leading, store.supportsImageUpload ? 0 : 12)
+            .accessibilityHint("This thread’s model is set on the machine.")
         }
     }
 
@@ -55,23 +64,20 @@ struct ComposerBar: View {
                     .font(.footnote).frame(minHeight: 44)
             }
             if !images.isEmpty { AttachmentPreviews(images: $images).disabled(sending) }
-            ZStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 0) {
                 TextField(snapshot.isRunning ? "Add a follow-up" : "Message RustCode", text: $draft, axis: .vertical)
                     .focused($focused)
                     .textFieldStyle(.plain)
-                    .multilineTextAlignment(compact ? .center : .leading)
                     .lineLimit(1...7)
-                    .padding(.leading, compact && store.supportsImageUpload ? 50 : 12)
-                    .padding(.trailing, compact ? 50 : 12)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 11)
                     .frame(minHeight: 44)
-                    .padding(.bottom, compact ? 0 : 44)
                     .accessibilityIdentifier("reply-draft")
                 HStack(spacing: 4) {
                     if store.supportsImageUpload {
                         AttachmentButton(panel: $panel, importing: importing).disabled(sending || images.count >= 4)
                     }
-                    if !compact { picker(expanded: false) }
+                    picker(expanded: false)
                     if snapshot.isRunning {
                         if snapshot.canSteer {
                             Menu {
@@ -129,7 +135,7 @@ struct ComposerBar: View {
             }
         }
         .padding(5)
-        .glassSurface(in: RoundedRectangle(cornerRadius: compact ? 27 : 24))
+        .glassSurface(in: RoundedRectangle(cornerRadius: 26))
         .composerPopup($panel) {
             if store.supportsImageUpload {
                 AttachmentPanel(panel: $panel, images: $images, importing: $importing,
@@ -139,7 +145,6 @@ struct ComposerBar: View {
             picker(expanded: true)
         }
         .onChange(of: focused) { if focused { panel = nil } }
-        .animation(reduceMotion ? nil : .smooth(duration: 0.42), value: compact)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
         .onChange(of: snapshot.activeTurnID) { steering = false; panel = nil }
     }

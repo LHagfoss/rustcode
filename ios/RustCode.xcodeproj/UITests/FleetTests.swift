@@ -10,6 +10,15 @@ final class FleetTests: XCTestCase {
     }
 
     @MainActor
+    private func dragEffort(_ slider: XCUIElement, to fraction: CGFloat) {
+        let inset = slider.frame.height / 2
+        let track = max(0, slider.frame.width - 2 * inset)
+        let left = slider.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        let thumb = left.withOffset(CGVector(dx: inset, dy: 0))
+        thumb.press(forDuration: 0.05, thenDragTo: left.withOffset(CGVector(dx: inset + fraction * track, dy: 0)))
+    }
+
+    @MainActor
     func testOfflineDraft() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -39,7 +48,25 @@ final class FleetTests: XCTestCase {
         let models = app.buttons["choose-model"]
         XCTAssertTrue(models.waitForExistence(timeout: 5))
         models.tap()
-        XCTAssertTrue(app.navigationBars["Model"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Model selection unavailable"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testSwipeOnThreadClosesSidebarWithoutOpeningRow() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+        openSidebar(app)
+        app.buttons["New Thread"].tap()
+        let project = app.buttons["start-project"]
+        XCTAssertTrue(project.waitForExistence(timeout: 10))
+        openSidebar(app)
+        let notes = app.buttons["MacBook-demo-notes"]
+        XCTAssertTrue(notes.waitForExistence(timeout: 10))
+        notes.swipeLeft()
+        XCTAssertTrue(project.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["reply-draft"].firstMatch.exists)
     }
 
     @MainActor
@@ -58,16 +85,22 @@ final class FleetTests: XCTestCase {
         notes.tap()
         let draft = app.descendants(matching: .any)["reply-draft"].firstMatch
         XCTAssertTrue(draft.waitForExistence(timeout: 10))
-        draft.tap()
+        app.navigationBars.buttons["Thread info"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["thread-info"].firstMatch.waitForExistence(timeout: 5))
+        capture("Thread info")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.8)).tap()
+        XCTAssertTrue(draft.wait(for: \.isHittable, toEqual: true, timeout: 5))
         let button = app.buttons["model-picker"]
         XCTAssertTrue(button.waitForExistence(timeout: 10))
+        draft.tap()
+        XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 10))
         XCTAssertEqual(button.value as? String, "demo-model, Off")
         capture("Composer")
         button.tap()
         let slider = app.sliders["Reasoning effort"]
         XCTAssertTrue(slider.waitForExistence(timeout: 10))
         capture("Picker")
-        slider.adjust(toNormalizedSliderPosition: 1)
+        dragEffort(slider, to: 1)
         let title = app.buttons["choose-model"]
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "choose-model", "demo-model, High")).firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(title.wait(for: \.isEnabled, toEqual: true, timeout: 10))
@@ -94,8 +127,9 @@ final class FleetTests: XCTestCase {
         app.launch()
         openSidebar(app)
         let shelf = app.buttons["settled-shelf"]
-        app.swipeUp()
         XCTAssertTrue(shelf.waitForExistence(timeout: 10))
+        XCTAssertTrue(shelf.isHittable)
+        XCTAssertLessThan(shelf.frame.maxY, app.buttons["manage-machines"].frame.minY + 1)
         if shelf.value as? String == "Expanded" { shelf.tap() }
         XCTAssertEqual(shelf.value as? String, "Collapsed")
         capture("Settled")
@@ -105,6 +139,9 @@ final class FleetTests: XCTestCase {
         shelf.tap()
         XCTAssertTrue(parser.waitForNonExistence(timeout: 5))
         let search = app.textFields["Search threads"]
+        XCTAssertFalse(search.exists)
+        app.buttons["toggle-search"].tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("pairing guide")
         XCTAssertTrue(app.buttons["MacBook-demo-saved-docs"].waitForExistence(timeout: 10))
@@ -129,9 +166,10 @@ final class FleetTests: XCTestCase {
         let project = app.buttons["start-project"]
         XCTAssertTrue(project.exists)
         let control = app.buttons["start-model"]
+        XCTAssertTrue(control.isHittable)
         XCTAssertTrue(app.buttons["Add attachment"].exists)
         capture("NewThread")
-        app.buttons["Add attachment"].tap()
+        app.buttons["Add attachment"].coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.15)).tap()
         XCTAssertTrue(app.buttons["Files"].waitForExistence(timeout: 5))
         capture("Attachment options")
         let backdrop = app.buttons["dismiss-composer-panel"]
@@ -155,7 +193,7 @@ final class FleetTests: XCTestCase {
         control.tap()
         let slider = app.sliders["Reasoning effort"]
         XCTAssertTrue(slider.waitForExistence(timeout: 10))
-        slider.adjust(toNormalizedSliderPosition: 0.75)
+        dragEffort(slider, to: 0.75)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "choose-model", "Model, High")).firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(slider.isHittable)
         capture("Floating effort")

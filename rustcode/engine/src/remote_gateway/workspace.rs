@@ -1193,6 +1193,7 @@ impl FrameRouter for WorkspaceRouter {
                 });
             }
             RemoteOperation::ListProjects => {
+                let config = self.config.clone();
                 let scan = self.scan();
                 spawn_host(
                     sink,
@@ -1200,7 +1201,8 @@ impl FrameRouter for WorkspaceRouter {
                     false,
                     RemoteErrorCode::Internal,
                     move || {
-                        saved_threads::list_projects(&scan()).map_err(|error| error.to_string())
+                        saved_threads::list_projects(&config, &scan())
+                            .map_err(|error| error.to_string())
                     },
                 );
             }

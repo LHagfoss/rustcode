@@ -47,6 +47,21 @@ import Testing
         #expect(rows[1].activity && rows[1].items == [items[1], second])
     }
 
+    @Test func emptyPhasesAndToolTurnIDsDoNotSplitActivity() {
+        let tool = TranscriptItem.Content.tool(ToolCall(name: "read", summary: "", status: .succeeded))
+        let rows = CompactRow.group([
+            TranscriptItem(id: "a", tool, turn: TurnTiming(turnID: "one")),
+            TranscriptItem(id: "empty", .assistant(.init(text: " \n"))),
+            TranscriptItem(id: "b", tool, turn: TurnTiming(turnID: "two")),
+            TranscriptItem(id: "thought", .assistant(.init(text: "<think>checking</think>"))),
+            TranscriptItem(id: "answer", .assistant(.init(text: "Here it is."))),
+            TranscriptItem(id: "user", .user("Next")),
+            TranscriptItem(id: "c", tool)
+        ])
+        #expect(rows.map(\.id) == ["a", "answer", "user", "c"])
+        #expect(rows.first?.items.map(\.id) == ["a", "b", "thought"])
+    }
+
     @Test func lastTurnWithoutTranscriptContentStillHasATerminalFooter() {
         let failed = TurnTiming(turnID: "failed", endedAt: "2026-10-09T16:41:00Z", outcome: "failed")
         #expect(TimingPresentation.standaloneFooter(items: [], lastTurn: failed) == failed)

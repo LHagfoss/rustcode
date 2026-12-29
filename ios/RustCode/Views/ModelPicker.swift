@@ -8,7 +8,7 @@ enum ComposerPanel {
 func harnessTitle(_ id: String) -> String {
     switch id.lowercased() {
     case "claude-code", "claude": "Claude Code"
-    case "gemini-cli": "Gemini CLI"
+    case "gemini-cli", "gemini": "Gemini CLI"
     case "opencode": "OpenCode"
     case "rustcode": "RustCode"
     default: id.capitalized
@@ -44,14 +44,18 @@ func modelTitle(_ raw: String) -> String {
 
 struct HarnessMark: View {
     let harness: String?
+    var model = ""
     var body: some View {
-        let key = harness?.lowercased() ?? ""
+        let key = LaunchChoice.mark(for: model, harness: harness)?.lowercased() ?? ""
         let names = ["codex": "OPENAI", "openai": "OPENAI", "claude": "CLAUDE", "claude-code": "CLAUDE",
                      "gemini": "GEMINI", "gemini-cli": "GEMINI", "opencode": "OPENCODE", "pi": "PI"]
         Group {
-            if let name = names[key] {
+            if names[key] == "GEMINI" {
+                Image("MarkGEMINI").renderingMode(.template).resizable().scaledToFit()
+                    .foregroundStyle(AngularGradient(colors: [.blue, .blue, .green, .yellow, .red, .blue], center: .center))
+            } else if let name = names[key] {
                 Image("Mark" + name).renderingMode(name == "PI" ? .original : .template).resizable().scaledToFit()
-                    .foregroundStyle(name == "CLAUDE" ? Color.orange : name == "GEMINI" ? .blue : .primary)
+                    .foregroundStyle(name == "CLAUDE" ? Color.orange : .primary)
             } else if key == "rustcode" {
                 Image("Logo").resizable().scaledToFit()
             } else { Image(systemName: harnessIcon(harness)).resizable().scaledToFit() }
@@ -69,17 +73,33 @@ struct ModelRow: View {
     var body: some View {
         Button(action: choose) {
             HStack(spacing: 10) {
-                HarnessMark(harness: harness)
-                Text(modelTitle(title)).font(.subheadline.weight(.medium))
-                Spacer()
-                if let harness, !harness.isEmpty { Text(harnessTitle(harness)).font(.caption).foregroundStyle(.secondary) }
-                if selected { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.tint) }
+                HarnessMark(harness: harness, model: title)
+                Text(modelTitle(title)).font(.body.weight(selected ? .semibold : .regular))
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 4)
+                if selected { Image(systemName: "checkmark").font(.subheadline.bold()) }
             }
-            .lineLimit(1).frame(minHeight: 44).contentShape(Rectangle())
+            .frame(minHeight: 50)
+            .padding(.horizontal, 12)
+            .background(.primary.opacity(selected ? 0.075 : 0), in: .rect(cornerRadius: 16))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(modelTitle(title))
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+struct ModelGroupTitle: View {
+    let harness: String
+
+    var body: some View {
+        Text(harnessTitle(harness))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
     }
 }
 
@@ -89,7 +109,6 @@ struct ModelList<Content: View>: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Text("Model").font(.headline).accessibilityAddTraits(.isHeader)
             ScrollView {
                 LazyVStack(spacing: 4) { content() }
             }
@@ -102,8 +121,8 @@ struct ModelList<Content: View>: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 24)
+        .padding(.horizontal, 16)
+        .padding(.top, 20)
         .padding(.bottom, 10)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -173,6 +192,7 @@ struct ModelPicker: View {
         } else {
             ModelControl(panel: $panel, title: modelTitle(title), effort: settings.reasoningEffort, identifier: "model-picker") {
                 ModelList(panel: $panel) {
+                    if let harness { ModelGroupTitle(harness: harness) }
                     ForEach(settings.models, id: \.id) { model in
                         ModelRow(title: model.model.isEmpty ? model.id : model.model, harness: harness,
                                  selected: model.id == settings.selectedModel) { choose(model) }
@@ -215,12 +235,15 @@ struct EffortPicker: View {
             if levels.count > 1 {
                 effortSlider(progress: progress, label: label)
                     .onChange(of: value) { preview = nil }
-                    .onChange(of: position) { ComposerHaptics.shared.pulse(short: true) }
+                    .onChange(of: position) { ComposerHaptics.shared.pulse(.step) }
             } else {
                 Text("Fixed effort").font(.callout).foregroundStyle(.secondary).frame(height: 52)
             }
         }
-        .padding(.bottom, 2)
+        .padding(6)
+        .frame(maxWidth: 332)
+        .glassSurface(in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .transition(.opacity)
     }
 
     private func chooseEffort(_ level: String) {
@@ -261,7 +284,6 @@ struct EffortPicker: View {
             .accessibilityLabel("Reasoning effort")
             .accessibilityValue(label)
         }
-        .glassSurface(in: Capsule())
     }
 }
 

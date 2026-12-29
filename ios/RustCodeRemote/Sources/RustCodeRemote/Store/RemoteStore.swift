@@ -85,6 +85,9 @@ public final class RemoteStore {
     }
     public private(set) var history: [SavedSession] = []
     public private(set) var savedByID: [String: SavedSession] = [:]
+    public private(set) var machineIcon: String?
+    public private(set) var launchModels: [String: [String]]?
+    public private(set) var projectIcons: [String: String] = [:]
     public private(set) var projectNames: [String: String] = [:]
     public private(set) var historyError: String?
     public private(set) var savedSessionsQuery = ""
@@ -340,6 +343,11 @@ public final class RemoteStore {
         let generation = hostGeneration
         let result = try await client.projects()
         guard hostGeneration == generation, connection == .connected else { throw RemoteError.notConnected }
+        machineIcon = result.machineIcon
+        launchModels = result.launchModels
+        projectIcons = Dictionary(result.projects.compactMap { project in
+            project.icon.map { (project.path, $0) }
+        }, uniquingKeysWith: { first, _ in first })
         projectNames = Dictionary(result.projects.filter { !$0.name.isEmpty }.map { ($0.path, $0.name) },
                                   uniquingKeysWith: { first, _ in first })
         return result
@@ -886,6 +894,9 @@ public final class RemoteStore {
         savedSessionsQuery = ""
         savedSessions = []
         projectNames = [:]
+        machineIcon = nil
+        launchModels = nil
+        projectIcons = [:]
         historyError = nil
         savedSessionsCursor = nil
         savedSessionsGeneration &+= 1

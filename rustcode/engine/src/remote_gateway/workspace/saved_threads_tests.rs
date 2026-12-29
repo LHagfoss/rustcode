@@ -260,7 +260,48 @@ fn a_root_or_the_data_folder_is_no_project() {
 }
 
 #[test]
+fn projects_include_host_artwork_and_only_enabled_harnesses() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path();
+    std::fs::write(
+        config.join("config.toml"),
+        "version = 1\n[[harnesses]]\nid = \"codex\"\nenabled = true\n",
+    )
+    .unwrap();
+    std::fs::write(
+        config.join("harness-models.json"),
+        r#"{
+        "fast_tiers_known":true, "claude_cli_aligned":true,
+        "harnesses":{"codex":{"models":[{"id":"gpt-6","name":"GPT 6"}]},
+                     "pi":{"models":[{"id":"hidden","name":"Hidden"}]}}
+    }"#,
+    )
+    .unwrap();
+    crate::threads::appearance::Appearance {
+        machine: Some("server".into()),
+        icons: BTreeMap::from([("/repo".into(), "Code:Blue".into())]),
+    }
+    .apply(config)
+    .unwrap();
+    let entries = [listed("a", Some("/repo"), "idle", "2026-11-01T10:00:00Z")];
+    let RemoteResult::Projects {
+        projects,
+        machine_icon,
+        launch_models,
+        ..
+    } = list_projects(config, &entries).unwrap()
+    else {
+        panic!("expected projects")
+    };
+    assert_eq!(machine_icon.as_deref(), Some("server"));
+    assert_eq!(projects[0].icon.as_deref(), Some("Code:Blue"));
+    assert_eq!(launch_models.get("codex").unwrap(), &["gpt-6"]);
+    assert!(!launch_models.contains_key("pi"));
+}
+
+#[test]
 fn the_project_list_is_bounded() {
+    let config = tempfile::tempdir().unwrap();
     let entries: Vec<_> = (0..MAX_PROJECTS + 20)
         .map(|n| {
             let path = format!("/code/project-{n:04}");
@@ -275,7 +316,8 @@ fn the_project_list_is_bounded() {
     let RemoteResult::Projects {
         projects,
         truncated,
-    } = list_projects(&entries).unwrap()
+        ..
+    } = list_projects(config.path(), &entries).unwrap()
     else {
         panic!("not a projects result");
     };
@@ -284,7 +326,8 @@ fn the_project_list_is_bounded() {
     let RemoteResult::Projects {
         projects,
         truncated,
-    } = list_projects(&entries[..3]).unwrap()
+        ..
+    } = list_projects(config.path(), &entries[..3]).unwrap()
     else {
         panic!("not a projects result");
     };

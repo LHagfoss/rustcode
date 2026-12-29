@@ -8,8 +8,41 @@ import Testing
         let old = WireCodec.summary(try JSONDecoder().decode(WireSessionInfo.self, from: Data(raw.utf8)))
         #expect(old.displayTitle == "Thread abcdef12")
         #expect(old.turnCount == nil)
-        let current = raw.dropLast() + #", "turn_count":42}"#
-        #expect(WireCodec.summary(try JSONDecoder().decode(WireSessionInfo.self, from: Data(current.utf8))).turnCount == 42)
+        #expect(old.harness == nil)
+        let current = raw.dropLast() + #", "turn_count":42, "harness":"gemini-cli"}"#
+        let summary = WireCodec.summary(try JSONDecoder().decode(WireSessionInfo.self, from: Data(current.utf8)))
+        #expect(summary.turnCount == 42)
+        #expect(summary.harness == "gemini-cli")
+    }
+
+    @Test func launchModelsKeepMachineOrderAndSeparateHarnesses() {
+        let saved = SavedSession(id: "a", title: "", state: .saved, harness: "pi", model: "gemini-4-neon")
+        let live = SessionSummary(ref: .init(sessionID: "b", registrationEpoch: 1), title: "", workspace: "",
+                                  model: "gemini-4-neon", harness: "gemini-cli")
+        let custom = LaunchChoice(harness: "pi", model: "custom")
+        let groups = LaunchChoice.groups(history: [saved, saved], live: [live, live], including: custom)
+        #expect(groups == [[LaunchChoice(harness: "pi", model: "gemini-4-neon"), custom],
+                           [LaunchChoice(harness: "gemini-cli", model: "gemini-4-neon")]])
+        #expect(LaunchChoice.mark(for: "google/gemini-4-neon", harness: "pi") == "gemini")
+        #expect(LaunchChoice.mark(for: "custom", harness: "pi") == "pi")
+        #expect(LaunchChoice.groups(history: [], live: []).isEmpty)
+    }
+
+    @Test func projectAppearanceAndLaunchCatalogAreOptionalAndScoped() throws {
+        let legacy = try JSONDecoder().decode(WireProjects.self, from: Data(#"{"projects":[]}"#.utf8))
+        #expect(legacy.machineIcon == nil && legacy.launchModels == nil)
+        let raw = #"""
+        {"projects":[{"path":"/repo","name":"Repo","thread_count":1,"running":false,"needs_input":false,"icon":"Globe:Green"}],
+         "machine_icon":"server","launch_models":{"pi":[],"codex":["gpt-6","gpt-6-astra"]}}
+        """#
+        let page = try JSONDecoder().decode(WireProjects.self, from: Data(raw.utf8))
+        #expect(page.machineIcon == "server" && page.projects.first?.icon == "Globe:Green")
+        let old = SavedSession(id: "a", title: "", state: .saved, harness: "codex", model: "removed")
+        let recent = SavedSession(id: "b", title: "", state: .saved, harness: "pi", model: "custom")
+        let disabled = LaunchChoice(harness: "gemini-cli", model: "gemini-4-neon")
+        let groups = LaunchChoice.groups(history: [old, recent], live: [], catalog: page.launchModels, including: disabled)
+        #expect(groups == [[LaunchChoice(harness: "pi", model: "custom")],
+                           [LaunchChoice(harness: "codex", model: "gpt-6"), LaunchChoice(harness: "codex", model: "gpt-6-astra")]])
     }
 
     @Test func lastActivityDecodesHostTimestampsAndLabelsLikeAMessageList() throws {

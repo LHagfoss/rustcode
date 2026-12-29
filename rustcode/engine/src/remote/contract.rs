@@ -1459,6 +1459,8 @@ pub fn golden_frames() -> Vec<(String, RemoteFrame)> {
             None,
             RemoteResult::Projects {
                 projects: vec![golden_project()],
+                machine_icon: None,
+                launch_models: Default::default(),
                 truncated: false,
             },
         ),
@@ -1909,6 +1911,7 @@ fn golden_saved_session() -> RemoteSavedSession {
 
 fn golden_project() -> RemoteProject {
     RemoteProject {
+        icon: None,
         path: "/Users/example/projects/parser".to_owned(),
         name: "parser".to_owned(),
         thread_count: 12,

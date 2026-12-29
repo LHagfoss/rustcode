@@ -1,4 +1,5 @@
 import CoreTransferable
+import ImageIO
 import RustCodeRemote
 import SwiftUI
 import UniformTypeIdentifiers
@@ -46,7 +47,8 @@ struct ThreadSidebar: View {
     @State private var expanded = Set<Project>()
     @State private var searchCollapsed = Set<Project>()
     @AppStorage("showSettledThreads") private var showSettled = false
-    @State private var settledLimit = 10
+    @State private var searching = false
+    @FocusState private var searchFocused: Bool
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var machines: [String] { fleet.gatewayIDs.filter { filter == nil || $0 == filter } }
 
@@ -65,6 +67,14 @@ struct ThreadSidebar: View {
                 Text("Threads").font(.title.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
                 HStack(spacing: 0) {
+                    Button {
+                        searching.toggle()
+                        if !searching { query = "" }
+                    } label: {
+                        Image(systemName: searching ? "xmark" : "magnifyingglass").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel(searching ? "Close search" : "Search threads")
+                    .accessibilityIdentifier("toggle-search")
                     Menu {
                         Picker("Group by", selection: $grouping) {
                             Label("Folders", systemImage: "folder").tag("Folders")
@@ -75,7 +85,7 @@ struct ThreadSidebar: View {
                             Picker("Machine", selection: $filter) {
                                 Text("All Machines").tag(String?.none)
                                 ForEach(fleet.gatewayIDs, id: \.self) { id in
-                                    Label(fleet.displayName(id), systemImage: fleet.connectedStore(id) == nil ? "wifi.slash" : "desktopcomputer").tag(Optional(id))
+                                    Label(fleet.displayName(id), systemImage: fleet.connectedStore(id) == nil ? "wifi.slash" : fleet.machineSymbol(id)).tag(Optional(id))
                                 }
                             }
                         }
@@ -99,21 +109,25 @@ struct ThreadSidebar: View {
             }
             .padding(.leading, 8)
             .padding(.bottom, 14)
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search threads", text: $query)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .submitLabel(.search)
-                if !query.isEmpty {
-                    Button("Clear", systemImage: "xmark.circle.fill") { query = "" }
-                        .labelStyle(.iconOnly)
+            if searching {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search threads", text: $query)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .submitLabel(.search)
+                        .focused($searchFocused)
+                        .onAppear { searchFocused = true }
+                    if !query.isEmpty {
+                        Button("Clear", systemImage: "xmark.circle.fill") { query = "" }
+                            .labelStyle(.iconOnly)
+                    }
                 }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(.fill.quaternary, in: Capsule())
+                .padding(.horizontal, 4)
             }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .background(.fill.quaternary, in: Capsule())
-            .padding(.horizontal, 4)
             if let filter {
                 Button { self.filter = nil } label: {
                     Label(fleet.displayName(filter), systemImage: "xmark.circle.fill").font(.subheadline)
@@ -121,23 +135,10 @@ struct ThreadSidebar: View {
                 .padding(8)
                 .accessibilityHint("Show all machines")
             }
-            ScrollView {
-                content
-                    .padding(.vertical, 12)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .refreshable {
-                for id in fleet.gatewayIDs {
-                    if let store = fleet.connectedStore(id) {
-                        await store.refreshSessions()
-                        await store.loadSavedSessions(query: term)
-                        _ = try? await store.projects()
-                    } else { fleet.retry(id) }
-                }
-            }
+            content
             Button { managing = true } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: fleet.gatewayIDs.isEmpty ? "plus.circle" : "desktopcomputer")
+                    Image(systemName: fleet.gatewayIDs.isEmpty ? "plus.circle" : "laptopcomputer")
                         .font(.body.weight(.medium))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(fleet.gatewayIDs.isEmpty ? "Add Machine" : "Machines").font(.body.weight(.medium))
@@ -165,11 +166,12 @@ struct ThreadSidebar: View {
         .background(ChatSurface.sidebar)
         .background {
             ForEach(fleet.gatewayIDs, id: \.self) { id in
-                if let store = fleet.connectedStore(id), store.supportsSavedSessions {
+                if let store = fleet.connectedStore(id) {
                     Color.clear
                         .id(ObjectIdentifier(store))
                         .task { _ = try? await store.projects() }
                         .task(id: term) {
+                            guard store.supportsSavedSessions else { return }
                             if !term.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
                             guard !Task.isCancelled else { return }
                             await store.loadSavedSessions(query: term)
@@ -181,13 +183,11 @@ struct ThreadSidebar: View {
         .onChange(of: open) {
             guard open else { return }
             for id in machines {
-                guard let store = fleet.connectedStore(id), store.supportsSavedSessions,
-                      !store.isLoadingSavedSessions, !store.savedSessions.isEmpty,
+                guard let store = fleet.connectedStore(id) else { continue }
+                Task { _ = try? await store.projects() }
+                guard store.supportsSavedSessions, !store.isLoadingSavedSessions, !store.savedSessions.isEmpty,
                       store.savedSessions.count <= RemoteStore.savedSessionsPageSize else { continue }
-                Task {
-                    await store.loadSavedSessions(query: term)
-                    _ = try? await store.projects()
-                }
+                Task { await store.loadSavedSessions(query: term) }
             }
         }
         .onChange(of: fleet.gatewayIDs) {
@@ -263,6 +263,7 @@ struct ThreadSidebar: View {
         return result.sorted { $0.date > $1.date }
     }
 
+    @ViewBuilder
     private var content: some View {
         let visible = items
         let now = Date.now
@@ -282,86 +283,111 @@ struct ThreadSidebar: View {
         let ordered = grouped.sorted { ($0.metadata?.sidebarOrder ?? .max) < ($1.metadata?.sidebarOrder ?? .max) }
         let paths = (preferred + ordered.map(\.group))
             .filter { groups[$0] != nil && seen.insert($0).inserted }
-        return LazyVStack(alignment: .leading, spacing: 2) {
-            if !urgent.isEmpty {
-                heading("Needs You", count: urgent.count)
-                rows(urgent)
-            }
-            if !pinned.isEmpty {
-                heading("Pinned")
-                rows(pinned)
-            }
-            if !paths.isEmpty {
-                heading(grouping)
-                ForEach(paths, id: \.self) { path in
-                    projectRows(path, children: groups[path] ?? [], paths: paths)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 2) {
+                if !urgent.isEmpty {
+                    heading("Needs You", count: urgent.count)
+                    rows(urgent)
                 }
-            }
-            let loose = recent.filter { groups[$0.group] == nil }
-            if !loose.isEmpty {
-                heading(grouping == "Recent" ? "Recent" : "Threads")
-                rows(loose)
-            }
-            if let snoozed = sections[.snoozed] {
-                heading("Snoozed")
-                rows(snoozed)
-            }
-            if !done.isEmpty {
-                if term.isEmpty {
-                    Button {
-                        showSettled.toggle()
-                        settledLimit = 10
-                    } label: {
-                        HStack(spacing: 0) {
-                            Image(systemName: showSettled ? "chevron.down" : "chevron.right")
-                                .font(.caption.bold()).foregroundStyle(.secondary).frame(width: 14)
-                            Text("Settled").font(.headline).padding(.leading, 8)
-                            Spacer()
-                            Text(done.count, format: .number).foregroundStyle(.secondary).font(.subheadline)
-                        }
-                        .padding(.horizontal, 10).frame(minHeight: 44).contentShape(Rectangle())
+                if !pinned.isEmpty {
+                    heading("Pinned")
+                    rows(pinned)
+                }
+                if !paths.isEmpty {
+                    heading(grouping)
+                    ForEach(paths, id: \.self) { path in
+                        projectRows(path, children: groups[path] ?? [], paths: paths)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("settled-shelf")
-                    .accessibilityValue(showSettled ? "Expanded" : "Collapsed")
-                    .sensoryFeedback(.selection, trigger: showSettled)
-                    if showSettled {
-                        rows(Array(done.prefix(settledLimit)))
-                        if done.count > settledLimit {
-                            Button("Show more settled threads") { settledLimit += 25 }.frame(minHeight: 44)
-                        }
-                    }
-                } else {
+                }
+                let loose = recent.filter { groups[$0.group] == nil }
+                if !loose.isEmpty {
+                    heading(grouping == "Recent" ? "Recent" : "Threads")
+                    rows(loose)
+                }
+                if let snoozed = sections[.snoozed] {
+                    heading("Snoozed")
+                    rows(snoozed)
+                }
+                if !term.isEmpty && !done.isEmpty {
                     heading("Settled")
                     rows(done)
                 }
-            }
-            ForEach(machines, id: \.self) { id in
-                if let store = fleet.connectedStore(id), store.supportsSavedSessions {
-                    if store.isLoadingSavedSessions {
-                        ProgressView().frame(maxWidth: .infinity)
-                    } else if let problem = store.historyError {
-                        Button {
-                            Task { await store.loadSavedSessions(query: term) }
-                        } label: {
-                            Label(fleet.displayName(id) + " · Retry", systemImage: "arrow.clockwise")
+                ForEach(machines, id: \.self) { id in
+                    if let store = fleet.connectedStore(id), store.supportsSavedSessions {
+                        if store.isLoadingSavedSessions {
+                            ProgressView().frame(maxWidth: .infinity)
+                        } else if let problem = store.historyError {
+                            Button {
+                                Task { await store.loadSavedSessions(query: term) }
+                            } label: {
+                                Label(fleet.displayName(id) + " · Retry", systemImage: "arrow.clockwise")
+                            }
+                            Text(problem).font(.footnote).foregroundStyle(.secondary)
                         }
-                        Text(problem).font(.footnote).foregroundStyle(.secondary)
-                    } else if store.hasMoreSavedSessions {
-                        Button("Load earlier · " + fleet.displayName(id)) {
-                            Task { await store.loadMoreSavedSessions() }
-                        }
-                        .font(.subheadline).frame(minHeight: 44)
+                    }
+                }
+                if visible.isEmpty && !machines.contains(where: { fleet.connectedStore($0)?.isLoadingSavedSessions == true || fleet.connectedStore($0)?.historyError != nil }) {
+                    if !term.isEmpty {
+                        ContentUnavailableView.search(text: term)
+                    } else {
+                        emptyState
                     }
                 }
             }
-            if visible.isEmpty && !machines.contains(where: { fleet.connectedStore($0)?.isLoadingSavedSessions == true || fleet.connectedStore($0)?.historyError != nil }) {
-                if !term.isEmpty {
-                    ContentUnavailableView.search(text: term)
-                } else {
-                    emptyState
+            .padding(.vertical, 12)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable {
+            for id in fleet.gatewayIDs {
+                if let store = fleet.connectedStore(id) {
+                    await store.refreshSessions()
+                    await store.loadSavedSessions(query: term)
+                    _ = try? await store.projects()
+                } else { fleet.retry(id) }
+            }
+        }
+        .onScrollGeometryChange(for: Bool.self, of: atEnd) { _, reached in
+            if reached { loadEarlier() }
+        }
+        if term.isEmpty && !done.isEmpty {
+            Divider()
+            Button { showSettled.toggle() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle").foregroundStyle(.secondary)
+                    Text("Settled").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text(done.count, format: .number).font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: showSettled ? "chevron.down" : "chevron.right")
+                        .font(.caption.bold()).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 10).frame(minHeight: 46).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("settled-shelf")
+            .accessibilityValue(showSettled ? "Expanded" : "Collapsed")
+            .sensoryFeedback(.selection, trigger: showSettled)
+            if showSettled {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) { rows(done) }
+                }
+                .frame(maxHeight: 318)
+                .onScrollGeometryChange(for: Bool.self, of: atEnd) { _, reached in
+                    if reached { loadEarlier() }
                 }
             }
+        }
+    }
+
+    private nonisolated func atEnd(_ geometry: ScrollGeometry) -> Bool {
+        geometry.contentOffset.y > 0 && geometry.visibleRect.maxY >= geometry.contentSize.height - 2
+    }
+
+    private func loadEarlier() {
+        guard open else { return }
+        for id in machines {
+            guard let store = fleet.connectedStore(id), store.savedSessionsQuery == term,
+                  store.hasMoreSavedSessions, store.historyError == nil else { continue }
+            Task { await store.loadMoreSavedSessions() }
         }
     }
 
@@ -507,6 +533,7 @@ struct ThreadSidebar: View {
 
     private func saved(_ item: SavedSession, store: RemoteStore, id: String, inProject: Bool) -> some View {
         Button {
+            guard open else { return }
             guard item.canOpen else {
                 error = item.state == .open ? item.openElsewhereDetail : "This machine can’t reopen this thread."
                 return
@@ -593,7 +620,7 @@ struct ThreadSidebar: View {
     }
 
     private func liveRow(_ thread: FleetThread, inProject: Bool) -> some View {
-        Button { select(thread.id) } label: {
+        Button { if open { select(thread.id) } } label: {
             threadLabel(aliases[key(thread)] ?? thread.summary.displayTitle, machine: thread.id.gatewayID,
                         info: fleet.owner(of: thread.id)?.savedByID[thread.summary.id], live: thread)
             .background(.primary.opacity(selection == thread.id ? 0.08 : 0), in: .rect(cornerRadius: 16))
@@ -611,7 +638,7 @@ struct ThreadSidebar: View {
         let name = fleet.store(for: machine)?.projectNames[path] ?? projectName(path)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
-                ProjectMark(name: name)
+                ProjectMark(name: name, icon: fleet.store(for: machine)?.projectIcons[path])
                 Text(name)
                 Spacer(minLength: 4)
                 if let live, live.needsAttention {
@@ -629,12 +656,14 @@ struct ThreadSidebar: View {
             .font(.caption).foregroundStyle(.secondary)
             Text(title).font(.subheadline.weight(.semibold))
             HStack(spacing: 4) {
-                Image(systemName: "desktopcomputer")
+                Image(systemName: fleet.machineSymbol(machine))
                 Text(fleet.displayName(machine))
                 if live == nil && info?.state == .open { Text("· Open elsewhere") }
                 Spacer(minLength: 4)
-                if let model = info?.model { Text(modelTitle(model)).truncationMode(.middle) }
-                if let harness = info?.harness { HarnessMark(harness: harness).accessibilityLabel(harnessTitle(harness)) }
+                let model = [live?.summary.model, info?.model].compactMap { $0 }.first { !$0.isEmpty } ?? ""
+                let harness = live?.summary.harness ?? info?.harness
+                if !model.isEmpty { Text(modelTitle(model)).truncationMode(.middle) }
+                if harness != nil || !model.isEmpty { HarnessMark(harness: harness, model: model) }
             }
             .font(.caption2).foregroundStyle(.secondary)
         }
@@ -649,8 +678,34 @@ private extension FleetThread {
     var needsAttention: Bool { !summary.attention.isEmpty || summary.activity == .waitingForUser }
 }
 
-private struct ProjectMark: View {
+struct ProjectMark: View {
     let name: String
+    var icon: String?
+
+    private static let symbols = [
+        "Code": "chevron.left.forwardslash.chevron.right", "Terminal": "terminal", "Branch": "arrow.triangle.branch",
+        "Box": "cube", "Layers": "square.3.layers.3d", "CPU": "cpu", "Globe": "globe", "Cloud": "cloud",
+        "Server": "server.rack", "Smartphone": "iphone", "Laptop": "laptopcomputer", "Shield": "shield",
+        "Bot": "face.smiling", "Sparkles": "sparkles", "Zap": "bolt", "Flame": "flame", "Star": "star",
+        "Bug": "ladybug", "Palette": "paintpalette", "Book": "book", "Chart": "chart.bar",
+        "Chat": "bubble.left", "Folder": "folder", "Network": "network"
+    ]
+    private static let colors: [String: Color] = [
+        "Gray": .secondary, "Red": .red, "Amber": .orange, "Green": .green,
+        "Blue": .accentColor, "Violet": .purple, "Pink": .pink
+    ]
+
+    private var artwork: CGImage? {
+        let prefix = "data:image/png;base64,"
+        guard let icon, icon.hasPrefix(prefix), icon.utf8.count <= 32 * 1024 + prefix.count,
+              let data = Data(base64Encoded: String(icon.dropFirst(prefix.count))),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetType(source) == UTType.png.identifier as CFString,
+              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = info[kCGImagePropertyPixelWidth] as? Int, (1...64).contains(width),
+              let height = info[kCGImagePropertyPixelHeight] as? Int, (1...64).contains(height) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
 
     private var initials: String {
         let words = name.split { !$0.isLetter && !$0.isNumber }
@@ -663,7 +718,12 @@ private struct ProjectMark: View {
         let hash = name.unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 9973 }
         let tint: Color = [.accentColor, .green, .orange, .red, .secondary][hash % 5]
         Group {
-            if name.lowercased() == "rustcode" {
+            let parts = icon?.split(separator: ":", maxSplits: 1).map(String.init) ?? []
+            if let artwork {
+                Image(decorative: artwork, scale: 1).resizable().scaledToFit().clipShape(.rect(cornerRadius: 4))
+            } else if parts.count == 2, let symbol = Self.symbols[parts[0]], let color = Self.colors[parts[1]] {
+                Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(color)
+            } else if name.lowercased() == "rustcode" {
                 Image("Logo").resizable().scaledToFit()
             } else {
                 Text(initials).font(.system(size: 9, weight: .bold)).foregroundStyle(tint)
