@@ -1,3 +1,9 @@
+## [v1.71.24](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.24) - 2026-12-29
+
+### Features
+- iPhone remembers collapsed folders, adds model search and recents, shows machine status under Threads, supports image paste and syncs model, effort and available Fast mode controls with the host. (#5754)
+- Pair an iPhone with a private server through RustCode Connect and keep using it when your laptop goes offline. (#5756)
+- The desktop app saves local timing diagnostics when a frozen window responds again. (#5760)
 ## [v1.71.23](https://github.com/LHagfoss/rustcode/releases/tag/v1.71.23) - 2026-12-29
 
 ### Features
