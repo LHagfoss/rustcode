@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { refreshMachineThreads } from "../state/machines";
+import type { ProjectGroup } from "../state/sidebarGroups";
 import { PREF, usePref } from "../state/sidebarPrefs";
 import { setSwitcher, toggleSidebar, useApp, useShortcutHint } from "../state/store";
 import { startNewThreadFromContext } from "../state/threadOpen";
@@ -52,15 +53,20 @@ export function SidebarTitlebar({
 export function ThreadsHeading({
   create = true,
   mixed,
-  working,
+  group,
 }: {
-  working?: number;
+  group: Pick<ProjectGroup, "items" | "hidden">;
   create?: boolean;
   mixed?: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const showActions = menuOpen || globalThis.matchMedia?.("(hover: none)").matches;
-  const pill = workingPill(working);
+  const counts = group.items.length > 0 && (
+    <span className="flex items-center gap-1.5">
+      {workingPill(group.hidden?.working)}
+      <span className="font-normal tabular-nums">{group.items.length}</span>
+    </span>
+  );
   const [toolbar] = usePref(PREF.toolbar, true);
   const [onlyProject] = usePref(PREF.onlyProject, false);
   const hasProject = useApp((s) => !!s.projectCwd);
@@ -87,11 +93,11 @@ export function ThreadsHeading({
                   showActions && "opacity-0",
                 )}
               >
-                {pill}
+                {counts}
               </div>
             </>
           ) : (
-            pill
+            counts
           )}
         </div>
         {create && (
