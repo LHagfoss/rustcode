@@ -39,6 +39,7 @@ import {
   worktreeOf,
 } from "../state/store";
 import { isRunning, type ThreadState } from "../state/thread";
+import { NoticeStrip } from "./ComposerNotice";
 import { CardMenuItem, CardPopover, menuKeys } from "./cardPopover";
 import {
   Check,
@@ -77,16 +78,14 @@ export function LimitWaitRow({ threadId }: { threadId: string }) {
         ? `Rate limit · ${limitTime(wait.until)}`
         : "";
   return (
-    <div className="flex h-7 items-center gap-1.5 px-4 pt-1 text-caption text-fg-muted">
-      {offline ? <WifiOff size={12} className="shrink-0" /> : <Clock size={12} className="shrink-0" />}
-      <span className="min-w-0 truncate">{text}</span>
-      <Pill quiet size="sm" className="ml-auto shrink-0" onClick={() => resumeWaitNow(threadId)}>
+    <NoticeStrip icon={offline ? <WifiOff size={14} /> : <Clock size={14} />} title={text}>
+      <Pill quiet size="sm" onClick={() => resumeWaitNow(threadId)}>
         Send now
       </Pill>
-      <Pill quiet size="sm" className="shrink-0" onClick={() => cancelWait(threadId)}>
+      <Pill quiet size="sm" onClick={() => cancelWait(threadId)}>
         Cancel
       </Pill>
-    </div>
+    </NoticeStrip>
   );
 }
 

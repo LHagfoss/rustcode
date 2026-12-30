@@ -66,8 +66,10 @@ import { OriginChip } from "./Branches";
 import { BrowserGrantChip } from "./BrowserGrantChip";
 import { NewThreadLight, ThreadLight } from "./ChatLight";
 import { Composer } from "./Composer";
+import { NoticeRow, noticeCard } from "./ComposerNotice";
 
 import {
+  CircleAlert,
   GitMerge,
   GitPullRequestArrow,
   GitPullRequestClosed,
@@ -75,6 +77,7 @@ import {
   ListChecks,
   type LucideIcon,
   PanelRight,
+  X,
 } from "./icons";
 
 import { HEADER_HEIGHT, MainHeader } from "./MainHeader";
@@ -86,7 +89,7 @@ import { PANEL_TOGGLE_LABEL, PanelToggle, useCardOverHeader } from "./PanelToggl
 import { ProjectMark } from "./ProjectMark";
 import { ProjectPicker, useMoveBlockedReason } from "./ProjectPicker";
 import { FIRST_ROW_PAD } from "./panelSlot";
-import { Callout, cx, Pill, Skeleton, Tooltip } from "./primitives";
+import { Callout, ChromeButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { RollingNumber } from "./RollingNumber";
 import { ThreadTitle } from "./ThreadTitle";
@@ -322,34 +325,40 @@ function ErrorBanner({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <Callout
-      floating
-      expanded={open}
-      action={
-        (action || onDismiss || detail) && (
-          <>
-            {action}
-            {detail && (
-              <Pill aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-                {open ? "Hide details" : "Details"}
-              </Pill>
-            )}
-            {onDismiss && <Pill onClick={onDismiss}>Dismiss</Pill>}
-          </>
-        )
-      }
-    >
-      <span className={open ? "line-clamp-3" : undefined}>{text}</span>
+    <div role="alert" className={noticeCard}>
+      <NoticeRow
+        icon={<CircleAlert size={16} className="text-danger" />}
+        title={<span className="line-clamp-6">{text}</span>}
+        actions={
+          (action || onDismiss || detail) && (
+            <>
+              {detail && (
+                <Pill quiet aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+                  {open ? "Hide details" : "Details"}
+                </Pill>
+              )}
+              {action}
+              {onDismiss && (
+                <ChromeButton label="Dismiss" onClick={onDismiss}>
+                  <X size={14} />
+                </ChromeButton>
+              )}
+            </>
+          )
+        }
+      />
       {detail && open && (
-        <textarea
-          aria-label="Error details"
-          readOnly
-          value={detail}
-          rows={8}
-          className="mt-1 block max-h-[25vh] w-full resize-none overflow-y-auto whitespace-pre-wrap select-text break-words bg-transparent font-mono text-caption text-fg-muted"
-        />
+        <div className="px-3 pt-0.5 pb-3">
+          <textarea
+            aria-label="Error details"
+            readOnly
+            value={detail}
+            rows={Math.min(8, Math.max(3, detail.split("\n").length))}
+            className="block max-h-[25vh] w-full resize-none [field-sizing:content] overflow-y-auto whitespace-pre-wrap select-text break-words rounded-row bg-fill-subtle px-3 py-2 font-mono text-caption text-fg-muted"
+          />
+        </div>
       )}
-    </Callout>
+    </div>
   );
 }
 
@@ -377,7 +386,7 @@ function signedOutText(thread: ThreadState): string | undefined {
  * The fixes a failed turn offers beside Details (docs/design.md: an error offers the action that
  * fixes it): Sign in opens Settings › Agents, where the harness signs in; Compact runs `/compact`;
  * Try again sends the failed message again. Only those that can work for this failure, and none
- * while a turn runs.
+ * while a turn runs. The likeliest fix is the prominent one, and stands last.
  */
 function ErrorFixes({ thread }: { thread: ThreadState }) {
   const compact = useApp((s) => canCompact(s, thread.id));
@@ -388,29 +397,16 @@ function ErrorFixes({ thread }: { thread: ThreadState }) {
     compact,
   );
   if (!fixes.length) return null;
-  const first = fixes[0];
-  return (
-    <>
-      {fixes.includes("sign_in") && (
-        <Pill prominent={first === "sign_in"} onClick={() => openSettings("agents")}>
-          Sign in
-        </Pill>
-      )}
-      {fixes.includes("compact") && (
-        <Pill
-          prominent={first === "compact"}
-          onClick={() => void runPrompt(thread.id, "/compact", emptyExtras)}
-        >
-          Compact
-        </Pill>
-      )}
-      {fixes.includes("retry") && (
-        <Pill prominent={first === "retry"} onClick={() => void retryThread(thread.id)}>
-          Try again
-        </Pill>
-      )}
-    </>
-  );
+  const offered = {
+    sign_in: { label: "Sign in", run: () => openSettings("agents") },
+    compact: { label: "Compact", run: () => void runPrompt(thread.id, "/compact", emptyExtras) },
+    retry: { label: "Try again", run: () => void retryThread(thread.id) },
+  };
+  return [...fixes].reverse().map((fix) => (
+    <Pill key={fix} prominent={fix === fixes[0]} quiet={fix !== fixes[0]} onClick={offered[fix].run}>
+      {offered[fix].label}
+    </Pill>
+  ));
 }
 
 /** Where an opening thread's transcript will be: a sent message, then reply lines, twice. */
@@ -419,26 +415,27 @@ function StalledFirstMessage({ thread }: { thread: ThreadState }) {
   const [retrying, setRetrying] = useState(false);
   return (
     <LaneItem over>
-      <Callout
-        floating
-        action={
-          first && (
-            <button
-              type="button"
-              className="font-medium text-accent"
-              disabled={retrying}
-              onClick={() => {
-                setRetrying(true);
-                void retryStalledFirstMessage(thread.id, first.id).finally(() => setRetrying(false));
-              }}
-            >
-              Retry
-            </button>
-          )
-        }
-      >
-        No response
-      </Callout>
+      <div role="alert" className={noticeCard}>
+        <NoticeRow
+          icon={<CircleAlert size={16} className="text-danger" />}
+          title="No response"
+          detail="The agent did not answer the first message."
+          actions={
+            first && (
+              <Pill
+                prominent
+                disabled={retrying}
+                onClick={() => {
+                  setRetrying(true);
+                  void retryStalledFirstMessage(thread.id, first.id).finally(() => setRetrying(false));
+                }}
+              >
+                Retry
+              </Pill>
+            )
+          }
+        />
+      </div>
     </LaneItem>
   );
 }
@@ -925,12 +922,14 @@ function ChatContent() {
                         <>
                           <Pill
                             prominent={!isRepairableOpenError(error)}
+                            quiet={isRepairableOpenError(error)}
                             onClick={() => void openThread(thread.id)}
                           >
                             Try again
                           </Pill>
                           <Pill
                             prominent={isRepairableOpenError(error)}
+                            quiet={!isRepairableOpenError(error)}
                             onClick={() => void repairThread(thread.id)}
                           >
                             Repair Thread

@@ -332,20 +332,26 @@ export function forgetMachineCache(host: string): void {
  * the last one this computer saw; without one, that nothing was kept. `since` is the time the
  * machine went away (`offlineSinceLabel`), `reconnecting` that the shell is already retrying it.
  */
-export function offlineNotice(options: {
+export function offlineNotice(options: Parameters<typeof offlineParts>[0]): string {
+  const { lead, body } = offlineParts(options);
+  return `${lead}${lead.endsWith("…") ? "" : "."} ${body}`;
+}
+
+/** The same notice as a title and the line under it (`ui/MachineConnectionNotice.tsx`). */
+export function offlineParts(options: {
   machine?: string;
   since?: string;
   reconnecting: boolean;
   hasCopy: boolean;
   /** A settle or pin made here meanwhile waits to be sent (`state/machineOutbox.ts`). */
   unsynced?: boolean;
-}): string {
+}): { lead: string; body: string } {
   const name = options.machine ?? "The machine";
   const lead = options.reconnecting
     ? `Reconnecting to ${name}…`
-    : `${name} is offline${options.since ? ` since ${options.since}` : ""}.`;
+    : `${name} is offline${options.since ? ` since ${options.since}` : ""}`;
   const body = options.hasCopy
-    ? `${lead} This is the last copy this computer saw; it updates when the machine is back.`
-    : `${lead} This computer has no copy of this thread; it opens when the machine is back.`;
-  return options.unsynced ? `${body} Your change to it syncs then.` : body;
+    ? "This is the last copy this computer saw; it updates when the machine is back."
+    : "This computer has no copy of this thread; it opens when the machine is back.";
+  return { lead, body: options.unsynced ? `${body} Your change to it syncs then.` : body };
 }

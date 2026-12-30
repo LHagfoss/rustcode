@@ -1465,11 +1465,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   the panel and leaves it for the new-thread screen in the same folder, with
   the same Undo the sidebar offers; settling from the board, review or compare
   stays on that view, and a status set by an agent or the engine never moves
-  the screen. A thread that is settled and open in the chat says so in one glass
-  capsule above the field, the same `.rc-glass-overlay` as the jump-to-latest
-  pill — a `success` tick, *Settled*, and a quiet *Unsettle* pill — because
-  settling it was the way it left the screen, and one press puts it back to
-  idle where it is.
+  the screen. A thread that is settled and open in the chat says so in the last
+  row of its transcript, on the message lane: a `success` tick on its tile,
+  *Settled*, and a quiet *Unsettle* pill that puts it back to idle where it
+  is. It is a row, not a card, because nothing is waiting on the user.
   Below 980px of window there is no room for both columns: the panel opens as a
   **sheet** over the chat instead — `w-[min(88vw,380px)]`, full height at the
   window's right edge, `bg-surface` and `shadow-2` (opaque, because it opens over
@@ -1498,7 +1497,10 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Each request uses the question layout. The dock’s 2px inset and the
   request’s 12px padding place content 14px from the edge. Leave 12px
   between the heading, task and actions. Put the source thread above
-  the heading, metadata at the right and controls on their own row.
+  the heading and metadata at the right. An approval's command sits in a
+  `bg-fill-subtle` inset that expands on a press; its consequence shares
+  the row with the controls and moves above them when the lane is narrow.
+  Controls are 30px high, 36px for a coarse pointer.
   Show the first approval’s risk and consequence. Expand the command or
   file for its folder, paths or diff. A proposed plan shows its title
   once in its Markdown. Each child thread has one actionable approval.
@@ -1556,9 +1558,19 @@ a raw element. `?catalog` in a dev build shows them all on one page.
 - **Jump to latest:** `.rc-glass-overlay rounded-full`, centred 8px
   above the composer stack and above its drawer when one is open, over it
   in z.
-- **Error card:** `rounded-lg bg-surface px-4 py-3`, the icon in `danger`
-  (or `warning` for notices), text `text-fg-muted`, actions at the right
-  as secondary pills. No coloured border or tinted background.
+- **Composer notices** (`ui/ComposerNotice.tsx`): what stands over the
+  composer without being a request, such as a failed turn, a silent first
+  message, an offline machine or a scheduled message. One card
+  (`rounded-block bg-surface shadow-1`) holds a `TranscriptPair`: the icon on
+  its tile in the state's colour, a medium title and, when there is more to
+  say, one quiet line under it. Actions stand at the right and wrap below on
+  a narrow lane: quiet pills first, then at most one prominent pill, then the
+  dismiss or delete X. No coloured border or tinted background. Error details
+  open in a `bg-fill-subtle` inset. Several scheduled messages share one card.
+- **Composer modes** (`NoticeStrip`): what the next ⏎ will do, such as saving
+  an edit, declining a request or waiting for a rate limit. A
+  `bg-fill-subtle` strip inside the top of the composer's box, with its way
+  out at the right. It is tinted `warning` only while ⏎ confirms a denial.
 - **Markdown in a reply** (`ui/Markdown.tsx`, `markdown.css`): laid out after
   T3 Code's `ChatMarkdown`. 14px at 1.625 in `fg` at 90%, blocks 10px apart;
   headings 20/18/16/14 in semibold with 20px above and 8px below; bold 700;

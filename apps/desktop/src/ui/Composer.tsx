@@ -96,6 +96,7 @@ import { triageIssueWithAgent } from "../state/triage";
 import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./Attachments";
 import { ComposerField } from "./ComposerField";
 import { LimitWaitRow, PlusMenu, ThreadPermissionChip } from "./ComposerFooter";
+import { NoticeStrip } from "./ComposerNotice";
 import { ComposerPrimaryActions, primaryAction } from "./ComposerPrimaryActions";
 import { ComposerStrip } from "./ComposerStrip";
 import { emojiMatches, emojiToken } from "./composerEmoji";
@@ -1110,28 +1111,26 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
           {queuedEdit && (
             // A queued message is edited here, not in an input of its own: its text, command, links
             // and attachments are the composer's while it is open, and ⏎ saves them where it waits.
-            <div className="flex h-7 items-center gap-1.5 px-4 pt-1 text-caption text-accent">
-              <Pencil size={12} className="shrink-0" />
-              <div role="status" className="min-w-0 truncate">
-                <b className="font-medium">{queueEditMissing ? "Queue item gone" : "Editing queued"}</b>
-                <span className="text-fg-muted">{queueEditMissing ? " · ⏎ re-queue" : " · ⏎ save"}</span>
-              </div>
-              <Pill quiet size="sm" className="ml-auto shrink-0" onClick={() => cancelQueuedEdit(key)}>
+            <NoticeStrip
+              icon={<Pencil size={14} className="text-accent" />}
+              title={queueEditMissing ? "Queued message is gone" : "Editing queued message"}
+              hint={queueEditMissing ? "⏎ to queue it again" : "⏎ to save"}
+            >
+              <Pill quiet size="sm" onClick={() => cancelQueuedEdit(key)}>
                 {queueEditMissing ? "Discard" : "Cancel"}
               </Pill>
-            </div>
+            </NoticeStrip>
           )}
           {editing && (
-            <div className="flex h-7 items-center gap-1.5 px-4 pt-1 text-caption text-accent">
-              <Pencil size={12} className="shrink-0" />
-              <b className="font-medium">Editing message</b>
-              <span className="truncate text-fg-muted" role="status">
-                · {waiting ? "Resend when this turn ends" : "⏎ resend"}
-              </span>
-              <Pill quiet size="sm" className="ml-auto shrink-0" onClick={() => cancelEdit(key)}>
+            <NoticeStrip
+              icon={<Pencil size={14} className="text-accent" />}
+              title="Editing message"
+              hint={waiting ? "Resend when this turn ends" : "⏎ to resend"}
+            >
+              <Pill quiet size="sm" onClick={() => cancelEdit(key)}>
                 Cancel
               </Pill>
-            </div>
+            </NoticeStrip>
           )}
           {declines && (
             <DeclineNotice

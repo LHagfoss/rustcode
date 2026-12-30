@@ -1,4 +1,4 @@
-import { offlineNotice } from "../state/machineCache";
+import { offlineParts } from "../state/machineCache";
 import {
   askMachine,
   type Machine,
@@ -7,6 +7,7 @@ import {
   setAddMachineOpen,
 } from "../state/machines";
 import { openMachineSettings, openSettings } from "../state/store";
+import { NoticeRow, noticeCard } from "./ComposerNotice";
 import { Settings } from "./icons";
 import { machineRecovery, recoveryLabel } from "./machineLabels";
 import { ChromeButton, cx, Pill, Spinner } from "./primitives";
@@ -40,7 +41,8 @@ export function MachineConnectionNotice({
   const recovery = machine ? machineRecovery(machine) : null;
   const dialing = reconnecting || machine?.state === "connecting";
   const needsPair = machine?.state === "needsPairing";
-  const notice = offlineNotice({
+  const recoverFirst = needsPair || machine?.state === "stopped";
+  const notice = offlineParts({
     machine: name,
     since,
     reconnecting: dialing,
@@ -75,53 +77,60 @@ export function MachineConnectionNotice({
           ? recoveryLabel(recovery)
           : null;
 
-  const fullText = `${notice}${waitingSuffix}`;
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="rc-in flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-surface px-3 py-1 shadow-1"
+  const recover = buttonLabel && (
+    <Pill
+      key="recover"
+      prominent={recoverFirst}
+      quiet={!recoverFirst}
+      disabled={recovery === "pair" && !address}
+      onClick={onRecover}
     >
-      <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>
-        {dialing ? (
-          <Spinner size={13} className="text-warning" />
-        ) : (
-          <span
-            className={cx(
-              "size-2 rounded-full",
-              needsPair ? "bg-danger" : machine?.state === "stopped" ? "bg-fg-faint" : "bg-warning",
-            )}
-          />
-        )}
-      </span>
-      <div className="selectable min-w-0 w-56 grow wrap-anywhere text-caption text-fg-muted">{fullText}</div>
-      {machine && (
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-          {onContinue && (
-            <Pill size="sm" prominent onClick={onContinue}>
-              Continue here
-            </Pill>
-          )}
-          {buttonLabel && (
-            <Pill
-              size="sm"
-              prominent={needsPair || machine.state === "stopped"}
-              disabled={recovery === "pair" && !address}
-              onClick={onRecover}
-            >
-              {buttonLabel}
-            </Pill>
-          )}
-          <ChromeButton
-            label={`Settings for ${machineName(machine)}`}
-            tooltip="Machine settings"
-            className="bg-fill-subtle"
-            onClick={() => openMachineSettings(machine.id)}
-          >
-            <Settings size={14} />
-          </ChromeButton>
-        </div>
-      )}
+      {buttonLabel}
+    </Pill>
+  );
+  const goOn = onContinue && (
+    <Pill key="continue" prominent={!recoverFirst} quiet={recoverFirst} onClick={onContinue}>
+      Continue here
+    </Pill>
+  );
+
+  return (
+    <div role="status" aria-live="polite" className={noticeCard}>
+      <NoticeRow
+        icon={
+          dialing ? (
+            <Spinner size={14} className="text-warning" />
+          ) : (
+            <span
+              className={cx(
+                "size-2 rounded-full",
+                needsPair ? "bg-danger" : machine?.state === "stopped" ? "bg-fg-faint" : "bg-warning",
+              )}
+            />
+          )
+        }
+        title={notice.lead}
+        detail={
+          <span className="wrap-anywhere text-balance">
+            {notice.body}
+            {waitingSuffix}
+          </span>
+        }
+        actions={
+          machine && (
+            <>
+              <ChromeButton
+                label={`Settings for ${machineName(machine)}`}
+                tooltip="Machine settings"
+                onClick={() => openMachineSettings(machine.id)}
+              >
+                <Settings size={14} />
+              </ChromeButton>
+              {recoverFirst ? [goOn, recover] : [recover, goOn]}
+            </>
+          )
+        }
+      />
     </div>
   );
 }

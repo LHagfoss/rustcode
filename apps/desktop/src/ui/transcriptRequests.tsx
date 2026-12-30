@@ -9,6 +9,7 @@ import { JobRunBar, useJobRun } from "./JobRunBar";
 import { Pill } from "./primitives";
 import { useThreadStatus } from "./Status";
 import type { Row } from "./Transcript";
+import { RowMark } from "./TranscriptParts";
 
 export function insertThreadStatus(rows: Row[], items?: readonly TranscriptItem[]) {
   let from = 0;
@@ -127,12 +128,11 @@ export function SettledBar({ threadId }: { threadId: string }) {
   if (jobRun) return <JobRunBar threadId={threadId} />;
   if (status !== "done") return null;
   return (
-    <div
-      role="status"
-      className="rc-glass-overlay relative mx-auto flex h-[32px] w-fit max-w-[calc(100%-24px)] items-center gap-2 rounded-full pr-1.5 pl-3 text-callout rc-in"
-    >
-      <CircleCheck size={12} className="shrink-0 text-success" />
-      <span className="truncate font-medium text-fg-muted">Settled</span>
+    <div role="status" className="flex w-fit max-w-full items-center gap-2 pt-3 text-callout rc-in">
+      <RowMark>
+        <CircleCheck size={16} className="text-success" />
+      </RowMark>
+      <span className="truncate font-medium text-fg">Settled</span>
       <Pill size="sm" quiet onClick={() => void setThreadStatus(threadId, "idle")}>
         <CircleDashed size={12} /> Unsettle
       </Pill>

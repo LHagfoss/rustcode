@@ -53,15 +53,15 @@ export function SecretCard({ request, child }: { request: PermissionRequest; chi
             <KeyRound size={16} />
           </RowMark>
         }
-        title={<span className="font-mono">{secret.name}</span>}
+        title={<span className="font-mono text-callout">{secret.name}</span>}
+        detail={secret.reason}
       >
-        <span className="max-w-[50%] truncate text-caption text-fg-muted">
+        <span className="max-w-[45%] truncate text-caption text-fg-muted leading-6">
           {!child && `${thread?.title || "Thread"} · `}
           {thread?.harness?.id || "Agent"}
         </span>
       </RequestHeading>
-      <p className="break-words text-body">{secret.reason}</p>
-      <div className="flex min-h-10 items-center gap-2 rounded-full bg-fill-subtle pl-3 pr-1 focus-within:bg-fill hover:bg-fill">
+      <div className="flex min-h-9 items-center gap-2 rounded-full bg-fill-subtle pl-4 pr-1 focus-within:bg-fill hover:bg-fill">
         <input
           ref={field}
           aria-label={secret.name}
@@ -85,11 +85,11 @@ export function SecretCard({ request, child }: { request: PermissionRequest; chi
         {clean && !show && (
           <span className="shrink-0 text-caption text-fg-muted tabular">{clean.length} characters</span>
         )}
-        <Pill quiet className="min-h-9" aria-pressed={show} onClick={() => setShow(!show)}>
+        <Pill quiet className="pointer-coarse:min-h-9" aria-pressed={show} onClick={() => setShow(!show)}>
           {show ? "Hide" : "Show"}
         </Pill>
       </div>
-      <div className="space-y-1 text-callout text-fg-muted">
+      <div className="px-1 text-sub text-fg-muted leading-5">
         {secretTargets(secret).map((target) => (
           <p key={target} className="break-words first-letter:uppercase">
             {target}
@@ -103,7 +103,8 @@ export function SecretCard({ request, child }: { request: PermissionRequest; chi
         {secret.url && (
           <Tooltip label={secret.url}>
             <Pill
-              className="mr-auto min-h-9 max-w-full"
+              quiet
+              className="mr-auto max-w-full pointer-coarse:min-h-9"
               onClick={() => {
                 openExternal(secret.url!);
                 field.current?.focus();
@@ -114,10 +115,10 @@ export function SecretCard({ request, child }: { request: PermissionRequest; chi
             </Pill>
           </Tooltip>
         )}
-        <Pill className="min-h-9" size="lg" onClick={() => send(null)}>
+        <Pill className="pointer-coarse:min-h-9" size="lg" onClick={() => send(null)}>
           Decline
         </Pill>
-        <Pill prominent className="min-h-9" size="lg" type="submit" disabled={!clean}>
+        <Pill prominent className="pointer-coarse:min-h-9" size="lg" type="submit" disabled={!clean}>
           Save
         </Pill>
       </div>

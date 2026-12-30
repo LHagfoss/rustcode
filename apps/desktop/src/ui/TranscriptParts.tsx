@@ -42,19 +42,25 @@ export function RequestHeading({
   icon,
   title,
   id,
+  detail,
   children,
 }: {
   icon: ReactNode;
   title: ReactNode;
   id?: string;
+  /** A quieter line under the title, on its text edge. */
+  detail?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className={cx("flex min-w-0 gap-2", detail ? "items-start" : "items-center")}>
       {icon}
-      <h2 id={id} className="m-0 min-w-0 flex-1 font-medium text-body text-fg [overflow-wrap:anywhere]">
-        {title}
-      </h2>
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <h2 id={id} className={cx("m-0 font-medium text-body text-fg", !!detail && "leading-6")}>
+          {title}
+        </h2>
+        {detail && <p className="m-0 text-callout text-fg-muted">{detail}</p>}
+      </div>
       {children}
     </div>
   );

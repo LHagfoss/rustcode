@@ -190,7 +190,7 @@ function ApprovalActions({
         <DropdownMenu.Root modal={false}>
           <DropdownMenu.Trigger asChild>
             <Pill
-              className="min-h-9"
+              className="pointer-coarse:min-h-9"
               quiet
               aria-label={plan ? "More ways to build" : grants ? "Allow for longer" : "More options"}
             >
@@ -235,14 +235,19 @@ function ApprovalActions({
       )}
       {decline && (
         <Tooltip label={digitKeys ? `${decline.name} (${digit(decline)})` : decline.name}>
-          <Pill size="lg" className="min-h-9" onClick={() => pick(options.indexOf(decline))}>
+          <Pill size="lg" className="pointer-coarse:min-h-9" onClick={() => pick(options.indexOf(decline))}>
             {plan ? "Keep planning" : "Deny"} {keys && <Kbd>Esc</Kbd>}
           </Pill>
         </Tooltip>
       )}
       {allow && (
         <Tooltip label={digitKeys ? `${allow.name} (${digit(allow)})` : allow.name}>
-          <Pill size="lg" prominent className="min-h-9" onClick={() => pick(options.indexOf(allow))}>
+          <Pill
+            size="lg"
+            prominent
+            className="pointer-coarse:min-h-9"
+            onClick={() => pick(options.indexOf(allow))}
+          >
             {plan ? "Build" : allow === always ? "Always allow" : "Allow once"}{" "}
             {digitKeys && <Kbd inverted>⏎</Kbd>}
           </Pill>
@@ -378,8 +383,7 @@ function Consequence({ risk }: { risk: RiskAssessment }) {
   return risk.why ? (
     <span
       className={cx(
-        "break-words text-callout",
-        risk.level === "destructive" && "first-letter:uppercase",
+        "block break-words text-callout first-letter:uppercase",
         risk.level === "destructive" ? "text-danger" : "text-fg-muted",
       )}
     >
@@ -500,49 +504,51 @@ export function ApprovalNotice({ request, pending = 1, number = 1, keys = true, 
             <RiskBadge risk={risk} />
             {position && <span className="shrink-0 text-caption text-fg-muted tabular">{position}</span>}
           </RequestHeading>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <button
-              type="button"
-              aria-expanded={expanded}
-              aria-controls={expanded ? detailId : undefined}
-              onClick={() => setExpanded(!expanded)}
-              className="flex min-w-0 items-center gap-2 rounded-chip text-left text-body hover:text-accent"
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={expanded ? detailId : undefined}
+            onClick={() => setExpanded(!expanded)}
+            className="group flex min-w-0 items-start gap-2 rounded-row bg-fill-subtle px-3 py-2 text-left text-callout hover:bg-fill"
+          >
+            <span
+              className={cx(
+                "selectable min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]",
+                command && "font-mono",
+              )}
             >
-              <span
-                className={cx(
-                  "selectable min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]",
-                  command && "font-mono",
-                )}
-              >
-                {command
-                  ? `Run ${command}`
-                  : showsRawInput(request)
-                    ? displayCommand(request.title)
-                    : approvalPrompt(request)}
-              </span>
-              <ChevronDown
-                size={16}
-                aria-hidden
-                className={cx("shrink-0 text-fg-muted transition-transform", expanded && "rotate-180")}
-              />
-            </button>
-            <Consequence risk={risk} />
-          </div>
+              {command
+                ? `Run ${command}`
+                : showsRawInput(request)
+                  ? displayCommand(request.title)
+                  : approvalPrompt(request)}
+            </span>
+            <RowChevron open={expanded} />
+          </button>
           {expanded && (
-            <div id={detailId} className="min-w-0">
+            <div id={detailId} className="min-w-0 px-3">
               <ApprovalDetail request={request} activeProject={project} />
             </div>
           )}
         </>
       )}
       <div
-        data-approval-actions
         className={cx(
-          "flex flex-wrap items-center justify-end gap-2",
+          "flex flex-wrap items-center gap-x-3 gap-y-2",
           plan !== undefined && "sticky -bottom-0.5 -my-3 bg-surface py-3",
         )}
       >
-        <ApprovalActions request={request} pending={pending} answers={answers} keys={keys} />
+        {plan === undefined && (
+          <div className="min-w-0 flex-1 basis-48 pl-1">
+            <Consequence risk={risk} />
+          </div>
+        )}
+        <div
+          data-approval-actions
+          className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2"
+        >
+          <ApprovalActions request={request} pending={pending} answers={answers} keys={keys} />
+        </div>
       </div>
     </section>
   );
