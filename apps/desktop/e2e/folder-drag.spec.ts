@@ -64,10 +64,12 @@ test("previews a settled thread inside a folder, cancels cleanly, then restores 
   await page.goto("/");
   const folder = page.locator('[data-project-id="folder-a"]');
   const settled = page.locator('[data-shelf="settled"]');
-  const row = page.locator('[data-row-id="mock-quiet-1"]');
+  const row = page.locator('[data-row-id="mock-thread-3"]');
   const peer = folder.locator('[data-row-id="mock-thread-claude"]');
+  await row.click();
+  await page.getByRole("button", { name: "Back to threads" }).click();
   await expect(peer).toBeVisible();
-  await expect(settled.locator('[data-row-id="mock-quiet-1"]')).toBeVisible();
+  await expect(settled.locator('[data-row-id="mock-thread-3"]')).toBeVisible();
   const before = (await peer.boundingBox())!;
   for (const cancel of [true, false]) {
     await row.hover();
@@ -89,13 +91,20 @@ test("previews a settled thread inside a folder, cancels cleanly, then restores 
     await expect(gap).toHaveCount(0);
     await expect(page.locator("[data-drop-preview]")).not.toHaveAttribute("style", /height:/);
     if (cancel) {
-      await expect(settled.locator('[data-row-id="mock-quiet-1"]')).toBeVisible();
+      await expect(settled.locator('[data-row-id="mock-thread-3"]')).toBeVisible();
       await expect(folder).not.toHaveAttribute("data-drop-into", "");
     }
   }
-  await expect(folder.locator("[data-row-id]").nth(1)).toHaveAttribute("data-row-id", "mock-quiet-1");
+  await expect(folder.locator("[data-row-id]").nth(1)).toHaveAttribute("data-row-id", "mock-thread-3");
   await page.reload();
-  await expect(folder.locator("[data-row-id]").nth(1)).toHaveAttribute("data-row-id", "mock-quiet-1");
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("rustcode.sidebar.threadFolders") ?? "[]"),
+  );
+  expect(saved.find((f: { key: string }) => f.key === "folder-a").ids).toEqual([
+    "mock-thread-1",
+    "mock-thread-3",
+    "mock-thread-claude",
+  ]);
 });
 
 test("moving a thread out of a folder opens a gap between loose threads and keeps their order", async ({
@@ -182,6 +191,8 @@ test("drops directly into pinned, active and settled sections", async ({ page })
   await expect(row).toBeHidden();
   await settled.locator("button").first().click();
   await expect(settled.locator('[data-row-id="mock-thread-attempts"]')).toBeVisible();
+  await row.click();
+  await page.getByRole("button", { name: "Back to threads" }).click();
   await row.dragTo(first);
   await expect(pinned.locator('[data-row-id="mock-thread-attempts"]')).toBeVisible();
 });
@@ -462,4 +473,22 @@ test("dragging selected threads across folders moves the selection in sidebar or
   await expect(moved.first()).toHaveAttribute("data-row-id", "mock-thread-1");
   await expect(moved.last()).toHaveAttribute("data-row-id", "mock-thread-claude");
   await expect(source).toHaveCount(0);
+});
+
+test("collapsing a folder keeps only its open thread", async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "rustcode.sidebar.threadFolders",
+      JSON.stringify([{ key: "folder-a", label: "Launch", ids: ["mock-thread-1", "mock-thread-claude"] }]),
+    ),
+  );
+  await page.goto("/");
+  const folder = page.locator('[data-project-id="folder-a"]');
+  const current = folder.locator('[data-row-id="mock-thread-1"]');
+  await current.click();
+  await folder.locator("[data-project-handle]").click();
+  await expect(folder.locator("[data-row-id]")).toHaveCount(1);
+  await expect(current).toBeVisible();
+  await folder.locator("[data-project-handle]").click();
+  await expect(folder.locator("[data-row-id]")).toHaveCount(2);
 });

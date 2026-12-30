@@ -14,6 +14,7 @@ export function SidebarFolder({
   current,
   toggle,
   pick,
+  keepOpen,
   children,
 }: {
   group: ProjectGroup;
@@ -24,6 +25,7 @@ export function SidebarFolder({
   current: boolean;
   toggle: (key: string, shift?: boolean) => void;
   pick: (ids: string[]) => void;
+  keepOpen: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -53,7 +55,7 @@ export function SidebarFolder({
         onNew={() => startNewThreadFromContext(p.key)}
         dragging={dragging}
       />
-      <Fold open={projectOpen} className="pt-1">
+      <Fold open={projectOpen || keepOpen} className="pt-1">
         {p.items.length ? (
           children
         ) : (

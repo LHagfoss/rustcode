@@ -112,7 +112,9 @@ test("collapses the open thread's folder and keeps its place in the sidebar", as
   await folder.locator("svg").last().click();
   await expect(folder).toHaveAttribute("aria-expanded", "false");
   await expect(folder).toHaveAccessibleDescription("Contains the open thread");
-  await expect(thread).toHaveCount(0);
+  await expect(project.locator("[data-row-id]")).toHaveCount(1);
+  await expect(thread).toBeVisible();
+  await expect(thread).toHaveAttribute("aria-current", "page");
   await expect(conversation).toBeVisible();
 
   await folder.press("Enter");

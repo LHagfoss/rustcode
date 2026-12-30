@@ -442,10 +442,13 @@ Part of [docs/desktop.md](../desktop.md).
   Settled holds the threads marked Settled and threads untouched for three
   days unless they wait for review. Viewing a thread on this computer restarts
   its idle timer without changing its message time or an explicit settlement.
-  The shelf starts folded for threads the user settled, showing 10 at first
-  then *Show 25 more*, but opens by itself while Threads has no rows and
-  idleness moved threads there (`shelfOpen`), until the user folds it; a folded
-  shelf still draws the open thread's row. A thread that works, waits or needs
+  Choose **Settled** or **Open settled threads** in the command palette to
+  replace the sidebar list with settled threads. Search titles and project
+  paths, filter by project or sort by activity or title. Search covers all
+  matches before the first 10 rows and *Show 25 more* are shown. Back or Esc
+  returns to the previous list and scroll position. When idleness alone emptied
+  Threads and no preference is saved, the shelf still shows idle threads inline.
+  A folded shelf still draws the open thread's row. A thread that works, waits or needs
   you stays in the list and says so in its row, unless it is Snoozed: a sleeping thread
   keeps its place in the Snoozed shelf while its turn runs, while it waits on an
   approval or a question, and after it finishes, and none of that marks it
@@ -485,7 +488,7 @@ Part of [docs/desktop.md](../desktop.md).
   thread's own machine, or on a computer that has the folder when its machine
   has none (the thread moves there with it). Working
   stays above the folders when it has a shelf of its own, and a folded
-  folder's dot says what it hides.
+  folder keeps the open thread visible below its heading.
   Search matches titles and folders at once, and from three characters
   also what was said: the engine's SQLite index (`index.sqlite`,
   `_rustcode/threads/search`) adds threads whose messages match, with the
@@ -503,8 +506,7 @@ Part of [docs/desktop.md](../desktop.md).
   The footer shows Settings, Pull requests, Issues, Statistics and the
   installed version beside the update button. When the sidebar is hidden,
   the header holds Show sidebar and Settings. Open Machines with ⌘K › *Show Machines*.
-  Snoozed and Settled are the shelves at the foot of the list, each folding
-  on its own. Choose the project per thread in the composer's footer.
+  Snoozed folds in place and Settled opens its own sidebar view. Choose the project per thread in the composer's footer.
 - **Title bar.** The sidebar and main header share a title row,
   48 px on macOS and 36 px on Windows and Linux
   (`src/ui/Titlebar.tsx`; `src-tauri/tauri.conf.json` › `trafficLightPosition`

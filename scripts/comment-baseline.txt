@@ -546,7 +546,7 @@
 4 apps/desktop/src/ui/SettingsAbout.tsx
 5 apps/desktop/src/ui/SettingsScope.tsx
 13 apps/desktop/src/ui/ShortcutSettings.tsx
-117 apps/desktop/src/ui/Sidebar.tsx
+116 apps/desktop/src/ui/Sidebar.tsx
 2 apps/desktop/src/ui/SidebarDensitySetting.tsx
 2 apps/desktop/src/ui/SidebarThreadMenu.tsx
 17 apps/desktop/src/ui/SidebarThreadRow.tsx
@@ -588,7 +588,7 @@
 3 apps/desktop/src/ui/overview.test.ts
 11 apps/desktop/src/ui/overview.ts
 5 apps/desktop/src/ui/paletteActions.test.ts
-8 apps/desktop/src/ui/paletteActions.ts
+6 apps/desktop/src/ui/paletteActions.ts
 6 apps/desktop/src/ui/paletteSearch.ts
 4 apps/desktop/src/ui/primitives.test.tsx
 6 apps/desktop/src/ui/primitives.tsx

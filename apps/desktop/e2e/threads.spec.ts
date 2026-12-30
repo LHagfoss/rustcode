@@ -62,6 +62,7 @@ test("unsettles a settled thread back into the list", async ({ page }) => {
   await settle.click();
 
   await expect(rows).toHaveCount(8);
+  await aside.getByRole("button", { name: "Back to threads" }).click();
   await expect(
     aside.getByRole("region", { name: "Threads" }).getByText("Add a dark mode toggle"),
   ).toBeVisible();
@@ -71,7 +72,7 @@ test("a folded shelf keeps the open thread's row", async ({ page }) => {
   const shelf = sidebar(page).getByRole("button", { name: /^Settled/ });
   await shelf.click();
   await row(page, "Add a dark mode toggle").click();
-  await shelf.click();
+  await sidebar(page).getByRole("button", { name: "Back to threads" }).click();
 
   await expect(shelf).toHaveAttribute("aria-expanded", "false");
   const rows = sidebar(page).getByRole("region", { name: "Settled" }).locator("[data-row-id]");
