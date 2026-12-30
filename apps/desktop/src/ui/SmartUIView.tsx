@@ -282,12 +282,8 @@ export function SmartUIView({
     if (usesChart(source)) {
       try {
         chart = await chartSource();
-      } catch (error) {
-        // Without the library every canvas stays blank with no reason on screen.
-        if (mine === attempt.current)
-          haltWith(
-            `The chart library could not be loaded: ${error instanceof Error ? error.message : String(error)}`,
-          );
+      } catch {
+        if (mine === attempt.current) haltWith("The chart library could not be loaded.");
         return;
       }
     }
@@ -310,9 +306,8 @@ export function SmartUIView({
       try {
         const id = await shellCall<string>("smartui_page", { html });
         if (mine === attempt.current) show({ token, src: frameUrl(id) });
-      } catch (error) {
-        if (mine === attempt.current)
-          haltWith(`The view could not start: ${error instanceof Error ? error.message : String(error)}`);
+      } catch {
+        if (mine === attempt.current) haltWith("The view could not start.");
       }
     } else {
       show({ token, srcdoc: html });
@@ -574,13 +569,9 @@ export function SmartUIView({
         case "focus-modality":
           document.documentElement.toggleAttribute(KEYBOARD_NAV, data.keyboard === true);
           break;
-        case "error": {
-          // A page that threw used to be left on screen, blank where its content should be.
-          const reason =
-            typeof data.message === "string" && data.message ? data.message : "its script failed";
-          haltWith(`The view's script failed: ${reason}`);
+        case "error":
+          haltWith("The view's script failed.");
           break;
-        }
       }
     };
     window.addEventListener("message", onMessage);
@@ -624,7 +615,7 @@ export function SmartUIView({
   }, [page, inView, tearDown]);
 
   if (!complete) {
-    if (!streaming) return <Fallback source={source} reason="The view is unfinished." />;
+    if (!streaming) return <Fallback source={source} label="The view is unfinished. Show source" />;
     // The fragment is drawn as it arrives; when the fence closes the finished page replaces it.
     return (
       <div ref={box} aria-label={title} role="group">
@@ -651,7 +642,7 @@ export function SmartUIView({
       </div>
     );
   }
-  if (problem) return <Fallback source={source} reason={problem} />;
+  if (problem) return <Fallback source={source} label={`${problem} Show source`} />;
   if (!enabled) {
     return (
       <div className="flex h-[36px] items-center gap-2 text-callout text-fg-muted">
@@ -742,11 +733,11 @@ export function SmartUIView({
           style={{ height, colorScheme: mode }}
         />
       ) : halt ? (
-        <div className="flex min-h-[44px] items-center gap-2 text-callout">
+        <div className="flex min-h-[36px] flex-wrap items-center gap-x-2 gap-y-1 text-callout">
+          <span className="min-w-0 truncate text-fg-muted">{title}</span>
           <Pill disabled={!threadId} onClick={pressRun}>
-            <Play size={12} fill="currentColor" /> Run interactive view
+            <Play size={12} fill="currentColor" /> {halt.kind === "failed" ? "Retry" : "Run interactive view"}
           </Pill>
-          <span className="truncate text-fg-muted">{title}</span>
         </div>
       ) : (
         <div className="truncate text-callout text-fg-muted" style={{ height }}>
@@ -754,7 +745,8 @@ export function SmartUIView({
         </div>
       )}
       {halt?.kind === "failed" && <p className="mt-1 text-caption text-danger">{halt.reason}</p>}
-      {(showSource || halt?.kind === "failed") && (
+      {halt?.kind === "failed" && !showSource && <Fallback source={source} label="Technical details" />}
+      {showSource && (
         <div className="mt-2">
           <CodeBlock code={source} lang="html" />
         </div>
@@ -865,18 +857,24 @@ async function saveView(source: string, title: string) {
     const html = buildPage(source, frameToken(), currentTheme(false), chart);
     const saved = await saveText(viewFileName(title), html);
     if (saved) toast(`Saved ${saved.split(/[\\/]/).pop()}`);
-  } catch (error) {
-    toast(`Could not save the view: ${error instanceof Error ? error.message : String(error)}`, "error");
+  } catch {
+    toast("Could not save the view.", "error");
   }
 }
 
-function Fallback({ source, reason }: { source: string; reason: string }) {
+function Fallback({ source, label }: { source: string; label: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <details className="text-callout" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="w-fit cursor-pointer list-none rounded-sm text-fg-muted hover:text-fg">
-        {reason} Show source
-      </summary>
+    <details
+      className="text-callout"
+      onToggle={(event) => {
+        if (event.currentTarget.open) {
+          event.currentTarget.dispatchEvent(new Event(REPORT_EXPAND, { bubbles: true }));
+        }
+        setOpen(event.currentTarget.open);
+      }}
+    >
+      <summary className="w-fit cursor-pointer rounded-sm text-fg-muted hover:text-fg">{label}</summary>
       {open && (
         <div className="mt-2">
           <CodeBlock code={source} lang="html" />

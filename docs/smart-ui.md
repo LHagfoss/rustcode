@@ -100,14 +100,12 @@ under a list item, or inside a blockquote, its `>` markers come off.
   bytes. No framework, package or build step. Colors come from the runtime's
   variables (below), with system colors as the fallback for clients without the
   runtime.
-- Bundled libraries: `<script src="rustcode-lib:chart.js"></script>` is
-  replaced with Chart.js 4.4.7 inline before the page loads
-  (`SmartUI.expandingLibraries`). The code ships in the app
-  (historically `macos/Sources/RustCodeKit/Vendor/ChartJS.swift` in the SwiftUI app removed in #2820; MIT, with its license
-  and checksum). Nothing is fetched and the policy is unchanged. It loads once
-  per page, even with several tags. It doesn't count against the 64 KB limit,
-  which applies to the block as written. An unknown name stays as written, and
-  the policy blocks it.
+- Bundled libraries: the app reads Chart.js from a local packaged asset and
+  replaces `<script src="rustcode-lib:chart.js"></script>` with the library
+  inline before the page loads. The sandbox makes no request for the library.
+  It loads once per page, even with several tags. It doesn't count against the
+  source limit, which applies to the block as written. An unknown name stays
+  as written, and the policy blocks it.
 - Limits: 512 KB of source and 25,000 elements (4 MB served page cap in Tauri). The view is at least 48 pt
   tall and grows to its content's full height; it scrolls only where the view
   asks, with `.rc-scroll` (320 pt) or its own overflow.
@@ -554,11 +552,9 @@ The host (`apps/desktop/src/ui/SmartUIView.tsx`, `src/smartui/host.ts`) runs
   frame per run lets the old one go.
 - A page out of sight for 30 s is torn down, and runs again when it comes back.
   The Stop button tears it down at once.
-- A page whose script throws is stopped with the reason in place of the view,
-  like any failure, so a broken view never sits on screen as blank space. The
-  runtime posts `error` for a `window.onerror` or an unhandled rejection, and
-  the app shows what it said alongside the source. If the bundled library
-  itself cannot be loaded, the view says so instead of guessing.
+- A view that fails keeps its title and shows a short status with **Retry**.
+  Open **Technical details** to inspect the source. If the bundled chart
+  library failed to load, Retry requests the local asset again.
 - While the page fits the card, wheel events pass to the transcript, so
   scrolling over a card scrolls the chat.
 
