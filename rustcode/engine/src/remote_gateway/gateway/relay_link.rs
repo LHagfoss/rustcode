@@ -103,6 +103,10 @@ impl Host for GatewayHost {
     fn set_route(&self, route: Option<String>) {
         *self.0.relay.lock() = route;
     }
+
+    fn keys_changed(&self) -> Option<Arc<tokio::sync::Notify>> {
+        Some(Arc::clone(&self.0.devices_changed))
+    }
 }
 
 /// Keep this gateway registered with its relay, if it has one, and run the

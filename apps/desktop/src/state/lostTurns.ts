@@ -168,7 +168,7 @@ async function askMachine(record: LostTurn): Promise<void> {
 /** What a machine says one of its threads does, from its own `session/list` pages. */
 async function machineStatusOf(conn: AcpConnection, thread: string): Promise<ThreadStatus | undefined> {
   const { id } = splitThreadKey(thread);
-  const rows = await readSessionPages(conn, 10_000, () => !conn.isClosed, id);
+  const rows = await readSessionPages(conn, 10_000, () => !conn.isClosed, { findId: id });
   return rows?.find((row) => row.id === id)?.status;
 }
 

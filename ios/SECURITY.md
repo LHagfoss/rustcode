@@ -14,10 +14,12 @@ Only the Noise NK opener precedes authentication of the QR key. The encrypted
 description must match the pinned identity before registration or signing.
 Reconnect uses Ed25519 and a fresh socket challenge. The token field stays
 empty. Legacy token records and manual codes require a fresh scan.
-Direct alternatives are tried on socket connection failure only. A failed
-handshake ends the attempt. A QR-provided blind relay can carry the sealed connection after direct
-addresses fail. The Swift client uses key authentication without token rotation.
-Internal transport injection without protection is for scripted tests only.
+Direct alternatives and an optional QR- or authenticated-gateway-provided blind relay
+may be tried with bounded staggered concurrency on transport/reachability stalls only.
+Any identity, pin, authorization, protocol, expiry, or rate-limit rejection immediately
+aborts the attempt with no fallback and no plaintext downgrade. The Swift client uses
+key authentication without token rotation. Internal transport injection without
+protection is for scripted tests only.
 
 Run `swift test --package-path ios/RustCodeRemote` on macOS 15+.
 GatewaySecurityTests uses the cacophony vector from the Rust gateway and
