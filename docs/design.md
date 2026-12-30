@@ -290,8 +290,8 @@ surface. It uses a fill layer over the glass on hover. Thread launches, agent
 status and reports move with the transcript. Pending requests stay above the composer.
 
 The composer floats over the transcript as one card: the field, and under it one control row with
-every control the send needs. The idle field says “Ask anything…”. The question mark beside
-Attach, `/help` and **Composer shortcuts** in the command palette open the same reference.
+every control the send needs. The idle field says “Ask anything…”. Type `/help` and press Enter or choose
+**Composer shortcuts** in the command palette to search examples, available commands and keyboard shortcuts.
 Its `/`, `#` and `@` menus are a solid drawer attached to the box's top
 edge, each opened by the token at the caret, at the start of the message or after whitespace
 anywhere in it: `/` lists commands, and `@` lists agents, machines and the project's

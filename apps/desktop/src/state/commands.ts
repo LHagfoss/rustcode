@@ -34,7 +34,7 @@ export const COMPOSER_APP_COMMANDS: readonly SlashCommand[] = [
   },
   {
     name: "/help",
-    description: "Show composer shortcuts",
+    description: "Search examples, commands and keyboard shortcuts",
     takesArguments: false,
     report: false,
     action: "composer_help",
