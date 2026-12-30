@@ -1,5 +1,6 @@
 import { type ComponentType, memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
+  ARRIVAL_MS,
   animateArrival,
   animateStateChange,
   chatArrivals,
@@ -325,9 +326,10 @@ export function WorkingRow({
     previousTop.current = top;
     if (!row || top === null || before === null || !motionAllowed()) return;
     const shift = before - top;
-    if (shift && Math.abs(shift) <= 120) {
-      row.animate([{ translate: `0 ${shift}px` }, { translate: "0 0" }], {
-        duration: 200,
+    if (shift) {
+      const travel = Math.max(-120, Math.min(120, shift));
+      row.animate([{ translate: `0 ${travel}px` }, { translate: "0 0" }], {
+        duration: ARRIVAL_MS,
         easing: snappyEasing(row),
       });
     }

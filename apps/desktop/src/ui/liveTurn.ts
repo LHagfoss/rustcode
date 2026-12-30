@@ -49,7 +49,6 @@ export function compactTurn(
   let write = start;
   let leading = 0;
   let anchored = false;
-  let hasDelegate = false;
   const conversation: Row[] = [];
   const delegates: Row[] = [];
   const trailing: Row[] = [];
@@ -59,7 +58,6 @@ export function compactTurn(
     const item = row.item;
     if (row.approval || item?.kind === "user" || item?.kind === "question") {
       anchored = true;
-      hasDelegate = false;
       leading = 0;
       steps = undefined;
       for (const before of conversation) rows[write++] = before;
@@ -78,7 +76,6 @@ export function compactTurn(
       steps = undefined;
       if (expanded) rows[write++] = row;
     } else if (row.threads) {
-      hasDelegate = true;
       steps = undefined;
       if (row.threads.every((action) => completed.includes(action.id))) {
         count += row.threads.length;
@@ -123,5 +120,5 @@ export function compactTurn(
   for (const delegate of delegates) rows[write++] = delegate;
   for (const row of trailing) rows[write++] = row;
   rows.length = write;
-  return { count, failed, header: anchored && !hasDelegate ? header : rows.length };
+  return { count, failed, header: rows.length };
 }
