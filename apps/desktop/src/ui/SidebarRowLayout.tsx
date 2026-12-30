@@ -364,21 +364,30 @@ export function RowButton({
   );
 }
 
-/** Where the thread list will be: a section's label, then rows at a thread row's height. */
+/** Where the thread list will be: placeholders at the same insets and heights as the rows. */
 const SKELETON_ROWS = [72, 56, 84, 64, 48, 76, 60];
 export function ThreadRowsSkeleton({ compact }: { compact: boolean }) {
   return (
-    <div className="flex flex-col pt-1" role="status" aria-label="Loading threads">
-      <Skeleton className="mx-2 mt-2 mb-3 h-2.5 w-16" />
+    <div className="flex flex-col" role="status" aria-label="Loading threads">
       {SKELETON_ROWS.map((w, i) => (
         <div
           key={i}
-          className="flex flex-col justify-center gap-2 pr-2 pl-9"
+          className="flex flex-col justify-center gap-2 px-2"
           style={{ height: rowHeight(compact ? "slim" : "card") }}
         >
-          {!compact && <Skeleton className="h-2 w-14" />}
-          <Skeleton className="h-3" style={{ width: `${w}%` }} />
-          {!compact && <Skeleton className="h-2" style={{ width: `${Math.round(w * 0.45)}%` }} />}
+          <div className="flex items-center gap-1.5">
+            <Skeleton className="size-4 rounded-inline" />
+            <Skeleton
+              className={compact ? "h-3" : "h-2 w-14"}
+              style={compact ? { width: `${w}%` } : undefined}
+            />
+          </div>
+          {!compact && (
+            <>
+              <Skeleton className="h-3" style={{ width: `${w}%` }} />
+              <Skeleton className="h-2" style={{ width: `${Math.round(w * 0.45)}%` }} />
+            </>
+          )}
         </div>
       ))}
     </div>

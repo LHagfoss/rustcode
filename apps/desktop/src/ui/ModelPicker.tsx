@@ -7,7 +7,7 @@
 // is as tall as the longest list it can show, up to the room the window has, and only the lists
 // scroll. What the thread's harness cannot do is greyed out with the reason, from capability flags.
 
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type WheelEvent } from "react";
 import { harnessPlanKey, leftPercent } from "../acp/rustcode";
 import {
   type ConfigOption,
@@ -17,6 +17,7 @@ import {
   type HarnessModel,
   modelName,
 } from "../acp/types";
+import { type ModelRef, readModelHistory } from "../lib/modelHistory";
 import { bareModelId, modelTitle, usageModelId, withoutProviderTag } from "../lib/modelNames";
 import {
   concreteModels,
@@ -450,6 +451,45 @@ export function effortWriteQueue() {
   };
 }
 
+function usePickerWheel() {
+  const last = useRef(-Infinity);
+  return (event: WheelEvent<HTMLButtonElement>) => {
+    const { deltaX, deltaY, ctrlKey, timeStamp } = event;
+    if (ctrlKey || Math.abs(deltaY) <= Math.abs(deltaX)) return 0;
+    const elapsed = timeStamp - last.current;
+    last.current = timeStamp;
+    if (event.deltaMode === 0 && Math.abs(deltaY) < 80 && elapsed < 150) return 0;
+    return Math.sign(deltaY);
+  };
+}
+
+function cycle<T>(items: T[], index: number, step: number) {
+  if (index < 0) return step > 0 ? items[0] : items.at(-1);
+  return items[(index + step + items.length) % items.length];
+}
+
+export function latestRows(groups: ModelGroup[], recents: ModelRef[]) {
+  return recents.flatMap((choice) => {
+    const group = groups.find((g) => g.harness.id === choice.harness);
+    const model = group?.models.find((m) => m.value === choice.model);
+    return group && model ? [{ group, model }] : [];
+  });
+}
+
+function wheelModel(groups: ModelGroup[], provider: string, value: string | null | undefined, step: number) {
+  const choices = latestRows(groups, readModelHistory("recents")).filter(({ group }) => !group.blocked);
+  const current = groups.find((g) => g.harness.id === provider && !g.blocked);
+  if (choices.length < 2 && current) {
+    const first = choices[0]?.model;
+    for (const model of current.models) {
+      if (model !== first) choices.push({ group: current, model });
+    }
+  }
+  const index = choices.findIndex((row) => row.group === current && row.model.value === value);
+  const next = cycle(choices, index, step);
+  return next === choices[index] ? undefined : next;
+}
+
 export function ModelPicker({ thread, className }: { thread?: ThreadState; className?: string }) {
   // The computer this picker speaks for: an open thread's own machine, or for a new thread the one
   // **Run on** names. Its harnesses, models and logins are that machine's, read over its connection
@@ -529,7 +569,7 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
   const newAccount = useApp((s) => newThreadAccountOn(harness, s.newThreadAccount, s.signedOutLogins));
   const account = isNew ? newAccount : (thread?.harness?.account ?? null);
   // A running thread keeps its login, as it keeps its harness.
-  const accountBlocked = !isNew && isRunning(thread);
+  const accountBlocked = (!isNew && isRunning(thread)) || (!!harness && !!unavailableReason(harness));
   // What is left of each login's plan: this computer's plan read, which a paired machine's logins
   // have no part in.
   const planCache = useApp((s) => (host ? NO_PLANS : s.planCache));
@@ -552,7 +592,9 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
     const merged = { ...effective, model: model ?? null, effort: effort ?? null, ...next };
     pickNewThreadChoice(harnesses ? normalizeDefault(harnesses, merged) : merged, host);
   };
-  const lastEffortWheel = useRef(-Infinity);
+  const modelStep = usePickerWheel();
+  const effortStep = usePickerWheel();
+  const accountStep = usePickerWheel();
   const effortQueue = useRef(effortWriteQueue());
   const pickEffort = (value: string) => {
     if (!thread) {
@@ -612,48 +654,51 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
     return chips;
   };
 
-  // The harnesses worth listing: RustCode turned off in Settings › Harnesses leaves the list unless
-  // the thread is on it already.
-  const providerId = isNew ? effective.harness : (harness?.id ?? "rustcode");
-  const providers = (harnesses?.harnesses ?? []).filter(
-    (h) => !h.builtin || h.enabled || h.id === providerId,
-  );
-  const canSwitch = isNew || !isRunning(thread);
-  // The current harness first, then the rest in the order Settings lists them.
-  const ordered = [
-    ...providers.filter((h) => h.id === providerId),
-    ...providers.filter((h) => h.id !== providerId),
-  ];
-  const groups: ModelGroup[] = ordered.map((h) => {
-    const isCurrent = h.id === providerId;
-    const listed = isCurrent
-      ? models
-      : concreteModels(h.id, h.models).map((m) => ({ value: m.id, name: m.name }));
-    const defaultAccount = isCurrent ? account : newThreadAccountOn(h, lastAccountFor(h.id), signedOut);
-    const chips = isCurrent ? accountChips(h) : [];
-    return {
-      harness: h,
-      accounts: (h.accounts ?? []).map((a) => ({
-        id: a.id,
-        name: accountDisplayName(a.name),
-        selected: isCurrent && a.id === account,
-        signedOut: a.auth === "needs_login" || accountSignedOut(h.id, a.id, signedOut),
-      })),
-      accountName: isCurrent
-        ? chips.find((chip) => chip.selected)?.name
-        : accountDisplayName(h.accounts?.find((a) => a.id === defaultAccount)?.name ?? "") || undefined,
-      accountsLocked: !canSwitch,
-      blocked: pickerStatus(h) ?? (isCurrent || canSwitch ? undefined : "Stop the turn to switch"),
-      // One row per model: the model this thread runs, else the one its last pick was, is the row a
-      // name shared by two ids keeps.
-      models: dedupeModels(listed, isCurrent ? model : (h.last?.model ?? null)),
-    };
-  });
-  // The current harness's logins: the column lists them all (a single one as a line with what is
-  // left of its plan), while the pill names one only when there is a choice between them.
   const allAccounts = harness ? accountChips(harness) : [];
   const accountRows = shownAccounts(allAccounts);
   const selectedAccountName = allAccounts.find((chip) => chip.selected)?.name;
+
+  const providerId = isNew ? effective.harness : (harness?.id ?? "rustcode");
+  const modelGroups = (): ModelGroup[] => {
+    // The harnesses worth listing: RustCode turned off in Settings › Harnesses leaves the list unless
+    // the thread is on it already.
+    const providers = (harnesses?.harnesses ?? []).filter(
+      (h) => !h.builtin || h.enabled || h.id === providerId,
+    );
+    const canSwitch = isNew || !isRunning(thread);
+    // The current harness first, then the rest in the order Settings lists them.
+    const ordered = [
+      ...providers.filter((h) => h.id === providerId),
+      ...providers.filter((h) => h.id !== providerId),
+    ];
+    return ordered.map((h) => {
+      const isCurrent = h.id === providerId;
+      const listed = isCurrent
+        ? models
+        : concreteModels(h.id, h.models).map((m) => ({ value: m.id, name: m.name }));
+      const defaultAccount =
+        isCurrent || !h.accounts?.length ? account : newThreadAccountOn(h, lastAccountFor(h.id), signedOut);
+
+      return {
+        harness: h,
+        accounts: (h.accounts ?? []).map((a) => ({
+          id: a.id,
+          name: accountDisplayName(a.name),
+          selected: isCurrent && a.id === account,
+          signedOut: a.auth === "needs_login" || accountSignedOut(h.id, a.id, signedOut),
+        })),
+        accountName: isCurrent
+          ? selectedAccountName
+          : accountDisplayName(h.accounts?.find((a) => a.id === defaultAccount)?.name ?? "") || undefined,
+        accountsLocked: !canSwitch,
+        blocked: pickerStatus(h) ?? (isCurrent || canSwitch ? undefined : "Stop the turn to switch"),
+        // One row per model: the model this thread runs, else the one its last pick was, is the row a
+        // name shared by two ids keeps.
+        models: dedupeModels(listed, isCurrent ? model : (h.last?.model ?? null)),
+      };
+    });
+  };
+  const groups = open ? modelGroups() : [];
 
   // An external harness lists its models only when asked: ask for every harness on show once the
   // card opens, so a group never sits empty behind a "no models" line it could have answered.
@@ -701,7 +746,6 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
     const entry = group.harness.models.find((m) => m.id === value);
     const remembered = rememberedEffort(effortMemory(), group.harness.id, value);
     const levels = orderEfforts(entry?.efforts ?? []);
-    setOpen(false);
     const same = group.harness.id === providerId;
     const switchLogin = typeof login?.id === "string" && !login.selected;
     if (same && !switchLogin) {
@@ -778,8 +822,9 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
   // Nothing to show until the engine lists harnesses (or the thread its options): a placeholder pill.
   if (!harnesses && !thread?.configOptions.length) {
     return (
-      <span role="status" aria-label="Loading models" className="flex h-[30px] items-center">
-        <Skeleton className="h-[30px] w-[132px] rounded-full" />
+      <span role="status" aria-label="Loading models" className="flex h-8 items-center gap-1">
+        <Skeleton className="h-4 w-28 rounded-full" />
+        <Skeleton className="h-4 w-14 rounded-full" />
       </span>
     );
   }
@@ -812,6 +857,12 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
               type="button"
               ref={setTrigger}
               aria-label="Model"
+              onWheel={(event) => {
+                const step = modelStep(event);
+                if (!step || modelReason) return;
+                const next = wheelModel(open ? groups : modelGroups(), providerId, model, step);
+                if (next) pickModel(next.group, next.model.value, false);
+              }}
               onPointerEnter={() => void loadModelPickerBody()}
               onFocus={() => void loadModelPickerBody()}
               className={cx(
@@ -851,7 +902,10 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
                 providerId={providerId}
                 groups={groups}
                 model={model}
-                pickModel={pickModel}
+                pickModel={(...args) => {
+                  setOpen(false);
+                  pickModel(...args);
+                }}
                 field={field}
                 refreshModels={engineReady ? refreshModels : undefined}
                 refreshing={refreshing}
@@ -889,13 +943,9 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
                 ref={setEffortTrigger}
                 aria-label="Effort"
                 onWheel={(event) => {
-                  const { deltaX, deltaY, ctrlKey, timeStamp } = event;
-                  if (ctrlKey || Math.abs(deltaY) <= Math.abs(deltaX)) return;
-                  if (effortOpen || effortReason || efforts.length < 2) return;
-                  const elapsed = timeStamp - lastEffortWheel.current;
-                  lastEffortWheel.current = timeStamp;
-                  if (event.deltaMode === 0 && Math.abs(deltaY) < 80 && elapsed < 150) return;
-                  const next = efforts[effortIdx - Math.sign(deltaY)];
+                  const step = effortStep(event);
+                  if (!step || effortReason || efforts.length < 2) return;
+                  const next = efforts[effortIdx - step];
                   if (next) void pickEffort(next);
                 }}
                 onPointerEnter={() => void loadModelPickerBody()}
@@ -936,14 +986,6 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
             )}
           </CardPopover>
         )}
-        {accountRows.length === 0 && selectedAccountName && (
-          <span
-            className="min-w-0 max-w-24 truncate px-1 text-callout text-fg-muted"
-            title={selectedAccountName}
-          >
-            {selectedAccountName}
-          </span>
-        )}
         {accountRows.length > 0 && (
           <CardPopover
             {...pickerPlacement(accountTrigger?.closest("main") ?? null)}
@@ -961,12 +1003,22 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
                 ref={setAccountTrigger}
                 aria-label="Account"
                 aria-description={selectedAccountName}
+                onWheel={(event) => {
+                  const step = accountStep(event);
+                  if (!step || accountBlocked) return;
+                  const available = accountRows.filter((chip) => !chip.signedOut && !chip.gone);
+                  const next = cycle(
+                    available,
+                    available.findIndex((chip) => chip.selected),
+                    step,
+                  );
+                  if (next && !next.selected && next.id !== undefined) pickAccount(next.id);
+                }}
                 onPointerEnter={() => void loadModelPickerBody()}
                 onFocus={() => void loadModelPickerBody()}
-                className="flex h-8 min-w-0 items-center gap-1 rounded-full px-2 text-callout text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
+                className="flex size-8 shrink-0 rc-icon-button data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
               >
-                <UserRound size={14} className="shrink-0" />
-                <span className="max-w-24 truncate">{selectedAccountName}</span>
+                <UserRound size={16} />
               </button>
             }
           >
@@ -974,7 +1026,7 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
               <Suspense fallback={null}>
                 <AccountPickerBody
                   accounts={accountRows}
-                  accountsDisabled={accountBlocked || (!!harness && !!unavailableReason(harness))}
+                  accountsDisabled={accountBlocked}
                   onPickAccount={pickAccount}
                 />
               </Suspense>
