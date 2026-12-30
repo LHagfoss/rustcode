@@ -13,7 +13,7 @@ import {
   permissionCancelled,
   permissionSelected,
 } from "../acp/types";
-import { approvalSubject, optionScope, resolvedLine } from "../lib/approval";
+import { approvalSubject, bulkApprovalOption, optionScope, resolvedLine } from "../lib/approval";
 import { type QuestionChoice, shapeQuestionAnswer } from "../lib/questionAnswer";
 import { syncAccess } from "./accessSync";
 import { runRequestedCompaction, scheduleAutoCompact } from "./autoCompactRun";
@@ -612,16 +612,15 @@ export async function stopBrowser(threadId: string): Promise<void> {
   await revokeGrant(browserGrantId(threadId));
 }
 
-/** Approve every approval the thread waits on (not questions), each with its "allow once" option. */
+/** Approve eligible requests on this thread once. */
 export function approveAll(threadId: string) {
   // The answers go over the thread's own connection; with the machine away, one refusal is said
   // once, not once per card.
   if (refuseAway(threadId)) return;
-  const pending = get().threads[threadId]?.permissions.filter((p) => !p.question) ?? [];
-  for (const request of pending) {
-    const option =
-      request.options.find((o) => o.kind === "allow_once") ??
-      request.options.find((o) => o.kind === "allow_always");
+  const thread = get().threads[threadId];
+  if (!thread) return;
+  for (const request of thread.permissions) {
+    const option = bulkApprovalOption(request, thread.cwd);
     if (option) reply(request, permissionSelected(option.id));
   }
 }

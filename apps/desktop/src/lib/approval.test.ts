@@ -12,6 +12,7 @@ import {
   approvalPrompt,
   approvalSubject,
   assessApproval,
+  bulkApprovalOption,
   grantAllowed,
   leavesFolder,
   optionScope,
@@ -276,4 +277,17 @@ describe("plan mode", () => {
     expect(resolvedLine(ready, ready.options[1]!)).toBe("Plan allowed · Yes, and manually approve edits");
     expect(resolvedLine(ready, ready.options[2]!)).toBe("Kept planning");
   });
+});
+
+test("bulk approval selects only one-time options for non-destructive requests", () => {
+  const once: PermissionOption = { id: "once", name: "Allow once", kind: "allow_once" };
+  const always: PermissionOption = { id: "always", name: "Always allow", kind: "allow_always" };
+  const hour: PermissionOption = { id: "allow_hour", name: "Allow for 1 hour", kind: "allow_once" };
+  const edit = request({ title: "edit", toolKind: "edit", input: { path: "src/app.ts" } });
+  expect(bulkApprovalOption({ ...edit, options: [always, hour, once] }, PROJECT)).toBe(once);
+  expect(bulkApprovalOption({ ...edit, options: [always, hour] }, PROJECT)).toBeUndefined();
+  expect(bulkApprovalOption({ ...command("rm -rf target"), options: [once] }, PROJECT)).toBeUndefined();
+  expect(
+    bulkApprovalOption({ ...edit, input: { path: "/outside/app.ts" }, options: [once] }, PROJECT),
+  ).toBeUndefined();
 });
