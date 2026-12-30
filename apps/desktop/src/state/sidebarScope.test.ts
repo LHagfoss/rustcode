@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { parseSessionList } from "../acp/types";
 import { folderKeyOf } from "./sidebarHidden";
-import { sidebarScope } from "./sidebarScope";
+import { includeSelection, sidebarScope } from "./sidebarScope";
 import { shownHere } from "./threadVisibility";
 
 test("the project filter follows Git identity and worktrees across hosts without revealing hidden rows", () => {
@@ -27,11 +27,21 @@ test("the project filter follows Git identity and worktrees across hosts without
   const rows = [local, task, other, none];
   const scope = (hiddenMachines: string[], cwd: string | null, hidden: string[] = []) => {
     const v = { self: "mac", hiddenMachines, shown: [], hidden, folders: [] };
-    return sidebarScope(rows, shownHere(rows, v, [], folderKeyOf), null, cwd, v, ["vps"]);
+    const shown = shownHere(rows, v, [], folderKeyOf);
+    return sidebarScope(rows, new Set(shown.map((row) => row.id)), cwd, v, ["vps"]);
   };
   expect(scope(["vps"], project).excluded.has("vps")).toBe(true);
   expect(scope(["vps"], project, [task.id]).excluded.size).toBe(0);
   expect(scope([], project).filtered).toEqual([local, task]);
   expect(scope([], project).otherProjects).toBe(true);
   expect(scope([], null).filtered).toEqual(rows);
+});
+
+test("switching between visible threads keeps the sidebar filter, opening a hidden thread is temporary", () => {
+  const visible = new Set(["a", "b"]);
+  expect(includeSelection(visible, "a")).toBe(visible);
+  expect(includeSelection(visible, "b")).toBe(visible);
+  expect(includeSelection(visible, "hidden")).toEqual(new Set(["a", "b", "hidden"]));
+  expect(visible.has("hidden")).toBe(false);
+  expect(includeSelection(visible, null)).toBe(visible);
 });

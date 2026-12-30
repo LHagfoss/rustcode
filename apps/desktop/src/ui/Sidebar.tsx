@@ -80,7 +80,7 @@ import {
   sortSection,
   visibleRows,
 } from "../state/sidebarRows";
-import { sidebarScope } from "../state/sidebarScope";
+import { includeSelection, sidebarScope } from "../state/sidebarScope";
 import {
   selectThread,
   setPinned,
@@ -441,17 +441,20 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const [showHidden] = usePref(PREF.showHidden, false);
   const shownThreads = useShownThreads(sessions);
   const visibility = useVisibility();
+  const shown = showHidden ? sessions : shownThreads;
+  const visible = useMemo(() => new Set(shown.map((row) => row.id)), [shown]);
+  const listedIds = useMemo(() => includeSelection(visible, selectedId), [visible, selectedId]);
+  const project = onlyProject ? projectCwd : null;
   const scope = useMemo(
     () =>
       sidebarScope(
         sessions,
-        showHidden ? sessions : shownThreads,
-        selectedId,
-        onlyProject ? projectCwd : null,
+        listedIds,
+        project,
         visibility,
         machines.map((m) => m.id),
       ),
-    [sessions, showHidden, shownThreads, selectedId, onlyProject, projectCwd, visibility, machines],
+    [sessions, listedIds, project, visibility, machines],
   );
   const { filtered } = scope;
   const listFailed = useMachines((s) => s.listFailed);

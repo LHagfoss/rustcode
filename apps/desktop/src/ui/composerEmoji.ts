@@ -72,11 +72,12 @@ const EMOJI = [
 ] as const;
 
 export function emojiToken(text: string, caret: number): TokenRange | null {
-  const before = text.slice(0, caret);
-  const match = /(?:^|\s):([a-z0-9_+-]*)$/i.exec(before);
-  if (!match || /^[a-z0-9_+:-]/i.test(text.slice(caret))) return null;
-  const query = match[1] ?? "";
-  const start = caret - query.length - 1;
+  if (caret <= 0) return null;
+  const start = text.lastIndexOf(":", caret - 1);
+  if (start < 0 || (start > 0 && !/\s/.test(text[start - 1]!))) return null;
+  if (/[a-z0-9_+:-]/i.test(text[caret] ?? "")) return null;
+  const query = text.slice(start + 1, caret);
+  if (!/^[a-z0-9_+-]*$/i.test(query)) return null;
   return inCode(text, start) ? null : { start, end: caret, query };
 }
 

@@ -263,7 +263,7 @@ export const Composer = memo(function Composer({
   // the first `@` opens it, and again once it is stale.
   const at = dismissed === draft || slash ? null : atToken(draft, caret);
   const cwdForFiles = thread?.cwd ?? projectCwd;
-  const wantsFiles = !!at && !!cwdForFiles;
+  const wantsFiles = !!at && (!at.scope || at.scope === "files") && !!cwdForFiles;
   useEffect(() => {
     if (!wantsFiles || (files?.cwd === cwdForFiles && Date.now() - files.at < FILES_FRESH_MS)) return;
     let live = true;
@@ -284,6 +284,7 @@ export const Composer = memo(function Composer({
   const mentionQuery = hash?.query ?? at?.query ?? "";
   const scope: MentionSection | null = hash ? "threads" : (at?.scope ?? null);
   const { home, threadChoices, delegates, agents } = useMentionSources({
+    includeThreads: scope === "threads",
     openId: thread?.id,
     host,
     harnesses,
@@ -306,7 +307,7 @@ export const Composer = memo(function Composer({
     if (!mentioning) return [];
     // The project's files, ranked; while nothing is typed the ones this folder pointed at last
     // come first, since a folder keeps no record of its own of which were touched.
-    const paths = scope !== "threads" && files?.cwd === cwdForFiles ? files.paths : [];
+    const paths = (!scope || scope === "files") && files?.cwd === cwdForFiles ? files.paths : [];
     const ranked = rankFiles(paths, mentionQuery, ALL_MATCHES);
     return mentionNodes({
       query: mentionQuery,

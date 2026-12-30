@@ -1935,12 +1935,19 @@ describe("a delegated thread's place in the sidebar", () => {
     const thread = useApp.getState().threads[id]!;
     const model = thread.configOptions.find((option) => option.id === "model")!;
     expect(useApp.getState().sessions.find((session) => session.id === id)?.model).toBe(model.current);
+    const before = useApp.getState();
+    updateThread(id, (current) => current);
+    expect(useApp.getState()).toBe(before);
     updateThread(id, (current) => ({
       ...current,
       configOptions: current.configOptions.map((option) =>
         option.id === "model" ? { ...option, current: "updated-model" } : option,
       ),
     }));
+    const after = useApp.getState();
+    expect(after.drafts).toBe(before.drafts);
+    expect(after.threads[id]).not.toBe(thread);
+    expect(before.threads[id]).toBe(thread);
     expect(useApp.getState().sessions.find((session) => session.id === id)?.model).toBe("updated-model");
   });
 

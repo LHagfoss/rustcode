@@ -534,6 +534,7 @@ export const useApp = create<AppState>((_set, _get, api) => ({
 const set = useApp.setState;
 const get = useApp.getState;
 
+/** Replace the complete snapshot so Zustand skips its Object.assign merge on every replay line. */
 export function updateThread(id: string, fn: (thread: ThreadState) => ThreadState) {
   set((state) => {
     const thread = state.threads[id];
@@ -545,12 +546,11 @@ export function updateThread(id: string, fn: (thread: ThreadState) => ThreadStat
         ? selectOption(next.configOptions, "model")?.current
         : undefined;
     return {
+      ...state,
       threads: { ...state.threads, [id]: next },
-      ...(model && next.configOptions !== thread.configOptions
-        ? { sessions: state.sessions.map((x) => (x.id === id ? { ...x, model } : x)) }
-        : {}),
+      ...(model ? { sessions: state.sessions.map((x) => (x.id === id ? { ...x, model } : x)) } : {}),
     };
-  });
+  }, true);
 }
 
 /**

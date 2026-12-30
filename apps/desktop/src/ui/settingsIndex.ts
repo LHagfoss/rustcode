@@ -765,15 +765,26 @@ export const SETTINGS_RESULTS = 12;
  * Every word of the query appears in the row's title or its keywords, in any
  * order and case. No query, nothing: the nav shows the pages then.
  */
-export function searchSettings(query: string, entries = SETTINGS_INDEX): SettingEntry[] {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-  const exact = words.join(" ");
-  return entries
-    .filter((entry) => {
-      const hay = `${entry.title} ${entry.keywords ?? ""}`.toLowerCase();
-      return words.every((word) => hay.includes(word));
-    })
-    .sort((a, b) => Number(b.title.toLowerCase() === exact) - Number(a.title.toLowerCase() === exact))
-    .slice(0, SETTINGS_RESULTS);
+export function createSettingsSearch(entries: readonly SettingEntry[] = SETTINGS_INDEX) {
+  const index = entries.map((entry) => ({
+    entry,
+    title: entry.title.toLowerCase(),
+    text: `${entry.title} ${entry.keywords ?? ""}`.toLowerCase(),
+  }));
+  return (query: string): SettingEntry[] => {
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const exact = words.join(" ");
+    const matches: SettingEntry[] = [];
+    const other: SettingEntry[] = [];
+    for (const { entry, title, text } of index) {
+      if (title === exact) {
+        matches.push(entry);
+        if (matches.length === SETTINGS_RESULTS) break;
+      } else if (other.length < SETTINGS_RESULTS && words.every((word) => text.includes(word))) {
+        other.push(entry);
+      }
+    }
+    return matches.concat(other.slice(0, SETTINGS_RESULTS - matches.length));
+  };
 }
