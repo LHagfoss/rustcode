@@ -4,9 +4,8 @@ import { statusReply } from "../state/delegateStatus";
 import type { TranscriptItem } from "../state/thread";
 
 /** Whether the reader has text marked: following the stream would scroll it away. */
-export function selecting(): boolean {
-  const s = window.getSelection();
-  return !!s && s.rangeCount > 0 && !s.isCollapsed;
+export function selecting(container: HTMLElement | null, s = window.getSelection()): boolean {
+  return !!container && !!s && !s.isCollapsed && s.containsNode(container, true);
 }
 
 /** The words a row offers find-in-thread. */

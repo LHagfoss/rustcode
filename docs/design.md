@@ -1208,7 +1208,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   delegates opens their individual rows. An all-success group opens to six
   rows with Show more for the rest.
   A message another thread sent says `From “…”` and cannot be edited here.
-- **Jump to latest.** Scrolling up pauses following the live turn. Press
+- **Jump to latest.** Live updates scroll smoothly above the composer. Scrolling
+  up or selecting transcript text pauses following. Selecting text in
+  the composer leaves following active. Press
   Latest to follow it again. Animate only within one screen when motion
   is allowed. Jump directly across longer distances. Reading earlier
   messages keeps pending decisions and drafts within reach.
@@ -1247,14 +1249,14 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   without a target opens its details. Status checks stay under Worked.
 - **Turn fold:** Compact starts with one animated status line showing
   the current action and elapsed time, for example `Processing request · 3s`.
-  Once there are tool calls or steps to inspect, elapsed time moves to a
-  header below the opening prompt. It shows the tool count or, before the
-  first call, the step count. The animated status stays below the latest
-  reply or live thought, including any steers and queued messages. Open the toggle to follow up
+  Once there are steps to inspect, **View activity** and a tool count
+  appear just above the animated status. Before the first tool call the
+  count shows steps. Both controls follow the conversation, including
+  steers and queued messages. The status shows total turn time, for
+  example `Brewing for 12s · Editing files`. Open the toggle to follow up
   to ten recent steps at a glance without cramped scrolling; progress replies
   remain readable as text and thoughts stay separate from tool groups. Select a step to read its details directly beneath it. The list grows
   and pauses automatic scrolling while details are open. Press the header to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
-  Compact keeps the ordered step list under the header.
   Opening the live list at the end of chat keeps it
   above the composer. If the list is open when the turn ends, Worked
   stays open and inherits focus from the live controls. A command

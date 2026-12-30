@@ -347,7 +347,8 @@ export function WorkingRow({
     }
   }, [status, footer]);
 
-  const time = !footer && elapsed !== undefined ? formatDuration(elapsed) : undefined;
+  const time = !header && elapsed !== undefined ? formatDuration(elapsed) : undefined;
+  const duration = generic || footer ? "for" : "·";
   const Icon = stopped ? SquareStop : failedTurn ? CircleX : done ? CircleCheck : Sparkles;
   const content = (
     <>
@@ -369,7 +370,11 @@ export function WorkingRow({
           aria-live={done || header ? undefined : "polite"}
         >
           {header ? (
-            <span className="sr-only">Working</span>
+            steps ? (
+              "View activity"
+            ) : (
+              "Activity"
+            )
           ) : done ? (
             stopped ? (
               "Stopped by you"
@@ -387,7 +392,7 @@ export function WorkingRow({
               <span aria-hidden>
                 <WaveText
                   className="rc-wave-line tabular"
-                  text={time ? `${label.replace(/…$/, "")} ${generic ? "for" : "·"} ${time}` : label}
+                  text={time ? `${label.replace(/…$/, "")} ${duration} ${time}` : label}
                 />
               </span>
               <span className="sr-only">{time ? label.replace(/…$/, "") : label}</span>
@@ -405,8 +410,7 @@ export function WorkingRow({
           )}
           {tools ? (
             <span className="inline-flex items-center gap-1.5 rounded-chip bg-fill-subtle px-1.5 font-medium">
-              {tools}
-              <span className="sr-only">{tools === 1 ? " tool call" : " tool calls"}</span>
+              {tools} {tools === 1 ? "tool call" : "tool calls"}
               {!!failed && (
                 <span className="size-1.5 rounded-full bg-danger opacity-70">
                   <span className="sr-only">{failed} failed</span>
