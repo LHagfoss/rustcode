@@ -38,6 +38,10 @@ extension RemoteFleet {
         if let member = member(id), let hub = hub(id) {
             return member.name + " via " + entryName(hub)
         }
+        return shortName(id)
+    }
+
+    func shortName(_ id: String) -> String {
         if let member = member(id) { return member.name }
         if let host = store(for: id)?.host {
             return host.name.isEmpty ? host.address.host : host.name

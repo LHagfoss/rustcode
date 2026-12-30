@@ -121,33 +121,42 @@ struct NewThread: View {
     private var targets: some View {
         HStack(spacing: 8) {
             Menu {
-                ForEach(fleet.gatewayIDs, id: \.self) { id in
-                    Button {
-                        if id != machine { choose(id, folder: "") }
-                    } label: {
-                        if id == machine { Label(fleet.displayName(id), systemImage: "checkmark") }
-                        else { Text(fleet.displayName(id)) }
+                let names = fleet.gatewayIDs.map { fleet.shortName($0) }
+                Picker("Machine", selection: Binding(get: { machine }, set: { id in
+                    if id != machine { choose(id, folder: "") }
+                })) {
+                    ForEach(fleet.gatewayIDs, id: \.self) { id in
+                        let name = fleet.shortName(id)
+                        let duplicate = names.firstIndex(of: name) != names.lastIndex(of: name)
+                        Label(duplicate ? fleet.displayName(id) : name, systemImage: fleet.machineSymbol(id)).tag(id)
                     }
                 }
+                .pickerStyle(.inline)
                 Divider()
                 Button("Manage Machines", systemImage: "laptopcomputer") { managing = true }
             } label: {
-                targetLabel(machine.isEmpty ? "Machine" : fleet.displayName(machine), icon: fleet.machineSymbol(machine))
+                targetLabel(machine.isEmpty ? "Machine" : fleet.shortName(machine), icon: fleet.machineSymbol(machine))
             }
             .accessibilityLabel("Machine")
             .accessibilityValue(machine.isEmpty ? "None" : fleet.displayName(machine))
             .accessibilityIdentifier("start-machine")
             Menu {
-                Button("Default Folder", systemImage: "house") { path = "" }
-                if let known = fleet.store(for: machine) {
-                    ForEach(knownPaths(known), id: \.self) { folder in
-                        Button { path = folder } label: {
-                            let name = known.projectNames[folder] ?? folder
-                            if folder == path { Label(name, systemImage: "checkmark") }
-                            else { Text(name) }
+                Picker("Project", selection: $path) {
+                    Label("Default Folder", systemImage: "house").tag("")
+                    if let known = fleet.store(for: machine) {
+                        let paths = knownPaths(known)
+                        let names = paths.map { known.projectNames[$0] ?? URL(fileURLWithPath: $0).lastPathComponent }
+                        ForEach(paths.indices, id: \.self) { index in
+                            let folder = paths[index]
+                            let name = names[index]
+                            let duplicate = names.firstIndex(of: name) != names.lastIndex(of: name)
+                            Label(duplicate ? folder : name, systemImage: "folder")
+                                .accessibilityIdentifier(folder)
+                                .tag(folder)
                         }
                     }
                 }
+                .pickerStyle(.inline)
                 Divider()
                 if !fleet.gatewayIDs.isEmpty {
                     Button("All Projects", systemImage: "magnifyingglass") { choosing = true }
@@ -295,7 +304,7 @@ struct NewThread: View {
     }
 
     private func knownPaths(_ store: RemoteStore) -> [String] {
-        let paths = store.sessions.map { store.savedByID[$0.id]?.project ?? $0.workspace } + store.history.compactMap { $0.project ?? $0.workspace }
+        let paths = [path] + store.sessions.map { store.savedByID[$0.id]?.project ?? $0.workspace } + store.history.compactMap { $0.project ?? $0.workspace }
         var seen = Set<String>()
         return Array(paths.filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(6))
     }
@@ -354,7 +363,7 @@ private struct FleetProjects: View {
             List {
                 ForEach(fleet.gatewayIDs, id: \.self) { id in
                     if let store = fleet.connectedStore(id) {
-                        ProjectPaths(store: store, filter: filter, machine: fleet.displayName(id)) { path in
+                        ProjectPaths(store: store, filter: filter, machine: fleet.shortName(id), symbol: fleet.machineSymbol(id)) { path in
                             if fleet.connectedStore(id) === store { choose(id, path) }
                         }
                         .id(ObjectIdentifier(store))
@@ -372,24 +381,32 @@ private struct ProjectPaths: View {
     let store: RemoteStore
     let filter: String
     let machine: String
+    let symbol: String
     let choose: (String) -> Void
     @State private var paths: [String] = []
     @State private var loading = true
     @State private var failure: String?
 
     var body: some View {
-        Section(machine) {
+        Section {
             if let failure { Text(failure).font(.footnote) }
             if loading { ProgressView() }
             else if paths.isEmpty { Text("No projects").foregroundStyle(.secondary) }
             ForEach(paths.filter { filter.isEmpty || $0.localizedStandardContains(filter) || store.projectNames[$0]?.localizedStandardContains(filter) == true }, id: \.self) { folder in
                 Button { choose(folder) } label: {
-                    VStack(alignment: .leading) {
-                        Text(store.projectNames[folder] ?? URL(fileURLWithPath: folder).lastPathComponent).font(.headline)
-                        Text(folder).font(.caption).foregroundStyle(.secondary)
+                    let name = store.projectNames[folder] ?? URL(fileURLWithPath: folder).lastPathComponent
+                    HStack {
+                        ProjectMark(name: name, icon: store.projectIcons[folder])
+                        VStack(alignment: .leading) {
+                            Text(name).font(.headline)
+                            Text(folder).font(.caption).foregroundStyle(.secondary).truncationMode(.middle)
+                        }
+                        .lineLimit(1)
                     }.frame(minHeight: 44)
                 }
             }
+        } header: {
+            Label(machine, systemImage: symbol)
         }
         .task {
             var result = store.sessions.map { store.savedByID[$0.id]?.project ?? $0.workspace } + store.history.compactMap { $0.project ?? $0.workspace }

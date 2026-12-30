@@ -3,6 +3,37 @@ import Testing
 @testable import RustCodeRemote
 
 @Suite struct TimingPresentationTests {
+    @Test func streamingLayoutChangesDoNotCancelFollowOrOverrideReading() {
+        var follow = TranscriptFollow()
+        follow.update(distance: 170, readerMoved: false)
+        follow.update(distance: 220, readerMoved: false)
+        #expect(follow.animate(distance: 220, viewport: 500))
+        #expect(!follow.animate(distance: 600, viewport: 500))
+        follow.update(distance: 120, readerMoved: true)
+        follow.update(distance: 230, readerMoved: false)
+        #expect(!follow.following)
+        follow.update(distance: 45, readerMoved: true)
+        #expect(follow.following)
+        follow.update(distance: 600, readerMoved: true)
+        follow.resume()
+        #expect(follow.following)
+    }
+
+    @Test func streamingFrameKeepsTheAnswerIdentityAndHidesPartialThinkingTags() async {
+        var snapshot = SessionSnapshot(session: .init(sessionID: "s", registrationEpoch: 1), items: [
+            TranscriptItem(id: "a", .assistant(.init(text: "First<thi", isStreaming: true)))
+        ], activeTurnID: "turn")
+        let first = await TranscriptFrame.prepare(snapshot)
+        #expect(first.working)
+        #expect(first.markdown[0] == [.paragraph("First")])
+        snapshot.items[0].content = .assistant(.init(text: "First<think>Plan</think>Answer"))
+        snapshot.activeTurnID = nil
+        let last = await TranscriptFrame.prepare(snapshot)
+        #expect(!last.working)
+        #expect(last.rows.last?.id == first.rows.last?.id)
+        #expect(last.markdown[2] == [.paragraph("Answer")])
+    }
+
     @Test func usesOnlyAuthoritativeWorkTimeAndPreservesUnknownOutcomes() {
         #expect(TimingPresentation.turnLabel(TurnTiming(turnID: "t", elapsedWorkMilliseconds: 32000, outcome: "failed")) == "Failed · Worked for 32s")
         #expect(TimingPresentation.turnLabel(TurnTiming(turnID: "t", outcome: "future")) == "Outcome: future")

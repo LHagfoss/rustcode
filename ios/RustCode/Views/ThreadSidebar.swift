@@ -25,12 +25,20 @@ private struct SidebarItem: Identifiable {
     let live: FleetThread?
     let metadata: SavedSession?
     let flags: ThreadFlags
+    let title: String
+    var working: Bool {
+        if let live { return live.summary.activity == .running }
+        return metadata?.status == "running"
+    }
+    var project: Project {
+        Project(machine: id.machine, path: metadata?.project ?? live?.summary.workspace ?? metadata?.workspace ?? "")
+    }
     var date: Date { live?.summary.lastActiveAt ?? metadata?.updatedAt ?? .distantPast }
     var group: Project {
         if let folder = metadata?.sidebarFolder, metadata?.sidebarKey != "unassigned" {
             return Project(machine: metadata?.sidebarKey == nil ? id.machine : "", path: "", folderKey: metadata?.sidebarKey ?? folder)
         }
-        return Project(machine: id.machine, path: metadata?.project ?? live?.summary.workspace ?? metadata?.workspace ?? "")
+        return project
     }
 }
 
@@ -47,7 +55,10 @@ struct ThreadSidebar: View {
     @State private var showEmptyFolders = false
     @State private var expanded = Set<Project>()
     @State private var searchCollapsed = Set<Project>()
-    @AppStorage("showSettledThreads") private var showSettled = false
+    @AppStorage("threadSort") private var sort = SidebarSort.manual
+    @AppStorage("workingAtTop") private var workingAtTop = false
+    @AppStorage("compactThreads") private var compact = false
+    @State private var projectFilter: Project?
     @State private var searching = false
     @FocusState private var searchFocused: Bool
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -82,6 +93,17 @@ struct ThreadSidebar: View {
                             Label("Projects", systemImage: "folder.badge.gearshape").tag("Projects")
                             Label("Recent", systemImage: "clock").tag("Recent")
                         }
+                        Picker("Sort by", selection: $sort) {
+                            ForEach(SidebarSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        Toggle("Working at the top", isOn: $workingAtTop)
+                        Toggle("Compact rows", isOn: $compact)
+                        if let project = selectedProject {
+                            Toggle("Only " + projectName(project.path), isOn: Binding(
+                                get: { projectFilter == project },
+                                set: { projectFilter = $0 ? project : nil }
+                            ))
+                        }
                         if grouping == "Folders" {
                             Toggle("Show empty folders", isOn: $showEmptyFolders)
                         }
@@ -89,12 +111,12 @@ struct ThreadSidebar: View {
                             Picker("Machine", selection: $filter) {
                                 Text("All Machines").tag(String?.none)
                                 ForEach(fleet.gatewayIDs, id: \.self) { id in
-                                    Label(fleet.displayName(id), systemImage: fleet.connectedStore(id) == nil ? "wifi.slash" : fleet.machineSymbol(id)).tag(Optional(id))
+                                    Label(fleet.shortName(id), systemImage: fleet.connectedStore(id) == nil ? "wifi.slash" : fleet.machineSymbol(id)).tag(Optional(id))
                                 }
                             }
                         }
                     } label: {
-                        Image(systemName: filter == nil ? "slider.horizontal.3" : "line.3.horizontal.decrease.circle.fill")
+                        Image(systemName: filter == nil && projectFilter == nil && sort == .manual ? "slider.horizontal.3" : "line.3.horizontal.decrease.circle.fill")
                             .frame(width: 44, height: 44)
                     }
                     .accessibilityLabel("Group and filter threads")
@@ -121,11 +143,11 @@ struct ThreadSidebar: View {
                     } else {
                         Circle().fill(connected == ids.count ? .green : .orange).frame(width: 7, height: 7)
                         if ids.count == 1 {
-                            Text(fleet.displayName(ids[0]))
+                            Text(fleet.shortName(ids[0]))
                             if connected == 0 { Text("Offline") }
                         } else if ids.count == 2 && connected == 2 {
                             ViewThatFits(in: .horizontal) {
-                                Text(ids.map { fleet.member($0)?.name ?? fleet.displayName($0) }.joined(separator: " · "))
+                                Text(ids.map { fleet.shortName($0) }.joined(separator: " · "))
                                     .fixedSize()
                                 Text("2 machines connected")
                             }
@@ -167,16 +189,26 @@ struct ThreadSidebar: View {
             }
             if let filter {
                 Button { self.filter = nil } label: {
-                    Label(fleet.displayName(filter), systemImage: "xmark.circle.fill").font(.subheadline)
+                    Label(fleet.shortName(filter), systemImage: "xmark.circle.fill").font(.subheadline)
                 }
                 .padding(8)
                 .accessibilityHint("Show all machines")
             }
-            content
-
+            if let projectFilter {
+                Button { self.projectFilter = nil } label: {
+                    Label(projectName(projectFilter.path), systemImage: "xmark.circle.fill").font(.subheadline)
+                }
+                .padding(8)
+                .accessibilityHint("Show all projects")
+            }
+            GeometryReader { bounds in
+                VStack(spacing: 0) { content(height: bounds.size.height) }
+            }
         }
         .padding(.horizontal, 12)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: showSettled)
+        .onChange(of: filter) {
+            if let filter, filter != projectFilter?.machine { projectFilter = nil }
+        }
         .background(ChatSurface.sidebar)
         .background {
             ForEach(fleet.gatewayIDs, id: \.self) { id in
@@ -255,6 +287,14 @@ struct ThreadSidebar: View {
         if let data = try? JSONEncoder().encode(result) { order = data }
     }
 
+    private var selectedProject: Project? {
+        guard let selection, machines.contains(selection.gatewayID),
+              let store = fleet.connectedStore(selection.gatewayID),
+              let path = store.savedByID[selection.session.sessionID]?.project ?? store.sessions.first(where: { $0.ref == selection.session })?.workspace,
+              !path.isEmpty else { return nil }
+        return Project(machine: selection.gatewayID, path: path)
+    }
+
     private var items: [SidebarItem] {
         var result: [SidebarItem] = []
         let live = fleet.threads
@@ -266,20 +306,21 @@ struct ThreadSidebar: View {
                 let tokens = [title, thread.summary.id, thread.summary.workspace, thread.host.name, info?.title ?? "", info?.sidebarFolder ?? "", store.projectNames[info?.project ?? thread.summary.workspace] ?? ""]
                 guard term.isEmpty || tokens.contains(where: { $0.localizedStandardContains(term) }) else { continue }
                 result.append(SidebarItem(id: .init(machine: id, session: thread.summary.id),
-                                          live: thread, metadata: info, flags: flags(store, id, thread.summary.id)))
+                                          live: thread, metadata: info, flags: flags(store, id, thread.summary.id), title: title))
             }
             for item in store.recentSessions {
                 let tokens = [item.title, item.id, item.workspace ?? "", item.project ?? "", item.sidebarFolder ?? ""]
                 guard term.isEmpty || store.savedSessionsQuery == term || tokens.contains(where: { $0.localizedStandardContains(term) }) else { continue }
                 result.append(SidebarItem(id: .init(machine: id, session: item.id),
-                                          live: nil, metadata: item, flags: flags(store, id, item.id)))
+                                          live: nil, metadata: item, flags: flags(store, id, item.id), title: item.displayTitle))
             }
         }
+        if let projectFilter { result.removeAll { $0.project != projectFilter } }
         return result.sorted { $0.date > $1.date }
     }
 
     private var folders: [Project: (label: String, rank: Int64)] {
-        guard grouping == "Folders", term.isEmpty else { return [:] }
+        guard grouping == "Folders", projectFilter == nil, term.isEmpty else { return [:] }
         var result: [Project: (label: String, rank: Int64)] = [:]
         for id in machines {
             guard let store = fleet.connectedStore(id) else { continue }
@@ -298,7 +339,7 @@ struct ThreadSidebar: View {
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(height: CGFloat) -> some View {
         let visible = items
         let now = Date.now
         let sections = Dictionary(grouping: visible) { item in
@@ -308,8 +349,14 @@ struct ThreadSidebar: View {
         }
         let urgent = sections[.attention] ?? []
         let pinned = sections[.pinned] ?? []
-        let done = sections[.settled] ?? []
-        let recent = sections[.active] ?? []
+        let settled = sections[.settled] ?? []
+        let done = sort == .title ? sortedThreads(settled) : settled
+        let snoozed = (sections[.snoozed] ?? []).sorted {
+            ($0.metadata?.snoozedUntil ?? .distantFuture) < ($1.metadata?.snoozedUntil ?? .distantFuture)
+        }
+        let active = sections[.active] ?? []
+        let working = workingAtTop ? active.filter(\.working) : []
+        let recent = sortedThreads(workingAtTop ? active.filter { !$0.working } : active)
         let grouped = recent.filter { grouping == "Projects" || (grouping == "Folders" && $0.group.folderKey != nil) }
         let groups = Dictionary(grouping: grouped, by: \.group)
         let collapsed = (try? JSONDecoder().decode(Set<Project>.self, from: collapsedData)) ?? []
@@ -330,6 +377,10 @@ struct ThreadSidebar: View {
                     heading("Needs You", count: urgent.count)
                     rows(urgent)
                 }
+                if !working.isEmpty {
+                    heading("Working", count: working.count)
+                    rows(working)
+                }
                 if !pinned.isEmpty {
                     heading("Pinned")
                     rows(pinned)
@@ -345,7 +396,7 @@ struct ThreadSidebar: View {
                     heading(grouping == "Recent" ? "Recent" : "Threads")
                     rows(loose)
                 }
-                if let snoozed = sections[.snoozed] {
+                if !term.isEmpty && !snoozed.isEmpty {
                     heading("Snoozed")
                     rows(snoozed)
                 }
@@ -361,7 +412,7 @@ struct ThreadSidebar: View {
                             Button {
                                 Task { await store.loadSavedSessions(query: term) }
                             } label: {
-                                Label(fleet.displayName(id) + " · Retry", systemImage: "arrow.clockwise")
+                                Label(fleet.shortName(id) + " · Retry", systemImage: "arrow.clockwise")
                             }
                             Text(problem).font(.footnote).foregroundStyle(.secondary)
                         }
@@ -390,49 +441,18 @@ struct ThreadSidebar: View {
         .onScrollGeometryChange(for: Bool.self, of: atEnd) { _, reached in
             if reached { loadEarlier() }
         }
-        if term.isEmpty && !done.isEmpty {
-            let height = min(318, CGFloat(done.count) * 96)
-            VStack(spacing: 0) {
-                Divider()
-                Button {
-                    showSettled.toggle()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "checkmark.circle").foregroundStyle(.secondary)
-                        Text("Settled").font(.subheadline.weight(.semibold))
-                        Spacer()
-                        Text(done.count, format: .number).font(.caption).foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right")
-                            .rotationEffect(.degrees(showSettled ? 90 : 0))
-                            .font(.caption.bold()).foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 10).frame(minHeight: 46).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("settled-shelf")
-                .accessibilityValue(showSettled ? "Expanded" : "Collapsed")
-                .sensoryFeedback(.selection, trigger: showSettled)
-                ZStack(alignment: .top) {
-                    if showSettled {
-                        ScrollView {
-                            LazyVStack(alignment: .leading, spacing: 2) { rows(done) }
-                        }
-                        .onScrollGeometryChange(for: Bool.self, of: atEnd) { _, reached in
-                            if reached { loadEarlier() }
-                        }
-                        .transition(.opacity)
-                    }
-                }
-                .allowsHitTesting(showSettled)
-                .frame(height: height)
-                .frame(height: showSettled ? height : 0, alignment: .top)
-                .clipped()
-            }
+        if term.isEmpty {
+            ThreadShelves(snoozed: snoozed, done: done, height: height, compact: compact,
+                          loadEarlier: loadEarlier) { rows($0) }
         }
     }
 
-    private nonisolated func atEnd(_ geometry: ScrollGeometry) -> Bool {
-        geometry.contentOffset.y > 0 && geometry.visibleRect.maxY >= geometry.contentSize.height - 2
+    private func sortedThreads(_ threads: [SidebarItem]) -> [SidebarItem] {
+        let mode = sort
+        guard mode != .recent else { return threads }
+        return threads.sorted { lhs, rhs in
+            mode.precedes(title: lhs.title, working: lhs.working, otherTitle: rhs.title, otherWorking: rhs.working)
+        }
     }
 
     private func loadEarlier() {
@@ -446,9 +466,9 @@ struct ThreadSidebar: View {
 
     @ViewBuilder
     private func projectRows(_ path: Project, children items: [SidebarItem], paths: [Project], label: String?, collapsed: Set<Project>) -> some View {
-        let children = items.sorted {
+        let children = sort == .manual ? items.sorted {
             ($0.metadata?.sidebarPosition ?? .max) < ($1.metadata?.sidebarPosition ?? .max)
-        }
+        } : items
         let name = label ?? (path.folderKey == nil ? nil : children.first?.metadata?.sidebarFolder) ??
             fleet.store(for: path.machine)?.projectNames[path.path] ?? projectName(path.path)
         let hidden = term.isEmpty ? collapsed.contains(path) : searchCollapsed.contains(path)
@@ -468,7 +488,7 @@ struct ThreadSidebar: View {
                 Text(name).font(.subheadline.bold()).lineLimit(1)
                 Spacer(minLength: 4)
                 if machines.count > 1 && !path.machine.isEmpty {
-                    Text(fleet.displayName(path.machine)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(fleet.shortName(path.machine)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 let running = children.filter { $0.live?.summary.activity == .running }.count
                 if running > 0 {
@@ -541,18 +561,20 @@ struct ThreadSidebar: View {
             if ids.isEmpty {
                 placeholder("Connect a machine", symbol: "laptopcomputer.and.iphone",
                             detail: "Pair your computer to see its threads here.")
+            } else if projectFilter != nil {
+                Button("Show all projects") { projectFilter = nil }
             } else if let available {
                 placeholder("No threads yet", symbol: "bubble.left.and.bubble.right",
-                            detail: "Start a conversation on " + fleet.displayName(available) + ".")
+                            detail: "Start a conversation on " + fleet.shortName(available) + ".")
                 Button("Start a Thread") { newThread = StartLocation(machine: available) }
             } else if let pending {
                 let retrying = fleet.connectionState(pending) != .connecting
                 placeholder(retrying ? "Reconnecting" : "Connecting", symbol: "antenna.radiowaves.left.and.right",
-                            detail: ids.count == 1 ? fleet.displayName(pending) : "Looking for your machines…")
+                            detail: ids.count == 1 ? fleet.shortName(pending) : "Looking for your machines…")
                 ProgressView()
             } else {
                 placeholder("Connection unavailable", symbol: "wifi.slash",
-                            detail: ids.count == 1 ? fleet.displayName(ids[0]) + " · " + fleet.connectionState(ids[0]).label
+                            detail: ids.count == 1 ? fleet.shortName(ids[0]) + " · " + fleet.connectionState(ids[0]).label
                                 : "Check your machines to reconnect.")
                 Button("Check Machines") { managing = true }
             }
@@ -712,23 +734,90 @@ struct ThreadSidebar: View {
             }
             .font(.caption).foregroundStyle(.secondary)
             Text(title).font(.subheadline.weight(.semibold))
-            HStack(spacing: 4) {
-                Image(systemName: fleet.machineSymbol(machine))
-                Text(fleet.displayName(machine))
-                if live == nil && info?.state == .open { Text("· Open elsewhere") }
-                Spacer(minLength: 4)
-                let model = [live?.summary.model, info?.model].compactMap { $0 }.first { !$0.isEmpty } ?? ""
-                let harness = live?.summary.harness ?? info?.harness
-                if !model.isEmpty { Text(modelTitle(model, labels: fleet.store(for: machine)?.modelLabels[harness ?? ""])).truncationMode(.middle) }
-                if harness != nil || !model.isEmpty { HarnessMark(harness: harness, model: model) }
+            if !compact {
+                HStack(spacing: 4) {
+                    Image(systemName: fleet.machineSymbol(machine))
+                    Text(fleet.shortName(machine))
+                    if live == nil && info?.state == .open { Text("· Open elsewhere") }
+                    Spacer(minLength: 4)
+                    let model = [live?.summary.model, info?.model].compactMap { $0 }.first { !$0.isEmpty } ?? ""
+                    let harness = live?.summary.harness ?? info?.harness
+                    if !model.isEmpty { Text(modelTitle(model, labels: fleet.store(for: machine)?.modelLabels[harness ?? ""])).truncationMode(.middle) }
+                    if harness != nil || !model.isEmpty { HarnessMark(harness: harness, model: model) }
+                }
+                .font(.caption2).foregroundStyle(.secondary)
             }
-            .font(.caption2).foregroundStyle(.secondary)
         }
         .lineLimit(1)
         .padding(.horizontal, 10).padding(.vertical, 8)
         .contentShape(Rectangle())
     }
 
+}
+
+private func atEnd(_ geometry: ScrollGeometry) -> Bool {
+    geometry.contentOffset.y > 0 && geometry.visibleRect.maxY >= geometry.contentSize.height - 2
+}
+
+private struct ThreadShelves<Rows: View>: View {
+    let snoozed: [SidebarItem]
+    let done: [SidebarItem]
+    let height: CGFloat
+    let compact: Bool
+    let loadEarlier: () -> Void
+    let rows: ([SidebarItem]) -> Rows
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("showSettledThreads") private var showSettled = false
+    @AppStorage("showSnoozedThreads") private var showSnoozed = false
+
+    var body: some View {
+        let bothOpen = showSnoozed && !snoozed.isEmpty && showSettled && !done.isEmpty
+        let limit = min(318, max(0, height - 94) * 0.6) / (bothOpen ? 2 : 1)
+        VStack(spacing: 0) {
+            shelf("Snoozed", symbol: "clock", items: snoozed, expanded: $showSnoozed, limit: limit)
+            shelf("Settled", symbol: "checkmark.circle", items: done, expanded: $showSettled, limit: limit)
+        }
+    }
+
+    @ViewBuilder
+    private func shelf(_ title: String, symbol: String, items: [SidebarItem], expanded: Binding<Bool>, limit: CGFloat) -> some View {
+        if !items.isEmpty {
+            Divider()
+            Button {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                    expanded.wrappedValue.toggle()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: symbol).foregroundStyle(.secondary)
+                    Text(title).font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text(items.count, format: .number).font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(expanded.wrappedValue ? 90 : 0))
+                        .frame(width: 14, height: 14)
+                        .font(.caption.bold()).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 10).frame(minHeight: 46).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(title.lowercased() + "-shelf")
+            .accessibilityValue(expanded.wrappedValue ? "Expanded" : "Collapsed")
+            .sensoryFeedback(.selection, trigger: expanded.wrappedValue)
+            let listHeight = min(limit, CGFloat(items.count) * (compact ? 64 : 96))
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) { rows(items) }
+            }
+            .onScrollGeometryChange(for: Bool.self, of: atEnd) { _, reached in
+                if reached && expanded.wrappedValue { loadEarlier() }
+            }
+            .frame(height: listHeight)
+            .frame(height: expanded.wrappedValue ? listHeight : 0, alignment: .top)
+            .clipped()
+            .allowsHitTesting(expanded.wrappedValue)
+            .accessibilityHidden(!expanded.wrappedValue)
+        }
+    }
 }
 
 private extension FleetThread {

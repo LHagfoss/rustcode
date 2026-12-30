@@ -11,7 +11,6 @@ struct ThreadView: View {
     @State private var showingInfo = false
     @State private var panel: ComposerPanel?
     @State private var sent = 0
-    @State private var awayFromLatest = false
     @State private var historyRetry: HistoryCursor?
 
     private func owner() -> RemoteStore? {
@@ -91,7 +90,7 @@ struct ThreadView: View {
         }
         .background(ChatSurface.background.ignoresSafeArea())
         .softNavigationChrome()
-        .navigationTitle(fleet.displayName(id.gatewayID))
+        .navigationTitle(fleet.shortName(id.gatewayID))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Thread info", systemImage: "ellipsis") { showingInfo = true }
@@ -111,7 +110,8 @@ struct ThreadView: View {
                     if let thread = fleet.store(for: id.gatewayID)?.sessions.first(where: { $0.ref == id.session }) {
                         Text(thread.displayTitle(saved: displayedStore?.savedByID[thread.id])).font(.headline).lineLimit(1)
                     }
-                    Text(fleet.displayName(id.gatewayID)).font(.caption).foregroundStyle(.secondary)
+                    Label(fleet.shortName(id.gatewayID), systemImage: fleet.machineSymbol(id.gatewayID))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -125,9 +125,7 @@ struct ThreadView: View {
             isConnected: store.connection == .connected,
             isLoadingHistory: store.isLoadingHistory,
             sent: sent,
-            awayFromLatest: awayFromLatest,
             historyRetry: historyRetry,
-            onAwayFromLatestChange: { awayFromLatest = $0 },
             onRetryHistory: { historyRetry = nil },
             loadEarlier: { cursor in
                 guard let current = owner(), current.attached?.historyCursor == cursor else { return }
@@ -166,26 +164,32 @@ struct ThreadView: View {
 
 private struct TranscriptScrolling: ViewModifier {
     let sent: Int
-    let awayFromLatest: Bool
     @State private var position = ScrollPosition(idType: String.self)
     @State private var phase = ScrollPhase.idle
+    @State private var follow = TranscriptFollow()
+    @State private var nearby = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct Viewport: Equatable {
         let height: CGFloat
         let contentHeight: CGFloat
-        let atBottom: Bool
+        let distance: CGFloat
 
         init(_ geometry: ScrollGeometry) {
             height = geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
             contentHeight = geometry.contentSize.height
             let bottom = geometry.contentOffset.y + geometry.containerSize.height - geometry.contentInsets.bottom
-            atBottom = bottom >= contentHeight - 12
+            distance = contentHeight - bottom
         }
     }
 
     private func latest() {
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) {
+        follow.resume()
+        scroll(animated: nearby)
+    }
+
+    private func scroll(animated: Bool) {
+        withAnimation(animated && !reduceMotion ? .easeOut(duration: 0.14) : nil) {
             position.scrollTo(edge: .bottom)
         }
     }
@@ -196,7 +200,7 @@ private struct TranscriptScrolling: ViewModifier {
             .defaultScrollAnchor(.top, for: .alignment)
             .scrollPosition($position)
             .overlay(alignment: .bottom) {
-                if awayFromLatest {
+                if !follow.following {
                     Button(action: latest) {
                         Label("Latest", systemImage: "arrow.down")
                             .font(.subheadline.weight(.medium))
@@ -205,21 +209,30 @@ private struct TranscriptScrolling: ViewModifier {
                     }
                     .buttonStyle(.plain)
                     .padding(.bottom, 8)
-                    .transition(.opacity)
+                    .transition(.identity)
                 }
             }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: awayFromLatest)
             .onChange(of: sent) { latest() }
             .scrollDismissesKeyboard(.interactively)
-            .onScrollPhaseChange { _, next in phase = next }
-            .onScrollGeometryChange(for: Viewport.self) { Viewport($0) } action: { previous, current in
-                guard previous.height > 0, current.height > 0, phase == .idle || phase == .animating else { return }
-                let resizing = previous.height != current.height
-                guard previous.atBottom || (resizing && phase == .animating && position.edge == .bottom),
-                      resizing || current.contentHeight > previous.contentHeight else { return }
-                withAnimation(resizing && !reduceMotion ? .smooth(duration: 0.32) : nil) {
-                    position.scrollTo(edge: .bottom)
+            .onScrollPhaseChange { previous, next, context in
+                phase = next
+                guard next == .idle else { return }
+                let view = Viewport(context.geometry)
+                if previous == .interacting || previous == .decelerating {
+                    follow.update(distance: view.distance, readerMoved: true)
                 }
+                if follow.following && view.distance > 1 {
+                    scroll(animated: previous != .animating && view.distance <= view.height)
+                }
+            }
+            .onScrollGeometryChange(for: Viewport.self) { Viewport($0) } action: { previous, current in
+                guard current.height > 0 else { return }
+                nearby = current.distance <= current.height
+                let reading = phase == .interacting || phase == .decelerating
+                follow.update(distance: current.distance, readerMoved: reading)
+                guard follow.following, !reading, phase != .tracking, current.distance > 1,
+                      previous.height != current.height || previous.contentHeight != current.contentHeight else { return }
+                scroll(animated: previous.height > 0 && follow.animate(distance: current.distance, viewport: current.height))
             }
     }
 }
@@ -229,28 +242,58 @@ private struct TranscriptList: View, Equatable {
     let isConnected: Bool
     let isLoadingHistory: Bool
     let sent: Int
-    let awayFromLatest: Bool
     let historyRetry: HistoryCursor?
-    let onAwayFromLatestChange: (Bool) -> Void
     let onRetryHistory: () -> Void
     let loadEarlier: (HistoryCursor) -> Void
 
+    @State private var frame: TranscriptFrame?
+    @State private var input: AsyncStream<SessionSnapshot>.Continuation?
+
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.snapshot == rhs.snapshot
+        lhs.snapshot.sequence == rhs.snapshot.sequence
+            && lhs.snapshot == rhs.snapshot
             && lhs.isConnected == rhs.isConnected
             && lhs.isLoadingHistory == rhs.isLoadingHistory
             && lhs.sent == rhs.sent
-            && lhs.awayFromLatest == rhs.awayFromLatest
             && lhs.historyRetry == rhs.historyRetry
     }
 
+    private struct Input: Equatable {
+        let snapshot: SessionSnapshot
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.snapshot.sequence == rhs.snapshot.sequence && lhs.snapshot == rhs.snapshot
+        }
+    }
+
     var body: some View {
-        let footers = TimingPresentation.footerOwners(items: snapshot.items, lastTurn: snapshot.lastTurn)
-        let rows = CompactRow.group(snapshot.items)
-        let working = isConnected && snapshot.isRunning && snapshot.pendingApproval == nil && snapshot.pendingQuestion == nil
-        ScrollView {
+        ZStack {
+            if let frame {
+                transcript(frame)
+            } else {
+                ProgressView()
+            }
+        }
+        .onChange(of: Input(snapshot: snapshot)) { _, value in input?.yield(value.snapshot) }
+        .task {
+            let (updates, continuation) = AsyncStream<SessionSnapshot>.makeStream(bufferingPolicy: .bufferingNewest(1))
+            input = continuation
+            continuation.yield(snapshot)
+            for await value in updates {
+                let next = await TranscriptFrame.prepare(value)
+                guard !Task.isCancelled else { return }
+                frame = next
+                if next.working { try? await Task.sleep(for: .milliseconds(40)) }
+            }
+        }
+    }
+
+    private func transcript(_ frame: TranscriptFrame) -> some View {
+        let rows = frame.rows
+        let working = isConnected && frame.working
+        return ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
-                if let cursor = snapshot.historyCursor, isConnected {
+                if let cursor = frame.cursor, isConnected {
                     Group {
                         if historyRetry == cursor {
                             Button("Retry earlier messages") { onRetryHistory() }
@@ -269,7 +312,9 @@ private struct TranscriptList: View, Equatable {
                     if row.activity {
                         ActivityRow(row: row, running: working && row.id == rows.last?.id).equatable()
                     } else if let item = row.items.first {
-                        TranscriptRow(item: item, timing: footers[item.id]).equatable()
+                        let last = row.id == rows.last?.id
+                        TranscriptRow(item: item, timing: frame.footers[item.id],
+                                      blocks: last ? frame.tail : nil, markdown: last ? frame.markdown : [:]).equatable()
                     }
                 }
                 if working && rows.last?.activity != true {
@@ -282,15 +327,11 @@ private struct TranscriptList: View, Equatable {
             .padding(.horizontal, 18)
             .padding(.vertical, 16)
             .textSelection(.enabled)
-            .overlay(alignment: .bottom) {
-                Color.clear.frame(height: 48)
-                    .allowsHitTesting(false)
-                    .onScrollVisibilityChange(threshold: 0.1) { visible in
-                        onAwayFromLatestChange(!visible)
-                    }
+            .transaction { transaction in
+                if frame.working { transaction.animation = nil }
             }
         }
-        .modifier(TranscriptScrolling(sent: sent, awayFromLatest: awayFromLatest))
+        .modifier(TranscriptScrolling(sent: sent))
     }
 }
 
@@ -343,6 +384,8 @@ private struct ActivityRow: View, Equatable {
 private struct TranscriptRow: View, Equatable {
     let item: TranscriptItem
     let timing: TurnTiming?
+    var blocks: [AssistantBlock]? = nil
+    var markdown: [Int: [MarkdownBlock]] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -364,11 +407,11 @@ private struct TranscriptRow: View, Equatable {
                 .padding(.leading, 36)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         case .assistant(let assistant):
-            let blocks = AssistantBlock.parse(assistant.text, isStreaming: assistant.isStreaming)
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+            let blocks = self.blocks ?? AssistantBlock.parse(assistant.text, isStreaming: assistant.isStreaming)
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 switch block {
                 case .markdown(let text):
-                    MarkdownText(text: text).equatable().font(.callout).lineSpacing(2)
+                    MarkdownText(text: text, prepared: markdown[index]).equatable().font(.callout).lineSpacing(2)
                 case .thinking(let text, let complete):
                     DisclosureGroup(complete ? "Thoughts" : "Thinking…") {
                         MarkdownText(text: text).equatable().font(.callout)

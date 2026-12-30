@@ -8,6 +8,7 @@ public enum AssistantBlock: Sendable, Equatable {
 
     public static func parse(_ text: String, isStreaming: Bool = false) -> [AssistantBlock] {
         let text = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        if !text.contains("<") { return text.isEmpty ? [] : [.markdown(text)] }
         var blocks: [AssistantBlock] = []
         var buffer = ""
         var thinking = false
