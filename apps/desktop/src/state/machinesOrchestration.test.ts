@@ -13,7 +13,13 @@ import { AcpConnection, type JsonObject } from "../acp/jsonrpc";
 import type { Transport } from "../acp/transport";
 import { setShellTransport } from "../lib/shell";
 import { answerOrchestration, forgetMachineProjectsForTests, resolveMachine } from "./host";
-import { type Machine, refreshMachines, resetMachinesForTests, useMachines } from "./machines";
+import {
+  type Machine,
+  onMachineThreadsReady,
+  refreshMachines,
+  resetMachinesForTests,
+  useMachines,
+} from "./machines";
 import { connectionFor, resetForTests, startMachineRouting, useApp, watchMachineConnection } from "./store";
 import { LOCAL_HOST } from "./threadKeys";
 
@@ -218,9 +224,16 @@ beforeAll(async () => {
   resetForTests();
   shell = new FakeShell();
   setShellTransport(shell);
+  const ready = new Promise<void>((resolve) => {
+    const off = onMachineThreadsReady((id) => {
+      if (id !== LINUX) return;
+      off();
+      resolve();
+    });
+  });
   await refreshMachines();
   await startMachineRouting();
-  await sleep(20);
+  await ready;
 });
 
 afterAll(() => {
