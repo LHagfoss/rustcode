@@ -90,11 +90,17 @@ test("requires deliberate approval of a destructive request", async ({ page }) =
   const allow = dock.getByRole("button", { name: /^Allow once/ });
   await expect(dock.getByRole("button", { name: /^Deny/ })).toContainText("Esc");
 
-  for (const target of [log, page.getByRole("textbox", { name: "Message" })]) {
-    for (const key of ["Enter", "1", "2"]) {
-      await target.press(key);
-      await expect(dock).toContainText("Destructive");
-    }
+  for (const key of ["Enter", "1", "2"]) {
+    await log.press(key);
+    await expect(dock).toContainText("Destructive");
+  }
+
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.fill("");
+  await expect(composer).toHaveJSProperty("value", "");
+  for (const key of ["Enter", "1", "2"]) {
+    await composer.press(key);
+    await expect(dock).toContainText("Destructive");
   }
 
   await dock.getByRole("button", { name: "More options" }).press("Enter");
