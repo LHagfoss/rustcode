@@ -1640,6 +1640,15 @@
     0 3px 12px -4px var(--rc-shadow-soft);
   clip-path: inset(-1px -1px calc(1rem - 1px) -1px);
 }
+.rc-drawer-above-requests {
+  bottom: calc(100% + 10px);
+  max-height: min(16rem, var(--rc-drawer-room, 16rem));
+  padding-bottom: 0.5rem;
+  border-radius: var(--radius-menu);
+  clip-path: none;
+  z-index: 31;
+}
+
 /*
  * The field, once its text is taller than the box: the edge it is cut at fades over `--rc-fade-top`
  * / `--rc-fade-bottom` px, so a line never stops on a hard edge (the mask, not a painted gradient,
