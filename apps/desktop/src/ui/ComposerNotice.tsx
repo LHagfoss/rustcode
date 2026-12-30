@@ -15,7 +15,7 @@ export function NoticeRow({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-9 min-w-0 items-center gap-2 px-3 text-callout">
+    <div className="flex min-h-9 min-w-0 items-center gap-2 pr-2 pl-4 text-callout">
       <span aria-hidden className="flex w-4 shrink-0 justify-center text-fg-muted">
         {icon}
       </span>
@@ -49,12 +49,12 @@ export function NoticeStrip({
   return (
     <div
       className={cx(
-        "flex min-h-9 min-w-0 items-center gap-2 pr-2 pl-3 text-callout rc-in",
+        "flex min-h-9 min-w-0 items-center gap-2 pr-2 pl-4 text-callout rc-in",
         urgent ? "text-warning" : "text-fg-muted",
       )}
     >
       {icon && (
-        <span aria-hidden className="flex shrink-0">
+        <span aria-hidden className="flex w-4 shrink-0 justify-center">
           {icon}
         </span>
       )}

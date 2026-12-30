@@ -339,7 +339,7 @@ describe("the approval rows of a batch", () => {
   test("keeps a multiline command intact above a separate wrapping action row", () => {
     const script = { ...install, input: { command: "echo first\necho second" } };
     const html = render(<ApprovalNotice request={script} pending={2} />);
-    expect(html).toContain("Run echo first\necho second");
+    expect(html).toContain(">echo first\necho second</span>");
     expect(html).toMatch(/echo second[\s\S]*<\/button>[\s\S]*data-approval-actions[^>]*flex-wrap/);
   });
 

@@ -39,19 +39,8 @@ import {
 import { localId } from "../state/thread";
 import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./Attachments";
 import { overQuestionDrop, QUESTION_DROP_ATTR } from "./folderDropTarget";
-import {
-  ArrowUpRight,
-  ChevronDown,
-  CircleCheck,
-  Clock,
-  CornerDownRight,
-  Hand,
-  ListChecks,
-  MessageCircleQuestion,
-  Paperclip,
-  ShieldAlert,
-} from "./icons";
-import { CheckCheck, CircleArrowUp, KeyRound } from "./iconsExtra";
+import { ArrowUpRight, ChevronDown, CircleCheck, Clock, CornerDownRight, Hand, Paperclip } from "./icons";
+import { CheckCheck, CircleArrowUp } from "./iconsExtra";
 import { CopyButton, Markdown } from "./Markdown";
 import {
   cx,
@@ -68,7 +57,7 @@ import {
 import { DiffView } from "./Rows";
 import { SecretCard } from "./SecretCard";
 import { StopTurnButton } from "./StopTurnButton";
-import { RequestHeading, RowChevron, RowMark, requestCard } from "./TranscriptParts";
+import { RequestHeading, RowChevron, requestCard, requestField, requestFooter } from "./TranscriptParts";
 
 export function orderedOptions(options: PermissionOption[]): PermissionOption[] {
   const rank = (o: PermissionOption) =>
@@ -196,7 +185,7 @@ function ApprovalActions({
         <DropdownMenu.Root modal={false}>
           <DropdownMenu.Trigger asChild>
             <Pill
-              className="pointer-coarse:min-h-9"
+              className="-ml-3 mr-auto pointer-coarse:min-h-9"
               quiet
               aria-label={
                 onFeedback
@@ -270,7 +259,12 @@ function ApprovalActions({
       )}
       {decline && (
         <Tooltip label={digitKeys ? `${decline.name} (${digit(decline)})` : decline.name}>
-          <Pill size="lg" className="pointer-coarse:min-h-9" onClick={() => pick(options.indexOf(decline))}>
+          <Pill
+            quiet
+            size="lg"
+            className="pointer-coarse:min-h-9"
+            onClick={() => pick(options.indexOf(decline))}
+          >
             {plan ? "Keep planning" : "Deny"} {keys && <Kbd>Esc</Kbd>}
           </Pill>
         </Tooltip>
@@ -292,11 +286,11 @@ function ApprovalActions({
   );
 }
 
-/** The tint a risk level gives the card: the icon, and a small badge naming it. */
-const RISK_TONE: Record<RiskAssessment["level"], { icon: string; badge: string }> = {
-  safe: { icon: "text-success", badge: "bg-success/12 text-success" },
-  risky: { icon: "text-warning", badge: "bg-warning/12 text-warning" },
-  destructive: { icon: "text-danger", badge: "bg-danger/12 text-danger" },
+/** The tint a risk level gives the heading and compact badge. */
+const RISK_TONE: Record<RiskAssessment["level"], { heading: string; badge: string }> = {
+  safe: { heading: "text-success", badge: "bg-success/12 text-success" },
+  risky: { heading: "text-warning", badge: "bg-warning/12 text-warning" },
+  destructive: { heading: "text-danger", badge: "bg-danger/12 text-danger" },
 };
 
 export function RiskBadge({ risk }: { risk: RiskAssessment }) {
@@ -350,14 +344,7 @@ function PlanProposal({ plan, position }: { plan: string; position?: string }) {
       aria-label="Plan ready"
       data-testid="proposed-plan"
     >
-      <RequestHeading
-        icon={
-          <RowMark tone="accent">
-            <ListChecks size={16} />
-          </RowMark>
-        }
-        title="Plan ready"
-      >
+      <RequestHeading title="Plan ready">
         {position && <span className="text-caption text-fg-muted tabular">{position}</span>}
         {long && (
           <Pill className="min-h-8" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
@@ -446,20 +433,13 @@ export function ApprovalRow({
   const [chosen, setChosen] = useState<boolean>();
   const detailId = useId();
   const risk = assessApproval(request, project);
-  const tone = RISK_TONE[risk.level];
+
   const plan = proposedPlan(request);
   const position = pending > 1 ? `${number} of ${pending}` : undefined;
   if (request.secret) {
     return (
       <div className={requestCard} role="group" aria-label="Secret requested">
-        <RequestHeading
-          icon={
-            <RowMark tone="accent">
-              <KeyRound size={16} />
-            </RowMark>
-          }
-          title="Waiting for a secret"
-        >
+        <RequestHeading title="Waiting for a secret">
           <span className="text-caption text-fg-muted tabular">{position}</span>
         </RequestHeading>
         <span className="break-words font-mono text-callout">{request.secret.name}</span>
@@ -469,7 +449,7 @@ export function ApprovalRow({
   }
   const open = chosen ?? detailed;
   return (
-    <div className="flex min-w-0 flex-col gap-2 px-3 py-2 rc-in" role="group" aria-label="Approval needed">
+    <div className="flex min-w-0 flex-col gap-2 px-3 py-1 rc-in" role="group" aria-label="Approval needed">
       <Tooltip label={approvalFullText(request)}>
         <button
           type="button"
@@ -478,9 +458,6 @@ export function ApprovalRow({
           onClick={() => setChosen(!open)}
           className="group flex min-h-9 w-full items-center gap-2 rounded-chip text-left text-callout text-fg-muted hover:text-fg"
         >
-          <RowMark>
-            <Hand size={14} className={tone.icon} />
-          </RowMark>
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="shrink-0">Waiting for approval</span>
             {!(open && plan) && (
@@ -531,18 +508,20 @@ export function ApprovalNotice({
     allowShortcut && allow ? () => pick(options.indexOf(allow)) : undefined,
   );
   return (
-    <section aria-label="Approval needed" data-permission-review="" className={cx(requestCard, "gap-2")}>
+    <section aria-label="Approval needed" data-permission-review="" className={requestCard}>
       {plan !== undefined ? (
         <PlanProposal plan={plan} position={position} />
       ) : (
         <>
           <RequestHeading
-            icon={<ShieldAlert size={16} className={RISK_TONE[risk.level].icon} />}
             title={
-              command && (risk.level === "destructive" || risk.label === "Risky")
-                ? `${risk.label} command`
-                : risk.label
+              <span className={risk.level === "safe" ? undefined : RISK_TONE[risk.level].heading}>
+                {command && (risk.level === "destructive" || risk.label === "Risky")
+                  ? `${risk.label} command`
+                  : risk.label}
+              </span>
             }
+            detail={risk.why && <span className="block first-letter:uppercase">{risk.why}</span>}
           >
             {position && <span className="shrink-0 text-caption text-fg-muted tabular">{position}</span>}
           </RequestHeading>
@@ -551,53 +530,38 @@ export function ApprovalNotice({
             aria-expanded={expanded}
             aria-controls={expanded ? detailId : undefined}
             onClick={() => setExpanded(!expanded)}
-            className="group flex min-w-0 items-start gap-2 rounded-row pl-6 text-left text-callout hover:bg-fill-subtle"
+            aria-label={command ? `Run ${command}` : undefined}
+            className={cx(requestField, "group py-2 text-left hover:bg-fill")}
           >
             <span
               className={cx(
                 "selectable min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]",
-                command && "font-mono",
+                command && "font-mono text-caption",
               )}
             >
-              {command
-                ? `Run ${command}`
-                : showsRawInput(request)
-                  ? displayCommand(request.title)
-                  : approvalPrompt(request)}
+              {command || (showsRawInput(request) ? displayCommand(request.title) : approvalPrompt(request))}
             </span>
             <RowChevron open={expanded} />
           </button>
           {expanded && (
-            <div id={detailId} className="min-w-0 px-3">
+            <div id={detailId} className="min-w-0">
               <ApprovalDetail request={request} activeProject={project} />
             </div>
           )}
         </>
       )}
       <div
-        className={cx(
-          "flex flex-wrap items-center gap-x-3 gap-y-2",
-          plan !== undefined && "sticky -bottom-0.5 -my-3 bg-surface py-3",
-        )}
+        data-approval-actions
+        className={cx(requestFooter, plan !== undefined && "sticky -bottom-0.5 -my-3 bg-surface py-3")}
       >
-        {plan === undefined && (
-          <div className="min-w-0 flex-1 basis-48 pl-1">
-            <Consequence risk={risk} />
-          </div>
-        )}
-        <div
-          data-approval-actions
-          className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2"
-        >
-          <ApprovalActions
-            onFeedback={onFeedback}
-            writingFeedback={writingFeedback}
-            request={request}
-            pending={pending}
-            answers={answers}
-            keys={keys}
-          />
-        </div>
+        <ApprovalActions
+          onFeedback={onFeedback}
+          writingFeedback={writingFeedback}
+          request={request}
+          pending={pending}
+          answers={answers}
+          keys={keys}
+        />
       </div>
     </section>
   );
@@ -807,15 +771,7 @@ function QuestionCard({
         fromFiles([...e.dataTransfer.files]);
       }}
     >
-      <RequestHeading
-        id={headId}
-        icon={
-          <RowMark tone="accent">
-            <MessageCircleQuestion size={16} />
-          </RowMark>
-        }
-        title={q.header || "RustCode has a question"}
-      >
+      <RequestHeading id={headId} title={q.header || "RustCode has a question"}>
         {request.asyncFollowUp && <span className="shrink-0 text-caption text-fg-muted">Answer anytime</span>}
         {progress && <span className="shrink-0 text-caption text-fg-muted tabular">{progress}</span>}
         {!child && !request.asyncFollowUp && <StopTurnButton threadId={request.sessionId} />}

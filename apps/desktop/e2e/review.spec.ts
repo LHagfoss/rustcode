@@ -91,7 +91,7 @@ test("reviews the command and queued diff above the composer while reading earli
   const log = chat(page).getByRole("log");
   const dock = chat(page).getByRole("region", { name: "Pending requests" });
   const bar = dock.getByRole("region", { name: "Approval needed" });
-  await expect(bar.getByText("Run rm -rf node_modules && bun install")).toBeVisible();
+  await expect(bar.getByText("rm -rf node_modules && bun install", { exact: true })).toBeVisible();
   await expect(bar.getByText("deletes a tree")).toBeVisible();
   await expect(log.getByLabel("Approval needed")).toHaveCount(0);
   await log.evaluate((el) => el.scrollTo(0, 0));

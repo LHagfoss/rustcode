@@ -1498,8 +1498,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   request’s 12px padding place content 14px from the edge. Leave 12px
   between the heading, task and actions. Put the source thread above
   the heading and metadata at the right. Use the risk as the heading.
-  The command expands on a press; its consequence shares
-  the row with the controls and moves above them when the lane is narrow.
+  Keep the consequence below the heading at every width. Show the exact
+  command in the same inset as a credential input. The footer keeps More
+  or the credential link on the left and decision buttons on the right.
   Controls are 30px high, 36px for a coarse pointer.
   Show the first approval’s risk and consequence. Expand the command or
   file for its folder, paths or diff. A proposed plan shows its title
@@ -1525,7 +1526,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   composer and preserves its draft. While the turn runs, Stop turn moves
   to the question heading. An asynchronous question leaves the
   composer available for steering while the agent continues.
-  The header (`h2`, accent) names the question and, for a set asked one after
+  The header (`h2`, semibold) names the question and, for a set asked one after
   another, `2 of 3` (`step`/`steps` in the request's `_meta.rustcode`); the
   question scrolls past 168px so a long one leaves its answers in view. The
   panel takes focus when it appears unless a field has it, never its first

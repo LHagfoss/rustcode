@@ -4,9 +4,9 @@ import { openExternal } from "../lib/native";
 import { answerSecret, secretTargets, useApp } from "../state/store";
 import { isRemoteThread } from "../state/threadKeys";
 import { ExternalLink } from "./icons";
-import { KeyRound } from "./iconsExtra";
-import { Pill, Tooltip } from "./primitives";
-import { RequestHeading, RowMark, requestCard } from "./TranscriptParts";
+
+import { cx, Pill, Tooltip } from "./primitives";
+import { RequestHeading, requestCard, requestField, requestFooter } from "./TranscriptParts";
 
 /** The host a secret's link opens, as the card names it. */
 export function linkHost(url: string): string {
@@ -47,21 +47,15 @@ export function SecretCard({ request, child }: { request: PermissionRequest; chi
         if (clean) send(clean);
       }}
     >
-      <RequestHeading
-        icon={
-          <RowMark tone="accent">
-            <KeyRound size={16} />
-          </RowMark>
-        }
-        title={<span className="font-mono text-callout">{secret.name}</span>}
-        detail={secret.reason}
-      >
-        <span className="max-w-[45%] truncate text-caption text-fg-muted leading-6">
-          {!child && `${thread?.title || "Thread"} · `}
+      <RequestHeading title={secret.name} detail={secret.reason}>
+        <span
+          title={child ? undefined : thread?.title}
+          className="max-w-[45%] truncate text-caption text-fg-muted"
+        >
           {thread?.harness?.id || "Agent"}
         </span>
       </RequestHeading>
-      <div className="flex min-h-9 items-center gap-2 rounded-full bg-fill-subtle pl-4 pr-1 focus-within:bg-fill hover:bg-fill">
+      <div className={cx(requestField, "focus-within:bg-fill hover:bg-fill")}>
         <input
           ref={field}
           aria-label={secret.name}
@@ -89,7 +83,7 @@ export function SecretCard({ request, child }: { request: PermissionRequest; chi
           {show ? "Hide" : "Show"}
         </Pill>
       </div>
-      <div className="px-1 text-sub text-fg-muted leading-5">
+      <div className="text-caption text-fg-muted empty:hidden">
         {secretTargets(secret).map((target) => (
           <p key={target} className="break-words first-letter:uppercase">
             {target}
@@ -99,23 +93,23 @@ export function SecretCard({ request, child }: { request: PermissionRequest; chi
           <p className="text-warning">The value will be sent to the machine running this thread.</p>
         )}
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className={requestFooter}>
         {secret.url && (
           <Tooltip label={secret.url}>
             <Pill
               quiet
-              className="mr-auto max-w-full pointer-coarse:min-h-9"
+              className="-ml-3 mr-auto max-w-full pointer-coarse:min-h-9"
               onClick={() => {
                 openExternal(secret.url!);
                 field.current?.focus();
               }}
             >
               <ExternalLink size={14} className="shrink-0" />
-              <span className="min-w-0 truncate">Get it at {linkHost(secret.url)}</span>
+              <span className="min-w-0 truncate">{linkHost(secret.url)}</span>
             </Pill>
           </Tooltip>
         )}
-        <Pill className="pointer-coarse:min-h-9" size="lg" onClick={() => send(null)}>
+        <Pill quiet className="pointer-coarse:min-h-9" size="lg" onClick={() => send(null)}>
           Decline
         </Pill>
         <Pill prominent className="pointer-coarse:min-h-9" size="lg" type="submit" disabled={!clean}>
