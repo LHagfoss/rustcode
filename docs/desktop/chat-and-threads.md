@@ -52,6 +52,12 @@ Part of [docs/desktop.md](../desktop.md).
   up to 200 KB. A long paste becomes a chip above the field while the draft
   is written, and the message puts its text back where it was pasted, as
   plain text, when it is sent (`state/compose.ts` `splicePastes`).
+- **Recent images.** In the desktop app, open **+** to attach the current clipboard
+  image or choose **Recent images** to browse the local computer’s Downloads folder.
+  The gallery lists up to 36 PNG, JPEG, GIF and WebP files by modification time,
+  newest first. It skips subfolders, symlinks, dotfiles and files over 20 MB.
+  Each click adds an image to the draft. Choose **Done** to return to the composer.
+  Remove unwanted images from the draft before sending.
 - **Sending.** ⏎ answers at once, whatever the harness or the worktree
   costs: `session/new` starts a harness and may check out a worktree, which
   can take a minute, so the message is shown before it is asked for

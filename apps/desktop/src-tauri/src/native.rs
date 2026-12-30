@@ -600,6 +600,62 @@ pub fn read_image(path: String) -> Result<ImageFile, String> {
     })
 }
 
+fn downloads(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    use tauri::Manager as _;
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    if !dir.is_absolute()
+        || dir.parent().is_none()
+        || app.path().home_dir().ok().as_ref() == Some(&dir)
+    {
+        return Err("No separate Downloads folder configured.".into());
+    }
+    Ok(dir)
+}
+
+fn download_time(path: &Path) -> Option<std::time::SystemTime> {
+    image_mime(path)?;
+    let meta = path.symlink_metadata().ok()?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_IMAGE_BYTES {
+        return None;
+    }
+    meta.modified().ok()
+}
+
+fn recent_images(dir: &Path) -> Result<Vec<String>, String> {
+    let mut images: Vec<_> = std::fs::read_dir(dir)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            if name.starts_with('.') {
+                return None;
+            }
+            Some((std::cmp::Reverse(download_time(&entry.path())?), name))
+        })
+        .collect();
+    images.sort_unstable();
+    Ok(images.into_iter().take(36).map(|(_, name)| name).collect())
+}
+
+#[tauri::command(async)]
+pub fn recent_downloads(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+    recent_images(&downloads(&app)?)
+}
+
+fn downloaded_image(dir: &Path, name: &str) -> Result<ImageFile, String> {
+    if name.starts_with('.') || Path::new(name).file_name() != Some(std::ffi::OsStr::new(name)) {
+        return Err("Expected a file name in Downloads.".into());
+    }
+    let path = dir.join(name);
+    download_time(&path).ok_or("Image no longer available.")?;
+    checked_picture(&path)
+}
+
+#[tauri::command(async)]
+pub fn download_image(app: tauri::AppHandle, name: String) -> Result<ImageFile, String> {
+    downloaded_image(&downloads(&app)?, &name)
+}
+
 /// The picture on the system clipboard, as a PNG the composer attaches.
 ///
 /// A web view usually hands a paste event the picture it pasted, but WebKitGTK
@@ -1369,6 +1425,34 @@ mod tests {
         let many: Vec<String> = (0..=MAX_ATTACHMENTS).map(|_| "x".to_owned()).collect();
         assert!(attached_files(many, roots).is_err());
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn download_gallery_is_bounded_and_stays_in_downloads() {
+        let dir = std::env::temp_dir().join(format!("rc-gallery-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("nested.png")).unwrap();
+        for name in ["notes.txt", ".hidden.png", "new.JPG", "old.png"] {
+            std::fs::write(dir.join(name), b"\x89PNG\r\n\x1a\n").unwrap();
+        }
+        let old = std::fs::File::options()
+            .write(true)
+            .open(dir.join("old.png"))
+            .unwrap();
+        old.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(86400))
+            .unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(dir.join("old.png"), dir.join("link.png")).unwrap();
+        assert_eq!(recent_images(&dir).unwrap(), ["new.JPG", "old.png"]);
+        assert!(downloaded_image(&dir, "old.png").is_ok());
+        assert!(downloaded_image(&dir, "new.JPG").is_err());
+        assert!(downloaded_image(&dir, "../old.png").is_err());
+        assert!(downloaded_image(&dir, ".hidden.png").is_err());
+        for i in 0..40 {
+            std::fs::write(dir.join(format!("{i}.png")), b"x").unwrap();
+        }
+        assert_eq!(recent_images(&dir).unwrap().len(), 36);
+        drop(old);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

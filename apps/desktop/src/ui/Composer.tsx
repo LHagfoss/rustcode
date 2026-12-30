@@ -1254,6 +1254,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
           <div className="rc-composer-tray flex items-center gap-1 px-2 pb-2">
             <PlusMenu
               onAttach={chooseFiles}
+              onPasteImage={images ? attach : undefined}
               attachLabel={images ? "Attach Files or Images…" : "Attach Files…"}
               onSendLater={() => setSendLater(true)}
               sendLaterDisabled={
