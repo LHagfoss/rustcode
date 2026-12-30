@@ -6,8 +6,8 @@ import { setSwitcher, toggleSidebar, useApp, useShortcutHint } from "../state/st
 import { startNewThreadFromContext } from "../state/threadOpen";
 import { PanelLeft, Search, SquarePen } from "./icons";
 import { workingPill } from "./ProjectHeader";
-import { ChromeButton, ClusterButton, cx } from "./primitives";
-import { FilterMenu, SortMenu } from "./SidebarToolbar";
+import { ClusterButton, cx, Tooltip } from "./primitives";
+import { FilterMenu, SortMenu, TOOL_BUTTON } from "./SidebarToolbar";
 import { TitlebarRow } from "./Titlebar";
 
 export function SidebarTitlebar({
@@ -103,13 +103,16 @@ export function ThreadsHeading({
             )}
           </div>
           {create && (
-            <ChromeButton
-              label="New thread"
-              tooltip={newKey ? `New thread (${newKey})` : undefined}
-              onClick={() => startNewThreadFromContext()}
-            >
-              <SquarePen size={16} />
-            </ChromeButton>
+            <Tooltip label={newKey ? `New thread (${newKey})` : "New thread"}>
+              <button
+                type="button"
+                aria-label="New thread"
+                className={TOOL_BUTTON}
+                onClick={() => startNewThreadFromContext()}
+              >
+                <SquarePen size={16} />
+              </button>
+            </Tooltip>
           )}
         </div>
       </div>
