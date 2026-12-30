@@ -260,8 +260,9 @@ Part of [docs/desktop.md](../desktop.md).
   running-state hint shows: a message with links, a command token or a file
   queues whole for the next turn, as does a picture on the built-in harness
   (its steer is text) and anything sent while an approval or question waits
-  there. The row shows a paperclip count, its text stays editable (the images
-  stay), and its send-now arrow is greyed with the reason on hover. The queue
+  there. Each waiting message shows its status and position in the queue.
+  Open that control with Enter to send, edit, reorder, or remove the message.
+  The menu explains when a message must wait. The queue
   outlives the window. The desktop app and web client keep queued messages and
   their attachments on this device, including screenshots and long pastes.
   At start-up the app opens threads with saved queues and starts the next
@@ -273,7 +274,7 @@ Part of [docs/desktop.md](../desktop.md).
   outcome when the thread reconnects. A message with **Delivery unconfirmed**
   stays in the queue. Press **Resume** to check its receipt again. This sends
   the message only if the engine still has it marked ready to submit.
-  The pencil opens a queued message in the composer. That edit is saved on
+  **Edit in the composer** opens a queued message in the composer. That edit is saved on
   this device separately from the normal draft. If the original leaves the
   queue while you edit, press **Enter** to add your changes as a new message or
   choose **Discard edit** to return to your original draft. A new copy in an
