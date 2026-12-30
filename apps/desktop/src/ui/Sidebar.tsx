@@ -15,7 +15,7 @@ import type { ThreadStatus } from "../acp/v2";
 import { isImeEvent } from "../lib/ime";
 import { onFileDrop } from "../lib/native";
 import { PANEL_SETTLE_MS, sidebarMotionFlags } from "../lib/panelMotion";
-import { appPlatform, primaryModifier } from "../lib/platform";
+import { primaryModifier } from "../lib/platform";
 import { motionAllowed } from "../lib/sendFlight";
 import { readStorage, writeStorage } from "../lib/storage";
 import { useClock } from "../lib/useNow";
@@ -246,7 +246,6 @@ export function sidebarShelfOpen(
 }
 
 export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useSidebarWidth> }) {
-  const mac = appPlatform() === "mac";
   const listedSessions = useApp((s) => s.sessions);
   const movingFolders = useMovingMachineFolders();
   // A scheduled job's run lives in the Scheduled Jobs view, never in the thread list.
