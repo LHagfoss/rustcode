@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { resolveWebSurface, shouldRegisterServiceWorker } from "./pwa";
+import { resolveWebSurface, shouldRegisterServiceWorker, webSurfaceUrl } from "./pwa";
 
 describe("resolveWebSurface", () => {
   it("always chooses desktop inside Tauri", () => {
@@ -84,6 +84,19 @@ describe("resolveWebSurface", () => {
         viewportWidth: 1024,
       }),
     ).toBe("desktop");
+  });
+});
+
+describe("webSurfaceUrl", () => {
+  it.each([
+    ["/m", "desktop", "/desk?view=desktop"],
+    ["/desk", "mobile", "/m?view=mobile"],
+    ["/?view=mobile", "desktop", "/?view=desktop"],
+    ["/desk/thread?view=mobile&other=1#notes", null, "/thread?other=1#notes"],
+    ["/?other=1#notes", "mobile", "/?other=1&view=mobile#notes"],
+  ] as const)("switches %s to %s", (path, surface, expected) => {
+    const url = webSurfaceUrl(new URL(path, "https://rc.example.com"), surface);
+    expect(url.href).toBe(`https://rc.example.com${expected}`);
   });
 });
 

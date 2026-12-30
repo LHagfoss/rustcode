@@ -166,11 +166,19 @@ export function MobileNewThreadSheet({
 }
 
 /** Bottom sheet hosting desktop's ChangesPanel for viewing git diffs and staging files on mobile. */
-export function MobileChangesSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function MobileChangesSheet({
+  open,
+  onClose,
+  onReview,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onReview: (threadId: string) => void;
+}) {
   return (
     <MobileSheet open={open} title="Changes" tall onClose={onClose}>
       <div className="flex h-full min-h-0 flex-col bg-bg">
-        <ChangesPanel />
+        <ChangesPanel onReview={onReview} />
       </div>
     </MobileSheet>
   );

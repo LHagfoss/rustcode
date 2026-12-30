@@ -29,6 +29,7 @@ import {
   reconcileLinks,
   wakeTick,
 } from "./host";
+import { inboxRequestKey } from "./inbox";
 import { lostTurnStatus } from "./lostTurns";
 import { changesFor } from "./machineOutbox";
 import { patchMachineSession } from "./machines";
@@ -287,6 +288,7 @@ export async function handleInbound(
         if (!asleep && request.sessionId !== get().selectedId) {
           // On another computer, the notice says which one: two machines may run a thread each.
           toast(event.title, "info", {
+            id: inboxRequestKey(request.sessionId, request.rpcId),
             detail: bodyFor(event),
             attention: true,
             action: { label: "Open", openOnClick: true, run: () => selectThread(request.sessionId) },

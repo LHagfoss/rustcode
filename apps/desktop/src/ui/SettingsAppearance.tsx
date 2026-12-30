@@ -5,6 +5,7 @@ import { revealPath } from "../lib/native";
 import { dirname } from "../lib/paths";
 import { appPlatform } from "../lib/platform";
 import {
+  currentWebSurface,
   readWebSurfacePreference,
   subscribeWebSurface,
   type WebSurface,
@@ -458,11 +459,12 @@ function WebLayoutSetting() {
   );
   const pick = (value: "auto" | WebSurface) => {
     writeWebSurfacePreference(value === "auto" ? null : value);
+    if (currentWebSurface() === "mobile") useApp.setState({ settings: null });
   };
   return (
     <Row
       title="Web layout"
-      reset={pref !== "auto" ? () => writeWebSurfacePreference(null) : undefined}
+      reset={pref !== "auto" ? () => pick("auto") : undefined}
       subtitle="Automatic shows the mobile view on phones and the full workspace on wider screens."
     >
       <Choice

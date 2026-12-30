@@ -117,3 +117,56 @@ test("restoring the last archived thread returns to all threads", async ({ page 
   await expect(toggle).toBeVisible();
   await expect(actions(first)).toBeVisible();
 });
+
+test("phone review keeps the selected file across Back and rotation and scopes drafts to the thread", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const changes = page.getByRole("dialog", { name: "Changes" });
+  const review = page.getByRole("main", { name: "Review" });
+  const openChanges = async (thread: RegExp) => {
+    await page.getByRole("button", { name: thread }).first().click();
+    await page.getByRole("button", { name: "View changes" }).click();
+  };
+  const openReview = async () => {
+    await changes.getByRole("button", { name: "Review", exact: true }).click();
+    await expect(review).toBeVisible();
+  };
+  const back = page.getByRole("button", { name: "Back to Changes" });
+  const note = page.getByRole("textbox", { name: "Review note" });
+
+  await openChanges(/^Fix the composer focus ring/);
+  const composer = changes.getByRole("button", { name: /Composer\.tsx/ }).first();
+  await composer.click();
+  await openReview();
+  await expect(review.getByText("src/ui/Composer.tsx", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add note" }).click();
+  await note.fill("Keep the composer focused after sending.");
+  await back.click();
+  await expect(composer).toHaveAttribute("aria-expanded", "true");
+  await openReview();
+
+  for (const viewport of [
+    { width: 900, height: 430 },
+    { width: 393, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(review.getByText("src/ui/Composer.tsx", { exact: true })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Edit note" }).click();
+  await expect(note).toHaveValue("Keep the composer focused after sending.");
+
+  await back.click();
+  await changes.getByRole("button", { name: "Close Changes" }).click();
+  await page.getByRole("button", { name: "Back to threads" }).click();
+  await openChanges(/^Add the login form/);
+  await changes
+    .getByRole("button", { name: /LoginForm\.tsx/ })
+    .first()
+    .click();
+  await openReview();
+  await expect(review.getByRole("heading", { name: /Add the login form/ })).toBeVisible();
+  await expect(review.getByText("src/ui/LoginForm.tsx", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add note" }).click();
+  await expect(note).toHaveValue("");
+});

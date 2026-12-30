@@ -3,7 +3,7 @@ import { isTauri } from "../acp/transport";
 export type WebSurface = "mobile" | "desktop";
 
 const SURFACE_STORAGE_KEY = "rustcode.webSurface";
-const MOBILE_MAX_WIDTH = 767;
+export const MOBILE_MAX_WIDTH = 767;
 const surfaceListeners = new Set<() => void>();
 
 function notifySurfaceListeners(): void {
@@ -39,15 +39,31 @@ export function readWebSurfacePreference(): WebSurface | null {
   }
 }
 
-/** Persist a mobile/desktop web preference, or clear it to return to automatic viewport selection. */
+export function webSurfaceUrl(url: URL, surface: WebSurface | null): URL {
+  const next = new URL(url);
+  const prefix = next.pathname.match(/^\/(m|desk)(?=\/|$)/)?.[0];
+  if (prefix) {
+    const replacement = surface === "desktop" ? "/desk" : surface === "mobile" ? "/m" : "";
+    next.pathname = replacement + next.pathname.slice(prefix.length) || "/";
+  }
+  if (surface) next.searchParams.set("view", surface);
+  else next.searchParams.delete("view");
+  return next;
+}
+
 export function writeWebSurfacePreference(surface: WebSurface | null): void {
+  if (typeof window !== "undefined" && !isTauri()) {
+    const url = webSurfaceUrl(new URL(window.location.href), surface);
+    window.history.replaceState(window.history.state, "", url);
+  }
   try {
     if (surface === null) globalThis.localStorage?.removeItem(SURFACE_STORAGE_KEY);
     else globalThis.localStorage?.setItem(SURFACE_STORAGE_KEY, surface);
   } catch {
     return;
+  } finally {
+    notifySurfaceListeners();
   }
-  notifySurfaceListeners();
 }
 
 /** Subscribe to surface preference or viewport breakpoint changes in browser builds. */
