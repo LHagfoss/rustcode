@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::controller::AgentUiEvent;
 use crate::remote::SessionCloseReason;
+use crate::remote::harness::delta::HarnessPublish;
 use crate::remote::owner::{GatewayLinkStatus, OwnerCommand, OwnerLink, OwnerMessage};
 use crate::remote::{
     OwnerFollowUp, ProjectionLimits, ReceiptState, RemoteOperation, RemoteResponse,
@@ -47,8 +48,8 @@ pub(super) struct ShareState {
 }
 
 /// What a share publishes. The built-in harness publishes events projected
-/// from its state; a thread on an external harness publishes a snapshot
-/// whenever its mirror changed.
+/// from its state; a thread on an external harness streams text deltas
+/// and publishes snapshots for structural changes.
 pub(super) enum Publisher {
     Acp(Box<dyn crate::acp::builtin::BuiltinPublisher>),
     Harness {
@@ -638,89 +639,47 @@ impl Share {
             let room_for_resync = state.link.outbound.capacity() > 1;
             let limits = ProjectionLimits::default();
             let publish = share.mirror.take_publish(&limits);
-            match publish {
-                crate::remote::harness::delta::HarnessPublish::TextDelta(text) => {
-                    if let Some(sequence) = state.publisher.next_harness_event_sequence() {
-                        let frame = crate::remote::RemoteEventFrame {
-                            protocol_version: crate::remote::REMOTE_PROTOCOL_VERSION,
-                            session_id: self.registration.session_id.clone(),
-                            registration_epoch: self.registration.registration_epoch,
-                            sequence,
-                            generation: 0,
-                            event: crate::remote::RemoteEvent::TextDelta {
-                                text,
-                                timing: None,
-                                thought_time_ms: None,
-                                thought_tokens: None,
-                                thought_tokens_estimated: None,
-                            },
-                        };
-                        match state.link.outbound.try_send(OwnerMessage::Event(frame)) {
-                            Ok(()) => {}
-                            Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => {
-                                state.publisher.mark_lagging();
-                            }
-                            Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {
-                                state.closed =
-                                    Some("the remote gateway closed the link".to_owned());
-                                return false;
-                            }
-                        }
-                    } else if let Some(resync) =
-                        state.publisher.harness_snapshot(true, room_for_resync)
-                    {
-                        let sequence = state.publisher.sequence();
-                        let mut snapshot =
-                            share.mirror.snapshot(&self.registration, sequence, &limits);
-                        if manager.can_host_threads() {
-                            advertise_host_threads(&mut snapshot);
-                        }
-                        let message = OwnerMessage::Snapshot {
-                            snapshot: Box::new(snapshot),
-                            resync,
-                        };
-                        match state.link.outbound.try_send(message) {
-                            Ok(()) => {}
-                            Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => {
-                                state.publisher.mark_lagging();
-                            }
-                            Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {
-                                state.closed =
-                                    Some("the remote gateway closed the link".to_owned());
-                                return false;
-                            }
-                        }
-                    } else {
-                        share.mirror.restore_live_cursor(0);
+            let dirty = matches!(publish, HarnessPublish::Snapshot);
+            let message =
+                if let Some(resync) = state.publisher.harness_snapshot(dirty, room_for_resync) {
+                    let sequence = state.publisher.sequence();
+                    let mut snapshot = share.mirror.snapshot(&self.registration, sequence, &limits);
+                    if manager.can_host_threads() {
+                        advertise_host_threads(&mut snapshot);
                     }
-                }
-                other => {
-                    let dirty = matches!(
-                        other,
-                        crate::remote::harness::delta::HarnessPublish::Snapshot
-                    );
-                    if let Some(resync) = state.publisher.harness_snapshot(dirty, room_for_resync) {
-                        let sequence = state.publisher.sequence();
-                        let mut snapshot =
-                            share.mirror.snapshot(&self.registration, sequence, &limits);
-                        if manager.can_host_threads() {
-                            advertise_host_threads(&mut snapshot);
-                        }
-                        let message = OwnerMessage::Snapshot {
-                            snapshot: Box::new(snapshot),
-                            resync,
-                        };
-                        match state.link.outbound.try_send(message) {
-                            Ok(()) => {}
-                            Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => {
-                                state.publisher.mark_lagging();
-                            }
-                            Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {
-                                state.closed =
-                                    Some("the remote gateway closed the link".to_owned());
-                                return false;
-                            }
-                        }
+                    Some(OwnerMessage::Snapshot {
+                        snapshot: Box::new(snapshot),
+                        resync,
+                    })
+                } else if let HarnessPublish::TextDelta(text) = publish
+                    && let Some(sequence) = state.publisher.next_harness_event_sequence()
+                {
+                    Some(OwnerMessage::Event(crate::remote::RemoteEventFrame {
+                        protocol_version: crate::remote::REMOTE_PROTOCOL_VERSION,
+                        session_id: self.registration.session_id.clone(),
+                        registration_epoch: self.registration.registration_epoch,
+                        sequence,
+                        generation: 0,
+                        event: crate::remote::RemoteEvent::TextDelta {
+                            text,
+                            timing: None,
+                            thought_time_ms: None,
+                            thought_tokens: None,
+                            thought_tokens_estimated: None,
+                        },
+                    }))
+                } else {
+                    None
+                };
+            if let Some(message) = message {
+                match state.link.outbound.try_send(message) {
+                    Ok(()) => {}
+                    Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => {
+                        state.publisher.mark_lagging();
+                    }
+                    Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {
+                        state.closed = Some("the remote gateway closed the link".to_owned());
+                        return false;
                     }
                 }
             }
@@ -739,5 +698,34 @@ impl Share {
             share.start_queued();
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Publisher;
+    use crate::remote::ResyncReason;
+
+    #[test]
+    fn harness_snapshots_keep_the_event_watermark_and_recover_after_lag() {
+        let mut publisher = Publisher::Harness {
+            sequence: 0,
+            snapshot_due: false,
+            lagging: false,
+        };
+        assert_eq!(publisher.harness_snapshot(true, true), Some(None));
+        assert_eq!(publisher.next_harness_event_sequence(), Some(1));
+        publisher.request_snapshot();
+        assert_eq!(publisher.next_harness_event_sequence(), None);
+        assert_eq!(publisher.harness_snapshot(false, true), Some(None));
+        assert_eq!(publisher.sequence(), 1);
+        publisher.mark_lagging();
+        assert_eq!(publisher.harness_snapshot(true, false), None);
+        assert_eq!(publisher.next_harness_event_sequence(), None);
+        assert_eq!(
+            publisher.harness_snapshot(false, true),
+            Some(Some(ResyncReason::Lagged))
+        );
+        assert_eq!(publisher.next_harness_event_sequence(), Some(3));
     }
 }

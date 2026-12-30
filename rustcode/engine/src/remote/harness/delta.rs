@@ -30,12 +30,6 @@ impl HarnessMirror {
         state.dirty = false;
         HarnessPublish::TextDelta(text)
     }
-
-    pub(crate) fn restore_live_cursor(&self, published: usize) {
-        let mut state = self.lock();
-        state.live_published = state.live_published.min(published);
-        state.dirty = true;
-    }
 }
 
 #[cfg(test)]

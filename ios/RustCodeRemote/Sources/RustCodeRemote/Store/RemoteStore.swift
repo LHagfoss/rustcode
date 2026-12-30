@@ -97,9 +97,10 @@ public final class RemoteStore {
     @ObservationIgnored private var projectsLoadedEpoch: Int?
     @ObservationIgnored private var cachedProjects: WireProjects?
     @ObservationIgnored private var savedSessionsLoadedEpoch: Int?
-    public var needsProjectsRefresh: Bool { projectsLoadedEpoch != listingEpoch }
+    public var needsProjectsRefresh: Bool { projectsLoadedEpoch != listingEpoch || cachedProjects == nil }
     public var needsSavedSessionsRefresh: Bool {
-        historyError != nil || savedSessionsLoadedEpoch != listingEpoch || !isReceivingSavedUpdates
+        historyError != nil || savedSessionsLoadedEpoch != listingEpoch
+            || (!isReceivingSavedUpdates && savedSessions.count <= Self.savedSessionsPageSize)
     }
     public private(set) var fastModels: [String: [String]] = [:]
     public private(set) var modelEfforts: [String: [String: [String]]] = [:]
