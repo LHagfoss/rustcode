@@ -2,7 +2,7 @@
 // draws it). Newest first, at most three: a burst of orchestration notices
 // stacks a few readable cards instead of hiding everything behind one and a
 // "+N". The same message again refreshes its card and timer rather than
-// stacking a copy. Info and success leave after 2.5 s, errors after 5 s, and
+// stacking a copy. Short notices stay 5 s, errors and actions at least 8 s, and
 // nothing expires while the pointer or focus is on the stack, while the window
 // is in the background, or while one is being dragged.
 
@@ -51,22 +51,26 @@ export interface ToastInput {
 
 /** The most cards shown at once. */
 export const TOAST_LIMIT = 3;
-export const TOAST_INFO_MS = 2500;
-export const TOAST_ERROR_MS = 5000;
+export const TOAST_INFO_MS = 5000;
+export const TOAST_ERROR_MS = 8000;
 /** Exit animation of a toast (docs/design.md, Motion). */
 export const TOAST_EXIT_MS = 140;
 
-export function toastTtl(tone: ToastTone): number {
-  return tone === "error" ? TOAST_ERROR_MS : TOAST_INFO_MS;
+export function toastTtl({ tone, text, detail, action }: ToastInput): number {
+  const minimum = tone === "error" || action ? TOAST_ERROR_MS : TOAST_INFO_MS;
+  const length = text.length + (detail?.length ?? 0);
+  return Math.max(minimum, Math.min(15000, 2000 + length * 60));
 }
 
 /** The card an input replaces, or undefined for a new one: its id, or the same message. */
-function match(toasts: readonly Toast[], input: ToastInput): Toast | undefined {
+export function matchToast(toasts: readonly Toast[], input: ToastInput): Toast | undefined {
   return toasts.find(
     (t) =>
       !t.leaving &&
       (t.id === input.id ||
-        (!input.attention &&
+        (!input.action?.openOnClick &&
+          !t.action?.openOnClick &&
+          !input.attention &&
           !t.attention &&
           t.text === input.text &&
           t.detail === input.detail &&
@@ -76,7 +80,7 @@ function match(toasts: readonly Toast[], input: ToastInput): Toast | undefined {
 
 function timed(toast: Toast, now: number, paused: boolean): Toast {
   if (toast.persist) return { ...toast, remainingMs: 0, expiresAt: null };
-  const ttl = toastTtl(toast.tone);
+  const ttl = toastTtl(toast);
   return { ...toast, remainingMs: ttl, expiresAt: paused ? null : now + ttl };
 }
 
@@ -91,7 +95,7 @@ export function enqueue(
   options: { now: number; paused: boolean },
 ): Toast[] {
   const { now, paused } = options;
-  const existing = match(toasts, input);
+  const existing = matchToast(toasts, input);
   const nextBase: Toast = {
     id: existing?.id ?? input.id,
     text: input.text,
