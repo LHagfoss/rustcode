@@ -83,6 +83,46 @@ test("declines one of two pending approvals", async ({ page }) => {
   await expect(dock).toContainText("LoginForm.tsx");
 });
 
+test("requires deliberate approval of a destructive request", async ({ page }) => {
+  await openThread(page, "Add the login form");
+  const dock = page.getByRole("region", { name: "Pending requests" });
+  const log = page.getByRole("log", { name: "Add the login form" });
+  const allow = dock.getByRole("button", { name: /^Allow once/ });
+  await expect(dock.getByRole("button", { name: /^Deny/ })).toContainText("Esc");
+
+  for (const target of [log, page.getByRole("textbox", { name: "Message" })]) {
+    for (const key of ["Enter", "1", "2"]) {
+      await target.press(key);
+      await expect(dock).toContainText("Destructive");
+    }
+  }
+
+  await dock.getByRole("button", { name: "More options" }).press("Enter");
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: "Allow 1 of 2 waiting" })).toBeVisible();
+  await page.keyboard.press("2");
+  await expect(dock).toContainText("Destructive");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  await allow.press("Enter");
+  await expect(dock.getByRole("region", { name: "Approval needed" })).toContainText("LoginForm.tsx");
+  await expect(allow).toContainText("⏎");
+  await log.press("Enter");
+  await expect(dock).toHaveCount(0);
+});
+
+test("bulk approval leaves the destructive request pending", async ({ page }) => {
+  await openThread(page, "Add the login form");
+  const dock = page.getByRole("region", { name: "Pending requests" });
+  await dock.getByRole("button", { name: "More options" }).click();
+  await page.getByRole("menuitem", { name: "Allow 1 of 2 waiting" }).click();
+
+  await expect(dock).toContainText("Destructive");
+  await expect(dock).not.toContainText("LoginForm.tsx");
+  await expect(dock.getByRole("button", { name: "More options" })).toHaveCount(0);
+});
+
 test("approval shortcuts wait for the current actions to become visible", async ({ page }) => {
   await page.evaluate(() => {
     let index = 0;
