@@ -236,16 +236,20 @@ function started(thread: SessionSummary) {
   return match ? Number.parseInt(match[1]!, 16) : (thread.updatedAt ?? 0);
 }
 
-export function startFromLatest(items: SessionSummary[], cwd?: string, folderKey?: string) {
+export function latestForNewThread(items: SessionSummary[], cwd?: string) {
   const candidates = cwd
     ? items.filter(
         (t) => !t.workspaceUnknown && !splitThreadKey(t.id).host && (t.worktree?.repo || t.cwd) === cwd,
       )
     : items;
-  const latest = candidates.reduce<SessionSummary | undefined>(
+  return candidates.reduce<SessionSummary | undefined>(
     (best, item) => (!best || started(item) > started(best) ? item : best),
     undefined,
   );
+}
+
+export function startFromLatest(items: SessionSummary[], cwd?: string, folderKey?: string) {
+  const latest = latestForNewThread(items, cwd);
   const host = latest ? splitThreadKey(latest.id).host : LOCAL_HOST;
   startNewThread(cwd || latest?.worktree?.repo || latest?.cwd, host, folderKey);
   if (!latest?.harness) return;

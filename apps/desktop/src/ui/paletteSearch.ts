@@ -4,24 +4,19 @@
 // group of its own under its heading, after the actions. Plain data over the store, so the tests
 // read the results without drawing the palette.
 
-import { projectName, type SessionSummary } from "../acp/types";
+import { modelName, projectName, type SessionSummary } from "../acp/types";
 import { APP_COMMANDS, type AppCommand } from "../lib/keys";
 import { openExternal } from "../lib/native";
 import { projectLabel, registeredProjects } from "../state/projectBook";
 import { type Project, projectsOn } from "../state/projects";
 import { cachedPulls, pullForBranch } from "../state/pulls";
 import { runShortcut } from "../state/shortcuts";
-import {
-  openSettingAt,
-  type SettingsSection,
-  selectThread,
-  shortcutHint,
-  startNewThread,
-  useApp,
-} from "../state/store";
+import { openSettingAt, type SettingsSection, selectThread, shortcutHint, useApp } from "../state/store";
+import { projectFoldersForThreads, readFolders } from "../state/threadFolders";
+import { latestForNewThread, startFromLatest, startNewThreadFromContext } from "../state/threadOpen";
 import { FolderOpen, Settings as Gear, GitMerge, GitPullRequest } from "./icons";
 import { Keyboard } from "./iconsExtra";
-import { matches, type PaletteAction, ranked } from "./paletteActions";
+import { matches, type PaletteAction, ranked, titleMatches } from "./paletteActions";
 import { SETTINGS_INDEX, settingTarget } from "./settingsIndex";
 
 /** How many of each group a query shows, so one kind cannot push the others out of view. */
@@ -94,30 +89,52 @@ function cachedProjectsOn(sessions: SessionSummary[]): Project[] {
 /** This computer's projects: the folders its threads ran in and the ones added before any did. */
 function projectItems(query: string): PaletteAction[] {
   const s = useApp.getState();
-  const seen = new Set<string>();
-  const paths: string[] = [];
-  for (const p of [
+  const folders = projectFoldersForThreads(readFolders(), s.sessions).filter((f) => f.key !== "unassigned");
+  const paths = new Set([
     ...cachedProjectsOn(s.sessions).map((p) => p.path),
     ...registeredProjects().map((p) => p.path),
-  ]) {
-    if (seen.has(p)) continue;
-    seen.add(p);
-    paths.push(p);
+  ]);
+  const items: PaletteAction[] = [];
+  function add(id: string, name: string, path: string | undefined, run: () => void) {
+    const label = `New thread in ${name}`;
+    if (!matches(`${label} project folder ${path ?? ""}`, query)) return;
+    const projectMatch =
+      name.toLowerCase() === query.toLowerCase()
+        ? "exact"
+        : titleMatches(name, query)
+          ? "prefix"
+          : path && /[\\/]/.test(query) && matches(path, query)
+            ? "path"
+            : undefined;
+    items.push({ id, name, label, detail: path, icon: FolderOpen, group: "Projects", run, projectMatch });
   }
-  return paths
-    .map((path): PaletteAction => {
-      const name = projectLabel(path) || projectName(path);
+  for (const folder of folders) {
+    if (folder.defaultCwd) paths.delete(folder.defaultCwd);
+    add(`folder-${folder.key}`, folder.label, folder.defaultCwd, () => startNewThreadFromContext(folder.key));
+  }
+  for (const path of paths) {
+    add(`project-${path}`, projectLabel(path) || projectName(path), path, () =>
+      startFromLatest(useApp.getState().sessions, path),
+    );
+  }
+  const rank = (item: PaletteAction) => (item.projectMatch === "exact" ? 0 : item.projectMatch ? 1 : 2);
+  return items
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, GROUP_LIMIT.projects)
+    .map((item) => {
+      const folder = folders.find((f) => item.id === `folder-${f.key}`);
+      const ids = new Set(folder?.ids);
+      const latest = latestForNewThread(
+        item.detail ? s.sessions : s.sessions.filter((t) => ids.has(t.id) && !t.workspaceUnknown && t.cwd),
+        item.detail,
+      );
       return {
-        id: `project-${path}`,
-        label: `New thread in ${name}`,
-        detail: path,
-        icon: FolderOpen,
-        words: `project folder ${projectName(path)}`,
-        group: "Projects",
-        run: () => startNewThread(path),
+        ...item,
+        detail: [item.detail || latest?.worktree?.repo || latest?.cwd, modelName(latest?.model)]
+          .filter(Boolean)
+          .join(" · "),
       };
-    })
-    .filter((a) => matches(`${a.label} ${a.words} ${a.detail}`, query));
+    });
 }
 
 /** The pull requests read for this computer's projects, by number, title and branch. */
@@ -179,13 +196,15 @@ export function searchGroups(query: string, taken: Iterable<string> = []): Palet
   if (!q) return [];
   const commands = runnableCommands();
   const takenLabels = new Set([...taken].map((l) => l.toLowerCase()));
-  return ranked(
-    [
-      ...ranked(settingItems(q, new Set(commands.map((c) => c.label))), q).slice(0, GROUP_LIMIT.settings),
-      ...ranked(projectItems(q), q).slice(0, GROUP_LIMIT.projects),
-      ...ranked(pullItems(q), q).slice(0, GROUP_LIMIT.pulls),
-      ...ranked(shortcutItems(q, commands, takenLabels), q).slice(0, GROUP_LIMIT.shortcuts),
-    ],
-    q,
-  );
+  return [
+    ...projectItems(q),
+    ...ranked(
+      [
+        ...ranked(settingItems(q, new Set(commands.map((c) => c.label))), q).slice(0, GROUP_LIMIT.settings),
+        ...ranked(pullItems(q), q).slice(0, GROUP_LIMIT.pulls),
+        ...ranked(shortcutItems(q, commands, takenLabels), q).slice(0, GROUP_LIMIT.shortcuts),
+      ],
+      q,
+    ),
+  ];
 }
