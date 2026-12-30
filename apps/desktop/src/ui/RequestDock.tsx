@@ -5,6 +5,7 @@ import { questionKey } from "../state/questionDrafts";
 import { useApp } from "../state/store";
 import type { ThreadState } from "../state/thread";
 import { ApprovalRow, AttentionCard, ChildRequestCard } from "./AttentionCards";
+import { cx } from "./primitives";
 
 export default function RequestDock({
   thread,
@@ -77,7 +78,12 @@ export default function RequestDock({
       style={
         own.length + children.length > 1 ? { scrollbarColor: "var(--rc-scrollbar) transparent" } : undefined
       }
-      className="relative z-30 max-h-[45dvh] w-full divide-y divide-border overflow-y-auto overscroll-contain rounded-block bg-surface p-0.5 shadow-1"
+      className={cx(
+        "relative z-30 max-h-[45dvh] w-full divide-y divide-border overflow-y-auto overscroll-contain p-0.5",
+        own[0]?.question && !own[0].asyncFollowUp
+          ? "rounded-block bg-surface shadow-1"
+          : "rc-notice border-b border-border-strong",
+      )}
     >
       {numberedRequests(own).map(({ request, pending, number }, i) => {
         if (request.question && i > 0) return null;

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Tooltip } from "radix-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PermissionRequest } from "../acp/types";
+import { useApp } from "../state/store";
 import { questionItem } from "../state/thread";
 import { ApprovalNotice, ApprovalRow, ChildRequestCard } from "./AttentionCards";
 import { DeclineNotice, redirectFor } from "./DeclineNotice";
@@ -236,6 +237,14 @@ describe("pending decisions and chat history", () => {
     const html = dock([install, edit]);
     expect(count(html, ">Allow once ")).toBe(1);
     expect(html).not.toContain("⏎");
+    const state = useApp.getInitialState();
+    const { drafts } = state;
+    try {
+      state.drafts = { ...drafts, [edit.sessionId]: "Use another approach" };
+      expect(render(<ApprovalNotice request={edit} keys />)).not.toContain("⏎");
+    } finally {
+      state.drafts = drafts;
+    }
     expect(count(render(<ApprovalNotice request={edit} keys />), "⏎")).toBe(1);
     expect(html).toContain("2 of 2");
     expect(html).toContain("LoginForm.tsx");

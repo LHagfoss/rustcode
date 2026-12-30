@@ -71,6 +71,7 @@ import { DecisionBar } from "./DecisionNavigation";
 
 import {
   CircleAlert,
+  Ellipsis,
   GitMerge,
   GitPullRequestArrow,
   GitPullRequestClosed,
@@ -78,7 +79,6 @@ import {
   ListChecks,
   type LucideIcon,
   PanelRight,
-  X,
 } from "./icons";
 
 import { HEADER_HEIGHT, MainHeader } from "./MainHeader";
@@ -334,25 +334,23 @@ function ErrorBanner({
     <div role="alert" className={noticeCard}>
       <NoticeRow
         icon={<CircleAlert size={16} className="text-danger" />}
-        title={<span className="line-clamp-6">{text}</span>}
+        title={<span className={open ? "block max-h-32 overflow-y-auto" : "block truncate"}>{text}</span>}
         actions={
-          (action || onDismiss || detail) && (
-            <>
-              {detail && (
-                <Pill quiet aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-                  {open ? "Hide details" : "Details"}
-                </Pill>
-              )}
-              {action}
-              {onDismiss && (
-                <ChromeButton label="Dismiss" onClick={onDismiss}>
-                  <X size={14} />
-                </ChromeButton>
-              )}
-            </>
-          )
+          <>
+            {action}
+            <ChromeButton label="Details" aria-expanded={open} onClick={() => setOpen(!open)}>
+              <Ellipsis size={16} />
+            </ChromeButton>
+          </>
         }
       />
+      {open && onDismiss && (
+        <div className="flex justify-end px-2 pb-1">
+          <Pill quiet onClick={onDismiss}>
+            Dismiss
+          </Pill>
+        </div>
+      )}
       {detail && open && (
         <div className="px-3 pt-0.5 pb-3">
           <textarea
@@ -392,7 +390,7 @@ function signedOutText(thread: ThreadState): string | undefined {
  * The fixes a failed turn offers beside Details (docs/design.md: an error offers the action that
  * fixes it): Sign in opens Settings › Agents, where the harness signs in; Compact runs `/compact`;
  * Try again sends the failed message again. Only those that can work for this failure, and none
- * while a turn runs. The likeliest fix is the prominent one, and stands last.
+ * while a turn runs.
  */
 function ErrorFixes({ thread }: { thread: ThreadState }) {
   const compact = useApp((s) => canCompact(s, thread.id));
@@ -409,7 +407,7 @@ function ErrorFixes({ thread }: { thread: ThreadState }) {
     retry: { label: "Try again", run: () => void retryThread(thread.id) },
   };
   return [...fixes].reverse().map((fix) => (
-    <Pill key={fix} prominent={fix === fixes[0]} quiet={fix !== fixes[0]} onClick={offered[fix].run}>
+    <Pill key={fix} quiet onClick={offered[fix].run}>
       {offered[fix].label}
     </Pill>
   ));
@@ -425,11 +423,10 @@ function StalledFirstMessage({ thread }: { thread: ThreadState }) {
         <NoticeRow
           icon={<CircleAlert size={16} className="text-danger" />}
           title="No response"
-          detail="The agent did not answer the first message."
           actions={
             first && (
               <Pill
-                prominent
+                quiet
                 disabled={retrying}
                 onClick={() => {
                   setRetrying(true);
@@ -916,7 +913,10 @@ function ChatContent() {
             )}
           >
             <div
-              className="relative mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-1.5"
+              className={cx(
+                "relative mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-1.5",
+                !isNew && !blockingQuestion && "rc-notices",
+              )}
               style={showsRequests ? { maxHeight: height - HEADER_HEIGHT - 48 } : undefined}
             >
               {isNew && <NewThreadHeading project={projectCwd} banner={showsBanner} />}

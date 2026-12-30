@@ -8,9 +8,9 @@ import { useNow } from "../lib/useNow";
 import { countdown, type ScheduledMessage, scheduledSummary, whenText } from "../state/schedule";
 import { removeScheduled, sendScheduledNow, useApp } from "../state/store";
 import { NoticeRow, noticeCard } from "./ComposerNotice";
-import { Clock, X } from "./icons";
+import { Clock, Trash2 } from "./icons";
 import { ChromeButton, cx, Pill, Tooltip } from "./primitives";
-import { RowChevron, TranscriptPair } from "./TranscriptParts";
+import { RowChevron } from "./TranscriptParts";
 
 function ScheduledCard({
   threadId,
@@ -28,18 +28,13 @@ function ScheduledCard({
   return (
     <div role="group" aria-label={`Scheduled message: ${summary}`}>
       <NoticeRow
-        beside
         icon={<Clock size={16} />}
         title={
-          <Tooltip label={summary}>
+          <Tooltip label={`${summary} · ${whenText(item.due, now)}`}>
             <span className="line-clamp-1">{summary}</span>
           </Tooltip>
         }
-        detail={
-          <span className="block truncate tabular first-letter:uppercase">
-            {due} · {whenText(item.due, now)}
-          </span>
-        }
+        detail={<span className="block truncate tabular first-letter:uppercase">{due}</span>}
         actions={
           <>
             <Tooltip label={ready ? undefined : "Not connected"}>
@@ -54,7 +49,7 @@ function ScheduledCard({
               tooltip="Delete"
               onClick={() => removeScheduled(threadId, item.id)}
             >
-              <X size={14} />
+              <Trash2 size={14} />
             </ChromeButton>
           </>
         }
@@ -70,24 +65,23 @@ export function ScheduledCards({ threadId, rows }: { threadId: string; rows: Sch
   const now = useNow(true);
   if (rows.length === 1) {
     return (
-      <div className={cx(noticeCard, "mb-1.5")}>
+      <div className={noticeCard}>
         <ScheduledCard threadId={threadId} item={rows[0]!} now={now} ready={ready} />
       </div>
     );
   }
   const next = countdown(rows[0]!.due, now);
   return (
-    <div className={cx(noticeCard, "mb-1.5 max-h-[45dvh] overflow-y-auto overscroll-contain")}>
+    <div className={cx(noticeCard, "max-h-[45dvh] overflow-y-auto overscroll-contain")}>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="group flex w-full min-w-0 items-center gap-3 rounded-block px-3 py-1.5 text-left hover:bg-fill-subtle"
+        className="group flex min-h-9 w-full min-w-0 items-center gap-2 px-3 py-1.5 text-left hover:bg-fill-subtle"
       >
-        <span className="min-w-0 flex-1">
-          <TranscriptPair icon={<Clock size={16} />} title={`${rows.length} scheduled messages`}>
-            {!open && <span className="tabular">Next sends {next}</span>}
-          </TranscriptPair>
+        <Clock size={16} className="text-fg-muted" />
+        <span className="min-w-0 flex-1 truncate text-callout">
+          {rows.length} scheduled {!open && <span className="text-fg-muted">· next {next}</span>}
         </span>
         <RowChevron open={open} />
       </button>

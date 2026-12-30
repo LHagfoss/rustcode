@@ -174,6 +174,7 @@ function ApprovalActions({
 }) {
   const { options, pick, decline, allow, hour, always, other, plan } = answers;
   const digitKeys = keys && answers.grants;
+  const drafting = useApp((s) => !!s.drafts[request.sessionId]?.trim());
   const eligible = useApp((s) => {
     const thread = s.threads[request.sessionId];
     return pending > 1 && thread
@@ -249,7 +250,7 @@ function ApprovalActions({
             onClick={() => pick(options.indexOf(allow))}
           >
             {plan ? "Build" : allow === always ? "Always allow" : "Allow once"}{" "}
-            {digitKeys && <Kbd inverted>⏎</Kbd>}
+            {digitKeys && !drafting && <Kbd inverted>⏎</Kbd>}
           </Pill>
         </Tooltip>
       )}
@@ -488,17 +489,13 @@ export function ApprovalNotice({ request, pending = 1, number = 1, keys = true, 
     allowShortcut && allow ? () => pick(options.indexOf(allow)) : undefined,
   );
   return (
-    <section aria-label="Approval needed" data-permission-review="" className={requestCard}>
+    <section aria-label="Approval needed" data-permission-review="" className={cx(requestCard, "gap-2")}>
       {plan !== undefined ? (
         <PlanProposal plan={plan} position={position} />
       ) : (
         <>
           <RequestHeading
-            icon={
-              <RowMark>
-                <ShieldAlert size={16} className={RISK_TONE[risk.level].icon} />
-              </RowMark>
-            }
+            icon={<ShieldAlert size={16} className={RISK_TONE[risk.level].icon} />}
             title="Permission required"
           >
             <RiskBadge risk={risk} />
@@ -509,7 +506,7 @@ export function ApprovalNotice({ request, pending = 1, number = 1, keys = true, 
             aria-expanded={expanded}
             aria-controls={expanded ? detailId : undefined}
             onClick={() => setExpanded(!expanded)}
-            className="group flex min-w-0 items-start gap-2 rounded-row bg-fill-subtle px-3 py-2 text-left text-callout hover:bg-fill"
+            className="group flex min-w-0 items-start gap-2 rounded-row pl-6 text-left text-callout hover:bg-fill-subtle"
           >
             <span
               className={cx(

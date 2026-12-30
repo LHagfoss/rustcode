@@ -536,6 +536,7 @@ test("dismissing a failed turn leaves recovery available for the next identical 
   await openThread(page, "Fix the composer focus ring");
   const banner = page.getByRole("alert").filter({ hasText: "The mock failed this turn" });
   await send(page, "first fail this turn");
+  await banner.getByRole("button", { name: "Details" }).click();
   await banner.getByRole("button", { name: "Dismiss" }).click();
   await expect(banner).toHaveCount(0);
   await send(page, "second fail this turn");

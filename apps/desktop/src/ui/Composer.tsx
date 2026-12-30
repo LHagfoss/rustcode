@@ -118,6 +118,7 @@ import { ModelPicker } from "./ModelPicker";
 import { useMachineMentions } from "./machineMentions";
 import { cx, Pill, Tooltip } from "./primitives";
 import { QueuedAnnouncer } from "./QueuedAnnouncer";
+import { SettledBar } from "./transcriptRequests";
 
 const LinkChip = lazy(() => import("./LinkChip").then((m) => ({ default: m.LinkChip })));
 const ComposerDrawer = lazy(() => import("./ComposerDrawer"));
@@ -1063,7 +1064,7 @@ export const Composer = memo(function Composer({ thread, compact, className, dra
       {thread && <QueuedAnnouncer threadId={thread.id} />}
       {/* What waits for a time the user picked, over the box: it leaves the transcript's own lane
           alone, and the stack's bottom edge carries the box down as the cards come and go. */}
-      {thread && <ScheduledMessages threadId={thread.id} />}
+
       {/* The box: the field and how it is sent. The drawer tucks under its top, the tray under its
           foot, so the three read as one floating surface over the transcript. */}
       <div className="relative">
@@ -1113,6 +1114,8 @@ export const Composer = memo(function Composer({ thread, compact, className, dra
               </span>
             </div>
           )}
+          {thread && <SettledBar threadId={thread.id} />}
+          {thread && <ScheduledMessages threadId={thread.id} />}
           {thread && <LimitWaitRow threadId={thread.id} />}
           {queuedEdit && (
             // A queued message is edited here, not in an input of its own: its text, command, links
@@ -1120,7 +1123,7 @@ export const Composer = memo(function Composer({ thread, compact, className, dra
             <NoticeStrip
               icon={<Pencil size={14} className="text-accent" />}
               title={queueEditMissing ? "Queued message is gone" : "Editing queued message"}
-              hint={queueEditMissing ? "⏎ to queue it again" : "⏎ to save"}
+              hint={queueEditMissing ? "⏎ to queue it again" : undefined}
             >
               <Pill quiet size="sm" onClick={() => cancelQueuedEdit(key)}>
                 {queueEditMissing ? "Discard" : "Cancel"}
@@ -1131,7 +1134,7 @@ export const Composer = memo(function Composer({ thread, compact, className, dra
             <NoticeStrip
               icon={<Pencil size={14} className="text-accent" />}
               title="Editing message"
-              hint={waiting ? "Resend when this turn ends" : "⏎ to resend"}
+              hint={waiting ? "Resend when this turn ends" : undefined}
             >
               <Pill quiet size="sm" onClick={() => cancelEdit(key)}>
                 Cancel
