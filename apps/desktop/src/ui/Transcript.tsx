@@ -140,6 +140,7 @@ import {
 import { insertThreadStatus, prepareRequestHistory } from "./transcriptRequests";
 import { useTurnSettle } from "./transcriptTiming";
 import { UpdatesRow } from "./UpdatesRow";
+import { useFollowBottom } from "./useFollowBottom";
 
 export { queueRows } from "./queueRows";
 export { estimatedRowHeight, rowGap } from "./transcriptHeight";
@@ -162,7 +163,7 @@ export type Row = {
     failed?: number;
     stepKey: string;
     tools?: number;
-    compact?: boolean;
+    compact?: "single" | "split";
     expanded: boolean;
     done?: boolean;
     elapsedMs?: number;
@@ -482,7 +483,7 @@ function TranscriptInner({
     if (!searching && detail !== "hidden") listActivityRuns(out, detail);
     if (showResolved) out.push({ key: "resolved", resolved: true });
     if (report && !peek) out.push({ key: "report", report });
-    let live: Row | undefined;
+    const live: Row[] = [];
     // A quiet turn is the app's own (an automatic compaction): it draws no working line, so the
     // transcript the reader is on does not move for it, and the notice it leaves is the record.
     if ((running && !isQuiet(thread)) || settleEnd) {
@@ -495,17 +496,19 @@ function TranscriptInner({
         : { count: 0, failed: 0, header: liveHeaderIndex(out, running ? liveActivityStart(out, at) : at) };
       const steps = running && !searching && detail === "hidden" ? compactLiveSteps(out, header) : [];
       if (expanded && steps.length) out.splice(header, 0, { key: "live-steps", activity: steps });
-      if (compact)
-        out.splice(at, 0, {
+      const tools = compact ? liveToolCount(visible) : 0;
+      const split = count > 0 || tools > 0;
+      if (split)
+        live.push({
           key: stepKey,
-          working: { stepKey, expanded, steps: count, failed, tools: liveToolCount(visible) },
+          working: { stepKey, expanded, steps: count, failed, tools },
         });
       const status: Row = {
         key: running ? "working" : stepKey,
         working: {
           steps: steps.length,
           stepKey,
-          compact,
+          compact: split ? "split" : compact ? "single" : undefined,
           expanded,
           done: !running,
           elapsedMs: settleEnd?.elapsedMs,
@@ -514,7 +517,7 @@ function TranscriptInner({
             !!ownRequest && !!(ownRequest.question || ownRequest.secret) && !ownRequest.asyncFollowUp,
         },
       };
-      if (running) live = status;
+      if (running) live.push(status);
       else out.splice(header, 0, status);
     } else if (wait) {
       const delegatesShown = wait.links.some(
@@ -526,7 +529,7 @@ function TranscriptInner({
     }
     if (!peek) insertThreadStatus(out, searching ? undefined : thread.items);
     if (recapOpen) out.push({ key: "recap", recap: true });
-    out.push(...queueRows(thread, links, live));
+    out.push(...queueRows(thread, links, ...live));
     drawnRows.current = keepUnchangedRows(drawnRows.current, out);
     return drawnRows.current;
   }, [
@@ -763,16 +766,10 @@ function TranscriptInner({
     (el: HTMLDivElement) => liveEnd(el) + (attemptCount ? ATTEMPT_PEEK : 0),
     [attemptCount, liveEnd],
   );
-  const toBottom = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const end = threadEnd(el);
-    if (Math.abs(el.scrollTop - end) >= 0.5) el.scrollTop = end;
-    lastPlace.current = { top: attemptCount ? el.scrollTop : end, end };
-  }, [attemptCount, threadEnd]);
+  const toBottom = useFollowBottom(scrollRef, activeRef, pinned, lastPlace, threadEnd);
 
   const followLatest = useCallback(
-    (clicked = false) => {
+    (clicked = false, smooth = false) => {
       pinned.current = true;
       setShowLatest(false);
       const el = scrollRef.current;
@@ -782,10 +779,10 @@ function TranscriptInner({
         if (behavior) return el.scrollTo({ top, behavior });
         virtualizer.scrollToIndex(Math.max(0, rows.length - 1), { align: "end" });
       } else {
-        toBottom();
+        toBottom(smooth);
       }
       requestAnimationFrame(() => {
-        if (pinned.current) toBottom();
+        if (pinned.current) toBottom(smooth);
       });
     },
     [rows.length, setShowLatest, threadEnd, toBottom, virtualizer],
@@ -822,8 +819,8 @@ function TranscriptInner({
     if (!inner) return;
     const observer = new ResizeObserver(() => {
       const el = scrollRef.current;
-      if (!el || !activeRef.current || selecting()) return;
-      if (pinned.current) toBottom();
+      if (!el || !activeRef.current || selecting(el)) return;
+      if (pinned.current) toBottom(true);
       else {
         const end = threadEnd(el);
         pinned.current = Math.abs(el.scrollTop - end) < 1;
@@ -835,6 +832,7 @@ function TranscriptInner({
     };
     inner.addEventListener(REPORT_EXPAND, pauseFollow);
     observer.observe(inner);
+    if (scrollRef.current) observer.observe(scrollRef.current);
     return () => {
       inner.removeEventListener(REPORT_EXPAND, pauseFollow);
       observer.disconnect();
@@ -850,7 +848,7 @@ function TranscriptInner({
       mountedPin.current = true;
       return;
     }
-    if (activeRef.current && pinned.current && !selecting()) toBottom();
+    if (activeRef.current && pinned.current && !selecting(scrollRef.current)) toBottom(true);
     if (shouldRevealFocus(focusInset.current, bottomInset)) {
       focusInset.current = bottomInset;
       if (scrollRef.current) revealKeyboardFocus(scrollRef.current);
@@ -898,7 +896,7 @@ function TranscriptInner({
       (active && before.active && hasSubmission(before, queue, answer)) ||
       hasNewTurn(before.turns, turns)
     )
-      followLatest();
+      followLatest(false, true);
   }, [turns, thread.id, active, reportOpen, queue, answer, followLatest]);
   const [readTurn, setReadTurn] = useSettledState(0);
   const [lastOnScreen, setLastOnScreen] = useSettledState(0);
@@ -994,7 +992,7 @@ function TranscriptInner({
   const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     cancelJump();
     // Scrolling up during a stream unpins at once, before the next chunk pulls the view down.
-    if (e.deltaY < 0) {
+    if (e.deltaY < 0 && e.currentTarget.scrollHeight > e.currentTarget.clientHeight) {
       if (pinned.current && e.currentTarget.scrollTop < threadEnd(e.currentTarget))
         stopLatest(e.currentTarget);
       pinned.current = false;
@@ -1310,7 +1308,7 @@ function TranscriptInner({
                           startedAt={thread.turn?.startedAt ?? thread.enginePhase?.startedAt}
                           now={now}
                           tools={row.working.tools}
-                          footer={row.working.compact}
+                          compact={row.working.compact}
                           activity={row.working.compact ? thread.items.at(-1) : undefined}
                           steps={row.working.steps}
                           failed={row.working.failed}

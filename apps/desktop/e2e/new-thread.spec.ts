@@ -236,4 +236,9 @@ test("scrolls the effort button in both directions without opening the picker", 
   await page.mouse.wheel(0, 100);
   await expect(effort).toHaveText("Medium");
   await expect(page.getByRole("dialog", { name: "Effort" })).toBeHidden();
+  await effort.click();
+  const slider = page.getByRole("slider");
+  await expect(slider).toHaveAttribute("aria-valuetext", "Medium");
+  await page.mouse.wheel(0, -100);
+  await expect(slider).toHaveAttribute("aria-valuetext", "High");
 });

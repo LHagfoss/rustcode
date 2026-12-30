@@ -13,6 +13,7 @@ import { dueSnoozes } from "./snooze";
 import {
   type AppState,
   connectionForThread,
+  dismissToast,
   errorText,
   limitTime,
   machineOfThread,
@@ -119,6 +120,7 @@ export function finishToast(
   if (!stopped && outcome === "completed" && (link !== undefined || !endedForGood(id))) return;
   const name = get().sessions.find((s) => s.id === id)?.title || "A thread";
   toast(name, stopped ? "info" : outcome === "failed" ? "error" : "success", {
+    id: `finish:${id}`,
     detail: waiting
       ? waiting.reason === "overload"
         ? `Overloaded · tries again at ${limitTime(waiting.until)}`
@@ -373,6 +375,7 @@ export function without(map: Record<string, number>, id: string): Record<string,
 /** You saw it: opening the thread (or coming back to the window on it) settles the flag. */
 export function clearFinished(id: string | null) {
   if (!id) return;
+  dismissToast(`finish:${id}`);
   seeFailure(id);
   if (id in get().woke) set((s) => ({ woke: without(s.woke, id) }));
   if (!(id in get().finished || id in get().failed)) return;

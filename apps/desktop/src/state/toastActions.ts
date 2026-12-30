@@ -11,6 +11,7 @@ import {
   dismiss as dismissInQueue,
   due as dueInQueue,
   enqueue,
+  matchToast,
   pause as pauseToastQueue,
   remove as removeFromQueue,
   resume as resumeToastQueue,
@@ -23,8 +24,8 @@ const get = () => useApp.getState();
 const set = (patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) => useApp.setState(patch);
 
 /**
- * Shows a toast (ui/Toaster.tsx, state/toasts.ts). Info and success leave after
- * 3 s, errors after 7 s; the pointer or focus on the stack, a drag, or the
+ * Shows a toast (ui/Toaster.tsx, state/toasts.ts). Longer notices and actions get
+ * more reading time; the pointer or focus on the stack, a drag, or the
  * window in the background stops that clock. Passing an `id` replaces the toast
  * with that id in place (the engine's toast moves from "Starting…" to an error
  * this way); the same text and tone again restarts the shown one instead of
@@ -48,28 +49,9 @@ export function toast(
   const now = Date.now();
   let id = options.id ?? localId("toast");
   set((s) => {
-    const live = s.toasts.filter((t) => !t.leaving);
-    const detail = options.detail;
-    const existing =
-      live.find((t) => t.id === id) ??
-      (!options.attention
-        ? live.find((t) => !t.attention && t.text === text && t.detail === detail && t.tone === tone)
-        : undefined);
-    if (existing) id = existing.id;
-    const toasts = enqueue(
-      s.toasts,
-      {
-        id,
-        text,
-        detail,
-        tone,
-        action: options.action,
-        attention: options.attention,
-        persist: options.persist ?? false,
-        progress: options.progress,
-      },
-      { now, paused: s.toastsPaused },
-    );
+    const input = { ...options, id, text, tone };
+    id = matchToast(s.toasts, input)?.id ?? id;
+    const toasts = enqueue(s.toasts, input, { now, paused: s.toastsPaused });
     return { toasts };
   });
   return id;

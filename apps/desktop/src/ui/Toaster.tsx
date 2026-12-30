@@ -442,8 +442,14 @@ export function Toaster({
     return () => window.removeEventListener("keydown", onKey);
   }, [coveredToastIds]);
 
+  const aboveComposer = "max(var(--rc-chat-notice-bottom, 16px), var(--rc-chat-drawer-bottom, 0px))";
   const placement = compact
-    ? { ...style, top: 0, bottom: undefined, maxHeight: "max(100%, 5rem)" }
+    ? {
+        ...style,
+        top: fromTop ? 0 : "calc(3.5rem - var(--rc-chat-notice-below, 3.5rem))",
+        bottom: undefined,
+        maxHeight: "max(100%, 5rem)",
+      }
     : reserveChat
       ? { ...style, [fromTop ? "top" : "bottom"]: 0 }
       : style;
@@ -556,7 +562,10 @@ export function Toaster({
           !(compact && inboxOpen) && "overflow-clip",
           overlay ? "fixed" : "absolute",
         )}
-        style={{ bottom: "max(var(--rc-chat-notice-bottom, 16px), var(--rc-chat-drawer-bottom, 0px))" }}
+        style={{
+          top: fromTop ? undefined : "var(--rc-chat-notice-below, 3.5rem)",
+          bottom: fromTop ? aboveComposer : `var(--rc-chat-notice-foot, ${aboveComposer})`,
+        }}
       >
         {cards}
       </div>

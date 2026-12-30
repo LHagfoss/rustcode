@@ -206,7 +206,7 @@ test.describe("compact activity", () => {
   test("compact activity stays expanded after the approved turn finishes", async ({ page }) => {
     await send(page, "Run the checks and edit the greeting");
     const log = page.getByRole("log");
-    const working = log.getByRole("button", { name: /^Working.*tool call/ });
+    const working = log.getByRole("button", { name: /^View activity.*tool call/ });
     await expect(log.getByRole("status").filter({ hasText: "Waiting for approval" })).toBeVisible();
     await working.press("Enter");
     await expect(log.getByRole("list", { name: "Activity history" })).toBeVisible();

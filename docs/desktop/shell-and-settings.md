@@ -445,7 +445,8 @@ Part of [docs/desktop.md](../desktop.md).
   Choose **Settled** or **Open settled threads** in the command palette to
   replace the sidebar list with settled threads. Search titles and project
   paths, filter by project or sort by activity or title. Search covers all
-  matches before the first 10 rows and *Show 25 more* are shown. Back or Esc
+  settled threads. More rows appear automatically as the end of the list
+  comes into view. Back or Esc
   returns to the previous list and scroll position. When idleness alone emptied
   Threads and no preference is saved, the shelf still shows idle threads inline.
   A folded shelf still draws the open thread's row. A thread that works, waits or needs
@@ -570,11 +571,12 @@ Part of [docs/desktop.md](../desktop.md).
 - **Toasts** (`src/ui/Toaster.tsx`, queue in `state/toasts.ts`, `toast()`
   in `state/store.ts`): up to three, newest in front, at the selected
   position on an opaque popover surface. In chat, the notification stack
-  clears the composer, pending requests and suggestions as they grow. When
+  clears the composer, pending requests and suggestions as they grow. On New
+  thread, bottom positions sit below the centered composer and its suggestions. When
   the stack needs more room, use the notification inbox in the header.
-  Info and success leave
-  after 2.5 s, errors after 5 s; the
-  pointer or focus on the stack, a drag, and a backgrounded window pause
+  Short notices stay for 5 seconds. Errors and actions stay for at least 8 seconds.
+  Longer messages get up to 15 seconds. Each thread’s latest turn status replaces
+  its previous one and clears when read. The pointer or focus on the stack, a drag, and a backgrounded window pause
   every clock. Hover and focus resume with what was left. A click on the
   card opens a linked thread or dismisses it, Escape or a drag past 48px
   sideways or a flick dismisses, and a drag never selects text. A toast may

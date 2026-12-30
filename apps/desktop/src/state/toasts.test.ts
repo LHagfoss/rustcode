@@ -13,7 +13,6 @@ import {
   TOAST_LIMIT,
   type Toast,
   type ToastInput,
-  toastTtl,
 } from "./toasts";
 
 let counter = 0;
@@ -114,28 +113,31 @@ describe("toast queue", () => {
     expect(list.filter((t) => t.leaving).length).toBe(1);
   });
 
-  test("errors stay longer than info", () => {
-    expect(toastTtl("error")).toBe(TOAST_ERROR_MS);
-    expect(toastTtl("info")).toBe(TOAST_INFO_MS);
-    expect(toastTtl("success")).toBe(TOAST_INFO_MS);
+  test("allow time to read longer notices and respond to actions", () => {
+    const action = { label: "Undo", run: () => {} };
+    expect(add([], "Saved", 0, { tone: "success" })[0]!.remainingMs).toBe(5000);
+    expect(add([], "Error", 0, { tone: "error" })[0]!.remainingMs).toBe(8000);
+    expect(add([], "Removed", 0, { action })[0]!.remainingMs).toBe(8000);
+    expect(add([], "Title", 0, { detail: "a".repeat(120) })[0]!.remainingMs).toBeGreaterThan(8000);
+    expect(add([], "a".repeat(500), 0)[0]!.remainingMs).toBe(15000);
     expect(TOAST_ERROR_MS).toBeGreaterThan(TOAST_INFO_MS);
   });
 
   test("pausing keeps what is left, resuming starts from it, and nothing expires while paused", () => {
     let list = add([], "notice", 0);
-    expect(due(list, 2499)).toEqual([]);
-    expect(due(list, 2500)).toEqual([list[0]!.id]);
+    expect(due(list, 4999)).toEqual([]);
+    expect(due(list, 5000)).toEqual([list[0]!.id]);
     list = pause(list, 1000);
     expect(list[0]!.expiresAt).toBeNull();
-    expect(list[0]!.remainingMs).toBe(1500);
+    expect(list[0]!.remainingMs).toBe(4000);
     expect(due(list, 999_999)).toEqual([]);
     // Pausing twice does not eat the remaining time.
     list = pause(list, 5000);
-    expect(list[0]!.remainingMs).toBe(1500);
+    expect(list[0]!.remainingMs).toBe(4000);
     list = resume(list, 5000);
-    expect(list[0]!.expiresAt).toBe(6500);
-    expect(due(list, 6499)).toEqual([]);
-    expect(due(list, 6500)).toEqual([list[0]!.id]);
+    expect(list[0]!.expiresAt).toBe(9000);
+    expect(due(list, 8999)).toEqual([]);
+    expect(due(list, 9000)).toEqual([list[0]!.id]);
   });
 
   test("a persistent toast never expires and is never paused", () => {
