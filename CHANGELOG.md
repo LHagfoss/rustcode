@@ -1,3 +1,11 @@
+## [v1.74.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.74.0) - 2026-12-30
+
+### Features
+- Design printable 3D parts in chat with optional Open Maker setup. Adjust dimensions, preview changes live and export STL, STEP or 3MF files. (#5822)
+- Use `#` to find threads and `@` for files, agents and machines. Type `/help` for composer shortcuts. Scroll over Model, Effort or Account to change selections. (#5816, #5817)
+- Follow live replies smoothly while editing a draft. Compact chat groups activity and elapsed time below the conversation. (#5812)
+- Review queued requests above your draft. Desktop notifications stay readable longer and clear outdated updates. (#5810, #5818, #5821)
+- Browse settled threads as they load on scroll and click the heading to return. Detailed sidebar cards show local machine names again. (#5813, #5814, #5820)
 ## [v1.73.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.73.0) - 2026-12-30
 
 ### Features
