@@ -61,6 +61,7 @@ pub(super) async fn serve_connection(
     slot: UnauthenticatedSlot,
     arrival: Arrival,
 ) {
+    let _ = socket.set_nodelay(true);
     let deadline = Instant::now() + shared.limits.handshake_timeout;
     // The local address the device dialled says which network it arrived on.
     let local = socket.local_addr().ok();
@@ -680,6 +681,8 @@ async fn pump(
     let mut watch = false;
     let mut first = true;
     let mut roster = tokio::time::interval(Duration::from_secs(15));
+    let mut hub_roster = shared.members.subscribe_roster();
+    let mut peer_roster = shared.phone_links.subscribe_roster();
     let phone = &connection.context.device_id;
     let limits = shared.limits;
     let mut ping =
@@ -690,6 +693,16 @@ async fn pump(
             _ = roster.tick(), if watch => {
                 let frame = shared.mobile_list(phone);
                 write(writer, Message::text(frame), limits.write_timeout).await?;
+            }
+            Ok(()) = hub_roster.changed(), if watch => {
+                let frame = shared.mobile_list(phone);
+                write(writer, Message::text(frame), limits.write_timeout).await?;
+                roster.reset();
+            }
+            Ok(()) = peer_roster.changed(), if watch => {
+                let frame = shared.mobile_list(phone);
+                write(writer, Message::text(frame), limits.write_timeout).await?;
+                roster.reset();
             }
             outbound = queue.recv() => {
                 let frame = outbound?;
@@ -746,6 +759,8 @@ async fn pump(
                     {
                         match start {
                             MobileStart::MobileWatch => {
+                                let _ = hub_roster.borrow_and_update();
+                                let _ = peer_roster.borrow_and_update();
                                 watch = true;
                                 continue;
                             }
@@ -856,7 +871,8 @@ async fn mobile_stream(
 ) -> Option<ErrorCode> {
     use super::hub_link::HubAcpEvent;
     let limits = shared.limits;
-    let mut check = tokio::time::interval(limits.ping_interval);
+    let mut check =
+        tokio::time::interval_at(Instant::now() + limits.ping_interval, limits.ping_interval);
     let mut heard = Instant::now();
     loop {
         tokio::select! {

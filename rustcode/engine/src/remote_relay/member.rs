@@ -34,12 +34,13 @@ use tokio_util::sync::CancellationToken;
 /// a registered one rereads it and its allowed keys.
 const CHECK: Duration = Duration::from_secs(30);
 const REFRESH: Duration = Duration::from_secs(5);
-/// The relay pings every 25 s; this long without a word is a dead link.
-const SILENCE: Duration = Duration::from_secs(80);
+/// The relay pings every 20 s; this long without a word is a dead link.
+const SILENCE: Duration = Duration::from_secs(65);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
-const FIRST_RETRY: Duration = Duration::from_secs(5);
-const LAST_RETRY: Duration = Duration::from_secs(300);
+const FIRST_RETRY: Duration = Duration::from_secs(1);
+const LAST_RETRY: Duration = Duration::from_secs(60);
+const RETRY_JITTER: f64 = 0.2;
 const MAX_LINK_BYTES: u64 = 16 * 1024;
 
 /// Aborts the control reader task when the link ends or is cancelled.
@@ -190,6 +191,53 @@ pub trait Host: Send + Sync + 'static {
     fn deliver(&self, pipe: TcpStream);
     /// The route devices dial while registered, or `None` once not.
     fn set_route(&self, route: Option<String>);
+    /// Signalled when the allowed device keys change so the relay learns them right away.
+    fn keys_changed(&self) -> Option<Arc<tokio::sync::Notify>> {
+        None
+    }
+}
+
+struct RetryBackoff {
+    current: Duration,
+}
+
+impl RetryBackoff {
+    fn new() -> Self {
+        Self {
+            current: FIRST_RETRY,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.current = FIRST_RETRY;
+    }
+
+    fn next_delay(&mut self, established: bool, jitter_unit: f64) -> Duration {
+        if established {
+            self.current = FIRST_RETRY;
+        }
+        let base = self.current;
+        self.current = (self.current * 2).min(LAST_RETRY);
+        let unit = jitter_unit.clamp(0.0, 1.0);
+        let factor = 1.0 + RETRY_JITTER * (2.0 * unit - 1.0);
+        let secs = (base.as_secs_f64() * factor).clamp(0.0, LAST_RETRY.as_secs_f64());
+        Duration::from_secs_f64(secs)
+    }
+}
+
+fn jitter_unit() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.5, |elapsed| {
+            f64::from(elapsed.subsec_nanos() % 1000) / 999.0
+        })
+}
+
+async fn wait_notify(notify: Option<&tokio::sync::Notify>) {
+    match notify {
+        Some(notify) => notify.notified().await,
+        None => std::future::pending().await,
+    }
 }
 
 /// Keep `machine_id` registered with the relay in `config_dir`'s
@@ -200,29 +248,40 @@ pub async fn run<H: Host>(
     host: Arc<H>,
     stop: CancellationToken,
 ) {
-    let mut retry = FIRST_RETRY;
+    let mut retry = RetryBackoff::new();
     loop {
         let wait = match RelayLink::load(&config_dir) {
-            Ok(None) => CHECK,
+            Ok(None) => {
+                retry.reset();
+                CHECK
+            }
             Err(error) => {
                 crate::dbg_log!("relay link: {error:#}");
                 CHECK
             }
             Ok(Some(saved)) => {
-                let outcome = link_once(&config_dir, &saved, &machine_id, &host, &stop).await;
+                let mut established = false;
+                let outcome = link_once(
+                    &config_dir,
+                    &saved,
+                    &machine_id,
+                    &host,
+                    &stop,
+                    &mut established,
+                )
+                .await;
                 host.set_route(None);
                 match outcome {
                     Ok(()) => {
-                        retry = FIRST_RETRY;
+                        retry.reset();
                         Duration::ZERO
                     }
                     Err(error) => {
+                        let wait = retry.next_delay(established, jitter_unit());
                         crate::dbg_log!(
-                            "relay link: {error:#}; trying again in {}s",
-                            retry.as_secs()
+                            "relay link: {error:#}; trying again in {:.1}s",
+                            wait.as_secs_f64()
                         );
-                        let wait = retry;
-                        retry = (retry * 2).min(LAST_RETRY);
                         wait
                     }
                 }
@@ -244,6 +303,7 @@ async fn link_once<H: Host>(
     machine_id: &str,
     host: &Arc<H>,
     stop: &CancellationToken,
+    established: &mut bool,
 ) -> Result<()> {
     if saved.is_connect() {
         return connect::serve(config_dir, saved, machine_id, host, stop).await;
@@ -297,6 +357,7 @@ async fn link_once<H: Host>(
     )
     .await?;
     host.set_route(Some(link.route_address()));
+    *established = true;
     crate::dbg_log!("relay link: registered with {address}");
 
     let (frames, mut received) = mpsc::channel::<Reply>(16);
@@ -307,12 +368,23 @@ async fn link_once<H: Host>(
             }
         }
     }));
+    let keys_changed = host.keys_changed();
     let mut refresh = tokio::time::interval(REFRESH);
     refresh.tick().await;
     let mut heard = tokio::time::Instant::now();
     loop {
         tokio::select! {
             _ = stop.cancelled() => break Ok(()),
+            _ = wait_notify(keys_changed.as_deref()) => {
+                let now = host.allowed_keys();
+                if now != allowed {
+                    allowed = now;
+                    let keys = Request::AllowedKeys { keys: allowed.clone() };
+                    if let Err(error) = send_frame(&mut writer, &keys).await {
+                        break Err(error);
+                    }
+                }
+            }
             frame = received.recv() => {
                 heard = tokio::time::Instant::now();
                 match frame {
@@ -389,6 +461,31 @@ fn refusal(reply: Reply) -> String {
     match reply {
         Reply::Error { message, .. } => format!("the relay refused this machine: {message}"),
         other => format!("the relay answered {other:?} out of turn"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retry_backoff_resets_after_an_established_link_and_caps_with_jitter() {
+        let mut backoff = RetryBackoff::new();
+        assert_eq!(backoff.next_delay(false, 0.5), Duration::from_secs(1));
+        assert_eq!(backoff.next_delay(false, 0.5), Duration::from_secs(2));
+        assert_eq!(backoff.next_delay(false, 0.5), Duration::from_secs(4));
+        assert_eq!(backoff.next_delay(false, 0.5), Duration::from_secs(8));
+        assert_eq!(backoff.next_delay(false, 0.5), Duration::from_secs(16));
+        assert_eq!(backoff.next_delay(false, 0.5), Duration::from_secs(32));
+        assert_eq!(backoff.next_delay(false, 0.5), LAST_RETRY);
+        assert_eq!(backoff.next_delay(false, 1.0), LAST_RETRY);
+
+        let after_drop = backoff.next_delay(true, 0.5);
+        assert_eq!(after_drop, FIRST_RETRY);
+        let low = backoff.next_delay(false, 0.0);
+        let high = backoff.next_delay(false, 1.0);
+        assert_eq!(low, Duration::from_millis(1600));
+        assert_eq!(high, Duration::from_millis(4800));
     }
 }
 

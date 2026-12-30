@@ -44,6 +44,18 @@ struct GatewaySession: Sendable {
             session.challenge = challenge
             session.instanceID = host.instanceID
             return session
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as RemoteError {
+            switch error {
+            case .connectionClosed, .timeout, .transport, .notConnected,
+                 .hostIdentityChanged, .unauthorized, .incompatibleProtocol, .linkExpired, .rateLimited:
+                throw error
+            default:
+                throw RemoteError.hostIdentityChanged
+            }
+        } catch let error as URLError {
+            throw RemoteError.transport(ConnectionFailure.describe(error))
         } catch {
             throw RemoteError.hostIdentityChanged
         }
