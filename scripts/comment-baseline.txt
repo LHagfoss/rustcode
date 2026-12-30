@@ -315,7 +315,7 @@
 47 apps/desktop/src/state/machinesThreads.test.ts
 4 apps/desktop/src/state/mcpAppRoute.ts
 5 apps/desktop/src/state/mentionDrawer.test.ts
-16 apps/desktop/src/state/mentionDrawer.ts
+14 apps/desktop/src/state/mentionDrawer.ts
 12 apps/desktop/src/state/mirrorBackfill.ts
 7 apps/desktop/src/state/notify.test.ts
 17 apps/desktop/src/state/notify.ts
@@ -468,7 +468,7 @@
 79 apps/desktop/src/ui/ChatView.tsx
 11 apps/desktop/src/ui/CommandPalette.tsx
 5 apps/desktop/src/ui/Compare.tsx
-139 apps/desktop/src/ui/Composer.tsx
+137 apps/desktop/src/ui/Composer.tsx
 23 apps/desktop/src/ui/ComposerDrawer.tsx
 23 apps/desktop/src/ui/ComposerFooter.tsx
 1 apps/desktop/src/ui/ComputerUseGroup.tsx

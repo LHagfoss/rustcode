@@ -2,6 +2,7 @@ import { pressFocusesField } from "../lib/composerFocus";
 import { focusReturn } from "../lib/focusReturn";
 import { formatBinding } from "../lib/keys";
 import { primaryModifier } from "../lib/platform";
+import { composerHint } from "./ComposerHint";
 
 // The composer, after ContentView.swift's Composer: one glass box floating over
 // the transcript, holding the attachments, the field (with a slash-command token
@@ -257,8 +258,8 @@ export const Composer = memo(function Composer({
     if (slash?.start !== 0 || queuedEdit) return commandSuggestions(commandQuery, commands);
     return commandSuggestions(commandQuery, withComposerAppCommands(commands));
   }, [commandQuery, commands, queuedEdit, slash?.start]);
-  // `@`: one drawer for agents, threads and the project's files, narrowed by a keyword (`@agents`,
-  // `@threads`, `@files`); `#` opens it straight on the threads. The project's file list is read when
+  // `@`: one drawer for agents, machines and the project's files, narrowed by a keyword (`@agents`,
+  // `@machines`, `@files`); `#` opens it straight on the threads. The project's file list is read when
   // the first `@` opens it, and again once it is stale.
   const at = dismissed === draft || slash ? null : atToken(draft, caret);
   const cwdForFiles = thread?.cwd ?? projectCwd;
@@ -281,7 +282,7 @@ export const Composer = memo(function Composer({
   const emojiQuery = emoji?.query;
   // What is typed after the trigger, and the group the trigger narrowed to (`#` narrows to threads).
   const mentionQuery = hash?.query ?? at?.query ?? "";
-  const scope: MentionScope | null = hash ? "threads" : (at?.scope ?? null);
+  const scope: MentionSection | null = hash ? "threads" : (at?.scope ?? null);
   const { home, threadChoices, delegates, agents } = useMentionSources({
     openId: thread?.id,
     host,
@@ -299,13 +300,13 @@ export const Composer = memo(function Composer({
     () => Object.fromEntries((harnesses ?? []).map((h) => [h.id, h.name])),
     [harnesses],
   );
-  // What the `@` drawer lists: its keywords, then the agents under their own harness, the threads
+  // What the `@` drawer lists: its keywords, then the agents under their own harness, machines
   // and the files (state/mentionDrawer.ts). Every item is searched; a few of each are drawn first.
   const mention = useMemo((): MentionNode[] => {
     if (!mentioning) return [];
     // The project's files, ranked; while nothing is typed the ones this folder pointed at last
     // come first, since a folder keeps no record of its own of which were touched.
-    const paths = files?.cwd === cwdForFiles ? files.paths : [];
+    const paths = scope !== "threads" && files?.cwd === cwdForFiles ? files.paths : [];
     const ranked = rankFiles(paths, mentionQuery, ALL_MATCHES);
     return mentionNodes({
       query: mentionQuery,
@@ -314,8 +315,8 @@ export const Composer = memo(function Composer({
       // Ranked over everything, so a match past the few rows on screen still answers what is typed.
       agents: rankAgents(mentionQuery, agents, ALL_MATCHES),
       machines: rankMachines(machineMentions, mentionQuery),
-      delegates: rankThreads(delegates, mentionQuery, ALL_MATCHES),
-      threads: rankThreads(threadChoices, mentionQuery, ALL_MATCHES),
+      delegates,
+      threads: scope === "threads" ? rankThreads(threadChoices, mentionQuery, ALL_MATCHES) : [],
       files: mentionQuery.trim() ? ranked : recentFirst(ranked, recentFiles(cwdForFiles)),
       expanded,
       harnessNames,
@@ -723,9 +724,7 @@ export const Composer = memo(function Composer({
   };
 
   const addMention = (mention: Mention) => {
-    // The token the drawer was opened by: `#` for the threads, `@` for the whole drawer — and a
-    // delegate can come from either, since `@` lists the threads this one runs.
-    const found = mention.kind === "thread" && hash ? hash : at;
+    const found = mention.kind === "thread" ? hash : at;
     if (!found) return;
     const next = insertMention(draft, found, mention);
     update(next.text);
@@ -1016,13 +1015,19 @@ export const Composer = memo(function Composer({
               : decision?.action === "interruptRestart"
                 ? `⏎ to queue · ${formatBinding("mod+enter")} to stop and send now`
                 : "Queue a follow-up…"
-            : "Ask anything…  @ files and agents · # threads · / commands";
+            : composerHint(machineMentions.length > 0);
 
   // The drawer over the box: the commands `/` is looking for, the threads `#` is, or the agents and
   // files `@` is. A token that matches nothing still opens it and says so, where the field is about
   // to be typed in. It rises from the box's top edge, so it never covers the line being typed on.
   const drawerLabel =
-    drawer === "emoji" ? "Emoji" : drawer === "commands" ? "Commands" : "Agents, threads and files";
+    drawer === "emoji"
+      ? "Emoji"
+      : drawer === "commands"
+        ? "Commands"
+        : hash
+          ? "Threads"
+          : "Agents, machines and files";
   // What the drawer says when nothing answers what is typed, by what was asked for.
   const emptyText =
     drawer === "commands"
@@ -1033,7 +1038,9 @@ export const Composer = memo(function Composer({
           ? "No threads match."
           : scope === "files"
             ? "No matching files or folders."
-            : "No agents, threads or files match.";
+            : scope === "machines"
+              ? "No machines match."
+              : "No matches. Use # to search threads.";
 
   const stackedTokens =
     (extras.links.length > 0 || draft.includes("\n") || draft.length > 48) &&

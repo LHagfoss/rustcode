@@ -51,7 +51,7 @@ describe("an empty @ drawer", () => {
   test(`shows ${SHORT_ROWS} rows of each section, the rest behind Show N more`, () => {
     const nodes = mentionNodes({
       query: "",
-      keywords: ["agents", "threads", "files"],
+      keywords: ["agents", "files"],
       agents: [agent("pi", "pi-pro")],
       delegates: [],
       threads: Array.from({ length: 9 }, (_, i) => thread(`t${i}`, "pi")),
@@ -59,18 +59,10 @@ describe("an empty @ drawer", () => {
     });
     expect(shape(nodes)).toEqual([
       "k:agents",
-      "k:threads",
       "k:files",
       "# Agents",
       "## pi",
       "pi/pi-pro",
-      "# Threads",
-      "t:t0",
-      "t:t1",
-      "t:t2",
-      "t:t3",
-      "t:t4",
-      "+ threads 4",
       "# Files",
       "f:src/file-01.ts",
       "f:src/file-02.ts",
@@ -105,22 +97,22 @@ describe("Show more and Show fewer", () => {
     const nodes = mentionNodes({
       query: "",
       expanded: new Set(["files"] as const),
-      agents: [agent("pi", "pi-pro")],
+      agents: Array.from({ length: 7 }, (_, i) => agent("pi", `model-${i}`)),
       delegates: [],
       threads: Array.from({ length: 7 }, (_, i) => thread(`t${i}`, "pi")),
       files: files(8),
     });
     const drawn = shape(nodes);
-    // Every file, none held back, and the way back to the short list under them; the threads keep
+    // Every file, none held back, and the way back to the short list under them; the agents keep
     // their own five and their own count.
     expect(drawn.filter((row) => row.startsWith("f:"))).toHaveLength(8);
-    expect(drawn).toContain("+ threads 2");
-    expect(drawn.filter((row) => row.startsWith("+ "))).toEqual(["+ threads 2"]);
+    expect(drawn.filter((row) => row.startsWith("+ "))).toEqual(["+ agents 2"]);
     expect(drawn.filter((row) => row.startsWith("- "))).toEqual(["- files"]);
   });
 
   test("a section drawn whole says so, and no longer counts what it kept back", () => {
     const nodes = mentionNodes({
+      scope: "threads",
       query: "",
       expanded: new Set(["threads"] as const),
       agents: [],
@@ -135,6 +127,7 @@ describe("Show more and Show fewer", () => {
     const threads = Array.from({ length: 7 }, (_, i) => thread(`t${i}`, "pi"));
     const open = shape(
       mentionNodes({
+        scope: "threads",
         query: "",
         expanded: new Set(["threads"] as const),
         agents: [],
@@ -145,6 +138,7 @@ describe("Show more and Show fewer", () => {
     );
     const closed = shape(
       mentionNodes({
+        scope: "threads",
         query: "",
         expanded: new Set(),
         agents: [],
@@ -163,6 +157,7 @@ describe("what is typed", () => {
     const many = Array.from({ length: 30 }, (_, i) => thread(`t${i}`, "pi"));
     // The 25th thread answers, and an empty drawer would never have drawn it.
     const nodes = mentionNodes({
+      scope: "threads",
       query: "t25",
       agents: [],
       delegates: [],
@@ -172,6 +167,7 @@ describe("what is typed", () => {
     expect(shape(nodes)).toEqual(["t:t25"]);
     // Ranked over everything, so what the query ranked in arrives even behind the first rows.
     const ranked = mentionNodes({
+      scope: "threads",
       query: "x",
       agents: [],
       delegates: [],
@@ -206,15 +202,20 @@ describe("agents grouped by harness", () => {
     ]);
   });
 
-  test("a delegate sits under the harness it works for, after that harness's models", () => {
-    const nodes = mentionNodes({
+  test("a running delegate appears once under # and never under @ or @agents", () => {
+    const running = thread("running", "pi");
+    const input = {
       query: "",
-      agents: [agent("codex", "gpt-6", "Codex"), agent("pi", "pi-pro", "Pi")],
-      delegates: [thread("running", "pi")],
-      threads: [],
+      agents: [agent("pi", "pi-pro", "Pi")],
+      delegates: [running],
+      threads: [running],
       files: [],
-    });
-    expect(shape(nodes)).toEqual(["## Codex", "codex/gpt-6", "## Pi", "pi/pi-pro", "t:running"]);
+    };
+    expect(shape(mentionNodes(input))).toEqual(["## Pi", "pi/pi-pro"]);
+    expect(shape(mentionNodes({ ...input, scope: "agents" }))).toEqual(["## Pi", "pi/pi-pro"]);
+    expect(mentionNodes({ ...input, scope: "threads" })).toEqual([
+      { kind: "entry", entry: { kind: "thread", thread: { ...running, delegate: true } } },
+    ]);
   });
 
   test("two rows under one harness still get its name", () => {
@@ -339,24 +340,24 @@ describe("typing across the sections", () => {
   test("the section with the closest match comes first", () => {
     const nodes = mentionNodes({
       query: "deploy",
-      agents: [],
+      agents: [agent("pi", "Plan to deploy")],
       delegates: [],
-      threads: [{ ...thread("x", "pi"), title: "Plan to deploy" }],
+      threads: [thread("deploy")],
       files: ["src/deploy.ts"],
     });
-    expect(shape(nodes)).toEqual(["# Files", "f:src/deploy.ts", "# Threads", "t:x"]);
+    expect(shape(nodes)).toEqual(["# Files", "f:src/deploy.ts", "# Agents", "## pi", "pi/Plan to deploy"]);
   });
 
   test("a keyword being typed follows the matches, and leads nothing", () => {
     const nodes = mentionNodes({
-      query: "th",
-      keywords: ["threads"],
+      query: "fi",
+      keywords: ["files"],
       agents: [],
       delegates: [],
       threads: [thread("t0", "pi")],
-      files: [],
+      files: ["file.ts"],
     });
-    expect(shape(nodes)).toEqual(["t:t0", "k:threads"]);
+    expect(shape(nodes)).toEqual(["f:file.ts", "k:files"]);
   });
 });
 
@@ -377,9 +378,9 @@ describe("machines", () => {
       agents: [],
       delegates: [],
       threads: [thread("t0", "pi")],
-      files: [],
+      files: ["file.ts"],
     });
-    expect(shape(nodes)).toEqual(["# Machines", "m:local", "m:m1", "m:m2", "# Threads", "t:t0"]);
+    expect(shape(nodes)).toEqual(["# Machines", "m:local", "m:m1", "m:m2", "# Files", "f:file.ts"]);
   });
 
   test("@machines narrows the drawer to them", () => {
