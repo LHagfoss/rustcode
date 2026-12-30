@@ -3,6 +3,7 @@ import { ActivityList, LiveThoughtRow } from "./LiveStep";
 import { compactTurn, listActivityRuns, liveToolCount, startsTurn } from "./liveTurn";
 import { NoticeShell } from "./NoticeShell";
 import { StatusGroupRow } from "./StatusGroupRow";
+import { RowMark } from "./TranscriptParts";
 // The virtualized transcript. Rows are measured as they render; the view
 // stays pinned to the bottom while the reply streams unless the reader has
 // scrolled up, and a "Latest" button brings them back.
@@ -1338,7 +1339,9 @@ function TranscriptInner({
                         />
                       ) : item?.kind === "user" && item.text === RESUME_TEXT ? (
                         <NoticeShell>
-                          <RotateCw size={12} className="shrink-0" />
+                          <RowMark>
+                            <RotateCw size={16} />
+                          </RowMark>
                           <span className="truncate">Continued after a restart</span>
                           {(row.repeats ?? 1) > 1 && <span className="shrink-0 tabular">×{row.repeats}</span>}
                         </NoticeShell>

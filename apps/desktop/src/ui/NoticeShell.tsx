@@ -18,7 +18,7 @@ export function NoticeShell({
       {...triggerProps}
       aria-label={label}
       className={cx(
-        "flex w-fit min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap text-caption text-fg-faint",
+        "flex w-fit min-w-0 max-w-full items-center gap-2 whitespace-nowrap text-sub text-fg-faint",
         flat ? "py-0" : "py-1",
         strong && "text-fg-muted",
       )}
