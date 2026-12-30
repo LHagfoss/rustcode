@@ -1,5 +1,3 @@
-import { useShallow } from "zustand/react/shallow";
-import { stateOf } from "../state/host";
 import { type ThreadAction, threadActions } from "../state/transcriptDelegates";
 import { ActivityList, LiveThoughtRow } from "./LiveStep";
 import { compactTurn, listActivityRuns, liveToolCount, startsTurn } from "./liveTurn";
@@ -415,17 +413,6 @@ function TranscriptInner({
       ),
     [visible, links, thread.id, running],
   );
-  const completed = useApp(
-    useShallow((s) => {
-      const ids: string[] = [];
-      if (running && detail === "compact") {
-        for (const action of started.values()) {
-          if ((action.link ? stateOf(s, action.link) : action.outcome) === "done") ids.push(action.id);
-        }
-      }
-      return ids;
-    }),
-  );
   const recapOpen = useApp((s) => !peek && s.chatRecaps && !!s.recaps[thread.id]);
   const rows = useMemo<Row[]>(() => {
     const baseGrouped = cachedFoldedRows<Row>(
@@ -495,7 +482,7 @@ function TranscriptInner({
       const compact = running && !searching && detail === "compact";
       const expanded = compact ? shown.has(stepKey) : !shown.has(stepKey);
       const { count, failed, header } = compact
-        ? compactTurn(out, at, expanded, completed)
+        ? compactTurn(out, at, expanded)
         : { count: 0, failed: 0, header: liveHeaderIndex(out, running ? liveActivityStart(out, at) : at) };
       const steps = running && !searching && detail === "hidden" ? compactLiveSteps(out, header) : [];
       if (expanded && steps.length) out.splice(header, 0, { key: "live-steps", activity: steps });
@@ -505,7 +492,7 @@ function TranscriptInner({
           working: { stepKey, expanded, steps: count, failed, tools: liveToolCount(visible) },
         });
       const status: Row = {
-        key: "working",
+        key: running ? "working" : stepKey,
         working: {
           steps: steps.length,
           stepKey,
@@ -537,7 +524,6 @@ function TranscriptInner({
     visible,
     subagentSteps,
     started,
-    completed,
     links,
     thread,
     running,
@@ -1073,6 +1059,8 @@ function TranscriptInner({
 
   const writingAt = writingRow(rows, thread.items, running);
   const items = ready ? virtualizer.getVirtualItems() : [];
+  const liveTail = running && items.at(-1)?.index === rows.length - 1;
+  const offset = items[0]?.start ?? 0;
   const sightings = useRef<{ thread: string; baseline: Row[] | null; at: Map<string, number> | null }>({
     thread: "",
     baseline: null,
@@ -1208,13 +1196,17 @@ function TranscriptInner({
         aria-busy={running}
       >
         <div className="rc-lane-pad flow-root min-h-full">
-          <div ref={innerRef} className="relative w-full" style={{ height: totalSize }}>
+          <div
+            ref={innerRef}
+            className="relative w-full"
+            style={liveTail ? { paddingTop: offset, paddingBottom: bottomInset } : { height: totalSize }}
+          >
             {/* The rendered rows sit in normal flow under one offset: a row that grows pushes the
               ones after it in the same frame. Each row placed at its own measured offset left
               them overlapping it until the measurement landed a frame later (rows jumped). */}
             <div
-              className="absolute top-0 left-0 w-full"
-              style={{ transform: `translateY(${items[0]?.start ?? 0}px)` }}
+              className={liveTail ? "relative w-full" : "absolute top-0 left-0 w-full"}
+              style={liveTail ? undefined : { transform: `translateY(${offset}px)` }}
             >
               {items.map((v) => {
                 const row = rows[v.index]!;

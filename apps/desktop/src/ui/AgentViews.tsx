@@ -200,7 +200,7 @@ export function AgentTip({
         </div>
       )}
       {asked && asked !== title.trim() && (
-        <span className="mt-0.5 line-clamp-3 break-words whitespace-pre-wrap text-fg-muted">{asked}</span>
+        <span className="mt-0.5 line-clamp-6 break-words whitespace-pre-wrap text-fg-muted">{asked}</span>
       )}
     </div>
   );

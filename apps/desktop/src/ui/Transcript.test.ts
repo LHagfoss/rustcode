@@ -15,6 +15,7 @@ import { compactTurn, listActivityRuns, liveToolCount } from "./liveTurn";
 import { ActivityDetail, TurnEndRow, TurnFoldRow, UserRow } from "./Rows";
 import { estimatedRowHeight, queueRows, type Row, rowGap, shouldRevealFocus } from "./Transcript";
 import { measuredRowHeight } from "./transcriptHeight";
+import { workingTravel } from "./workingPosition";
 
 test("approval resizes respect manual reading until focus or keyboard expansion resumes", () => {
   expect(shouldRevealFocus("reading", 240)).toBe(false);
@@ -78,14 +79,18 @@ test("the live timer rounds elapsed time like the thread total", () => {
 test("compact Working shows elapsed time and tool calls while only the footer animates", () => {
   const props = { startedAt: 1000, now: 375800 };
   const header = renderToStaticMarkup(
-    createElement(WorkingRow, { ...props, tools: 1, steps: 2, expanded: false }),
+    createElement(WorkingRow, { ...props, tools: 1, steps: 2, failed: 1, expanded: false }),
   );
   expect(header).toContain('aria-expanded="false"');
   expect(header).toContain("6m 15s");
-  expect(header).toContain("1 tool call");
+  expect(header).toContain('1<span class="sr-only"> tool call</span>');
+  expect(header).toContain("bg-danger");
+  expect(header).toContain("1 failed");
+  expect(header).not.toContain("text-danger");
   expect(header).not.toContain("rc-wave-line");
   const footer = renderToStaticMarkup(createElement(WorkingRow, { ...props, footer: true }));
   expect(footer).toContain("rc-wave-line");
+  expect(footer).toContain("Processing request");
   expect(footer).not.toContain("6m 15s");
   expect(footer).not.toContain("<button");
 });
@@ -259,7 +264,7 @@ test("one compact turn keeps the conversation and the latest progress in place",
   expect(uninterrupted.map((row) => row.key)).toEqual(["u", "progress"]);
 });
 
-test("compact delegates follow progress and fold into history only after success", () => {
+test("compact delegates stay visible after success until the turn ends", () => {
   const delegate: Row = { key: "delegate", threads: [{ id: "review" }] };
   const progress: Row = { key: "progress", item: { kind: "assistant", id: "p", text: "Checking" } };
   const rows = [user("u"), tool("one"), delegate, progress, tool("two")];
@@ -269,10 +274,14 @@ test("compact delegates follow progress and fold into history only after success
   const steered = [user("u"), user("pivot"), delegate, progress, tool("two")];
   expect(compactTurn(steered, 1, false).header).toBe(4);
   expect(steered.map((r) => r.key)).toEqual(["u", "pivot", "progress", "delegate"]);
-  const done = [...rows];
-  expect(compactTurn(done, 1, false, ["review"])).toEqual({ count: 3, failed: 0, header: 2 });
-  expect(done.map((r) => r.key)).toEqual(["u", "progress"]);
-  compactTurn(rows, 1, true, ["review"]);
+  const done: Row[] = [
+    user("u"),
+    { key: "delegate", threads: [{ id: "review", outcome: "done" }] },
+    progress,
+  ];
+  expect(compactTurn(done, 1, false)).toEqual({ count: 0, failed: 0, header: 3 });
+  expect(done.map((r) => r.key)).toEqual(["u", "progress", "delegate"]);
+  compactTurn(rows, 1, true);
   expect(rows).toContain(delegate);
 });
 
@@ -644,4 +653,11 @@ test("compact history scrolls mixed steps together and leaves the reply outside"
   listActivityRuns(rows, "compact");
   expect(rows.map((row) => row.key)).toEqual(["calls-first", "reply", "live"]);
   expect(rows[0]?.activity?.map((item) => item.id)).toEqual(["first", "update", "t", "last"]);
+});
+
+test("live movement follows the visible position and carries unfinished travel across wraps", () => {
+  expect(workingTravel(658, 658, 0)).toBe(0);
+  expect(workingTravel(300, 324, -6)).toBe(-30);
+  expect(workingTravel(324, 300, -24)).toBe(0);
+  expect(workingTravel(300, 700, 0)).toBe(-40);
 });
