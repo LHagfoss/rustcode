@@ -1,11 +1,4 @@
-import { messageBubble } from "./TranscriptParts";
-// What waits at the end of a thread: the messages queued for it, drawn as the bubbles of the
-// messages already sent but on a dashed edge, and one quiet line for a turn the app will wake it
-// with. The dashed edge says it is waiting at rest; its state and what can be done with it appear
-// on hover or keyboard focus, as a sent message's do. A queue a stopped or failed turn left reads
-// Held at rest, with Resume under it. The composer edits a queued message in place (its pencil, or
-// ↑), so a row never opens a field of its own.
-
+import { DropdownMenu } from "radix-ui";
 import { memo, useLayoutEffect, useRef } from "react";
 import { animateActionFeedback, animateArrival, shouldAnimateQueuedRow } from "../lib/chatMotion";
 import { type Attachment, splicePastes } from "../state/compose";
@@ -29,38 +22,10 @@ import { type QueuedPrompt, stripMarks } from "../state/thread";
 import { ArrowUp, ChevronDown, ChevronUp, Clock, FileText, Pencil, RotateCw, X } from "./icons";
 import { openLightbox } from "./Lightbox";
 import { Markdown } from "./Markdown";
-import { cx, Pill, Tooltip } from "./primitives";
+import { cx, MenuContent, menuItem, menuLabel, Pill, Tooltip } from "./primitives";
+import { messageBubble } from "./TranscriptParts";
 
 export { QueuedAnnouncer } from "./QueuedAnnouncer";
-
-/** One shape for every icon button in the status row: quiet, and the row's own 22px. */
-function RowAction({
-  label,
-  tip,
-  onClick,
-  disabled,
-  children,
-}: {
-  label: string;
-  tip?: string;
-  onClick: () => void;
-  disabled?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <Tooltip label={tip ?? label}>
-      <button
-        type="button"
-        aria-label={label}
-        disabled={disabled}
-        onClick={onClick}
-        className="flex size-6 rc-icon-button"
-      >
-        {children}
-      </button>
-    </Tooltip>
-  );
-}
 
 /** The pictures and files that go with a queued message, above its text. A long paste is in the text. */
 const QueuedAttachments = memo(function QueuedAttachments({ list }: { list: Attachment[] }) {
@@ -173,11 +138,6 @@ export const LeavingQueuedRow = memo(function LeavingQueuedRow({ item }: { item:
   );
 });
 
-/**
- * One queued message, at the end of the thread: right-aligned like a sent one, with a dashed edge
- * instead of a fill so it reads as waiting. Under it its state, and on hover or focus what can be
- * done with it: send it into the running turn, edit it in the composer, move it, remove it.
- */
 export const QueuedMessageRow = memo(function QueuedMessageRow({
   threadId,
   item,
@@ -228,28 +188,14 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
   // The same rule ⌘⏎ and `sendQueuedNow` follow: the arrow is active whenever it says steer — for
   // pictures too, on a harness that takes them mid-turn — and otherwise says exactly why it waits.
   const send = sendDecision(item.extras, steering, turn);
-  const why = send.action === "queue" ? QUEUE_REASON[send.reason] : "Stops this turn and sends this one";
+  const why = send.action === "queue" ? QUEUE_REASON[send.reason] : undefined;
   return (
     <div ref={rowRef} className="group flex flex-col items-end" role="group" aria-label={label}>
       {/* A message another thread sent is that thread's, not the user's: it says whose it is, and
           it cannot be edited here. */}
       {from && <p className="mb-1 text-caption text-fg-faint">From “{from}”</p>}
       <QueuedBubble item={item} editing={editing} />
-      {/* Its state, and what can be done with it, in one reveal: hidden at rest (the dashed edge says
-          it waits) and in together on hover of the row or keyboard focus inside it. A held queue says
-          Held at rest, since that is why nothing runs; one being edited says so at rest too. A wake is
-          never a row (it is one quiet line), and a message another thread sent is not the user's to
-          edit. */}
       <div className="mt-1 flex min-h-6 max-w-full flex-wrap items-center justify-end gap-1.5 text-sub text-fg-muted">
-        <span
-          className={cx(
-            "order-last flex items-center gap-1",
-            !held && !editing && !checking && !steeringRow && "rc-meta-reveal",
-          )}
-        >
-          <Clock size={12} className="text-fg-faint" />
-          {state}
-        </span>
         {editing ? (
           <span className="flex items-center gap-1 text-accent">
             <Pencil size={12} />
@@ -263,66 +209,63 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
               Cancel
             </button>
           </span>
-        ) : steeringRow ? null : (
-          <span className={cx("flex items-center gap-0.5", !held && !checking && "rc-meta-reveal")}>
-            {!held &&
-              !checking &&
-              (send.action === "steer" || send.action === "interruptRestart" ? (
-                <RowAction
-                  label="Send now"
-                  tip={
-                    send.action === "steer"
-                      ? "Send now: the turn reads it after its current step"
-                      : "Send now: stops this turn and sends this one"
-                  }
-                  onClick={() => void sendQueuedNow(threadId, item.id)}
-                >
-                  <ArrowUp size={13} />
-                </RowAction>
-              ) : (
-                <Tooltip label={why}>
-                  <span
-                    role="img"
-                    aria-label={why}
-                    className="flex size-6 items-center justify-center text-fg-faint"
+        ) : null}
+        {editing || steeringRow ? (
+          <span className="flex items-center gap-1">
+            <Clock size={12} />
+            {state} · {index + 1} of {count}
+          </span>
+        ) : (
+          <DropdownMenu.Root modal={false}>
+            <DropdownMenu.Trigger asChild>
+              <Pill
+                size="sm"
+                quiet
+                aria-label={`Actions for message ${index + 1} of ${count}, ${state.toLowerCase()}`}
+              >
+                <Clock size={12} />
+                {state} · {index + 1} of {count}
+                <ChevronDown size={12} />
+              </Pill>
+            </DropdownMenu.Trigger>
+            <MenuContent align="end" side="top">
+              {!held &&
+                !checking &&
+                (send.action === "steer" || send.action === "interruptRestart" ? (
+                  <DropdownMenu.Item
+                    className={menuItem}
+                    onSelect={() => void sendQueuedNow(threadId, item.id)}
                   >
                     <ArrowUp size={13} />
-                  </span>
-                </Tooltip>
-              ))}
-            {own && (
-              <RowAction
-                label="Edit in the composer"
-                tip="Edit in the composer (⏎ saves, esc cancels)"
-                onClick={() => startQueuedEdit(threadId, item.id)}
-              >
-                <Pencil size={12} />
-              </RowAction>
-            )}
-            {!checking && count > 1 && index > 0 && (
-              <RowAction label="Move up" onClick={() => moveQueued(threadId, item.id, -1)}>
-                <ChevronUp size={13} />
-              </RowAction>
-            )}
-            {!checking && count > 1 && index < count - 1 && (
-              <RowAction label="Move down" onClick={() => moveQueued(threadId, item.id, 1)}>
-                <ChevronDown size={13} />
-              </RowAction>
-            )}
-            <RowAction
-              label="Remove queued message"
-              tip={
-                checking
-                  ? "Remove the local copy"
-                  : item.link
-                    ? "Remove: the thread that sent it is told the message was withdrawn"
-                    : "Remove"
-              }
-              onClick={() => removeQueued(threadId, item.id)}
-            >
-              <X size={13} />
-            </RowAction>
-          </span>
+                    {send.action === "steer" ? "Send now" : "Stop turn and send now"}
+                  </DropdownMenu.Item>
+                ) : (
+                  <DropdownMenu.Label className={menuLabel}>{why}</DropdownMenu.Label>
+                ))}
+              {own && (
+                <DropdownMenu.Item className={menuItem} onSelect={() => startQueuedEdit(threadId, item.id)}>
+                  <Pencil size={12} />
+                  Edit in the composer
+                </DropdownMenu.Item>
+              )}
+              {!checking && index > 0 && (
+                <DropdownMenu.Item className={menuItem} onSelect={() => moveQueued(threadId, item.id, -1)}>
+                  <ChevronUp size={13} />
+                  Move up
+                </DropdownMenu.Item>
+              )}
+              {!checking && index < count - 1 && (
+                <DropdownMenu.Item className={menuItem} onSelect={() => moveQueued(threadId, item.id, 1)}>
+                  <ChevronDown size={13} />
+                  Move down
+                </DropdownMenu.Item>
+              )}
+              <DropdownMenu.Item className={menuItem} onSelect={() => removeQueued(threadId, item.id)}>
+                <X size={13} />
+                {checking ? "Remove local copy" : item.link ? "Withdraw message" : "Remove queued message"}
+              </DropdownMenu.Item>
+            </MenuContent>
+          </DropdownMenu.Root>
         )}
       </div>
     </div>

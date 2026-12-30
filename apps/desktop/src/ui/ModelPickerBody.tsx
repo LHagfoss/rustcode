@@ -443,7 +443,10 @@ export function EffortPickerBody({
   );
 }
 
+type ModelPick = (group: ModelGroup, value: string, preview: boolean, account?: AccountChip) => void;
+
 interface PickerRow {
+  account?: AccountChip;
   group: ModelGroup;
   model: { value: string; name: string; description?: string };
   section: string;
@@ -464,7 +467,7 @@ function ModelPanel({
 }: {
   groups: ModelGroup[];
   current?: string | null;
-  onPick: (group: ModelGroup, value: string, preview: boolean) => void;
+  onPick: ModelPick;
   fieldRef: RefObject<HTMLInputElement | null>;
   maxHeight?: string;
   onRefresh?: () => void;
@@ -474,13 +477,19 @@ function ModelPanel({
 }) {
   const [filter, setFilter] = useState("");
   const [recents, setRecents] = useState(() => readModelHistory("recents"));
-  const choose = (group: ModelGroup, value: string, preview: boolean) => {
+  const choose = ({ group, model, account }: PickerRow, preview: boolean) => {
+    if (rowBlocked(group, account)) return;
+    const value = model.value;
     const next = rememberModel(recents, { harness: group.harness.id, model: value });
     writeModelHistory("recents", next);
     setRecents(next);
-    onPick(group, value, preview);
+    onPick(group, value, preview, account);
   };
-  const [picked, setPicked] = useState<{ harness: string; model: string } | null>(null);
+  const [picked, setPicked] = useState<{
+    harness: string;
+    model: string;
+    account?: AccountChip["id"];
+  } | null>(null);
   const field = fieldRef;
   const scroller = useRef<HTMLDivElement>(null);
   const [keyboard, setKeyboard] = useState(false);
@@ -524,9 +533,18 @@ function ModelPanel({
     () => new Map(groups.map((group) => [group.harness.id, repeatedModelNames(group.models)])),
     [groups],
   );
-  const marker = picked ?? (current ? { harness: groups[0]?.harness.id ?? "", model: current } : null);
+  const marker =
+    picked ??
+    (!searching && current
+      ? { harness: groups[0]?.harness.id ?? "", model: current, account: undefined }
+      : null);
   const found = marker
-    ? rows.findIndex((r) => r.group.harness.id === marker.harness && r.model.value === marker.model)
+    ? rows.findIndex(
+        (r) =>
+          r.group.harness.id === marker.harness &&
+          r.model.value === marker.model &&
+          r.account?.id === marker.account,
+      )
     : -1;
   const active = Math.max(found, 0);
   const row = rows[active];
@@ -544,7 +562,7 @@ function ModelPanel({
     if (!next) return;
     setKeyboard(scroll);
     scrollOnActive.current = scroll;
-    setPicked({ harness: next.group.harness.id, model: next.model.value });
+    setPicked({ harness: next.group.harness.id, model: next.model.value, account: next.account?.id });
   };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" style={{ maxHeight }}>
@@ -556,16 +574,19 @@ function ModelPanel({
               e.preventDefault();
               highlight(movePickerIndex(active, e.key === "ArrowDown" ? 1 : -1, rows.length), true);
             } else if (e.key === "Enter") {
-              if (row && !row.group.blocked) {
+              if (row) {
                 e.preventDefault();
-                choose(row.group, row.model.value, e.shiftKey);
+                choose(row, e.shiftKey);
               }
             }
           }}
           onBlur={() => setKeyboard(false)}
           value={filter}
-          onChange={setFilter}
-          placeholder="Search models"
+          onChange={(value) => {
+            setPicked(null);
+            setFilter(value);
+          }}
+          placeholder="Search models, harnesses, accounts"
           label="Search models"
           inputRef={field}
           controls="model-list"
@@ -627,10 +648,18 @@ function ModelPanel({
           const providerName = shared.get(item.group.harness.id)?.has(name.toLowerCase())
             ? modelProviderOf(item.model.value)
             : null;
-          const selected = item.group.harness.id === groups[0]?.harness.id && item.model.value === current;
+          const selected =
+            item.group.harness.id === groups[0]?.harness.id &&
+            item.model.value === current &&
+            (!item.account || item.account.selected);
+          const blocked = rowBlocked(item.group, item.account);
+          const accountName = item.account?.name ?? (searching ? item.group.accountName : undefined);
           const showSection = item.section && item.section !== rows[i - 1]?.section;
           return (
-            <div role="presentation" key={`${item.section}:${item.group.harness.id}:${item.model.value}`}>
+            <div
+              role="presentation"
+              key={`${item.section}:${item.group.harness.id}:${item.model.value}:${item.account?.id ?? ""}`}
+            >
               {showSection && (
                 <div
                   role="presentation"
@@ -647,19 +676,18 @@ function ModelPanel({
                 role="option"
                 tabIndex={-1}
                 aria-selected={selected}
-                aria-disabled={!!item.group.blocked}
+                aria-disabled={!!blocked}
                 onMouseMove={() => {
                   if (keyboard || i !== active) highlight(i);
                 }}
                 onClick={(event) => {
-                  if (item.group.blocked) return;
-                  choose(item.group, item.model.value, event.shiftKey);
+                  choose(item, event.shiftKey);
                 }}
                 className={cx(
                   "flex min-h-8 cursor-pointer items-center gap-2 rounded-menu-item px-2 py-1",
                   i === active && "bg-accent/12",
                   i === active && keyboard && "shadow-[inset_3px_0_currentColor]",
-                  item.group.blocked && "cursor-default text-fg-muted",
+                  blocked && "cursor-default text-fg-muted",
                 )}
               >
                 <HarnessIcon
@@ -669,9 +697,9 @@ function ModelPanel({
                 />
                 <div className="min-w-0 flex-1">
                   <div className={cx("truncate text-body", selected && "font-semibold")}>{name}</div>
-                  {(providerName || item.showHarnessBadge || item.group.blocked) && (
+                  {(providerName || item.showHarnessBadge || accountName || blocked) && (
                     <div className="text-caption text-fg-muted wrap-anywhere">
-                      {[item.showHarnessBadge && item.group.harness.name, providerName, item.group.blocked]
+                      {[item.showHarnessBadge && item.group.harness.name, accountName, providerName, blocked]
                         .filter(Boolean)
                         .join(" · ")}
                     </div>
@@ -691,7 +719,7 @@ function ModelPanel({
           (searching ? (
             <div role="presentation" className="px-3 py-6 text-center">
               <p className="text-callout text-fg">No models match “{filter.trim()}”</p>
-              <p className="mt-1 text-caption text-fg-faint">Search every harness, by name or provider.</p>
+              <p className="mt-1 text-caption text-fg-faint">Try a model, harness, or account name.</p>
               <div className="mt-2 flex items-center justify-center gap-1">
                 <button
                   type="button"
@@ -728,19 +756,37 @@ export function movePickerIndex(index: number, delta: number, count: number): nu
   return Math.min(Math.max(index + delta, 0), Math.max(count - 1, 0));
 }
 
+function rowBlocked(group: ModelGroup, account?: AccountChip) {
+  if (group.blocked) return group.blocked;
+  if (account?.signedOut) return "Signed out";
+  if (account && !account.selected && group.accountsLocked) return "Stop the turn to switch accounts";
+}
+
 export function filterModelRows(groups: ModelGroup[], provider: string, filter: string) {
-  const searching = !!filter.trim();
-  return groups.flatMap((group) =>
-    searching || !provider || group.harness.id === provider
-      ? (searching
-          ? matchModels(
-              filter,
-              group.models.map((model) => ({ name: modelDisplayName(model), id: model.value, model })),
-            ).shown.map(({ model }) => model)
-          : group.models
-        ).map((model) => ({ group, model }))
-      : [],
-  );
+  const query = filter.trim().toLowerCase();
+  const accountRows = query
+    ? groups.flatMap((group) =>
+        (group.accounts ?? []).flatMap((account) => {
+          const matches = [account.name, account.id].some((alias) => alias?.toLowerCase().startsWith(query));
+          return matches ? group.models.map((model) => ({ group, model, account })) : [];
+        }),
+      )
+    : [];
+  const modelRows = groups.flatMap((group) => {
+    if (!query && provider && group.harness.id !== provider) return [];
+    const harnessMatch = [group.harness.id, group.harness.name].some((alias) =>
+      alias.toLowerCase().includes(query),
+    );
+    const models =
+      !query || harnessMatch
+        ? group.models
+        : matchModels(
+            query,
+            group.models.map((model) => ({ name: modelDisplayName(model), id: model.value, model })),
+          ).shown.map(({ model }) => model);
+    return models.map((model) => ({ group, model, account: undefined }));
+  });
+  return [...accountRows, ...modelRows];
 }
 
 export function ModelPickerBody({
@@ -760,7 +806,7 @@ export function ModelPickerBody({
   providerId: string;
   groups: ModelGroup[];
   model?: string | null;
-  pickModel: (group: ModelGroup, value: string, preview: boolean) => void;
+  pickModel: ModelPick;
   field: RefObject<HTMLInputElement | null>;
   refreshModels?: () => void;
   refreshing: boolean;
