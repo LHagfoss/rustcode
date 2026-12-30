@@ -93,6 +93,14 @@ public final class RemoteStore {
     }
 
     public private(set) var listingEpoch = 0
+    public private(set) var isReceivingSavedUpdates = false
+    @ObservationIgnored private var projectsLoadedEpoch: Int?
+    @ObservationIgnored private var cachedProjects: WireProjects?
+    @ObservationIgnored private var savedSessionsLoadedEpoch: Int?
+    public var needsProjectsRefresh: Bool { projectsLoadedEpoch != listingEpoch }
+    public var needsSavedSessionsRefresh: Bool {
+        historyError != nil || savedSessionsLoadedEpoch != listingEpoch || !isReceivingSavedUpdates
+    }
     public private(set) var fastModels: [String: [String]] = [:]
     public private(set) var modelEfforts: [String: [String: [String]]] = [:]
     public private(set) var modelDefaults: [String: [String: String]] = [:]
@@ -116,7 +124,7 @@ public final class RemoteStore {
     /// Request IDs of reopen attempts whose outcome is not known, so asking again cannot
     /// start the session twice.
     @ObservationIgnored private var reopenRequests: [String: RequestID] = [:]
-    public static let savedSessionsPageSize = 100
+    public static let savedSessionsPageSize = 40
     /// The create request the host has not confirmed yet, in flight or left uncertain.
     public private(set) var pendingCreation: PendingSessionCreation?
     /// Advances whenever a creation is started, abandoned or cancelled, so a late answer to
@@ -370,10 +378,12 @@ public final class RemoteStore {
         for path in change.removedProjects ?? [] {
             projectNames[path] = nil
             projectIcons[path] = nil
+            cachedProjects = nil
         }
         for project in change.projects ?? [] {
             projectNames[project.path] = project.name
             if let icon = project.icon { projectIcons[project.path] = icon }
+            cachedProjects = nil
         }
         let rows = (change.sessions ?? []).map(WireCodec.savedSession)
         let removed = Set(change.removed ?? [])
@@ -393,14 +403,19 @@ public final class RemoteStore {
         }
     }
 
-    public func projects() async throws -> WireProjects {
+    public func projects(forceRefresh: Bool = false) async throws -> WireProjects {
         guard connection == .connected, hostCapabilities.contains("projects") else { throw RemoteError.rejected(.unsupportedOperation) }
+        if !forceRefresh, projectsLoadedEpoch == listingEpoch, let cachedProjects {
+            return cachedProjects
+        }
         let generation = hostGeneration
         let epoch = listingEpoch
         let listing = beginListing()
         defer { listingChanges[listing] = nil }
         let result = try await client.projects()
         guard !Task.isCancelled, epoch == listingEpoch, hostGeneration == generation, connection == .connected else { throw RemoteError.notConnected }
+        projectsLoadedEpoch = epoch
+        cachedProjects = result
         sidebarSessions = result.sidebarSessions?.map(WireCodec.savedSession) ?? []
         fastModels = result.fastModels ?? [:]
         modelEfforts = result.modelEfforts ?? [:]
@@ -512,6 +527,7 @@ public final class RemoteStore {
             )
             guard !Task.isCancelled, connection == .connected, host == hostGeneration, generation == savedSessionsGeneration else { return }
             historyError = nil
+            if replacing && query.isEmpty { savedSessionsLoadedEpoch = listingEpoch }
             if replacing {
                 savedSessionsQuery = query
                 savedSessions = page.sessions
@@ -992,6 +1008,10 @@ public final class RemoteStore {
         projectIcons = [:]
         historyError = nil
         savedSessionsCursor = nil
+        projectsLoadedEpoch = nil
+        cachedProjects = nil
+        savedSessionsLoadedEpoch = nil
+        isReceivingSavedUpdates = false
         savedSessionsGeneration &+= 1
         isLoadingSavedSessions = false
         reopeningSessionID = nil
@@ -1151,6 +1171,10 @@ public final class RemoteStore {
                 try Task.checkCancellation()
                 savedSessionsGeneration &+= 1
                 isLoadingSavedSessions = false
+                isReceivingSavedUpdates = false
+                projectsLoadedEpoch = nil
+                cachedProjects = nil
+                savedSessionsLoadedEpoch = nil
                 listingEpoch &+= 1
                 connection = .connected
                 reconnect.registerSuccess()
@@ -1159,6 +1183,9 @@ public final class RemoteStore {
                     guard self?.hostCapabilities.contains("saved_session_updates") == true,
                           let live = client as? LiveRemoteClient,
                           let stream = try? await live.savedUpdates() else { return }
+                    guard !Task.isCancelled, self?.listingEpoch == epoch, self?.connection == .connected else { return }
+                    self?.isReceivingSavedUpdates = true
+                    defer { if self?.listingEpoch == epoch { self?.isReceivingSavedUpdates = false } }
                     for await change in stream {
                         guard !Task.isCancelled, self?.listingEpoch == epoch, self?.connection == .connected else { return }
                         self?.applySavedChange(change)

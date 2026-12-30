@@ -199,9 +199,11 @@ struct ThreadSidebar: View {
             guard open else { return }
             for id in machines {
                 guard let store = fleet.connectedStore(id) else { continue }
-                Task { _ = try? await store.projects() }
+                if store.needsProjectsRefresh {
+                    Task { _ = try? await store.projects() }
+                }
                 guard store.supportsSavedSessions, !store.isLoadingSavedSessions,
-                      store.historyError != nil || store.savedSessions.count <= RemoteStore.savedSessionsPageSize else { continue }
+                      store.needsSavedSessionsRefresh else { continue }
                 Task { await store.loadSavedSessions(query: term) }
             }
         }
@@ -383,7 +385,7 @@ struct ThreadSidebar: View {
                 if let store = fleet.connectedStore(id) {
                     await store.refreshSessions()
                     await store.loadSavedSessions(query: term)
-                    _ = try? await store.projects()
+                    _ = try? await store.projects(forceRefresh: true)
                 } else { fleet.retry(id) }
             }
         }

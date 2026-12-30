@@ -418,7 +418,7 @@ public struct HistoryPage: Sendable, Equatable {
     }
 }
 
-public struct CompactRow: Identifiable, Sendable {
+public struct CompactRow: Identifiable, Equatable, Sendable {
     public let id: String
     public private(set) var items: [TranscriptItem]
     public let activity: Bool

@@ -88,6 +88,7 @@ pub(super) async fn serve_connection(
         ) => first,
     };
     let mut thread_names = false;
+    let mut sealed_deflate = false;
     let admission = match first {
         Err(_) => Err(HandshakeResponse::error(
             ErrorCode::HandshakeTimeout,
@@ -133,7 +134,12 @@ pub(super) async fn serve_connection(
                 }
             }
             parsed => {
-                thread_names = parsed.is_ok_and(|request| request.wants_thread_names());
+                thread_names = parsed
+                    .as_ref()
+                    .is_ok_and(|request| request.wants_thread_names());
+                sealed_deflate = parsed
+                    .as_ref()
+                    .is_ok_and(|request| request.wants_sealed_deflate());
                 // The challenge is spent by this one frame, accepted or not:
                 // the socket closes after a refusal.
                 shared.admit_device(slot.ip(), &text, issued.as_deref())
@@ -192,6 +198,9 @@ pub(super) async fn serve_connection(
             shared.forget_undelivered(&connection.context.device_id);
         }
         return;
+    }
+    if sealed_deflate && socket.is_sealed() {
+        socket.enable_sealed_deflate();
     }
     session(
         &shared,

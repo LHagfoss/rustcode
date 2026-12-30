@@ -650,7 +650,7 @@ public actor LiveRemoteClient: RemoteClient {
         }
         if threadNames {
             frame = WireNames.toSessionNames(frame)
-        } else if WireNames.confirmed(in: frame) {
+        } else if !protected, WireNames.confirmed(in: frame) {
             threadNames = true
         }
         let message: RemoteMessage

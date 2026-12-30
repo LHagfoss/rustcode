@@ -23,8 +23,9 @@ use super::devices::{
     DeviceRecord, DeviceStore, Devices, KeyRegistration, RevocationNotes, apply_revocation_notes,
 };
 use super::handshake::{
-    DeviceHint, ErrorCode, GATEWAY_CAPABILITIES, HANDSHAKE_PROTOCOL_VERSION, HandshakeRequest,
-    HandshakeResponse, PairingMethod, Secret, device_hint,
+    CAPABILITY_SEALED_DEFLATE, DeviceHint, ErrorCode, GATEWAY_CAPABILITIES,
+    HANDSHAKE_PROTOCOL_VERSION, HandshakeRequest, HandshakeResponse, PairingMethod, Secret,
+    device_hint,
 };
 use super::lifecycle::{GatewayRegistration, RemoteLifecycle};
 use super::local_socket::{LocalListener, LocalStream};
@@ -1331,6 +1332,7 @@ impl Shared {
             platform: Some(host_platform().to_owned()),
             capabilities: GATEWAY_CAPABILITIES
                 .iter()
+                .chain(std::iter::once(&CAPABILITY_SEALED_DEFLATE))
                 .chain(self.mobile_entry().then_some(&"mobile_fleet"))
                 .map(|capability| (*capability).to_owned())
                 .collect(),

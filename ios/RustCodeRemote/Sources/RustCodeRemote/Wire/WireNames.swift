@@ -50,7 +50,8 @@ public enum WireNames {
 
     /// Whether a handshake answer confirms the thread names.
     public static func confirmed(in frame: String) -> Bool {
-        guard let object = try? JSONSerialization.jsonObject(with: Data(frame.utf8)) as? [String: Any],
+        guard frame.contains("\"wire_names\""),
+              let object = try? JSONSerialization.jsonObject(with: Data(frame.utf8)) as? [String: Any],
               let type = object["type"] as? String, type == "paired" || type == "authenticated"
         else { return false }
         return object["wire_names"] as? String == thread
