@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { findTextMatches, outputExcerpt, searchable } from "./transcriptFind";
+import { findTextMatches, outputExcerpt, searchable, selecting } from "./transcriptFind";
+
+test("selecting a draft leaves live follow active, selecting a reply pauses it", () => {
+  const log = {} as HTMLElement;
+  const draft = {} as HTMLElement;
+  const selection = { isCollapsed: false, containsNode: (node: Node) => node === log } as Selection;
+  expect(selecting(draft, selection)).toBe(false);
+  expect(selecting(log, selection)).toBe(true);
+});
 
 describe("findTextMatches", () => {
   test("finds case-insensitive ASCII matches with exact UTF-16 ranges", () => {

@@ -15,6 +15,7 @@ import { compactTurn, listActivityRuns, liveToolCount } from "./liveTurn";
 import { ActivityDetail, TurnEndRow, TurnFoldRow, UserRow } from "./Rows";
 import { estimatedRowHeight, queueRows, type Row, rowGap, shouldRevealFocus } from "./Transcript";
 import { measuredRowHeight, visibleTurnRange } from "./transcriptHeight";
+import { followStep } from "./useFollowBottom";
 import { workingTravel } from "./workingPosition";
 
 test("approval resizes respect manual reading until focus or keyboard expansion resumes", () => {
@@ -69,6 +70,16 @@ test("progress remains readable prose after a tool starts", () => {
   expect(html).not.toContain("<button");
 });
 
+test("live scrolling closes the remaining gap without overshooting a moving end", () => {
+  const first = followStep(120, 16);
+  expect(first).toBeGreaterThan(0);
+  expect(first).toBeLessThan(120);
+  expect(followStep(120 - first, 16)).toBeLessThan(first);
+  expect(followStep(180 - first, 16)).toBeGreaterThan(first);
+  expect(followStep(0.5, 16)).toBe(0.5);
+  expect(followStep(-15, 16)).toBe(-15);
+});
+
 test("the live timer rounds elapsed time like the thread total", () => {
   const header = renderToStaticMarkup(createElement(WorkingRow, { startedAt: 1000, now: 375800 }));
   expect(header).toContain("for 6m 15s");
@@ -76,22 +87,30 @@ test("the live timer rounds elapsed time like the thread total", () => {
   expect(header).toContain("rc-wave-line");
 });
 
-test("compact Working shows elapsed time and tool calls while only the footer animates", () => {
+test("compact activity labels tool calls and keeps elapsed time on the live status", () => {
   const props = { startedAt: 1000, now: 375800 };
   const header = renderToStaticMarkup(
     createElement(WorkingRow, { ...props, tools: 1, steps: 2, failed: 1, expanded: false }),
   );
   expect(header).toContain('aria-expanded="false"');
-  expect(header).toContain("6m 15s");
-  expect(header).toContain('1<span class="sr-only"> tool call</span>');
+  expect(header).not.toContain("6m 15s");
+  expect(header).toContain("View activity");
+  expect(header).toContain("1 tool call");
   expect(header).toContain("bg-danger");
   expect(header).toContain("1 failed");
   expect(header).not.toContain("text-danger");
   expect(header).not.toContain("rc-wave-line");
-  const footer = renderToStaticMarkup(createElement(WorkingRow, { ...props, footer: true }));
+  const single = renderToStaticMarkup(createElement(WorkingRow, { ...props, compact: "single" }));
+  expect(single).toContain("Processing request · 6m 15s");
+  expect(single).toContain("rc-wave-line");
+  expect(single).not.toContain("tool calls");
+  const thoughts = renderToStaticMarkup(createElement(WorkingRow, { ...props, tools: 0, steps: 2 }));
+  expect(thoughts).toContain("2 steps");
+  expect(thoughts).not.toContain("tool calls");
+  const footer = renderToStaticMarkup(createElement(WorkingRow, { ...props, compact: "split" }));
   expect(footer).toContain("rc-wave-line");
   expect(footer).toContain("Processing request");
-  expect(footer).not.toContain("6m 15s");
+  expect(footer).toContain("for 6m 15s");
   expect(footer).not.toContain("<button");
 });
 
@@ -544,8 +563,9 @@ describe("a notice queued behind a running turn (issue 3709)", () => {
       { key: "steer", item: { kind: "user", id: "s", text: "also", steered: true } } as Row,
     ];
     const live = { key: "working", working: { steps: 0, stepKey: "start", expanded: false } };
-    rows.push(...queueRows(thread([{ id: "q", text: "next" }]), [], live));
-    expect(rows.map((row) => row.key)).toEqual(["start", "steer", "queued-q", "working"]);
+    const summary = { key: "activity", working: { ...live.working, tools: 1, steps: 1 } };
+    rows.push(...queueRows(thread([{ id: "q", text: "next" }]), [], summary, live));
+    expect(rows.map((row) => row.key)).toEqual(["start", "steer", "queued-q", "activity", "working"]);
   });
 
   test("a pull request notice is a divider row, never a bubble, and shows no marker", () => {
