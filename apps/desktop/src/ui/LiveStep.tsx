@@ -12,13 +12,13 @@ import { displayCommand, stripLeadingCd } from "../lib/command";
 import { revealKeyboardFocus } from "../lib/followEnd";
 import { motionAllowed } from "../lib/sendFlight";
 import { commandOf } from "../lib/toolBody";
-import { workingLabel } from "../lib/workingMotion";
+import { turnFlavor, workingLabel } from "../lib/workingMotion";
 import { inferToolKind, type LiveActivity } from "../state/fold";
 import { formatDuration } from "../state/thread";
 import { thoughtPreview } from "../state/threadFormat";
 import { displayTool } from "../state/toolNames";
 import { databaseCommandLabel } from "../state/toolRowFormat";
-import { Check, CircleCheck, CircleX, Sparkles } from "./icons";
+import { Check, CircleCheck, CircleX, Clock, Sparkles } from "./icons";
 import { Brain, SquareStop } from "./iconsExtra";
 import { Markdown } from "./Markdown";
 import { cx, Tooltip } from "./primitives";
@@ -270,6 +270,8 @@ export const ActivityList = memo(function ActivityList({
  * Live status and finished turn disclosure.
  */
 export function WorkingRow({
+  tools,
+  footer,
   activity,
   steps,
   failed,
@@ -286,6 +288,8 @@ export function WorkingRow({
   awaitingApproval,
   awaitingAnswer,
 }: {
+  tools?: number;
+  footer?: boolean;
   activity?: import("../state/thread").TranscriptItem;
   steps?: number;
   failed?: number;
@@ -317,7 +321,8 @@ export function WorkingRow({
       : awaitingApproval
         ? "approval"
         : "working";
-  const working = phase === "working";
+  const header = tools !== undefined;
+  const working = !header && phase === "working";
   const previousTop = useRef<number | null>(null);
   useLayoutEffect(() => {
     const row = rowRef.current;
@@ -336,16 +341,17 @@ export function WorkingRow({
   });
 
   const elapsed = elapsedMs ?? (startedAt ? Math.max(0, now - startedAt) : undefined);
-  const label = workingLabel(activity);
+  const action = workingLabel(activity);
+  const label = footer && action === "Working…" ? turnFlavor(startedAt).word : action;
   const generic = label === "Working…";
   const status = working ? label : phase;
   const prevPhase = useRef(status);
 
   useLayoutEffect(() => {
-    if (!done && isFreshTimestamp(startedAt) && chatArrivals.claim(`working:${startedAt}`)) {
+    if (!header && !done && isFreshTimestamp(startedAt) && chatArrivals.claim(`working:${startedAt}`)) {
       animateArrival(rowRef.current);
     }
-  }, [done, startedAt]);
+  }, [done, header, startedAt]);
 
   useLayoutEffect(() => {
     if (prevPhase.current !== status) {
@@ -354,11 +360,15 @@ export function WorkingRow({
     }
   }, [status]);
 
-  const time = elapsed !== undefined ? formatDuration(elapsed) : undefined;
+  const time = !footer && elapsed !== undefined ? formatDuration(elapsed) : undefined;
   const Icon = stopped ? SquareStop : failedTurn ? CircleX : done ? CircleCheck : Sparkles;
   const content = (
     <>
-      {working ? (
+      {header ? (
+        <RowMark>
+          <Clock size={16} />
+        </RowMark>
+      ) : working ? (
         <DotMatrix pattern="ring" cycle className="mx-1" />
       ) : (
         <RowMark tone={done ? "neutral" : "warning"}>
@@ -368,10 +378,12 @@ export function WorkingRow({
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
         <span
           ref={labelRef}
-          role={!steps && !done ? "status" : undefined}
-          aria-live={done ? undefined : "polite"}
+          role={!header && !steps && !done ? "status" : undefined}
+          aria-live={done || header ? undefined : "polite"}
         >
-          {done ? (
+          {header ? (
+            "Working"
+          ) : done ? (
             stopped ? (
               "Stopped by you"
             ) : failedTurn ? (
@@ -403,11 +415,17 @@ export function WorkingRow({
               {time}
             </span>
           )}
-          {!!steps && (
-            <span className={done || working ? "sr-only" : undefined}>
-              {time && "· "}
-              {steps} {steps === 1 ? "step" : "steps"}
+          {header ? (
+            <span>
+              · {tools} {tools === 1 ? "tool call" : "tool calls"}
             </span>
+          ) : (
+            !!steps && (
+              <span className={done || working ? "sr-only" : undefined}>
+                {time && "· "}
+                {steps} {steps === 1 ? "step" : "steps"}
+              </span>
+            )
           )}
           {!!failed && <span className="text-danger">{failed} failed</span>}
         </span>

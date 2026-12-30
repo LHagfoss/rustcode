@@ -225,6 +225,7 @@ export const WORKING_WORDS = [
   "Unpacking",
   "Unraveling",
   "Wondering",
+  "Working",
 ] as const;
 
 export function workingLabel(item?: import("../state/thread").TranscriptItem): string {

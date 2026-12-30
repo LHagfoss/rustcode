@@ -348,11 +348,11 @@ Part of [docs/desktop.md](../desktop.md).
 - **Turn folding.** A finished turn's work (thoughts, tool calls,
   subagents, the replies between steps) folds into one row above its final
   answer. Select “Worked”, “Failed” or “Stopped by you” to review the steps.
-  While a turn runs, “Working…” stays below all activity, steered messages
-  and queued follow-ups. In Compact mode it shows
-  elapsed time, step count and any failed steps. The latest update, questions,
+  In Compact mode, the “Working” row under your opening message shows elapsed
+  time, tool calls and failures. Select it to expand or collapse activity.
+  The animated status stays below all activity, steered messages and queued follow-ups. The latest update, questions,
   answers and approvals stay visible; when no assistant reply follows the
-  latest thought, that thought stays readable above “Working…”. Running calls update the count
+  latest thought, that thought stays readable above the animated status. Running calls update the count
   without adding temporary rows. Open the row to inspect all work
   in order (up to ten steps visible before scrolling), or search the thread
   to reveal matching steps. New steps leave

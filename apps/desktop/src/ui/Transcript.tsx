@@ -2,7 +2,7 @@ import { useShallow } from "zustand/react/shallow";
 import { stateOf } from "../state/host";
 import { type ThreadAction, threadActions } from "../state/transcriptDelegates";
 import { ActivityList, LiveThoughtRow } from "./LiveStep";
-import { compactTurn, listActivityRuns } from "./liveTurn";
+import { compactTurn, listActivityRuns, liveToolCount, startsTurn } from "./liveTurn";
 import { NoticeShell } from "./NoticeShell";
 import { StatusGroupRow } from "./StatusGroupRow";
 // The virtualized transcript. Rows are measured as they render; the view
@@ -154,6 +154,7 @@ export type Row = {
     steps: number;
     failed?: number;
     stepKey: string;
+    tools?: number;
     compact?: boolean;
     expanded: boolean;
     done?: boolean;
@@ -489,13 +490,7 @@ function TranscriptInner({
     // A quiet turn is the app's own (an automatic compaction): it draws no working line, so the
     // transcript the reader is on does not move for it, and the notice it leaves is the record.
     if ((running && !isQuiet(thread)) || settleEnd) {
-      const at =
-        out.findLastIndex(
-          ({ item }) =>
-            (item?.kind === "user" && !item.steered) ||
-            (item?.kind === "turnEnd" && item !== settleEnd) ||
-            (item?.kind === "notice" && item.turnStart === "woken"),
-        ) + 1;
+      const at = out.findLastIndex(({ item }) => item !== settleEnd && startsTurn(item)) + 1;
       const stepKey = `activity-${out[at - 1]?.key ?? thread.turn?.startedAt}`;
       const compact = running && !searching && detail === "compact";
       const expanded = compact ? shown.has(stepKey) : !shown.has(stepKey);
@@ -504,11 +499,15 @@ function TranscriptInner({
         : { count: 0, failed: 0, header: liveHeaderIndex(out, running ? liveActivityStart(out, at) : at) };
       const steps = running && !searching && detail === "hidden" ? compactLiveSteps(out, header) : [];
       if (expanded && steps.length) out.splice(header, 0, { key: "live-steps", activity: steps });
+      if (compact)
+        out.splice(at, 0, {
+          key: stepKey,
+          working: { stepKey, expanded, steps: count, failed, tools: liveToolCount(visible) },
+        });
       const status: Row = {
         key: "working",
         working: {
-          steps: count || steps.length,
-          failed,
+          steps: steps.length,
           stepKey,
           compact,
           expanded,
@@ -1322,6 +1321,8 @@ function TranscriptInner({
                         <WorkingRow
                           startedAt={thread.turn?.startedAt ?? thread.enginePhase?.startedAt}
                           now={now}
+                          tools={row.working.tools}
+                          footer={row.working.compact}
                           activity={row.working.compact ? thread.items.at(-1) : undefined}
                           steps={row.working.steps}
                           failed={row.working.failed}

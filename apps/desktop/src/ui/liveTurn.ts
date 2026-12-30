@@ -1,4 +1,5 @@
 import { isActivity, type LiveActivity } from "../state/fold";
+import type { TranscriptItem } from "../state/thread";
 import type { Row } from "./Transcript";
 
 export function listActivityRuns(rows: Row[], detail: "compact" | "detailed") {
@@ -121,4 +122,22 @@ export function compactTurn(
   for (const row of trailing) rows[write++] = row;
   rows.length = write;
   return { count, failed, header: rows.length };
+}
+
+export function startsTurn(item: TranscriptItem | undefined) {
+  return (
+    (item?.kind === "user" && !item.steered) ||
+    item?.kind === "turnEnd" ||
+    (item?.kind === "notice" && item.turnStart === "woken")
+  );
+}
+
+export function liveToolCount(items: readonly TranscriptItem[]) {
+  let calls = 0;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]!;
+    if (startsTurn(item)) break;
+    if (item.kind === "tool") calls++;
+  }
+  return calls;
 }

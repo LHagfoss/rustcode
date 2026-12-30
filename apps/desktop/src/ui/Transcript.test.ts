@@ -11,7 +11,7 @@ import {
   withWorkflowMark,
 } from "../state/thread";
 import { ActivityList, LIVE_LIST_CAP, LiveThoughtRow, shouldFollowActivity, WorkingRow } from "./LiveStep";
-import { compactTurn, listActivityRuns } from "./liveTurn";
+import { compactTurn, listActivityRuns, liveToolCount } from "./liveTurn";
 import { ActivityDetail, TurnEndRow, TurnFoldRow, UserRow } from "./Rows";
 import { estimatedRowHeight, queueRows, type Row, rowGap, shouldRevealFocus } from "./Transcript";
 import { measuredRowHeight } from "./transcriptHeight";
@@ -73,6 +73,21 @@ test("the live timer rounds elapsed time like the thread total", () => {
   expect(header).toContain("for 6m 15s");
   expect(header).toContain("Working for 6m 15s");
   expect(header).toContain("rc-wave-line");
+});
+
+test("compact Working shows elapsed time and tool calls while only the footer animates", () => {
+  const props = { startedAt: 1000, now: 375800 };
+  const header = renderToStaticMarkup(
+    createElement(WorkingRow, { ...props, tools: 1, steps: 2, expanded: false }),
+  );
+  expect(header).toContain('aria-expanded="false"');
+  expect(header).toContain("6m 15s");
+  expect(header).toContain("1 tool call");
+  expect(header).not.toContain("rc-wave-line");
+  const footer = renderToStaticMarkup(createElement(WorkingRow, { ...props, footer: true }));
+  expect(footer).toContain("rc-wave-line");
+  expect(footer).not.toContain("6m 15s");
+  expect(footer).not.toContain("<button");
 });
 
 test("working stays expandable without a chevron", () => {
@@ -196,6 +211,19 @@ const tool = (id: string): Row => ({
   key: id,
   item: { kind: "tool", id, title: "bash", status: "completed", diffs: [] },
 });
+test("tool totals span steers but exclude thoughts and previous turns", () => {
+  expect(
+    liveToolCount([
+      tool("old").item!,
+      user("start").item!,
+      tool("read").item!,
+      thought("thought", "Checking", true).item!,
+      { kind: "user", id: "s", text: "also", steered: true },
+      tool("edit").item!,
+    ]),
+  ).toBe(2);
+});
+
 test("one compact turn keeps the conversation and the latest progress in place", () => {
   const update = (id: string): Row => ({ key: id, item: { kind: "assistant", id, text: id } });
   const rows: Row[] = [
