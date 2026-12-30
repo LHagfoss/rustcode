@@ -12,7 +12,10 @@ export const REVIEW_DRAFTS_KEY = "rustcode.reviewDrafts";
 /** At most this many sources keep drafts, the ones written longest ago dropped first. */
 export const MAX_REVIEW_DRAFTS = 100;
 
+export type ReviewEvent = "COMMENT" | "APPROVE" | "REQUEST_CHANGES";
+
 export interface ReviewDraft {
+  compactEvent?: ReviewEvent;
   comments: ReviewComment[];
   note: string;
 }
@@ -28,7 +31,9 @@ export function reviewDraftKey(threadId: string, source: string): string {
 
 /** Whether a draft holds anything to keep. */
 export function hasDraft(draft: ReviewDraft | undefined): draft is ReviewDraft {
-  return !!draft && (draft.comments.length > 0 || draft.note.trim().length > 0);
+  return (
+    !!draft && (draft.comments.length > 0 || draft.note.trim().length > 0 || draft.compactEvent !== undefined)
+  );
 }
 
 function comment(value: unknown): ReviewComment | null {
@@ -66,6 +71,13 @@ export function parseReviewDrafts(raw: string | null): ReviewDraftBook {
         : [],
       note: typeof e.note === "string" ? e.note : "",
     };
+    if (
+      e.compactEvent === "COMMENT" ||
+      e.compactEvent === "APPROVE" ||
+      e.compactEvent === "REQUEST_CHANGES"
+    ) {
+      draft.compactEvent = e.compactEvent;
+    }
     if (hasDraft(draft)) out[key] = draft;
   }
   return Object.fromEntries(Object.entries(out).slice(-MAX_REVIEW_DRAFTS));
@@ -94,8 +106,12 @@ export const useReviewDrafts = create<{ book: ReviewDraftBook }>(() => ({
 
 /** Writes one source's draft and keeps the book in app storage. */
 export function setReviewDraft(key: string, draft: ReviewDraft): void {
+  updateReviewDrafts((book) => withReviewDraft(book, key, draft));
+}
+
+export function updateReviewDrafts(update: (book: ReviewDraftBook) => ReviewDraftBook): void {
   const before = useReviewDrafts.getState().book;
-  const book = withReviewDraft(before, key, draft);
+  const book = update(before);
   if (book === before) return;
   useReviewDrafts.setState({ book });
   writeStorage(REVIEW_DRAFTS_KEY, Object.keys(book).length ? JSON.stringify(book) : null);
