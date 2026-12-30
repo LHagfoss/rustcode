@@ -7,6 +7,7 @@
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const CONTINUES = /^(\s|[-*+] |\d{1,9}[.)] |\||\[[^\]]*\]:|\[\^)/;
+const MAY_CONTINUE_START = /^[\s\-*+\d|[]/;
 const REF_DEF = /^ {0,3}\[[^\]]+\]:/m;
 
 let lastInput = "";
@@ -64,7 +65,8 @@ export function markdownBlocks(text: string): string[] {
     lastBlocks.length >= 2 &&
     lastTailOffset > 0 &&
     text.startsWith(lastInput) &&
-    lastInput.indexOf("\n", lastTailOffset) !== -1
+    (lastInput.indexOf("\n", lastTailOffset) !== -1 ||
+      (lastTailOffset < lastInput.length && !MAY_CONTINUE_START.test(lastInput[lastTailOffset]!)))
   ) {
     const tailText = text.slice(lastTailOffset);
     if (!REF_DEF.test(tailText)) {
