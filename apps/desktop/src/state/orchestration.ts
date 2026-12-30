@@ -185,6 +185,10 @@ export function liveState(link: Link, activity?: ThreadStatus): LinkState {
   return link.state;
 }
 
+export function canKeepCandidate(link: Link, state: LinkState): boolean {
+  return state === "done" && Boolean(link.answer?.trim());
+}
+
 /**
  * One thing that happened to a link, and when: the thread started, the message
  * sent, the turn that began, the question it asked, the answer or the failure,

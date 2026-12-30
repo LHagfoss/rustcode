@@ -1,4 +1,5 @@
 import { isLoaded, isLoading, shownWhileLoading } from "./thread";
+
 // Selecting, opening and creating threads: the thread on screen, a new thread's folder, machine and
 // harness, opening a thread's history and repairing one that will not open, creating its session,
 // and the setup a new worktree runs. Split out of state/store.ts; the state these write still lives
@@ -26,6 +27,7 @@ import { setPermissionMode } from "./approvals";
 import { scheduleAutoCompact } from "./autoCompactRun";
 import { refreshCheckpoints } from "./checkpointActions";
 import { type ComposeExtras, carriesExtras, emptyExtras, hasExtras } from "./compose";
+import type { DecisionNavigation } from "./decisionNavigation";
 import { sessionsListed } from "./engine";
 import {
   concreteModels,
@@ -161,7 +163,7 @@ if (typeof window !== "undefined") {
   });
 }
 
-export function selectThread(id: string | null) {
+export function selectThread(id: string | null, decision?: DecisionNavigation) {
   noteAction("navigate");
   // The pending row is not a session: opening it shows the new thread it will become, and sends
   // nothing to the engine with its client id.
@@ -181,7 +183,7 @@ export function selectThread(id: string | null) {
       threads: releaseIdleThreads(s.threads, shown),
       switcherOpen: false,
       settings: null,
-      view: { kind: "chat" },
+      view: decision && id ? { kind: "chat", decision } : { kind: "chat" },
     };
   });
   if (id && harnessOf(get(), id) === CLAUDE_CODE) markClaudePlansStarted();

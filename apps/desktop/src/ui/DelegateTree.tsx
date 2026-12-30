@@ -11,6 +11,7 @@ import { parseUsageReport } from "../acp/rustcode";
 import { Method } from "../acp/types";
 import type { ThreadStatus } from "../acp/v2";
 import { useNow } from "../lib/useNow";
+import { reviewRequest } from "../state/decisionNavigation";
 import {
   AGENT_WORD,
   type AgentState,
@@ -173,7 +174,7 @@ function DelegateLink({
           type="button"
           className={className}
           aria-label={ariaLabel}
-          onClick={() => selectThread(target)}
+          onClick={() => (view.state === "needs" ? reviewRequest(target) : selectThread(target))}
         >
           {children}
         </button>

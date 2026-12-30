@@ -22,6 +22,7 @@ import { type AutoCompactSettings, DEFAULT_AUTO_COMPACT } from "./autoCompact";
 import type { HarnessCommands } from "./commands";
 import type { ComposeExtras } from "./compose";
 import type { ConnectCode } from "./connectRequests";
+import type { DecisionNavigation } from "./decisionNavigation";
 import type { EngineState } from "./engine";
 import type { BrowserGrants, TimedGrant } from "./grants";
 import { DEFAULT_HEADER_BUTTONS, type HeaderButtonId } from "./headerButtons";
@@ -435,7 +436,7 @@ export interface AppState {
   connectCode: ConnectCode | null;
   /** What the main column shows instead of the chat. */
   view:
-    | { kind: "chat" }
+    | { kind: "chat"; decision?: DecisionNavigation }
     | { kind: "loops" }
     | { kind: "machines" }
     | { kind: "dashboard" }

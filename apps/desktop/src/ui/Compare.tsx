@@ -5,9 +5,10 @@
 
 import { useEffect, useState } from "react";
 import { gitChangeSummary } from "../lib/native";
+import { reviewRequest } from "../state/decisionNavigation";
 import { keepFanOut, stateOf } from "../state/host";
 import { accountLabelOf } from "../state/logins";
-import { LINK_LABEL, type Link } from "../state/orchestration";
+import { canKeepCandidate, LINK_LABEL, type Link } from "../state/orchestration";
 import { formatCost } from "../state/pricing";
 import { selectThread, setView, statusOf, useApp, worktreeOf } from "../state/store";
 import { formatDuration, formatTokens } from "../state/thread";
@@ -133,6 +134,7 @@ function CompareCard({ link, fanOut, kept }: { link: Link; fanOut: string; kept?
   const running = state === "working" || state === "queued";
   const stat = useBranchStat(link.target, running);
   const isKept = kept === link.target;
+  const blocked = state === "needs_user";
   return (
     <article
       className={`flex min-w-[260px] flex-1 flex-col self-start gap-2 rounded-xl bg-surface p-4 transition-[box-shadow] duration-150 rc-in ${
@@ -187,8 +189,11 @@ function CompareCard({ link, fanOut, kept }: { link: Link; fanOut: string; kept?
         )}
       </div>
       <footer className="flex flex-wrap gap-1.5">
-        <Pill onClick={() => selectThread(link.target)}>
-          <ExternalLink size={12} /> Open
+        <Pill
+          prominent={blocked}
+          onClick={() => (blocked ? reviewRequest(link.target) : selectThread(link.target))}
+        >
+          <ExternalLink size={12} /> {blocked ? "Review request" : "Open"}
         </Pill>
         <Pill onClick={() => setView({ kind: "review", threadId: link.target })}>
           <FileDiff size={12} /> Review
@@ -196,7 +201,7 @@ function CompareCard({ link, fanOut, kept }: { link: Link; fanOut: string; kept?
         <span className="flex-1" />
         <Pill
           prominent={!isKept}
-          disabled={running || isKept}
+          disabled={isKept || !canKeepCandidate(link, state)}
           onClick={() => void keepFanOut(fanOut, link.target)}
         >
           <Check size={12} /> {isKept ? "Kept" : "Keep this"}
