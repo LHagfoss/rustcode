@@ -1,5 +1,5 @@
 import { Dialog } from "radix-ui";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { APP_COMMANDS, bindingOf, commandHint } from "../lib/keys";
@@ -39,33 +39,41 @@ const examples: HelpRow[] = [
 
 function HelpContent() {
   const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const commands = useApp(useShallow((s) => commandsFor(s, s.selectedId)));
   const shortcuts = useApp((s) => s.shortcuts);
   const [query, setQuery] = useState("");
   const [section, setSection] = useState("Examples");
   const search = query.trim().toLowerCase();
-  const groups: { name: string; rows: HelpRow[] }[] = [
-    { name: "Examples", rows: examples },
-    {
-      name: "Commands",
-      rows: withComposerAppCommands(commands).map((c) => ({
-        title: c.description || c.name,
-        key: c.name,
+  const groups = useMemo(() => {
+    const sections: { name: string; rows: HelpRow[] }[] = [
+      { name: "Examples", rows: examples },
+      {
+        name: "Commands",
+        rows: withComposerAppCommands(commands).map((c) => ({
+          title: c.description || c.name,
+          key: c.name,
+        })),
+      },
+      {
+        name: "Shortcuts",
+        rows: APP_COMMANDS.filter((c) => c.group === "Composer" || c.id === "command-palette").map((c) => ({
+          title: c.label,
+          key: commandHint(bindingOf(shortcuts, c.id), c) || "Unassigned",
+        })),
+      },
+    ];
+    return sections.map(({ name, rows }) => ({
+      name,
+      rows: rows.map((row) => ({
+        ...row,
+        text: [row.title, row.key, row.detail].join(" ").toLowerCase(),
       })),
-    },
-    {
-      name: "Shortcuts",
-      rows: APP_COMMANDS.filter((c) => c.group === "Composer" || c.id === "command-palette").map((c) => ({
-        title: c.label,
-        key: commandHint(bindingOf(shortcuts, c.id), c) || "Unassigned",
-      })),
-    },
-  ];
+    }));
+  }, [commands, shortcuts]);
   const results = groups.flatMap(({ name, rows }) => {
-    if (!search && section !== name) return [];
-    const matches = rows.filter((row) =>
-      [row.title, row.key, row.detail].join(" ").toLowerCase().includes(search),
-    );
+    if (!search) return section === name ? [{ name, matches: rows }] : [];
+    const matches = rows.filter((row) => row.text.includes(search));
     return matches.length ? [{ name, matches }] : [];
   });
 
@@ -94,7 +102,10 @@ function HelpContent() {
           aria-label="Search help"
           placeholder="Search examples, commands and shortcuts…"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            list.current?.scrollTo(0, 0);
+            setQuery(e.target.value);
+          }}
           className="min-w-0 flex-1 bg-transparent text-callout text-fg outline-none"
         />
       </label>
@@ -105,6 +116,7 @@ function HelpContent() {
             type="button"
             aria-pressed={!search && section === name}
             onClick={() => {
+              list.current?.scrollTo(0, 0);
               setSection(name);
               setQuery("");
             }}
@@ -114,7 +126,7 @@ function HelpContent() {
           </button>
         ))}
       </div>
-      <div key={search || section} className="min-h-0 flex-1 overflow-y-auto px-5 py-1">
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto px-5 py-1">
         {!results.length && (
           <p role="status" className="py-10 text-center text-callout text-fg-muted">
             No matches. Try “file”, “send” or “/”.
