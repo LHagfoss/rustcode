@@ -1178,13 +1178,32 @@ fn mcp_add_rejects_options_that_do_not_fit_the_transport() {
 }
 
 #[test]
-fn parses_capability_commands() {
-    assert!(matches!(
-        Cli::try_parse_from(["rustcode","plugins","call","3d-design","look",r#"{"design":"example"}"#]).unwrap().command,
-        Some(Commands::Plugins{tool:Some(tool),arguments,..}) if tool=="look" && arguments["design"]=="example"
+fn parses_plugin_arguments_as_objects() {
+    let parse = |args: &[&str]| {
+        Cli::try_parse_from(
+            ["rustcode", "plugins", "call", "3d-design"]
+                .into_iter()
+                .chain(args.iter().copied()),
+        )
+    };
+    let command = parse(&["look", r#"{"design":"example"}"#]).unwrap().command;
+    assert!(matches!(command,
+        Some(Commands::Plugins { tool: Some(tool), arguments, .. })
+            if tool == "look" && arguments["design"] == "example"
     ));
+    assert!(matches!(
+        parse(&["how_to_draw"]).unwrap().command,
+        Some(Commands::Plugins { arguments, .. }) if arguments == serde_json::json!({})
+    ));
+    for input in ["{", "[]", "null", r#""text""#] {
+        assert!(parse(&["look", input]).is_err(), "{input}");
+    }
+    assert!(parse(&[]).is_err());
     assert!(Cli::try_parse_from(["rustcode", "plugins", "list"]).is_ok());
-    assert!(Cli::try_parse_from(["rustcode", "plugins", "call", "3d-design"]).is_err());
+}
+
+#[test]
+fn parses_capability_commands() {
     assert!(matches!(
         Cli::try_parse_from(["rustcode", "skill", "disable", "review"]).unwrap().command,
         Some(Commands::Skill { command: ToggleCommands::Disable { name } }) if name == "review"
