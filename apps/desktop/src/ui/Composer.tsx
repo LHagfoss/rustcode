@@ -270,13 +270,14 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
   // What is typed after the trigger, and the group the trigger narrowed to (`#` narrows to threads).
   const mentionQuery = hash?.query ?? at?.query ?? "";
   const scope: MentionScope | null = hash ? "threads" : (at?.scope ?? null);
+  const mentioning = !!hash || !!at;
   const { home, threadChoices, delegates, agents } = useMentionSources({
     openId: thread?.id,
     host,
     harnesses,
     cwdForFiles,
+    enabled: mentioning,
   });
-  const mentioning = !!hash || !!at;
   // `@`'s machines: where the agent should run the work, so it need not look for one.
   const machineMentions = useMachineMentions(host);
   // The sections the reader opened whole with a `Show all` row: a few rows of each is what the

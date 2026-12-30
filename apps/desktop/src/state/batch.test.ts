@@ -34,13 +34,22 @@ describe("store batching", () => {
     const { batcher, store } = counterStore();
     let calls = 0;
     store.subscribe(() => calls++);
-    batcher.batch(() => undefined);
+    expect(batcher.inBatch()).toBe(false);
+    batcher.batch(() => {
+      expect(batcher.inBatch()).toBe(true);
+    });
+    expect(batcher.inBatch()).toBe(false);
     expect(calls).toBe(0);
     batcher.batch(() => {
-      batcher.batch(() => store.setState({ n: 1 }));
+      batcher.batch(() => {
+        expect(batcher.inBatch()).toBe(true);
+        store.setState({ n: 1 });
+      });
+      expect(batcher.inBatch()).toBe(true);
       expect(calls).toBe(0);
       store.setState({ n: 2 });
     });
+    expect(batcher.inBatch()).toBe(false);
     expect(calls).toBe(1);
   });
 

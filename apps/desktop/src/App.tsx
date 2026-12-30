@@ -46,7 +46,9 @@ const ConnectRequests = lazy(() =>
   import("./ui/ConnectRequests").then((m) => ({ default: m.ConnectRequests })),
 );
 
-import { Lightbox } from "./ui/Lightbox";
+import { useLightboxOpen } from "./ui/lightboxState";
+
+const Lightbox = lazy(() => import("./ui/Lightbox").then((m) => ({ default: m.Lightbox })));
 
 const GrantDialog = lazy(() => import("./ui/Links").then((m) => ({ default: m.GrantDialog })));
 
@@ -334,26 +336,18 @@ export function App() {
   // The sidebar's Loop badges: which threads loops ran in (issue 3937).
   useLoopBadges(useApp((s) => sessionsListed(s.engine)));
   useEffect(() => {
-    const raf = requestAnimationFrame(() => {
+    const warm = () => {
       preload(loadCommandPalette());
       preload(loadSettings());
-    });
-    const warm = () => {
       preload(import("./ui/IconMotion.css"));
       preload(import("./ui/Transcript"));
     };
     if (typeof requestIdleCallback === "function") {
       const id = requestIdleCallback(warm, { timeout: 1500 });
-      return () => {
-        cancelAnimationFrame(raf);
-        cancelIdleCallback(id);
-      };
+      return () => cancelIdleCallback(id);
     }
-    const timer = window.setTimeout(warm, 1500);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.clearTimeout(timer);
-    };
+    const timer = window.setTimeout(warm, 500);
+    return () => window.clearTimeout(timer);
   }, []);
   const sidebarWidth = useSidebarWidth();
   const settings = useApp((s) => s.settings !== null);
@@ -381,7 +375,11 @@ export function App() {
         <div
           data-tauri-drag-region
           inert={settings}
-          className={cx("flex h-full w-full overflow-hidden", settings && "invisible")}
+          className={cx(
+            "flex h-full w-full overflow-hidden",
+            settings && "invisible",
+            settings && "[content-visibility:hidden]",
+          )}
         >
           <Sidebar sidebarWidth={sidebarWidth} />
           <div className="rc-main-panel relative flex min-w-0 flex-1 overflow-hidden bg-main">
@@ -451,8 +449,18 @@ export function App() {
         <ConnectRequests />
       </Suspense>
       <OutsideApprovalsHost />
-      <Lightbox />
+      <LightboxHost />
     </Tooltip.Provider>
+  );
+}
+
+function LightboxHost() {
+  const open = useLightboxOpen();
+  if (!open) return null;
+  return (
+    <Suspense fallback={null}>
+      <Lightbox />
+    </Suspense>
   );
 }
 

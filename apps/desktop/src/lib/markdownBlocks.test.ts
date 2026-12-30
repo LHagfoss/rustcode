@@ -29,4 +29,20 @@ describe("markdown blocks", () => {
     const text = "A\n\n\n\nB\n\n```\nc\n```";
     expect(markdownBlocks(text).join("\n\n")).toBe("A\n\nB\n\n```\nc\n```");
   });
+
+  test("incremental streaming appends match full splits including continuations and ref definitions", () => {
+    const chunks = [
+      "# Title\n\nFirst paragraph.\n\nSecond",
+      "# Title\n\nFirst paragraph.\n\nSecond line\ncontinued.",
+      "# Title\n\nFirst paragraph.\n\nSecond line\ncontinued.\n\n-",
+      "# Title\n\nFirst paragraph.\n\nSecond line\ncontinued.\n\n- item one",
+      "# Title\n\nFirst paragraph.\n\nSecond line\ncontinued.\n\n- item one\n\n[ref]: https://example.com",
+    ];
+    for (const chunk of chunks) {
+      const incremental = markdownBlocks(chunk);
+      markdownBlocks("reset");
+      const fresh = markdownBlocks(chunk);
+      expect(incremental).toEqual(fresh);
+    }
+  });
 });

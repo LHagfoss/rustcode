@@ -311,7 +311,23 @@ export const OPEN_EVENT = "notify:open";
  * when the store exists (state/store.ts).
  */
 export function startNotifications<State extends NoticeState & BadgeState>(store: NoticeStore<State>): void {
-  const sync = (state: NoticeState & BadgeState) => {
+  let lastThreads: BadgeState["threads"] | undefined;
+  let lastFinished: BadgeState["finished"] | undefined;
+  let lastFailed: BadgeState["failed"] | undefined;
+  let lastSnoozed: BadgeState["snoozed"] | undefined;
+  const sync = (state: NoticeState & BadgeState, force = false) => {
+    if (
+      !force &&
+      state.threads === lastThreads &&
+      state.finished === lastFinished &&
+      state.failed === lastFailed &&
+      state.snoozed === lastSnoozed
+    )
+      return;
+    lastThreads = state.threads;
+    lastFinished = state.finished;
+    lastFailed = state.failed;
+    lastSnoozed = state.snoozed;
     forgetThreads(
       new Set([...Object.keys(state.threads), ...Object.keys(state.finished), ...Object.keys(state.failed)]),
     );
@@ -320,12 +336,12 @@ export function startNotifications<State extends NoticeState & BadgeState>(store
     badge = count;
     void setBadge(count);
   };
-  sync(store.get());
-  store.subscribe(sync);
+  sync(store.get(), true);
+  store.subscribe((state) => sync(state));
   if (typeof window !== "undefined") {
     // Coming back to the window is not a store change, and it settles what it shows.
-    window.addEventListener("focus", () => sync(store.get()));
-    document.addEventListener("visibilitychange", () => sync(store.get()));
+    window.addEventListener("focus", () => sync(store.get(), true));
+    document.addEventListener("visibilitychange", () => sync(store.get(), true));
   }
   void listenForOpen(store.open);
 }

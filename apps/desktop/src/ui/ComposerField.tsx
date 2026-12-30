@@ -111,6 +111,7 @@ export function ComposerField({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: measure on every draft change
   useLayoutEffect(() => {
+    if (Field) return;
     fit();
     followCaret();
     syncFade();

@@ -13,6 +13,8 @@ export interface Batcher<T> {
   attach: (store: StoreApi<T>) => Record<string, never>;
   /** Run `fn`; subscribers hear about every change it made once, at the end. */
   batch: (fn: () => void) => void;
+  /** Whether a batch is currently deferring subscriber notifications. */
+  inBatch: () => boolean;
 }
 
 export function createBatcher<T>(): Batcher<T> {
@@ -60,6 +62,7 @@ export function createBatcher<T>(): Batcher<T> {
         if (depth === 0) flush();
       }
     },
+    inBatch: () => depth > 0,
   };
 }
 

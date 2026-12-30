@@ -406,7 +406,27 @@ const components: Components = {
 /** What a message the user typed renders its links with (`Markdown`'s `links`). */
 const plainComponents: Components = { ...components, a: linkAsText };
 
-const plugins = [remarkGfm, remarkMoneySafeMath, remarkMathAsCode, remarkThreadMentions];
+type RemarkPlugins = ComponentProps<typeof ReactMarkdown>["remarkPlugins"];
+
+const GFM_SYNTAX = /[|~@]|(?:https?|xmpp):\/\/|www\.|mailto:|\[[ xX^]/i;
+const PLUGIN_SETS: Record<number, RemarkPlugins> = {
+  0: [],
+  1: [remarkGfm],
+  2: [remarkMoneySafeMath, remarkMathAsCode],
+  3: [remarkGfm, remarkMoneySafeMath, remarkMathAsCode],
+  4: [remarkThreadMentions],
+  5: [remarkGfm, remarkThreadMentions],
+  6: [remarkMoneySafeMath, remarkMathAsCode, remarkThreadMentions],
+  7: [remarkGfm, remarkMoneySafeMath, remarkMathAsCode, remarkThreadMentions],
+};
+
+function pluginsFor(text: string): RemarkPlugins {
+  const mask =
+    (GFM_SYNTAX.test(text) ? 1 : 0) |
+    (text.includes("$$") ? 2 : 0) |
+    (text.includes("rustcode://thread/") ? 4 : 0);
+  return PLUGIN_SETS[mask]!;
+}
 
 /** react-markdown's safe URLs, plus `file://` and `data:image/` for pictures (MarkdownMedia.tsx checks them). */
 export function urlTransform(url: string, key: string): string {
@@ -433,7 +453,7 @@ export function renderBlock(text: string, links: Links = "chip"): ReactElement {
   }
   const element = ReactMarkdown({
     children: text,
-    remarkPlugins: plugins,
+    remarkPlugins: pluginsFor(text),
     components: links === "plain" ? plainComponents : components,
     urlTransform,
   });
@@ -472,7 +492,7 @@ export function renderLive(text: string, stateKey: string): ReactElement {
   }
   return ReactMarkdown({
     children: text,
-    remarkPlugins: plugins,
+    remarkPlugins: pluginsFor(text),
     rehypePlugins: [[rehypeReveal, { state, now: performance.now() }]],
     components,
     urlTransform,
@@ -503,17 +523,31 @@ const pinnedBirths = new WeakMap<Element, number>();
 export function pinReveal(root: Element | null) {
   if (!root) return;
   const unpinned = new Map<Element, number>();
-  for (const el of root.querySelectorAll<HTMLElement>("[data-birth]")) {
-    const birth = Number(el.dataset.birth);
-    if (pinnedBirths.get(el) === birth) continue;
-    pinnedBirths.set(el, birth);
-    unpinned.set(el, birth);
-  }
-  if (unpinned.size === 0 || !root.getAnimations) return;
-  for (const animation of root.getAnimations({ subtree: true })) {
-    const target = (animation.effect as KeyframeEffect | null)?.target;
-    const birth = target ? unpinned.get(target) : undefined;
-    if (birth !== undefined && animation.startTime !== birth) animation.startTime = birth;
+  const scopes = new Set<Element>();
+  const collect = (list: HTMLCollectionOf<Element>) => {
+    for (let i = 0; i < list.length; i++) {
+      const el = list[i] as HTMLElement;
+      const raw = el.dataset.birth;
+      if (!raw) continue;
+      const birth = Number(raw);
+      if (pinnedBirths.get(el) === birth) continue;
+      pinnedBirths.set(el, birth);
+      unpinned.set(el, birth);
+      let top: Element = el;
+      while (top.parentElement && top.parentElement !== root) top = top.parentElement;
+      scopes.add(top);
+    }
+  };
+  collect(root.getElementsByClassName("rc-reveal"));
+  collect(root.getElementsByClassName("rc-reveal-block"));
+  if (unpinned.size === 0) return;
+  for (const scope of scopes) {
+    if (!scope.getAnimations) continue;
+    for (const animation of scope.getAnimations({ subtree: true })) {
+      const target = (animation.effect as KeyframeEffect | null)?.target;
+      const birth = target ? unpinned.get(target) : undefined;
+      if (birth !== undefined && animation.startTime !== birth) animation.startTime = birth;
+    }
   }
 }
 

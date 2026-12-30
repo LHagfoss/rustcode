@@ -8,10 +8,11 @@ export function workingTravel(previous: number, top: number, remaining: number) 
 
 export function useWorkingPosition(ref: RefObject<HTMLElement | null>, active: boolean) {
   useLayoutEffect(() => {
+    if (!active || !motionAllowed()) return;
     const row = ref.current;
     const flow = row?.offsetParent;
     const viewport = row?.closest<HTMLElement>("[data-thread-id]");
-    if (!active || !row || !flow || !viewport || !motionAllowed()) return;
+    if (!row || !flow || !viewport) return;
     const inner = flow.parentElement;
     let previous = row.getBoundingClientRect().top;
     let motion: Animation | undefined;

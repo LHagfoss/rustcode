@@ -92,6 +92,7 @@ import {
   finishContentSearch,
   fuzzyTitle,
   matches,
+  matchesLower,
   modelSublistItems,
   type PaletteAction,
   type PaletteModelItem,
@@ -465,9 +466,8 @@ export function baseActions(): PaletteAction[] {
   ];
 }
 
-function ThreadMarker({ id, open }: { id: string; open: boolean }) {
-  const status = useApp((s) => statusOf(s, id));
-  const label = open ? "Current thread" : status === "done" ? "Settled" : null;
+function ThreadMarker({ open, settled }: { open: boolean; settled: boolean }) {
+  const label = open ? "Current thread" : settled ? "Settled" : null;
   return (
     label && <span className="relative z-10 shrink-0 text-caption font-medium text-fg-muted">{label}</span>
   );
@@ -489,7 +489,15 @@ function highlight(text: string, query: string) {
 type Hit = { kind: "action"; action: PaletteAction; lead?: boolean };
 
 type Result =
-  | { kind: "thread"; id: string; title: string; detail: string; open: boolean; session: SessionSummary }
+  | {
+      kind: "thread";
+      id: string;
+      title: string;
+      detail: string;
+      open: boolean;
+      settled: boolean;
+      session: SessionSummary;
+    }
   | { kind: "theme"; theme: PaletteThemeItem }
   | { kind: "model"; model: PaletteModelItem }
   | Hit;
@@ -565,6 +573,7 @@ export function CommandPalette({
   const themeMode = useApp((s) => s.theme);
   const themeActive = useApp((s) => s.themeActive);
   const harnesses = useApp((s) => s.harnesses);
+  const statusMarks = useApp((s) => s.statusMarks);
   const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState<PaletteSublist | null>(null);
   const [savedScope] = usePref(PREF.onlyProject, false);
@@ -628,19 +637,25 @@ export function CommandPalette({
     () => (page === null ? baseActions() : []),
     [page, open, selectedId, harnesses, themesSnapshot, themeMode, themeActive, sort],
   );
+  const indexedActions = useMemo(
+    () =>
+      allActions.map((action) => ({
+        action,
+        haystack: `${action.label} ${action.words ?? ""} ${action.detail ?? ""}`.toLowerCase(),
+      })),
+    [allActions],
+  );
   const allActionLabels = useMemo(() => allActions.map((a) => a.label), [allActions]);
   const runningSet = useMemo(() => new Set(runningIds ? runningIds.split("\u0000") : []), [runningIds]);
-  const searchingThreads = !!q && !actionsOnly && page === null;
   const scopedThreads = useMemo(
     () =>
       sessions
         .filter((s) => scope === "all" || s.cwd === projectCwd || s.worktree?.repo === projectCwd)
         .map((session) => {
-          if (!searchingThreads) return { session, haystack: "" };
           const pull = pullOfThread(session);
-          return { session, pull, haystack: threadHaystack(session, pull) };
+          return { session, pull, haystack: threadHaystack(session, pull).toLowerCase() };
         }),
-    [sessions, scope, projectCwd, searchingThreads],
+    [sessions, scope, projectCwd],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: actions read live state when the palette opens
@@ -656,25 +671,33 @@ export function CommandPalette({
         .map((model): Result => ({ kind: "model", model }));
     }
     const actions = ranked(
-      allActions.filter((a) =>
-        q
-          ? matches(`${a.label} ${a.words ?? ""} ${a.detail ?? ""}`, q) || fuzzyTitle(a.label, q)
-          : !a.searchOnly,
-      ),
+      indexedActions
+        .filter(({ action: a, haystack }) =>
+          q ? matchesLower(haystack, q) || fuzzyTitle(a.label, q) : !a.searchOnly,
+        )
+        .map(({ action }) => action),
       q,
     ).map((action): Hit => ({ kind: "action", action }));
     // Settings rows, projects, pull requests and shortcuts, each under its heading after the actions.
     const found = searchGroups(q, allActionLabels).map((action): Hit => ({ kind: "action", action }));
     if (actionsOnly) return [...actions, ...found];
+    const limit = q ? 40 : 8;
+    const exactThreads: typeof scopedThreads = [];
+    const restThreads: typeof scopedThreads = [];
+    for (const entry of scopedThreads) {
+      if (!q || matchesLower(entry.haystack, q) || entry.session.id in contentHits) exactThreads.push(entry);
+      else restThreads.push(entry);
+    }
     const fuzzyThreads = new Set<string>();
-    const threads = scopedThreads
-      // By title, project, branch and pull request, or by what was said in it.
-      .filter(({ session: s, haystack }) => {
-        if (!q || matches(haystack, q) || s.id in contentHits) return true;
-        if (!fuzzyTitle(s.title ?? "", q)) return false;
-        fuzzyThreads.add(s.id);
-        return true;
-      })
+    const matchedThreads = [...exactThreads];
+    if (q && exactThreads.length < limit) {
+      for (const entry of restThreads) {
+        if (!fuzzyTitle(entry.session.title ?? "", q)) continue;
+        fuzzyThreads.add(entry.session.id);
+        matchedThreads.push(entry);
+      }
+    }
+    const threads = matchedThreads
       .sort(
         ({ session: a }, { session: b }) =>
           Number(fuzzyThreads.has(a.id)) - Number(fuzzyThreads.has(b.id)) ||
@@ -685,26 +708,27 @@ export function CommandPalette({
                 (b.updatedAt ?? 0) - (a.updatedAt ?? 0)
               : (b.updatedAt ?? 0) - (a.updatedAt ?? 0)),
       )
-      .slice(0, q ? 40 : 8)
+      .slice(0, limit)
       .map(({ session: s, pull, haystack }): Result => {
-        const threadPull = q ? pull : pullOfThread(s);
+        const state = useApp.getState();
         return {
           kind: "thread",
           session: s,
           id: s.id,
           title: s.title || "New thread",
           detail:
-            q && contentHits[s.id] && !matches(haystack, q)
+            q && contentHits[s.id] && !matchesLower(haystack, q)
               ? `“${contentHits[s.id]}”`
               : [
                   projectName(s.worktree?.repo || s.cwd),
                   s.worktree?.branch,
-                  threadPull && `#${threadPull.number}`,
+                  pull && `#${pull.number}`,
                   modelName(s.model),
                 ]
                   .filter(Boolean)
                   .join(" · "),
           open: s.id === selectedId,
+          settled: s.id !== selectedId && statusOf(state, s.id) === "done",
         };
       });
     if (!q) {
@@ -739,7 +763,7 @@ export function CommandPalette({
   }, [
     page,
     modelSublist,
-    allActions,
+    indexedActions,
     allActionLabels,
     scopedThreads,
     q,
@@ -752,36 +776,38 @@ export function CommandPalette({
     themesSnapshot,
     themeMode,
     themeActive,
+    statusMarks,
   ]);
 
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const navigated = useRef(false);
+  const filterKey = `${q}\u0000${sort}\u0000${scope}\u0000${page ?? ""}`;
+  const prevFilterKey = useRef(filterKey);
+  if (prevFilterKey.current !== filterKey) {
+    prevFilterKey.current = filterKey;
+    navigated.current = false;
+  }
+  const first = results[0];
+  const firstValue = first ? resultKey(first) : "";
+  const effectiveActive =
+    navigated.current && results.some((r) => resultKey(r) === activeValue) ? activeValue : firstValue;
+
   useLayoutEffect(() => {
+    void effectiveActive;
+    void results;
     const option = input.current?.closest("[cmdk-root]")?.querySelector("[data-glide-current]");
     if (option) input.current?.setAttribute("aria-activedescendant", option.id);
     else input.current?.removeAttribute("aria-activedescendant");
-  });
-  const navigated = useRef(false);
-  const first = results[0];
-  const firstValue = first ? resultKey(first) : "";
-  useEffect(() => {
-    setActiveValue((current) => (results.some((r) => resultKey(r) === current) ? current : firstValue));
-  }, [results, firstValue]);
+  }, [effectiveActive, results]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset active highlight when query, sort, scope or page changes
   useLayoutEffect(() => {
-    navigated.current = false;
-    setActiveValue(firstValue);
     const frame = requestAnimationFrame(() => {
       if (!navigated.current && list.current) list.current.scrollTop = 0;
     });
     return () => cancelAnimationFrame(frame);
   }, [q, sort, scope, page, firstValue]);
-
-  useLayoutEffect(() => {
-    if (!navigated.current && first?.kind === "action" && first.action.disabled && activeValue !== firstValue)
-      setActiveValue(firstValue);
-  }, [activeValue, first, firstValue]);
 
   const grouped = useMemo(() => {
     const sections: { heading: string; items: Result[] }[] = [];
@@ -801,7 +827,7 @@ export function CommandPalette({
   }, [results, q, sort, modelSublist.harnessName]);
 
   const quickActions = !page && !actionsOnly && !q && grouped[0]?.heading === "Actions" ? grouped[0] : null;
-  const active = results.find((r) => resultKey(r) === activeValue);
+  const active = results.find((r) => resultKey(r) === effectiveActive);
   const searchLabel =
     page === "themes" ? "Filter themes" : page === "models" ? "Filter models" : "Search threads and actions";
 
@@ -891,7 +917,7 @@ export function CommandPalette({
             label={searchLabel}
             shouldFilter={false}
             loop
-            value={activeValue}
+            value={effectiveActive}
             onValueChange={setActiveValue}
             onPointerMoveCapture={(e) => {
               if ((e.target as Element).closest("[cmdk-item]")) navigated.current = true;
@@ -907,7 +933,7 @@ export function CommandPalette({
                 !e.shiftKey &&
                 (e.key === "ArrowRight" || e.key === "ArrowLeft")
               ) {
-                const index = quickActions.items.findIndex((r) => resultKey(r) === activeValue);
+                const index = quickActions.items.findIndex((r) => resultKey(r) === effectiveActive);
                 if (index >= 0) {
                   e.preventDefault();
                   const next = quickActions.items[index + (e.key === "ArrowRight" ? 1 : -1)];
@@ -1035,7 +1061,7 @@ export function CommandPalette({
                   >
                     {section.items.map((r) => {
                       const itemValue = resultKey(r);
-                      const selected = activeValue === itemValue;
+                      const selected = effectiveActive === itemValue;
                       if (section === quickActions && r.kind === "action") {
                         return (
                           <Command.Item
@@ -1094,7 +1120,7 @@ export function CommandPalette({
                                   {r.detail}
                                 </span>
                               </span>
-                              <ThreadMarker id={r.id} open={r.open} />
+                              <ThreadMarker open={r.open} settled={r.settled} />
                               <span className="relative z-10 shrink-0 text-caption text-fg-muted tabular">
                                 {relativeAge(r.session.updatedAt)}
                               </span>

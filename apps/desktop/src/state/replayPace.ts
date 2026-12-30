@@ -2,7 +2,7 @@ import type { Pace } from "./batch";
 import { isLoading, type ThreadState } from "./thread";
 
 /** How often a replay behind the loading skeleton reaches the store and React. */
-export const REPLAY_PACE_MS = 100;
+export const REPLAY_PACE_MS = 250;
 
 /**
  * How an engine notification begins on the wire. Answers and requests carry an `id` first (the

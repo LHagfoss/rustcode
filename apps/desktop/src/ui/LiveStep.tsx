@@ -226,11 +226,15 @@ export const ActivityList = memo(function ActivityList({
   useLayoutEffect(() => {
     const el = ref.current;
     if (history || !el || !last || !shouldFollowActivity(el, follow.current, inspecting)) return;
-    el.scrollTo({
-      top: el.scrollHeight,
-      behavior:
-        (el.scrollTop === 0 && steps.length > LIVE_LIST_CAP) || !motionAllowed() ? "instant" : "smooth",
+    const frame = requestAnimationFrame(() => {
+      if (!el.isConnected || el.scrollHeight <= el.clientHeight) return;
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior:
+          (el.scrollTop === 0 && steps.length > LIVE_LIST_CAP) || !motionAllowed() ? "instant" : "smooth",
+      });
     });
+    return () => cancelAnimationFrame(frame);
   }, [last, steps.length, inspecting, history]);
   if (!steps.length) return null;
   return (

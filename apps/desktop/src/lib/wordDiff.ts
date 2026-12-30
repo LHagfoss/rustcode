@@ -74,26 +74,50 @@ export function wordDiff(oldText: string, newText: string): WordMarks | null {
   if (!a.length || !b.length) return null;
   if (a.length > MAX_TOKENS || b.length > MAX_TOKENS) return null;
 
-  // Longest common subsequence over tokens, walked back into the kept ones.
   const n = a.length;
   const m = b.length;
-  const lcs: Uint32Array[] = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      lcs[i]![j] =
-        a[i]!.text === b[j]!.text ? lcs[i + 1]![j + 1]! + 1 : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
-    }
-  }
+  let prefix = 0;
+  while (prefix < n && prefix < m && a[prefix]!.text === b[prefix]!.text) prefix++;
+  let suffix = 0;
+  while (suffix < n - prefix && suffix < m - prefix && a[n - 1 - suffix]!.text === b[m - 1 - suffix]!.text)
+    suffix++;
+  const midN = n - prefix - suffix;
+  const midM = m - prefix - suffix;
   const keptA = new Uint8Array(n);
   const keptB = new Uint8Array(m);
-  let i = 0;
-  let j = 0;
-  while (i < n && j < m) {
-    if (a[i]!.text === b[j]!.text) {
-      keptA[i++] = 1;
-      keptB[j++] = 1;
-    } else if (lcs[i + 1]![j]! >= lcs[i]![j + 1]!) i++;
-    else j++;
+  for (let k = 0; k < prefix; k++) {
+    keptA[k] = 1;
+    keptB[k] = 1;
+  }
+  for (let k = 0; k < suffix; k++) {
+    keptA[n - 1 - k] = 1;
+    keptB[m - 1 - k] = 1;
+  }
+  if (midN > 0 && midM > 0) {
+    const stride = midM + 1;
+    const lcs = new Uint32Array((midN + 1) * stride);
+    for (let i = midN - 1; i >= 0; i--) {
+      const aText = a[prefix + i]!.text;
+      const row = i * stride;
+      const nextRow = (i + 1) * stride;
+      for (let j = midM - 1; j >= 0; j--) {
+        lcs[row + j] =
+          aText === b[prefix + j]!.text
+            ? lcs[nextRow + j + 1]! + 1
+            : Math.max(lcs[nextRow + j]!, lcs[row + j + 1]!);
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < midN && j < midM) {
+      if (a[prefix + i]!.text === b[prefix + j]!.text) {
+        keptA[prefix + i] = 1;
+        keptB[prefix + j] = 1;
+        i++;
+        j++;
+      } else if (lcs[(i + 1) * stride + j]! >= lcs[i * stride + j + 1]!) i++;
+      else j++;
+    }
   }
   // Words, not the spaces between them: two unrelated sentences share their spaces.
   let kept = 0;

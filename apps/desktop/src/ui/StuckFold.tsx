@@ -9,8 +9,27 @@ import type { Row } from "./Transcript";
 
 type Stuck = { index: number; top: number };
 type Stack = { items: Stuck[]; height: number; left: number; width: number };
+type Range = { index: number; last: number };
 const EMPTY: Stack = { items: [], height: 0, left: 0, width: 0 };
-const sameStack = (a: Stack, b: Stack) => JSON.stringify(a) === JSON.stringify(b);
+const EMPTY_RANGES: readonly Range[] = [];
+
+function sameStack(a: Stack, b: Stack): boolean {
+  if (a === b) return true;
+  if (a.height !== b.height || a.left !== b.left || a.width !== b.width || a.items.length !== b.items.length)
+    return false;
+  for (let i = 0; i < a.items.length; i++) {
+    if (a.items[i]!.index !== b.items[i]!.index || a.items[i]!.top !== b.items[i]!.top) return false;
+  }
+  return true;
+}
+
+function sameRanges(a: readonly Range[], b: readonly Range[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i]!.index !== b[i]!.index || a[i]!.last !== b[i]!.last) return false;
+  }
+  return true;
+}
 
 export function useStuckFold({
   rows,
@@ -29,8 +48,9 @@ export function useStuckFold({
   toggleFold: (key: string) => void;
   pinned: RefObject<boolean>;
 }) {
+  const prevRanges = useRef<readonly Range[]>(EMPTY_RANGES);
   const ranges = useMemo(() => {
-    const out: { index: number; last: number }[] = [];
+    const out: Range[] = [];
     for (let i = 0; i < rows.length; i++) {
       const { fold, group } = rows[i]!;
       let j = i + 1;
@@ -38,8 +58,18 @@ export function useStuckFold({
       else if (group?.open) while (j < rows.length && rows[j]!.inFold === group.key) j++;
       if (j - 1 > i) out.push({ index: i, last: j - 1 });
     }
+    if (out.length === 0) {
+      prevRanges.current = EMPTY_RANGES;
+      return EMPTY_RANGES;
+    }
+    if (sameRanges(prevRanges.current, out)) return prevRanges.current;
+    prevRanges.current = out;
     return out;
   }, [rows]);
+  const rangesRef = useRef(ranges);
+  rangesRef.current = ranges;
+  const topInsetRef = useRef(topInset);
+  topInsetRef.current = topInset;
   const boxes = useRef<(HTMLDivElement | null)[]>([]);
   const moved = useRef(new Map<HTMLElement, number>());
   const [stack, setStack] = useSettledState<Stack>(EMPTY, sameStack);
@@ -47,42 +77,53 @@ export function useStuckFold({
   const updateStuck = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const top = el.scrollTop + topInset;
-    const starts = virtualizer.measurementsCache;
-    const items: Stuck[] = [];
+    const activeRanges = rangesRef.current;
+    const inset = topInsetRef.current;
     let offset = 0;
-    for (const { index, last } of ranges) {
-      const header = starts[index];
-      if (!header) continue;
-      const line = top + offset;
-      const height = boxes.current[items.length]?.offsetHeight || 32;
-      if (header.end - height > line) break;
-      const end = starts[last]?.end;
-      if (end === undefined || end <= line) continue;
-      const shift = Math.min(0, end - line - height);
-      items.push({ index, top: offset + shift });
-      offset += Math.max(0, height + shift);
-    }
-    const lane = innerRef.current?.getBoundingClientRect();
-    const box = el.parentElement?.getBoundingClientRect();
-    const next: Stack = items.length
-      ? {
+    if (activeRanges.length === 0) {
+      setStack(EMPTY);
+    } else {
+      const top = el.scrollTop + inset;
+      const starts = virtualizer.measurementsCache;
+      const items: Stuck[] = [];
+      for (const { index, last } of activeRanges) {
+        const header = starts[index];
+        if (!header) continue;
+        const line = top + offset;
+        const height = boxes.current[items.length]?.offsetHeight || 32;
+        if (header.end - height > line) break;
+        const end = starts[last]?.end;
+        if (end === undefined || end <= line) continue;
+        const shift = Math.min(0, end - line - height);
+        items.push({ index, top: offset + shift });
+        offset += Math.max(0, height + shift);
+      }
+      if (items.length === 0) {
+        setStack(EMPTY);
+      } else {
+        const lane = innerRef.current?.getBoundingClientRect();
+        const box = el.parentElement?.getBoundingClientRect();
+        setStack({
           items,
           height: offset,
           left: lane && box ? lane.left - box.left : 0,
           width: lane?.width ?? el.clientWidth,
-        }
-      : EMPTY;
-    setStack(next);
+        });
+      }
+    }
 
-    const line = el.getBoundingClientRect().top + topInset + offset + 8;
-    const heads = new Set(el.querySelectorAll<HTMLElement>(".rc-sticky-head"));
+    const headCollection = el.getElementsByClassName("rc-sticky-head");
+    if (headCollection.length === 0 && moved.current.size === 0) return;
+    const heads = new Set<HTMLElement>();
+    for (let i = 0; i < headCollection.length; i++) heads.add(headCollection[i] as HTMLElement);
     for (const head of moved.current.keys()) {
       if (heads.has(head)) continue;
       head.style.transform = "";
       head.removeAttribute("data-stuck");
       moved.current.delete(head);
     }
+    if (heads.size === 0) return;
+    const line = el.getBoundingClientRect().top + inset + offset + 8;
     for (const head of heads) {
       const row = head.parentElement?.getBoundingClientRect();
       if (!row) continue;
@@ -93,10 +134,9 @@ export function useStuckFold({
       if (by) moved.current.set(head, by);
       else moved.current.delete(head);
     }
-  }, [ranges, topInset, virtualizer, scrollRef, innerRef, setStack]);
+  }, [virtualizer, scrollRef, innerRef, setStack]);
 
   useLayoutEffect(() => {
-    updateStuck();
     const watched = [scrollRef.current, innerRef.current].flatMap((el) =>
       el ? [observeSize(el, updateStuck)] : [],
     );
@@ -104,6 +144,12 @@ export function useStuckFold({
       for (const stop of watched) stop();
     };
   }, [updateStuck, scrollRef, innerRef]);
+
+  useLayoutEffect(() => {
+    void topInset;
+    if (ranges.length > 0 || moved.current.size > 0) updateStuck();
+    else setStack(EMPTY);
+  }, [ranges, topInset, updateStuck, setStack]);
 
   const close = useCallback(
     (index: number) => {
