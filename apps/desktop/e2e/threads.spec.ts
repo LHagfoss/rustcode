@@ -164,8 +164,9 @@ test("settles two picked threads at once", async ({ page }) => {
   const aside = sidebar(page);
   await aside.getByRole("button", { name: "Settled", exact: true }).click();
   const shelf = aside.getByRole("region", { name: "Settled" });
-  await shelf.getByRole("button", { name: "Show 1 more" }).click();
-  await expect(shelf.locator("[data-row-id]")).toHaveCount(11);
+  const rows = shelf.locator("[data-row-id]");
+  await rows.nth(9).scrollIntoViewIfNeeded();
+  await expect(rows).toHaveCount(11);
   await expect(shelf.getByText("Give the settings panel a search field")).toBeVisible();
   await expect(shelf.getByText("Review agent screenshots")).toBeVisible();
 });
