@@ -512,7 +512,7 @@ const HELP_GROUPS: &[(&str, &[&str])] = &[
         "Threads",
         &["threads", "export", "worktree", "usage", "data", "storage"],
     ),
-    ("Config", &["config"]),
+    ("Config", &["config", "plugins"]),
     ("In a thread", &["tools", "secret", "terminal", "pr"]),
     (
         "Machines & remote",

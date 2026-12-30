@@ -90,6 +90,7 @@ still works under its old top-level name (`rc mcp list` is
 | `rc config settings list\|get [--project]` | Server settings with value, source, default and accepted values | — | |
 | `rc config settings set <key> <value> [--project]` | Change one; prints `before → after` | `settings.json` | |
 | `rc config settings reset <key> [--project]` | Back to the default (or the machine's value) | `settings.json` | |
+| `rc plugins <action> [name]` | [Manage optional plugins](#optional-plugins) and call their tools on this machine | Plugin runtime, settings and designs | |
 | `rc config skill list\|enable\|disable` | Skills offered to threads | `config.toml` | |
 | `rc config mcp add\|list\|remove` | MCP servers in the user config | `config.toml` | |
 | `rc config mcp enable\|disable` | Turn one on or off; the server starts or stops it | `config.toml` | |
