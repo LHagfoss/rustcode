@@ -20,11 +20,11 @@ import { TITLEBAR_HEIGHT, useLightsInset } from "./Titlebar";
 import { onTitleRowDoubleClick, windowControlsCardInset } from "./WindowControls";
 
 /**
- * The Settings control's state, for the sidebar's foot and the cluster that stands in for a hidden
+ * The Settings control's state, for the sidebar title row and the cluster that stands in for a hidden
  * sidebar. A paired machine that is not connected, or a warning from the RustCode server, puts a
  * dot on the gear, which then opens the page that says which (state/settingsAttention.ts).
  */
-export function useSettingsControl() {
+function useSettingsControl() {
   const open = useApp((s) => s.settings !== null);
   const key = useShortcutHint("settings");
   const attention = useSettingsAttention();
@@ -38,7 +38,7 @@ export function useSettingsControl() {
   };
 }
 
-export function SettingsGear({ size, attention }: { size: number; attention: boolean }) {
+function SettingsGear({ size, attention }: { size: number; attention: boolean }) {
   return (
     <span className="relative flex">
       <Gear size={size} />
@@ -53,7 +53,7 @@ export function SettingsGear({ size, attention }: { size: number; attention: boo
   );
 }
 
-function SettingsButton() {
+export function SettingsButton() {
   const { open, attention, tooltip, toggle } = useSettingsControl();
   return (
     <ClusterButton
