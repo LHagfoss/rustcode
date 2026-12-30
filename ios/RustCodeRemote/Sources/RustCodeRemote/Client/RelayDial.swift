@@ -29,18 +29,24 @@ struct RelayDial: Sendable {
 
     static func fetch(_ url: URL) async throws -> Data {
         let configuration = URLSessionConfiguration.ephemeral
+        configuration.waitsForConnectivity = false
+        configuration.timeoutIntervalForRequest = 5
         configuration.timeoutIntervalForResource = 8
         configuration.urlCredentialStorage = nil
         let session = URLSession(configuration: configuration)
-        defer { session.invalidateAndCancel() }
-        let (bytes, response) = try await session.bytes(from: url, delegate: RejectRedirects())
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        var body = Data()
-        for try await byte in bytes {
-            guard body.count < 4096 else { throw URLError(.dataLengthExceedsMaximum) }
-            body.append(byte)
+        return try await withTaskCancellationHandler {
+            defer { session.invalidateAndCancel() }
+            let (bytes, response) = try await session.bytes(from: url, delegate: RejectRedirects())
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            var body = Data()
+            for try await byte in bytes {
+                guard body.count < 4096 else { throw URLError(.dataLengthExceedsMaximum) }
+                body.append(byte)
+            }
+            return body
+        } onCancel: {
+            session.invalidateAndCancel()
         }
-        return body
     }
 
     func endpoint(machine: String, fetch: Fetch) async throws -> ConnectionEndpoint {
