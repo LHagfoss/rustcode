@@ -1,3 +1,12 @@
+## [v1.73.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.73.0) - 2026-12-30
+
+### Features
+- Open a side chat from selected text, filter turn history, and search settled threads in a dedicated sidebar view.
+- Start a thread in a folder from Cmd+K, find models by account, and preview clipboard images from the composer.
+- See queued messages and pending delegate decisions more clearly. Destructive requests now require deliberate approval.
+- Threads appear sooner at startup. Streaming replies, scrolling and search are faster in long conversations.
+- Review drafts and expanded changes survive window resizing. Mobile web review and layout navigation work again.
+- iPhone reconnects faster and uses less bandwidth while replies stream.
 ## [v1.72.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.72.0) - 2026-12-29
 
 ### Features
