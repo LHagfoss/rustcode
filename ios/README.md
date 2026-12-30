@@ -60,17 +60,24 @@ action. Pull down to refresh threads or tap Retry in Machines.
 Drag from the left edge of a conversation or tap the sidebar button to show
 Threads. Tap the exposed chat or swipe left to return without leaving the
 thread. Needs You stays above the collapsible projects. The filter menu
-switches between Folders (default), Projects and Recent and limits the list to a machine.
+switches between Folders (default), Projects and Recent. Filter by machine or
+the current project, choose Compact rows, or put working threads at the top.
+Manual honors saved folder positions. Activity prioritizes running threads.
+Title and Last updated sort by name and newest activity respectively.
 Loose threads appear below named folders. Idle threads move to Settled after
 three days unless pinned, selected or awaiting review. Search includes delegated
 threads. The phone does not read desktop-local visibility or idle preferences.
 Live and saved threads appear together. The phone uses project names and
-sidebar folders from the host when available. Tap Settled at the bottom of Threads
-to expand or hide finished threads. Counts reflect the pages loaded.
+sidebar folders from the host when available. Tap Snoozed or Settled at the bottom
+of Threads to expand or hide each list independently. Snoozed lists the next
+thread due to wake first. Search shows matches even in collapsed lists. Counts reflect the pages loaded.
 Collapsed folders and projects stay collapsed on this phone across launches.
 Empty folders are hidden by default. Use Group and filter threads → Show empty folders to reveal them.
 Tap the magnifying glass in Threads to search connected machines, including
 settled threads. Scroll to the bottom for older results or pull down to refresh.
+
+Chat follows new text and tool updates until you scroll up. Scroll back near
+the bottom, tap Latest or send a message to resume following.
 
 Tap the status under Threads to open Machines. It shows direct pairings and computers shared through a hub, including
 offline members the hub reports. Desktop pairings alone don’t grant phone

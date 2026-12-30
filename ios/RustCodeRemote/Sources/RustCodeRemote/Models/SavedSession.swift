@@ -143,3 +143,18 @@ public enum SidebarSection: Sendable {
         return .active
     }
 }
+
+public enum SidebarSort: String, CaseIterable, Sendable {
+    case manual = "Manual"
+    case title = "Title"
+    case activity = "Activity"
+    case recent = "Last updated"
+
+    public func precedes(title: String, working: Bool, otherTitle: String, otherWorking: Bool) -> Bool {
+        switch self {
+        case .title: title.localizedStandardCompare(otherTitle) == .orderedAscending
+        case .manual, .activity: working && !otherWorking
+        case .recent: false
+        }
+    }
+}

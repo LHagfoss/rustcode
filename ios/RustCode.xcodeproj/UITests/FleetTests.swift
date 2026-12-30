@@ -182,6 +182,14 @@ final class FleetTests: XCTestCase {
         XCTAssertLessThan(app.buttons["manage-machines"].frame.maxY, shelf.frame.minY)
         if shelf.value as? String == "Expanded" { shelf.tap() }
         XCTAssertEqual(shelf.value as? String, "Collapsed")
+        let snoozed = app.buttons["snoozed-shelf"]
+        XCTAssertTrue(snoozed.waitForExistence(timeout: 10))
+        if snoozed.value as? String == "Expanded" { snoozed.tap() }
+        snoozed.tap()
+        XCTAssertEqual(snoozed.value as? String, "Expanded")
+        XCTAssertEqual(shelf.value as? String, "Collapsed")
+        snoozed.tap()
+        XCTAssertEqual(snoozed.value as? String, "Collapsed")
         capture("Settled")
         shelf.tap()
         XCTAssertEqual(shelf.value as? String, "Expanded")

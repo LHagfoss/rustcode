@@ -67,6 +67,8 @@ actor DemoMachine: RemoteClient {
             switch page.sessions[index].id {
             case "demo-saved-parser":
                 page.sessions[index].flags.settled = true
+            case "demo-saved-terminal":
+                page.sessions[index].snoozedUntil = .now.addingTimeInterval(3600)
             case "demo-saved-app":
                 page.sessions[index].sidebarFolder = "Security review"
                 page.sessions[index].sidebarKey = "security"

@@ -3,6 +3,16 @@ import Testing
 @testable import RustCodeRemote
 
 @Suite struct SavedSessionWireTests {
+    @Test func sidebarSortUsesActivityOrTitleOverRecency() {
+        func workingFirst(_ mode: SidebarSort) -> Bool {
+            mode.precedes(title: "Zulu", working: true, otherTitle: "Alpha", otherWorking: false)
+        }
+        #expect(workingFirst(.activity))
+        #expect(!workingFirst(.title))
+        #expect(!workingFirst(.recent))
+        #expect(SidebarSort.title.precedes(title: "Alpha", working: false, otherTitle: "Zulu", otherWorking: true))
+    }
+
     @Test func hideOnlyInactiveUntitledShellsWithoutHistory() {
         var shell = SessionSummary(ref: .init(sessionID: "empty", registrationEpoch: 1),
                                    title: "", workspace: "", model: "", turnCount: 0)

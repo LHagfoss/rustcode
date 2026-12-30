@@ -51,10 +51,11 @@ private final class MarkdownCache {
 /// `AttributedString(markdown:)`. Tables scroll horizontally on narrow screens.
 struct MarkdownText: View, Equatable {
     let text: String
+    var prepared: [MarkdownBlock]? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(MarkdownCache.shared.blocks(for: text).enumerated()), id: \.offset) { _, block in
+            ForEach(Array((prepared ?? MarkdownCache.shared.blocks(for: text)).enumerated()), id: \.offset) { _, block in
                 view(for: block)
             }
         }
