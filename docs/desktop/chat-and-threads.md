@@ -334,7 +334,11 @@ Part of [docs/desktop.md](../desktop.md).
   results one jump target under the group summary. Strips start 8 px apart and tighten to 5 px as the thread
   grows. After that, neighboring turns share a strip. Strips for turns on
   screen read brighter. Hover to open the full outline and preview a message
-  and its answer. Click to jump there. Chevrons step a turn, and
+  and its answer. Click to jump there. Use *Filter turns* to find text in a
+  prompt or its reply. Results show the recorded time and outcome when
+  available, alongside the reply preview and rewind controls. Select a match
+  to preview it in the transcript. Escape returns to where you started, and
+  clicking outside the outline keeps the new position. Chevrons step a turn, and
   arrows, Home and End move it from the keyboard. With under 48px of gutter it
   shows on hover. A turn whose checkpoint a rewind can return to is named in
   its hover card (`Checkpoint · turn N`, plus `current` for the head, the
@@ -473,7 +477,10 @@ Part of [docs/desktop.md](../desktop.md).
   (`state/topLevel.ts`, `docs/orchestrator.md`). Forks (`/fork`, the fork button under a
   reply) and side chats (the side-chat button beside it) record their parent the
   same way with a `relationship` and nest under it with a glyph
-  (`docs/orchestrator.md`, *Forks and side chats*). The transcript shows the thread status,
+  (`docs/orchestrator.md`, *Forks and side chats*). Select part of a reply and
+  choose *Ask in side chat* beside *Quote* to open an unsent draft with the
+  selected text and a link to the source thread. Close the side panel to
+  resume the parent draft. The transcript shows the thread status,
   Open and Stop controls, and a *Working for* row in the child. Stopping a thread stops the
   work it gave others, and theirs, in one cascade. A thread whose turn ended
   while the threads it handed work to still run says so instead of looking

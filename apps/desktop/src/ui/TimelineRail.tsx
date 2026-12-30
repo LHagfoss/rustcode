@@ -14,7 +14,7 @@
 // inside: moving into it never re-picks a turn, and a click on its body still
 // goes to the turn.
 
-import { type MouseEvent, memo, type ReactNode, useEffect, useRef, useState } from "react";
+import { type MouseEvent, memo, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import type { Checkpoint } from "../acp/v2";
 import { clip } from "../lib/clip";
 import type { StatusGroup } from "../state/fold";
@@ -24,7 +24,7 @@ import { cachedTurnTitle } from "../state/transcriptModel";
 import { recordedWake, wakeNotice } from "../state/wakeNotice";
 import { ChevronDown, ChevronUp } from "./icons";
 import { History } from "./iconsExtra";
-import { cx, Pill, Tooltip } from "./primitives";
+import { cx, MenuSearchField, Pill, Tooltip } from "./primitives";
 import { rewindNote } from "./TurnChanges";
 
 export interface Turn {
@@ -224,6 +224,26 @@ export function plainPreview(text: string): string {
     .trim();
 }
 
+const turnDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
+
+export function turnDetails(rows: { item?: TranscriptItem }[], row: number) {
+  const user = rows[row]?.item;
+  let reply: string | undefined;
+  let end: Extract<TranscriptItem, { kind: "turnEnd" }> | undefined;
+  for (let i = row + 1; i < rows.length; i++) {
+    const item = rows[i]?.item;
+    if (item?.kind === "user") break;
+    if (item?.kind === "assistant") reply = item.text;
+    if (item?.kind === "turnEnd") end = item;
+  }
+  return {
+    prompt: user?.kind === "user" && !user.wake && !user.continued ? user.text : "",
+    reply: reply && plainPreview(reply),
+    at: (user?.kind === "user" ? user.at : undefined) ?? end?.at,
+    outcome: end && { completed: "Completed", cancelled: "Stopped", failed: "Failed" }[end.outcome],
+  };
+}
+
 function RailStep({
   label,
   disabled,
@@ -259,7 +279,9 @@ export const TimelineRail = memo(function TimelineRail({
   visible,
   offset = 0,
   onJump,
-  replyOf,
+  detailsOf,
+  scrollRef,
+  cancelJump,
   nodes = [],
   onRewind,
   keepsAttempts = false,
@@ -276,8 +298,9 @@ export const TimelineRail = memo(function TimelineRail({
   /** Where the visible part starts (under a floating header). */
   offset?: number;
   onJump: (row: number) => void;
-  /** How a turn was answered, read only for the one hovered. */
-  replyOf: (row: number) => string | undefined;
+  detailsOf: (row: number) => ReturnType<typeof turnDetails>;
+  scrollRef?: RefObject<HTMLElement | null>;
+  cancelJump?: () => void;
   /** The turns that have a checkpoint: the last one is the head, which the card marks current. */
   nodes?: RailNode[];
   /** Rewind to a checkpoint: the card's button, when the thread can go back. */
@@ -288,6 +311,10 @@ export const TimelineRail = memo(function TimelineRail({
   busy?: boolean;
 }) {
   const [active, setActive] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const searchStart = useRef(0);
+  const previewed = useRef(false);
   const strip = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const closing = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -303,6 +330,7 @@ export const TimelineRail = memo(function TimelineRail({
   // The card sits a gap right of the strip: a short wait lets the pointer cross it.
   const closeSoon = () => {
     keepOpen();
+    if (searching) return;
     closing.current = setTimeout(() => {
       closing.current = null;
       setActive(null);
@@ -313,13 +341,13 @@ export const TimelineRail = memo(function TimelineRail({
     const element = strip.current;
     if (!element) return;
     quietFocus.current = document.activeElement !== element;
-    element.focus();
+    element.focus({ preventScroll: true });
   };
   useEffect(() => {
-    if (active === null || inCard.current) return;
+    if (active === null || searching || inCard.current) return;
     const row = listRef.current?.querySelector<HTMLElement>(`[data-outline-index="${active}"]`);
     row?.scrollIntoView({ block: "nearest" });
-  }, [active]);
+  }, [active, searching]);
   // A card that is closing when the rail goes does not come back.
   useEffect(
     () => () => {
@@ -339,10 +367,35 @@ export const TimelineRail = memo(function TimelineRail({
   const box = cardBox(hit);
   const popoverWidth = Math.min(box.width, Math.max(240, width - box.left - LEFT - 16));
   const popoverMaxHeight = Math.max(180, Math.min(380, visible - 24));
+  const closeOutline = (restore = false) => {
+    keepOpen();
+    if (restore && previewed.current) {
+      cancelJump?.();
+      scrollRef?.current?.scrollTo({ top: searchStart.current, behavior: "instant" });
+    }
+    previewed.current = false;
+    inCard.current = false;
+    setSearching(false);
+    setQuery("");
+    setActive(null);
+  };
+  const filter = query.trim().toLowerCase().replace(/\s+/g, " ");
+  const results = hovered
+    ? turns.flatMap((turn, index) => {
+        const detail = searching || index === shown ? detailsOf(turn.row) : undefined;
+        if (
+          filter &&
+          ![turn.title, detail?.prompt, detail?.reply].some((text) =>
+            text?.toLowerCase().replace(/\s+/g, " ").includes(filter),
+          )
+        )
+          return [];
+        return [{ turn, index, detail }];
+      })
+    : [];
   const goRewind = (node: RailNode | undefined) => {
     if (!node || !onRewind) return;
-    inCard.current = false;
-    setActive(null);
+    closeOutline();
     // The button goes with the card, so the focus lands back on the strip, where the keyboard was.
     focusStrip();
     onRewind(node.checkpoint);
@@ -379,8 +432,7 @@ export const TimelineRail = memo(function TimelineRail({
           if (e.key !== "Escape" || shown === null) return;
           e.preventDefault();
           e.stopPropagation();
-          inCard.current = false;
-          setActive(null);
+          closeOutline(true);
           focusStrip();
         }}
         onFocusCapture={keepOpen}
@@ -388,9 +440,8 @@ export const TimelineRail = memo(function TimelineRail({
           // Focus moving between the strip, the card and the chevrons keeps the card; leaving ends it.
           if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
           inCard.current = false;
-          if (e.relatedTarget && listRef.current?.contains(e.target)) return closeSoon();
-          keepOpen();
-          setActive(null);
+          if (!searching && e.relatedTarget && listRef.current?.contains(e.target)) return closeSoon();
+          closeOutline();
         }}
       >
         <span className="-translate-x-1/2 absolute bottom-full left-1 mb-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/rail:opacity-100">
@@ -405,7 +456,7 @@ export const TimelineRail = memo(function TimelineRail({
           aria-description="Use Up and Down to choose a turn, Home or End to go to the first or last, and Enter to jump."
           className="absolute inset-0 cursor-pointer rounded-xs outline-none keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/50"
           onMouseMove={(e) => {
-            if (inCard.current) return;
+            if (searching || inCard.current) return;
             keepOpen();
             setActive(indexAt(e));
           }}
@@ -420,10 +471,11 @@ export const TimelineRail = memo(function TimelineRail({
           onClick={(e) => {
             const turn = turns[indexAt(e)];
             if (turn) onJump(turn.row);
+            closeOutline();
             e.currentTarget.blur();
           }}
           onWheel={(e) => {
-            if (e.deltaY === 0) return;
+            if (searching || e.deltaY === 0) return;
             e.preventDefault();
             e.stopPropagation();
             keepOpen();
@@ -431,6 +483,7 @@ export const TimelineRail = memo(function TimelineRail({
             setActive((a) => Math.max(0, Math.min(count - 1, (a ?? current) + delta)));
           }}
           onKeyDown={(e) => {
+            if (searching) return;
             const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
             if (move) {
               e.preventDefault();
@@ -488,43 +541,61 @@ export const TimelineRail = memo(function TimelineRail({
               closeSoon();
             }}
           >
-            <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
-              <span className="font-medium text-sub text-fg">Outline</span>
-              <span className="font-medium text-caption text-fg-muted tabular">
-                {shown! + 1} / {count}
-              </span>
+            <div
+              className="shrink-0 border-b border-border p-2"
+              onFocus={() => {
+                if (searching) return;
+                searchStart.current = scrollRef?.current?.scrollTop ?? 0;
+                setSearching(true);
+              }}
+            >
+              <MenuSearchField
+                label="Filter turns"
+                placeholder="Filter turns"
+                value={query}
+                onChange={(value) => {
+                  setQuery(value);
+                  if (listRef.current) listRef.current.scrollTop = 0;
+                }}
+              />
             </div>
             <div
               ref={listRef}
               tabIndex={-1}
               className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain scroll-py-2 p-2"
             >
-              {turns.map((turn, index) => {
+              {results.length === 0 && <p className="px-2 py-2 text-sub text-fg-muted">No matching turns</p>}
+              {results.map(({ turn, index, detail }) => {
                 const isActive = index === shown;
                 const inView = index >= current && index <= last;
                 const node = nodeAt(index);
                 const isHead = head?.at === index;
-                const rowReply = isActive ? replyOf(turn.row) : undefined;
-                const rowRewind = isActive
-                  ? rewindOffer(node?.checkpoint, onRewind !== undefined, {
-                      busy,
-                      keep: keepsAttempts,
-                    })
-                  : undefined;
+                const rowReply = detail?.reply;
+                const rowRewind =
+                  isActive || searching
+                    ? rewindOffer(node?.checkpoint, onRewind !== undefined, {
+                        busy,
+                        keep: keepsAttempts,
+                      })
+                    : undefined;
                 return (
                   <div key={turn.row} data-outline-index={index} className="flex flex-col">
                     <button
                       type="button"
-                      tabIndex={-1}
+                      tabIndex={searching ? 0 : -1}
                       aria-current={inView ? "location" : undefined}
                       onMouseEnter={() => setActive(index)}
                       onClick={() => {
-                        inCard.current = false;
-                        setActive(null);
+                        if (searching) {
+                          previewed.current = true;
+                          setActive(index);
+                        } else {
+                          closeOutline();
+                        }
                         onJump(turn.row);
                       }}
                       className={cx(
-                        "group flex w-full cursor-pointer items-start gap-3 rounded-menu-item px-2 py-2 text-left outline-none",
+                        "group flex w-full cursor-pointer items-start gap-3 rounded-menu-item px-2 py-2 text-left outline-none keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/50",
                         isActive ? "bg-fill text-fg" : "text-fg-muted hover:bg-fill-subtle hover:text-fg",
                       )}
                     >
@@ -550,6 +621,16 @@ export const TimelineRail = memo(function TimelineRail({
                             <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-accent" />
                           )}
                         </span>
+                        {detail && (detail.at != null || detail.outcome) && (
+                          <span className="mt-1 flex flex-wrap items-center gap-x-2 text-caption text-fg-muted">
+                            {detail.at != null && (
+                              <time dateTime={new Date(detail.at).toISOString()}>
+                                {turnDate.format(detail.at)}
+                              </time>
+                            )}
+                            {detail.outcome && <span>{detail.outcome}</span>}
+                          </span>
+                        )}
                         {node && (
                           <span
                             className={cx(
