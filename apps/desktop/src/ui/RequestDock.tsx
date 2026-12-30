@@ -5,13 +5,18 @@ import { questionKey } from "../state/questionDrafts";
 import { useApp } from "../state/store";
 import type { ThreadState } from "../state/thread";
 import { ApprovalRow, AttentionCard, ChildRequestCard } from "./AttentionCards";
+import { redirectFor } from "./DeclineNotice";
 import { cx } from "./primitives";
 
 export default function RequestDock({
   thread,
+  deciding,
+  onFeedback,
   dockRef,
   decision,
 }: {
+  deciding?: boolean;
+  onFeedback?: () => void;
   decision?: DecisionNavigation;
   dockRef?: React.Ref<HTMLElement>;
   thread: Pick<ThreadState, "id" | "cwd" | "permissions" | "followUpQuestion">;
@@ -80,9 +85,7 @@ export default function RequestDock({
       }
       className={cx(
         "relative z-30 max-h-[45dvh] w-full divide-y divide-border overflow-y-auto overscroll-contain p-0.5",
-        own[0]?.question && !own[0].asyncFollowUp
-          ? "rounded-block bg-surface shadow-1"
-          : "rc-notice border-b border-border-strong",
+        deciding ? "rounded-block bg-surface shadow-1" : "rc-notice",
       )}
     >
       {numberedRequests(own).map(({ request, pending, number }, i) => {
@@ -97,7 +100,12 @@ export default function RequestDock({
             data-composer-question={request.question ? "" : undefined}
           >
             {i === 0 ? (
-              <AttentionCard {...props} keys={keys && !request.asyncFollowUp} />
+              <AttentionCard
+                onFeedback={!request.asyncFollowUp && redirectFor(request) ? onFeedback : undefined}
+                writingFeedback={!deciding}
+                {...props}
+                keys={keys && !request.asyncFollowUp}
+              />
             ) : (
               <ApprovalRow {...props} detailed={request === focus} />
             )}

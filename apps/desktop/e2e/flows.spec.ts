@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { draftOf, expect, openThread, openView, test } from "./fixtures";
+import { draftOf, expect, openApprovalFeedback, openThread, openView, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -90,6 +90,7 @@ test("keeps the pending approval visible while composer suggestions own the keys
   const composer = page.getByRole("textbox", { name: "Message" });
   const drawer = page.getByRole("listbox");
   await expect(allow).toBeVisible();
+  await openApprovalFeedback(page);
   const original = (await dock.textContent()) ?? "";
 
   for (const draft of ["/", "@", "#", "/no-such-command"]) {
@@ -126,8 +127,9 @@ test("requires deliberate approval of a destructive request", async ({ page }) =
   }
 
   const composer = page.getByRole("textbox", { name: "Message" });
+  await expect(composer).toBeHidden();
+  await openApprovalFeedback(page);
   await composer.fill("");
-  await expect(composer).toHaveJSProperty("value", "");
   for (const key of ["Enter", "1", "2"]) {
     await composer.press(key);
     await expect(dock).toContainText("Destructive");
@@ -141,9 +143,16 @@ test("requires deliberate approval of a destructive request", async ({ page }) =
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 
+  await composer.fill("Review the changes first");
+  await dock.getByRole("button", { name: "More options" }).click();
+  await page.getByRole("menuitem", { name: "Cancel feedback" }).click();
+  await expect(composer).toBeHidden();
+  await expect(dock).toContainText("Destructive");
   await allow.press("Enter");
   await expect(dock.getByRole("region", { name: "Approval needed" })).toContainText("LoginForm.tsx");
-  await expect(composer).toHaveJSProperty("value", "12");
+  await expect(composer).toBeHidden();
+  await openApprovalFeedback(page);
+  await expect.poll(() => draftOf(composer)).toBe("Review the changes first");
   await expect(allow).not.toContainText("⏎");
   await composer.fill("");
   await expect(allow).toContainText("⏎");
@@ -159,7 +168,9 @@ test("bulk approval leaves the destructive request pending", async ({ page }) =>
 
   await expect(dock).toContainText("Destructive");
   await expect(dock).not.toContainText("LoginForm.tsx");
-  await expect(dock.getByRole("button", { name: "More options" })).toHaveCount(0);
+  await dock.getByRole("button", { name: "More options" }).click();
+  await expect(page.getByRole("menuitem", { name: "Deny with feedback" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /^Allow/ })).toHaveCount(0);
 });
 
 test("approval shortcuts wait for the current actions to become visible", async ({ page }) => {
@@ -276,6 +287,7 @@ test("shows a thread's pull request and opens its changes", async ({ page }) => 
 
 test("switches a thread's model", async ({ page }) => {
   await openThread(page, "Add the login form");
+  await openApprovalFeedback(page);
   const model = page.getByRole("button", { name: "Model", exact: true });
   await expect(model).toContainText("GPT 6 Astra");
 

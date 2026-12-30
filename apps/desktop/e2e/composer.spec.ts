@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { draftOf, expect, openThread, send, test } from "./fixtures";
+import { draftOf, expect, openApprovalFeedback, openThread, send, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -76,14 +76,20 @@ test("a new approval cannot consume a draft intended for the previous request", 
   await openThread(page, "Add the login form");
   const dock = page.getByRole("region", { name: "Pending requests" });
   const field = composer(page);
+  await expect(field).toBeHidden();
+  await openApprovalFeedback(page);
   await field.fill("Check validation first");
   await dock.getByRole("button", { name: /^Deny/ }).click();
   await expect(dock.getByLabel("Approval needed", { exact: true })).toHaveCount(1);
+  await expect(field).toBeHidden();
+  await openApprovalFeedback(page);
   await field.press("Enter");
   await expect(page.getByText("Press Enter again to deny this request and redirect the agent")).toBeVisible();
   await expect.poll(() => draftOf(field)).toBe("Check validation first");
   await field.press("Enter");
-  await expect(dock).toHaveCount(0);
+  await expect(dock).toContainText("edit src/app.ts");
+  await expect(field).toBeHidden();
+  await openApprovalFeedback(page);
   await expect.poll(() => draftOf(field)).toBe("");
 });
 
@@ -340,9 +346,9 @@ test("always allows an edit from the Grant menu", async ({ page }) => {
   const main = page.locator("main");
   await expect(main.getByRole("region", { name: "Approval needed" })).toContainText("edit src/app.ts");
 
-  await main.getByRole("button", { name: "Allow for longer" }).click();
+  await main.getByRole("button", { name: "More options" }).click();
   await page
-    .getByRole("menu", { name: "Allow for longer" })
+    .getByRole("menu", { name: "More options" })
     .getByRole("menuitem", { name: /^Always allow/ })
     .click();
   await expect(main.getByRole("button", { name: /^Allow once(?:\s+⏎)?$/ })).toHaveCount(0);

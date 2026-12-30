@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cx } from "./primitives";
 
-export const noticeCard = "rc-notice min-w-0 border-b border-border-strong rc-in";
+export const noticeCard = "rc-notice min-w-0 rc-in";
 
 export function NoticeRow({
   icon,
@@ -49,7 +49,7 @@ export function NoticeStrip({
   return (
     <div
       className={cx(
-        "flex min-h-9 min-w-0 items-center gap-2 border-b border-border-strong pr-2 pl-3 text-callout rc-in",
+        "flex min-h-9 min-w-0 items-center gap-2 pr-2 pl-3 text-callout rc-in",
         urgent ? "text-warning" : "text-fg-muted",
       )}
     >

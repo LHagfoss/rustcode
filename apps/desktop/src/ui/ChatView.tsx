@@ -809,7 +809,9 @@ function ChatContent() {
 
   const ownRequest = thread?.permissions[0] ?? thread?.followUpQuestion;
   const showsRequests = thread && !showsPending && !offline;
-  const blockingQuestion = !!showsRequests && !!ownRequest?.question && !ownRequest.asyncFollowUp;
+  const [feedback, setFeedback] = useState<typeof ownRequest>();
+  const writingFeedback = !!ownRequest && feedback === ownRequest;
+  const deciding = !!showsRequests && !!ownRequest && !ownRequest.asyncFollowUp && !writingFeedback;
   const failure = openError(thread) ?? thread?.error;
   const occurrence = failure && `${selectedId}:${thread?.items.at(-1)?.id}:${failure}`;
   const error = occurrence !== dismissed ? failure : undefined;
@@ -915,7 +917,7 @@ function ChatContent() {
             <div
               className={cx(
                 "relative mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-1.5",
-                !isNew && !blockingQuestion && "rc-notices",
+                !isNew && !deciding && "rc-notices",
               )}
               style={showsRequests ? { maxHeight: height - HEADER_HEIGHT - 48 } : undefined}
             >
@@ -981,16 +983,25 @@ function ChatContent() {
               {decision?.threadId === selectedId && <DecisionBar decision={decision} ref={setDecisionBar} />}
               {showsRequests && (
                 <Suspense fallback={null}>
-                  <RequestDock key={thread.id} thread={thread} dockRef={setRequestDock} decision={decision} />
+                  <RequestDock
+                    deciding={deciding}
+                    onFeedback={() => setFeedback(writingFeedback ? undefined : ownRequest)}
+                    key={thread.id}
+                    thread={thread}
+                    dockRef={setRequestDock}
+                    decision={decision}
+                  />
                 </Suspense>
               )}
-              <LaneItem over hidden={blockingQuestion}>
+              <LaneItem over hidden={deciding}>
                 {/* Over a new thread's picture the field is a step more opaque than its usual
                     glass, so it reads as a panel rather than as another window on the picture. */}
                 <Composer
                   thread={thread}
                   compact={width < 600}
-                  drawerAnchor={(requestDock ?? decisionBar)?.parentElement ?? undefined}
+                  drawerAnchor={
+                    deciding ? undefined : ((requestDock ?? decisionBar)?.parentElement ?? undefined)
+                  }
                   className={
                     isNew ? cx("rc-composer-over", showsBanner && "rc-composer-over-image") : undefined
                   }

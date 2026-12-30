@@ -1489,8 +1489,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   history on harness threads, so it survives a reload. A handoff is the same
   quiet divider: harness → harness, then model → model and effort → effort
   when both sides are known and changed (`ui/HandoffRow.tsx`).
-- **Pending requests.** Keep one scrollable area immediately above the
-  composer (`ui/RequestDock.tsx`), at most 45% of the viewport height.
+- **Pending requests.** Replace the composer with one scrollable area for a blocking request (`ui/RequestDock.tsx`), at most 45% of the viewport height.
   It holds permissions, plan reviews, secret forms and questions, followed
   by requests from child threads in arrival order. Scrolling the transcript
   leaves the controls in place. Tool calls stay in history. Cached chats,
@@ -1498,8 +1497,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Each request uses the question layout. The dock’s 2px inset and the
   request’s 12px padding place content 14px from the edge. Leave 12px
   between the heading, task and actions. Put the source thread above
-  the heading and metadata at the right. An approval's command sits in a
-  `bg-fill-subtle` inset that expands on a press; its consequence shares
+  the heading and metadata at the right. Use the risk as the heading.
+  The command expands on a press; its consequence shares
   the row with the controls and moves above them when the lane is narrow.
   Controls are 30px high, 36px for a coarse pointer.
   Show the first approval’s risk and consequence. Expand the command or
@@ -1508,7 +1507,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Later approvals stay readable and expandable while they wait. Only the
   visible head of the dock can take shortcuts.
   Destructive actions show the reason even when collapsed and allow only
-  a one-time decision. Sending a different instruction from the composer
+  a one-time decision. More → Deny with feedback restores the draft.
+  Cancel feedback hides it without answering. Sending from the composer
   declines the current approval. For a proposed plan, sending gives the
   agent feedback and keeps it planning without building.
 - **Answered approval.** After a decision, the transcript briefly
@@ -1560,7 +1560,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   above the composer stack and above its drawer when one is open, over it
   in z.
 - **Composer notices** (`ui/ComposerNotice.tsx`) share the composer surface.
-  Separate each row with a hairline. Use a plain 16px icon, a short label
+  Use spacing without a dividing line. Use a plain 16px icon, a short label
   and a quiet action in a 36px minimum height. Show additional context on
   demand. Keep commands, consequences and decisions legible at narrow widths.
   Distinguish deleting scheduled messages from dismissing errors.

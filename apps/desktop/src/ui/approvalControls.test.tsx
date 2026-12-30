@@ -300,7 +300,7 @@ describe("the approval rows of a batch", () => {
 
   test("review exposes the command and distinguishes one-time from standing access", () => {
     const html = render(<ApprovalNotice request={install} pending={2} />);
-    expect(html).toContain("Permission required");
+    expect(html).toContain("Destructive command");
     expect(html).toContain("Run rm -rf node_modules &amp;&amp; bun install");
     expect(html).toContain("deletes a tree");
     expect(html).toContain(">Allow once ");
@@ -366,7 +366,7 @@ describe("the approval rows of a batch", () => {
     expect(html).toContain("Audit sidebar");
     expect(html).toContain("Run git push origin fix/desktop-concise-status");
     expect(html).not.toContain("From Audit sidebar");
-    expect(html).toContain("Permission required");
+    expect(html).toContain("Risky command");
     expect(html).toContain(">Allow once ");
     expect(html).toContain('aria-label="Allow for longer"');
     expect(html).not.toContain("⏎");

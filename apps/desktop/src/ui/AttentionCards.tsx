@@ -164,15 +164,20 @@ function ApprovalActions({
   request,
   pending = 1,
   answers,
+  onFeedback,
+  writingFeedback,
   keys = true,
 }: {
   request: PermissionRequest;
   pending?: number;
   answers: ReturnType<typeof useApproval>;
+  onFeedback?: () => void;
+  writingFeedback?: boolean;
   /** Whether these buttons answer the keys: a later approval's buttons are answered by click only. */
   keys?: boolean;
 }) {
   const { options, pick, decline, allow, hour, always, other, plan } = answers;
+  const focusFeedback = useRef(false);
   const digitKeys = keys && answers.grants;
   const drafting = useApp((s) => !!s.drafts[request.sessionId]?.trim());
   const eligible = useApp((s) => {
@@ -183,7 +188,7 @@ function ApprovalActions({
   });
   const menuAlways = always === allow ? undefined : always;
   const grants = !!hour || !!menuAlways;
-  const menu = grants || other.length > 0 || eligible > 0;
+  const menu = !!onFeedback || grants || other.length > 0 || eligible > 0;
   const digit = (o: PermissionOption) => options.indexOf(o) + 1;
   return (
     <>
@@ -193,12 +198,41 @@ function ApprovalActions({
             <Pill
               className="pointer-coarse:min-h-9"
               quiet
-              aria-label={plan ? "More ways to build" : grants ? "Allow for longer" : "More options"}
+              aria-label={
+                onFeedback
+                  ? "More options"
+                  : plan
+                    ? "More ways to build"
+                    : grants
+                      ? "Allow for longer"
+                      : "More options"
+              }
             >
               More <ChevronDown size={12} />
             </Pill>
           </DropdownMenu.Trigger>
-          <MenuContent side="top" align="start" className="min-w-[220px]">
+          <MenuContent
+            side="top"
+            align="start"
+            className="min-w-[220px]"
+            onCloseAutoFocus={(event) => {
+              if (!focusFeedback.current) return;
+              focusFeedback.current = false;
+              event.preventDefault();
+              focusComposerField();
+            }}
+          >
+            {onFeedback && (
+              <DropdownMenu.Item
+                className={menuItem}
+                onSelect={() => {
+                  focusFeedback.current = !writingFeedback;
+                  onFeedback();
+                }}
+              >
+                {writingFeedback ? "Cancel feedback" : plan ? "Give feedback" : "Deny with feedback"}
+              </DropdownMenu.Item>
+            )}
             {grants && <DropdownMenu.Label className={menuLabel}>Allow for</DropdownMenu.Label>}
             {hour && (
               <DropdownMenu.Item onSelect={() => pick(options.indexOf(hour))} className={menuItem}>
@@ -473,7 +507,15 @@ export function ApprovalRow({
   );
 }
 
-export function ApprovalNotice({ request, pending = 1, number = 1, keys = true, project = "" }: CardProps) {
+export function ApprovalNotice({
+  onFeedback,
+  writingFeedback,
+  request,
+  pending = 1,
+  number = 1,
+  keys = true,
+  project = "",
+}: CardProps) {
   const risk = assessApproval(request, project);
   const answers = useApproval(request, risk);
   const { options, pick, decline, allow } = answers;
@@ -496,9 +538,12 @@ export function ApprovalNotice({ request, pending = 1, number = 1, keys = true, 
         <>
           <RequestHeading
             icon={<ShieldAlert size={16} className={RISK_TONE[risk.level].icon} />}
-            title="Permission required"
+            title={
+              command && (risk.level === "destructive" || risk.label === "Risky")
+                ? `${risk.label} command`
+                : risk.label
+            }
           >
-            <RiskBadge risk={risk} />
             {position && <span className="shrink-0 text-caption text-fg-muted tabular">{position}</span>}
           </RequestHeading>
           <button
@@ -544,7 +589,14 @@ export function ApprovalNotice({ request, pending = 1, number = 1, keys = true, 
           data-approval-actions
           className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2"
         >
-          <ApprovalActions request={request} pending={pending} answers={answers} keys={keys} />
+          <ApprovalActions
+            onFeedback={onFeedback}
+            writingFeedback={writingFeedback}
+            request={request}
+            pending={pending}
+            answers={answers}
+            keys={keys}
+          />
         </div>
       </div>
     </section>
@@ -967,6 +1019,8 @@ function QuestionCard({
 }
 
 interface CardProps {
+  onFeedback?: () => void;
+  writingFeedback?: boolean;
   request: PermissionRequest;
   pending?: number;
   number?: number;
