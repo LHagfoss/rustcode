@@ -155,6 +155,8 @@ pub fn run() {
             native::project_files,
             native::read_image,
             native::clipboard_image,
+            native::recent_downloads,
+            native::download_image,
             native::thread_image,
             native::attached_files,
             native::path_kinds,

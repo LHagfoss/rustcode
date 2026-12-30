@@ -55,7 +55,7 @@
 15 apps/desktop/src/acp/mockSeeds.ts
 2 apps/desktop/src/acp/mockSmartUi.ts
 2 apps/desktop/src/acp/mockTransfer.ts
-18 apps/desktop/src/acp/mockTransport.ts
+17 apps/desktop/src/acp/mockTransport.ts
 6 apps/desktop/src/acp/mockUsage.ts
 4 apps/desktop/src/acp/mockWorktrees.ts
 1 apps/desktop/src/acp/outside.test.ts

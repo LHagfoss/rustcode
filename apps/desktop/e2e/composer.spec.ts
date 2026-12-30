@@ -111,6 +111,65 @@ test("opens the attach menu with files and new-thread actions", async ({ page })
   await expect(menu).toHaveCount(0);
 });
 
+test("attaches the image previewed above the plus button and allows removal", async ({ page }) => {
+  const button = page.getByRole("button", { name: "Attach and more" });
+  await expect(button).toBeVisible();
+  await page.evaluate(() => {
+    const engine = (globalThis as unknown as { __mockEngine: { setClipboardImage(data: string): void } })
+      .__mockEngine;
+    engine.setClipboardImage(document.createElement("canvas").toDataURL().split(",")[1]!);
+  });
+  await button.click();
+  const menu = page.getByRole("menu", { name: "Attach and more" });
+  const preview = menu.getByRole("menuitem", { name: "Attach clipboard image" });
+  await expect(preview).toBeVisible();
+  await expect
+    .poll(async () => {
+      const top = await button.evaluate((el) => el.getBoundingClientRect().top);
+      return Math.round(top - (await menu.evaluate((el) => el.getBoundingClientRect().bottom)));
+    })
+    .toBe(8);
+  await preview.click();
+  await expect(menu).toBeHidden();
+  const image = page.getByRole("img", { name: "Clipboard.png" });
+  await expect(image).toBeVisible();
+  await page.getByRole("button", { name: "Remove Clipboard.png" }).click();
+  await expect(image).toHaveCount(0);
+});
+
+test("browses recent Downloads and attaches several images without reopening the menu", async ({ page }) => {
+  const button = page.getByRole("button", { name: "Attach and more" });
+  await button.click();
+  const menu = page.getByRole("menu", { name: "Attach and more" });
+  const action = (name: string) => menu.getByRole("menuitem", { name, exact: true });
+  await action("Recent images").click();
+  await expect(menu.getByText("No recent images in Downloads")).toBeVisible();
+  await action("Back to attach menu").click();
+  await page.evaluate(() => {
+    const engine = (
+      globalThis as unknown as { __mockEngine: { setDownloads(files: Record<string, string>): void } }
+    ).__mockEngine;
+    const png = document.createElement("canvas").toDataURL().split(",")[1]!;
+    engine.setDownloads(
+      Object.fromEntries(Array.from({ length: 18 }, (_, index) => [`photo-${index}.png`, png])),
+    );
+  });
+  await action("Recent images").click();
+  await expect(action("Attach photo-0.png")).toBeEnabled();
+  await action("Attach photo-0.png").press("Enter");
+  await expect(action("Attached photo-0.png")).toBeFocused();
+  await action("Attach photo-17.png").scrollIntoViewIfNeeded();
+  await action("Attach photo-17.png").click();
+  await expect(menu.getByText("2 attached")).toBeVisible();
+  await action("Done").click();
+  await expect(menu).toBeHidden();
+  for (const name of ["photo-0.png", "photo-17.png"]) {
+    await expect(page.getByRole("button", { name: `Remove ${name}` })).toBeVisible();
+  }
+  await button.click();
+  await expect(action("Recent images")).toBeVisible();
+});
+
 test("queues a message while the turn runs and stops the turn", async ({ page }) => {
   await composer(page).fill("Hello from e2e");
   await page.getByRole("button", { name: "Send", exact: true }).click();
