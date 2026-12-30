@@ -481,7 +481,11 @@ Part of [docs/desktop.md](../desktop.md).
   one place (`src/state/waiting.ts`). A child waiting on an approval or a
   question appears above the composer, oldest request first, with the thread
   it came from in the header. A grandchild's request reaches the top-level
-  thread once (`src/state/pending.ts`).
+  thread once (`src/state/pending.ts`). Open a waiting delegate or choose a
+  request in the Dashboard’s **Needs you** card to go straight to its request.
+  The review bar names the thread and machine and counts waiting threads across
+  projects. After a decision, **Next** opens the next pending request.
+  **Return to thread** brings you back to your original conversation or draft.
 - **Worktree threads.** The new-thread composer's *Worktree* toggle starts
   the thread in its own worktree, with a branch name suggested from the
   message (`<type>/<slug>`) that can be edited. A worktree thread's menu
@@ -507,8 +511,9 @@ Part of [docs/desktop.md](../desktop.md).
   tokens, and test evidence from loaded history. Hover for the command.
   A dash means unavailable. Test file counts use common path conventions.
   Compare answers and use Review to inspect the branch changes.
-  *Keep this* marks the others done
-  and the kept one for review.
+  **Review request** opens a blocked candidate’s decision. **Keep this** is
+  available for a completed candidate with an answer. It marks the others
+  done and the kept one for review.
 - **Checkpoints and Review.** A finished turn has a *Changes* chip from its
   checkpoint (`_rustcode/checkpoints/list|diff`) with *Rewind to before turn N*.
   Review the affected files, expand a path for its patch and confirm or cancel.

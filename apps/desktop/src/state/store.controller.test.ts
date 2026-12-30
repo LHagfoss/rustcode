@@ -4,6 +4,7 @@ import { MockTransport } from "../acp/mock";
 import { Method, QUESTION_META_VERSION } from "../acp/types";
 import { V2Method } from "../acp/v2";
 import { type ComposeExtras, emptyExtras } from "./compose";
+import { reviewRequest } from "./decisionNavigation";
 import { sessionsListed } from "./engine";
 import type { AgentUsage } from "./harnessUsage";
 import { answerOrchestration, resolveGrant } from "./host";
@@ -1540,6 +1541,25 @@ describe("engine controller with the mock engine", () => {
     // …and a late announcement of it makes no row either.
     threadCreated({ sessionId: id, cwd: "/tmp/project" });
     expect(useApp.getState().sessions.some((x) => x.id === id)).toBe(false);
+  });
+
+  test("returns to the same draft when the thread under decision review is deleted", () => {
+    const target = "waiting-delegate";
+    threadCreated({ sessionId: target, cwd: "/tmp/other-project" });
+    startNewThread("/tmp/project", "", "draft-folder");
+    setDraft("new", "Keep this draft");
+    reviewRequest(target);
+    expect(useApp.getState().selectedId).toBe(target);
+    threadDeleted({ sessionId: target });
+    reviewRequest(target);
+    expect(useApp.getState()).toMatchObject({
+      view: { kind: "chat" },
+      selectedId: null,
+      projectCwd: "/tmp/project",
+      newThreadHost: "",
+      newThreadFolderKey: "draft-folder",
+      drafts: { new: "Keep this draft" },
+    });
   });
 
   test("pins live in the engine when it has them; Settled is threads marked Done", async () => {

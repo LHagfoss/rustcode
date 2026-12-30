@@ -17,6 +17,7 @@ import { parseUsageReport, pullErrorTitle } from "../acp/rustcode";
 import { Method, projectName } from "../acp/types";
 import { openExternal } from "../lib/native";
 import { count } from "../lib/plural";
+import { reviewRequest } from "../state/decisionNavigation";
 import { useInboxItems } from "../state/inboxRead";
 import { useOutsideCallCount } from "../state/outside";
 import {
@@ -548,7 +549,11 @@ function NeedsYouCard({ project }: { project: string }) {
           {shown.map((item) => (
             <CardRow
               key={item.key}
-              onClick={() => selectThread(item.threadId)}
+              onClick={() =>
+                item.kind === "failed"
+                  ? selectThread(item.threadId)
+                  : reviewRequest(item.threadId, item.request)
+              }
               title={`${item.title}: ${item.detail}${item.dependents ? ` · ${item.dependents} dependent ${item.dependents === 1 ? "agent" : "agents"}` : ""}`}
               detail={twoLines ? item.detail : undefined}
               mark={<span className="size-1.5 shrink-0 rounded-full bg-warning" />}

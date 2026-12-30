@@ -1259,3 +1259,48 @@ export function seedThreads(): MockThread[] {
     },
   ];
 }
+
+export function seedDecisionScenario() {
+  const orchestrator = "mock-quiet-8";
+  const targets = ["mock-thread-1", "mock-thread-claude", "mock-quiet-1", "mock-quiet-3"];
+  const threads = seedThreads()
+    .filter((thread) => thread.id === orchestrator || targets.includes(thread.id))
+    .map((thread) => (thread.id === orchestrator ? { ...thread, status: "idle" as const } : thread));
+  const links = threads
+    .filter((thread) => targets.includes(thread.id))
+    .map((thread) => {
+      const index = targets.indexOf(thread.id);
+      return {
+        id: `decision-${index}`,
+        orchestrator,
+        target: thread.id,
+        targetTitle: thread.title,
+        message: "Review this candidate",
+        state: index < 2 ? "needs_user" : "done",
+        started: true,
+        createdAt: Date.now() - index,
+        harness: thread.harness,
+        answer: index === 2 ? "The lockfile is ready to review." : index === 3 ? " " : undefined,
+        notifiedAt: Date.now(),
+        askedRequest: index < 2 ? String(1000 + index) : undefined,
+      };
+    });
+  return {
+    threads,
+    book: {
+      links: links as unknown as Json,
+      grants: {},
+      counters: {},
+      fanOuts: [
+        {
+          id: "visual-audit",
+          title: "Review the candidates",
+          prompt: "Review this candidate",
+          orchestrator,
+          links: links.map((link) => link.id),
+          createdAt: Date.now(),
+        },
+      ],
+    },
+  };
+}

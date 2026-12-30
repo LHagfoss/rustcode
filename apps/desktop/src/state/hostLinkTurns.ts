@@ -1,7 +1,9 @@
 import { sessionsListed } from "./engine";
 import { book, setBook, wakeTick } from "./host";
+import { stateOf } from "./hostStart";
 import {
   advanceLink,
+  canKeepCandidate,
   capped,
   failQueuedLinks,
   isActive,
@@ -544,8 +546,10 @@ export function dismissLink(id: string, target: string) {
 export async function keepFanOut(fanId: string, keep: string) {
   const group = book().fanOuts.find((f) => f.id === fanId);
   if (!group) return;
-  const targets = group.links.flatMap((id) => book().links.find((l) => l.id === id)?.target ?? []);
-  for (const target of targets) {
+  const candidates = group.links.flatMap((id) => book().links.find((l) => l.id === id) ?? []);
+  const candidate = candidates.find((link) => link.target === keep);
+  if (!candidate || !canKeepCandidate(candidate, stateOf(useApp.getState(), candidate))) return;
+  for (const { target } of candidates) {
     if (target !== keep) await setThreadStatus(target, "done");
   }
   await setThreadStatus(keep, "review");

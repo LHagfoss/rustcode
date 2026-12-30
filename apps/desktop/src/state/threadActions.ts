@@ -10,6 +10,7 @@ import { trashName } from "../lib/platform";
 import { shellCall } from "../lib/shell";
 import { forgetAutoCompact } from "./autoCompactRun";
 import { type Attachment, emptyExtras, type SentAttachment, splitImageMarkers } from "./compose";
+import { returnFromDecision } from "./decisionNavigation";
 import { releaseLimitWaitsFrom, stopLinksFrom, wakeTick } from "./host";
 import type { InboxItem } from "./inbox";
 import { dismissRows, restoreRows } from "./inboxDismissed";
@@ -511,7 +512,14 @@ export function threadDeleted(params: unknown) {
   // Links into the trashed thread failed: their parents may now have something to hear.
   forgetThreadRow(key);
   wakeTick();
-  if (get().selectedId === key) startNewThread();
+  leaveDeletedThread(key);
+}
+
+function leaveDeletedThread(id: string) {
+  const { selectedId, view } = get();
+  if (selectedId !== id) return;
+  if (view.kind === "chat" && view.decision) returnFromDecision(view.decision);
+  else startNewThread();
 }
 
 /** Move a thread's folder to the Trash, closing it in the engine first, as the SwiftUI app does. */
@@ -545,6 +553,6 @@ export async function trashThread(id: string): Promise<boolean> {
   }
   // Links into the trashed thread failed: their parents may now have something to hear.
   wakeTick();
-  if (get().selectedId === id) startNewThread();
+  leaveDeletedThread(id);
   return true;
 }
