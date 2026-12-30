@@ -97,7 +97,7 @@ matches as whole words. Other threads stay under **Threads**.
 
 Choose **Select threads** on a folder, then Cmd-click (Ctrl-click on Windows
 or Linux) to toggle individual rows. Drag a selected row to move the selection
-into another folder, **New folder** or **Threads**. **Remove from folder**
+into another folder or **Threads**. **Remove from folder**
 keeps threads loose. A closed folder highlights its name and shows a compact preview near
 the pointer. Open folders and **Threads** show a gap where the thread will land.
 Inside a folder the gap lines up with its indented threads. Press Escape to cancel.
@@ -106,9 +106,8 @@ thread collapses the folders. Drag a folder by its heading to move it with its
 visible threads. The other folders slide aside to show where it will land.
 
 Drop a thread into Pinned, Threads or Settled to change its status. Dropping
-a snoozed or settled thread into a folder also brings it back. The actions
-above the list let you snooze a thread or make a new folder while dragging.
-On macOS they appear below the window controls.
+a snoozed or settled thread into a folder also brings it back. Right-click a thread to snooze it
+or choose **Add to folder → New folder…**.
 Dragging never changes the working directory.
 Use **Move to project** to change it. Confirming a move away from a worktree
 leaves files and local commits in the original worktree. On the phone web
