@@ -57,6 +57,7 @@ describe("⌘K's search groups", () => {
     });
     const projects = inGroup("rustcode", "Projects");
     expect(projects.map((p) => p.label)).toEqual(["New thread in rustcode"]);
+    expect(projects[0]?.project?.host).toBe("");
     projects[0]!.run();
     expect(useApp.getState()).toMatchObject({
       projectCwd: "/code/rustcode",
@@ -67,13 +68,16 @@ describe("⌘K's search groups", () => {
   test("a named sidebar folder keeps its filing key and previews the chosen model", () => {
     const original = readFolders();
     try {
-      applyFolders([{ key: "work", label: "Work", ids: ["t1"] }]);
-      useApp.setState({ sessions: [thread({ harness: "codex", model: "gpt-5" })] });
+      applyFolders([{ key: "work", label: "Work", ids: ["laptop/t1"] }]);
+      useApp.setState({ sessions: [thread({ id: "laptop/t1", harness: "codex", model: "gpt-5" })] });
       const [action] = inGroup("work", "Projects");
-      expect(action?.detail).toMatch(/rustcode · GPT/i);
+      expect(action?.detail).toBe("/code/rustcode");
+      expect(action?.project?.host).toBe("laptop");
+      expect(action?.project?.model).toMatch(/^GPT/i);
       action!.run();
       expect(useApp.getState()).toMatchObject({
         newThreadFolderKey: "work",
+        newThreadHost: "laptop",
         projectCwd: "/code/rustcode",
         newThread: { model: "gpt-5" },
       });

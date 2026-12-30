@@ -137,7 +137,10 @@ test("the palette opens with common actions and no recent threads", async ({ pag
   const search = palette.getByLabel("Search threads and actions");
   await expect(search).toBeVisible();
   await search.fill("rustcode");
-  await expect(palette.getByRole("option").first()).toContainText(/New thread in rustcode/i);
+  const folders = palette.getByRole("group", { name: "Start a new thread" });
+  await expect(palette.getByRole("option").first()).toHaveAccessibleName(/New thread in rustcode.*Model/i);
+  await expect(folders.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+  await expect(palette.getByRole("group", { name: "Existing threads" })).toBeVisible();
   await search.fill("login");
   await expect(palette.getByRole("option").filter({ hasText: "Add the login form" }).first()).toBeVisible();
   await expect(palette.getByRole("option").filter({ hasText: "Settings ›" })).toHaveCount(2);
