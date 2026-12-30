@@ -196,8 +196,14 @@ export function DelegateStatusPanel({
       setRows((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     };
     read();
+    const unsubscribe = useApp.subscribe((state, previous) => {
+      if (state.links.links !== previous.links.links) read();
+    });
     const timer = setInterval(read, REFRESH_MS);
-    return () => clearInterval(timer);
+    return () => {
+      unsubscribe();
+      clearInterval(timer);
+    };
   }, [threadId]);
   const rows = allRows.filter((row) => !shownTargets.has(row.id));
   const live = rows.some((row) => row.state === "working" || row.state === "needs");

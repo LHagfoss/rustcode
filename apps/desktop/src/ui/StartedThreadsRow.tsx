@@ -119,7 +119,7 @@ function Status({ state }: { state: State }) {
   return (
     <span
       className={cx(
-        "flex min-w-20 shrink-0 items-center gap-1.5 whitespace-nowrap text-sub @max-md:col-start-1 @max-md:row-start-2 @max-md:ml-8",
+        "flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sub @max-md:col-start-1 @max-md:row-start-2 @max-md:ml-8",
         state === "failed" ? "text-danger" : state === "needs_user" ? "text-warning" : "text-fg-muted",
       )}
     >
@@ -185,7 +185,7 @@ function ThreadButton({
     </>
   );
   return (
-    <div className="group/thread relative -ml-1.5 flex min-w-0 items-center gap-x-2 rounded-chip py-0.5 pl-1.5 hover:bg-fill-subtle focus-within:bg-fill-subtle @max-md:grid @max-md:grid-cols-[minmax(0,1fr)_auto]">
+    <div className="group/thread relative -ml-1.5 flex w-fit min-w-0 max-w-full items-center gap-x-2 rounded-chip px-1.5 py-0.5 hover:bg-fill-subtle focus-within:bg-fill-subtle @max-md:grid @max-md:grid-cols-[minmax(0,1fr)_auto]">
       <Tooltip label={tip}>
         {target || entry.check ? (
           <button

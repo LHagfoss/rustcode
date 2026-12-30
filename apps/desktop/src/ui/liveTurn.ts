@@ -1,4 +1,5 @@
 import { isActivity, type LiveActivity } from "../state/fold";
+import type { TranscriptItem } from "../state/thread";
 import type { Row } from "./Transcript";
 
 export function listActivityRuns(rows: Row[], detail: "compact" | "detailed") {
@@ -23,12 +24,7 @@ export function listActivityRuns(rows: Row[], detail: "compact" | "detailed") {
   rows.length = write;
 }
 
-export function compactTurn(
-  rows: Row[],
-  start: number,
-  expanded: boolean,
-  completed: readonly string[] = [],
-) {
+export function compactTurn(rows: Row[], start: number, expanded: boolean) {
   let latest = -1;
   let latestThought = -1;
   for (let i = rows.length - 1; i >= start; i--) {
@@ -77,12 +73,7 @@ export function compactTurn(
       if (expanded) rows[write++] = row;
     } else if (row.threads) {
       steps = undefined;
-      if (row.threads.every((action) => completed.includes(action.id))) {
-        count += row.threads.length;
-        if (expanded) rows[write++] = row;
-      } else {
-        delegates.push(row);
-      }
+      delegates.push(row);
     } else if (i === latestThought && item?.kind === "thought") {
       if (!anchored) leading = conversation.length;
       steps = undefined;
@@ -121,4 +112,22 @@ export function compactTurn(
   for (const row of trailing) rows[write++] = row;
   rows.length = write;
   return { count, failed, header: rows.length };
+}
+
+export function startsTurn(item: TranscriptItem | undefined) {
+  return (
+    (item?.kind === "user" && !item.steered) ||
+    item?.kind === "turnEnd" ||
+    (item?.kind === "notice" && item.turnStart === "woken")
+  );
+}
+
+export function liveToolCount(items: readonly TranscriptItem[]) {
+  let calls = 0;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]!;
+    if (startsTurn(item)) break;
+    if (item.kind === "tool") calls++;
+  }
+  return calls;
 }
