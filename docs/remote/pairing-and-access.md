@@ -366,7 +366,9 @@ ones from the one in use.
 Instead of racing a two-minute QR code, a phone can ask. It finds the Mac on
 the local network (Bonjour `_rustcode._tcp`, whose record lists
 `caps=connect_requests`) and taps *Connect*; the gateway holds the request
-and the desktop app shows *‹name› wants to connect* wherever the user is.
+and the desktop app shows *‹name› wants to connect* wherever the user is. The desktop
+notification stack shows one request at a time, including outside app
+sign-ins and calls. Expand the waiting count to see the other requests.
 
 1. The phone opens a WebSocket and sends `connect_request` with its name,
    platform and install identifier. It carries no secret. A desktop app on

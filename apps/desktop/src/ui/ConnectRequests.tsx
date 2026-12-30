@@ -2,101 +2,17 @@
 // requests). It found this computer on the network and tapped Connect; the gateway holds the
 // request and this asks: "<device> wants to connect", Deny or Accept. Accept shows the code the
 // device now asks for, large, with Copy and its countdown, until it pairs with the code or it runs
-// out. Glass cards in the window's bottom-right corner, over Settings too, like the toasts above.
+// out. The cards appear in the notification stack, including while Settings is open.
 //
-// The machine's remote status is read here for the whole app: every few seconds while the
+// The connection queue reads the machine's remote status every few seconds while the
 // gateway runs, rarely while it does not, so a request reaches the user whichever page is open.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { DeviceKind, RemoteConnectRequest } from "../acp/remote";
-import {
-  type ConnectCode,
-  clock,
-  connectPollMs,
-  deviceLabel,
-  endedMessage,
-  promptedRequests,
-  settleCode,
-} from "../state/connectRequests";
-import { answerConnectRequest, closeConnectCode, refreshRemote } from "../state/remoteAccess";
-import { toast, useApp } from "../state/store";
+import { type ConnectCode, clock, deviceLabel } from "../state/connectRequests";
+import { answerConnectRequest, closeConnectCode } from "../state/remoteAccess";
 import { CircleHelp, Copy, Monitor, Smartphone, SquareTerminal, X } from "./icons";
 import { copyText, Pill, Spinner } from "./primitives";
-
-/** At most this many requests are asked about at once; the gateway holds four. */
-const SHOWN = 4;
-
-export function ConnectRequests() {
-  const engine = useApp((s) => s.engine.phase);
-  const remote = useApp((s) => s.remote);
-  const code = useApp((s) => s.connectCode);
-  const [now, setNow] = useState(() => Date.now());
-  const [readAt, setReadAt] = useState(() => Date.now());
-  const [answering, setAnswering] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (engine !== "ready") return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const tick = async () => {
-      const read = await refreshRemote();
-      if (stopped) return;
-      timer = setTimeout(() => void tick(), connectPollMs(read ?? useApp.getState().remote));
-    };
-    void tick();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [engine]);
-
-  // The countdowns run from the moment of the read they came with.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new answer is a new read
-  useEffect(() => setReadAt(Date.now()), [remote]);
-
-  const prompts = promptedRequests(remote).slice(0, SHOWN);
-  const showing = prompts.length > 0 || code !== null;
-  useEffect(() => {
-    if (!showing) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [showing]);
-
-  // The code goes once the phone used it, or once it can no longer be used.
-  useEffect(() => {
-    if (!code) return;
-    const settled = settleCode(code, remote, now);
-    if (settled.kind === "open") return;
-    closeConnectCode();
-    if (settled.kind === "paired") toast(`${settled.deviceName} is paired.`, "success");
-    else toast(endedMessage(settled.end, settled.deviceName), "info");
-  }, [code, remote, now]);
-
-  if (!showing) return null;
-  const answer = async (id: string, accept: boolean) => {
-    setAnswering(id);
-    await answerConnectRequest(id, accept);
-    setAnswering(null);
-  };
-  return (
-    <section
-      aria-label="Devices asking to connect"
-      className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-[340px] max-w-[calc(100vw-32px)] flex-col gap-2"
-    >
-      {code && <CodeCard code={code} now={now} />}
-      {prompts.map((request) => (
-        <RequestCard
-          key={request.id}
-          request={request}
-          left={request.expiresInSecs - (now - readAt) / 1000}
-          busy={answering === request.id}
-          onAnswer={(accept) => void answer(request.id, accept)}
-        />
-      ))}
-    </section>
-  );
-}
 
 function DeviceIcon({ kind }: { kind: DeviceKind }) {
   const Icon =
@@ -110,17 +26,22 @@ function DeviceIcon({ kind }: { kind: DeviceKind }) {
   return <Icon size={16} className="mt-1 shrink-0 text-fg-muted" aria-hidden />;
 }
 
-function RequestCard({
+export function RequestCard({
   request,
-  left,
-  busy,
-  onAnswer,
+  expiresAt,
+  now,
 }: {
   request: RemoteConnectRequest;
-  left: number;
-  busy: boolean;
-  onAnswer: (accept: boolean) => void;
+  expiresAt: number;
+  now: number;
 }) {
+  const [busy, setBusy] = useState(false);
+  const answer = async (accept: boolean) => {
+    if (busy || Date.now() >= expiresAt) return;
+    setBusy(true);
+    await answerConnectRequest(request.id, accept);
+    setBusy(false);
+  };
   return (
     <div
       role="group"
@@ -143,11 +64,13 @@ function RequestCard({
         </div>
       </div>
       <div className="flex items-center gap-2 pt-3">
-        <span className="tabular flex-1 text-caption text-fg-faint">{clock(left)} left</span>
-        <Pill disabled={busy} onClick={() => onAnswer(false)}>
+        <span className="tabular flex-1 text-caption text-fg-faint">
+          {clock((expiresAt - now) / 1000)} left
+        </span>
+        <Pill disabled={busy} onClick={() => void answer(false)}>
           Deny
         </Pill>
-        <Pill prominent disabled={busy} onClick={() => onAnswer(true)}>
+        <Pill prominent disabled={busy} onClick={() => void answer(true)}>
           {busy && <Spinner />}
           Accept
         </Pill>
@@ -156,7 +79,7 @@ function RequestCard({
   );
 }
 
-function CodeCard({ code, now }: { code: ConnectCode; now: number }) {
+export function CodeCard({ code, now }: { code: ConnectCode; now: number }) {
   const left = (code.expiresAt - now) / 1000;
   return (
     <div
