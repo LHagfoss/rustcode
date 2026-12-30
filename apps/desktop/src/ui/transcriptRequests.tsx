@@ -11,15 +11,21 @@ import { Pill } from "./primitives";
 import { useThreadStatus } from "./Status";
 import type { Row } from "./Transcript";
 
-export function insertThreadStatus(rows: Row[], items?: readonly TranscriptItem[]) {
+export function insertThreadStatus(rows: Row[], items?: readonly TranscriptItem[], peek = false) {
   let from = 0;
   const targets = new Set<string>();
   const runs = new Set<string>();
   let anchor = -1;
-  for (const [i, row] of rows.entries()) {
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
     if (row.threads) {
       for (const { link } of row.threads) if (link) targets.add(link.target);
       const action = row.threads.length === 1 ? row.threads[0] : undefined;
+      if (action?.outcome && (action.link?.started || action.launch === "started")) {
+        rows.splice(i, 1);
+        i--;
+        continue;
+      }
       const next = rows[i + 1];
       const item = next?.item;
       if (
@@ -66,6 +72,7 @@ export function insertThreadStatus(rows: Row[], items?: readonly TranscriptItem[
     )
       anchor = i;
   }
+  if (peek) return;
   const live = rows.findIndex((row) => (row.working && row.working.tools === undefined) || row.waiting);
   rows.splice(anchor >= 0 ? anchor + 1 : live >= 0 ? live : rows.length, 0, {
     key: "linked",

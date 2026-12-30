@@ -255,14 +255,13 @@ test("wake rows disclose adjacent results without a divider or a hidden failure"
   expect(closed).toContain("2m");
   expect(closed).not.toContain("Offline");
   expect(group).not.toContain("bg-border");
+  const success = render(createElement(WakeRow, { text: done }));
+  expect(success).toMatch(/Done.*· 1m.*· Pi/);
   const single = render(createElement(WakeRow, { text: failed }));
-  expect(single).toMatch(
-    /<span class="col-span-3 col-start-2 [^"]*overflow-wrap:anywhere[^"]*">Offline<\/span>/,
-  );
+  expect(single).toMatch(/<span class="[^"]*overflow-wrap:anywhere[^"]*">Offline<\/span>/);
   expect(single).not.toContain("line-clamp");
   expect(single).not.toContain("<button");
-  expect(single).not.toContain("· ");
-  expect(single).toContain("Codex");
+  expect(single).toMatch(/Failed.*· 2m.*· Codex/);
 });
 
 test("single wakes open known sessions or unique links directly and keep unavailable outcomes as text", () => {

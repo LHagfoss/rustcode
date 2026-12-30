@@ -16,6 +16,7 @@ import {
   RowChevron,
   RowMark,
   stepDetail,
+  TranscriptPair,
 } from "./TranscriptParts";
 
 const stopped = (state: string) => state === "cancelled" || state === "interrupted";
@@ -51,32 +52,59 @@ function Outcome({ entry, single }: { entry: WakeDelegate; single: boolean }) {
   const { state, worked, harness, reason } = entry;
   const title = entry.title || entry.linkId || "Delegate";
 
+  const icon = harness ? (
+    <HarnessIcon id={harnessId(harness)} name={harness} size={16} />
+  ) : (
+    <Layers size={16} />
+  );
+  const name = harness && !title.split(" · ").includes(harness) ? harness : undefined;
+  const status = (
+    <span
+      className={cx(
+        "flex items-center gap-1.5 whitespace-nowrap text-sub",
+        !single && "col-start-4 min-w-20 pt-0.5",
+        state === "failed" && "text-danger",
+        (state === "needs_user" || state === "stalled") && "text-warning",
+      )}
+    >
+      {state === "done" && <Check size={13} className="text-success" />}
+      {(state === "failed" || state === "needs_user") && <LinkStateIcon state={state} size={13} />}
+      {state === "asked" && <MessageCircleQuestion size={13} />}
+      {stopped(state) && <PauseCircle size={13} />}
+      {state === "stalled" && <CircleAlert size={13} />}
+      {Object.hasOwn(outcomeLabels, state) ? outcomeLabels[state] : state}
+    </span>
+  );
+  if (single) {
+    return (
+      <TranscriptPair
+        icon={icon}
+        title={
+          <>
+            <span className="sr-only">Delegate </span>
+            {title}
+          </>
+        }
+      >
+        {status}
+        {worked && <span className="whitespace-nowrap">· {worked}</span>}
+        {name && <span className="truncate">· {name}</span>}
+        {reason && (
+          <span className="w-full text-callout leading-chat-sub [overflow-wrap:anywhere]">{reason}</span>
+        )}
+      </TranscriptPair>
+    );
+  }
   return (
     <>
-      <RowMark>
-        {harness ? <HarnessIcon id={harnessId(harness)} name={harness} size={16} /> : <Layers size={16} />}
-      </RowMark>
+      <RowMark>{icon}</RowMark>
       <span className="pt-0.5 text-fg @max-md:col-span-3 [overflow-wrap:anywhere]">
-        {single && <span className="sr-only">Delegate </span>}
         {title}
-        {harness && !title.split(" · ").includes(harness) && <span className="sr-only"> {harness}</span>}
+        {name && <span className="sr-only"> {name}</span>}
       </span>
       <span className="contents flex-wrap items-center gap-2 @max-md:col-span-3 @max-md:col-start-2 @max-md:flex">
         {worked && <span className="pt-0.5 text-right text-sub tabular whitespace-nowrap">{worked}</span>}
-        <span
-          className={cx(
-            "col-start-4 flex min-w-20 items-center gap-1.5 whitespace-nowrap text-sub pt-0.5",
-            state === "failed" && "text-danger",
-            (state === "needs_user" || state === "stalled") && "text-warning",
-          )}
-        >
-          {state === "done" && <Check size={13} className={single ? "text-fg-muted" : "text-success"} />}
-          {(state === "failed" || state === "needs_user") && <LinkStateIcon state={state} size={13} />}
-          {state === "asked" && <MessageCircleQuestion size={13} />}
-          {stopped(state) && <PauseCircle size={13} />}
-          {state === "stalled" && <CircleAlert size={13} />}
-          {Object.hasOwn(outcomeLabels, state) ? outcomeLabels[state] : state}
-        </span>
+        {status}
       </span>
       {reason && (
         <span className="col-span-3 col-start-2 text-callout leading-chat-sub [overflow-wrap:anywhere]">
@@ -116,7 +144,9 @@ function DelegateDetail({ entry, single = false }: { entry: WakeDelegate; single
   });
   const target = entry.target || link?.target;
   const available = useAvailableThread(target);
-  const row = "col-span-full grid min-w-0 grid-cols-subgrid items-start py-0.5 text-callout";
+  const row = single
+    ? "-ml-1.5 flex w-fit max-w-full px-1.5 py-1"
+    : "col-span-full grid min-w-0 grid-cols-subgrid items-start py-0.5 text-callout";
   const asked = useApp(
     (s) =>
       entry.state === "needs_user" &&
@@ -165,7 +195,7 @@ export function WakeOutcomes({
     entries[0]?.title
   ) {
     return (
-      <div className={cx(delegateGroup, "text-fg-muted", columns)}>
+      <div className={delegateGroup}>
         <DelegateDetail entry={entries[0]} single />
       </div>
     );
