@@ -130,13 +130,13 @@ export function SettledPanel({
   }, [items]);
   return (
     <div className="px-3 pb-1">
-      <div className="mb-1 flex items-center">
+      <div className="mb-2 flex items-center">
         <Tooltip label="Back to threads (Esc)">
           <button type="button" aria-label="Back to threads" className={TOOL_BUTTON} onClick={back}>
             <ChevronLeft size={16} />
           </button>
         </Tooltip>
-        <span className="flex-1 font-medium text-callout">Settled</span>
+        <span className="mx-2 flex-1 font-medium text-callout">Settled</span>
         <Choice
           label="Filter settled threads"
           value={filters.project}
