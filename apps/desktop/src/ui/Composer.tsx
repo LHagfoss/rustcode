@@ -2,7 +2,7 @@ import { pressFocusesField } from "../lib/composerFocus";
 import { focusReturn } from "../lib/focusReturn";
 import { formatBinding } from "../lib/keys";
 import { primaryModifier } from "../lib/platform";
-import { composerHint } from "./ComposerHint";
+import { openComposerHelp } from "./ComposerHelp";
 
 // The composer, after ContentView.swift's Composer: one glass box floating over
 // the transcript, holding the attachments, the field (with a slash-command token
@@ -113,7 +113,7 @@ import {
 import { DeclineNotice, redirectFor } from "./DeclineNotice";
 import { DictationButton, MicrophoneNotice, useDictation } from "./Dictation";
 import { overFolderDrop, overQuestionDrop } from "./folderDropTarget";
-import { Paperclip, Pencil, Sparkles, X } from "./icons";
+import { CircleHelp, Paperclip, Pencil, Sparkles, X } from "./icons";
 import { ModelPicker } from "./ModelPicker";
 import { useMachineMentions } from "./machineMentions";
 import { cx, Pill, Tooltip } from "./primitives";
@@ -581,6 +581,10 @@ export const Composer = memo(function Composer({
     dismissNextPrompt(suggestion.key);
     setDismissedNext((n) => n + 1);
   };
+  const showShortcuts = () => {
+    update("");
+    openComposerHelp();
+  };
   const openIssueReport = () => {
     if (editing) cancelEdit(key);
     else update("");
@@ -598,6 +602,10 @@ export const Composer = memo(function Composer({
   };
   const send = (steer: boolean) => {
     if (blocked) return;
+    if (!queuedEdit && !extras.command && draft.trim().toLowerCase() === "/help") {
+      showShortcuts();
+      return;
+    }
     if (!queuedEdit && !extras.command && draft.trim().toLowerCase() === "/report") {
       openIssueReport();
       return;
@@ -691,7 +699,9 @@ export const Composer = memo(function Composer({
     // thread) runs at once, arguments or not; one that wants arguments becomes the token in
     // front of the field.
     if (slash.start === 0 && slash.start + 1 + slash.query.length === draft.length) {
-      if (command.action === "issue_report") {
+      if (command.action === "composer_help") {
+        showShortcuts();
+      } else if (command.action === "issue_report") {
         openIssueReport();
       } else if (command.action === "triage_issue") {
         startTriage();
@@ -1015,7 +1025,7 @@ export const Composer = memo(function Composer({
               : decision?.action === "interruptRestart"
                 ? `⏎ to queue · ${formatBinding("mod+enter")} to stop and send now`
                 : "Queue a follow-up…"
-            : composerHint(machineMentions.length > 0);
+            : "Ask anything…";
 
   // The drawer over the box: the commands `/` is looking for, the threads `#` is, or the agents and
   // files `@` is. A token that matches nothing still opens it and says so, where the field is about
@@ -1298,6 +1308,16 @@ export const Composer = memo(function Composer({
               }
               cwd={cwd}
             />
+            <Tooltip label="Composer shortcuts">
+              <button
+                type="button"
+                aria-label="Composer shortcuts"
+                className="flex size-8 shrink-0 rc-icon-button text-fg-muted hover:bg-fill hover:text-fg"
+                onClick={openComposerHelp}
+              >
+                <CircleHelp size={16} />
+              </button>
+            </Tooltip>
             <input
               ref={fileInput}
               type="file"

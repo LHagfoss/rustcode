@@ -22,7 +22,6 @@ import { type DraftLine, draftLines, inlineSpans, wrapCloser } from "../lib/draf
 import { FIELD_FADE } from "../lib/fade";
 import { highlight, peekHighlight } from "../lib/highlight";
 import { type Mention, splitTokens } from "../state/compose";
-import { ComposerHint } from "./ComposerHint";
 import { mentionPrefix, mentionStyle } from "./mentionStyle";
 
 /** A mention in the field: the transcript's chip, its padding cancelled so typing never shifts it. */
@@ -736,7 +735,7 @@ export function RichField(props: RichFieldProps) {
           aria-hidden
           className="pointer-events-none absolute inset-x-0 top-0 line-clamp-2 py-1.5 pr-1 pl-2 text-fg-muted"
         >
-          <ComposerHint text={placeholder} />
+          {placeholder}
         </div>
       )}
     </>

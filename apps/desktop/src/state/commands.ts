@@ -32,9 +32,16 @@ export const COMPOSER_APP_COMMANDS: readonly SlashCommand[] = [
     report: false,
     action: "triage_issue",
   },
+  {
+    name: "/help",
+    description: "Show composer shortcuts",
+    takesArguments: false,
+    report: false,
+    action: "composer_help",
+  },
 ];
 
-/** Puts everyday commands before the desktop composer's built-in app commands (`/report`, `/triage`). */
+/** Puts everyday commands before the desktop composer's built-in app commands. */
 export function withComposerAppCommands(commands: SlashCommand[]): SlashCommand[] {
   const names = new Set(COMPOSER_APP_COMMANDS.map((c) => c.name));
   const menu = commands.filter((c) => !names.has(c.name.toLowerCase()));

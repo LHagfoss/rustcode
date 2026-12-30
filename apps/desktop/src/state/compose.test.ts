@@ -376,7 +376,10 @@ describe("command suggestions", () => {
       ...commands.map((c) => c.name),
       "/report",
       "/triage",
+      "/help",
     ]);
+    const help = withComposerAppCommands([{ ...commands[0]!, name: "/help" }]);
+    expect(commandSuggestions("help", help).map((c) => c.action)).toEqual(["composer_help"]);
     expect(commandSuggestions("triage", menu)[0]?.name).toBe("/triage");
     expect(commandSuggestions("re", commands).map((c) => c.name)).toEqual(["/review", "/release-automation"]);
     expect(commandSuggestions("status", commands).map((c) => c.name)).toEqual(["/status"]);

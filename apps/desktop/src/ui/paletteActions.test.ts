@@ -108,6 +108,7 @@ describe("the buttons the sidebar's header and foot lost to ⌘K", () => {
       ["settings-general", "open settings"],
       ["pulls", "open git"],
       ["usage", "open usage"],
+      ["composer-shortcuts", "composer shortcuts"],
     ] as const) {
       const action = actions().find((a) => a.id === id);
       expect(action).toBeDefined();

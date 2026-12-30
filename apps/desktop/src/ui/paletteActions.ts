@@ -58,9 +58,11 @@ import {
 import { sidebarIdle } from "../state/thread";
 import { splitThreadKey } from "../state/threadKeys";
 import { isShownHere, readVisibility, showThreadsHere } from "../state/threadVisibility";
+import { openComposerHelp } from "./ComposerHelp";
 import {
   ArrowDownUp,
   CircleDot,
+  CircleHelp,
   Clock,
   FolderOpen,
   FolderPlus,
@@ -484,6 +486,14 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
       icon: Smartphone,
       words: "open simulator emulator ios iphone ipad android phone device xcode",
       run: () => setPanel("simulator"),
+    },
+    {
+      id: "composer-shortcuts",
+      label: "Composer shortcuts",
+      detail: "Find files, agents, machines, threads and commands",
+      icon: CircleHelp,
+      words: "help mentions references slash commands",
+      run: openComposerHelp,
     },
     {
       id: "usage",
