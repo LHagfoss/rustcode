@@ -17,6 +17,7 @@ import { Check, Lock, Plus, RefreshCw, Settings2, UserRound, Zap } from "./icons
 import {
   type AccountChip,
   CARD_MAX,
+  latestRows,
   type ModelGroup,
   modelDisplayName,
   modelProviderOf,
@@ -503,11 +504,11 @@ function ModelPanel({
         showHarnessBadge: true,
       }));
     }
-    const latest = recentModels(recents, []).flatMap((choice) => {
-      const group = groups.find((g) => g.harness.id === choice.harness);
-      const model = group?.models.find((m) => m.value === choice.model);
-      return group && model ? [{ group, model, section: "Latest", showHarnessBadge: false }] : [];
-    });
+    const latest = latestRows(groups, recentModels(recents, [])).map((row) => ({
+      ...row,
+      section: "Latest",
+      showHarnessBadge: false,
+    }));
     const duplicates = repeatedModelNames(latest.map((r) => r.model));
     for (const r of latest) r.showHarnessBadge = duplicates.has(modelDisplayName(r.model).toLowerCase());
     const pinned = new Set(

@@ -328,11 +328,13 @@ Reduce transparency.
 
 ## Spacing
 
-The model picker puts its effort and account control above the search and model list,
-inset 12px from the card edges. The card stays fixed while its model list scrolls.
-Search also accepts harness names and account aliases. An account result names
-the model, harness and account together. The composer shows the selected
-account and supported effort before sending.
+The composer has separate model, effort and account buttons. Hover the
+account icon to see the selected login. Scroll over a button to change its
+value, even with its picker open. The model button follows Latest, falling
+back to the current harness’s models when fewer than two recent choices
+are available. Scrolling inside the list moves the list. Model search also
+accepts harness names and account aliases. An account result names the
+model, harness and account together.
 
 One scale, on Tailwind's 4px grid: every screen takes its gaps and insets from
 it, and `design.test.ts` fails on a half step that sits between two of them

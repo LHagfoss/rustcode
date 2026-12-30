@@ -684,7 +684,7 @@ function ChatContent() {
   const floating = useFloatingInfo();
   const infoBeside = useApp((s) => s.infoFits) && floating;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = stackRef.current;
     if (!el) return;
     setStackHeight(el.offsetHeight);
@@ -788,9 +788,15 @@ function ChatContent() {
     const stack = stackRef.current;
     if (!stack) return;
     const root = document.documentElement;
-    const reserve = () => {
-      const current = window.innerHeight - stack.getBoundingClientRect().top;
-      const centered = isNew ? (height + stack.offsetHeight) / 2 : 0;
+    const reserve = (event?: TransitionEvent) => {
+      if (event && (event.target !== stack || event.propertyName !== "bottom")) return;
+      const rect = stack.getBoundingClientRect();
+      const current = window.innerHeight - rect.top;
+      const centered = isNew ? (height + rect.height) / 2 : 0;
+      if (isNew) {
+        root.style.setProperty("--rc-chat-notice-below", `${Math.ceil(rect.bottom + 16)}px`);
+        root.style.setProperty("--rc-chat-notice-foot", "16px");
+      }
       root.style.setProperty("--rc-chat-notice-bottom", `${Math.ceil(Math.max(current, centered) + 16)}px`);
     };
     reserve();
@@ -802,6 +808,8 @@ function ChatContent() {
       stopViewport();
       stack.removeEventListener("transitionend", reserve);
       root.style.removeProperty("--rc-chat-notice-bottom");
+      root.style.removeProperty("--rc-chat-notice-below");
+      root.style.removeProperty("--rc-chat-notice-foot");
     };
   }, [height, isNew]);
 
@@ -909,7 +917,7 @@ function ChatContent() {
               "rc-lane-inset rc-lane-stack absolute bottom-6 mx-auto flex flex-col gap-2",
               // An empty thread's cards are a dashboard, not a lane: they take the wider measure
               // (up to 1100px) while the field and everything over it keep the chat's own.
-              isNew ? "max-w-[1100px]" : "max-w-[var(--rc-chat-content-max-width)]",
+              isNew ? "max-w-[1100px] transition-none!" : "max-w-[var(--rc-chat-content-max-width)]",
             )}
           >
             <div

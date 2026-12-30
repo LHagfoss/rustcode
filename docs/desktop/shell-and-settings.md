@@ -570,7 +570,8 @@ Part of [docs/desktop.md](../desktop.md).
 - **Toasts** (`src/ui/Toaster.tsx`, queue in `state/toasts.ts`, `toast()`
   in `state/store.ts`): up to three, newest in front, at the selected
   position on an opaque popover surface. In chat, the notification stack
-  clears the composer, pending requests and suggestions as they grow. When
+  clears the composer, pending requests and suggestions as they grow. On New
+  thread, bottom positions sit below the centered composer and its suggestions. When
   the stack needs more room, use the notification inbox in the header.
   Info and success leave
   after 2.5 s, errors after 5 s; the
