@@ -1,4 +1,4 @@
-import { type ComponentType, Fragment, type ReactNode, useMemo } from "react";
+import { type ComponentType, Fragment, type ReactNode, type RefObject, useCallback, useMemo } from "react";
 import type { SessionSummary } from "../acp/types";
 import { type BranchRow, branchRails } from "../state/branches";
 import type { HiddenCounts } from "../state/sidebarRows";
@@ -18,7 +18,7 @@ import {
 /** The most forks and side chats drawn under one thread's row. */
 export const MAX_BRANCH_ROWS = 6;
 
-/** Rows the Settled shelf lists before "Show more", and how many each press adds. */
+/** Initial and subsequent batches of settled threads. */
 export const SHELF_FIRST = 10;
 export const SHELF_STEP = 25;
 
@@ -72,9 +72,32 @@ export function ShelfHeader({
   );
 }
 
-/** The foot of an open Settled shelf that holds more: T3 Code's "Show N more" row. */
-export function ShelfMore({ left, onMore }: { left: number; onMore: () => void }) {
+/** The panel loads more near the bottom. The inline shelf expands on demand. */
+export function ShelfMore({
+  left,
+  onMore,
+  autoScrollRoot,
+}: {
+  left: number;
+  onMore: () => void;
+  autoScrollRoot?: RefObject<HTMLElement | null>;
+}) {
+  const observeEnd = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          if (entry?.isIntersecting) onMore();
+        },
+        { root: autoScrollRoot?.current, rootMargin: "0px 0px 120px" },
+      );
+      observer.observe(node);
+      return () => observer.disconnect();
+    },
+    [autoScrollRoot, onMore],
+  );
   if (left <= 0) return null;
+  if (autoScrollRoot) return <div ref={observeEnd} aria-hidden className="h-px" />;
   return (
     <button
       type="button"

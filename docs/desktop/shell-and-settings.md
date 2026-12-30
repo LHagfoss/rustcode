@@ -445,7 +445,8 @@ Part of [docs/desktop.md](../desktop.md).
   Choose **Settled** or **Open settled threads** in the command palette to
   replace the sidebar list with settled threads. Search titles and project
   paths, filter by project or sort by activity or title. Search covers all
-  matches before the first 10 rows and *Show 25 more* are shown. Back or Esc
+  settled threads. More rows appear automatically as the end of the list
+  comes into view. Back or Esc
   returns to the previous list and scroll position. When idleness alone emptied
   Threads and no preference is saved, the shelf still shows idle threads inline.
   A folded shelf still draws the open thread's row. A thread that works, waits or needs
