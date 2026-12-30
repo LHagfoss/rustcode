@@ -38,6 +38,7 @@ pub mod network;
 mod notifications;
 mod orchestration;
 pub mod permission_places;
+pub mod plugins;
 pub use orchestration::cli_bridge;
 
 /// Read or replace the named thread's to-dos as the local user.

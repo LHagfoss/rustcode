@@ -31,6 +31,14 @@ pub struct Cli {
     pub command: Option<Commands>,
 }
 
+fn plugin_arguments(input: &str) -> Result<serde_json::Value, String> {
+    let value: serde_json::Value = serde_json::from_str(input).map_err(|e| e.to_string())?;
+    if !value.is_object() {
+        return Err("Plugin arguments must be a JSON object".into());
+    }
+    Ok(value)
+}
+
 #[derive(clap::Subcommand, Debug)]
 pub enum Commands {
     /// Create a project-local .rustcode/config.toml from global defaults
@@ -78,6 +86,18 @@ pub enum Commands {
         command: Option<SessionCommands>,
     },
 
+    /// List or manage optional plugins on this machine
+    Plugins {
+        #[arg(value_parser=["list","install","enable","disable","repair","remove","doctor","tools","call"])]
+        action: String,
+        #[arg(default_value = "3d-design")]
+        name: String,
+        #[arg(required_if_eq("action", "call"))]
+        tool: Option<String>,
+        /// JSON object passed to the plugin tool
+        #[arg(default_value = "{}", value_parser = plugin_arguments)]
+        arguments: serde_json::Value,
+    },
     /// List skills and turn one on or off for every project; the same as
     /// `config skill`
     #[command(alias = "skills", hide = true)]
@@ -501,7 +521,7 @@ const HELP_GROUPS: &[(&str, &[&str])] = &[
         "Threads",
         &["threads", "export", "worktree", "usage", "data", "storage"],
     ),
-    ("Config", &["config"]),
+    ("Config", &["config", "plugins"]),
     ("In a thread", &["tools", "secret", "terminal", "pr"]),
     (
         "Machines & remote",

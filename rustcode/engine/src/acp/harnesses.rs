@@ -575,7 +575,7 @@ async fn attach_orchestrator(
             smart_ui,
         )
         .await;
-        return set_launch(session, launch, ask_user, defer_tools).await;
+        return set_launch(session, launch, ask_user, defer_tools, clients).await;
     }
     if orchestration < 2 {
         return false;
@@ -586,7 +586,7 @@ async fn attach_orchestrator(
     let launch =
         crate::orchestration::tool_socket::launch_for(&session.id, client, orchestration, smart_ui)
             .await;
-    set_launch(session, launch, ask_user, defer_tools).await
+    set_launch(session, launch, ask_user, defer_tools, clients).await
 }
 
 /// Start the thread's orchestration server with `launch`, offering
@@ -597,12 +597,14 @@ async fn set_launch(
     launch: Option<crate::orchestration::tool_socket::Launch>,
     ask_user: bool,
     defer_tools: bool,
+    clients: &SessionClients,
 ) -> bool {
     crate::workflow::checkpoint::register(&session.id, session.question_asker());
     let channel = launch.is_some()
         && crate::orchestration::tool_socket::set_questions(&session.id, session.question_asker())
             .await;
-    crate::orchestration::tool_socket::set_secret_workspace(&session.id, session.cwd.clone()).await;
+    crate::orchestration::tool_socket::set_thread_context(clients.clone(), session.cwd.clone())
+        .await;
     let ask_user = ask_user && channel;
     let cli_only = crate::orchestration::uses_cli_only();
     let launch = launch.map(|launch| {

@@ -132,6 +132,18 @@ fn shown(value: &Value) -> String {
 /// The capability change or list a command asks for, and whether it wants JSON.
 pub fn capability_op(command: &Commands) -> Option<(Op, bool)> {
     match command {
+        Commands::Plugins {
+            action,
+            name,
+            tool,
+            arguments,
+        } => Some((
+            Op::Plugin(serde_json::json!({
+                "action":if action=="install"{"enable"}else{action.as_str()},
+                "name":name,"tool":tool,"arguments":arguments
+            })),
+            true,
+        )),
         Commands::Skill { command } => Some(match command {
             ToggleCommands::List { json } => (Op::List("skill".into()), *json),
             ToggleCommands::Enable { name } => (toggle("skill", name, true), false),
@@ -176,11 +188,27 @@ fn toggle(kind: &str, name: &str, enabled: bool) -> Op {
 }
 
 pub async fn capability(op: Op, json: bool) -> Result<(), String> {
+    if let Op::Plugin(params) = &op
+        && params["action"] == "call"
+        && let Ok(bridge) = rustcode::cli_bridge::Bridge::from_env()
+    {
+        let mut args = params.clone();
+        args["kind"] = serde_json::json!("plugin");
+        let answer = bridge
+            .call(rustcode::manage::MANAGE_CAPABILITIES, args)
+            .await;
+        if !answer.success {
+            return Err(answer.content);
+        }
+        println!("{}", answer.content);
+        return Ok(());
+    }
     let (answer, via) = rustcode::manage::capabilities::cli(&op).await?;
     if json {
         return print_json(&answer);
     }
     match &op {
+        Op::Plugin(_) => return print_json(&answer),
         Op::List(kind) => print_list(kind, &answer),
         Op::Toggle {
             kind,

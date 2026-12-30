@@ -4,6 +4,7 @@ export type Segment =
   | { kind: "markdown"; text: string }
   | { kind: "details"; summary: string; text: string }
   | { kind: "ui"; source: string; complete: boolean; index: number }
+  | { kind: "model"; source: string; complete: boolean; index: number }
   | { kind: "viz"; source: string; complete: boolean; index: number };
 
 /** A fence line as Markdown reads it: any indent, and inside a blockquote's `>` markers. */
@@ -30,7 +31,8 @@ const UI_INFO = /^rustcode-ui\b(?:\s+v(\d+))?(?=$|[\s:])/i;
 const VIZ_INFO = /^rustcode-viz\b/i;
 
 /** The view a fence's info string opens: `rustcode-ui`, its `v1` and any words after them; another version stays Markdown. */
-function kindOf(info: string): "ui" | "viz" | null {
+function kindOf(info: string): "ui" | "viz" | "model" | null {
+  if (info === "rustcode-3d") return "model";
   const ui = UI_INFO.exec(info);
   if (ui && (ui[1] === undefined || ui[1] === "1")) return "ui";
   return VIZ_INFO.test(info) ? "viz" : null;

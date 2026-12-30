@@ -120,6 +120,7 @@ const SETTINGS: Record<SettingsSection, [name: string, holds?: string]> = {
   orchestration: ["Delegation", "delegates, workflows and presets"],
   voice: ["Voice & computer use", "dictation and browser tools"],
   connections: ["Connections"],
+  plugins: ["Plugins", "3D Design and optional tools"],
   mcp: ["MCP Servers", "manage model context protocol servers"],
   skills: ["Skills", "manage agent skills"],
   remote: ["Remote access", "phones and paired devices"],
@@ -351,6 +352,17 @@ export function baseActions(): PaletteAction[] {
           } satisfies PaletteAction,
         ]
       : []),
+    {
+      id: "model-viewer",
+      label: "Open 3D Design",
+      icon: PanelRight,
+      words: "model CAD STL Open Maker live preview side panel",
+      disabled: s.selectedId ? undefined : "Select a thread",
+      run: () => {
+        setView({ kind: "chat" });
+        showPanel("model");
+      },
+    },
     {
       id: "details",
       label: "Thread details",

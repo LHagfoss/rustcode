@@ -4,6 +4,10 @@ Part of [docs/desktop.md](../desktop.md).
 
 ## Shell, panels, and settings
 
+- **3D Design.** Open a [model](../configuration.md#plugins-and-3d-design)
+  from a reply or choose **Open 3D Design** before drawing. The side panel
+  follows saved revisions in the selected thread. The inline and panel
+  viewers share the camera. The panel prompt targets the displayed revision.
 - **Dashboard.** “Show the dashboard” in the command palette opens the project at a glance (`ui/Dashboard.tsx`,
   `ui/DashboardWidgets.tsx`, `ui/DashboardCards.tsx`, `state/widgets.ts`).
   Four figures lead, each with its trend and 30 days as a line: spend this

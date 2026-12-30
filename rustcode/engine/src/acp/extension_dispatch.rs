@@ -1181,7 +1181,8 @@ pub(super) async fn dispatch_request(
                 Ok(())
             })
         }
-        "_rustcode/capabilities"
+        "_rustcode/capabilities/plugin"
+        | "_rustcode/capabilities"
         | "_rustcode/capabilities/set"
         | "_rustcode/capabilities/mcp/add"
         | "_rustcode/capabilities/mcp/update"

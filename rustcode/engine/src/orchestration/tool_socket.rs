@@ -309,6 +309,7 @@ struct Registered {
     /// channel, set for a harness without a question tool (#3393).
     questions: Option<super::ask_user::Asker>,
     workspace: Option<PathBuf>,
+    model_clients: Option<crate::acp::clients::SessionClients>,
 }
 
 pub struct Hub {
@@ -390,6 +391,7 @@ impl Hub {
                 version,
                 questions: None,
                 workspace: None,
+                model_clients: None,
             },
         );
         // A workflow run this thread left running when the engine stopped
@@ -412,12 +414,6 @@ impl Hub {
         };
         registered.questions = Some(asker);
         true
-    }
-
-    pub fn set_secret_workspace(&self, session_id: &str, workspace: PathBuf) {
-        if let Some(entry) = self.lock().get_mut(session_id) {
-            entry.workspace = Some(workspace);
-        }
     }
 
     /// The thread's question channel for a call, when its session and token
@@ -532,6 +528,21 @@ impl Hub {
                     "this thread has no RustCode window to show the approval in",
                 ),
             };
+            if request.tool == crate::manage::MANAGE_CAPABILITIES
+                && request.args["kind"] == "plugin"
+            {
+                let clients = self
+                    .lock()
+                    .get(&request.session_id)
+                    .and_then(|entry| entry.model_clients.clone());
+                return crate::plugins::views::answer(
+                    &request.args,
+                    clients.as_ref(),
+                    approval,
+                    cancel,
+                )
+                .await;
+            }
             let answer =
                 crate::manage::answer(&request.tool, &request.args, approval, cancel).await;
             return CallAnswer {
@@ -1286,11 +1297,17 @@ mod tests {
     }
 }
 
-pub async fn set_secret_workspace(session_id: &str, workspace: PathBuf) {
+pub(crate) async fn set_thread_context(
+    clients: crate::acp::clients::SessionClients,
+    workspace: PathBuf,
+) {
     #[cfg(any(unix, windows))]
-    if let Ok(hub) = shared().await {
-        hub.set_secret_workspace(session_id, workspace);
+    if let Ok(hub) = shared().await
+        && let Some(entry) = hub.lock().get_mut(clients.session_id())
+    {
+        entry.workspace = Some(workspace);
+        entry.model_clients = Some(clients);
     }
     #[cfg(not(any(unix, windows)))]
-    let _ = (session_id, workspace);
+    let _ = (clients, workspace);
 }

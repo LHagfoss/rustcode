@@ -1,9 +1,11 @@
 import { lazy, Suspense, useMemo } from "react";
 import { splitReply } from "../smartui/splitReply";
+import { useModels } from "../state/models";
 import { useApp } from "../state/store";
 import { ChevronRight } from "./icons";
 import { Markdown } from "./Markdown";
 
+const ModelView = lazy(() => import("./ModelView"));
 const SmartUIView = lazy(() => import("./SmartUIView").then((m) => ({ default: m.SmartUIView })));
 const VizView = lazy(() => import("./Viz").then((m) => ({ default: m.VizView })));
 
@@ -68,6 +70,12 @@ export function ReplySegments({
               <Markdown text={segment.text} className={className} />
             </div>
           </details>
+        ) : segment.kind === "model" ? (
+          segment.complete && (
+            <Suspense key={segment.source + i} fallback={null}>
+              <ModelView source={segment.source} threadId={id} />
+            </Suspense>
+          )
         ) : segment.kind === "ui" ? (
           <Suspense key={`ui${segment.index}`} fallback={null}>
             <SmartUIView
@@ -84,5 +92,21 @@ export function ReplySegments({
         ),
       )}
     </div>
+  );
+}
+
+const InlineModel = lazy(() => import("./ModelView").then((m) => ({ default: m.InlineModel })));
+
+export function LiveModel({ threadId }: { threadId: string }) {
+  const turn = useApp((s) => s.threads[threadId]?.turn?.startedAt);
+  const visible = useModels((s) => {
+    const view = s.threads.get(threadId);
+    return view?.inline && view.turn === turn;
+  });
+  if (!visible) return null;
+  return (
+    <Suspense fallback={null}>
+      <InlineModel threadId={threadId} />
+    </Suspense>
   );
 }

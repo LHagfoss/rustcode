@@ -819,3 +819,45 @@ resolves to (a `dictation_cleanup` generation: fix punctuation and
 capitalisation, drop filler words, keep the words); without one, or when it
 fails, the raw transcript is inserted with a short note.
 
+
+## Plugins and 3D Design
+
+Plugins are optional and installed per machine. In **Settings → Plugins**, turn
+on **3D Design** or ask a thread to make a printable model. Approve the setup
+on the machine running that thread. RustCode fetches the pinned
+[Open Maker 0.2.0 release](https://github.com/afterlight-engineering/open-maker/releases/tag/v0.2.0),
+checks its SHA-256 digest, prepares Python and the locked dependencies and
+tests a drawing before enabling the plugin. Allow 2 GB of disk space. Open
+Maker supports macOS 12+ and has beta support for x64 Windows and x64 Linux
+with Landlock. A failed setup leaves the previous installation selected.
+
+The thread uses the current harness. With the RustCode tool bridge enabled,
+agents use `manage_capabilities` with `kind: "plugin"`, `name: "3d-design"`
+and actions `list`, `enable`, `tools`, `show` and `call`. The plugin supplies the drawing
+instructions and tool schemas on demand. The built-in harness has a short
+3d-design skill and the CLI. Visual inspection requires image support.
+Once enabled, threads on that machine can read and change the shared plugin
+design library. This library is separate from other Open Maker installations.
+
+Desktop replies can show a saved revision in a `rustcode-3d` code fence with
+the design ID and version on one line. Drag to rotate, Shift-drag to pan and
+use the zoom buttons to inspect the model. Change dimensions on the latest
+version to save a revision. The viewer shows STL geometry in the theme accent.
+Inline models and exports are limited to 8 MiB each. Other clients can read
+the reference as text.
+
+Ask “Open 3D Design in the side panel before you start” or “Show it live
+in chat”. You can also choose **Open 3D Design** in the command palette or
+dock a model from a reply. The live view updates on each saved revision.
+Click **Live** to pause or select an older version. **Follow** catches up.
+Use **Adjust** to toggle the grid and edit exposed dimensions, then **Save
+new version** to rebuild. **Ask** puts a version reference in the composer.
+The side panel has its own prompt field that sends to the same thread or
+queues while it is busy. Closing the panel leaves the model in chat once
+the agent includes the saved reference.
+
+Disable stops the worker. Uninstall removes the downloaded runtime. Both
+preserve saved models under the RustCode config directory in
+`plugins/3d-design/designs`. Saved STL previews still work. Resizing and STEP
+or 3MF exports need the plugin enabled. Repair replaces the runtime and enables
+it. This catalog accepts only the built-in 3D Design entry.

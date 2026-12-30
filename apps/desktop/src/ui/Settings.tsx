@@ -107,6 +107,7 @@ import { AppearancePage } from "./SettingsAppearance";
 import { ConnectionsPage } from "./SettingsConnections";
 import { OrchestrationPage } from "./SettingsOrchestration";
 
+const PluginsPage = lazy(() => import("./PluginsPage"));
 const CapabilitiesPage = lazy(() => import("./Capabilities").then((m) => ({ default: m.CapabilitiesPage })));
 
 const DiagnosticsPage = lazy(() => import("./DiagnosticsPage").then((m) => ({ default: m.DiagnosticsPage })));
@@ -214,6 +215,12 @@ const NAV: { heading?: string; pages: Page[] }[] = [
         label: "Delegation",
         description: "Subagents, workflows, and presets.",
         icon: Network,
+      },
+      {
+        id: "plugins",
+        label: "Plugins",
+        description: "Install optional tools on this machine.",
+        icon: Blocks,
       },
       {
         id: "mcp",
@@ -1199,6 +1206,7 @@ function SettingsContent() {
                   {section === "agents" && <AgentsPage />}
                   {section === "orchestration" && <OrchestrationPage />}
                   {section === "voice" && <VoicePage />}
+                  {section === "plugins" && <PluginsPage />}
                   {section === "connections" && <ConnectionsPage />}
                   {(section === "mcp" || section === "skills") && (
                     <CapabilitiesPage key={section} section={section} />

@@ -373,6 +373,11 @@ export const SETTINGS_INDEX: SettingEntry[] = [
 
   // ------------------------------------------------------------ MCP Servers and Skills
   {
+    section: "plugins",
+    title: "3D Design",
+    keywords: "plugins open maker cad 3d stl install export print models",
+  },
+  {
     section: "mcp",
     title: "MCP servers",
     keywords: "mcp server tools config add remove connect scope headers",

@@ -32,6 +32,7 @@ const PAGE_NAMES: Record<SettingsSection, string> = {
   keyboard: "Keyboard",
   agents: "Harnesses",
   orchestration: "Delegation",
+  plugins: "Plugins",
   mcp: "MCP Servers",
   skills: "Skills",
   connections: "Connections",

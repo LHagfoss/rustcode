@@ -26,6 +26,7 @@ export const SECTION_KIND: Record<SettingsSection, SettingKind> = {
   orchestration: "server",
   voice: "machine",
   connections: "machine",
+  plugins: "machine",
   mcp: "server",
   skills: "server",
   remote: "machine",

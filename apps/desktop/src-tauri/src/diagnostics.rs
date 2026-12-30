@@ -353,10 +353,35 @@ pub fn diagnostics_save(
     name: String,
     text: String,
 ) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
     if text.len() > MAX_SAVE_BYTES {
         return Err("Too much text to save.".into());
     }
+    save_as(app, name, text.as_bytes())
+}
+
+#[tauri::command(async)]
+pub fn model_save(
+    app: tauri::AppHandle,
+    name: String,
+    data: String,
+) -> Result<Option<String>, String> {
+    use base64::Engine as _;
+    if data.len() > 12 * 1024 * 1024
+        || ![".stl", ".step", ".3mf"]
+            .iter()
+            .any(|suffix| name.ends_with(suffix))
+        || suggested_name(&name) != name
+    {
+        return Err("Invalid model file".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|e| e.to_string())?;
+    save_as(app, name, &bytes)
+}
+
+fn save_as(app: tauri::AppHandle, name: String, bytes: &[u8]) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
     let Some(picked) = app
         .dialog()
         .file()
@@ -366,7 +391,7 @@ pub fn diagnostics_save(
         return Ok(None);
     };
     let path = picked.into_path().map_err(|e| e.to_string())?;
-    std::fs::write(&path, text).map_err(|e| format!("Could not save {}: {e}", path.display()))?;
+    std::fs::write(&path, bytes).map_err(|e| format!("Could not save {}: {e}", path.display()))?;
     Ok(Some(path.display().to_string()))
 }
 

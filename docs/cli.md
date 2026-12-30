@@ -90,6 +90,7 @@ still works under its old top-level name (`rc mcp list` is
 | `rc config settings list\|get [--project]` | Server settings with value, source, default and accepted values | — | |
 | `rc config settings set <key> <value> [--project]` | Change one; prints `before → after` | `settings.json` | |
 | `rc config settings reset <key> [--project]` | Back to the default (or the machine's value) | `settings.json` | |
+| `rc plugins <action> [name]` | [Manage optional plugins](#optional-plugins) and call their tools on this machine | Plugin runtime, settings and designs | |
 | `rc config skill list\|enable\|disable` | Skills offered to threads | `config.toml` | |
 | `rc config mcp add\|list\|remove` | MCP servers in the user config | `config.toml` | |
 | `rc config mcp enable\|disable` | Turn one on or off; the server starts or stops it | `config.toml` | |
@@ -187,3 +188,17 @@ Every process the harness starts inherits the credential, a subagent or build
 script included; it allows what the thread's own tools allow, writes still
 behind the user's approval. A harness sandbox (Codex without Full access) can
 block the socket and the run folder; the error then says so.
+
+### Optional plugins
+
+`rc plugins list` shows this machine's catalog. Use `rc plugins install 3d-design`
+or `rc plugins enable 3d-design` to set up Open Maker. Use `doctor` to test a
+drawing, `repair` to reinstall, `disable` to stop it or `remove` to uninstall.
+See [3D Design](configuration.md#plugins-and-3d-design) for requirements.
+`rc plugins tools 3d-design` lists the enabled plugin's tools.
+`rc plugins call 3d-design list_designs '{}'` lists its designs.
+With a thread bridge, use
+`rc tools call manage_capabilities '{"kind":"plugin","action":"show","name":"3d-design","arguments":{"view":"panel"}}'`
+before drawing. Use `inline` for chat. In that thread, `rc plugins call`
+reports drawing and resize milestones to the attached desktop. Standalone
+calls have no thread to update.

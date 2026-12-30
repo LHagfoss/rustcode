@@ -376,7 +376,16 @@ pub async fn ask_running(method: &str, params: serde_json::Value) -> Asked {
         }
         Err(io::Error::from(io::ErrorKind::UnexpectedEof))
     };
-    match tokio::time::timeout(Duration::from_secs(15), exchange).await {
+    let plugin = method == "_rustcode/capabilities/plugin";
+    match tokio::time::timeout(
+        Duration::from_secs(if plugin { 1500 } else { 15 }),
+        exchange,
+    )
+    .await
+    {
+        Ok(Err(_)) | Err(_) if plugin => {
+            Asked::Refused("Lost the plugin request. Check rc plugins list before retrying.".into())
+        }
         Ok(Ok(asked)) => asked,
         Ok(Err(error)) => Asked::NoServer(error),
         Err(_) => Asked::NoServer(io::Error::new(
