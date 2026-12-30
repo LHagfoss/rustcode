@@ -61,6 +61,22 @@ describe("birth times", () => {
 });
 
 describe("wrapping words across chunks", () => {
+  test("a burst shares one span after the stagger cap and keeps each word's birth", () => {
+    const source = "one ".repeat(10) + "two  three\tfour ";
+    const first = render(newRevealState(), source, [text(source)], 1000);
+    expect(spans(first.tree)).toHaveLength(11);
+    expect(spans(first.tree).at(-1)).toEqual({ word: "two  three\tfour", birth: 1180 });
+    expect(first.state.births).toHaveLength(13);
+    const next = source + "five";
+    const later = render(first.state, next, [text(next)], 1450);
+    expect(spans(later.tree)).toEqual([
+      { word: "two  three\tfour", birth: 1180 },
+      { word: "five", birth: 1450 },
+    ]);
+    expect(later.tree.children[0]).toEqual(text("one ".repeat(10)));
+    expect(later.tree.children[2]).toEqual(text(" "));
+  });
+
   test("a word still fading in the next chunk keeps its birth, so its fade carries on", () => {
     const first = render(newRevealState(), "one two", [element("p", [text("one two")])], 1000);
     expect(spans(first.tree)).toEqual([

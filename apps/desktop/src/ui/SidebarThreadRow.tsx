@@ -12,7 +12,7 @@ import { branchKindOf } from "../state/branches";
 import { type DelegateOrigin, originText } from "../state/delegateOrigin";
 import { currentChoice } from "../state/harness";
 import { hasPendingChange, useOutbox } from "../state/machineOutbox";
-import { machineName, useMachines } from "../state/machines";
+import { machineName, selfName, useLocalIdentity, useMachines } from "../state/machines";
 import type { PendingSetup } from "../state/setup";
 import {
   opensRowMenu,
@@ -183,11 +183,13 @@ function RowModelLabel({
   harnessIconName,
   harnessName,
   model,
+  iconOnly,
 }: {
   harnessId?: string;
   harnessIconName?: string;
   harnessName?: string;
   model?: string;
+  iconOnly?: boolean;
 }) {
   return (
     <span
@@ -195,7 +197,7 @@ function RowModelLabel({
       role="img"
       aria-label={model || harnessName || "RustCode"}
     >
-      {model && <span className="truncate">{model}</span>}
+      {model && !iconOnly && <span className="truncate">{model}</span>}
       <HarnessIcon id={harnessId || "rustcode"} name={harnessIconName} size={14} />
     </span>
   );
@@ -320,7 +322,8 @@ export const ThreadRow = memo(function ThreadRow({
   section?: SectionId;
 }) {
   const host = useMachines((s) => s.machines.find((m) => m.id === session.host));
-  const machine = host ? machineName(host) : undefined;
+  const localName = useLocalIdentity().displayName;
+  const machine = host ? machineName(host) : session.host ? undefined : (localName ?? selfName());
 
   const {
     request,
@@ -442,12 +445,13 @@ export const ThreadRow = memo(function ThreadRow({
       )}
     </>
   );
-  const meta =
-    unsynced || variant !== "outline" ? <RowMachine hostId={session.host} unsynced={unsynced} /> : undefined;
+  const meta = <RowMachine hostId={session.host} unsynced={unsynced} />;
   const worktreeLabel = worktree?.branch ? (
-    <span className="flex min-w-0 items-center gap-1">
+    <span className="flex min-w-[35%] grow items-center gap-1">
       <GitBranch size={12} className="shrink-0" />
-      <span className="min-w-0 truncate">{worktree.branch}</span>
+      <span dir="rtl" className="min-w-0 truncate">
+        <bdi dir="ltr">{worktree.branch}</bdi>
+      </span>
     </span>
   ) : undefined;
   const modelLabel = (
@@ -456,6 +460,7 @@ export const ThreadRow = memo(function ThreadRow({
       harnessIconName={harness?.name}
       harnessName={harnessName}
       model={model}
+      iconOnly={!!(worktree?.branch || pull)}
     />
   );
   const outline = variant === "outline";
@@ -463,7 +468,10 @@ export const ThreadRow = memo(function ThreadRow({
     wake || (section === "settled" && (chip?.kind === "working" || chip?.kind === "completed"))
       ? undefined
       : chip;
-  const end = (delegates || pull || (outline && unsynced)) && (
+  const compactMachine = session.host && (compact || variant === "outline" || variant === "slim") && (
+    <RowMachine hostId={session.host} iconOnly />
+  );
+  const end = (delegates || pull || compactMachine || (outline && unsynced)) && (
     <span className="flex shrink-0 items-center gap-1.5 text-fg-muted text-sub">
       {delegates && (
         <span role="img" aria-label={delegates.title} className="flex shrink-0 items-center gap-1 tabular">
@@ -472,6 +480,7 @@ export const ThreadRow = memo(function ThreadRow({
         </span>
       )}
       {pull && <PullMark pull={pull} />}
+      {compactMachine}
       {outline && unsynced && <CloudUpload size={12} aria-label="Waiting to sync" />}
     </span>
   );
@@ -485,7 +494,17 @@ export const ThreadRow = memo(function ThreadRow({
   ) : (
     <span className="tabular-nums">{shortAge(session.updatedAt, now)}</span>
   );
-  const rowLabel = [session.title || "New thread", chip?.title ?? chip?.label, project, model]
+  const threadTitle = session.title || "New thread";
+  const titleBreak = threadTitle.lastIndexOf(" ");
+  const rowLabel = [
+    threadTitle,
+    chip?.title ?? chip?.label,
+    project,
+    worktree?.branch,
+    pull && `Pull request #${pull.number}`,
+    machine ?? (session.host ? "Loading machine" : undefined),
+    model,
+  ]
     .filter(Boolean)
     .join(", ");
   const canSnooze = !done && !wake;
@@ -609,8 +628,20 @@ export const ThreadRow = memo(function ThreadRow({
                   model={modelLabel}
                   marks={renaming ? null : marks}
                   title={
-                    <span dir="auto" className={cx(titleTint, renaming && "invisible")}>
-                      {session.title || "New thread"}
+                    <span
+                      dir="auto"
+                      className={cx(titleTint, titleBreak > 0 && "flex", renaming && "invisible")}
+                    >
+                      {titleBreak > 0 ? (
+                        <>
+                          <span className="min-w-0 truncate">{threadTitle.slice(0, titleBreak)}</span>
+                          <span className="max-w-1/2 shrink-0 truncate whitespace-pre">
+                            {threadTitle.slice(titleBreak)}
+                          </span>
+                        </>
+                      ) : (
+                        threadTitle
+                      )}
                     </span>
                   }
                   status={renaming ? null : rowState}

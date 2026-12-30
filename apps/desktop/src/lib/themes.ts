@@ -192,7 +192,7 @@ export const BUILTIN_THEMES: Theme[] = [
       message: "#1e1e1e",
       message_text: "#f5f5f5",
       composer_hue: "#111111",
-      composer_border: "#242424",
+      composer_border: "#141414",
       send: "#346bf1",
       send_text: "#ffffff",
       sidebar_hover: "#141414",

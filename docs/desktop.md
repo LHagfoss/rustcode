@@ -128,6 +128,8 @@ Agents connected to this desktop can use `organize_threads` with `folder_action`
 
 ## Status and roadmap
 
+Press ⌘K and type a sidebar folder or local project name. Choose **New thread in …** to open a draft with the latest thread’s harness and model. Named folders keep the new thread in that folder. Use **Add project folder** to browse for another local folder. Thread results appear only when you type.
+
 The active thread header shows the shortest current plan window, prioritizing an exhausted window. Hover for reset details or click to open Usage. Narrow panes drop the countdown first. Remote threads use only their own report.
 
 Where the desktop work stands, so the next session (in any harness) can pick

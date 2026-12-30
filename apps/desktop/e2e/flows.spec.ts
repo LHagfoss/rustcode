@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, openThread, openView, test } from "./fixtures";
+import { draftOf, expect, openThread, openView, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -81,6 +81,36 @@ test("declines one of two pending approvals", async ({ page }) => {
   await main.getByRole("log", { name: "Add the login form" }).press("Escape");
   await expect(approvals).toHaveCount(1);
   await expect(dock).toContainText("LoginForm.tsx");
+});
+
+test("keeps the pending approval visible while composer suggestions own the keys", async ({ page }) => {
+  await openThread(page, "Add the login form");
+  const dock = page.getByRole("region", { name: "Pending requests" });
+  const allow = dock.getByRole("button", { name: /^Allow once/ });
+  const composer = page.getByRole("textbox", { name: "Message" });
+  const drawer = page.getByRole("listbox");
+  await expect(allow).toBeVisible();
+  const original = (await dock.textContent()) ?? "";
+
+  for (const draft of ["/", "@", "#", "/no-such-command"]) {
+    await composer.fill(draft);
+    await expect(drawer).toBeVisible();
+    await expect
+      .poll(async () => {
+        const [list, requests] = await Promise.all([drawer.boundingBox(), dock.boundingBox()]);
+        return !!list && !!requests && list.y + list.height <= requests.y;
+      })
+      .toBe(true);
+    await allow.click({ trial: true });
+    if (draft === "/no-such-command") {
+      await composer.press("Enter");
+      await expect.poll(() => draftOf(composer)).toBe(draft);
+    }
+    await composer.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await expect.poll(() => draftOf(composer)).toBe(draft);
+    await expect(dock).toHaveText(original);
+  }
 });
 
 test("requires deliberate approval of a destructive request", async ({ page }) => {

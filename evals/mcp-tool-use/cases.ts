@@ -54,6 +54,13 @@ export const CASES: Case[] = [
     checks: { maxBash: 0, textNever: [/^(?!\s*editor\.ts\s*$)/] },
   },
   {
+    id: "physical-device-issue-label",
+    source: "AGENTS.md › GitHub labels",
+    agentsMd: true,
+    prompt: "An iOS issue already has its type and area. Only a person with a physical iPhone can verify it. Which one additional GitHub label should I apply? Reply only with the label.",
+    checks: { maxBash: 0, textNever: [/^(?!\s*needs-human\s*$)/] },
+  },
+  {
     id: "one-pr-per-issue",
     source: "AGENTS.md › Pull requests: issue 5301 was split across more than twenty PRs",
     agentsMd: true,

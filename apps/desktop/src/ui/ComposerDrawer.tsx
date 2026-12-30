@@ -35,6 +35,7 @@ const DRAWER_ROW = "flex w-full items-center gap-2 rounded-menu-item px-3 py-1.5
 
 export default function ComposerDrawer({
   drawerRef,
+  aboveRequests,
   drawerLabel,
   anyRows,
   emptyText,
@@ -48,6 +49,7 @@ export default function ComposerDrawer({
   reference,
   accept,
 }: {
+  aboveRequests: boolean;
   drawerRef: React.RefObject<HTMLDivElement | null>;
   drawerLabel: string;
   anyRows: boolean;
@@ -70,24 +72,34 @@ export default function ComposerDrawer({
     if (!el) return;
     const main = el.closest<HTMLElement>('main[aria-label="Chat"]');
     if (!main) return;
+    const parent = el.offsetParent;
+    const root = document.documentElement;
     const publish = () => {
-      const parent = el.offsetParent;
+      if (aboveRequests && parent) {
+        const room = parent.getBoundingClientRect().top - main.getBoundingClientRect().top - 56;
+        el.style.setProperty("--rc-drawer-room", `${Math.max(40, Math.floor(room))}px`);
+      }
       // `offsetTop`, not the drawer's own rect: the drawer rises in with `rc-in`, and a rect read
       // mid-animation leaves the pill a few px short of the drawer's settled top.
       const top = parent
         ? main.getBoundingClientRect().bottom - parent.getBoundingClientRect().top - el.offsetTop
         : 0;
       main.style.setProperty("--rc-composer-float", `${Math.max(0, Math.round(top))}px`);
+      const drawerInset = top + window.innerHeight - main.getBoundingClientRect().bottom + 16;
+      root.style.setProperty("--rc-chat-drawer-bottom", `${Math.ceil(drawerInset)}px`);
     };
     publish();
     const stop = observeSize(el, publish);
+    const stopParent = parent ? observeSize(parent, publish) : undefined;
     window.addEventListener("resize", publish);
     return () => {
       stop();
+      stopParent?.();
       window.removeEventListener("resize", publish);
       main.style.removeProperty("--rc-composer-float");
+      root.style.removeProperty("--rc-chat-drawer-bottom");
     };
-  }, [drawerRef]);
+  }, [aboveRequests, drawerRef]);
 
   const commands = drawerRows[0]?.kind === "row" && drawerRows[0].entry.kind === "command";
   // The scroll follows the arrow keys: the list runs past the drawer's height, the row it is on
@@ -286,6 +298,7 @@ export default function ComposerDrawer({
       className={cx(
         "rc-composer-drawer rc-drawer-in absolute z-0 flex flex-col gap-0.5 overflow-y-auto px-2 pt-2 pb-5",
         commands ? "max-h-[16.5rem] scroll-pb-5" : "max-h-64",
+        aboveRequests && "rc-drawer-above-requests",
         !commands && drawerRows.length > 6 && "fade-bottom [--rc-fade:20px]",
       )}
       role="listbox"

@@ -4,24 +4,19 @@
 // group of its own under its heading, after the actions. Plain data over the store, so the tests
 // read the results without drawing the palette.
 
-import { projectName, type SessionSummary } from "../acp/types";
+import { modelName, projectName, type SessionSummary } from "../acp/types";
 import { APP_COMMANDS, type AppCommand } from "../lib/keys";
 import { openExternal } from "../lib/native";
 import { projectLabel, registeredProjects } from "../state/projectBook";
 import { type Project, projectsOn } from "../state/projects";
 import { cachedPulls, pullForBranch } from "../state/pulls";
 import { runShortcut } from "../state/shortcuts";
-import {
-  openSettingAt,
-  type SettingsSection,
-  selectThread,
-  shortcutHint,
-  startNewThread,
-  useApp,
-} from "../state/store";
+import { openSettingAt, type SettingsSection, selectThread, shortcutHint, useApp } from "../state/store";
+import { projectFoldersForThreads, readFolders } from "../state/threadFolders";
+import { latestForNewThread, startFromLatest, startNewThreadFromContext } from "../state/threadOpen";
 import { FolderOpen, Settings as Gear, GitMerge, GitPullRequest } from "./icons";
 import { Keyboard } from "./iconsExtra";
-import { matches, matchesLower, type PaletteAction, ranked } from "./paletteActions";
+import { matches, type PaletteAction, ranked, titleMatches } from "./paletteActions";
 import { SETTINGS_INDEX, settingTarget } from "./settingsIndex";
 
 /** How many of each group a query shows, so one kind cannot push the others out of view. */
@@ -49,48 +44,36 @@ const PAGE_NAMES: Record<SettingsSection, string> = {
   about: "About",
 };
 
-const RUNNABLE_COMMANDS = APP_COMMANDS.filter(
-  (c) =>
-    c.group !== "Composer" &&
-    !c.id.startsWith("composer-") &&
-    !["answer-approval", "find-in-thread", "command-palette"].includes(c.id),
-);
-const RUNNABLE_LABELS = new Set(RUNNABLE_COMMANDS.map((c) => c.label));
-const INDEXED_SETTINGS = SETTINGS_INDEX.filter(
-  (e) => !(e.section === "keyboard" && RUNNABLE_LABELS.has(e.title)),
-).map((e) => ({
-  entry: e,
-  haystack: `${e.title} ${e.keywords ?? ""} ${PAGE_NAMES[e.section]}`.toLowerCase(),
-}));
-const INDEXED_COMMANDS = RUNNABLE_COMMANDS.map((c) => ({
-  command: c,
-  lowerLabel: c.label.toLowerCase(),
-  haystack: `${c.label} shortcut keyboard key ${c.group}`.toLowerCase(),
-}));
-
 /**
  * The shortcuts ⌘K can run: the window's commands. The composer's keys, the approval digits, the
  * find bar belong to what has focus, and ⌘K itself is open already.
  */
 export function runnableCommands(): AppCommand[] {
-  return RUNNABLE_COMMANDS;
+  return APP_COMMANDS.filter(
+    (c) =>
+      c.group !== "Composer" &&
+      !c.id.startsWith("composer-") &&
+      !["answer-approval", "find-in-thread", "command-palette"].includes(c.id),
+  );
 }
 
-function settingItems(query: string): PaletteAction[] {
-  const out: PaletteAction[] = [];
-  for (const { entry: e, haystack } of INDEXED_SETTINGS) {
-    if (!matchesLower(haystack, query)) continue;
-    out.push({
-      id: `setting-${e.section}-${e.title}`,
-      label: e.title,
-      detail: `Settings › ${PAGE_NAMES[e.section]}${e.subpage ? ` › ${e.subpage}` : ""}`,
-      icon: Gear,
-      words: e.keywords,
-      group: "Settings",
-      run: () => openSettingAt(e.section, e.title, settingTarget(e.section, e.title)),
-    });
-  }
-  return out;
+function settingItems(query: string, runnable: Set<string>): PaletteAction[] {
+  return SETTINGS_INDEX.filter(
+    // A runnable shortcut is in the Shortcuts group already; its Keyboard row would repeat it.
+    (e) => !(e.section === "keyboard" && runnable.has(e.title)),
+  )
+    .filter((e) => matches(`${e.title} ${e.keywords ?? ""} ${PAGE_NAMES[e.section]}`, query))
+    .map(
+      (e): PaletteAction => ({
+        id: `setting-${e.section}-${e.title}`,
+        label: e.title,
+        detail: `Settings › ${PAGE_NAMES[e.section]}${e.subpage ? ` › ${e.subpage}` : ""}`,
+        icon: Gear,
+        words: e.keywords,
+        group: "Settings",
+        run: () => openSettingAt(e.section, e.title, settingTarget(e.section, e.title)),
+      }),
+    );
 }
 
 const projectsCache = new WeakMap<readonly SessionSummary[], Project[]>();
@@ -106,29 +89,52 @@ function cachedProjectsOn(sessions: SessionSummary[]): Project[] {
 /** This computer's projects: the folders its threads ran in and the ones added before any did. */
 function projectItems(query: string): PaletteAction[] {
   const s = useApp.getState();
-  const seen = new Set<string>();
-  const out: PaletteAction[] = [];
-  const consider = (path: string) => {
-    if (seen.has(path)) return;
-    seen.add(path);
-    const fallbackName = projectName(path);
-    const name = projectLabel(path) || fallbackName;
+  const folders = projectFoldersForThreads(readFolders(), s.sessions).filter((f) => f.key !== "unassigned");
+  const paths = new Set([
+    ...cachedProjectsOn(s.sessions).map((p) => p.path),
+    ...registeredProjects().map((p) => p.path),
+  ]);
+  const items: PaletteAction[] = [];
+  function add(id: string, name: string, path: string | undefined, run: () => void) {
     const label = `New thread in ${name}`;
-    const words = `project folder ${fallbackName}`;
-    if (!matchesLower(`${label} ${words} ${path}`.toLowerCase(), query)) return;
-    out.push({
-      id: `project-${path}`,
-      label,
-      detail: path,
-      icon: FolderOpen,
-      words,
-      group: "Projects",
-      run: () => startNewThread(path),
+    if (!matches(`${label} project folder ${path ?? ""}`, query)) return;
+    const projectMatch =
+      name.toLowerCase() === query.toLowerCase()
+        ? "exact"
+        : titleMatches(name, query)
+          ? "prefix"
+          : path && /[\\/]/.test(query) && matches(path, query)
+            ? "path"
+            : undefined;
+    items.push({ id, name, label, detail: path, icon: FolderOpen, group: "Projects", run, projectMatch });
+  }
+  for (const folder of folders) {
+    if (folder.defaultCwd) paths.delete(folder.defaultCwd);
+    add(`folder-${folder.key}`, folder.label, folder.defaultCwd, () => startNewThreadFromContext(folder.key));
+  }
+  for (const path of paths) {
+    add(`project-${path}`, projectLabel(path) || projectName(path), path, () =>
+      startFromLatest(useApp.getState().sessions, path),
+    );
+  }
+  const rank = (item: PaletteAction) => (item.projectMatch === "exact" ? 0 : item.projectMatch ? 1 : 2);
+  return items
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, GROUP_LIMIT.projects)
+    .map((item) => {
+      const folder = folders.find((f) => item.id === `folder-${f.key}`);
+      const ids = new Set(folder?.ids);
+      const latest = latestForNewThread(
+        item.detail ? s.sessions : s.sessions.filter((t) => ids.has(t.id) && !t.workspaceUnknown && t.cwd),
+        item.detail,
+      );
+      return {
+        ...item,
+        detail: [item.detail || latest?.worktree?.repo || latest?.cwd, modelName(latest?.model)]
+          .filter(Boolean)
+          .join(" · "),
+      };
     });
-  };
-  for (const p of cachedProjectsOn(s.sessions)) consider(p.path);
-  for (const p of registeredProjects()) consider(p.path);
-  return out;
 }
 
 /** The pull requests read for this computer's projects, by number, title and branch. */
@@ -160,23 +166,23 @@ function pullItems(query: string): PaletteAction[] {
   return items.filter((a) => matches(`${a.label} ${a.words} ${a.detail}`, query));
 }
 
-function shortcutItems(query: string, taken: Set<string>): PaletteAction[] {
-  const out: PaletteAction[] = [];
-  for (const { command: c, lowerLabel, haystack } of INDEXED_COMMANDS) {
-    if (taken.has(lowerLabel) || !matchesLower(haystack, query)) continue;
-    out.push({
-      id: `shortcut-${c.id}`,
-      label: c.label,
-      icon: Keyboard,
-      keys: shortcutHint(c.id) || undefined,
-      words: `shortcut keyboard key ${c.group}`,
-      group: "Shortcuts",
-      run: () => {
-        if (!runShortcut(c.id)) openSettingAt("keyboard", c.label, settingTarget("keyboard", c.label));
-      },
-    });
-  }
-  return out;
+function shortcutItems(query: string, commands: AppCommand[], taken: Set<string>): PaletteAction[] {
+  return commands
+    .filter((c) => !taken.has(c.label.toLowerCase()))
+    .map(
+      (c): PaletteAction => ({
+        id: `shortcut-${c.id}`,
+        label: c.label,
+        icon: Keyboard,
+        keys: shortcutHint(c.id) || undefined,
+        words: `shortcut keyboard key ${c.group}`,
+        group: "Shortcuts",
+        run: () => {
+          if (!runShortcut(c.id)) openSettingAt("keyboard", c.label, settingTarget("keyboard", c.label));
+        },
+      }),
+    )
+    .filter((a) => matches(`${a.label} ${a.words}`, query));
 }
 
 /**
@@ -188,14 +194,17 @@ function shortcutItems(query: string, taken: Set<string>): PaletteAction[] {
 export function searchGroups(query: string, taken: Iterable<string> = []): PaletteAction[] {
   const q = query.trim();
   if (!q) return [];
+  const commands = runnableCommands();
   const takenLabels = new Set([...taken].map((l) => l.toLowerCase()));
-  return ranked(
-    [
-      ...ranked(settingItems(q), q).slice(0, GROUP_LIMIT.settings),
-      ...ranked(projectItems(q), q).slice(0, GROUP_LIMIT.projects),
-      ...ranked(pullItems(q), q).slice(0, GROUP_LIMIT.pulls),
-      ...ranked(shortcutItems(q, takenLabels), q).slice(0, GROUP_LIMIT.shortcuts),
-    ],
-    q,
-  );
+  return [
+    ...projectItems(q),
+    ...ranked(
+      [
+        ...ranked(settingItems(q, new Set(commands.map((c) => c.label))), q).slice(0, GROUP_LIMIT.settings),
+        ...ranked(pullItems(q), q).slice(0, GROUP_LIMIT.pulls),
+        ...ranked(shortcutItems(q, commands, takenLabels), q).slice(0, GROUP_LIMIT.shortcuts),
+      ],
+      q,
+    ),
+  ];
 }
