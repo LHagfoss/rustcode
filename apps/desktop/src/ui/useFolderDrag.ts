@@ -2,14 +2,7 @@ import { markRestored } from "../state/folderShelves";
 import type { ProjectGroup } from "../state/sidebarGroups";
 import { reorder, type SidebarOrder } from "../state/sidebarOrder";
 import { useSidebarSort } from "../state/sidebarPrefs";
-import {
-  askCustomSnooze,
-  setPinned,
-  setSectionOrder,
-  snoozeThread,
-  unsettleThreads,
-  useApp,
-} from "../state/store";
+import { setPinned, setSectionOrder, snoozeThread, unsettleThreads, useApp } from "../state/store";
 import {
   dropInGroup,
   fileThreads,
@@ -19,7 +12,6 @@ import {
   saveFolders,
 } from "../state/threadFolders";
 import { requestSettle } from "../state/threadStatus";
-import { openGroupEditor } from "./FolderControls";
 import { type DragHome, useThreadDrag } from "./sidebarDrag";
 
 export function useFolderDrag(
@@ -70,8 +62,6 @@ export function useFolderDrag(
     const group = section?.projects?.find((p) => p.key === key);
     const resident = new Set(group?.items.map((t) => t.id));
     const ids = selection(id).filter((x) => !resident.has(x));
-    if (key === "drop-new-folder") return openGroupEditor(ids, undefined, () => restore(ids));
-    if (key === "drop-snooze") return askCustomSnooze(ids);
     if (key === "drop-settled") return requestSettle(ids);
     restore(ids);
     if (key === "drop-loose-space") return saveFolders(fileThreads(readFolders(), "unassigned", ids));
