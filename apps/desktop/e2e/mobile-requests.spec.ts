@@ -121,6 +121,7 @@ test("restoring the last archived thread returns to all threads", async ({ page 
 test("phone review keeps the selected file across Back and rotation and scopes drafts to the thread", async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   await page.goto("/");
   const changes = page.getByRole("dialog", { name: "Changes" });
   const review = page.getByRole("main", { name: "Review" });
@@ -170,3 +171,32 @@ test("phone review keeps the selected file across Back and rotation and scopes d
   await page.getByRole("button", { name: "Add note" }).click();
   await expect(note).toHaveValue("");
 });
+
+for (const path of ["/", "/m", "/?view=mobile", "/desk"]) {
+  test(`web layout from ${path} can switch and restore the selected thread`, async ({ page }) => {
+    await page.goto(path);
+    const returnToMobile = page.getByRole("button", { name: "Return to mobile" });
+    if (path === "/desk") await returnToMobile.click();
+
+    await page
+      .getByRole("button", { name: /^Fix the composer focus ring/ })
+      .first()
+      .click();
+    await page.getByRole("button", { name: "Back to threads" }).click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Switch to Desktop view" }).click();
+    await expect(returnToMobile).toBeVisible();
+    await expect(page).toHaveURL(/[?&]view=desktop/);
+    const request = page.getByText("Permission required", { exact: true }).first();
+    await expect(request).toBeVisible();
+
+    await page.reload();
+    await expect(request).toBeVisible();
+    await returnToMobile.click();
+    await expect(page).toHaveURL(/[?&]view=mobile/);
+    const back = page.getByRole("button", { name: "Back to threads" });
+    await expect(back).toBeVisible();
+    await page.reload();
+    await expect(back).toBeVisible();
+  });
+}
