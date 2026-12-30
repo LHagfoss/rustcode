@@ -1088,16 +1088,17 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   `splitTokens`). Enter goes on with a list and writes a line in a code block; ⇧⏎ goes on with a
   quote; Tab nests a list item. Settings › Chat › **Format messages as you type** turns it off: the
   field is then the plain textarea it also is until the editor has loaded (`ui/ComposerField.tsx`). Under
-  the field is the card's own row (`28px` controls with 8px corners): a plain
-  attach clip at its start, and at its end the model, the thread's access while it differs from its
+  the field is the card's own row (`28px` controls with 8px corners): a +
+  button at its start, and at its end the model, the thread's access while it differs from its
   default, the microphone and one 32px round button (`ui/ComposerPrimaryActions.tsx`): Send, or while a turn runs
   Stop with an empty field and Queue once there is something to send. No divider sits above
-  it. The model reads as its harness's icon and its name in medium weight, plain on the card,
-  `bg-fill-strong` only while its popover is open; beside it a second, quieter pill names the effort (or, for a harness
-  that sets its own, the login it runs on) and opens a small menu: the model's
-  levels from lowest to highest with its default marked and the current one
-  checked, *Reset to default*, Fast mode as a switch when the model has it, and
-  the harness's logins while it has more than one. The model popover is 360px wide: a
+  it. The + menu opens above its button. When the harness accepts images, opening
+  the menu checks the local clipboard for an image. Selecting its preview adds
+  that image to the draft and animates it into the tray unless Reduce motion is on.
+  The model reads as its harness's icon and its name in medium weight, plain on
+  the card, with `bg-fill-strong` only while its popover is open. The effort pill
+  opens a 244px slider panel with one dot per level and the current value in its
+  header. Fast mode appears below the slider when available. The model popover is 360px wide: a
   rail of harness icons on the left (a tooltip names each, the browsed one is
   filled with a 2px accent mark on its edge, an unavailable one is dimmed and its
   tooltip says why), and beside it a search over that harness's models with the

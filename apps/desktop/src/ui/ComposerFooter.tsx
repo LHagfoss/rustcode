@@ -15,10 +15,11 @@ import { formatBinding } from "../lib/keys";
 // closes suggestions, then leaves a queued edit, then clears the draft, then
 // stops the turn.
 
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { projectName } from "../acp/types";
 import { suggestBranch, validBranch, worktreeWorkflow } from "../acp/v2";
 import { pickFolder } from "../lib/native";
+import type { Attachment } from "../state/compose";
 import { modeLabel, PERMISSION_MODES, type PermissionMode } from "../state/permissions";
 import {
   cancelWait,
@@ -332,9 +333,12 @@ export function ThreadPermissionChip({ threadId, compact }: { threadId: string; 
   return differs ? <PermissionMenu threadId={threadId} compact={compact} /> : null;
 }
 
+const ClipboardPreview = lazy(() => import("./ClipboardPreview"));
+
 /** The attach menu at the start of the composer's row, after the SwiftUI app's AddPanel. */
 export function PlusMenu({
   onAttach,
+  onPasteImage,
   attachLabel,
   onSendLater,
   sendLaterDisabled,
@@ -342,6 +346,7 @@ export function PlusMenu({
   cwd,
 }: {
   onAttach: () => void;
+  onPasteImage?: (attachments: Attachment[]) => void;
   attachLabel: string;
   onSendLater: () => void;
   /** Nothing to schedule yet, or the app cannot send now: the row says so instead of opening. */
@@ -353,6 +358,9 @@ export function PlusMenu({
   return (
     <CardPopover
       role="menu"
+      anchorToTrigger
+      side="top"
+      avoidCollisions
       label="Attach and more"
       tooltip="Attach and more"
       onKeyDown={menuKeys}
@@ -371,6 +379,11 @@ export function PlusMenu({
       }
     >
       <div role="group" aria-label="Message">
+        {onPasteImage && (
+          <Suspense fallback={null}>
+            <ClipboardPreview onPaste={onPasteImage} />
+          </Suspense>
+        )}
         <CardMenuItem onSelect={onAttach}>
           <Paperclip className="text-fg-muted" />
           <span className="truncate">{attachLabel}</span>

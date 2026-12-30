@@ -23,6 +23,7 @@ export class MockTransport implements Transport {
   private onEvent: ((event: TransportEvent) => void) | null = null;
   /** The machines this app is paired with, as `machines_list` reports them. */
   private machineList: JsonObject[];
+  private clipboardImage: string | null = null;
   private sshRunning = false;
   private sshSteps: JsonObject[] = [];
 
@@ -82,7 +83,14 @@ export class MockTransport implements Transport {
     this.startedAt = Date.now();
     for (const line of MOCK_SERVER_LOG) onEvent({ type: "log", line });
     onEvent({ type: "open", engine: "mock" });
-    Object.assign(globalThis, { __mockEngine: { crash: () => this.crash() } });
+    Object.assign(globalThis, {
+      __mockEngine: {
+        crash: () => this.crash(),
+        setClipboardImage: (data: string | null) => {
+          this.clipboardImage = data;
+        },
+      },
+    });
     const crash = this.options.crashAfterMs;
     if (crash && !this.crashed) {
       this.crashed = true;
@@ -422,8 +430,11 @@ export class MockTransport implements Transport {
       });
     }
     if (command === "skill_create") return `~/.config/rustcode/skills/${String(args.name)}/SKILL.md`;
-    // The mock window has no system clipboard to paste from, and no picture to stand in for.
-    if (command === "clipboard_image") return null;
+    if (command === "clipboard_image") {
+      return this.clipboardImage
+        ? { name: "Clipboard.png", mimeType: "image/png", data: this.clipboardImage }
+        : null;
+    }
     // A dropped path is a folder unless it has an extension; nothing on the mock's disk is missing.
     if (command === "path_kinds") {
       const paths = Array.isArray(args.paths) ? args.paths.map(String) : [];

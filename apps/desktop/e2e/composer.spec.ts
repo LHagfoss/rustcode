@@ -111,6 +111,32 @@ test("opens the attach menu with files and new-thread actions", async ({ page })
   await expect(menu).toHaveCount(0);
 });
 
+test("attaches the image previewed above the plus button and allows removal", async ({ page }) => {
+  const button = page.getByRole("button", { name: "Attach and more" });
+  await expect(button).toBeVisible();
+  await page.evaluate(() => {
+    const engine = (globalThis as unknown as { __mockEngine: { setClipboardImage(data: string): void } })
+      .__mockEngine;
+    engine.setClipboardImage(document.createElement("canvas").toDataURL().split(",")[1]!);
+  });
+  await button.click();
+  const menu = page.getByRole("menu", { name: "Attach and more" });
+  const preview = menu.getByRole("menuitem", { name: "Attach clipboard image" });
+  await expect(preview).toBeVisible();
+  await expect
+    .poll(async () => {
+      const top = await button.evaluate((el) => el.getBoundingClientRect().top);
+      return Math.round(top - (await menu.evaluate((el) => el.getBoundingClientRect().bottom)));
+    })
+    .toBe(8);
+  await preview.click();
+  await expect(menu).toBeHidden();
+  const image = page.getByRole("img", { name: "Clipboard.png" });
+  await expect(image).toBeVisible();
+  await page.getByRole("button", { name: "Remove Clipboard.png" }).click();
+  await expect(image).toHaveCount(0);
+});
+
 test("queues a message while the turn runs and stops the turn", async ({ page }) => {
   await composer(page).fill("Hello from e2e");
   await page.getByRole("button", { name: "Send", exact: true }).click();
