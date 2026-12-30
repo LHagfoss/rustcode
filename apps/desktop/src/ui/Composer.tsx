@@ -113,7 +113,7 @@ import {
 import { DeclineNotice, redirectFor } from "./DeclineNotice";
 import { DictationButton, MicrophoneNotice, useDictation } from "./Dictation";
 import { overFolderDrop, overQuestionDrop } from "./folderDropTarget";
-import { CircleHelp, Paperclip, Pencil, Sparkles, X } from "./icons";
+import { Paperclip, Pencil, Sparkles, X } from "./icons";
 import { ModelPicker } from "./ModelPicker";
 import { useMachineMentions } from "./machineMentions";
 import { cx, Pill, Tooltip } from "./primitives";
@@ -1309,16 +1309,6 @@ export const Composer = memo(function Composer({
               }
               cwd={cwd}
             />
-            <Tooltip label="Composer shortcuts">
-              <button
-                type="button"
-                aria-label="Composer shortcuts"
-                className="flex size-8 shrink-0 rc-icon-button text-fg-muted hover:bg-fill hover:text-fg"
-                onClick={openComposerHelp}
-              >
-                <CircleHelp size={16} />
-              </button>
-            </Tooltip>
             <input
               ref={fileInput}
               type="file"
