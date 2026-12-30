@@ -1,4 +1,5 @@
-import { offlineNotice } from "../state/machineCache";
+import { useState } from "react";
+import { offlineParts } from "../state/machineCache";
 import {
   askMachine,
   type Machine,
@@ -7,9 +8,10 @@ import {
   setAddMachineOpen,
 } from "../state/machines";
 import { openMachineSettings, openSettings } from "../state/store";
-import { Settings } from "./icons";
+import { NoticeRow, noticeCard } from "./ComposerNotice";
+import { Ellipsis, Settings } from "./icons";
 import { machineRecovery, recoveryLabel } from "./machineLabels";
-import { ChromeButton, cx, Pill, Spinner } from "./primitives";
+import { ChromeButton, Pill } from "./primitives";
 
 /**
  * Actionable connection bar for an open thread whose machine is offline, reconnecting, or needs
@@ -36,13 +38,14 @@ export function MachineConnectionNotice({
   /** Continue the thread on this computer from the copy it kept (`state/threadTakeover.ts`). */
   onContinue?: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const name = machine ? machineName(machine) : machineLabel;
   const recovery = machine ? machineRecovery(machine) : null;
   const dialing = reconnecting || machine?.state === "connecting";
-  const needsPair = machine?.state === "needsPairing";
-  const notice = offlineNotice({
+  const recoverFirst = !!recovery;
+  const notice = offlineParts({
     machine: name,
-    since,
+    since: expanded ? since : undefined,
     reconnecting: dialing,
     hasCopy,
     unsynced,
@@ -75,53 +78,50 @@ export function MachineConnectionNotice({
           ? recoveryLabel(recovery)
           : null;
 
-  const fullText = `${notice}${waitingSuffix}`;
+  const recover = buttonLabel && (
+    <Pill key="recover" quiet disabled={recovery === "pair" && !address} onClick={onRecover}>
+      {buttonLabel}
+    </Pill>
+  );
+  const goOn = onContinue && (
+    <Pill key="continue" quiet onClick={onContinue}>
+      Continue here
+    </Pill>
+  );
+
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="rc-in flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-surface px-3 py-1 shadow-1"
-    >
-      <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>
-        {dialing ? (
-          <Spinner size={13} className="text-warning" />
-        ) : (
-          <span
-            className={cx(
-              "size-2 rounded-full",
-              needsPair ? "bg-danger" : machine?.state === "stopped" ? "bg-fg-faint" : "bg-warning",
-            )}
-          />
-        )}
-      </span>
-      <div className="selectable min-w-0 w-56 grow wrap-anywhere text-caption text-fg-muted">{fullText}</div>
-      {machine && (
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-          {onContinue && (
-            <Pill size="sm" prominent onClick={onContinue}>
-              Continue here
-            </Pill>
-          )}
-          {buttonLabel && (
-            <Pill
-              size="sm"
-              prominent={needsPair || machine.state === "stopped"}
-              disabled={recovery === "pair" && !address}
-              onClick={onRecover}
+    <div role="status" aria-live="polite" className={noticeCard}>
+      <NoticeRow
+        title={<span className={expanded ? "break-words" : "block truncate"}>{notice.lead}</span>}
+        actions={
+          <>
+            {recoverFirst ? recover : goOn}
+            <ChromeButton
+              label="Connection details"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
             >
-              {buttonLabel}
-            </Pill>
-          )}
-          <ChromeButton
-            label={`Settings for ${machineName(machine)}`}
-            tooltip="Machine settings"
-            className="bg-fill-subtle"
-            onClick={() => openMachineSettings(machine.id)}
-          >
-            <Settings size={14} />
-          </ChromeButton>
-        </div>
-      )}
+              <Ellipsis size={16} />
+            </ChromeButton>
+          </>
+        }
+      />
+      <div hidden={!expanded} className="px-3 pb-2 text-callout text-fg-muted">
+        {notice.body}
+        {waitingSuffix}
+        {machine && (
+          <div className="flex items-center justify-end gap-1">
+            {recoverFirst ? goOn : recover}
+            <ChromeButton
+              label={`Settings for ${machineName(machine)}`}
+              tooltip="Machine settings"
+              onClick={() => openMachineSettings(machine.id)}
+            >
+              <Settings size={14} />
+            </ChromeButton>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -13,7 +13,7 @@ test("the phone shows one decision and advances to the next approval in place", 
   await expect(approval).toContainText("Destructive");
   await expect(deny).toHaveCount(1);
   await expect(deny).toBeInViewport({ ratio: 1 });
-  await expect(approval.getByText("deletes a tree")).toBeInViewport({ ratio: 1 });
+  await expect(approval.getByText("deletes a directory and its contents")).toBeInViewport({ ratio: 1 });
   expect(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await approval.getByRole("button", { name: "More options" }).click();
   await expect(page.getByRole("menuitem", { name: "Allow 1 of 2 waiting" })).toBeVisible();
@@ -22,7 +22,9 @@ test("the phone shows one decision and advances to the next approval in place", 
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(log.getByLabel("Approval needed")).toHaveCount(0);
   await expect(dock).toBeInViewport({ ratio: 1 });
-  await expect(dock).toContainText("2 of 2");
+  await expect(dock.getByText("2 of 2")).toBeHidden();
+  await dock.getByRole("button", { name: "Pending requests, 1 of 2" }).click();
+  await expect(dock.getByText("2 of 2")).toBeVisible();
   await expect(page.getByText("Waiting for approval")).toBeVisible();
 
   await deny.click();
@@ -91,7 +93,9 @@ test("the phone keeps both approvals offline and redirects only the first after 
   await context.setOffline(true);
   await expect(dock).toHaveCount(0);
   await context.setOffline(false);
-  await expect(dock).toContainText("2 of 2");
+  await expect(dock.getByText("2 of 2")).toBeHidden();
+  await dock.getByRole("button", { name: "Pending requests, 1 of 2" }).click();
+  await expect(dock.getByText("2 of 2")).toBeVisible();
   const composer = page.getByRole("textbox", { name: "Message", exact: true });
   await composer.fill("Keep the installed dependencies");
   await expect(page.getByText("Sending denies request", { exact: false })).toBeVisible();
@@ -187,7 +191,7 @@ for (const path of ["/", "/m", "/?view=mobile", "/desk"]) {
     await page.getByRole("button", { name: "Switch to Desktop view" }).click();
     await expect(returnToMobile).toBeVisible();
     await expect(page).toHaveURL(/[?&]view=desktop/);
-    const request = page.getByText("Permission required", { exact: true }).first();
+    const request = page.getByRole("region", { name: "Approval needed" }).first();
     await expect(request).toBeVisible();
 
     await page.reload();

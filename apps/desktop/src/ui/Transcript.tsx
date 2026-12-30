@@ -97,6 +97,7 @@ import { EarlierAttempts } from "./EarlierAttempts";
 import { HtmlRenderRow } from "./HtmlRenderRow";
 import { ChevronDown, ChevronUp, RotateCw, Search, X } from "./icons";
 import { ArrowDown } from "./iconsExtra";
+import { JobRunBar } from "./JobRunBar";
 import { LinkedThreads } from "./Links";
 import { cx, noTextHelpers } from "./primitives";
 import { LeavingQueuedRow, QueuedMessageRow, ResumeQueueRow } from "./QueuedMessages";
@@ -136,7 +137,7 @@ import {
   rowGap,
   visibleTurnRange,
 } from "./transcriptHeight";
-import { insertThreadStatus, prepareRequestHistory, SettledBar } from "./transcriptRequests";
+import { insertThreadStatus, prepareRequestHistory } from "./transcriptRequests";
 import { useTurnSettle } from "./transcriptTiming";
 import { UpdatesRow } from "./UpdatesRow";
 
@@ -1262,7 +1263,7 @@ function TranscriptInner({
                           <DelegateStatusPanel threadId={thread.id} {...row.linked} />
                         </div>
                       ) : row.settled ? (
-                        <SettledBar threadId={thread.id} />
+                        <JobRunBar threadId={thread.id} />
                       ) : row.report ? (
                         <ReportPanel text={row.report} />
                       ) : row.resolved && resolved ? (

@@ -38,6 +38,24 @@ export async function send(page: Page, text: string) {
   }).toPass();
 }
 
+export async function expectBlockedComposer(page: Page) {
+  const box = page.locator("[inert] [data-rc-composer]");
+  await expect(box).toBeVisible();
+  await expect(box.locator("[data-rc-field]")).not.toBeEditable();
+}
+
+export async function openApprovalFeedback(page: Page) {
+  const dock = page.getByRole("region", { name: "Pending requests" });
+  const feedback = dock.getByRole("button", { name: "Deny with feedback" });
+  if (await feedback.isVisible()) {
+    await feedback.click();
+  } else {
+    await dock.getByRole("button", { name: "More options" }).click();
+    await page.getByRole("menuitem", { name: "Deny with feedback" }).click();
+  }
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+}
+
 /**
  * Opens a sidebar thread, then rests the pointer on the empty top of the chat: left on the list,
  * it hovers whichever row slid under it and that row's hover card covers the transcript.

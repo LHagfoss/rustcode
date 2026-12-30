@@ -1,5 +1,13 @@
 import type { Page } from "@playwright/test";
-import { draftOf, expect, openThread, send, test } from "./fixtures";
+import {
+  draftOf,
+  expect,
+  expectBlockedComposer,
+  openApprovalFeedback,
+  openThread,
+  send,
+  test,
+} from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -76,14 +84,20 @@ test("a new approval cannot consume a draft intended for the previous request", 
   await openThread(page, "Add the login form");
   const dock = page.getByRole("region", { name: "Pending requests" });
   const field = composer(page);
+  await expectBlockedComposer(page);
+  await openApprovalFeedback(page);
   await field.fill("Check validation first");
   await dock.getByRole("button", { name: /^Deny/ }).click();
   await expect(dock.getByLabel("Approval needed", { exact: true })).toHaveCount(1);
+  await expectBlockedComposer(page);
+  await openApprovalFeedback(page);
   await field.press("Enter");
   await expect(page.getByText("Press Enter again to deny this request and redirect the agent")).toBeVisible();
   await expect.poll(() => draftOf(field)).toBe("Check validation first");
   await field.press("Enter");
-  await expect(dock).toHaveCount(0);
+  await expect(dock).toContainText("edit src/app.ts");
+  await expectBlockedComposer(page);
+  await openApprovalFeedback(page);
   await expect.poll(() => draftOf(field)).toBe("");
 });
 
@@ -171,10 +185,9 @@ test("browses recent Downloads and attaches several images without reopening the
 });
 
 test("queues a message while the turn runs and stops the turn", async ({ page }) => {
-  await composer(page).fill("Hello from e2e");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await send(page, "keep working");
   const main = page.locator("main");
-  await expect(main.getByRole("region", { name: "Approval needed" })).toContainText("edit src/app.ts");
+  await expect(main.getByRole("button", { name: /In progress.*Keep the turn running/ })).toBeVisible();
   const stop = page.getByRole("button", { name: "Stop turn" });
   await expect(stop).toBeVisible();
 
@@ -340,9 +353,9 @@ test("always allows an edit from the Grant menu", async ({ page }) => {
   const main = page.locator("main");
   await expect(main.getByRole("region", { name: "Approval needed" })).toContainText("edit src/app.ts");
 
-  await main.getByRole("button", { name: "Allow for longer" }).click();
+  await main.getByRole("button", { name: "More options" }).click();
   await page
-    .getByRole("menu", { name: "Allow for longer" })
+    .getByRole("menu", { name: "More options" })
     .getByRole("menuitem", { name: /^Always allow/ })
     .click();
   await expect(main.getByRole("button", { name: /^Allow once(?:\s+⏎)?$/ })).toHaveCount(0);
@@ -533,9 +546,10 @@ test("Escape closes Usage before clearing the idle draft and attachments", async
 test("dismissing a failed turn leaves recovery available for the next identical failure", async ({
   page,
 }) => {
-  await openThread(page, "Fix the composer focus ring");
+  await openThread(page, "Bump the bun lockfile");
   const banner = page.getByRole("alert").filter({ hasText: "The mock failed this turn" });
   await send(page, "first fail this turn");
+  await banner.getByRole("button", { name: "Details" }).click();
   await banner.getByRole("button", { name: "Dismiss" }).click();
   await expect(banner).toHaveCount(0);
   await send(page, "second fail this turn");
@@ -545,7 +559,7 @@ test("dismissing a failed turn leaves recovery available for the next identical 
 for (const width of [640, 980, 981]) {
   test(`two Escapes stop a turn at ${width}px`, async ({ page }) => {
     await page.goto("/?view=desktop");
-    await openThread(page, "Fix the composer focus ring");
+    await openThread(page, "Bump the bun lockfile");
     await page.setViewportSize({ width, height: 760 });
     await send(page, "keep working");
     const call = page.getByRole("log").getByRole("button", { name: /In progress.*Keep the turn running/ });

@@ -65,10 +65,12 @@ import { INFO_BESIDE_MIN, infoCollapsed, setInfoFits } from "../state/viewAction
 import { OriginChip } from "./Branches";
 import { BrowserGrantChip } from "./BrowserGrantChip";
 import { NewThreadLight, ThreadLight } from "./ChatLight";
-import { Composer } from "./Composer";
+import { Composer, ScheduledMessages } from "./Composer";
+import { LimitWaitRow } from "./ComposerFooter";
+import { NoticeRow, noticeCard } from "./ComposerNotice";
 import { DecisionBar } from "./DecisionNavigation";
-
 import {
+  Ellipsis,
   GitMerge,
   GitPullRequestArrow,
   GitPullRequestClosed,
@@ -77,7 +79,6 @@ import {
   type LucideIcon,
   PanelRight,
 } from "./icons";
-
 import { HEADER_HEIGHT, MainHeader } from "./MainHeader";
 import { NewThreadBanner } from "./NewThreadBanner";
 import { NewThreadSuggestions } from "./NewThreadSuggestions";
@@ -87,11 +88,12 @@ import { PANEL_TOGGLE_LABEL, PanelToggle, useCardOverHeader } from "./PanelToggl
 import { ProjectMark } from "./ProjectMark";
 import { ProjectPicker, useMoveBlockedReason } from "./ProjectPicker";
 import { FIRST_ROW_PAD } from "./panelSlot";
-import { Callout, cx, Pill, Skeleton, Tooltip } from "./primitives";
+import { Callout, ChromeButton, cx, Pill, Skeleton, Tooltip } from "./primitives";
 import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { RollingNumber } from "./RollingNumber";
 import { ThreadTitle } from "./ThreadTitle";
 import { ThreadInfoNavigation } from "./threadInfo/ThreadInfoNavigation";
+import { SettledBar } from "./transcriptRequests";
 
 const loadTranscript = () => import("./Transcript");
 
@@ -324,38 +326,41 @@ function ErrorBanner({
   /** What the harness or engine sent, when `text` says it in other words: shown under Details. */
   detail?: string;
   onDismiss?: () => void;
-  action?: React.ReactNode;
+  action?: (expanded: boolean) => React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <Callout
-      floating
-      expanded={open}
-      action={
-        (action || onDismiss || detail) && (
+    <div role="alert" className={noticeCard}>
+      <NoticeRow
+        title={<span className={open ? "block max-h-32 overflow-y-auto" : "block truncate"}>{text}</span>}
+        actions={
           <>
-            {action}
-            {detail && (
-              <Pill aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-                {open ? "Hide details" : "Details"}
-              </Pill>
-            )}
-            {onDismiss && <Pill onClick={onDismiss}>Dismiss</Pill>}
+            {action?.(open)}
+            <ChromeButton label="Details" aria-expanded={open} onClick={() => setOpen(!open)}>
+              <Ellipsis size={16} />
+            </ChromeButton>
           </>
-        )
-      }
-    >
-      <span className={open ? "line-clamp-3" : undefined}>{text}</span>
-      {detail && open && (
-        <textarea
-          aria-label="Error details"
-          readOnly
-          value={detail}
-          rows={8}
-          className="mt-1 block max-h-[25vh] w-full resize-none overflow-y-auto whitespace-pre-wrap select-text break-words bg-transparent font-mono text-caption text-fg-muted"
-        />
+        }
+      />
+      {open && onDismiss && (
+        <div className="flex justify-end px-2 pb-1">
+          <Pill quiet onClick={onDismiss}>
+            Dismiss
+          </Pill>
+        </div>
       )}
-    </Callout>
+      {detail && open && (
+        <div className="px-3 pt-0.5 pb-3">
+          <textarea
+            aria-label="Error details"
+            readOnly
+            value={detail}
+            rows={Math.min(8, Math.max(3, detail.split("\n").length))}
+            className="block max-h-[25vh] w-full resize-none [field-sizing:content] overflow-y-auto whitespace-pre-wrap select-text break-words rounded-row bg-fill-subtle px-3 py-2 font-mono text-caption text-fg-muted"
+          />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -385,7 +390,7 @@ function signedOutText(thread: ThreadState): string | undefined {
  * Try again sends the failed message again. Only those that can work for this failure, and none
  * while a turn runs.
  */
-function ErrorFixes({ thread }: { thread: ThreadState }) {
+function ErrorFixes({ thread, expanded }: { thread: ThreadState; expanded: boolean }) {
   const compact = useApp((s) => canCompact(s, thread.id));
   if (isRunning(thread) || thread.queue[0]?.dispatchPending) return null;
   const { fixes } = turnErrorAdvice(
@@ -394,29 +399,16 @@ function ErrorFixes({ thread }: { thread: ThreadState }) {
     compact,
   );
   if (!fixes.length) return null;
-  const first = fixes[0];
-  return (
-    <>
-      {fixes.includes("sign_in") && (
-        <Pill prominent={first === "sign_in"} onClick={() => openSettings("agents")}>
-          Sign in
-        </Pill>
-      )}
-      {fixes.includes("compact") && (
-        <Pill
-          prominent={first === "compact"}
-          onClick={() => void runPrompt(thread.id, "/compact", emptyExtras)}
-        >
-          Compact
-        </Pill>
-      )}
-      {fixes.includes("retry") && (
-        <Pill prominent={first === "retry"} onClick={() => void retryThread(thread.id)}>
-          Try again
-        </Pill>
-      )}
-    </>
-  );
+  const offered = {
+    sign_in: { label: "Sign in", run: () => openSettings("agents") },
+    compact: { label: "Compact", run: () => void runPrompt(thread.id, "/compact", emptyExtras) },
+    retry: { label: "Try again", run: () => void retryThread(thread.id) },
+  };
+  return (expanded ? [...fixes].reverse() : fixes.slice(0, 1)).map((fix) => (
+    <Pill key={fix} quiet onClick={offered[fix].run}>
+      {offered[fix].label}
+    </Pill>
+  ));
 }
 
 /** Where an opening thread's transcript will be: a sent message, then reply lines, twice. */
@@ -425,26 +417,25 @@ function StalledFirstMessage({ thread }: { thread: ThreadState }) {
   const [retrying, setRetrying] = useState(false);
   return (
     <LaneItem over>
-      <Callout
-        floating
-        action={
-          first && (
-            <button
-              type="button"
-              className="font-medium text-accent"
-              disabled={retrying}
-              onClick={() => {
-                setRetrying(true);
-                void retryStalledFirstMessage(thread.id, first.id).finally(() => setRetrying(false));
-              }}
-            >
-              Retry
-            </button>
-          )
-        }
-      >
-        No response
-      </Callout>
+      <div role="alert" className={noticeCard}>
+        <NoticeRow
+          title="No response"
+          actions={
+            first && (
+              <Pill
+                quiet
+                disabled={retrying}
+                onClick={() => {
+                  setRetrying(true);
+                  void retryStalledFirstMessage(thread.id, first.id).finally(() => setRetrying(false));
+                }}
+              >
+                Retry
+              </Pill>
+            )
+          }
+        />
+      </div>
     </LaneItem>
   );
 }
@@ -573,10 +564,10 @@ function PendingSetupView({ pending }: { pending: PendingSetup }) {
  */
 function LaneItem({
   over = false,
-  hidden = false,
+  blocked = false,
   children,
 }: {
-  hidden?: boolean;
+  blocked?: boolean;
   over?: boolean;
   children: ReactNode;
 }) {
@@ -584,7 +575,8 @@ function LaneItem({
     <div
       // `empty:hidden`: a child that renders nothing
       // leaves no flex item behind, so the stack's gap does not turn into a phantom one.
-      className={cx("empty:hidden", hidden && "hidden", over && "relative z-30")}
+      inert={blocked}
+      className={cx("empty:hidden", blocked && "opacity-50", over && "relative z-30")}
     >
       {children}
     </div>
@@ -815,7 +807,9 @@ function ChatContent() {
 
   const ownRequest = thread?.permissions[0] ?? thread?.followUpQuestion;
   const showsRequests = thread && !showsPending && !offline;
-  const blockingQuestion = !!showsRequests && !!ownRequest?.question && !ownRequest.asyncFollowUp;
+  const [feedback, setFeedback] = useState<typeof ownRequest>();
+  const writingFeedback = !!ownRequest && feedback === ownRequest;
+  const deciding = !!showsRequests && !!ownRequest && !ownRequest.asyncFollowUp && !writingFeedback;
   const failure = openError(thread) ?? thread?.error;
   const occurrence = failure && `${selectedId}:${thread?.items.at(-1)?.id}:${failure}`;
   const error = occurrence !== dismissed ? failure : undefined;
@@ -919,10 +913,23 @@ function ChatContent() {
             )}
           >
             <div
-              className="relative mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-1.5"
+              className="relative mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-2"
               style={showsRequests ? { maxHeight: height - HEADER_HEIGHT - 48 } : undefined}
             >
               {isNew && <NewThreadHeading project={projectCwd} banner={showsBanner} />}
+              {thread && !showsPending && (
+                <>
+                  <LaneItem over>
+                    <SettledBar threadId={thread.id} />
+                  </LaneItem>
+                  <LaneItem over>
+                    <ScheduledMessages threadId={thread.id} />
+                  </LaneItem>
+                  <LaneItem over>
+                    <LimitWaitRow threadId={thread.id} />
+                  </LaneItem>
+                </>
+              )}
               {stalled && thread && !offline && <StalledFirstMessage thread={thread} />}
               {thread && offline && (
                 <LaneItem over>
@@ -950,24 +957,22 @@ function ChatContent() {
                     key={occurrence}
                     text={(thread && signedOutText(thread)) ?? error}
                     detail={thread?.errorDetail}
-                    action={
+                    action={(expanded) =>
                       thread && openError(thread) === error ? (
                         <>
-                          <Pill
-                            prominent={!isRepairableOpenError(error)}
-                            onClick={() => void openThread(thread.id)}
-                          >
-                            Try again
-                          </Pill>
-                          <Pill
-                            prominent={isRepairableOpenError(error)}
-                            onClick={() => void repairThread(thread.id)}
-                          >
-                            Repair Thread
-                          </Pill>
+                          {(expanded || !isRepairableOpenError(error)) && (
+                            <Pill quiet onClick={() => void openThread(thread.id)}>
+                              Try again
+                            </Pill>
+                          )}
+                          {(expanded || isRepairableOpenError(error)) && (
+                            <Pill quiet onClick={() => void repairThread(thread.id)}>
+                              Repair Thread
+                            </Pill>
+                          )}
                         </>
                       ) : thread ? (
-                        <ErrorFixes thread={thread} />
+                        <ErrorFixes thread={thread} expanded={expanded} />
                       ) : undefined
                     }
                     onDismiss={() => {
@@ -982,16 +987,26 @@ function ChatContent() {
               {decision?.threadId === selectedId && <DecisionBar decision={decision} ref={setDecisionBar} />}
               {showsRequests && (
                 <Suspense fallback={null}>
-                  <RequestDock key={thread.id} thread={thread} dockRef={setRequestDock} decision={decision} />
+                  <RequestDock
+                    deciding={deciding}
+                    onFeedback={() => setFeedback(writingFeedback ? undefined : ownRequest)}
+                    key={thread.id}
+                    thread={thread}
+                    dockRef={setRequestDock}
+                    decision={decision}
+                  />
                 </Suspense>
               )}
-              <LaneItem over hidden={blockingQuestion}>
+              <LaneItem over blocked={deciding}>
                 {/* Over a new thread's picture the field is a step more opaque than its usual
                     glass, so it reads as a panel rather than as another window on the picture. */}
                 <Composer
+                  blocked={deciding}
                   thread={thread}
                   compact={width < 600}
-                  drawerAnchor={(requestDock ?? decisionBar)?.parentElement ?? undefined}
+                  drawerAnchor={
+                    deciding ? undefined : ((requestDock ?? decisionBar)?.parentElement ?? undefined)
+                  }
                   className={
                     isNew ? cx("rc-composer-over", showsBanner && "rc-composer-over-image") : undefined
                   }

@@ -1,5 +1,5 @@
 import { DropdownMenu } from "radix-ui";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Json } from "../acp/jsonrpc";
 import type { PermissionOption, PermissionRequest } from "../acp/types";
 import {
@@ -13,6 +13,7 @@ import {
   grantAllowed,
   optionScope,
   type PreviewRow,
+  planTitle,
   proposedPlan,
   type RiskAssessment,
   showsRawInput,
@@ -41,23 +42,21 @@ import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./A
 import { overQuestionDrop, QUESTION_DROP_ATTR } from "./folderDropTarget";
 import {
   ArrowUpRight,
-  ChevronDown,
   CircleCheck,
   Clock,
   CornerDownRight,
+  Ellipsis,
   Hand,
-  ListChecks,
-  MessageCircleQuestion,
+  MessageSquare,
   Paperclip,
-  ShieldAlert,
+  X,
 } from "./icons";
-import { CheckCheck, CircleArrowUp, KeyRound } from "./iconsExtra";
+import { CheckCheck, CircleArrowUp, Expand, Shrink } from "./iconsExtra";
 import { CopyButton, Markdown } from "./Markdown";
 import {
+  ChromeButton,
   cx,
-  Kbd,
   MenuContent,
-  MenuShortcut,
   menuItem,
   menuLabel,
   menuSeparator,
@@ -68,7 +67,7 @@ import {
 import { DiffView } from "./Rows";
 import { SecretCard } from "./SecretCard";
 import { StopTurnButton } from "./StopTurnButton";
-import { RequestHeading, RowChevron, RowMark, requestCard } from "./TranscriptParts";
+import { RequestHeading, RowChevron, requestCard, requestFooter } from "./TranscriptParts";
 
 export function orderedOptions(options: PermissionOption[]): PermissionOption[] {
   const rank = (o: PermissionOption) =>
@@ -132,6 +131,7 @@ function useApprovalKeys(decline?: () => void, approve?: () => void) {
  */
 function useApproval(request: PermissionRequest, risk: RiskAssessment) {
   const options = useMemo(() => orderedOptions(request.options), [request.options]);
+  const drafting = useApp((s) => !!s.drafts[request.sessionId]?.trim());
   const grants = grantAllowed(risk);
   const isGrant = (option: PermissionOption) =>
     optionScope(option) === "hour" || optionScope(option) === "always";
@@ -152,7 +152,7 @@ function useApproval(request: PermissionRequest, risk: RiskAssessment) {
   const other = options.filter(
     (o) => o !== decline && o !== hour && o !== always && o !== allow && (grants || !isGrant(o)),
   );
-  return { options, pick, decline, hour, always, allow, other, plan, grants };
+  return { options, pick, decline, hour, always, allow, other, plan, grants, drafting };
 }
 
 /**
@@ -164,15 +164,20 @@ function ApprovalActions({
   request,
   pending = 1,
   answers,
+  onFeedback,
+  writingFeedback,
   keys = true,
 }: {
   request: PermissionRequest;
   pending?: number;
   answers: ReturnType<typeof useApproval>;
+  onFeedback?: () => void;
+  writingFeedback?: boolean;
   /** Whether these buttons answer the keys: a later approval's buttons are answered by click only. */
   keys?: boolean;
 }) {
   const { options, pick, decline, allow, hour, always, other, plan } = answers;
+  const focusFeedback = useRef(false);
   const digitKeys = keys && answers.grants;
   const eligible = useApp((s) => {
     const thread = s.threads[request.sessionId];
@@ -183,34 +188,74 @@ function ApprovalActions({
   const menuAlways = always === allow ? undefined : always;
   const grants = !!hour || !!menuAlways;
   const menu = grants || other.length > 0 || eligible > 0;
+  const feedbackLabel = writingFeedback ? "Cancel feedback" : plan ? "Give feedback" : "Deny with feedback";
+  const secondary = "-ml-1.5 mr-auto pointer-coarse:size-9";
   const digit = (o: PermissionOption) => options.indexOf(o) + 1;
   return (
     <>
+      {!menu && onFeedback && (
+        <ChromeButton
+          label={feedbackLabel}
+          className={secondary}
+          onClick={() => {
+            onFeedback();
+            if (!writingFeedback) requestAnimationFrame(focusComposerField);
+          }}
+        >
+          {writingFeedback ? <X size={16} /> : <MessageSquare size={16} />}
+        </ChromeButton>
+      )}
       {menu && (
         <DropdownMenu.Root modal={false}>
           <DropdownMenu.Trigger asChild>
-            <Pill
-              className="min-h-9"
-              quiet
-              aria-label={plan ? "More ways to build" : grants ? "Allow for longer" : "More options"}
+            <ChromeButton
+              className={secondary}
+              label={
+                onFeedback
+                  ? "More options"
+                  : plan
+                    ? "More ways to build"
+                    : grants
+                      ? "Allow for longer"
+                      : "More options"
+              }
             >
-              More <ChevronDown size={12} />
-            </Pill>
+              <Ellipsis size={16} />
+            </ChromeButton>
           </DropdownMenu.Trigger>
-          <MenuContent side="top" align="start" className="min-w-[220px]">
+          <MenuContent
+            side="top"
+            align="start"
+            className="min-w-[220px]"
+            onCloseAutoFocus={(event) => {
+              if (!focusFeedback.current) return;
+              focusFeedback.current = false;
+              event.preventDefault();
+              focusComposerField();
+            }}
+          >
+            {onFeedback && (
+              <DropdownMenu.Item
+                className={menuItem}
+                onSelect={() => {
+                  focusFeedback.current = !writingFeedback;
+                  onFeedback();
+                }}
+              >
+                {feedbackLabel}
+              </DropdownMenu.Item>
+            )}
             {grants && <DropdownMenu.Label className={menuLabel}>Allow for</DropdownMenu.Label>}
             {hour && (
               <DropdownMenu.Item onSelect={() => pick(options.indexOf(hour))} className={menuItem}>
                 <Clock size={13} className="shrink-0 text-fg-muted" />
                 <span className="min-w-0 flex-1">1 hour</span>
-                {digitKeys && <MenuShortcut>{digit(hour)}</MenuShortcut>}
               </DropdownMenu.Item>
             )}
             {menuAlways && (
               <DropdownMenu.Item onSelect={() => pick(options.indexOf(menuAlways))} className={menuItem}>
                 <CheckCheck size={13} className="shrink-0 text-fg-muted" />
                 <span className="min-w-0 flex-1">Always allow</span>
-                {digitKeys && <MenuShortcut>{digit(menuAlways)}</MenuShortcut>}
               </DropdownMenu.Item>
             )}
             {grants && (other.length > 0 || eligible > 0) && (
@@ -219,7 +264,6 @@ function ApprovalActions({
             {other.map((o) => (
               <DropdownMenu.Item key={o.id} onSelect={() => pick(options.indexOf(o))} className={menuItem}>
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{o.name}</span>
-                {digitKeys && <MenuShortcut>{digit(o)}</MenuShortcut>}
               </DropdownMenu.Item>
             ))}
             {eligible > 0 && (
@@ -235,16 +279,27 @@ function ApprovalActions({
       )}
       {decline && (
         <Tooltip label={digitKeys ? `${decline.name} (${digit(decline)})` : decline.name}>
-          <Pill size="lg" className="min-h-9" onClick={() => pick(options.indexOf(decline))}>
-            {plan ? "Keep planning" : "Deny"} {keys && <Kbd>Esc</Kbd>}
+          <Pill
+            quiet
+            size="lg"
+            className="pointer-coarse:min-h-9"
+            aria-keyshortcuts={keys ? "Escape" : undefined}
+            onClick={() => pick(options.indexOf(decline))}
+          >
+            {plan ? "Keep planning" : "Deny"}
           </Pill>
         </Tooltip>
       )}
       {allow && (
         <Tooltip label={digitKeys ? `${allow.name} (${digit(allow)})` : allow.name}>
-          <Pill size="lg" prominent className="min-h-9" onClick={() => pick(options.indexOf(allow))}>
-            {plan ? "Build" : allow === always ? "Always allow" : "Allow once"}{" "}
-            {digitKeys && <Kbd inverted>⏎</Kbd>}
+          <Pill
+            size="lg"
+            prominent
+            className="pointer-coarse:min-h-9"
+            aria-keyshortcuts={digitKeys && !answers.drafting ? "Enter" : undefined}
+            onClick={() => pick(options.indexOf(allow))}
+          >
+            {plan ? "Build" : allow === always ? "Always allow" : "Allow once"}
           </Pill>
         </Tooltip>
       )}
@@ -252,11 +307,11 @@ function ApprovalActions({
   );
 }
 
-/** The tint a risk level gives the card: the icon, and a small badge naming it. */
-const RISK_TONE: Record<RiskAssessment["level"], { icon: string; badge: string }> = {
-  safe: { icon: "text-success", badge: "bg-success/12 text-success" },
-  risky: { icon: "text-warning", badge: "bg-warning/12 text-warning" },
-  destructive: { icon: "text-danger", badge: "bg-danger/12 text-danger" },
+/** The tint a risk level gives the heading and compact badge. */
+const RISK_TONE: Record<RiskAssessment["level"], { heading: string; badge: string }> = {
+  safe: { heading: "text-success", badge: "bg-success/12 text-success" },
+  risky: { heading: "text-warning", badge: "bg-warning/12 text-warning" },
+  destructive: { heading: "text-danger", badge: "bg-danger/12 text-danger" },
 };
 
 export function RiskBadge({ risk }: { risk: RiskAssessment }) {
@@ -299,40 +354,43 @@ const PLAN_SHOWN = 360;
  * Plan mode's proposal, as the plan it is: its Markdown rendered, Copy, and the whole of it a click
  * away when it runs past the fold. It replaces the raw `{"plan": …}` an unknown tool would show.
  */
-function PlanProposal({ plan, position }: { plan: string; position?: string }) {
+function PlanProposal({ plan, position }: { plan: string; position?: ReactNode }) {
+  const heading = /^#{1,6}[ \t]+[^\r\n]+(?:\r?\n|$)/.exec(plan)?.[0];
+  const body = heading ? plan.slice(heading.length).replace(/^(?:[ \t]*\r?\n)+/, "") : plan;
   const [open, setOpen] = useState(false);
-  const long = plan.split("\n").length > 18 || plan.length > 1400;
+  const long = body.split("\n").length > 18 || body.length > 1400;
   const id = useId();
   return (
     <div
-      className="flex min-w-0 flex-col gap-3"
+      className="flex min-w-0 flex-col gap-2"
       role="group"
       aria-label="Plan ready"
       data-testid="proposed-plan"
     >
-      <RequestHeading
-        icon={
-          <RowMark tone="accent">
-            <ListChecks size={16} />
-          </RowMark>
-        }
-        title="Plan ready"
-      >
-        {position && <span className="text-caption text-fg-muted tabular">{position}</span>}
+      <RequestHeading title={heading ? planTitle(heading) : "Plan ready"}>
+        {position}
         {long && (
-          <Pill className="min-h-8" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-            {open ? "Collapse" : "Show the whole plan"}
-          </Pill>
+          <ChromeButton
+            label={open ? "Collapse" : "Show the whole plan"}
+            className="shrink-0 pointer-coarse:size-9"
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? <Shrink size={16} /> : <Expand size={16} />}
+          </ChromeButton>
         )}
         <CopyButton text={plan} iconOnly size="md" label="Copy plan" />
       </RequestHeading>
-      <div
-        id={id}
-        className={cx("selectable min-w-0 [overflow-wrap:anywhere]", !open && long && "overflow-hidden")}
-        style={open || !long ? undefined : { maxHeight: PLAN_SHOWN }}
-      >
-        <Markdown text={plan} />
-      </div>
+      {body && (
+        <div
+          id={id}
+          className={cx("selectable min-w-0 [overflow-wrap:anywhere]", !open && long && "overflow-hidden")}
+          style={open || !long ? undefined : { maxHeight: PLAN_SHOWN }}
+        >
+          <Markdown text={body} className="rc-plan-body" />
+        </div>
+      )}
     </div>
   );
 }
@@ -378,8 +436,7 @@ function Consequence({ risk }: { risk: RiskAssessment }) {
   return risk.why ? (
     <span
       className={cx(
-        "break-words text-callout",
-        risk.level === "destructive" && "first-letter:uppercase",
+        "block break-words text-callout first-letter:uppercase",
         risk.level === "destructive" ? "text-danger" : "text-fg-muted",
       )}
     >
@@ -407,20 +464,13 @@ export function ApprovalRow({
   const [chosen, setChosen] = useState<boolean>();
   const detailId = useId();
   const risk = assessApproval(request, project);
-  const tone = RISK_TONE[risk.level];
+
   const plan = proposedPlan(request);
   const position = pending > 1 ? `${number} of ${pending}` : undefined;
   if (request.secret) {
     return (
       <div className={requestCard} role="group" aria-label="Secret requested">
-        <RequestHeading
-          icon={
-            <RowMark tone="accent">
-              <KeyRound size={16} />
-            </RowMark>
-          }
-          title="Waiting for a secret"
-        >
+        <RequestHeading title="Waiting for a secret">
           <span className="text-caption text-fg-muted tabular">{position}</span>
         </RequestHeading>
         <span className="break-words font-mono text-callout">{request.secret.name}</span>
@@ -430,7 +480,7 @@ export function ApprovalRow({
   }
   const open = chosen ?? detailed;
   return (
-    <div className="flex min-w-0 flex-col gap-2 px-3 py-2 rc-in" role="group" aria-label="Approval needed">
+    <div className="flex min-w-0 flex-col gap-2 px-3 py-1 rc-in" role="group" aria-label="Approval needed">
       <Tooltip label={approvalFullText(request)}>
         <button
           type="button"
@@ -439,9 +489,6 @@ export function ApprovalRow({
           onClick={() => setChosen(!open)}
           className="group flex min-h-9 w-full items-center gap-2 rounded-chip text-left text-callout text-fg-muted hover:text-fg"
         >
-          <RowMark>
-            <Hand size={14} className={tone.icon} />
-          </RowMark>
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="shrink-0">Waiting for approval</span>
             {!(open && plan) && (
@@ -468,20 +515,35 @@ export function ApprovalRow({
   );
 }
 
-export function ApprovalNotice({ request, pending = 1, number = 1, keys = true, project = "" }: CardProps) {
+export function ApprovalNotice({
+  onFeedback,
+  writingFeedback,
+  request,
+  queue,
+  pending = 1,
+  number = 1,
+  keys = true,
+  project = "",
+}: CardProps) {
   const risk = assessApproval(request, project);
   const answers = useApproval(request, risk);
   const { options, pick, decline, allow } = answers;
   const plan = proposedPlan(request);
   const command = commandOf(request);
-  const position = pending > 1 ? `${number} of ${pending}` : undefined;
+  const position =
+    queue ??
+    (pending > 1 ? (
+      <span className="shrink-0 text-caption text-fg-muted tabular">
+        {number} of {pending}
+      </span>
+    ) : undefined);
   const [expanded, setExpanded] = useState(false);
   const detailId = useId();
   const allowShortcut = keys && answers.grants;
   useDigitKeys(allowShortcut ? options.length : 0, pick);
   useApprovalKeys(
     keys && decline ? () => pick(options.indexOf(decline)) : undefined,
-    allowShortcut && allow ? () => pick(options.indexOf(allow)) : undefined,
+    allowShortcut && !answers.drafting && allow ? () => pick(options.indexOf(allow)) : undefined,
   );
   return (
     <section aria-label="Approval needed" data-permission-review="" className={requestCard}>
@@ -490,44 +552,40 @@ export function ApprovalNotice({ request, pending = 1, number = 1, keys = true, 
       ) : (
         <>
           <RequestHeading
-            icon={
-              <RowMark>
-                <ShieldAlert size={16} className={RISK_TONE[risk.level].icon} />
-              </RowMark>
-            }
-            title="Permission required"
-          >
-            <RiskBadge risk={risk} />
-            {position && <span className="shrink-0 text-caption text-fg-muted tabular">{position}</span>}
-          </RequestHeading>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <button
-              type="button"
-              aria-expanded={expanded}
-              aria-controls={expanded ? detailId : undefined}
-              onClick={() => setExpanded(!expanded)}
-              className="flex min-w-0 items-center gap-2 rounded-chip text-left text-body hover:text-accent"
-            >
-              <span
-                className={cx(
-                  "selectable min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]",
-                  command && "font-mono",
-                )}
-              >
-                {command
-                  ? `Run ${command}`
-                  : showsRawInput(request)
-                    ? displayCommand(request.title)
-                    : approvalPrompt(request)}
+            title={
+              <span className={risk.level === "safe" ? undefined : RISK_TONE[risk.level].heading}>
+                {command && (risk.level === "destructive" || risk.label === "Risky")
+                  ? `${risk.label} command`
+                  : risk.label}
               </span>
-              <ChevronDown
-                size={16}
-                aria-hidden
-                className={cx("shrink-0 text-fg-muted transition-transform", expanded && "rotate-180")}
-              />
-            </button>
-            <Consequence risk={risk} />
-          </div>
+            }
+            detail={
+              risk.why &&
+              !(command && risk.why === "runs a command") && (
+                <span className="block first-letter:uppercase">{risk.why}</span>
+              )
+            }
+          >
+            {position}
+          </RequestHeading>
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={expanded ? detailId : undefined}
+            onClick={() => setExpanded(!expanded)}
+            aria-label={command ? `Run ${command}` : undefined}
+            className="group -mx-1.5 flex min-h-6 min-w-0 items-center gap-3 rounded-chip px-1.5 text-left text-callout hover:bg-fill-subtle pointer-coarse:min-h-9"
+          >
+            <span
+              className={cx(
+                "selectable min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]",
+                command && "font-mono text-sub leading-normal",
+              )}
+            >
+              {command || (showsRawInput(request) ? displayCommand(request.title) : approvalPrompt(request))}
+            </span>
+            <RowChevron open={expanded} />
+          </button>
           {expanded && (
             <div id={detailId} className="min-w-0">
               <ApprovalDetail request={request} activeProject={project} />
@@ -537,12 +595,16 @@ export function ApprovalNotice({ request, pending = 1, number = 1, keys = true, 
       )}
       <div
         data-approval-actions
-        className={cx(
-          "flex flex-wrap items-center justify-end gap-2",
-          plan !== undefined && "sticky -bottom-0.5 -my-3 bg-surface py-3",
-        )}
+        className={cx(requestFooter, plan !== undefined && "sticky -bottom-0.5 -my-3 bg-surface py-3")}
       >
-        <ApprovalActions request={request} pending={pending} answers={answers} keys={keys} />
+        <ApprovalActions
+          onFeedback={onFeedback}
+          writingFeedback={writingFeedback}
+          request={request}
+          pending={pending}
+          answers={answers}
+          keys={keys}
+        />
       </div>
     </section>
   );
@@ -752,15 +814,7 @@ function QuestionCard({
         fromFiles([...e.dataTransfer.files]);
       }}
     >
-      <RequestHeading
-        id={headId}
-        icon={
-          <RowMark tone="accent">
-            <MessageCircleQuestion size={16} />
-          </RowMark>
-        }
-        title={q.header || "RustCode has a question"}
-      >
+      <RequestHeading id={headId} title={q.header || "RustCode has a question"}>
         {request.asyncFollowUp && <span className="shrink-0 text-caption text-fg-muted">Answer anytime</span>}
         {progress && <span className="shrink-0 text-caption text-fg-muted tabular">{progress}</span>}
         {!child && !request.asyncFollowUp && <StopTurnButton threadId={request.sessionId} />}
@@ -823,7 +877,6 @@ function QuestionCard({
                   quick ? "rounded-full py-2" : "w-full rounded-lg py-[9px]",
                 )}
               >
-                {keys && i < 9 && <Kbd>{i + 1}</Kbd>}
                 <span className="min-w-0 flex-1">
                   <span className="block break-words text-body">{o.name}</span>
                   {q.descriptions[i] && (
@@ -964,6 +1017,9 @@ function QuestionCard({
 }
 
 interface CardProps {
+  queue?: ReactNode;
+  onFeedback?: () => void;
+  writingFeedback?: boolean;
   request: PermissionRequest;
   pending?: number;
   number?: number;
@@ -973,7 +1029,7 @@ interface CardProps {
 
 export function AttentionCard({ child, ...props }: CardProps & { child?: boolean }) {
   const { request, keys = true } = props;
-  if (request.secret) return <SecretCard request={request} child={child} />;
+  if (request.secret) return <SecretCard request={request} queue={props.queue} />;
   if (request.question) return <QuestionCard request={request} keys={keys} child={child} />;
   return <ApprovalNotice {...props} />;
 }

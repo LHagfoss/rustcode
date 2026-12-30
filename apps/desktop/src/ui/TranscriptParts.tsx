@@ -39,26 +39,32 @@ export function RowMark({
 }
 
 export function RequestHeading({
-  icon,
   title,
   id,
+  detail,
   children,
 }: {
-  icon: ReactNode;
   title: ReactNode;
   id?: string;
+  detail?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      {icon}
-      <h2 id={id} className="m-0 min-w-0 flex-1 font-medium text-body text-fg [overflow-wrap:anywhere]">
-        {title}
-      </h2>
-      {children}
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 items-center gap-2">
+        <h2 id={id} className="m-0 min-w-0 flex-1 text-body font-semibold text-fg [overflow-wrap:anywhere]">
+          {title}
+        </h2>
+        {children}
+      </div>
+      {detail && <div className="break-words text-callout text-fg-muted">{detail}</div>}
     </div>
   );
 }
+
+export const requestFooter = "flex w-full flex-wrap items-center justify-end gap-2";
+export const requestField =
+  "flex min-h-9 min-w-0 items-center gap-2 rounded-row bg-fill-subtle px-3 text-callout";
 
 export function RowChevron({ open, end }: { open: boolean; end?: boolean }) {
   return (

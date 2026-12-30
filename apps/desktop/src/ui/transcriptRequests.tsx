@@ -4,8 +4,9 @@ import { setThreadStatus } from "../state/store";
 import { subagentOf, type ThreadState, type TranscriptItem } from "../state/thread";
 import { orchestrationTool, runIdOf } from "../state/toolNames";
 import { recordedWake } from "../state/wakeNotice";
-import { CircleCheck, CircleDashed } from "./icons";
-import { JobRunBar, useJobRun } from "./JobRunBar";
+import { NoticeRow, noticeCard } from "./ComposerNotice";
+
+import { useJobRun } from "./JobRunBar";
 import { Pill } from "./primitives";
 import { useThreadStatus } from "./Status";
 import type { Row } from "./Transcript";
@@ -124,18 +125,18 @@ export function prepareRequestHistory(
 export function SettledBar({ threadId }: { threadId: string }) {
   const status = useThreadStatus(threadId);
   const jobRun = useJobRun(threadId);
-  if (jobRun) return <JobRunBar threadId={threadId} />;
+  if (jobRun) return null;
   if (status !== "done") return null;
   return (
-    <div
-      role="status"
-      className="rc-glass-overlay relative mx-auto flex h-[32px] w-fit max-w-[calc(100%-24px)] items-center gap-2 rounded-full pr-1.5 pl-3 text-callout rc-in"
-    >
-      <CircleCheck size={12} className="shrink-0 text-success" />
-      <span className="truncate font-medium text-fg-muted">Settled</span>
-      <Pill size="sm" quiet onClick={() => void setThreadStatus(threadId, "idle")}>
-        <CircleDashed size={12} /> Unsettle
-      </Pill>
+    <div role="status" className={noticeCard}>
+      <NoticeRow
+        title="Settled"
+        actions={
+          <Pill size="sm" quiet onClick={() => void setThreadStatus(threadId, "idle")}>
+            Unsettle
+          </Pill>
+        }
+      />
     </div>
   );
 }

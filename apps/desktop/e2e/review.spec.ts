@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, expectBlockedComposer, openApprovalFeedback, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -91,21 +91,28 @@ test("reviews the command and queued diff above the composer while reading earli
   const log = chat(page).getByRole("log");
   const dock = chat(page).getByRole("region", { name: "Pending requests" });
   const bar = dock.getByRole("region", { name: "Approval needed" });
-  await expect(bar.getByText("Run rm -rf node_modules && bun install")).toBeVisible();
-  await expect(bar.getByText("deletes a tree")).toBeVisible();
+  await expect(bar.getByText("rm -rf node_modules && bun install", { exact: true })).toBeVisible();
+  await expect(bar.getByText("deletes a directory and its contents")).toBeVisible();
   await expect(log.getByLabel("Approval needed")).toHaveCount(0);
   await log.evaluate((el) => el.scrollTo(0, 0));
   await expect(bar).toBeInViewport({ ratio: 1 });
   const field = chat(page).getByRole("textbox", { name: "Message" });
+  await expectBlockedComposer(page);
+  await openApprovalFeedback(page);
   await expect(field).toBeInViewport();
   expect(await dock.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(
     await field.evaluate((el) => el.getBoundingClientRect().top),
   );
   await bar.getByRole("button", { name: /Run rm -rf node_modules/ }).click();
-  await expect(bar.getByText("deletes a tree")).toBeVisible();
+  await expect(bar.getByText("deletes a directory and its contents")).toBeVisible();
   await expect(bar.getByText(/worktrees\/rustcode\/feat-login-form$/)).toBeVisible();
 
-  await dock.getByRole("button", { name: /LoginForm.tsx 2 of 2$/ }).click();
+  const queue = dock.getByRole("button", { name: "Pending requests, 1 of 2" });
+  const queued = dock.getByRole("button", { name: /LoginForm.tsx 2 of 2$/ });
+  await expect(queued).toBeHidden();
+  await queue.click();
+  await expect(queue).toHaveAttribute("aria-expanded", "true");
+  await queued.click();
   await expect(dock.getByText("disabled={!email}")).toBeVisible();
   await expect(dock).toBeInViewport({ ratio: 1 });
   await field.fill("Keep the existing installation.\n".repeat(16));

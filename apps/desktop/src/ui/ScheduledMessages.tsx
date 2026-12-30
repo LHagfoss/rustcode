@@ -7,8 +7,10 @@ import { useState } from "react";
 import { useNow } from "../lib/useNow";
 import { countdown, type ScheduledMessage, scheduledSummary, whenText } from "../state/schedule";
 import { removeScheduled, sendScheduledNow, useApp } from "../state/store";
-import { ChevronDown, Clock, X } from "./icons";
+import { NoticeMenu, NoticeRow, noticeCard } from "./ComposerNotice";
+
 import { cx, Pill, Tooltip } from "./primitives";
+import { RowChevron } from "./TranscriptParts";
 
 function ScheduledCard({
   threadId,
@@ -24,33 +26,31 @@ function ScheduledCard({
   const summary = scheduledSummary(item.text, item.extras);
   const due = countdown(item.due, now);
   return (
-    <div
-      role="group"
-      aria-label={`Scheduled message: ${summary}`}
-      className="flex h-8 items-center gap-1.5 rounded-full bg-surface pr-1.5 pl-3 text-caption"
-    >
-      <Clock size={12} className="shrink-0 text-fg-muted" />
-      <Tooltip label={`${summary}\nSends ${due} · ${whenText(item.due, now)}`}>
-        <span className="min-w-0 flex-1 truncate text-fg">{summary}</span>
-      </Tooltip>
-      <span className="shrink-0 text-fg-muted tabular">{due}</span>
-      <Tooltip label={ready ? undefined : "Not connected"}>
-        <span className="inline-flex shrink-0">
-          <Pill quiet size="sm" disabled={!ready} onClick={() => void sendScheduledNow(threadId, item.id)}>
-            Send now
-          </Pill>
-        </span>
-      </Tooltip>
-      <Tooltip label="Delete">
-        <button
-          type="button"
-          aria-label="Delete the scheduled message"
-          onClick={() => removeScheduled(threadId, item.id)}
-          className="flex size-[22px] shrink-0 rc-icon-button"
-        >
-          <X size={13} />
-        </button>
-      </Tooltip>
+    <div role="group" aria-label={`Scheduled message: ${summary}`}>
+      <NoticeRow
+        title={
+          <Tooltip label={`${summary} · ${whenText(item.due, now)}`}>
+            <span className="line-clamp-1">{summary}</span>
+          </Tooltip>
+        }
+        detail={<span className="block truncate tabular ">{due}</span>}
+        actions={
+          <>
+            <Tooltip label={ready ? undefined : "Not connected"}>
+              <span className="inline-flex shrink-0">
+                <Pill quiet disabled={!ready} onClick={() => void sendScheduledNow(threadId, item.id)}>
+                  Send now
+                </Pill>
+              </span>
+            </Tooltip>
+            <NoticeMenu
+              label={`More actions for ${summary}`}
+              action="Delete scheduled message"
+              onSelect={() => removeScheduled(threadId, item.id)}
+            />
+          </>
+        }
+      />
     </div>
   );
 }
@@ -62,28 +62,24 @@ export function ScheduledCards({ threadId, rows }: { threadId: string; rows: Sch
   const now = useNow(true);
   if (rows.length === 1) {
     return (
-      <div className="mb-1.5">
+      <div className={noticeCard}>
         <ScheduledCard threadId={threadId} item={rows[0]!} now={now} ready={ready} />
       </div>
     );
   }
   const next = countdown(rows[0]!.due, now);
   return (
-    <div className="mb-1.5 flex flex-col gap-1">
+    <div className={cx(noticeCard, "max-h-[45dvh] overflow-y-auto overscroll-contain")}>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-8 w-full items-center gap-1.5 rounded-full bg-surface px-3 text-left text-caption text-fg-muted hover:bg-fill-subtle"
+        className="group flex min-h-9 w-full min-w-0 items-center gap-2 px-3 py-1.5 text-left hover:bg-fill-subtle"
       >
-        <ChevronDown
-          size={12}
-          aria-hidden
-          className={cx("shrink-0 text-fg-faint transition-transform duration-150", !open && "-rotate-90")}
-        />
-        <Clock size={12} className="shrink-0" />
-        <span className="min-w-0 flex-1 truncate font-medium text-fg">{rows.length} scheduled</span>
-        <span className="shrink-0 tabular">{next}</span>
+        <span className="min-w-0 flex-1 truncate text-callout">
+          {rows.length} scheduled {!open && <span className="text-fg-muted">· next {next}</span>}
+        </span>
+        <RowChevron open={open} />
       </button>
       {open &&
         rows.map((item) => (

@@ -1468,11 +1468,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   the panel and leaves it for the new-thread screen in the same folder, with
   the same Undo the sidebar offers; settling from the board, review or compare
   stays on that view, and a status set by an agent or the engine never moves
-  the screen. A thread that is settled and open in the chat says so in one glass
-  capsule above the field, the same `.rc-glass-overlay` as the jump-to-latest
-  pill — a `success` tick, *Settled*, and a quiet *Unsettle* pill — because
-  settling it was the way it left the screen, and one press puts it back to
-  idle where it is.
+  the screen. An open settled thread shows a success tick and
+  *Settled* above the composer. *Unsettle* returns it to idle in place.
   Below 980px of window there is no room for both columns: the panel opens as a
   **sheet** over the chat instead — `w-[min(88vw,380px)]`, full height at the
   window's right edge, `bg-surface` and `shadow-2` (opaque, because it opens over
@@ -1492,23 +1489,28 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   history on harness threads, so it survives a reload. A handoff is the same
   quiet divider: harness → harness, then model → model and effort → effort
   when both sides are known and changed (`ui/HandoffRow.tsx`).
-- **Pending requests.** Keep one scrollable area immediately above the
-  composer (`ui/RequestDock.tsx`), at most 45% of the viewport height.
+- **Pending requests.** Float one scrollable area 8px above the composer (`ui/RequestDock.tsx`), at most 45% of the viewport height.
   It holds permissions, plan reviews, secret forms and questions, followed
   by requests from child threads in arrival order. Scrolling the transcript
   leaves the controls in place. Tool calls stay in history. Cached chats,
   previews and offline threads have no active cards.
-  Each request uses the question layout. The dock’s 2px inset and the
-  request’s 12px padding place content 14px from the edge. Leave 12px
-  between the heading, task and actions. Put the source thread above
-  the heading, metadata at the right and controls on their own row.
-  Show the first approval’s risk and consequence. Expand the command or
-  file for its folder, paths or diff. A proposed plan shows its title
-  once in its Markdown. Each child thread has one actionable approval.
-  Later approvals stay readable and expandable while they wait. Only the
-  visible head of the dock can take shortcuts.
-  Destructive actions show the reason even when collapsed and allow only
-  a one-time decision. Sending a different instruction from the composer
+  Use one heading per request. Keep the 2px dock inset and 12px request
+  padding. Leave 12px between the heading, task and actions. Put secondary
+  actions to the left and labelled decisions to the right. Use a feedback
+  button when feedback is the only secondary action. Otherwise, use the
+  ellipsis menu for feedback, longer permissions and batch actions.
+  Use the risk as the heading and show the exact command without an inner
+  box. Keep specific consequences visible at every width. Expand the command
+  or file for its folder, paths or diff. Destructive actions allow only a
+  one-time decision. The request count expands later requests in that
+  thread. Only the visible head of the dock can take shortcuts.
+  Show a plan’s leading Markdown heading once as its title. Keep smaller
+  headings within the body. The info button beside a credential name shows
+  who requested it, why and its scope. Keep any file destination and
+  remote machine warning visible even when details are closed.
+  Keep the desktop composer visible and inert during blocking requests.
+  Omit visible shortcut badges. Deny with feedback restores the draft.
+  Cancel feedback disables the composer again without answering. Sending from the composer
   declines the current approval. For a proposed plan, sending gives the
   agent feedback and keeps it planning without building.
 - **Answered approval.** After a decision, the transcript briefly
@@ -1521,11 +1523,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   4px down, `ease-in` as a closing surface is), so an answer has a visible
   result instead of a card vanishing under the pointer.
 - **Questions.** Pending questions stay above the composer
-  (`ui/AttentionCards.tsx` `QuestionCard`). A blocking question hides the
+  (`ui/AttentionCards.tsx` `QuestionCard`). A blocking question disables the
   composer and preserves its draft. While the turn runs, Stop turn moves
   to the question heading. An asynchronous question leaves the
   composer available for steering while the agent continues.
-  The header (`h2`, accent) names the question and, for a set asked one after
+  The header (`h2`, semibold) names the question and, for a set asked one after
   another, `2 of 3` (`step`/`steps` in the request's `_meta.rustcode`); the
   question scrolls past 168px so a long one leaves its answers in view. The
   panel takes focus when it appears unless a field has it, never its first
@@ -1559,9 +1561,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
 - **Jump to latest:** `.rc-glass-overlay rounded-full`, centred 8px
   above the composer stack and above its drawer when one is open, over it
   in z.
-- **Error card:** `rounded-lg bg-surface px-4 py-3`, the icon in `danger`
-  (or `warning` for notices), text `text-fg-muted`, actions at the right
-  as secondary pills. No coloured border or tinted background.
+- **Composer notices** (`ui/ComposerNotice.tsx`) float 8px above the composer.
+  Keep edits and feedback inside it. Use a short label
+  and a quiet action in a 40px minimum height. Show additional context on
+  demand. Keep commands, consequences and decisions legible at narrow widths.
+  Distinguish deleting scheduled messages from dismissing errors.
 - **Markdown in a reply** (`ui/Markdown.tsx`, `markdown.css`): laid out after
   T3 Code's `ChatMarkdown`. 14px at 1.625 in `fg` at 90%, blocks 10px apart;
   headings 20/18/16/14 in semibold with 20px above and 8px below; bold 700;

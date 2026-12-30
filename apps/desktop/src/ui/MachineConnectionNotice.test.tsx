@@ -37,7 +37,8 @@ describe("MachineConnectionNotice", () => {
       hasCopy: true,
       unsynced: false,
     });
-    expect(html).toContain("Studio is offline since 10:00.");
+    expect(html).toContain("Studio is offline");
+    expect(html).not.toContain("since 10:00");
     expect(html).toContain("Reconnect");
     expect(html).toContain('aria-label="Settings for Studio"');
   });
@@ -53,7 +54,7 @@ describe("MachineConnectionNotice", () => {
     expect(html).toContain("Retry now");
   });
 
-  test("shows prominent Pair again when pairing was revoked", () => {
+  test("shows Pair again when pairing was revoked", () => {
     const html = render({
       machine: { ...BASE, state: "needsPairing" },
       reconnecting: false,
@@ -62,7 +63,7 @@ describe("MachineConnectionNotice", () => {
       waitingFor: "approval",
     });
     expect(html).toContain("Pair again");
-    expect(html).toContain("data-prominent");
+    expect(html).toContain('aria-label="Connection details"');
     expect(html).toContain("It is waiting for your approval there.");
   });
 
@@ -74,7 +75,7 @@ describe("MachineConnectionNotice", () => {
       unsynced: true,
     });
     expect(html).toContain("Connect");
-    expect(html).toContain("data-prominent");
+    expect(html).toContain('aria-label="Connection details"');
     expect(html).toContain("Your change to it syncs then.");
   });
 });

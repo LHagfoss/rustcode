@@ -15,7 +15,7 @@ export interface RiskAssessment {
   level: ApprovalRisk;
   /** One or two words for the card's badge. */
   label: string;
-  /** Why, when the input says it: "writes outside the project", "deletes a tree". */
+  /** Why, when the input says it: "writes outside the project", "deletes a directory and its contents". */
   why?: string;
 }
 
@@ -113,7 +113,7 @@ const WRITING_AFTER: Record<string, string[]> = {
 
 const DESTRUCTIVE_COMMANDS: { why: string; test: (words: string[]) => boolean }[] = [
   {
-    why: "deletes a tree",
+    why: "deletes a directory and its contents",
     test: (words) => {
       if (words[0]?.replace(/^.*\//, "") !== "rm") return false;
       const flags = words.slice(1).filter((word) => word.startsWith("-"));

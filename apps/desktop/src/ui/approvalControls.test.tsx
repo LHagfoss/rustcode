@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Tooltip } from "radix-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PermissionRequest } from "../acp/types";
+import { useApp } from "../state/store";
 import { questionItem } from "../state/thread";
 import { ApprovalNotice, ApprovalRow, ChildRequestCard } from "./AttentionCards";
 import { DeclineNotice, redirectFor } from "./DeclineNotice";
@@ -120,7 +121,7 @@ describe("pending decisions and chat history", () => {
     }
     const mixed = [request, edit];
     expect(redirectFor(mixed[0])).toBeUndefined();
-    expect(dock(mixed)).not.toContain(">Deny ");
+    expect(dock(mixed)).not.toContain(">Deny<");
     expect(redirectFor(edit)?.decline.id).toBe("reject");
   });
 
@@ -141,6 +142,14 @@ describe("pending decisions and chat history", () => {
     expect(notice).toContain("1 of 2");
     const proposal = dock([plan]);
     expect(proposal).toContain("Review keyboard navigation.");
+    expect(proposal).toContain(">Login form</h2>");
+    expect(proposal).not.toContain(">Plan ready<");
+    expect(proposal).not.toContain("<h1");
+    const simplePlan = render(
+      <ApprovalNotice request={{ ...plan, options: edit.options }} onFeedback={() => {}} />,
+    );
+    expect(simplePlan).toContain('aria-label="Give feedback"');
+    expect(simplePlan).not.toContain('aria-haspopup="menu"');
     expect(count(proposal, "Login form")).toBe(1);
     expect(count(proposal, "data-approval-actions")).toBe(1);
     expect(proposal).toContain('aria-label="Copy plan"');
@@ -148,9 +157,9 @@ describe("pending decisions and chat history", () => {
     expect(count(delegate, "Login form")).toBe(1);
     expect(delegate).toContain('aria-label="Open Design review"');
     expect(delegate).toContain("Keep planning");
-    expect(delegate).not.toContain("⏎");
+    expect(delegate).not.toContain('aria-keyshortcuts="Enter"');
     expect(proposal).toContain("Keep planning");
-    expect(proposal).toContain(">Build ");
+    expect(proposal).toContain(">Build<");
     const secret = { ...install, secret: { name: "TOKEN", reason: "Deploy", env: true } };
     expect(dock([secret])).toContain('type="password"');
     const childSecret = render(<ChildRequestCard request={secret} from="Deploy preview" />);
@@ -158,6 +167,11 @@ describe("pending decisions and chat history", () => {
     expect(childSecret).toContain('type="password"');
     expect(childSecret).toContain("in memory only");
     expect(redirectFor(secret)).toBeUndefined();
+    const github = dock([{ ...secret, secret: { ...secret.secret, name: "GITHUB_TOKEN" } }]);
+    expect(github).toContain(">GitHub token</h2>");
+    expect(github).toContain('aria-label="Request details"');
+    expect(github).toContain(">Use for thread<");
+    expect(github).not.toContain("$GITHUB_TOKEN");
   });
 
   test("an exact question and its options appear once while pending and after an answer", () => {
@@ -234,12 +248,22 @@ describe("pending decisions and chat history", () => {
     prepareRequestHistory(rows, { permissions: [install, edit] });
     expect(rows.map((r) => r.key)).toEqual(["tool", "progress"]);
     const html = dock([install, edit]);
-    expect(count(html, ">Allow once ")).toBe(1);
-    expect(html).not.toContain("⏎");
-    expect(count(render(<ApprovalNotice request={edit} keys />), "⏎")).toBe(1);
+    expect(count(html, ">Allow once<")).toBe(1);
+    expect(html).not.toContain('aria-keyshortcuts="Enter"');
+    const state = useApp.getInitialState();
+    const { drafts } = state;
+    try {
+      state.drafts = { ...drafts, [edit.sessionId]: "Use another approach" };
+      expect(render(<ApprovalNotice request={edit} keys />)).not.toContain('aria-keyshortcuts="Enter"');
+    } finally {
+      state.drafts = drafts;
+    }
+    expect(count(render(<ApprovalNotice request={edit} keys />), 'aria-keyshortcuts="Enter"')).toBe(1);
     expect(html).toContain("2 of 2");
     expect(html).toContain("LoginForm.tsx");
-    expect(render(<ApprovalNotice request={install} keys={false} />)).not.toContain("⏎");
+    expect(render(<ApprovalNotice request={install} keys={false} />)).not.toContain(
+      'aria-keyshortcuts="Enter"',
+    );
     expect(dock([])).toBe("");
   });
 
@@ -268,7 +292,7 @@ describe("the approval rows of a batch", () => {
     const command = render(<ApprovalRow request={install} pending={2} number={1} />);
     expect(command).toContain("Run rm -rf node_modules &amp;&amp; bun install");
     expect(count(command, "rm -rf")).toBe(1);
-    expect(command).not.toContain("deletes a tree");
+    expect(command).not.toContain("deletes a directory and its contents");
     expect(command).toContain('aria-expanded="false"');
 
     const change = render(<ApprovalRow request={edit} pending={2} number={2} />);
@@ -284,36 +308,36 @@ describe("the approval rows of a batch", () => {
 
   test("open on the whole request when initially expanded", () => {
     const command = render(<ApprovalRow request={install} detailed />);
-    expect(command).toContain("deletes a tree");
+    expect(command).toContain("deletes a directory and its contents");
     expect(count(command, "rm -rf")).toBe(2);
     expect(render(<ApprovalRow request={edit} detailed />)).toContain("disabled");
   });
 
   test("review exposes the command and distinguishes one-time from standing access", () => {
     const html = render(<ApprovalNotice request={install} pending={2} />);
-    expect(html).toContain("Permission required");
+    expect(html).toContain("Destructive command");
     expect(html).toContain("Run rm -rf node_modules &amp;&amp; bun install");
-    expect(html).toContain("deletes a tree");
-    expect(html).toContain(">Allow once ");
-    expect(html).toContain(">Deny ");
+    expect(html).toContain("deletes a directory and its contents");
+    expect(html).toContain(">Allow once<");
+    expect(html).toContain(">Deny<");
     expect(html).not.toContain("Always allow");
     const standing = render(
       <ApprovalNotice request={{ ...push, options: push.options.filter((o) => o.kind !== "allow_once") }} />,
     );
-    expect(standing).toContain(">Always allow ");
-    expect(standing).not.toContain(">Allow once ");
+    expect(standing).toContain(">Always allow<");
+    expect(standing).not.toContain(">Allow once<");
   });
 
   test("the active request shows its one-time scope, queue position and destructive consequence", () => {
     const html = render(<ApprovalNotice request={install} pending={2} number={1} />);
-    expect(count(html, ">Allow once ")).toBe(1);
-    expect(count(html, ">Deny ")).toBe(1);
+    expect(count(html, ">Allow once<")).toBe(1);
+    expect(count(html, ">Deny<")).toBe(1);
     expect(html).toContain("Run rm -rf node_modules &amp;&amp; bun install");
-    expect(html).toContain("deletes a tree");
+    expect(html).toContain("deletes a directory and its contents");
     expect(html).toContain("1 of 2");
     expect(html).toContain("Destructive");
-    expect(html).not.toContain("⏎");
-    expect(html).toContain("Esc");
+    expect(html).not.toContain('aria-keyshortcuts="Enter"');
+    expect(html).toContain('aria-keyshortcuts="Escape"');
     expect(html).not.toContain("Allow rm -rf");
     expect(html).not.toContain("LoginForm.tsx");
   });
@@ -323,14 +347,14 @@ describe("the approval rows of a batch", () => {
     expect(html).toContain("Run git push origin fix/desktop-concise-status");
     expect(html).toContain('aria-label="Allow for longer"');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain(">Allow once ");
-    expect(html).toContain(">Deny ");
+    expect(html).toContain(">Allow once<");
+    expect(html).toContain(">Deny<");
   });
 
   test("keeps a multiline command intact above a separate wrapping action row", () => {
     const script = { ...install, input: { command: "echo first\necho second" } };
     const html = render(<ApprovalNotice request={script} pending={2} />);
-    expect(html).toContain("Run echo first\necho second");
+    expect(html).toContain(">echo first\necho second</span>");
     expect(html).toMatch(/echo second[\s\S]*<\/button>[\s\S]*data-approval-actions[^>]*flex-wrap/);
   });
 
@@ -347,7 +371,7 @@ describe("the approval rows of a batch", () => {
     expect(count(html, "Open Design")).toBe(1);
     expect(html).toContain("LoginForm.tsx");
     expect(html).toContain("2 of 2");
-    expect(html).not.toContain("⏎");
+    expect(html).not.toContain('aria-keyshortcuts="Enter"');
   });
 
   test("delegate approval names its origin and offers the same choices as the parent", () => {
@@ -357,9 +381,9 @@ describe("the approval rows of a batch", () => {
     expect(html).toContain("Audit sidebar");
     expect(html).toContain("Run git push origin fix/desktop-concise-status");
     expect(html).not.toContain("From Audit sidebar");
-    expect(html).toContain("Permission required");
-    expect(html).toContain(">Allow once ");
+    expect(html).toContain("Risky command");
+    expect(html).toContain(">Allow once<");
     expect(html).toContain('aria-label="Allow for longer"');
-    expect(html).not.toContain("⏎");
+    expect(html).not.toContain('aria-keyshortcuts="Enter"');
   });
 });
