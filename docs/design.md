@@ -1494,22 +1494,22 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   by requests from child threads in arrival order. Scrolling the transcript
   leaves the controls in place. Tool calls stay in history. Cached chats,
   previews and offline threads have no active cards.
-  Each request uses the question layout. The dock’s 2px inset and the
-  request’s 12px padding place content 14px from the edge. Leave 12px
-  between the heading, task and actions. Put the source thread above
-  the heading and metadata at the right. Use the risk as the heading.
-  Keep the consequence below the heading at every width. Show the exact
-  command in the same inset as a credential input. The footer keeps More
-  or the credential link on the left and decision buttons on the right.
-  Controls are 30px high, 36px for a coarse pointer.
-  Show the first approval’s risk and consequence. Expand the command or
-  file for its folder, paths or diff. A proposed plan shows its title
-  once in its Markdown. Each child thread has one actionable approval.
-  Later approvals stay readable and expandable while they wait. Only the
-  visible head of the dock can take shortcuts. Keep the composer visible
-  and inert during blocking requests. Omit visible shortcut badges.
-  Destructive actions show the reason even when collapsed and allow only
-  a one-time decision. More → Deny with feedback restores the draft.
+  Use one heading per request. Keep the 2px dock inset and 12px request
+  padding. Leave 12px between the heading, task and actions. Put secondary
+  actions to the left and labelled decisions to the right. Use a feedback
+  button when feedback is the only secondary action. Otherwise, use the
+  ellipsis menu for feedback, longer permissions and batch actions.
+  Use the risk as the heading and show the exact command without an inner
+  box. Keep specific consequences visible at every width. Expand the command
+  or file for its folder, paths or diff. Destructive actions allow only a
+  one-time decision. The request count expands later requests in that
+  thread. Only the visible head of the dock can take shortcuts.
+  Show a plan’s leading Markdown heading once as its title. Keep smaller
+  headings within the body. The info button beside a credential name shows
+  who requested it, why and its scope. Keep any file destination and
+  remote machine warning visible even when details are closed.
+  Keep the desktop composer visible and inert during blocking requests.
+  Omit visible shortcut badges. Deny with feedback restores the draft.
   Cancel feedback disables the composer again without answering. Sending from the composer
   declines the current approval. For a proposed plan, sending gives the
   agent feedback and keeps it planning without building.

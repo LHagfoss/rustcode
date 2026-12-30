@@ -1,1 +1,20 @@
 @import "../markdown.css" layer(components);
+
+.rc-markdown.rc-plan-body {
+  font-size: var(--text-callout);
+  line-height: 1.46;
+  color: color-mix(in srgb, var(--rc-text) 80%, var(--rc-text-muted));
+}
+
+.rc-plan-body.rc-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1em;
+  margin-top: 0.75em;
+}
+
+.rc-plan-body.rc-markdown li + li {
+  margin-top: 0.35em;
+}
+
+.rc-plan-body.rc-markdown li::marker {
+  color: var(--rc-text-muted);
+}

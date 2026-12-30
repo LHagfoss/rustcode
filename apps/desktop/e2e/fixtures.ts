@@ -29,7 +29,7 @@ export function draftOf(composer: Locator): Promise<string> {
  * clears the field.
  */
 export async function send(page: Page, text: string) {
-  const composer = page.getByRole("textbox", { name: "Message", includeHidden: true });
+  const composer = page.getByRole("textbox", { name: "Message" });
   await composer.fill(text);
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
   await expect(async () => {
@@ -46,8 +46,13 @@ export async function expectBlockedComposer(page: Page) {
 
 export async function openApprovalFeedback(page: Page) {
   const dock = page.getByRole("region", { name: "Pending requests" });
-  await dock.getByRole("button", { name: "More options" }).click();
-  await page.getByRole("menuitem", { name: "Deny with feedback" }).click();
+  const feedback = dock.getByRole("button", { name: "Deny with feedback" });
+  if (await feedback.isVisible()) {
+    await feedback.click();
+  } else {
+    await dock.getByRole("button", { name: "More options" }).click();
+    await page.getByRole("menuitem", { name: "Deny with feedback" }).click();
+  }
   await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
 }
 

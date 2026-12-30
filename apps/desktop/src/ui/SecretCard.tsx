@@ -1,12 +1,12 @@
-import { useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import type { PermissionRequest } from "../acp/types";
 import { openExternal } from "../lib/native";
-import { answerSecret, secretTargets, useApp } from "../state/store";
+import { answerSecret, useApp } from "../state/store";
 import { isRemoteThread } from "../state/threadKeys";
-import { ExternalLink } from "./icons";
+import { ExternalLink, Eye, EyeOff, Info } from "./icons";
 
-import { cx, Pill, Tooltip } from "./primitives";
-import { RequestHeading, requestCard, requestField, requestFooter } from "./TranscriptParts";
+import { ChromeButton, cx, Pill, Tooltip } from "./primitives";
+import { requestCard, requestField, requestFooter } from "./TranscriptParts";
 
 /** The host a secret's link opens, as the card names it. */
 export function linkHost(url: string): string {
@@ -27,12 +27,16 @@ export function cleanSecret(value: string): string {
  * value comes from and leaves the field focused, so returning to the app and pasting is enough.
  * Local field state is discarded as soon as the response leaves this card.
  */
-export function SecretCard({ request, child }: { request: PermissionRequest; child?: boolean }) {
+export function SecretCard({ request, queue }: { request: PermissionRequest; queue?: ReactNode }) {
+  const [details, setDetails] = useState(false);
+  const detailsId = useId();
   const [value, setValue] = useState("");
   const [show, setShow] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const thread = useApp((s) => s.threads[request.sessionId]);
   const secret = request.secret!;
+  const github = secret.name === "GITHUB_TOKEN";
+  const label = github ? "GitHub token" : secret.name;
   const clean = cleanSecret(value);
   const send = (answer: string | null) => {
     if (answerSecret(request, answer)) setValue("");
@@ -47,14 +51,29 @@ export function SecretCard({ request, child }: { request: PermissionRequest; chi
         if (clean) send(clean);
       }}
     >
-      <RequestHeading title={secret.name} detail={secret.reason}>
-        <span
-          title={child ? undefined : thread?.title}
-          className="max-w-[45%] truncate text-caption text-fg-muted"
-        >
-          {thread?.harness?.id || "Agent"}
-        </span>
-      </RequestHeading>
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex items-center gap-1">
+          <h2 className="min-w-0 text-body font-semibold [overflow-wrap:anywhere]">{label}</h2>
+          <ChromeButton
+            label="Request details"
+            className="-my-1 shrink-0 pointer-coarse:size-9"
+            aria-expanded={details}
+            aria-controls={detailsId}
+            onClick={() => setDetails(!details)}
+          >
+            <Info size={16} />
+          </ChromeButton>
+          {queue && <div className="ml-auto">{queue}</div>}
+        </div>
+        <div hidden={!details} id={detailsId} className="text-callout text-fg-muted [overflow-wrap:anywhere]">
+          <p>{secret.reason}</p>
+          <p>
+            {thread?.harness?.id || "Agent"}
+            {github && ` · ${secret.name}`}
+            {secret.env && !secret.destination && " · For this thread’s commands, in memory only"}
+          </p>
+        </div>
+      </div>
       <div className={cx(requestField, "focus-within:bg-fill hover:bg-fill")}>
         <input
           ref={field}
@@ -62,7 +81,7 @@ export function SecretCard({ request, child }: { request: PermissionRequest; chi
           className="h-9 min-w-0 flex-1 font-mono text-body text-fg outline-none placeholder:font-sans placeholder:text-fg-muted keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-focus/40"
           type={show ? "text" : "password"}
           value={value}
-          placeholder="Paste secret…"
+          placeholder={github ? "Paste token" : "Paste secret"}
           onChange={(e) => setValue(e.target.value)}
           onPaste={(e) => {
             const pasted = e.clipboardData.getData("text");
@@ -76,19 +95,22 @@ export function SecretCard({ request, child }: { request: PermissionRequest; chi
           data-1p-ignore
           data-lpignore="true"
         />
-        {clean && !show && (
-          <span className="shrink-0 text-caption text-fg-muted tabular">{clean.length} characters</span>
-        )}
-        <Pill quiet className="pointer-coarse:min-h-9" aria-pressed={show} onClick={() => setShow(!show)}>
-          {show ? "Hide" : "Show"}
-        </Pill>
+        <ChromeButton
+          className="-mr-2 shrink-0 pointer-coarse:size-9"
+          label={show ? "Hide secret" : "Show secret"}
+          aria-pressed={show}
+          onClick={() => setShow(!show)}
+        >
+          {show ? <EyeOff size={16} /> : <Eye size={16} />}
+        </ChromeButton>
       </div>
       <div className="text-caption text-fg-muted empty:hidden">
-        {secretTargets(secret).map((target) => (
-          <p key={target} className="break-words first-letter:uppercase">
-            {target}
+        {secret.destination && (
+          <p className="[overflow-wrap:anywhere]">
+            Saves to {secret.destination}
+            {secret.env && " and sets it for this thread"}.
           </p>
-        ))}
+        )}
         {isRemoteThread(request.sessionId) && (
           <p className="text-warning">The value will be sent to the machine running this thread.</p>
         )}
@@ -104,16 +126,22 @@ export function SecretCard({ request, child }: { request: PermissionRequest; chi
                 field.current?.focus();
               }}
             >
-              <ExternalLink size={14} className="shrink-0" />
               <span className="min-w-0 truncate">{linkHost(secret.url)}</span>
+              <ExternalLink size={13} className="shrink-0" />
             </Pill>
           </Tooltip>
         )}
         <Pill quiet className="pointer-coarse:min-h-9" size="lg" onClick={() => send(null)}>
           Decline
         </Pill>
-        <Pill prominent className="pointer-coarse:min-h-9" size="lg" type="submit" disabled={!clean}>
-          Save
+        <Pill
+          prominent
+          className="disabled:bg-fill disabled:text-fg-muted disabled:opacity-100 pointer-coarse:min-h-9"
+          size="lg"
+          type="submit"
+          disabled={!clean}
+        >
+          {secret.destination ? (github ? "Save token" : "Save") : secret.env ? "Use for thread" : "Submit"}
         </Pill>
       </div>
     </form>

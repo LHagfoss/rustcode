@@ -1313,14 +1313,20 @@ export const Composer = memo(function Composer({
               <div className="ml-1 flex shrink-0 items-center gap-1.5">
                 {running && stopArmedAt !== null && <StopConfirmHint />}
                 <ComposerPrimaryActions
-                  action={primaryAction({
-                    editingQueued: !!queuedEdit,
-                    running,
-                    stopping,
-                    canSend: starting ? false : canSend,
-                  })}
+                  action={
+                    blocked
+                      ? "send"
+                      : primaryAction({
+                          editingQueued: !!queuedEdit,
+                          running,
+                          stopping,
+                          canSend: starting ? false : canSend,
+                        })
+                  }
                   sendLabel={declines ? declines.tip : undefined}
-                  sendDisabled={!canSend || offline || status !== "ready" || (!thread && !projectCwd)}
+                  sendDisabled={
+                    blocked || !canSend || offline || status !== "ready" || (!thread && !projectCwd)
+                  }
                   saveLabel={queueEditAction}
                   saveDisabled={offline || !isLoaded(thread) || (queueEditMissing && !canSend)}
                   savesAsNew={queueEditMissing}

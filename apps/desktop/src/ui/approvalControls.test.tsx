@@ -142,6 +142,14 @@ describe("pending decisions and chat history", () => {
     expect(notice).toContain("1 of 2");
     const proposal = dock([plan]);
     expect(proposal).toContain("Review keyboard navigation.");
+    expect(proposal).toContain(">Login form</h2>");
+    expect(proposal).not.toContain(">Plan ready<");
+    expect(proposal).not.toContain("<h1");
+    const simplePlan = render(
+      <ApprovalNotice request={{ ...plan, options: edit.options }} onFeedback={() => {}} />,
+    );
+    expect(simplePlan).toContain('aria-label="Give feedback"');
+    expect(simplePlan).not.toContain('aria-haspopup="menu"');
     expect(count(proposal, "Login form")).toBe(1);
     expect(count(proposal, "data-approval-actions")).toBe(1);
     expect(proposal).toContain('aria-label="Copy plan"');
@@ -159,6 +167,11 @@ describe("pending decisions and chat history", () => {
     expect(childSecret).toContain('type="password"');
     expect(childSecret).toContain("in memory only");
     expect(redirectFor(secret)).toBeUndefined();
+    const github = dock([{ ...secret, secret: { ...secret.secret, name: "GITHUB_TOKEN" } }]);
+    expect(github).toContain(">GitHub token</h2>");
+    expect(github).toContain('aria-label="Request details"');
+    expect(github).toContain(">Use for thread<");
+    expect(github).not.toContain("$GITHUB_TOKEN");
   });
 
   test("an exact question and its options appear once while pending and after an answer", () => {
@@ -279,7 +292,7 @@ describe("the approval rows of a batch", () => {
     const command = render(<ApprovalRow request={install} pending={2} number={1} />);
     expect(command).toContain("Run rm -rf node_modules &amp;&amp; bun install");
     expect(count(command, "rm -rf")).toBe(1);
-    expect(command).not.toContain("deletes a tree");
+    expect(command).not.toContain("deletes a directory and its contents");
     expect(command).toContain('aria-expanded="false"');
 
     const change = render(<ApprovalRow request={edit} pending={2} number={2} />);
@@ -295,7 +308,7 @@ describe("the approval rows of a batch", () => {
 
   test("open on the whole request when initially expanded", () => {
     const command = render(<ApprovalRow request={install} detailed />);
-    expect(command).toContain("deletes a tree");
+    expect(command).toContain("deletes a directory and its contents");
     expect(count(command, "rm -rf")).toBe(2);
     expect(render(<ApprovalRow request={edit} detailed />)).toContain("disabled");
   });
@@ -304,7 +317,7 @@ describe("the approval rows of a batch", () => {
     const html = render(<ApprovalNotice request={install} pending={2} />);
     expect(html).toContain("Destructive command");
     expect(html).toContain("Run rm -rf node_modules &amp;&amp; bun install");
-    expect(html).toContain("deletes a tree");
+    expect(html).toContain("deletes a directory and its contents");
     expect(html).toContain(">Allow once<");
     expect(html).toContain(">Deny<");
     expect(html).not.toContain("Always allow");
@@ -320,7 +333,7 @@ describe("the approval rows of a batch", () => {
     expect(count(html, ">Allow once<")).toBe(1);
     expect(count(html, ">Deny<")).toBe(1);
     expect(html).toContain("Run rm -rf node_modules &amp;&amp; bun install");
-    expect(html).toContain("deletes a tree");
+    expect(html).toContain("deletes a directory and its contents");
     expect(html).toContain("1 of 2");
     expect(html).toContain("Destructive");
     expect(html).not.toContain('aria-keyshortcuts="Enter"');

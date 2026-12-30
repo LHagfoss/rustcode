@@ -162,6 +162,8 @@ test("requires deliberate approval of a destructive request", async ({ page }) =
   await openApprovalFeedback(page);
   await expect.poll(() => draftOf(composer)).toBe("Review the changes first");
   await expect(allow).not.toHaveAttribute("aria-keyshortcuts", "Enter");
+  await log.press("Enter");
+  await expect(dock).toContainText("LoginForm.tsx");
   await composer.fill("");
   await expect(allow).toHaveAttribute("aria-keyshortcuts", "Enter");
   await log.press("Enter");
@@ -176,9 +178,13 @@ test("bulk approval leaves the destructive request pending", async ({ page }) =>
 
   await expect(dock).toContainText("Destructive");
   await expect(dock).not.toContainText("LoginForm.tsx");
-  await dock.getByRole("button", { name: "More options" }).click();
-  await expect(page.getByRole("menuitem", { name: "Deny with feedback" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: /^Allow/ })).toHaveCount(0);
+  await expect(dock.getByRole("button", { name: "More options" })).toHaveCount(0);
+  await expect(dock.getByRole("button", { name: /^Allow/ })).toHaveCount(1);
+  await expect(dock.getByRole("button", { name: "Allow once" })).toBeVisible();
+  await dock.getByRole("button", { name: "Deny with feedback" }).click();
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+  await dock.getByRole("button", { name: "Cancel feedback" }).click();
+  await expectBlockedComposer(page);
 });
 
 test("approval shortcuts wait for the current actions to become visible", async ({ page }) => {

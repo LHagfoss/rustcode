@@ -67,7 +67,7 @@ describe("risk", () => {
     expect(assessApproval(command("rm -rf target"), PROJECT)).toEqual({
       level: "destructive",
       label: "Destructive",
-      why: "deletes a tree",
+      why: "deletes a directory and its contents",
     });
     expect(assessApproval(command("git push --force origin main"), PROJECT).level).toBe("destructive");
     expect(assessApproval(command("git reset --hard HEAD~3"), PROJECT).level).toBe("destructive");

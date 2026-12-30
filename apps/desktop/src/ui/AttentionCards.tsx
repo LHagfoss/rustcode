@@ -1,5 +1,5 @@
 import { DropdownMenu } from "radix-ui";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Json } from "../acp/jsonrpc";
 import type { PermissionOption, PermissionRequest } from "../acp/types";
 import {
@@ -13,6 +13,7 @@ import {
   grantAllowed,
   optionScope,
   type PreviewRow,
+  planTitle,
   proposedPlan,
   type RiskAssessment,
   showsRawInput,
@@ -39,10 +40,21 @@ import {
 import { localId } from "../state/thread";
 import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./Attachments";
 import { overQuestionDrop, QUESTION_DROP_ATTR } from "./folderDropTarget";
-import { ArrowUpRight, ChevronDown, CircleCheck, Clock, CornerDownRight, Hand, Paperclip } from "./icons";
-import { CheckCheck, CircleArrowUp } from "./iconsExtra";
+import {
+  ArrowUpRight,
+  CircleCheck,
+  Clock,
+  CornerDownRight,
+  Ellipsis,
+  Hand,
+  MessageSquare,
+  Paperclip,
+  X,
+} from "./icons";
+import { CheckCheck, CircleArrowUp, Expand, Shrink } from "./iconsExtra";
 import { CopyButton, Markdown } from "./Markdown";
 import {
+  ChromeButton,
   cx,
   MenuContent,
   menuItem,
@@ -55,7 +67,7 @@ import {
 import { DiffView } from "./Rows";
 import { SecretCard } from "./SecretCard";
 import { StopTurnButton } from "./StopTurnButton";
-import { RequestHeading, RowChevron, requestCard, requestField, requestFooter } from "./TranscriptParts";
+import { RequestHeading, RowChevron, requestCard, requestFooter } from "./TranscriptParts";
 
 export function orderedOptions(options: PermissionOption[]): PermissionOption[] {
   const rank = (o: PermissionOption) =>
@@ -119,6 +131,7 @@ function useApprovalKeys(decline?: () => void, approve?: () => void) {
  */
 function useApproval(request: PermissionRequest, risk: RiskAssessment) {
   const options = useMemo(() => orderedOptions(request.options), [request.options]);
+  const drafting = useApp((s) => !!s.drafts[request.sessionId]?.trim());
   const grants = grantAllowed(risk);
   const isGrant = (option: PermissionOption) =>
     optionScope(option) === "hour" || optionScope(option) === "always";
@@ -139,7 +152,7 @@ function useApproval(request: PermissionRequest, risk: RiskAssessment) {
   const other = options.filter(
     (o) => o !== decline && o !== hour && o !== always && o !== allow && (grants || !isGrant(o)),
   );
-  return { options, pick, decline, hour, always, allow, other, plan, grants };
+  return { options, pick, decline, hour, always, allow, other, plan, grants, drafting };
 }
 
 /**
@@ -166,7 +179,6 @@ function ApprovalActions({
   const { options, pick, decline, allow, hour, always, other, plan } = answers;
   const focusFeedback = useRef(false);
   const digitKeys = keys && answers.grants;
-  const drafting = useApp((s) => !!s.drafts[request.sessionId]?.trim());
   const eligible = useApp((s) => {
     const thread = s.threads[request.sessionId];
     return pending > 1 && thread
@@ -175,17 +187,30 @@ function ApprovalActions({
   });
   const menuAlways = always === allow ? undefined : always;
   const grants = !!hour || !!menuAlways;
-  const menu = !!onFeedback || grants || other.length > 0 || eligible > 0;
+  const menu = grants || other.length > 0 || eligible > 0;
+  const feedbackLabel = writingFeedback ? "Cancel feedback" : plan ? "Give feedback" : "Deny with feedback";
+  const secondary = "-ml-1.5 mr-auto pointer-coarse:size-9";
   const digit = (o: PermissionOption) => options.indexOf(o) + 1;
   return (
     <>
+      {!menu && onFeedback && (
+        <ChromeButton
+          label={feedbackLabel}
+          className={secondary}
+          onClick={() => {
+            onFeedback();
+            if (!writingFeedback) requestAnimationFrame(focusComposerField);
+          }}
+        >
+          {writingFeedback ? <X size={16} /> : <MessageSquare size={16} />}
+        </ChromeButton>
+      )}
       {menu && (
         <DropdownMenu.Root modal={false}>
           <DropdownMenu.Trigger asChild>
-            <Pill
-              className="-ml-3 mr-auto pointer-coarse:min-h-9"
-              quiet
-              aria-label={
+            <ChromeButton
+              className={secondary}
+              label={
                 onFeedback
                   ? "More options"
                   : plan
@@ -195,8 +220,8 @@ function ApprovalActions({
                       : "More options"
               }
             >
-              More <ChevronDown size={12} />
-            </Pill>
+              <Ellipsis size={16} />
+            </ChromeButton>
           </DropdownMenu.Trigger>
           <MenuContent
             side="top"
@@ -217,7 +242,7 @@ function ApprovalActions({
                   onFeedback();
                 }}
               >
-                {writingFeedback ? "Cancel feedback" : plan ? "Give feedback" : "Deny with feedback"}
+                {feedbackLabel}
               </DropdownMenu.Item>
             )}
             {grants && <DropdownMenu.Label className={menuLabel}>Allow for</DropdownMenu.Label>}
@@ -271,7 +296,7 @@ function ApprovalActions({
             size="lg"
             prominent
             className="pointer-coarse:min-h-9"
-            aria-keyshortcuts={digitKeys && !drafting ? "Enter" : undefined}
+            aria-keyshortcuts={digitKeys && !answers.drafting ? "Enter" : undefined}
             onClick={() => pick(options.indexOf(allow))}
           >
             {plan ? "Build" : allow === always ? "Always allow" : "Allow once"}
@@ -329,33 +354,43 @@ const PLAN_SHOWN = 360;
  * Plan mode's proposal, as the plan it is: its Markdown rendered, Copy, and the whole of it a click
  * away when it runs past the fold. It replaces the raw `{"plan": …}` an unknown tool would show.
  */
-function PlanProposal({ plan, position }: { plan: string; position?: string }) {
+function PlanProposal({ plan, position }: { plan: string; position?: ReactNode }) {
+  const heading = /^#{1,6}[ \t]+[^\r\n]+(?:\r?\n|$)/.exec(plan)?.[0];
+  const body = heading ? plan.slice(heading.length).replace(/^(?:[ \t]*\r?\n)+/, "") : plan;
   const [open, setOpen] = useState(false);
-  const long = plan.split("\n").length > 18 || plan.length > 1400;
+  const long = body.split("\n").length > 18 || body.length > 1400;
   const id = useId();
   return (
     <div
-      className="flex min-w-0 flex-col gap-3"
+      className="flex min-w-0 flex-col gap-2"
       role="group"
       aria-label="Plan ready"
       data-testid="proposed-plan"
     >
-      <RequestHeading title="Plan ready">
-        {position && <span className="text-caption text-fg-muted tabular">{position}</span>}
+      <RequestHeading title={heading ? planTitle(heading) : "Plan ready"}>
+        {position}
         {long && (
-          <Pill className="min-h-8" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-            {open ? "Collapse" : "Show the whole plan"}
-          </Pill>
+          <ChromeButton
+            label={open ? "Collapse" : "Show the whole plan"}
+            className="shrink-0 pointer-coarse:size-9"
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? <Shrink size={16} /> : <Expand size={16} />}
+          </ChromeButton>
         )}
         <CopyButton text={plan} iconOnly size="md" label="Copy plan" />
       </RequestHeading>
-      <div
-        id={id}
-        className={cx("selectable min-w-0 [overflow-wrap:anywhere]", !open && long && "overflow-hidden")}
-        style={open || !long ? undefined : { maxHeight: PLAN_SHOWN }}
-      >
-        <Markdown text={plan} />
-      </div>
+      {body && (
+        <div
+          id={id}
+          className={cx("selectable min-w-0 [overflow-wrap:anywhere]", !open && long && "overflow-hidden")}
+          style={open || !long ? undefined : { maxHeight: PLAN_SHOWN }}
+        >
+          <Markdown text={body} className="rc-plan-body" />
+        </div>
+      )}
     </div>
   );
 }
@@ -484,6 +519,7 @@ export function ApprovalNotice({
   onFeedback,
   writingFeedback,
   request,
+  queue,
   pending = 1,
   number = 1,
   keys = true,
@@ -494,14 +530,20 @@ export function ApprovalNotice({
   const { options, pick, decline, allow } = answers;
   const plan = proposedPlan(request);
   const command = commandOf(request);
-  const position = pending > 1 ? `${number} of ${pending}` : undefined;
+  const position =
+    queue ??
+    (pending > 1 ? (
+      <span className="shrink-0 text-caption text-fg-muted tabular">
+        {number} of {pending}
+      </span>
+    ) : undefined);
   const [expanded, setExpanded] = useState(false);
   const detailId = useId();
   const allowShortcut = keys && answers.grants;
   useDigitKeys(allowShortcut ? options.length : 0, pick);
   useApprovalKeys(
     keys && decline ? () => pick(options.indexOf(decline)) : undefined,
-    allowShortcut && allow ? () => pick(options.indexOf(allow)) : undefined,
+    allowShortcut && !answers.drafting && allow ? () => pick(options.indexOf(allow)) : undefined,
   );
   return (
     <section aria-label="Approval needed" data-permission-review="" className={requestCard}>
@@ -517,9 +559,14 @@ export function ApprovalNotice({
                   : risk.label}
               </span>
             }
-            detail={risk.why && <span className="block first-letter:uppercase">{risk.why}</span>}
+            detail={
+              risk.why &&
+              !(command && risk.why === "runs a command") && (
+                <span className="block first-letter:uppercase">{risk.why}</span>
+              )
+            }
           >
-            {position && <span className="shrink-0 text-caption text-fg-muted tabular">{position}</span>}
+            {position}
           </RequestHeading>
           <button
             type="button"
@@ -527,12 +574,12 @@ export function ApprovalNotice({
             aria-controls={expanded ? detailId : undefined}
             onClick={() => setExpanded(!expanded)}
             aria-label={command ? `Run ${command}` : undefined}
-            className={cx(requestField, "group py-2 text-left hover:bg-fill")}
+            className="group -mx-1.5 flex min-h-6 min-w-0 items-center gap-3 rounded-chip px-1.5 text-left text-callout hover:bg-fill-subtle pointer-coarse:min-h-9"
           >
             <span
               className={cx(
                 "selectable min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]",
-                command && "font-mono text-caption",
+                command && "font-mono text-sub leading-normal",
               )}
             >
               {command || (showsRawInput(request) ? displayCommand(request.title) : approvalPrompt(request))}
@@ -970,6 +1017,7 @@ function QuestionCard({
 }
 
 interface CardProps {
+  queue?: ReactNode;
   onFeedback?: () => void;
   writingFeedback?: boolean;
   request: PermissionRequest;
@@ -981,7 +1029,7 @@ interface CardProps {
 
 export function AttentionCard({ child, ...props }: CardProps & { child?: boolean }) {
   const { request, keys = true } = props;
-  if (request.secret) return <SecretCard request={request} child={child} />;
+  if (request.secret) return <SecretCard request={request} queue={props.queue} />;
   if (request.question) return <QuestionCard request={request} keys={keys} child={child} />;
   return <ApprovalNotice {...props} />;
 }
